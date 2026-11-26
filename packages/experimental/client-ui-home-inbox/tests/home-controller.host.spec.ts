@@ -319,6 +319,13 @@ describe('inbox', () => {
 })
 
 describe('residents', () => {
+  it('shows an empty role for a resident whose charter names none', async () => {
+    const base = resident('roleless')
+    const { role: _role, ...charter } = base.charter
+    const { controller } = await fixture({ residents: [{ ...base, charter }] })
+    expect((await controller.getToday(signal())).residents).toMatchObject([{ id: 'roleless', role: '' }])
+  })
+
   it('lists only non-archived residents of the viewer\'s Space whose persona page the viewer may read', async () => {
     const { controller } = await fixture({
       residents: [

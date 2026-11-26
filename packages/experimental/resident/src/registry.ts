@@ -25,27 +25,11 @@ import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from '
 import { ResidentAdmissionChecks } from './admission.ts'
 import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentProbationActivation, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
-import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentState, ResidentView, TopicKey } from './types.ts'
+import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentView, TopicKey } from './types.ts'
 
 /** Where listener failures are reported. */
 export interface ResidentLogger {
   warn(message: string): void
-}
-
-/** A provision request with its defaults applied. */
-interface ResolvedProvision {
-  readonly name: string
-  readonly charter: ProvisionRequest['charter']
-  readonly state: Extract<ResidentState, 'probation' | 'active'>
-}
-
-/**
- * Apply the defaults of a provision request.
- * @param request - the caller's request.
- * @returns the request with the initial state filled in.
- */
-function resolveProvision(request: ProvisionRequest): ResolvedProvision {
-  return { name: request.name, charter: request.charter, state: request.state ?? 'active' }
 }
 
 /**
@@ -101,6 +85,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   private chartersClosed = false
   private readonly resolvers = new CharterResolvers()
   private readonly admission = new ResidentAdmissionChecks()
+  private readonly threadAdmission = new ResidentAdmissionChecks()
   private readonly validator = new CharterValidator(this.resolvers, id => this.isLive(id))
 
   /**
@@ -113,7 +98,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly domain: Domain<typeof residentDomainSpec>,
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
-    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage'>,
+    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage' | 'registerRoleTitles' | 'roleTitles'>,
   ) {}
 
   /** @inheritDoc */
@@ -122,17 +107,16 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
-    const spec = resolveProvision(request)
     const id = ResidentId(randomUUID())
     const now = Date.now()
     const resident = parseRecord(residentRecordSchema, {
-      id, name: spec.name, state: spec.state, charterRevision: 1, createdAt: now,
+      id, name: request.name, state: 'active', charterRevision: 1, createdAt: now,
     })
     const revision = parseRecord(appliedCharterRevisionSchema, {
       state: 'applied',
       residentId: id,
       revision: 1,
-      charter: { ...spec.charter, residentId: id, revision: 1 },
+      charter: { ...request.charter, residentId: id, revision: 1 },
       approvedBy: storeApproval(approval),
       createdAt: now,
     })
@@ -170,11 +154,21 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     return this.serialized(id, () => this.amend(id, patch, expectedRevision, approval))
   }
 
+  /** @inheritDoc */
+  rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView> {
+    return this.serialized(id, async () => {
+      const renamed = name.trim()
+      if (renamed === '') throw new ResidentInputInvalid([{ path: 'name', message: 'a name is required' }])
+      return await this.amend(id, {}, expectedRevision, approval, renamed)
+    })
+  }
+
   private async amend(
     id: ResidentId,
     patch: CharterPatch,
     expectedRevision: number,
     approval: ApprovalRef | undefined,
+    name?: string,
   ): Promise<ResidentView> {
     const base = this.amendableCharter(id, expectedRevision)
     if (base !== undefined) {
@@ -201,7 +195,9 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
         ...approval === undefined ? {} : { approvedBy: storeApproval(approval) },
         createdAt: now,
       })
-      const updated = parseRecord(residentRecordSchema, { ...current, charterRevision: next })
+      const updated = parseRecord(residentRecordSchema, {
+        ...current, charterRevision: next, ...name === undefined ? {} : { name },
+      })
       revisions.put(charterRevisionKey(id, next), revision)
       residents.put(id, updated)
       return toView(updated, revision.charter)
@@ -352,9 +348,10 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
         if (record === undefined || (record.reactivation !== undefined && record.reactivation.approvedBy.at >= settledAt)) {
           return 'ineligible'
         }
-        if (record.state === 'active') return 'already-active'
-        if (record.state !== 'probation' || tx.table('admission_freezes').get(id) !== undefined
+        if (tx.table('admission_freezes').get(id) !== undefined
           || tx.table('offboarding_admission_fences').get(id) !== undefined) return 'ineligible'
+        if (record.state === 'active') return 'already-active'
+        if (record.state !== 'probation') return 'ineligible'
         const activated = { ...record, state: 'active' as const }
         const charter = requireRevision(
           tx.table('charter_revisions').get(charterRevisionKey(id, record.charterRevision)), id, record.charterRevision,
@@ -388,7 +385,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
           throw new ResidentInputInvalid([{ path: 'approvedBy.requestId', message: 'reactivation requires a fresh approval' }])
         }
         const { archivedAt: _at, archivedBy: _by, ...retained } = record
-        const updated = parseRecord(residentRecordSchema, { ...retained, state: 'probation', reactivation })
+        const updated = parseRecord(residentRecordSchema, { ...retained, state: 'active', reactivation })
         await this.domain.transaction((tx) => {
           let live = 0
           for (const [, row] of tx.table('residents').entries()) if (row.state !== 'archived') live += 1
@@ -474,6 +471,39 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     return this.admission.register(precondition)
   }
 
+  /** @inheritDoc */
+  registerThreadAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void {
+    return this.threadAdmission.register(precondition)
+  }
+
+  /** @inheritDoc */
+  registerRoleTitles(source: Parameters<ResidentService['registerRoleTitles']>[0]): ReturnType<ResidentService['registerRoleTitles']> {
+    return this.threadOps.registerRoleTitles(source)
+  }
+
+  /** @inheritDoc */
+  roleTitles(id: ResidentId): readonly string[] | undefined {
+    return this.threadOps.roleTitles(id)
+  }
+
+  /**
+   * Publish the activation of a legacy resident that a freeze release moved to `active`.
+   * @param id - resident that became active.
+   */
+  announceActivation(id: ResidentId): void {
+    const resident = this.get(id)
+    if (resident !== undefined) this.notify({ kind: 'activated', resident })
+  }
+
+  /**
+   * The first registered denial of a new thread admission for this resident.
+   * @param id - resident whose thread would open.
+   * @returns the denial reason, or undefined when every thread check allows the resident.
+   */
+  denyThreadAdmission(id: ResidentId): string | undefined {
+    return this.threadAdmission.deny(id)
+  }
+
   /**
    * The first registered denial for this resident.
    * @param id - resident that would be admitted.
@@ -486,6 +516,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   /** Remove every listener; called when the plugin unloads. */
   dispose(): void {
     this.admission.close()
+    this.threadAdmission.close()
     this.listeners.clear()
     this.resolvers.clear()
   }

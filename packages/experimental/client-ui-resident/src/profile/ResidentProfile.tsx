@@ -251,7 +251,7 @@ function Loaded({
   }
   return (
     <article aria-label={t('profile.label')}>
-      <PageFrame title={profile.name} subtitle={[charter.role.title, circleName].filter(Boolean).join(' · ')} width="full"
+      <PageFrame title={profile.name} subtitle={[charter.role?.title, circleName].filter(Boolean).join(' · ')} width="full"
         breadcrumb={goBack !== undefined && <nav className={css.breadcrumb} aria-label={t('profile.breadcrumb')}>
           <Button size="sm" variant="ghost" onClick={goBack}>{t('profile.members')}</Button>
           <span aria-hidden="true">›</span>
@@ -305,7 +305,7 @@ function Loaded({
                 {capabilities !== undefined && <span className={css.stateTag}>{capabilities.model}</span>}
               </div>
               <dl className={css.heroFacts}>
-                <div><dt>{t('charter.role')}</dt><dd>{charter.role.title}</dd></div>
+                <div><dt>{t('charter.role')}</dt><dd>{charter.role?.title ?? t('charter.none')}</dd></div>
                 {circleName !== undefined && <div><dt>{t('profile.circle')}</dt><dd>{circleName}</dd></div>}
                 <div><dt>{t('summary.autonomy')}</dt><dd>{t(`level.${highest}`)}</dd></div>
               </dl>
@@ -352,7 +352,7 @@ function Loaded({
                   <span className={css.secondary}>{t('profile.revision', { revision: profile.revision })}</span>
                   {openDraft !== undefined && <Button size="sm" variant="outline" onClick={() => {
                     openDraft(t('draft.nativePrompt', {
-                      name: profile.name, role: charter.role.title, purpose: charter.purpose, responsibilities: charter.accountabilities.join('\n'),
+                      name: profile.name, role: charter.role?.title ?? t('charter.none'), purpose: charter.purpose, responsibilities: charter.accountabilities.join('\n'),
                     }), charter.presetId)
                   }}>{t('draft.native')}</Button>}
                   <button type="button" className={css.ghost} aria-expanded={editing === 'all'}
@@ -360,7 +360,7 @@ function Loaded({
                 </div>
                 <dl className={css.fields}>
                   <dt>{t('charter.role')}</dt>
-                  <dd>{charter.role.title}</dd>
+                  <dd>{charter.role?.title ?? t('charter.none')}</dd>
                   <dt>{t('charter.purpose')}</dt>
                   <dd>{charter.purpose === '' ? t('charter.none') : charter.purpose}</dd>
                   <dt>{t('charter.accountabilities')}</dt>

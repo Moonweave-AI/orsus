@@ -8,7 +8,7 @@ import * as residentPlugin from '../src/index.ts'
 import { ResidentRegistry } from '../src/registry.ts'
 import { charterRevisionKey, residentDomainSpec } from '../src/schema.ts'
 import { acceptAllResolver } from './charter-fixtures.ts'
-import { approval, boot, bootStorage, charterDraft, makeRoot, provisionRequest } from './harness.ts'
+import { approval, boot, bootStorage, charterDraft, makeRoot, provisionRequest, retainProbation } from './harness.ts'
 import { Config } from '../src/index.ts'
 
 describe('brands', () => {
@@ -19,8 +19,10 @@ describe('brands', () => {
 
 describe('provision, get, and list', () => {
   it('activates only a current enrollment from a passing probation and emits once', async () => {
-    const { ctx } = await boot(await makeRoot())
-    const resident = await ctx.residents.provision(provisionRequest('Ada', { state: 'probation' }), approval)
+    const booted = await boot(await makeRoot())
+    const { ctx } = booted
+    const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
+    await retainProbation(booted, resident.id)
     const changes: ResidentChange[] = []
     ctx.residents.onChange((change) => { changes.push(change) })
     const settledAt = Date.now()
@@ -34,11 +36,21 @@ describe('provision, get, and list', () => {
     const rehire = { ...approval, requestId: 'rehire-after-probation', at: new Date(settledAt + 1000) }
     await ctx.residents.reactivate(resident.id, { reason: 'Approved enrollment', approvedBy: rehire })
     await expect(ctx.residents.activateProbation(resident.id, settledAt)).resolves.toBe('ineligible')
-    expect(ctx.residents.get(resident.id)?.state).toBe('probation')
+    expect(ctx.residents.get(resident.id)?.state).toBe('active')
+    await retainProbation(booted, resident.id)
     await ctx.residentControls.freezeResident(resident.id, 'Operator froze this enrollment')
     await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('ineligible')
     await ctx.residentControls.releaseResident(resident.id, { ...approval, requestId: 'release-after-probation' })
-    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('activated')
+    // The release itself activates the retained enrollment.
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('already-active')
+    expect(ctx.residents.get(resident.id)?.state).toBe('active')
+    expect(changes.at(-1)).toEqual({ kind: 'activated', resident: ctx.residents.get(resident.id) })
+    expect(ctx.residents.roleTitles(resident.id)).toBeUndefined()
+    const remove = ctx.residents.registerRoleTitles(() => ['Editor'])
+    expect(ctx.residents.roleTitles(resident.id)).toEqual(['Editor'])
+    remove()
+    await ctx.residentControls.freezeResident(resident.id, 'Operator froze an active agent')
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('ineligible')
   })
 
   it('stores revision 1 with the approval and serves the resident with its charter', async () => {
@@ -52,12 +64,6 @@ describe('provision, get, and list', () => {
     expect(resident).not.toHaveProperty('archivedAt')
     expect(ctx.residents.get(resident.id)).toEqual(resident)
     expect(ctx.residents.get(ResidentId('missing'))).toBeUndefined()
-  })
-
-  it('accepts probation as the initial state', async () => {
-    const { ctx } = await boot(await makeRoot())
-    const resident = await ctx.residents.provision(provisionRequest('Ben', { state: 'probation' }), approval)
-    expect(resident.state).toBe('probation')
   })
 
   it('lists residents by creation time, then id', async () => {
@@ -335,9 +341,12 @@ describe('onChange', () => {
       openThread: () => Promise.reject(new Error('no threads in this test')),
       threads: () => [],
       registerIdentityMessage: () => () => {},
+      registerRoleTitles: () => () => {},
+      roleTitles: () => undefined,
     })
     const seen: ResidentChange[] = []
     registry.onChange((change) => { seen.push(change) })
+    registry.announceActivation(ResidentId('missing'))
     registry.dispose()
     registry.registerCharterResolver(acceptAllResolver)
     await registry.provision(provisionRequest('Ada'), approval)
@@ -350,7 +359,8 @@ describe('restart', () => {
     const root = await makeRoot()
     const first = await boot(root)
     const ada = await first.ctx.residents.provision(provisionRequest('Ada'), approval)
-    await first.ctx.residents.provision(provisionRequest('Ben', { state: 'probation' }), approval)
+    const ben = await first.ctx.residents.provision(provisionRequest('Ben'), approval)
+    await retainProbation(first, ben.id)
     const amended = await first.ctx.residents.amendCharter(ada.id, { purpose: 'Changed' }, 1, approval)
     const before = first.ctx.residents.list()
     await first.ctx.fiber.dispose()

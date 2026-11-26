@@ -478,7 +478,7 @@ export class WorkforceController extends TypertRemoteService {
         id: resident.id,
         kind: 'resident',
         name: resident.name,
-        role: resident.charter.role.title,
+        role: resident.charter.role?.title ?? '',
         state: record?.state === 'active' && resident.state === 'probation' ? resident.state : record?.state ?? resident.state,
         residentId: resident.id,
         circles: residentCircles,

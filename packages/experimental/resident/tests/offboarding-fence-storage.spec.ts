@@ -23,7 +23,7 @@ const predecessor = { id: residentId, name: 'Ada', state: 'active' as const, cha
 const original = brandString<OffboardingFenceOwner>('approved-1')
 const competing = brandString<OffboardingFenceOwner>('approved-2')
 
-async function open(backend: JsonStorageBackend | SqliteStorageBackend) {
+async function open(backend: JsonStorageBackend | SqliteStorageBackend, activated: ResidentId[] = []) {
   const ctx = new Context()
   try {
     await ctx.plugin(Storage)
@@ -35,6 +35,7 @@ async function open(backend: JsonStorageBackend | SqliteStorageBackend) {
       resident: id => id === residentId ? { ...predecessor, charter: draft } : undefined,
       verifyEditor: async () => undefined,
       authorizedHumans: async principals => principals,
+      activated: (id) => { activated.push(id) },
     })
     return { domain, controls, close: async () => {
       try { await controls.dispose(); await domain.close() } finally { await ctx.fiber.dispose(); await backend.close() }
@@ -98,10 +99,44 @@ it.each([
     const db = new DatabaseSync(path, { readOnly: true })
     try {
       expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: STORAGE_SQLITE_SCHEMA_VERSION })
-      expect(db.prepare("SELECT version FROM units WHERE name = 'resident'").get()).toEqual({ version: 3 })
+      expect(db.prepare("SELECT version FROM units WHERE name = 'resident'").get()).toEqual({ version: 4 })
     } finally { db.close() }
   }
 })
+
+it.each(['probation', 'dormant'] as const)(
+  'activates a legacy %s row only when the last freeze or fence is released', async (state) => {
+    const root = await makeRoot()
+    const backend = () => new JsonStorageBackend(root)
+    const seeded = backend()
+    const unit = await seeded.kv.open({ ...descriptorOf(residentDomainSpec), version: 3 })
+    try {
+      await unit.putRecord('residents', residentId, { ...predecessor, state })
+      await unit.putRecord('charter_revisions', `${residentId}:1`, {
+        residentId, revision: 1, charter: draft, createdAt: 12,
+        approvedBy: { ...approval, at: approval.at.getTime() }, state: 'applied',
+      })
+      await unit.putRecord('admission_freezes', residentId, 'editor pause')
+      await unit.putRecord('offboarding_admission_fences', residentId, original)
+    } finally {
+      await unit.close()
+      await seeded.close()
+    }
+    const activated: ResidentId[] = []
+    const upgraded = await open(backend(), activated)
+    try {
+      const stored = () => upgraded.domain.table('residents').get(residentId)?.state
+      expect(stored()).toBe(state)
+      await upgraded.controls.releaseOffboardingFence(residentId, original)
+      expect(stored()).toBe(state)
+      expect(activated).toEqual([])
+      await upgraded.controls.releaseResident(residentId, approval)
+      expect(stored()).toBe('active')
+      expect(activated).toEqual([residentId])
+      await upgraded.controls.releaseResident(residentId, approval)
+      expect(activated).toEqual([residentId])
+    } finally { await upgraded.close() }
+  })
 
 it('keeps invalid v2 records unstamped rather than publishing an unusable upgrade', async () => {
   const root = await makeRoot()
@@ -131,7 +166,7 @@ it('rejects an unknown Resident storage version without changing it', async () =
   const root = await makeRoot()
   const backend = () => new JsonStorageBackend(root)
   const current = descriptorOf(residentDomainSpec)
-  const future = { ...current, version: 4 }
+  const future = { ...current, version: 5 }
   const seeded = backend()
   const unit = await seeded.kv.open(future)
   try {

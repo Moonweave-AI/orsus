@@ -36,7 +36,7 @@ export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
 export { agentCapabilityConfigSchema } from './schema.ts'
-export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader } from './context.ts'
+export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 export { residentIdentityFields } from './context.ts'
 export * from './errors.ts'
 export { ForgetRequestId, ResidentMemoryLink } from './memory-link.ts'
@@ -220,6 +220,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     openThread: (id, topic) => threads.openThread(id, topic),
     threads: id => threads.threads(id),
     registerIdentityMessage: reader => threads.registerIdentityMessage(reader),
+    registerRoleTitles: source => threads.registerRoleTitles(source),
+    roleTitles: id => threads.roleTitles(id),
   })
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
@@ -232,6 +234,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     extractionEnabled: extraction !== undefined,
     triageOwner: triageOwner.ctx,
     denyAdmission: id => registry.denyAdmission(id),
+    denyThreadAdmission: id => registry.denyThreadAdmission(id),
   })
   lifecycle.maintenance = new ResidentMaintenance(domain, threads)
   ctx.provide('residentMaintenance', lifecycle.maintenance)
@@ -246,6 +249,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     resident: id => registry.get(id),
     verifyEditor: (id, approval) => registry.verifyEditor(id, approval),
     authorizedHumans: principals => registry.authorizedHumans(principals),
+    activated: (id) => { registry.announceActivation(id) },
   })
   lifecycle.controls = controls
   ctx.inject(['sessions'], accessCtx => accessCtx.sessions.registerUsePolicy((request) => {

@@ -27,6 +27,12 @@ kind: "package-reference"
 
 获准的章程可指定模型路由、系统提示词、技能、MCP 服务及常驻预设中的插件。普通会话在创建智能体时应用章程配置。
 
+`capabilities.pluginPermissions` 为每个所选插件 id 保存 `read`、`ask` 或 `write`：id 是 `plugins` 中的模块名，或对应 `mcpServers` 中名称的 `mcp:<server>`。没有条目的所选 id 为 `read`；`resolvePluginPermissions` 返回完整映射。指向未选 id 的键或其他级别以 `ResidentInputInvalid` 拒绝，含有它们的已存数据会让加载失败。修改该映射即修改受保护字段 `capabilities`。本包保存这些级别，不按工具调用执行它们。
+
+`capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/dsh-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
+
+章程的 `role` 是可选的。`resident:identity` 渲染首个对该常驻 agent 作答的 `registerRoleTitles` 来源所返回的角色名，否则渲染章程的 `role`：一个角色为 `Role: "<title>"`，零个或多个为 `Roles: [...]`。
+
 ### 何时使用
 
 当常驻 agent、它们的章程与生命周期状态必须在重启后保留，并被多个包共享时使用。若只需要单次激活内的短期队友，请改用 Agent Team；团队成员不是常驻 agent。
@@ -62,16 +68,20 @@ kind: "package-reference"
 
 | 调用 | 结果 |
 |---|---|
-| `provision({ name, charter, state? }, approval)` | 校验章程与 `approval`，以章程修订 1 创建常驻 agent，并在其上记录 `approval`。除非请求 `probation`，状态为 `active`。 |
+| `provision({ name, charter }, approval)` | 校验章程与 `approval`，以章程修订 1 创建 `active` 状态的常驻 agent，并在其上记录 `approval`。 |
+| `rename(id, name, expectedRevision, approval?)` | 仅当 `expectedRevision` 是当前修订时改名，并追加修订 `expectedRevision + 1`：它重复当前章程，并记录所提供的审批。报告 `charter-amended`；基于旧修订的提案随之过期。 |
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
 | `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
-| `activateProbation(id, settledAt)` | 将已持久化的编制试用通过结果应用于当前试用聘用周期。归档、冻结或之后复聘的成员不能使用这项结果。重复转正保持当前状态。 |
+| `activateProbation(id, settledAt)` | 将已持久化的编制试用通过结果应用于仍存为 `probation` 的常驻 agent。归档、冻结或之后复聘的成员不能使用这项结果；被冻结或离职冻结的常驻 agent 即使存为 `active` 也返回 `ineligible`。其他 `active` 的常驻 agent 返回 `already-active`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
-| `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为试用期，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
+| `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为 `active`，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
 | `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived`、`reactivated` 与 `activated`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。已注册的准入前置检查拒绝该常驻 agent 时，以 `ResidentAdmissionDenied` 拒绝。 |
+| `registerThreadAdmissionPrecondition(precondition)` | 注册仅在 `openThread` 或每日分流打开或恢复线程时调用的 `deny(residentId)` 检查。它不影响 Session 使用、运行中的轮次和 Host 维护；Duty 在此注册其暂停。 |
+| `registerRoleTitles(source)` | 注册 `resident:identity` 所渲染角色名的来源；返回移除它的函数。 |
+| `roleTitles(id)` | 返回已注册来源提供的角色名；适用章程 `role` 时返回 `undefined`。 |
 | `registerAdmissionPrecondition(precondition)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 |
 
 `ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
@@ -129,12 +139,12 @@ Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。劳动力离职另有一项与审批请求绑定的持久准入冻结。解除编辑者的冻结不会解除这项离职冻结。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
+`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。劳动力离职另有一项与审批请求绑定的持久准入冻结。解除编辑者的冻结不会解除这项离职冻结。解除某个常驻 agent 最后一项冻结时，还会把已存的 `probation` 或 `dormant` 状态改为 `active` 并报告 `activated`。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
 
 <details>
 <summary>实现细节——点击展开</summary>
 
-`resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。第 2 版的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
+`resident` 领域将常驻 Agent、章程修订、Session 线程绑定和待处理的遗忘请求存放在同一存储单元中。从第 1 版开始的原子迁移将原有章程修订标记为已生效，保留原键、审批、时间戳、线程绑定和遗忘请求。第 1 至 3 版升级到第 4 版时，会把 `probation` 与 `dormant` 常驻 agent 改为 `active`，有准入冻结或离职冻结的除外。冻结表保持不变；从第 2、3 版升级时章程修订也保持不变。参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-agent-model/guide.zh.md)。章程修改在一个事务中写入修订并更新常驻 Agent 记录。
 
 独立的 `commitment` 存储域保存已授权的承诺，包括成员引用、截止时间和对应的 Session 事件。提升候选时，账本在同一事务内写入承诺和提取标识与候选序号的映射。片段提取仅保存候选。
 

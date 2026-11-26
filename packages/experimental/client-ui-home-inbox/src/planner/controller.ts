@@ -408,7 +408,7 @@ export class PlannerController extends TypertRemoteService {
     return {
       id: resident.id,
       name: resident.name,
-      role: resident.charter.role.title,
+      role: resident.charter.role?.title ?? '',
       openThreads,
       budget,
       ...(limit === undefined ? {} : { concurrencyLimit: limit }),

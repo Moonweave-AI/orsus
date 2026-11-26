@@ -33,6 +33,7 @@ describe('Duty Admission Subsystem', () => {
   let clock: ReturnType<typeof createFakeClock>
   let media: MemoryStorageMedia
   let mockResidents: Map<ResidentId, ResidentView>
+  let threadPreconditions: Set<Parameters<ResidentService['registerThreadAdmissionPrecondition']>[0]>
   let mockThreads: Map<ResidentId, ResidentThreadRecord[]>
   let openThreadStatus: 'idle' | 'running'
   let injectedMessages: UserMessage[]
@@ -102,6 +103,7 @@ describe('Duty Admission Subsystem', () => {
     })
 
     mockResidents = new Map()
+    threadPreconditions = new Set()
     mockThreads = new Map()
     openThreadStatus = 'idle'
     injectedMessages = []
@@ -126,6 +128,10 @@ describe('Duty Admission Subsystem', () => {
       list: () => [...mockResidents.values()],
       threads: (id: ResidentId) => mockThreads.get(id) ?? [],
       registerIdentityMessage: () => () => {},
+      registerThreadAdmissionPrecondition: (precondition) => {
+        threadPreconditions.add(precondition)
+        return () => { threadPreconditions.delete(precondition) }
+      },
       openThread: async (id: ResidentId, topic: TopicKey) => {
         const sessionId = SessionId(`sess-${id}-${topic}`)
         const isTriage = topic.startsWith('triage:')
@@ -141,6 +147,31 @@ describe('Duty Admission Subsystem', () => {
       },
     }
     ctx.provide('residents', residentServiceMock as ResidentService)
+  })
+
+  it('refuses threads until the stored pause state is loaded', async () => {
+    const early: (string | undefined)[] = []
+    const register = ctx.residents.registerThreadAdmissionPrecondition.bind(ctx.residents)
+    vi.spyOn(ctx.residents, 'registerThreadAdmissionPrecondition').mockImplementation((precondition) => {
+      early.push(precondition.deny(residentA))
+      return register(precondition)
+    })
+    await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    expect(early).toEqual(['Duty pause state is not available.'])
+  })
+
+  it('refuses new thread admission for a paused resident until resume or unload', async () => {
+    const plugin = await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const reasons = () => [...threadPreconditions].map(precondition => precondition.deny(residentA))
+    expect(reasons()).toEqual([undefined])
+    await ctx.duties.pause(residentA, 'Paused by the owner', actorHuman)
+    expect(reasons()).toEqual(['Resident admission is paused.'])
+    await ctx.duties.resume(residentA, actorHuman)
+    expect(reasons()).toEqual([undefined])
+    await ctx.duties.pause('all', 'Deployment pause', actorHuman)
+    expect(reasons()).toEqual(['Resident admission is paused.'])
+    await plugin.dispose()
+    expect(threadPreconditions.size).toBe(0)
   })
 
   it('parses cron fields and expressions with edge cases', () => {

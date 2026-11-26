@@ -36,6 +36,12 @@ export interface GatewayDeps {
   readonly bus: AgentBusService
   /** Resident registry. */
   readonly residents: Pick<ResidentService, 'get'>
+  /**
+   * Workforce's refusal to give an active resident outside work.
+   * @param resident - exposed resident.
+   * @returns the reason, or undefined when Workforce allows it or is not installed.
+   */
+  readonly admissionRefusal: (resident: ResidentId) => string | undefined
   /** Time source. */
   readonly clock: Clock
   /** Id source; the gateway prefixes task and artifact ids. */
@@ -161,7 +167,8 @@ export class A2aGateway {
   private servedView(residentId: string): ReturnType<ResidentService['get']> {
     if (!this.deps.config.residents.some(item => item.id === residentId)) return undefined
     const view = this.deps.residents.get(ResidentId(residentId))
-    return view?.state === 'active' ? view : undefined
+    if (view?.state !== 'active') return undefined
+    return this.deps.admissionRefusal(view.id) === undefined ? view : undefined
   }
 
   private route(caller: A2aCaller, resident: ResidentId, method: string, params: unknown): Promise<unknown> {

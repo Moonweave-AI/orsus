@@ -23,7 +23,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { registerResidentIdentity } from './context.ts'
-import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader } from './context.ts'
+import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
 import { ResidentThreadFrozen } from './controls-errors.ts'
 import { ResidentAdmissionDenied, ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
@@ -32,8 +32,8 @@ import type { ResidentTriageRequest } from './service.ts'
 import { ResidentTriageOwned } from './threads-errors.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
-import { TopicKey } from './types.ts'
-import type { ResidentId, ResidentView } from './types.ts'
+import { SKILL_PLUGIN_ID, TopicKey } from './types.ts'
+import type { AgentCapabilityConfig, ResidentId, ResidentView } from './types.ts'
 
 /** Dependencies of {@link ResidentThreads}. */
 export interface ResidentThreadsOptions {
@@ -61,6 +61,12 @@ export interface ResidentThreadsOptions {
    * @returns a denial reason, or undefined when admission may continue. An empty string is a denial.
    */
   readonly denyAdmission: (residentId: ResidentId) => string | undefined
+  /**
+   * Refuse only a thread open or resume, leaving Session use and running turns unaffected.
+   * @param residentId - resident whose thread would open.
+   * @returns a denial reason, or undefined when the thread may open.
+   */
+  readonly denyThreadAdmission: (residentId: ResidentId) => string | undefined
 }
 
 /** Names of the services a thread Agent needs. */
@@ -104,6 +110,7 @@ export class ResidentThreads {
   private readonly identities = new Map<Agent, () => void>()
   private readonly resumedCharters = new Map<Agent, () => void>()
   private readonly identityReaders: ResidentIdentityMessageReader[] = []
+  private readonly roleTitleSources: ResidentRoleTitleSource[] = []
   private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
   private readonly stopArchive: () => void
@@ -315,6 +322,11 @@ export class ResidentThreads {
       managed?.signal.throwIfAborted()
       this.assertOpen()
       this.assertAdmitted(residentId)
+      // Episode extraction maintains stored memory, so a thread pause does not refuse it.
+      const assertThreadAdmitted = (): void => {
+        if (managed?.kind !== 'maintenance') this.assertThreadAdmitted(residentId)
+      }
+      assertThreadAdmitted()
       const services = this.services(managed?.owner)
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
@@ -334,6 +346,7 @@ export class ResidentThreads {
       await this.write({ residentId, topicKey, sessionId, kind, state: 'open', lastActivityAt: now })
       managed?.signal.throwIfAborted()
       this.activeResident(residentId)
+      assertThreadAdmitted()
       if (managed === undefined) {
         const live = services.agents.get(sessionId)
         if (live !== undefined) {
@@ -358,6 +371,7 @@ export class ResidentThreads {
           managed?.signal.throwIfAborted()
           this.activeResident(residentId)
           this.assertNotFrozen(sessionId)
+          assertThreadAdmitted()
         } catch (error: unknown) {
           await handle.dispose()
           throw error
@@ -417,6 +431,11 @@ export class ResidentThreads {
     if (reason !== undefined) throw new ResidentAdmissionDenied(residentId, reason)
   }
 
+  private assertThreadAdmitted(residentId: ResidentId): void {
+    const reason = this.options.denyThreadAdmission(residentId)
+    if (reason !== undefined) throw new ResidentAdmissionDenied(residentId, reason)
+  }
+
   private isFrozen(agent: Agent): boolean {
     const binding = residentBindingForSession(this.options.bindings, agent.session, id => this.options.ctx.get('sessions')?.get(id))
     return binding !== undefined && (this.options.domain.table('thread_freezes').get(binding.sessionId) !== undefined
@@ -461,6 +480,7 @@ export class ResidentThreads {
       this.options.humanDisplayName,
       () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
       message => this.readIdentityMessage(message),
+      id => this.roleTitles(id),
     ))
   }
 
@@ -475,6 +495,32 @@ export class ResidentThreads {
       const index = this.identityReaders.indexOf(reader)
       if (index !== -1) this.identityReaders.splice(index, 1)
     }
+  }
+
+  /**
+   * Register a source of the role titles the identity context renders.
+   * @param source - returns a resident's current role titles, or `undefined` when it cannot answer.
+   * @returns a disposer that removes the source. Calling it again has no effect.
+   */
+  registerRoleTitles(source: ResidentRoleTitleSource): () => void {
+    this.roleTitleSources.push(source)
+    return () => {
+      const index = this.roleTitleSources.indexOf(source)
+      if (index !== -1) this.roleTitleSources.splice(index, 1)
+    }
+  }
+
+  /**
+   * Read the role titles the registered sources report for a resident.
+   * @param residentId - resident to read.
+   * @returns the first source's answer, or `undefined` when no source answers.
+   */
+  roleTitles(residentId: ResidentId): readonly string[] | undefined {
+    for (const source of this.roleTitleSources) {
+      const titles = source(residentId)
+      if (titles !== undefined) return titles
+    }
+    return undefined
   }
 
   private readIdentityMessage(message: Parameters<ResidentIdentityMessageReader>[0]): ReturnType<ResidentIdentityMessageReader> {
@@ -584,7 +630,7 @@ export class ResidentThreads {
         if (change.domain === 'resident' && change.table === 'residents' && change.key === residentId) control.invalidate()
       })
       control.signal.addEventListener('abort', dispose, { once: true })
-      return { name: 'resident-charter', admits: candidate => charter().capabilities?.skills.includes(candidate.name) ?? true }
+      return { name: 'resident-charter', admits: candidate => admitsSkill(charter().capabilities, candidate.name) }
     })
     const removeGuard = ctx.tools.guardBody((execution, tool) => {
       if (applied !== selection()) return 'The resident plugin selection has changed. Prepare the next request before running tools.'
@@ -681,6 +727,13 @@ export class ResidentThreads {
       if (this.queues.get(key) === tail) this.queues.delete(key)
     }
   }
+}
+
+/** Apply the skill allowlist of {@link AgentCapabilityConfig.skills}; a charter without capabilities admits every skill. */
+function admitsSkill(capabilities: AgentCapabilityConfig | undefined, name: string): boolean {
+  if (capabilities === undefined) return true
+  if (capabilities.skills.length === 0 && Object.hasOwn(capabilities.pluginPermissions ?? {}, SKILL_PLUGIN_ID)) return true
+  return capabilities.skills.includes(name)
 }
 
 function charterModel(selected?: string): ModelSelection | undefined {

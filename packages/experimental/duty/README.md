@@ -63,7 +63,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 |---|---|
 | `registerSource(source)` | Registers an external or timer-based `TriggerSource`, returning a disposer to stop it. |
 | `deliver(event, options?)` | Runs admission. Omit options for Duty-owned quiet-hours timers; `{ deferredRedelivery: 'caller' }` returns the deferral without a timer, leaving retry and recovery to the caller. |
-| `pause(target, reason, actor)` | Stores a pause for `'all'`, a resident, or a circle on behalf of `actor`. |
+| `pause(target, reason, actor)` | Stores a pause for `'all'`, a resident, or a circle on behalf of `actor`. A pause that covers a resident also makes `ctx.residents.openThread` and daily triage reject that resident with `ResidentAdmissionDenied` until it is resumed; open turns continue. From the start of Duty loading until the stored pauses are read, those calls reject every resident. Before the Duty plugin starts loading, no pause check is registered. |
 | `resume(target, actor)` | Deletes the stored pause for the target. |
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |
 | `ledger(resident, range?)` | Returns the resident's ledger records, newest first, bounded by `since`, `until`, or `limit`. |

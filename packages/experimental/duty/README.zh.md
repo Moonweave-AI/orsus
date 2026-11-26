@@ -63,7 +63,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 |---|---|
 | `registerSource(source)` | 注册外部或基于定时器的 `TriggerSource`，返回用于停止它的清理函数。 |
 | `deliver(event, options?)` | 运行准入。省略选项时由 Duty 管理静默时段定时器；`{ deferredRedelivery: 'caller' }` 返回延期而不设定时器，由调用方负责重试与恢复。 |
-| `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。 |
+| `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。覆盖某个常驻智能体的暂停还会让 `ctx.residents.openThread` 与每日分流以 `ResidentAdmissionDenied` 拒绝它，直到恢复；已打开的轮次继续运行。从 Duty 开始加载到读出已存暂停记录之前，这些调用拒绝所有常驻智能体。Duty 插件开始加载之前没有注册任何暂停检查。 |
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |

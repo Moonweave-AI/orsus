@@ -27,6 +27,12 @@ Give an agent a durable identity that outlives Sessions: `ctx.residents` provisi
 
 An approved charter can select a provider/model route, a system prompt, skills, MCP servers and a subset of the resident preset’s plugins. The ordinary thread applies the charter when opening its Agent.
 
+`capabilities.pluginPermissions` stores `read`, `ask`, or `write` per selected plugin id: a module name in `plugins`, or `mcp:<server>` for a name in `mcpServers`. A selected id without an entry has `read`; `resolvePluginPermissions` returns the full map. A key naming an unselected id, or another level, is rejected with `ResidentInputInvalid`, and stored data containing one fails the load. Changing the map changes the protected `capabilities` field. This package stores the levels and does not enforce them per tool call.
+
+`capabilities.skills` is the list of skills the resident may load, and an empty list admits none. The one exception is a charter whose `pluginPermissions` names `@moonweaveai/dsh-tool-skill`: an empty list then admits every skill the Agent can see.
+
+A charter's `role` is optional. `resident:identity` renders the titles returned by the first `registerRoleTitles` source that answers for the resident, otherwise the charter's `role`: `Role: "<title>"` for one, `Roles: [...]` for none or several.
+
 ### When to choose it
 
 Choose it when residents, their charters, and their lifecycle state must survive restarts and be shared by several packages. Use an Agent Team instead for short-lived teammates inside one activation; team members are not residents.
@@ -62,16 +68,20 @@ This package does not answer questions, search Sessions, recall memory, or creat
 
 | Call | Result |
 |---|---|
-| `provision({ name, charter, state? }, approval)` | Validates the charter and `approval`, creates the resident at charter revision 1, and records `approval` on it. The state is `active` unless `probation` is requested. |
+| `provision({ name, charter }, approval)` | Validates the charter and `approval`, creates an `active` resident at charter revision 1, and records `approval` on it. |
+| `rename(id, name, expectedRevision, approval?)` | Changes the name only when `expectedRevision` is current, appending revision `expectedRevision + 1` that repeats the charter and records a supplied approval. Reports `charter-amended`; proposals based on the old revision become stale. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
 | `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
-| `activateProbation(id, settledAt)` | Apply a persisted Workforce pass to the current probation enrollment. An archived, frozen, or newer reactivated enrollment cannot use that result. A repeated activation leaves the current state in place. |
+| `activateProbation(id, settledAt)` | Apply a persisted Workforce pass to a resident still stored as `probation`. An archived, frozen, or newer reactivated enrollment cannot use that result; a frozen or fenced resident reports `ineligible` even when stored as `active`. Otherwise an `active` resident reports `already-active`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
-| `reactivate(id, { approvedBy, reason })` | Restore an archived identity in probation at its latest applied charter, keeping memory and Session associations. Repeat the same approval and reason safely; external grants require new approvals. Failure throws `ResidentReactivationFailed` and leaves archival intact. |
+| `reactivate(id, { approvedBy, reason })` | Restore an archived identity to `active` at its latest applied charter, keeping memory and Session associations. Repeat the same approval and reason safely; external grants require new approvals. Failure throws `ResidentReactivationFailed` and leaves archival intact. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, `archived`, `reactivated`, and `activated` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). Rejects with `ResidentAdmissionDenied` when a registered admission precondition refuses the resident. |
+| `registerThreadAdmissionPrecondition(precondition)` | Registers a `deny(residentId)` check consulted only when `openThread` or daily triage opens or resumes a thread. It leaves Session use, running turns, and host maintenance unaffected; Duty registers its pause here. |
+| `registerRoleTitles(source)` | Registers the source of the role titles `resident:identity` renders; returns a function that removes it. |
+| `roleTitles(id)` | Returns the titles from the registered source, or `undefined` when the charter's `role` applies. |
 | `registerAdmissionPrecondition(precondition)` | Registers a `deny(residentId)` check consulted before a thread opens, before a bound Session is used, and when a turn starts on a live thread. The first denial wins, an empty reason is still a denial, and no registration leaves admission unchanged. Returns a function that removes the check; it throws after the plugin unloads. |
 
 `ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
@@ -129,12 +139,12 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Workforce offboarding holds a separate durable admission fence tied to its approval request. Releasing an editor freeze leaves that fence in force. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
+`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Workforce offboarding holds a separate durable admission fence tied to its approval request. Releasing an editor freeze leaves that fence in force. The release that removes a resident's last freeze or fence also moves a stored `probation` or `dormant` state to `active` and reports `activated`. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `resident` domain keeps residents, charter revisions, Session thread bindings, and pending forget requests in one storage unit. The atomic migration to version 2 marks existing charter revisions as applied and preserves their keys, approvals, and timestamps, plus thread bindings and forget requests. A charter amendment writes the revision and updates the resident record in one transaction.
+The `resident` domain keeps residents, charter revisions, Session thread bindings, and pending forget requests in one storage unit. The atomic migration from version 1 marks existing charter revisions as applied and preserves their keys, approvals, and timestamps, plus thread bindings and forget requests. Upgrading versions 1 to 3 to version 4 moves `probation` and `dormant` residents to `active`, except those with an admission freeze or offboarding fence. It leaves freeze tables unchanged and, from versions 2 and 3, charter revisions too. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-agent-model/guide.md). A charter amendment writes the revision and updates the resident record in one transaction.
 
 The separate `commitment` domain stores authorized obligations with a member reference, deadline, and Session event. Promotion writes the obligation and its extraction key and candidate ordinal in the same transaction. Episode extraction stores candidates only.
 

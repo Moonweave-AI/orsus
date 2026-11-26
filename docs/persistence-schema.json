@@ -406,7 +406,7 @@
       "kind": "event",
       "event": "agent/inbox/spliced",
       "surface": false,
-      "digest": "392eaea267a4a9765d16b92d0acbe37c8281b2ffbff9bf1690f258cae36e3d84",
+      "digest": "cb30d701983d135520deee7af76c01ceea0bae4291b46d9693f4d4d09b4b52df",
       "schema": {
         "root": 0,
         "nodes": [
@@ -3273,7 +3273,12 @@
               {
                 "name": "roleTitle",
                 "type": 7,
-                "optional": false
+                "optional": true
+              },
+              {
+                "name": "roleTitles",
+                "type": 207,
+                "optional": true
               },
               {
                 "name": "variant",
@@ -7105,7 +7110,7 @@
       "kind": "event",
       "event": "developer/message",
       "surface": true,
-      "digest": "ef409dda21253ea4ce831508d1b7c49e25569d7afb38c2fc675087816ec76718",
+      "digest": "68779bde889fcb4dd936e1e0a6cfd7b27a75a93173f7718ecdc09c7d1a3f796f",
       "schema": {
         "root": 0,
         "nodes": [
@@ -9697,7 +9702,12 @@
               {
                 "name": "roleTitle",
                 "type": 7,
-                "optional": false
+                "optional": true
+              },
+              {
+                "name": "roleTitles",
+                "type": 184,
+                "optional": true
               },
               {
                 "name": "variant",
@@ -13487,7 +13497,7 @@
       "kind": "event",
       "event": "session/title-llm-request",
       "surface": false,
-      "digest": "4fd8ed5c6f4509246116ebce71abd2f991270e93093ce5d493dc68cd64494e32",
+      "digest": "a64005af06c3dd5c205538e4fe640747c437889355554f47fc25d9c43a3d5284",
       "schema": {
         "root": 0,
         "nodes": [
@@ -16689,7 +16699,12 @@
               {
                 "name": "roleTitle",
                 "type": 10,
-                "optional": false
+                "optional": true
+              },
+              {
+                "name": "roleTitles",
+                "type": 230,
+                "optional": true
               },
               {
                 "name": "variant",
@@ -21092,7 +21107,7 @@
       "kind": "event",
       "event": "user/message",
       "surface": true,
-      "digest": "31dcc32a8db5eef13301b0e36d5d96e10fde81ec249141ab004e30b4b7089615",
+      "digest": "6c257d6e6c7ea1c8a30b4deefee32fd6304da5efb30d0ad535f63bf5600e6232",
       "schema": {
         "root": 0,
         "nodes": [
@@ -21818,7 +21833,12 @@
               {
                 "name": "roleTitle",
                 "type": 5,
-                "optional": false
+                "optional": true
+              },
+              {
+                "name": "roleTitles",
+                "type": 47,
+                "optional": true
               },
               {
                 "name": "variant",
@@ -25046,6 +25066,15 @@
       ]
     },
     {
+      "digest": "02bcf5848ba2fb0224d849e599bd1604160276f7316321af3822ce84bbd1ebed",
+      "names": [
+        "packages/llm/llm/src/message.ts#DeveloperMessage"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:159"
+      ]
+    },
+    {
       "digest": "0341d4c3dfcd53253cdc1e789d9130d3cd848b6f8b0706bf92f313a68b39ff23",
       "names": [],
       "sources": []
@@ -25348,6 +25377,13 @@
       "names": [],
       "sources": [
         "packages/deliverables/tool-present/src/types.ts:15"
+      ]
+    },
+    {
+      "digest": "15412ebe878606fba599363b0ea4c08d2edab2b74c3abb8123537f1c1c7a9961",
+      "names": [],
+      "sources": [
+        "packages/core/session/src/types.ts:312"
       ]
     },
     {
@@ -25695,11 +25731,6 @@
       "sources": []
     },
     {
-      "digest": "2971f0d0ec07c9c7205fc66116cb0e9db548f7074f333efe1756d9d79f8782ce",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "297fbd8067d7815adae02b89790ec6ff5fb7c2cb0d0eb026e1746c24ec857761",
       "names": [],
       "sources": []
@@ -25796,13 +25827,6 @@
       ]
     },
     {
-      "digest": "2edd417585bda9a7193aaafba4e6546581b57f42a258adfe308af4e21898d40f",
-      "names": [],
-      "sources": [
-        "packages/core/agent/src/types.ts:96"
-      ]
-    },
-    {
       "digest": "2f1e6a7ebace43d727ae138ddcd352eb3813960009e5805b8c5ac84300c97716",
       "names": [
         "packages/attachment/attachment/src/types.ts#ImageMediaType"
@@ -25849,20 +25873,6 @@
       ]
     },
     {
-      "digest": "31d0ddd5770d96c9c8762d136743c3e9d24c9d84d030a39c85e05df2fb77733b",
-      "names": [
-        "packages/llm/llm/src/message.ts#Message"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:198"
-      ]
-    },
-    {
-      "digest": "31dcc32a8db5eef13301b0e36d5d96e10fde81ec249141ab004e30b4b7089615",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "326a9bfda27dda5882fb3cbe6e715df41dae2298fdae3d66437457268a665693",
       "names": [
         "packages/llm/llm/src/call-config.ts#LlmCallConfigAdapterDefaults"
@@ -25887,6 +25897,11 @@
     },
     {
       "digest": "33d73b60d1d1bfc788176037ad7685b4de38b09495592088f1356d2273c7a3a3",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "33dda430c7734859070121c00c95dace2c3780a21c3c70371fced58a4524df21",
       "names": [],
       "sources": []
     },
@@ -25971,11 +25986,6 @@
       "sources": [
         "packages/feedback/message-feedback/src/types.ts:17"
       ]
-    },
-    {
-      "digest": "392eaea267a4a9765d16b92d0acbe37c8281b2ffbff9bf1690f258cae36e3d84",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "39aea4918333186466d0ef13e5e330d432c2e5f679709684037119207b9ec39a",
@@ -26207,7 +26217,7 @@
       "digest": "49c34892a444ea2ecf5c5412314f5b7eb81f7dd53596c60b423778c18b9aba76",
       "names": [],
       "sources": [
-        "packages/experimental/resident/src/context.ts:21"
+        "packages/experimental/resident/src/context.ts:24"
       ]
     },
     {
@@ -26375,11 +26385,6 @@
       "sources": []
     },
     {
-      "digest": "4fd8ed5c6f4509246116ebce71abd2f991270e93093ce5d493dc68cd64494e32",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "50cf02d875f8a1f1411f4a6fbcffab9120ccef5f74a47331fbf29480e5f68f48",
       "names": [],
       "sources": []
@@ -26508,6 +26513,13 @@
       "sources": []
     },
     {
+      "digest": "58d90d0716401c8e56f806f03257c5adb8c4d23bbcdfc61fa2a16c3218490575",
+      "names": [],
+      "sources": [
+        "packages/core/agent/src/types.ts:96"
+      ]
+    },
+    {
       "digest": "58f94390b982f8a5ac1f4f235ba612557f4a1dc4a995d8b1cec63ce7639decb0",
       "names": [],
       "sources": []
@@ -26617,6 +26629,15 @@
       ],
       "sources": [
         "packages/subagent/subagent/src/descriptor.ts:61"
+      ]
+    },
+    {
+      "digest": "60742c497525019b9b71cf5bf577bf1086ac94daeb8474af9843d6554564eabd",
+      "names": [
+        "packages/experimental/duty/src/types.ts#DutyTriggerExperiment"
+      ],
+      "sources": [
+        "packages/experimental/duty/src/types.ts:281"
       ]
     },
     {
@@ -26742,6 +26763,11 @@
       "sources": []
     },
     {
+      "digest": "68779bde889fcb4dd936e1e0a6cfd7b27a75a93173f7718ecdc09c7d1a3f796f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "688e853dc149f0d30b31765c12ec7e3be74169bdf1a4c6463a10b945d50cc1b8",
       "names": [],
       "sources": []
@@ -26767,15 +26793,6 @@
       "digest": "69d238a6e9b08d67f601b1825962963d8d3523cb69ebf6208c697dc5d058c199",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "6aa68a5cd85b7dbaeaece04e0ea3b62f595cb53014bcf8684e42061230a59a79",
-      "names": [
-        "packages/llm/llm/src/message.ts#MessageSource"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:138"
-      ]
     },
     {
       "digest": "6ab45ac76839722df912f3ba50f1c6b41f2d614bde11f1aabfae04117ccdc80d",
@@ -26819,6 +26836,11 @@
     },
     {
       "digest": "6c1cccb433ddc153facb380c7dda956237ba5c31f8a532a69142dc277890cc9b",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "6c257d6e6c7ea1c8a30b4deefee32fd6304da5efb30d0ad535f63bf5600e6232",
       "names": [],
       "sources": []
     },
@@ -26938,15 +26960,6 @@
       "sources": []
     },
     {
-      "digest": "7379573d6dc9b21daebac8d860d47b8ad9ba79a4be79b940e835bed5d0244a93",
-      "names": [
-        "packages/llm/llm/src/message.ts#UserMessage"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:164"
-      ]
-    },
-    {
       "digest": "7382c4fc95fe8c5db65ca4d9da572b115d0dbb818b7f32c22ab040318ffbb4bc",
       "names": [],
       "sources": []
@@ -26955,13 +26968,6 @@
       "digest": "73d4d717f0413b832b3a54a0116d120516e43fb2f324e009cbb6faee33a1292a",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "73de368a0a02839d62a35de72a6ded76428823daeb05546102ef81fffe5061d8",
-      "names": [],
-      "sources": [
-        "packages/experimental/duty/src/execution.ts:16"
-      ]
     },
     {
       "digest": "750a2b129d67704df675c06823c20c80b65cbae89d5aaa914fd5a72e3df395b5",
@@ -27217,6 +27223,15 @@
       ]
     },
     {
+      "digest": "8525e0e31fb876451c733b0f157f94fd227a212ceaf0a5a3d8580fb2aacdc515",
+      "names": [
+        "packages/session/session-title-llm/src/index.ts#SessionTitleLlmRequestEventData"
+      ],
+      "sources": [
+        "packages/session/session-title-llm/src/index.ts:37"
+      ]
+    },
+    {
       "digest": "854db3efdfb0cd39d30953b28703e519c121f1115cebfffc40369fe86c406dd1",
       "names": [],
       "sources": []
@@ -27400,6 +27415,11 @@
       "sources": []
     },
     {
+      "digest": "92d78e73c914356ae938c2a5e3fe8e94011787760d59823b9b5f9e4f4b627a17",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "930c1cd289def119d443e19dd90008916bf035f0a4d23e07241e7f050f2b89b7",
       "names": [
         "packages/interaction/user-approval/src/types.ts#ApprovalOutcome"
@@ -27484,25 +27504,11 @@
       ]
     },
     {
-      "digest": "978cfb89f0df388284b08999933ab9ae0a38de673b22d0b334b3ccf278f0105f",
-      "names": [
-        "packages/llm/llm/src/message.ts#DeveloperMessage"
-      ],
-      "sources": [
-        "packages/llm/llm/src/message.ts:159"
-      ]
-    },
-    {
       "digest": "9890113e97dd3541787bfe6704f2b223d3a890b5325ca0acae2b0398909b413e",
       "names": [],
       "sources": [
         "packages/sandbox/sandbox-policy/src/session-mode.ts:33"
       ]
-    },
-    {
-      "digest": "98e143a7aae66f8cc26c75a9b18924b030621e4ccc9950e9c4fec9f4082a0b12",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "99135d8a3937977955eaac5f8f04f930dcd1562f8450a54a51cde9b921dd59a6",
@@ -27697,6 +27703,11 @@
     },
     {
       "digest": "a56df7ec6d9cf9adfec636dd817e93000e21b2a0a2a1dc4877e20286190a8b12",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "a64005af06c3dd5c205538e4fe640747c437889355554f47fc25d9c43a3d5284",
       "names": [],
       "sources": []
     },
@@ -27939,13 +27950,6 @@
       "digest": "b1664fa89f8eab49a14e7e3168d8bc4da4aa9fd76332f6c4a053d839e5276ae7",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "b1d0a33418d82f649b65fd15d1d79b7ffbff6d95adcd0552c3028ee486c0f00f",
-      "names": [],
-      "sources": [
-        "packages/core/session/src/types.ts:312"
-      ]
     },
     {
       "digest": "b1ebd5cda47d90d980bb05bffc3f970c51537b9aff15b3bc3d639811727741b1",
@@ -28236,6 +28240,15 @@
       ]
     },
     {
+      "digest": "c194a92636cb687e661443b1a0058bb045887db325cad8cd1eb51dee30b780fc",
+      "names": [
+        "packages/llm/llm/src/message.ts#Message"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:198"
+      ]
+    },
+    {
       "digest": "c1e1622166f57c10c79f9f47b5f300a3b2f42e4fd198ebb4a2290f223c0cf4ac",
       "names": [],
       "sources": []
@@ -28303,6 +28316,13 @@
       "sources": []
     },
     {
+      "digest": "c5702cf56fb3e9d4e961f69be6962d738af2c0d01a80f83a6d4fbfc0d770d0c6",
+      "names": [],
+      "sources": [
+        "packages/experimental/duty/src/execution.ts:16"
+      ]
+    },
+    {
       "digest": "c589e938cc0e4989df8b82abef6339de621f0dc4fe62c230d145b94996af7f92",
       "names": [],
       "sources": []
@@ -28362,6 +28382,11 @@
     },
     {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "cb30d701983d135520deee7af76c01ceea0bae4291b46d9693f4d4d09b4b52df",
       "names": [],
       "sources": []
     },
@@ -28820,11 +28845,6 @@
       "sources": []
     },
     {
-      "digest": "ef409dda21253ea4ce831508d1b7c49e25569d7afb38c2fc675087816ec76718",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "ef4f00923b9edbae15c7ef05320280bf61147ca17146cf59690359bfd5e5da45",
       "names": [],
       "sources": []
@@ -29010,6 +29030,15 @@
       ]
     },
     {
+      "digest": "faa8893039aea032155aa0fbbdb40a5486c9827edc69498bf7061bf8d33e69a4",
+      "names": [
+        "packages/llm/llm/src/message.ts#UserMessage"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:164"
+      ]
+    },
+    {
       "digest": "fab2bb09bc5e3b9db0685e8f5500b029af1a2b33e70bc703c1d5d0f596fbc1fd",
       "names": [
         "packages/sandbox/sandbox/src/index.ts#SandboxMode"
@@ -29032,15 +29061,6 @@
       "digest": "fb8b6a2e53cb9cf44c551176de0fb77d1ddc60037b99a891ff8a860b6d5c29a0",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "fbc062a0e7b936a995293300ad36d202a5a5b837364a34e29d02adf63b23641a",
-      "names": [
-        "packages/session/session-title-llm/src/index.ts#SessionTitleLlmRequestEventData"
-      ],
-      "sources": [
-        "packages/session/session-title-llm/src/index.ts:37"
-      ]
     },
     {
       "digest": "fbd2c74b346a1595b376139c587fadd23e4a21acc9c0abce342975b6cfc60986",
@@ -29077,18 +29097,18 @@
       "sources": []
     },
     {
-      "digest": "fdf9a2440fa64fd3d0536f3cfeef15019509e92cd2e0eb4f0613fbdc8898b646",
-      "names": [
-        "packages/experimental/duty/src/types.ts#DutyTriggerExperiment"
-      ],
-      "sources": [
-        "packages/experimental/duty/src/types.ts:281"
-      ]
-    },
-    {
       "digest": "fe1a7acdeed4d0f5ab483396eaa5b3dc97263b7c10eb4da2f0028cb01728bfc9",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "fe5b4acb5d37b86ffa2ad2306cdd566cce9165bfeb3c7626ebaa6ef8f8a8ce69",
+      "names": [
+        "packages/llm/llm/src/message.ts#MessageSource"
+      ],
+      "sources": [
+        "packages/llm/llm/src/message.ts:138"
+      ]
     },
     {
       "digest": "fe792a6cd430494503837e21e79f91677704ccdd9e870c679aabd7d43ed47ddd",

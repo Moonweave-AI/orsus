@@ -1,27 +1,45 @@
 /**
- * Admission precondition shared by resident thread opens and duty delivery.
- * Reconciliation refuses every resident. After it finishes, offboarding and archived workforce records stay refused.
+ * Workforce eligibility, shared by resident thread opens, duty delivery, A2A exposure, and offboarding successors.
+ * Reconciliation refuses every resident. Offboarding and archived records are refused every use; residents still being
+ * hired may open threads but not take outside work.
  * @module @moonweaveai/dsh-experimental-workforce/admission
  */
 
 import type { DutyLifecycleAdmission } from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentAdmissionPrecondition } from '@moonweaveai/dsh-experimental-resident'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { WorkforceService } from './types.ts'
+import type { WorkforceService, WorkforceState } from './types.ts'
 
 const PENDING = 'Workforce offboarding reconciliation has not finished.'
 
+/** `thread` is the resident's own threads and duties; `assignment` is work another party gives it. */
+export type WorkforceAdmissionUse = 'thread' | 'assignment'
+
+/** The uses each record state allows. */
+const ALLOWED: Readonly<Record<WorkforceState, readonly WorkforceAdmissionUse[]>> = {
+  requisition: ['thread'],
+  rejected: [],
+  assembly: ['thread'],
+  probation: ['thread'],
+  active: ['thread', 'assignment'],
+  improvement: ['thread', 'assignment'],
+  dormant: ['thread', 'assignment'],
+  offboarding: [],
+  archived: [],
+}
+
 /**
  * The workforce admission precondition. One host calls {@link beginReconciliation} and {@link endReconciliation}.
- * A resident with no workforce record is allowed once reconciliation has finished.
+ * Once reconciliation has finished, a resident with no workforce record is allowed unless a pending assembly may have
+ * provisioned it, which refuses outside work.
  */
 export class WorkforceAdmission implements ResidentAdmissionPrecondition, DutyLifecycleAdmission {
   private depth = 0
 
   /**
-   * @param workforce - reader of the current workforce record. The record is read at each check.
+   * @param workforce - reader of the current workforce record and pending assemblies, both read at each check.
    */
-  constructor(private readonly workforce: Pick<WorkforceService, 'record'>) {}
+  constructor(private readonly workforce: Pick<WorkforceService, 'record' | 'assembling'>) {}
 
   /** Count one startup reconciliation. Thread opens and duty delivery stay refused until the matching end. */
   beginReconciliation(): void {
@@ -50,15 +68,27 @@ export class WorkforceAdmission implements ResidentAdmissionPrecondition, DutyLi
   }
 
   /**
-   * Refuse one resident while reconciliation is in progress or the workforce record is offboarding or archived.
+   * Refuse one resident's thread or duty.
    * @param residentId - resident that would open a thread or receive a duty.
    * @returns the denial reason, or undefined when this check allows the resident.
    */
   deny(residentId: ResidentId): string | undefined {
+    return this.refusal(residentId, 'thread')
+  }
+
+  /**
+   * The one eligibility decision over reconciliation, the workforce record, and pending assembly.
+   * @param residentId - resident that would be used.
+   * @param use - what the caller would give the resident.
+   * @returns the refusal reason, or undefined when Workforce allows the use.
+   */
+  refusal(residentId: ResidentId, use: WorkforceAdmissionUse): string | undefined {
     if (this.depth > 0) return PENDING
     const state = this.workforce.record(residentId)?.state
-    if (state === 'offboarding') return 'Resident workforce state is offboarding.'
-    if (state === 'archived') return 'Resident workforce state is archived.'
-    return undefined
+    if (state === undefined) {
+      return use === 'assignment' && this.workforce.assembling(residentId)
+        ? 'Resident workforce assembly has not finished.' : undefined
+    }
+    return ALLOWED[state].includes(use) ? undefined : `Resident workforce state is ${state}.`
   }
 }

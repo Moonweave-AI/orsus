@@ -59,6 +59,8 @@ export async function setup(options: {
   a2a?: ConfigInput | false
   bus?: Partial<BusConfig>
   plugin?: Partial<A2aPluginOptions>
+  /** Runs before the A2A plugin mounts, to provide optional services. */
+  before?: (harness: A2aHarness) => void
 } = {}): Promise<A2aHarness> {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-13T09:00:00.000Z'))
@@ -96,6 +98,7 @@ export async function setup(options: {
   const harness: A2aHarness = {
     ctx, clock, bus: ctx.agentBus, ada, eve, followups, steered, inbox, views, failOpen, runtime: undefined, ids,
   }
+  options.before?.(harness)
   if (options.a2a !== false) {
     await ctx.plugin(createA2aPlugin({
       clock,
@@ -124,6 +127,7 @@ export async function gatewayOver(
     tasks,
     bus: harness.bus,
     residents: harness.ctx.residents,
+    admissionRefusal: () => undefined,
     clock: harness.clock,
     createId: harness.ids,
     config: settings,

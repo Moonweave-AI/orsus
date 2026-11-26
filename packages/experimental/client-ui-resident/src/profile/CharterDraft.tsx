@@ -236,7 +236,7 @@ export function CharterDraft({
         <div className={css.actions}>
           {openDraft !== undefined && <button type="button" className={css.button} disabled={busy} onClick={() => {
             openDraft(t('draft.nativePrompt', {
-              name: profile.name, role: profile.charter.role.title, purpose: form.purpose, responsibilities: form.accountabilities,
+              name: profile.name, role: profile.charter.role?.title ?? t('charter.none'), purpose: form.purpose, responsibilities: form.accountabilities,
             }), profile.charter.presetId)
           }}>{t('draft.native')}</button>}
           <button type="submit" className={css.primaryButton} disabled={busy || saved !== null || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>

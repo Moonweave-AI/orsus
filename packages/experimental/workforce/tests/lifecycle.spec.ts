@@ -71,6 +71,41 @@ describe('lifecycle', () => {
     ])
   })
 
+  it('refuses a passing probation result while the resident is frozen, and still accepts a failing one', async () => {
+    let frozen = true
+    const activateProbation = vi.fn<ResidentService['activateProbation']>(async () => 'activated')
+    const h = await boot({ activateProbation, getResidentControls: () => ({
+      fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined,
+      isResidentFrozen: () => frozen,
+    }) })
+    const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
+    await h.workforce.startProbation(residentId)
+    const result = { passRate: 1, evaluated: 4, safetyPassed: true }
+    await expect(h.workforce.completeProbation(residentId, result)).rejects.toMatchObject({ code: 'invalid' })
+    expect(h.workforce.record(residentId)).toMatchObject({ state: 'probation' })
+    expect(activateProbation).not.toHaveBeenCalled()
+    frozen = false
+    await expect(h.workforce.completeProbation(residentId, result)).resolves.toMatchObject({ state: 'active' })
+    const next = await h.workforce.assemble((await approvedRequisition(h)).id)
+    await h.workforce.startProbation(next.residentId)
+    frozen = true
+    await expect(h.workforce.completeProbation(next.residentId, { ...result, safetyPassed: false }))
+      .resolves.toMatchObject({ state: 'archived' })
+  })
+
+  it('treats every resident as assembling while a pending assembly cannot name its resident', async () => {
+    const h = await boot({ withAssembler: false })
+    const stranger = ResidentId('stranger')
+    expect(h.workforce.assembling(stranger)).toBe(false)
+    h.workforce.registerAssembler({
+      assemble: () => Promise.reject(new Error('interrupted')),
+      reassemble: () => Promise.resolve(),
+    })
+    const requisition = await approvedRequisition(h)
+    await expect(h.workforce.assemble(requisition.id)).rejects.toThrow('interrupted')
+    expect(h.workforce.assembling(stranger)).toBe(true)
+  })
+
   it('walks requisition to archived and back to assembly with history for every transition', async () => {
     const h = await boot()
     const events: WorkforceTransition[] = []

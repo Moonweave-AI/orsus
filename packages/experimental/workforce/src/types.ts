@@ -375,6 +375,14 @@ export interface WorkforceAssembler {
    * @param approval - the human approval of the rehire.
    */
   reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>
+
+  /**
+   * Read the resident that {@link assemble} has provisioned so far for a pending requisition. Without this method,
+   * Workforce refuses outside work to every resident that has no record while any assembly is pending.
+   * @param requisition - a requisition whose assembly has not finished.
+   * @returns the resident id, or undefined when none was provisioned.
+   */
+  provisioned?(requisition: Requisition): ResidentId | undefined
 }
 
 /** One idempotent offboarding step, such as handing off tasks or revoking grants; the offboarding package registers them. */
@@ -665,6 +673,13 @@ export interface WorkforceService {
    * @returns the record, or `undefined` when the resident was never assembled.
    */
   record(residentId: ResidentId): WorkforceRecord | undefined
+
+  /**
+   * Whether an unfinished assembly may have provisioned this resident before its record was written.
+   * @param residentId - resident without a record.
+   * @returns true when a pending assembly provisioned it, or when no assembler can tell.
+   */
+  assembling(residentId: ResidentId): boolean
 
   /**
    * Read every record in hire order.

@@ -15,7 +15,13 @@ import { Config as residentConfig } from '@moonweaveai/dsh-experimental-resident
 import { Config as ritualsConfig } from '@moonweaveai/dsh-experimental-rituals'
 import { Config as workforceConfig } from '@moonweaveai/dsh-experimental-workforce'
 
-interface Row { id: string; name: string; disabled?: unknown; config?: Record<string, unknown> & { plugins?: readonly Row[] } }
+interface Row {
+  id: string
+  name: string
+  disabled?: unknown
+  inject?: string[]
+  config?: Record<string, unknown> & { plugins?: readonly Row[] }
+}
 interface Expression { __jsExpr: string }
 type Env = Record<string, string | undefined>
 
@@ -87,6 +93,10 @@ describe('organization system profile bundle', () => {
     before('agent-bus', 'tool-agent-bus')
     before('space-peer-auth', 'client-ui-home-inbox')
     expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('holds A2A until Workforce can decide which residents it may serve', () => {
+    expect(row('a2a').inject).toEqual(['workforceAdmission'])
   })
 
   it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {

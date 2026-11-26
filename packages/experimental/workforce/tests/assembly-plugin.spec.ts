@@ -90,7 +90,7 @@ async function host(): Promise<Host> {
       if (failures.provision) return Promise.reject(new Error('provision exploded'))
       const id = ResidentId(`resident-${String(views.length + 1)}`)
       const view: ResidentView = {
-        id, name: request.name, state: 'probation', charterRevision: 1,
+        id, name: request.name, state: 'active', charterRevision: 1,
         charter: { ...request.charter, residentId: id, revision: 1 }, createdAt: 0,
       }
       views.push(view)
@@ -365,7 +365,9 @@ describe('resuming assembly when the owner decides', () => {
     const h = await host()
     await start(h)
     await vi.waitFor(() => { expect(h.ctx.get('roleTemplates')).toBeDefined() })
-    h.ctx.provide('residentControls', { fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined } as never)
+    h.ctx.provide('residentControls', {
+      fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined, isResidentFrozen: () => false,
+    } as never)
     h.ctx.workforce.registerOffboarder({ name: 'test', run: async () => undefined })
     const drafted = await h.ctx.workforce.draftRequisition(owner, { ...draft(h), kind: 'standing', expiresAt: undefined })
     const approved = await h.ctx.workforce.decide(drafted.id, 'approved', owner, undefined, 1)

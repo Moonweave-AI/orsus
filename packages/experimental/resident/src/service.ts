@@ -9,10 +9,10 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
 import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
-import type { ResidentIdentityMessageReader } from './context.ts'
+import type { ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import type {
-  ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
+  ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentView, TopicKey,
 } from './types.ts'
 
 /** Input of {@link ResidentService.provision}. */
@@ -21,8 +21,6 @@ export interface ProvisionRequest {
   readonly name: string
   /** Charter revision 1. */
   readonly charter: CharterDraft
-  /** Initial state; defaults to `active`. */
-  readonly state?: Extract<ResidentState, 'probation' | 'active'>
 }
 
 /**
@@ -76,9 +74,9 @@ export interface CharterProposalRequest {
  */
 export interface ResidentService {
   /**
-   * Create a resident whose charter starts at revision 1. Residents in the
+   * Create an `active` resident whose charter starts at revision 1. Residents in the
    * `archived` state do not count toward `maxResidents`.
-   * @param request - name, initial charter, and optional initial state.
+   * @param request - name and initial charter.
    * @param approval - the human approval for creating the resident, recorded on revision 1.
    * @returns the stored resident.
    * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
@@ -139,6 +137,25 @@ export interface ResidentService {
   ): Promise<ResidentView>
 
   /**
+   * Change a resident's display name by compare-and-set on the charter revision. On success the next
+   * revision, which repeats the current charter, is appended with `approval` and the record takes the
+   * new name in one transaction, so a second writer holding the old revision is refused.
+   * Listeners receive `charter-amended`. A charter proposal based on the old revision becomes stale.
+   * @param id - resident to rename.
+   * @param name - new display name; surrounding whitespace is removed.
+   * @param expectedRevision - the revision the caller read.
+   * @param approval - optional human approval, verified and recorded when present.
+   * @returns the renamed resident at revision `expectedRevision + 1`.
+   * @throws ResidentNotFound when no resident has that id.
+   * @throws ResidentArchived when the resident is archived.
+   * @throws CharterRevisionConflict when `expectedRevision` is not the current revision.
+   * @throws ResidentInputInvalid when the name is blank.
+   * @throws CharterApprovalRejected when the approval's principal is not a human editor of the persona page.
+   * @throws CharterVerificationFailed when the approval cannot be checked.
+   */
+  rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView>
+
+  /**
    * Return the Agent of the resident's thread for a topic key. A stored thread
    * reopens on its existing Session. A new topic creates a Session with the
    * charter preset and the deployment default model. The
@@ -153,7 +170,7 @@ export interface ResidentService {
    * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
-   * @throws ResidentAdmissionDenied when a registered admission precondition refuses the resident.
+   * @throws ResidentAdmissionDenied when a registered admission or thread admission precondition refuses the resident.
    */
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
 
@@ -165,6 +182,32 @@ export interface ResidentService {
    * @throws Error when the resident plugin has unloaded.
    */
   registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void
+
+  /**
+   * Register a check consulted only when a thread is opened or resumed through this service, including
+   * daily triage threads. It does not refuse Session use, cancel a running turn, or gate maintenance
+   * threads. The first denial wins. Use it for a reversible pause.
+   * @param precondition - the check. An empty denial string is still a denial.
+   * @returns a disposer that removes this registration.
+   * @throws Error when the resident plugin has unloaded.
+   */
+  registerThreadAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void
+
+  /**
+   * Register the source of the role titles that `resident:identity` renders, such as the organization's
+   * current role assignments. The first source in registration order that returns a list decides it,
+   * and an empty list renders no role. With no answer, the charter's `role` is rendered when present.
+   * @param source - returns a resident's current role titles, or `undefined` when it cannot answer for that resident.
+   * @returns a disposer that removes the source. Calling it again has no effect.
+   */
+  registerRoleTitles(source: ResidentRoleTitleSource): () => void
+
+  /**
+   * Read the role titles the registered sources report for a resident.
+   * @param residentId - resident to read.
+   * @returns the first source's answer, or `undefined` when the charter's `role` applies.
+   */
+  roleTitles(residentId: ResidentId): readonly string[] | undefined
 
   /**
    * Read every stored thread record of one resident without opening or resuming an Agent.
@@ -202,7 +245,7 @@ export interface ResidentService {
   activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation>
 
   /**
-   * Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact.
+   * Restore an archived identity to `active` using its latest applied charter. Memory and Session associations stay intact.
    * No grants are restored; the caller must obtain fresh approvals before granting access.
    * Repeating the same approval and reason returns the restored identity without another change.
    * A later archive requires a new approval; its archive approval and previous reactivation approval cannot be reused.

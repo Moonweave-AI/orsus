@@ -77,7 +77,7 @@ describe('offboarding', () => {
   it('dismisses a pending rehire while the Resident controls provider is unavailable', async () => {
     const releaseOffboardingFence = vi.fn(async () => undefined)
     let controlsAvailable = true
-    const controls = { fenceOffboarding: async () => undefined, releaseOffboardingFence }
+    const controls = { fenceOffboarding: async () => undefined, releaseOffboardingFence, isResidentFrozen: () => false }
     const h = await boot({ getResidentControls: () => controlsAvailable ? controls : undefined })
     const { residentId } = await activeResident(h)
     const offboarding = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Retire.' }, owner)
@@ -101,6 +101,7 @@ describe('offboarding', () => {
       media: disk.media,
       withAssembler: false,
       getResidentControls: () => ({
+        isResidentFrozen: id => host.ctx.residentControls.isResidentFrozen(id),
         releaseOffboardingFence: (id, fence) => host.ctx.residentControls.releaseOffboardingFence(id, fence),
         fenceOffboarding: async (id, fence) => {
           await host.ctx.residentControls.fenceOffboarding(id, fence)
@@ -157,7 +158,7 @@ describe('offboarding', () => {
   it('releases only the approved operation fence when the removed role returns during drain', async () => {
     const releaseOffboardingFence = vi.fn(async () => undefined)
     const fenceOffboarding = vi.fn(async () => undefined)
-    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence, isResidentFrozen: () => false }) })
     const { residentId } = await activeResident(h)
     const role = [...h.roles.values()][0]!
     h.roles.delete(role.id)
@@ -176,7 +177,7 @@ describe('offboarding', () => {
     const unavailable = new Error('Inbox storage unavailable after drain')
     const fenceOffboarding = vi.fn(async () => undefined)
     const releaseOffboardingFence = vi.fn(async () => undefined)
-    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence, isResidentFrozen: () => false }) })
     fenceOffboarding.mockImplementationOnce(async () => {
       vi.spyOn(h.inbox, 'audit').mockImplementationOnce(() => { throw unavailable })
     })
@@ -252,7 +253,7 @@ describe('offboarding', () => {
   it('refuses to resume an offboarding with no recorded approval', async () => {
     const fenceOffboarding = vi.fn(async () => undefined)
     const releaseOffboardingFence = vi.fn(async () => undefined)
-    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence, isResidentFrozen: () => false }) })
     const active = await activeResident(h)
     const historical: WorkforceRecord = {
       ...active, state: 'offboarding', history: [...active.history, {

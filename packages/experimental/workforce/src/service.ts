@@ -86,7 +86,9 @@ export interface WorkforceProviderOptions {
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit' | 'urgencyPhrases'>
   readonly residents: Pick<ResidentService, 'get' | 'activateProbation'>
   /** Resolve the currently mounted owner of the durable Resident admission freeze. */
-  readonly getResidentControls: () => Pick<ResidentControlService, 'fenceOffboarding' | 'releaseOffboardingFence'> | undefined
+  readonly getResidentControls: () => Pick<
+    ResidentControlService, 'fenceOffboarding' | 'releaseOffboardingFence' | 'isResidentFrozen'
+  > | undefined
   /** Task market, when loaded. Its gaps are scanned every `gapScanMinutes`. */
   readonly gapSource?: CapabilityGapSource | undefined
   readonly logger: { warn(message: string): void }
@@ -432,6 +434,10 @@ export class WorkforceProvider implements WorkforceService {
         ...(record.improvement === undefined ? {} : { improvement: undefined }),
       }
       if (!passed) return this.advance(residentId, 'archived', { kind: 'system' }, 'probation failed', patch)
+      // Checked before the record commits, so a refused pass never makes a frozen resident eligible.
+      if (this.options.getResidentControls()?.isResidentFrozen(residentId) === true) {
+        throw new WorkforceInvalid('release the resident admission freeze before completing a passing probation')
+      }
       const next = this.withTransition(record, 'active', { kind: 'system' }, this.now(), 'probation passed', undefined, patch)
       await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, next) })
       await this.activatePassedResidency(residentId, next.since)
@@ -671,6 +677,15 @@ export class WorkforceProvider implements WorkforceService {
   /** @inheritDoc */
   record(residentId: ResidentId): WorkforceRecord | undefined {
     return structuredClone(this.domains.record.table('records').get(residentId))
+  }
+
+  /** @inheritDoc */
+  assembling(residentId: ResidentId): boolean {
+    const pending = [...this.domains.record.table('assemblies').entries()]
+    if (pending.length === 0) return false
+    const assembler = this.assembler
+    if (assembler?.provisioned === undefined) return true
+    return pending.some(([, requisition]) => assembler.provisioned?.(structuredClone(requisition)) === residentId)
   }
 
   /** @inheritDoc */
