@@ -9,7 +9,7 @@ description: "代理不再能通过文件工具，或经 macOS Seatbelt、bubble
 
 ## 变更
 
-没有常驻限制的会话现在获得 [Host 机密保护](../../../../packages/sandbox/sandbox-policy/README.zh.md#understand-the-implementation)。常驻限制保持不变。受保护路径为 Harness 主目录、凭据存储及其临时文件与锁文件、Harness 主目录中的 `.env`，以及 Host 工作目录中的 `.env`。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取。
+没有常驻限制的会话现在获得 [Host 机密保护](../../../../packages/sandbox/sandbox-policy/README.zh.md#understand-the-implementation)。常驻限制保持不变。受保护路径为 Harness 主目录、凭据存储及其临时文件与锁文件、以及 Harness 主目录中的 `.env`。这些会话仍可读取 Host 工作目录中的 `.env`（包括其中保存的模型密钥）；常驻限制仍覆盖该文件。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取。
 
 - 在所有模式和所有操作系统上，文件工具无法读取、搜索或写入受保护路径，包括设置、补丁、配置档、会话日志和存储。在 macOS 和 Linux 上还拒绝 `/proc`、`/dev/fd` 等进程状态路径。
 - 直接放在 Harness 主目录中的符号链接，其目标同样受保护，因此以符号链接形式存在的 `skills` 目录将无法读取。
@@ -21,6 +21,6 @@ description: "代理不再能通过文件工具，或经 macOS Seatbelt、bubble
 ## 迁移
 
 1. 将代理需要读取或编辑的文件移出 Harness 主目录，或把直接放在其中的符号链接替换为真实目录。
-2. 如果代理需要读取项目的 `.env`，不要让它位于 Host 的工作目录。
+2. 不要把不应让代理读取的模型密钥放在项目 `.env` 中；改用凭据存储或 Harness 主目录中的 `.env`。
 3. 对于需要被阻止的 macOS 或 bubblewrap 能力的工作，批准一次 `danger-full-access` 运行，该运行没有保护。
 4. 确认对 `$DSH_HOME/.credentials.yaml` 的 `read` 被拒绝，且工作区读取成功。

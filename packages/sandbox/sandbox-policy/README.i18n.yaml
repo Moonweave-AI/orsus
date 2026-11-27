@@ -33,14 +33,14 @@
   en: 2d560aa6681fcfb8
   zh: e1c6361a6fa40c63
 /moonweaveai-dsh-sandbox-policy/understand-the-implementation/resolution-precedence:
-  en: d4b8b2713ecff46f
-  zh: d052c1028e2b7e03
+  en: 214f52791203bde6
+  zh: 8e08eec3cf21e9d5
 /moonweaveai-dsh-sandbox-policy/understand-the-implementation/the-per-session-store:
   en: d13dabff02f2acfd
   zh: f593888b4ffddf36
 /moonweaveai-dsh-sandbox-policy/understand-the-implementation/model-visible-text:
-  en: 999ecd77b3857811
-  zh: 2cc0a0b2aee08c17
+  en: 4f86fe5dabbc7f48
+  zh: 7e5f97a1b21be041
 /moonweaveai-dsh-sandbox-policy/understand-the-implementation/source-map:
   en: cc7dd675c9915f7d
   zh: d719c4f9de39873a
@@ -65,6 +65,9 @@
 /moonweaveai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/danger-full-access:
   en: 4e28324a011422a1
   zh: bf31ffce30f06a09
+/moonweaveai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/absent-host-secret-protection:
+  en: ab9706538a30222a
+  zh: 3c3223e04393a11b
 /moonweaveai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/token-effect:
   en: e3387fb6eeba1239
   zh: 06a47393057d3e9b

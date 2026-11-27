@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/host-secret-read-protection/guide.md
+/:
+  en: c41efdad23a8e7eb
+  zh: 0f6879331f2f7b4e
+/every-agent-is-protected-from-harness-secrets-and-state:
+  en: dfd2ca69f8f40347
+  zh: 5e688320134a97c6
+/every-agent-is-protected-from-harness-secrets-and-state/change:
+  en: 7f45ead1f10f11bd
+  zh: e5f2e3764d721547
+/every-agent-is-protected-from-harness-secrets-and-state/migration:
+  en: 2d455111f300b1dd
+  zh: feefd071f513f44f

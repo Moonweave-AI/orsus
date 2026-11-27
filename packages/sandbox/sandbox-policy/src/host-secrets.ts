@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-sandbox-policy/src/host-secrets
  */
 
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-credentials'
 import { defaultDshHome, resolveDshHome } from '@moonweaveai/dsh-home-paths'
@@ -21,8 +21,10 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachmen
 /**
  * Name the Harness secrets and state one ordinary Session is protected from:
  * the Harness homes (`DSH_HOME` and the default home) and the files the
- * credential provider names or rewrites. The Session's original workspace stays
- * readable when it lies strictly inside a home.
+ * credential provider names or rewrites. The `.env` in the Host's working
+ * directory is left readable, because it is usually the project's own file; one
+ * inside a home stays covered by that home. The Session's original workspace
+ * stays readable when it lies strictly inside a home.
  * @param ctx - Host context; `credentials` is read when mounted.
  * @param session - the calling Session.
  * @returns the uncanonicalized denial.
@@ -30,9 +32,10 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachmen
 export function hostSecretReadDeny(ctx: Context, session: Session): SandboxReadDenyRequest {
   const homes = [...new Set([resolveDshHome(), defaultDshHome()])]
   const credentials = ctx.get('credentials')
+  const workingDirectoryEnv = resolve('.env')
   return {
     roots: homes,
-    files: [...credentials?.secretPaths() ?? []],
+    files: (credentials?.secretPaths() ?? []).filter(path => path !== workingDirectoryEnv),
     replaced: [...credentials?.replacedSecretPaths() ?? []],
     allow: [
       ...homes.flatMap(home => READABLE_HOME_ENTRIES.map(entry => join(home, entry))),
