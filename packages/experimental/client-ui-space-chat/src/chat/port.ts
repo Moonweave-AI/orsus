@@ -59,7 +59,7 @@ export interface SpaceChatPort {
    * @param signal - cancels the storage read.
    * @returns completed text or its current availability.
    */
-  getRunReply?(request: ChatRunReplyRequest, signal?: AbortSignal): Promise<RemoteResult<ChatRunReply>>
+  readonly getRunReply?: (request: ChatRunReplyRequest, signal?: AbortSignal) => Promise<RemoteResult<ChatRunReply>>
 
   /**
    * Advance the member's read position through a delivered channel message.

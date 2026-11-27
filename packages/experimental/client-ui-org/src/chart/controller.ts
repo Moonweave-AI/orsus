@@ -50,6 +50,7 @@ export class OrgChartController extends TypertRemoteService {
    * @returns every team, with holders limited to members the viewer may read.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async getChart(signal: AbortSignal): Promise<OrgChartView> {
     signal.throwIfAborted()
     const viewer = this.authenticate()
@@ -228,6 +229,7 @@ export class OrgChartController extends TypertRemoteService {
    * @returns active human members and visible residents.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async listAssignmentCandidates(signal: AbortSignal): Promise<readonly OrgAssignmentCandidate[]> {
     signal.throwIfAborted()
     const viewer = this.authenticate()
@@ -438,7 +440,9 @@ function openAssignment(rows: readonly Assignment[]): Assignment | undefined {
 }
 
 function toMemberRef(member: OrgAssignmentMemberRequest): MemberRef | undefined {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
   if (typeof member !== 'object' || member === null || typeof member.id !== 'string'
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     || (member.kind !== 'agent' && member.kind !== 'human')) return undefined
   const id = member.id.trim()
   if (id.length === 0) return undefined

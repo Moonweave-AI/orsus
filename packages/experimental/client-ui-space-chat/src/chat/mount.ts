@@ -1,7 +1,7 @@
 /** Source-safe chat page browser registration. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions } from '@moonweaveai/dsh-api-session-controller/client'
+import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
@@ -50,7 +50,7 @@ export function registerSpaceChat(ctx: ClientContext): void {
     onRead: () => { changes.dispatchEvent(new Event('change')) },
   })
   const retainRun = (id: string, signal: AbortSignal) => {
-    const sessions = ctx.get('sessions') as ISessions | undefined
+    const sessions = ctx.get('sessions')
     if (sessions === undefined) throw new Error(t('run.unavailable'))
     return sessions.retain(id as SessionId, { source: 'spaceChatRun', signal })
   }

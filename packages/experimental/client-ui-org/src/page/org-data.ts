@@ -63,12 +63,12 @@ export interface OrgDataStore {
    * @param call - the Remote call.
    * @returns the outcome. A call without a Remote result reports an unknown outcome.
    */
-  write<T>(call: (port: OrgChartPort, signal: AbortSignal) => Promise<RemoteResult<T>>): Promise<OrgOutcome<T>>
+  readonly write: <T>(call: (port: OrgChartPort, signal: AbortSignal) => Promise<RemoteResult<T>>) => Promise<OrgOutcome<T>>
   /**
    * List the people and agents the owner may assign.
    * @returns the candidates, without rereading the organization.
    */
-  candidates(): Promise<OrgOutcome<readonly OrgAssignmentCandidate[]>>
+  readonly candidates: () => Promise<OrgOutcome<readonly OrgAssignmentCandidate[]>>
   /** Withdraw all data and stop following member access. */
   dispose(): void
 }
@@ -145,11 +145,13 @@ export function createOrgData(sources: {
     const publish = <K extends keyof OrgData>(key: K, value: OrgData[K]): void => {
       if (current === generation && !signal.aborted) state.set({ ...state.getSnapshot(), [key]: value })
     }
+    const chartRead = read(() => sources.chart().getChart(signal), error => chartFailure(error.code, failureKey(error)), before.chart.value)
+      .then((value) => { publish('chart', value) })
+    if (roster === undefined) publish('roster', { loading: false, failure: { kind: 'unavailable', key: 'notice.rosterUnavailable' } })
     await Promise.all([
-      read(() => sources.chart().getChart(signal), error => chartFailure(error.code, failureKey(error)), before.chart.value)
-        .then((value) => { publish('chart', value) }),
+      chartRead,
       roster === undefined
-        ? Promise.resolve(publish('roster', { loading: false, failure: { kind: 'unavailable', key: 'notice.rosterUnavailable' } }))
+        ? Promise.resolve()
         : read(() => roster.listRoster(signal), error => rosterFailure(error.code), before.roster.value)
           .then((value) => { publish('roster', value) }),
     ])

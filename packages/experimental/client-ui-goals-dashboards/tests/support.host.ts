@@ -13,7 +13,7 @@ export function hostNode(): ObjectiveNode {
     progress: 0.5,
     keyResults: [{
       id: KeyResultId('kr'), title: 'Adoption', target: { kind: 'number', start: 0, goal: 100, unit: 'people' },
-      current: 50, state: 'ok', progress: 0.5, objectiveId: id, weight: 1, binding: { kind: 'manual' }, setBy: owner as never,
+      current: 50, state: 'ok', progress: 0.5, objectiveId: id, weight: 1, binding: { kind: 'manual' }, setBy: owner,
       history: [{ at: 1, value: 0, state: 'ok', by: 'binding' }, { at: 2, value: 50, state: 'ok', by: 'binding' }],
       createdAt: 0, updatedAt: 0,
     }],

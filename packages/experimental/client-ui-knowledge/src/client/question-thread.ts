@@ -75,9 +75,11 @@ export class QuestionThread {
     else this.update(id, pending)
     try {
       const result = await this.port.ask({ question }, signal)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (signal.aborted) return
       this.update(id, result.ok ? { phase: 'ready', answer: result.value } : { phase: 'failed', error: failureKey(result.error) })
     } catch {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) this.update(id, { phase: 'failed', error: 'error.generic' })
     }
   }
@@ -96,10 +98,12 @@ export class QuestionThread {
     this.update(id, { ...ready, busy: true })
     try {
       const result = await (kind === 'page' ? this.port.saveAsPage({ threadId }, signal) : this.port.makeTask({ threadId, language: this.publicationLanguage() }, signal))
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (signal.aborted) return
       const destination = result.ok ? kind === 'page' ? { saved: result.value.pageId } : { task: result.value.pageId } : { error: failureKey(result.error) }
       this.update(id, { ...ready, ...destination })
     } catch {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) this.update(id, { ...ready, error: 'error.generic' })
     }
   }

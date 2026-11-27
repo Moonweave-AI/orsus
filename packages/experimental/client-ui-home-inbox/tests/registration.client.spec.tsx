@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
+import * as clientEntry from '../src/client/index.ts'
 import { registerInboxNotifications } from '../src/client/inbox-notifications.tsx'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
@@ -101,22 +101,23 @@ async function setup(
     'shell.overlay': { kind: 'list', scope: 'root' },
     'shell.peek': { kind: 'keyed', scope: 'root' },
   })
+  const remoteMount = vi.spyOn(runtime.remote, '$mount')
   if (withEntrypoint) {
-    vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+    remoteMount.mockImplementation(async () => {
       expect(runtime.slots.entries('main')).toHaveLength(0)
       return async () => {}
     })
   }
   const handle = withEntrypoint
-    ? await runtime.mount({ inject: clientInject, apply: mountClient })
+    ? await runtime.mount(clientEntry)
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted, setMemberAccess, breadcrumbs, sidePeek, showPanel }
+  return { runtime, handle, remoteMount, scripted, setMemberAccess, breadcrumbs, sidePeek, showPanel }
 }
 
 describe('home browser plugin', () => {
   it('mounts the generated contribution before registering the three Web panels', async () => {
-    const { runtime, handle } = await setup(true)
-    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(generated)
+    const { runtime, handle, remoteMount } = await setup(true)
+    expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
     expect(runtime.slots.entries('main')).toHaveLength(3)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)

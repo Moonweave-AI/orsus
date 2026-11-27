@@ -258,7 +258,7 @@ export function Thread({
         <p>{mentionRuns(replyTo.content, channel.members).map(run => run.text).join('')}</p>
       </div>
       <Button variant="ghost" size="sm" className={css.iconButton} title={t('message.replyCancel')}
-        aria-label={t('message.replyCancel')} onClick={() => onReply(() => undefined)} icon={<IconCloseOutlineRegular size={16} />} />
+        aria-label={t('message.replyCancel')} onClick={() => { onReply(() => undefined) }} icon={<IconCloseOutlineRegular size={16} />} />
     </div>}
     <Composer residents={residents} mentions={channel.kind !== 'dm'} t={t} draft={draft}
       placeholder={t('composer.channelPlaceholder', { name: channelLabel })}

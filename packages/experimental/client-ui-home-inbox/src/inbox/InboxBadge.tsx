@@ -1,6 +1,6 @@
 /** The sidebar's count of decisions in the active member's Inbox. */
 import type { Context } from '@moonweaveai/cordis'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { NS } from './locales.ts'
 import type { InboxPort } from './port.ts'
@@ -15,7 +15,8 @@ function InboxBadge({ port, memberAccess, changes, openApprovals, formatLocale, 
   readonly openApprovals: (() => ApprovalStream) | undefined
   readonly formatLocale: FormatLocale
 }) {
-  const { signal: lease } = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const { signal: lease } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
   const locale = useFormatLocale(formatLocale)
   const [observed, setObserved] = useState<{ lease: AbortSignal; count: number }>()
   useEffect(() => {

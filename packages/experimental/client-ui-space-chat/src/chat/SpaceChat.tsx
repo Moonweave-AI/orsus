@@ -87,7 +87,8 @@ export function SpaceChat(props: SpaceChatProps): ReactNode {
 
 function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Context['uiSpaceMemberAccess'] }) {
   const { memberAccess, t } = props
-  const { revision, signal } = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const { revision, signal } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
   if (signal === undefined || signal.aborted) return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
   return <ChatPanel {...props} accessSignal={signal} key={revision} />
 }
@@ -297,7 +298,7 @@ function ChatPanel({
               }}
               refresh={attempt}
               membersOpen={membersOpen}
-              onMembers={() => setMembersOpen(open => !open)}
+              onMembers={() => { setMembersOpen(open => !open) }}
               draft={drafts[selected.id] ?? ''}
               draftItems={draftItems[selected.id] ?? []}
               onDraftItems={(update) => {
@@ -306,7 +307,7 @@ function ChatPanel({
               openReference={openReference}
               startWorkSession={startWorkSession}
               replyTo={replies[selected.id]}
-              onReply={update => setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) }))}
+              onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}
               onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
               deliveries={keptFor(selected.id)}
               onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}

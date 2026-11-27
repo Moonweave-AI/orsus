@@ -14,7 +14,7 @@ export function result(patch: Partial<GoalsKeyResult> = {}): GoalsKeyResult {
 
 export function node(patch: Partial<GoalsNode> = {}): GoalsNode {
   return {
-    id: ObjectiveId('objective'), title: 'Grow adoption', owner: { kind: 'human', principal: 'owner' as never },
+    id: ObjectiveId('objective'), title: 'Grow adoption', owner: { kind: 'human', principal: 'owner' },
     state: 'active', progress: 0.5, keyResults: [result()], children: [], ...patch,
   }
 }

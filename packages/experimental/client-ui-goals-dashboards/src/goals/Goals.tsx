@@ -90,7 +90,10 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   }
   const submit = async (data?: FormData, choice = dialog): Promise<void> => {
     if (choice === null || mutation.current !== null || accessSignal?.aborted === true) return
-    const str = (field: string): string => String(data?.get(field) ?? '').trim()
+    const str = (field: string): string => {
+      const value = data?.get(field)
+      return typeof value === 'string' ? value.trim() : ''
+    }
     const members = (): readonly GoalsMemberRef[] | undefined => data?.has(PARTICIPANTS_OFFERED) === true
       ? data.getAll('participant').map(value => parseMemberKey(value as string)) : undefined
     const controller = new AbortController()
@@ -356,9 +359,9 @@ function Objective({ node, t, expanded, edit }: {
 }): ReactNode {
   const owns = node.owner.kind === 'human' && node.owner.principal === edit?.viewer &&
     (node.state === 'active' || node.state === 'draft')
-  const add = owns ? edit?.onAdd : undefined
-  const update = owns ? edit?.onEdit : undefined
-  const remove = owns ? edit?.onRemove : undefined
+  const add = owns ? edit.onAdd : undefined
+  const update = owns ? edit.onEdit : undefined
+  const remove = owns ? edit.onRemove : undefined
   const id = ownerId(node.owner)
   const owner = node.ownerName ?? t(`owner.${node.owner.kind}`, { id })
   return (

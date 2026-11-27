@@ -26,7 +26,7 @@ export interface GoalsPort {
    * @param signal - cancels an obsolete request.
    * @returns The updated objective ID or a failure.
    */
-  updateObjective?(request: GoalsUpdateRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
+  readonly updateObjective?: (request: GoalsUpdateRequest, signal?: AbortSignal) => Promise<RemoteResult<GoalsMutationReceipt>>
   /**
    * Remove an owned objective.
    * @param request - Objective ID to remove.

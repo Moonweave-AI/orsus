@@ -5,7 +5,7 @@ import { cleanup } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as nodeApply } from '../src/index.ts'
-import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
+import * as clientEntry from '../src/client/index.ts'
 import { inject, registerResidentProfile as apply } from '../src/client/mount.ts'
 import { en } from '../src/client/locales.ts'
 import { ResidentProfile } from '../src/profile/ResidentProfile.tsx'
@@ -36,16 +36,17 @@ async function setup(withEntrypoint = false) {
     'resident.profile': { kind: 'single', scope: 'root' },
     'resident.profile.directory': { kind: 'single', scope: 'root' },
   })
+  const remoteMount = vi.spyOn(runtime.remote, '$mount')
   if (withEntrypoint) {
-    vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+    remoteMount.mockImplementation(async () => {
       expect(runtime.slots.entries('resident.profile')).toHaveLength(0)
       return async () => {}
     })
   }
   const handle = withEntrypoint
-    ? await runtime.mount({ inject: clientInject, apply: mountClient })
+    ? await runtime.mount(clientEntry)
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted, modelCatalog }
+  return { runtime, handle, remoteMount, scripted, modelCatalog }
 }
 
 function frameServices(runtime: SlotTestRuntime) {
@@ -62,9 +63,9 @@ function frameServices(runtime: SlotTestRuntime) {
 
 describe('resident profile browser plugin', () => {
   it('mounts the generated contribution before registering the slot occupant', async () => {
-    const { runtime, handle } = await setup(true)
-    expect(clientInject).toEqual(['remote', 'slots', 'locale'])
-    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(generated)
+    const { runtime, handle, remoteMount } = await setup(true)
+    expect(clientEntry.inject).toEqual(['remote', 'slots', 'locale'])
+    expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
     expect(runtime.slots.entries('resident.profile')).toHaveLength(1)
     await handle.dispose()
     expect(runtime.slots.entries('resident.profile')).toHaveLength(0)

@@ -1,7 +1,7 @@
 /** Withdraw a panel's protected state when the shared Space access revision changes. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { createElement, useSyncExternalStore, type ReactElement, type ComponentType } from 'react'
+import { useCallback, createElement, useSyncExternalStore, type ReactElement, type ComponentType } from 'react'
 
 interface MemberPanelAccess {
   readonly memberAccess: Context['uiSpaceMemberAccess']
@@ -26,7 +26,8 @@ export function memberPanel<Props extends MemberScopedPanel>(
 ): (props: Props & MemberPanelAccess) => ReactElement {
   return function MemberPanel(props): ReactElement {
     const { memberAccess, signInMessage } = props
-    const access = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+    const subscribe = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+    const access = useSyncExternalStore(subscribe, () => memberAccess.getSnapshot())
     const presentation = retainLocalOwnerView ? access.presentationRevision : undefined
     const active = access.signal !== undefined && !access.signal.aborted
     if (!active && presentation === undefined) {

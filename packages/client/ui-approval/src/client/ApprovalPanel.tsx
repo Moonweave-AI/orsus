@@ -77,6 +77,7 @@ function ApprovalFlow({ pending, reason, detail, t, guard }: {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
     event.stopPropagation()
+    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
     if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     answer(event.key === 'Enter' ? 'allowed-once' : 'rejected')
   }

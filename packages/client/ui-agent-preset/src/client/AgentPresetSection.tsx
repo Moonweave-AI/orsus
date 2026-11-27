@@ -190,7 +190,7 @@ export function AgentPresetSection({
                 disabled={row.isDefault || (row.broken === undefined && state.saving)}
                 aria-disabled={row.broken !== undefined} aria-label={`${selectionAction}: ${display.name}`} title={selectionAction}
                 onClick={() => { if (row.broken === undefined) void makeDefault(row.id) }}>
-                {fullPage && <span className={css.presetMark} aria-hidden="true">{[...display.name][0]}</span>}
+                {fullPage && <span className={css.presetMark} aria-hidden="true">{Array.from(display.name)[0]}</span>}
                 <span className={css.cardHead}>
                   <span className={css.cardIdentity}>
                     <span className={css.cardName} title={display.name}>{display.name}</span>

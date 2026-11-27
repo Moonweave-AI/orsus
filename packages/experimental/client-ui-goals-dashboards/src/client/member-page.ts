@@ -1,6 +1,6 @@
 /** Reset one protected page when its verified member or permissions change. */
 import type { Context } from '@moonweaveai/cordis'
-import { createElement, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { useCallback, createElement, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 
 interface MemberScopedPage {
   readonly accessSignal?: AbortSignal
@@ -17,7 +17,8 @@ export function memberPage<Props extends MemberScopedPage>(
   access: Context['uiSpaceMemberAccess'], Page: ComponentType<Props>, signIn: () => string,
 ): (props: Props) => ReactNode {
   return function MemberPage(props: Props): ReactNode {
-    const { revision, signal } = useSyncExternalStore(access.subscribe, access.getSnapshot)
+    const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
+    const { revision, signal } = useSyncExternalStore(subscribe, () => access.getSnapshot())
     if (signal === undefined || signal.aborted) return createElement('p', { role: 'status' }, signIn())
     return createElement(Page, { ...props, accessSignal: signal, key: revision })
   }

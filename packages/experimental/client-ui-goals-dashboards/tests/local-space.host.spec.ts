@@ -13,12 +13,12 @@ const roots: Context[] = []
 const automatic = { spaceId: '$local' }
 const signal = () => new AbortController().signal
 function goals(ctx: Context): Pages.GoalsController {
-  const controller = ctx.get('goalsPage')
+  const controller: unknown = ctx.get('goalsPage')
   if (!(controller instanceof Pages.GoalsController)) throw new Error('Goals page is unavailable.')
   return controller
 }
 function dashboard(ctx: Context): Pages.DashboardsController {
-  const controller = ctx.get('dashboardPage')
+  const controller: unknown = ctx.get('dashboardPage')
   if (!(controller instanceof Pages.DashboardsController)) throw new Error('Dashboard page is unavailable.')
   return controller
 }
@@ -157,7 +157,7 @@ describe('local organization pages', () => {
     const home = await host.create('Only Space')
     host.as(home)
     await host.mount()
-    const automations = host.ctx.get('automationsPage')
+    const automations: unknown = host.ctx.get('automationsPage')
     if (!(automations instanceof Pages.AutomationsController)) {
       throw new Error('The local page services did not mount.')
     }

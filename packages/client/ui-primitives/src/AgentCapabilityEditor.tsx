@@ -25,7 +25,7 @@ export function AgentCapabilityEditor(props: {
   const { value, options, labels, onChange } = props
   return <fieldset className={css.editor} disabled={props.disabled}>
     <label>{labels.model}
-      <select value={value.model} onChange={event => onChange({ ...value, model: event.currentTarget.value })}>
+      <select value={value.model} onChange={(event) => { onChange({ ...value, model: event.currentTarget.value }) }}>
         <option value="">{labels.empty}</option>
         {value.model !== '' && !options.models.some(item => item.id === value.model) &&
           <option value={value.model}>{value.model || labels.empty}</option>}
@@ -33,7 +33,8 @@ export function AgentCapabilityEditor(props: {
       </select>
     </label>
     <label>{labels.systemPrompt}
-      <textarea rows={6} value={value.systemPrompt} onChange={event => onChange({ ...value, systemPrompt: event.currentTarget.value })}/>
+      <textarea rows={6} value={value.systemPrompt}
+        onChange={(event) => { onChange({ ...value, systemPrompt: event.currentTarget.value }) }}/>
     </label>
     {(['skills', 'mcpServers', 'plugins'] as const).map((group) => {
       const catalog = options[group]

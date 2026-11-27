@@ -158,7 +158,7 @@ it('opens a workspace task draft from the header and permits retry after failure
   fireEvent.click(button)
   expect((await screen.findByRole('alert')).textContent).toBe(en['error.create'])
   fireEvent.click(button)
-  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   expect(newTask).toHaveBeenCalledTimes(2)
 })
 
@@ -175,7 +175,7 @@ it('preserves a block duration when moving it and resumes from the new start aft
   expect(scripted.place.mock.calls[0]?.[0]).toMatchObject({
     start: new Date(2026, 10, 12, 10, 45).toISOString(), end: new Date(2026, 10, 12, 11, 30).toISOString(),
   })
-  await waitFor(() => expect(scripted.getView).toHaveBeenCalledTimes(2))
+  await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
   fireEvent.keyDown(button, { key: 'ArrowDown', shiftKey: true })
   expect(scripted.place.mock.calls[1]?.[0]).toMatchObject({
     start: start.toISOString(), end: new Date(2026, 10, 12, 11, 30).toISOString(),
@@ -338,9 +338,9 @@ describe('loading', () => {
     fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
     await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
     expect(first.aborted).toBe(true)
-    expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.refresh'] }).disabled).toBe(true)
     second.resolve(ok(view({ tasks: [task()] })))
-    await waitFor(() => { expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(false) })
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.refresh'] }).disabled).toBe(false) })
     const pending = Promise.withResolvers<RemoteResult<PlannerView>>()
     const hanging = port({ getView: () => pending.promise })
     const { unmount } = render(<Planner port={hanging} t={makeTranslate(en)} />)
@@ -474,9 +474,9 @@ it('moves a proposal past its conflict and allows removing the accepted block fr
   expect(screen.getByRole('dialog', { name: en['block.conflict'] })).toBeTruthy()
   expect(scripted.updateBlock).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: en['block.nextFree'] }))
-  await waitFor(() => expect(scripted.updateBlock).toHaveBeenCalledWith({ id: proposal.id, expectedRevision: 1, kind: 'focus', ...second }, expect.any(AbortSignal)))
+  await waitFor(() => { expect(scripted.updateBlock).toHaveBeenCalledWith({ id: proposal.id, expectedRevision: 1, kind: 'focus', ...second }, expect.any(AbortSignal)) })
   const block = await screen.findByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })
   fireEvent.keyDown(block, { key: 'Delete' })
-  await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: proposal.id }, expect.any(AbortSignal)))
-  await waitFor(() => expect(screen.queryByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })).toBeNull())
+  await waitFor(() => { expect(remove).toHaveBeenCalledWith({ id: proposal.id }, expect.any(AbortSignal)) })
+  await waitFor(() => { expect(screen.queryByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })).toBeNull() })
 })

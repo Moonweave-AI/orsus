@@ -55,7 +55,7 @@ export function FontFamilyRow({ t, role, setFontFamily, useStore, fullPage }: Fo
         <div className={rowCss.title}>{title}</div>
         <div className={rowCss.desc}>{t(presetPicker ? 'font.description' : `fontFamily.${role}.description`)}</div>
       </div>
-      {presetPicker && <select className={rowCss.select} value={editCustom ? 'custom' : selected?.value ?? ''}
+      {presetPicker && <select className={rowCss.select} value={editCustom ? 'custom' : selected.value}
         aria-label={title} onChange={(event) => {
           const next = event.target.value
           setCustom(next === 'custom')

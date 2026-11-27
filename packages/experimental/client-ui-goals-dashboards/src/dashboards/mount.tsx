@@ -1,6 +1,6 @@
 /** Source-safe dashboard panel registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId, PeekId, PeekKind, PeekOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
 import { IconDataOutlineRegular, Toast } from '@moonweaveai/dsh-client-ui-primitives'
@@ -76,7 +76,8 @@ export function registerDashboards(ctx: Context): void {
   }), 'client-ui-goals-dashboards: pulse peek kind')
   function PulsePeek({ id }: PeekOwnerProps): ReactNode {
     const access = ctx.uiSpaceMemberAccess
-    const { signal } = useSyncExternalStore(access.subscribe, access.getSnapshot)
+    const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
+    const { signal } = useSyncExternalStore(subscribe, () => access.getSnapshot())
     if (signal === undefined || signal.aborted) return <p role="alert">{t('error.unauthenticated')}</p>
     return <PulseRecords key={String(id)} metric={metricOf(id)} port={port} t={t} accessSignal={signal}
       subscribe={subscribePulse} />

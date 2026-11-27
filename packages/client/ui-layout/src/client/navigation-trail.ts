@@ -34,20 +34,20 @@ export class NavigationTrail {
   private readonly dialogState = createSnapshotStore<DialogTrailSnapshot>({ entries: [], blocked: false })
   /** Observable path of committed dialogs. */
   readonly dialogTrail: ObservableSnapshot<DialogTrailSnapshot> = {
-    getSnapshot: this.dialogState.getSnapshot,
-    subscribe: this.dialogState.subscribe,
+    getSnapshot: () => this.dialogState.getSnapshot(),
+    subscribe: listener => this.dialogState.subscribe(listener),
   }
   /**
    * Read the current path.
    * @returns The stable snapshot until history changes.
    */
-  readonly getSnapshot: () => readonly NavigationDestination[] = this.entries.getSnapshot
+  readonly getSnapshot = (): readonly NavigationDestination[] => this.entries.getSnapshot()
   /**
    * Observe path changes.
    * @param listener - Change callback.
    * @returns Unsubscribe function.
    */
-  readonly subscribe: (listener: () => void) => () => void = this.entries.subscribe
+  readonly subscribe = (listener: () => void): (() => void) => this.entries.subscribe(listener)
   private restoration: { readonly id: string; invoking: boolean } | undefined
   private dismissing = false
 

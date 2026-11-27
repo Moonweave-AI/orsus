@@ -29,14 +29,14 @@ export interface DashboardsPort {
    * @param signal - cancels before the write and after it before reading.
    * @returns the stored projected dashboard.
    */
-  edit?(request: DashboardEditRequest, signal?: AbortSignal): Promise<RemoteResult<DashboardView>>
+  readonly edit?: (request: DashboardEditRequest, signal?: AbortSignal) => Promise<RemoteResult<DashboardView>>
   /**
    * Trash or restore a dashboard without deleting its history.
    * @param request - page, expected head, and target lifecycle.
    * @param signal - cancels before the lifecycle change is admitted.
    * @returns the dashboard identity and current head.
    */
-  setTrashed?(request: DashboardTrashRequest, signal?: AbortSignal): Promise<RemoteResult<DashboardPageSummary>>
+  readonly setTrashed?: (request: DashboardTrashRequest, signal?: AbortSignal) => Promise<RemoteResult<DashboardPageSummary>>
   /**
    * Create an empty dashboard page.
    * @param request - title and optional parent page.

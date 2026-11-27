@@ -510,7 +510,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 <span className={styles['rowIdentity']}>
                   {fullPage && <span className={styles['providerMark']} aria-hidden="true"
                     data-provider-kind={row.entry.provider === 'cantilune-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
-                    {[...row.entry.displayName][0]}
+                    {Array.from(row.entry.displayName)[0]}
                   </span>}
                   <span className={styles['rowName']}>{row.entry.displayName}</span>
                   {/* Only the adapter can tell a hand-declared route from a

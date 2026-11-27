@@ -13,7 +13,8 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   roots.push(ctx)
   ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
   const member = options.memberSpace === null ? undefined : { spaceId: options.memberSpace ?? 'space', principalId: 'ada' }
-  ctx.provide('verifiedSpaceMember', vi.fn(() => member) as never)
+  const verifiedSpaceMember = vi.fn((): typeof member | undefined => member)
+  ctx.provide('verifiedSpaceMember', verifiedSpaceMember as never)
   const registerResolver = vi.fn((_kind: string, _resolver: ObjectiveBindingResolver) => () => {})
   const refresh = vi.fn(async () => ({ id: 'result-1', status: 'changed' }))
   const tree = vi.fn(() => options.roots ?? [])
@@ -39,7 +40,8 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
     listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
   return {
-    ctx, controller, registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
+    ctx, controller, verifiedSpaceMember, registerResolver, refresh, tree, objective, keyResult, recordValue,
+    createObjective, createKeyResult,
     updateObjective, removeObjective,
   }
 }
@@ -60,9 +62,9 @@ describe('Goals Host adapter', () => {
   })
 
   it('rechecks membership on every call', async () => {
-    const { ctx, controller, tree } = fixture()
+    const { controller, verifiedSpaceMember, tree } = fixture()
     await expect(controller.getTree(signal())).resolves.toMatchObject({ roots: [] })
-    vi.mocked(ctx.verifiedSpaceMember).mockReturnValue(undefined)
+    verifiedSpaceMember.mockReturnValue(undefined)
     await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/unauthenticated' })
     expect(tree).toHaveBeenCalledTimes(1)
   })
@@ -103,7 +105,7 @@ describe('Goals Host adapter', () => {
     objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
     await expect(controller.checkIn({ resultId: result.id, value: 75 }, signal())).resolves.toEqual({ id: 'result-1' })
     expect(recordValue).toHaveBeenCalledWith(result.id, 75, { kind: 'human', principal: 'ada' },
-      { authorize: expect.any(Function) })
+      { authorize: expect.any(Function) as () => void })
     await expect(controller.addKeyResult({ objectiveId: root.objective.id, title: 'Value', start: 0, goal: 5 }, signal()))
       .resolves.toEqual({ id: 'result-1' })
     expect(createKeyResult).toHaveBeenCalledWith({ objectiveId: root.objective.id, title: 'Value', target: { kind: 'number', start: 0, goal: 5 } },

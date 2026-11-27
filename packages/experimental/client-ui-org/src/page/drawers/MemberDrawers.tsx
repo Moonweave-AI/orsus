@@ -224,7 +224,7 @@ OrgDrawerProps & { readonly model: OrgModel; readonly chartReady: boolean }): Re
   const orgRole = model.roles.find(item => item.id === fields.roleId && !item.filled && !item.archived)
   const ready = fields.name.trim() !== '' && fields.email.trim() !== '' && fields.password.length >= 8 && role !== undefined
   const submit = (): void => {
-    if (!ready || role === undefined) return
+    if (!ready) return
     command.run(async () => {
       const result = await members.invite({
         name: fields.name.trim(), email: fields.email.trim(), password: fields.password, role,

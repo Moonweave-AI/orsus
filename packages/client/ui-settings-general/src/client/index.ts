@@ -148,13 +148,16 @@ export function apply(ctx: ClientContext): void {
     const exists = ctx.slots.entries('main').some(entry => entry.options.key === returnPanel)
     ctx.layout.selectPanel(exists ? returnPanel : null)
   }
+  const attach = (node: HTMLDivElement | null): void => { pageHost.set(node) }
   ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: settingsPanel, inject: () => ({ attach: pageHost.set }),
+    name: 'main', key: settingsPanel, inject: () => ({ attach }),
   }, SettingsPageOutlet))
   const generalItems = createSnapshotStore<readonly string[]>([])
   ctx.slots.inject('settings.general.item', () => {
-    const refresh = () => generalItems.set(ctx.slots.entries('settings.general.item')
-      .flatMap(entry => entry.options.id === undefined ? [] : [entry.options.id]))
+    const refresh = (): void => {
+      generalItems.set(ctx.slots.entries('settings.general.item')
+        .flatMap(entry => entry.options.id === undefined ? [] : [entry.options.id]))
+    }
     refresh()
     return ctx.slots.subscribe('settings.general.item', refresh)
   })

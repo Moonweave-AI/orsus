@@ -64,8 +64,8 @@ export function accepts(item: { readonly kind: string; readonly state: string },
  * @param decision - the decision the batch would send.
  * @returns the ids to send. Empty when none apply.
  */
-export function applicableIds<Item extends { readonly id: string; readonly kind: string; readonly state: string }>(
-  items: readonly Item[],
+export function applicableIds(
+  items: readonly { readonly id: string; readonly kind: string; readonly state: string }[],
   selected: readonly string[],
   decision: InboxDecisionName,
 ): string[] {

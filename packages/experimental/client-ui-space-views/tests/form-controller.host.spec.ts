@@ -786,7 +786,7 @@ describe('settings editor and dispatch edge cases', () => {
   it('refuses to save when the saved settings or the editable rules changed before the write', async () => {
     const stale = fixture()
     stale.saveView.mockImplementationOnce(async (_input, _id, _actor, authorize) => {
-      stale.snapshot.mockReturnValue(currentSnapshot(stale, changedConfig) as never)
+      stale.snapshot.mockReturnValue(currentSnapshot(stale, changedConfig))
       authorize()
     })
     await expect(stale.controller.saveSettings({ viewId: VIEW, settings }, signal())).rejects.toMatchObject({ code: 'form/conflict' })
@@ -831,14 +831,14 @@ describe('settings editor and dispatch edge cases', () => {
     hidden.list.mockReturnValue([rule({ scopePage: 'rule-page' })])
     hidden.snapshot.mockReturnValue({
       ...hidden.snapshot(), pages: [{ id: DB, parentId: 'rule-page' }, { id: 'rule-page', parentId: null }],
-    } as never)
+    })
     await expect(hidden.controller.getEditor({ viewId: VIEW }, signal())).resolves.toMatchObject({ rules: [] })
     const boom = new Error('registry down')
     const broken = fixture({ assert: (page) => { if (page === 'rule-page') throw boom } })
     broken.list.mockReturnValue([rule({ scopePage: DB }), rule({ scopePage: 'rule-page' })])
     broken.snapshot.mockReturnValue({
       ...broken.snapshot(), pages: [{ id: DB, parentId: 'rule-page' }, { id: 'rule-page', parentId: null }],
-    } as never)
+    })
     await expect(broken.controller.getEditor({ viewId: VIEW }, signal())).rejects.toBe(boom)
   })
 
@@ -880,7 +880,7 @@ describe('settings editor and dispatch edge cases', () => {
     }
     const host = fixture()
     host.registry.runNativeCommand = async (_command, authorize) => {
-      authorize({ pageId: 'p', unstored: [], aborted: false, automations: 'weird' } as never)
+      authorize({ pageId: 'p', unstored: [], aborted: false, automations: 'weird' })
       return await Promise.resolve(undefined as never)
     }
     await expect(host.controller.submit(request(), signal())).rejects.toThrow('invalid form submission outcome')
@@ -897,7 +897,7 @@ describe('settings editor and dispatch edge cases', () => {
     const host = fixture()
     host.registry.runNativeCommand = async (_command, authorize, execute) => {
       authorize()
-      host.snapshot.mockReturnValue(currentSnapshot(host, { fields: [], submitter: 'members', onSubmit: [], automationBinding: binding }) as never)
+      host.snapshot.mockReturnValue(currentSnapshot(host, { fields: [], submitter: 'members', onSubmit: [], automationBinding: binding }))
       return await execute()
     }
     await expect(host.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/conflict' })

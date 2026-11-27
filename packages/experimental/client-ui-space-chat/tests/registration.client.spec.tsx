@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
+import * as clientEntry from '../src/client/index.ts'
 import { SpaceChat, type SpaceChatInjected } from '../src/chat/SpaceChat.tsx'
 import { SpaceChatIcon } from '../src/chat/SpaceChatIcon.tsx'
 import { en, zh } from '../src/chat/locales.ts'
@@ -32,23 +32,24 @@ async function setup(withEntrypoint = false) {
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
+  const remoteMount = vi.spyOn(runtime.remote, '$mount')
   if (withEntrypoint) {
-    vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+    remoteMount.mockImplementation(async () => {
       expect(runtime.slots.entries('main')).toHaveLength(0)
       return async () => {}
     })
   }
   const handle = withEntrypoint
-    ? await runtime.mount({ inject: clientInject, apply: mountClient })
+    ? await runtime.mount(clientEntry)
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted }
+  return { runtime, handle, remoteMount, scripted }
 }
 
 describe('chat browser plugin', () => {
   it('mounts the generated contribution before registering the chat panel', async () => {
-    const { runtime, handle } = await setup(true)
-    expect(clientInject).toEqual(['remote', 'slots', 'locale'])
-    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(generated)
+    const { runtime, handle, remoteMount } = await setup(true)
+    expect(clientEntry.inject).toEqual(['remote', 'slots', 'locale'])
+    expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
     expect(runtime.slots.entries('main')).toHaveLength(1)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)

@@ -28,7 +28,7 @@ export const FORM_VIEW_KIND = 'form'
  * @returns the host result, or a local refusal when the port is absent or the code is not one this view shows.
  */
 export async function submitForm(ctx: ClientContext, request: FormSubmitRequest, signal: AbortSignal): Promise<FormClientResult> {
-  const service = ctx.get('remote.form')
+  const service: unknown = ctx.get('remote.form')
   if (!isFormPort(service)) return { ok: false, code: 'form/unavailable' }
   const result = await service.submit(request, signal)
   if (result.ok) return { ok: true, value: result.value }

@@ -110,6 +110,7 @@ export function Dashboards({
         return
       }
       const loaded = await port.get({ pageId: id }, signal)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (signal.aborted) return
       if (!loaded.ok) { fail(failureKey(loaded.error)); return }
       setLoad({ status: 'ready', pages, selected: loaded.value, busy: false })

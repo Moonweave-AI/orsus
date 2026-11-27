@@ -225,7 +225,11 @@ export function CommandPalette({
                       role="option"
                       aria-selected={index === state.selectedIndex}
                       className={clsx(css.item, index === state.selectedIndex && css.itemSelected)}
-                      ref={(element) => { if (index === state.selectedIndex) element?.scrollIntoView?.({ block: 'nearest' }) }}
+                      ref={(element) => {
+                        if (index === state.selectedIndex && element !== null && typeof element.scrollIntoView === 'function') {
+                          element.scrollIntoView({ block: 'nearest' })
+                        }
+                      }}
                       onClick={() => { void selectItem(row.id) }}
                       onPointerMove={() => { if (state.selectedIndex !== index) setSelectedIndex(index) }}
                     >

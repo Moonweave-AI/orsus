@@ -43,19 +43,21 @@ export interface PlannerPort {
    * @param signal - cancels the call when the page unmounts.
    * @returns the created time block.
    */
-  createBlock?(request: PlannerCreateBlockRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerBlock>>
+  readonly createBlock?: (request: PlannerCreateBlockRequest, signal?: AbortSignal) => Promise<RemoteResult<PlannerBlock>>
   /**
    * Update an existing time block (move, resize, rename, or accept a proposal).
    * @param request - block identifier and fields to update.
    * @param signal - cancels the call when the page unmounts.
    * @returns the updated time block.
    */
-  updateBlock?(request: PlannerUpdateBlockRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerBlock>>
+  readonly updateBlock?: (request: PlannerUpdateBlockRequest, signal?: AbortSignal) => Promise<RemoteResult<PlannerBlock>>
   /**
    * Delete a time block from the member's planner grid.
    * @param request - block identifier to delete.
    * @param signal - cancels the call when the page unmounts.
    * @returns removed block identifier.
    */
-  deleteBlock?(request: PlannerDeleteBlockRequest, signal?: AbortSignal): Promise<RemoteResult<{ readonly id: PlannerBlockId }>>
+  readonly deleteBlock?: (
+    request: PlannerDeleteBlockRequest, signal?: AbortSignal,
+  ) => Promise<RemoteResult<{ readonly id: PlannerBlockId }>>
 }

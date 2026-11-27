@@ -189,9 +189,10 @@ export class PlannerController extends TypertRemoteService {
         const currentTask = this.requirePlaceTask(currentSnapshot, parsed.pageId, current.principalId)
         this.requireDate(currentSnapshot, currentTask, propertyId)
       }
-      await this.writeProperty(parsed.pageId, ids.start, parsed.start, member.principalId, parsed.expectedStart, () => authorize(ids.start))
+      await this.writeProperty(parsed.pageId, ids.start, parsed.start, member.principalId, parsed.expectedStart,
+        () => { authorize(ids.start) })
       signal.throwIfAborted()
-      await this.writeProperty(parsed.pageId, ids.end, parsed.end, member.principalId, parsed.expectedEnd, () => authorize(ids.end))
+      await this.writeProperty(parsed.pageId, ids.end, parsed.end, member.principalId, parsed.expectedEnd, () => { authorize(ids.end) })
     } catch (error: unknown) {
       if (error instanceof RemoteError) throw error
       if (error instanceof Error && error.name === 'SpaceStateError') {
@@ -208,6 +209,7 @@ export class PlannerController extends TypertRemoteService {
    * @returns member-scoped time blocks sorted by start instant.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async listBlocks(signal: AbortSignal): Promise<readonly PlannerBlock[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -234,8 +236,10 @@ export class PlannerController extends TypertRemoteService {
   async createBlock(request: PlannerCreateBlockRequest, signal: AbortSignal): Promise<PlannerBlock> {
     signal.throwIfAborted()
     const member = this.authenticate()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const title = typeof request?.title === 'string' ? request.title.trim() : ''
     if (title.length === 0) throw invalidRequest('title')
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (!isScheduledKind(request?.kind)) throw invalidRequest('kind')
     const start = canonicalInstant(request.start)
     const end = canonicalInstant(request.end)

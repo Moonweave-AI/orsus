@@ -28,6 +28,7 @@
     "apps/web/tests/team-navigation.e2e.ts",
     "apps/web/tests/org-remotes.e2e.ts",
     "apps/web/tests/channel-duty.e2e.ts",
+    "apps/web/tests/knowledge-membership.e2e.ts",
     "apps/web/tests/channel-attachment.ts",
     "apps/web/tests/organization-chart.e2e.ts",
     "apps/web/tests/space-member-sign-in.e2e.ts",

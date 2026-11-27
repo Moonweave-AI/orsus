@@ -105,6 +105,7 @@ export class FormController extends TypertRemoteService {
    * @returns the settings and available form rules.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async getEditor(request: { readonly viewId: string }, signal: AbortSignal): Promise<FormEditor> {
     signal.throwIfAborted()
     const { settings, rules } = this.editor(request.viewId)
@@ -257,7 +258,7 @@ export class FormController extends TypertRemoteService {
     member: Member, viewId: string, opened: OpenForm, title: string, fields: readonly FormFieldInput[],
     requestId: string, signal: AbortSignal,
   ): Promise<FormSubmitResult> {
-    const authorize = () => this.currentResponseAuthorization(member, viewId, opened, fields, signal)
+    const authorize = () => { this.currentResponseAuthorization(member, viewId, opened, fields, signal) }
     authorize()
     const pageId = await this.create(member, opened.databasePageId, title, requestId, authorize)
     const unstored = await this.writeFields(member, pageId, fields, signal, authorize)
@@ -296,6 +297,7 @@ export class FormController extends TypertRemoteService {
       if (error instanceof AutomationError) return { pageId, automations: 'unknown', unstored, aborted: false }
       throw error
     }
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- authorizeRule can set the flag while ingest is awaited.
     return { pageId, automations: withdrawn ? 'incomplete' : summarize(runs), unstored, aborted: false }
   }
 

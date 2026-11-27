@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply, inject } from '../src/client/index.ts'
+import * as clientEntry from '../src/client/index.ts'
 import { AppCenter } from '../src/app-center/AppCenter.tsx'
 import { AppCenterToast } from '../src/app-center/AppCenterToast.tsx'
 import { en } from '../src/app-center/locales.ts'
@@ -35,6 +35,8 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
   })
   const access = { signal: new AbortController().signal, revision: 0 }
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
+  runtime.ctx.provide('sidePeek', { register: () => () => {} } as never)
+  runtime.ctx.provide('breadcrumbs', { register: () => () => {} } as never)
   runtime.remote.provideNamespaces({
     goalsPage: goalsPort(), dashboardPage: dashboardsPort(),
     automationsPage: automationsPort(), appCenterPage: { read, replace: read },
@@ -49,21 +51,21 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
     'plugins.item': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   })
-  vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+  const remoteMount = vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
     beforeRemoteMount?.(runtime)
     return async () => {}
   })
-  const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle }
+  const handle = await runtime.mount(clientEntry)
+  return { runtime, handle, remoteMount }
 }
 
 describe('app center browser plugin', () => {
   it('registers the Plugins card and removes it on dispose', async () => {
-    const { runtime, handle } = await setup((runtime) => {
+    const { runtime, handle, remoteMount } = await setup((runtime) => {
       expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
       expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
     })
-    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(contribution)
+    expect(remoteMount).toHaveBeenCalledExactlyOnceWith(contribution)
     const entries = runtime.slots.entries('plugins.item')
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ component: AppCenter, locale: 'appCenter' })

@@ -53,6 +53,9 @@ export function channelReply(events: readonly SessionEvent[], target: ChatRunRep
           ? { status: 'unavailable' }
           : { status: 'ready', markdown: text.join('\n\n') }
         break
+      default:
+        // Other Session events, including ones merged in by plugins, do not change the reply.
+        break
     }
   }
   return reply

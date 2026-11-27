@@ -39,7 +39,7 @@ export function registerResidentProfile(ctx: ClientContext): void {
     endAssignment: (input, signal) => (chart() as ResidentRolePort).endAssignment(input, signal),
   }
   const openSession = (id: string): void => {
-    const workspace = ctx.get('uiWorkspace') as UiWorkspace | undefined
+    const workspace = ctx.get('uiWorkspace')
     workspace?.openSession(id as Parameters<UiWorkspace['openSession']>[0])
   }
   // Every function and object here keeps its identity, because views reread when a service changes.

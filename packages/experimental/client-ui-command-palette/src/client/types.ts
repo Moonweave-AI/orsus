@@ -77,7 +77,7 @@ export interface PaletteMode {
    * @param view - the current text and the palette close action.
    * @returns the view to mount.
    */
-  render(view: PaletteModeView): ReactNode
+  readonly render: (view: PaletteModeView) => ReactNode
 }
 
 /** Active mode copied into the palette snapshot. */
@@ -93,7 +93,7 @@ export interface PaletteModeState {
    * @param view - the current text and the palette close action.
    * @returns the view to mount.
    */
-  render(view: PaletteModeView): ReactNode
+  readonly render: (view: PaletteModeView) => ReactNode
 }
 
 /** Asynchronous search source queried while the user types. */

@@ -138,7 +138,7 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
       automations === undefined ? undefined
         : readAutomations(automations, signal).then((value) => { if (!signal.aborted) setAutomated(value) }),
     ]
-    void Promise.allSettled(reads)
+    void Promise.allSettled(reads.filter(read => read !== undefined))
     return () => { controller.abort(); supplementalRead.current = undefined }
   }, [planner, goals, automations, attempt, accessSignal])
   useEffect(() => watchInbox?.(reload), [watchInbox, reload])
@@ -154,6 +154,7 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
     setChecklistFailed(false)
     try {
       const result = await port.setChecklistDismissed?.(dismissed, signal)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (signal.aborted || result === undefined) return
       if (!result.ok) { setChecklistFailed(true); return }
       const confirmed = result.value.dismissed
@@ -163,9 +164,11 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
         : current)
       reload()
     } catch {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) setChecklistFailed(true)
     } finally {
       if (checklistRequest.current === controller) checklistRequest.current = undefined
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) setSavingChecklist(false)
     }
   }
@@ -283,7 +286,7 @@ function Loaded({
       focusCapture()
     }
     document.addEventListener('keydown', shortcut)
-    return () => document.removeEventListener('keydown', shortcut)
+    return () => { document.removeEventListener('keydown', shortcut) }
   }, [canCapture, focusCapture, readOnly])
 
   async function create(title: string): Promise<void> {
@@ -402,13 +405,13 @@ function Loaded({
         {captured && <Toast key={captured.id} tone="success" holdMs={8000} text={t('capture.confirmation', { title: captured.title })}
           {...(openTaskPeek === undefined ? {} : {
             actions: [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }],
-          })} onDone={() => setCaptured(undefined)} />}
+          })} onDone={() => { setCaptured(undefined) }} />}
         {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
         {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
         {overdue > 0 && openPanel && <div className={css.overdueNotice}>
           <IconClockOutlineRegular size={16} />
           <span>{t('today.overdueNotice', { count: overdue })}</span>
-          <Button size="sm" variant="ghost" onClick={() => openPanel('planner')}>{t('today.replan')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { openPanel('planner') }}>{t('today.replan')}</Button>
         </div>}
         {!populated && <section className={css.firstCard} aria-labelledby="home-first">
           <Illustration variant="tasks" size={120} />
@@ -418,9 +421,9 @@ function Loaded({
           {populated && <dl className={css.facts} aria-label={t('today.metrics')}>
             <Metric label={t('today.decisions')} icon={<IconCheckOutlineRegular size={14} />} value={remaining} subtitle={
               <>{addedToday !== undefined && addedToday > 0 && <strong className={css.metricDelta}>{t('today.newNeeds', { count: addedToday })}</strong>} {t('today.needsPeriod')}</>
-            } trend={observedNeeds} onOpen={openPanel && (() => openPanel('inbox'))} />
+            } trend={observedNeeds} onOpen={openPanel && (() => { openPanel('inbox') })} />
             <Metric label={t('today.tasks')} value={dueCount} subtitle={t('today.dueWeek')} trend={due.week.counts} onOpen={openPanel && (() => { openPanel('planner') })} />
-            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('org-chart'))} />
+            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => { openPanel('org-chart') })} />
             {automated !== undefined && <Metric label={t('automations.active')} value={automated.active}
               subtitle={t('automations.total', { count: automated.rows.length })} trend={observedRuns}
               onOpen={openPanel && (() => { openPanel('schedules') })} />}
@@ -432,27 +435,27 @@ function Loaded({
                 <h2 id="home-decisions">{t('today.decisions')}</h2>
                 {remaining > 0 && <p>{t('today.summary', { decisions: remaining, running: activeAgents })}</p>}
               </div>
-              {remaining > 0 && openPanel && <Button variant="ghost" size="sm" aria-label={t('page.openInbox')} onClick={() => openPanel('inbox')}>{t('page.inbox')}<IconChevronRightOutlineRegular size={12} /></Button>}
+              {remaining > 0 && openPanel && <Button variant="ghost" size="sm" aria-label={t('page.openInbox')} onClick={() => { openPanel('inbox') }}>{t('page.inbox')}<IconChevronRightOutlineRegular size={12} /></Button>}
             </div>
             {remaining === 0 ? <EmptyState compact illustration="inbox-zero" title={t('today.inboxEmpty')} body={t('today.inboxEmptyBody')} /> :
               <ul className={css.list}>{awaiting.slice(0, 4).map(item =>
                 <AwaitingRow key={item.id} item={item} day={view.generatedAt} locale={locale} t={t}
                   disabled={readOnly || pending !== undefined || load.refreshing} decide={inbox === undefined ? undefined : decide}
-                  open={openInboxItem === undefined ? undefined : () => openInboxItem(item.id)}
-                  openInbox={openPanel === undefined ? undefined : () => openPanel('inbox')} />)}</ul>}
+                  open={openInboxItem === undefined ? undefined : () => { openInboxItem(item.id) }}
+                  openInbox={openPanel === undefined ? undefined : () => { openPanel('inbox') }} />)}</ul>}
             {remaining > Math.min(awaiting.length, 4) && <p className={css.more}>{t('today.awaitingMore', { count: remaining - Math.min(awaiting.length, 4) })}</p>}
           </section>
           <section className={css.block} data-span="2" aria-labelledby="home-plan">
             <div className={css.sectionHead}>
               <IconSparkleRegular size={16} />
               <div><h2 id="home-plan">{t('today.plan')}</h2><p>{t('today.planCount', { count: blocks.length + dueTasks.length })}</p></div>
-              {openPanel && <Button variant="ghost" size="sm" onClick={() => openPanel('planner')}>{t('today.openPlan')}<IconChevronRightOutlineRegular size={12} /></Button>}
+              {openPanel && <Button variant="ghost" size="sm" onClick={() => { openPanel('planner') }}>{t('today.openPlan')}<IconChevronRightOutlineRegular size={12} /></Button>}
             </div>
             {brief && <div className={css.brief} role="region" aria-labelledby="home-brief">
               <div className={css.briefHeading}><IconSparkleRegular size={14} /><h3 id="home-brief">{t('brief.title')}</h3></div>
               <p className={css.briefTitle}>
                 {brief.unread && <span className={css.unread} role="img" aria-label={t('brief.unread')} />}
-                {openInboxItem ? <button type="button" className={css.taskTitle} onClick={() => openInboxItem(brief.id)}>{brief.title}</button> : brief.title}
+                {openInboxItem ? <button type="button" className={css.taskTitle} onClick={() => { openInboxItem(brief.id) }}>{brief.title}</button> : brief.title}
               </p>
               <p className={css.briefTime}>{t('brief.posted', { time: formatTime(brief.createdAt, view.generatedAt, locale) })}</p>
               <p className={css.body}>{brief.body}</p>
@@ -477,7 +480,7 @@ function Loaded({
                 {dueTasks.map(task => <TaskRow key={task.id} task={task} day={view.generatedAt}
                   locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })} />)}
               </ol>}
-            {proposals > 0 && openPanel && <Button variant="ghost" size="sm" className={css.proposals} onClick={() => openPanel('planner')}>
+            {proposals > 0 && openPanel && <Button variant="ghost" size="sm" className={css.proposals} onClick={() => { openPanel('planner') }}>
               <IconSparkleRegular size={14} />{t('today.proposals', { count: proposals })}
             </Button>}
           </section>
@@ -494,7 +497,7 @@ function Loaded({
           </section>
           {objectives !== undefined && <section className={css.block} aria-labelledby="home-goals">
             <div className={css.sectionHead}><div><h2 id="home-goals">{t('goals.title')}</h2></div>
-              {openPanel && <Tooltip label={t('goals.open')}><Button variant="ghost" size="sm" aria-label={t('goals.open')} onClick={() => openPanel('goals')}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>}
+              {openPanel && <Tooltip label={t('goals.open')}><Button variant="ghost" size="sm" aria-label={t('goals.open')} onClick={() => { openPanel('goals') }}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>}
             </div>
             {objectives.length === 0 ? <EmptyState compact illustration="goals" title={t('goals.empty')} body={t('goals.emptyBody')} /> :
               <GoalSummary goals={objectives} t={t} />}
@@ -515,7 +518,7 @@ function Loaded({
             <div className={css.sectionHead}>
               <div><h2 id="home-cost">{t('cost.title')}</h2><p>{t('cost.period')}</p></div>
               <span>{formatUsd(spend.reduce((total, day) => total + day.value, 0), locale)}</span>
-              {openPanel && <Button variant="ghost" size="sm" onClick={() => openPanel('dashboards')}>{t('cost.open')}</Button>}
+              {openPanel && <Button variant="ghost" size="sm" onClick={() => { openPanel('dashboards') }}>{t('cost.open')}</Button>}
             </div>
             <Trend values={spend.map(day => day.value)} />
             <ul className={css.costLabels}>{spend.map(day => <li key={day.at}>

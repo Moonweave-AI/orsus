@@ -30,7 +30,7 @@ describe('Goals presentation model', () => {
   })
 
   it('reads all owner identities', () => {
-    expect(ownerId({ kind: 'human', principal: 'human' as never })).toBe('human')
+    expect(ownerId({ kind: 'human', principal: 'human' })).toBe('human')
     expect(ownerId({ kind: 'agent', resident: 'agent' as never })).toBe('agent')
     expect(ownerId({ kind: 'circle', circle: 'circle' as never })).toBe('circle')
   })

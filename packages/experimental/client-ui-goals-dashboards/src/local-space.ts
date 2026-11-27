@@ -28,7 +28,7 @@ export async function bindLocalSpace(ctx: Context, mount: (ctx: Context, spaceId
         return pending
       }
       scope.on('space/changed', ({ reason }) => {
-        if (SCOPE_EVENTS.has(reason)) void refresh()?.catch((error: unknown) => scope.logger.error(error))
+        if (SCOPE_EVENTS.has(reason)) void refresh()?.catch((error: unknown) => { scope.logger.error(error) })
       })
       await refresh()
     }).await()

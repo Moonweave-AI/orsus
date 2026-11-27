@@ -1,6 +1,6 @@
 /** The side peeks, the full page, and the `uiResidentAgents` service for agent profiles and creation. */
 
-import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -52,7 +52,8 @@ function MemberScope({ memberAccess, t, children }: {
   readonly t: ProfileTranslate
   readonly children: (accessSignal: AbortSignal) => ReactNode
 }): ReactNode {
-  const access = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const access = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
   if (access.signal === undefined || access.signal.aborted) {
     return <p className={css.status} role="status">{t('error.unauthenticated')}</p>
   }

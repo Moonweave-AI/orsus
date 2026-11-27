@@ -91,7 +91,7 @@ describe('AppearanceRow', () => {
     const { store, setDensity, setAccent } = mount()
     expect(screen.queryByRole('button', { name: /^density\.compact$/u })).toBeNull()
     act(() => { store.actions.sync('system', 1, { density: 'compact', accent: 'teal', writable: false }) })
-    expect((screen.getByRole('button', { name: /^density\.compact$/u }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^density\.compact$/u }).disabled).toBe(true)
     expect(pressed(/^accent\.teal$/u)).toBe('true')
     act(() => { store.actions.sync('system', 2, { density: 'compact', accent: 'teal', writable: true }) })
     fireEvent.click(screen.getByRole('button', { name: /^density\.comfortable$/u }))

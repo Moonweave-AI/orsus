@@ -68,7 +68,8 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
   })
 
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'nearest' })
+    const latest = end.current
+    if (latest !== null && typeof latest.scrollIntoView === 'function') latest.scrollIntoView({ block: 'nearest' })
   }, [turns.length])
 
   useEffect(() => () => { navigation.current?.abort() }, [])
@@ -182,7 +183,7 @@ function CitedAnswer({ answer, opening, open, t }: {
     sources.current.open = true
     const row = rows.current.get(citation)
     row?.focus()
-    row?.scrollIntoView?.({ block: 'nearest' })
+    if (row !== undefined && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' })
   }
   return (
     <>

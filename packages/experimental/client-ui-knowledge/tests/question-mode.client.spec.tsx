@@ -19,7 +19,10 @@ vi.mock('@moonweaveai/dsh-experimental-client-ui-knowledge/remote', () => ({ def
 afterEach(() => { cleanup() })
 
 function t(key: string, params?: Record<string, unknown>): string {
-  return en[key as KnowledgeKey].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+  return en[key as KnowledgeKey].replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params?.[name]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  })
 }
 
 const answer: KnowledgeAnswer = {

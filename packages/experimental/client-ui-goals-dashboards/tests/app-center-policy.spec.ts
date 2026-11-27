@@ -143,7 +143,8 @@ describe('schema', () => {
     expect(config.appCenter.settingsNamespace).toBeUndefined()
     expect(config.appCenter.mcpServers.get()).toEqual([{ serverName: 'files', actionClass: 'external-send', allowedResidents: [] }])
     expect(config.appCenter.syncFields.get()).toEqual([])
-    expect(plugin.Config({ spaceId: 'space-1', signals: { spaceId: 'space-1' } }).appCenter.maxServers).toBe(32)
+    const parsed = plugin.Config({ spaceId: 'space-1', signals: { spaceId: 'space-1' } }) as plugin.PluginConfig
+    expect(parsed.appCenter.maxServers).toBe(32)
   })
 
   it('rejects invalid limits, names, and a duplicate document at startup', () => {

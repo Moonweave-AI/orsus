@@ -37,7 +37,7 @@ it.each<ActivityViewConfig>([
   const renderSlot = vi.fn(() => <ol aria-label="Fixture timeline"><li>Saved source</li></ol>)
   render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} activity={activity} onOpen={onOpen} renderSlot={renderSlot} />)
   expect(renderSlot).toHaveBeenCalledExactlyOnceWith('space.activity.timeline', { ...activity, filters, viewId: view.id, openPage: onOpen },
-    { fallback: expect.anything() })
+    { fallback: expect.anything() as object })
   expect(screen.getByRole('list', { name: 'Fixture timeline' }).textContent).toBe('Saved source')
 })
 
@@ -84,5 +84,5 @@ it('forwards the host origin opener to the authorized timeline unchanged', () =>
   const renderSlot = vi.fn(() => <p>timeline</p>)
   render(<ActivityView view={view} t={makeTranslate(en)} activity={{ ...activity, openOrigin }} onOpen={onOpen} renderSlot={renderSlot} />)
   expect(renderSlot).toHaveBeenCalledExactlyOnceWith('space.activity.timeline', expect.objectContaining({ openOrigin }),
-    { fallback: expect.anything() })
+    { fallback: expect.anything() as object })
 })

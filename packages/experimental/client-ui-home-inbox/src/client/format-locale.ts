@@ -1,5 +1,5 @@
 /** Expose the active product locale to formatting code in personal panels. */
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 
 /** Active formatting locale, using the environment default when absent. */
@@ -34,5 +34,6 @@ export function formatLocaleSource(locale: {
  * @returns BCP 47 locale for the platform formatter.
  */
 export function useFormatLocale(source: FormatLocale = defaultLocale): string | undefined {
-  return useSyncExternalStore(source.subscribe, source.getSnapshot)
+  const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source])
+  return useSyncExternalStore(subscribe, () => source.getSnapshot())
 }

@@ -8,13 +8,13 @@ import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
-function operations(discoverModels: ModelsOperations['discoverModels']): ModelsOperations {
+function operations(discoverModels: ModelsOperations['discoverModels']) {
   return {
     discoverModels,
-    storeCredential: vi.fn(),
-    removeCredential: vi.fn(),
-    writeSettings: vi.fn(),
-  }
+    storeCredential: vi.fn<ModelsOperations['storeCredential']>(),
+    removeCredential: vi.fn<ModelsOperations['removeCredential']>(),
+    writeSettings: vi.fn<ModelsOperations['writeSettings']>(),
+  } satisfies ModelsOperations
 }
 
 it('ignores a late catalog response after the provider changes', async () => {

@@ -107,7 +107,8 @@ export function Planner({
   port, t, accessSignal, newTask, formatLocale, weekStart: source = defaultWeekStart, openTaskPeek, openMilestonePeek,
 }: PlannerProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
-  const weekStart = useSyncExternalStore(source.subscribe, source.getSnapshot)
+  const subscribeWeekStart = useCallback((listener: () => void) => source.subscribe(listener), [source])
+  const weekStart = useSyncExternalStore(subscribeWeekStart, () => source.getSnapshot())
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [anchor, setAnchor] = useState(() => new Date())
@@ -248,6 +249,7 @@ export function Planner({
       written = 'unknown'
     } finally {
       placingRef.current = false
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) setPlacing(false)
     }
     // The signal can abort while the write is awaited.
@@ -371,7 +373,7 @@ export function Planner({
   }
   const beginDrag = (event: DragEvent<HTMLElement>, id: string): void => {
     dragging.current = id
-    event.dataTransfer?.setData('text/plain', id)
+    event.nativeEvent.dataTransfer?.setData('text/plain', id)
   }
   const endDrag = (): void => { dragging.current = undefined }
   const allowDrop = (event: DragEvent<HTMLElement>): void => {
@@ -380,7 +382,7 @@ export function Planner({
   }
   const dropped = (event: DragEvent<HTMLElement>): BoardItem | undefined => {
     event.preventDefault()
-    const id = dragging.current ?? event.dataTransfer?.getData('text/plain') ?? ''
+    const id = dragging.current ?? event.nativeEvent.dataTransfer?.getData('text/plain') ?? ''
     dragging.current = undefined
     return id === '' || placingRef.current ? undefined : tasksRef.current.find(item => item.id === id)
   }
@@ -445,14 +447,14 @@ export function Planner({
       <Loaded
         load={load}
         items={items}
-        onEditBlock={port.updateBlock === undefined ? undefined : block => setDraft({
+        onEditBlock={port.updateBlock === undefined ? undefined : (block) => { setDraft({
           block, start: Date.parse(block.start), end: Date.parse(block.end),
-        })}
-        onNewBlock={port.createBlock === undefined ? undefined : start => setDraft({ start, end: start + HOUR_MS })}
+        }) }}
+        onNewBlock={port.createBlock === undefined ? undefined : (start) => { setDraft({ start, end: start + HOUR_MS }) }}
         onRemoveBlock={port.deleteBlock === undefined ? undefined : (block) => { void removeBlock(block) }}
-        onAcceptBlock={port.updateBlock === undefined ? undefined : block => changeBlock(
+        onAcceptBlock={port.updateBlock === undefined ? undefined : (block) => { changeBlock(
           block, Date.parse(block.start), Date.parse(block.end), block.taskId === undefined ? 'focus' : 'task', 'block.accepted',
-        )}
+        ) }}
         onFixOverlap={(task) => {
           const start = nextSlot(task.id, task.start, task.end)
           placeItem(task, start, start + task.end - task.start, 'schedule.resolved')
@@ -488,7 +490,7 @@ export function Planner({
         resizeTask={resizeTask}
         offsetTask={offsetTask}
       />
-      {draft !== undefined && <BlockEditor draft={draft} t={t} pending={placing} onClose={() => setDraft(undefined)} onSave={saveBlock}
+      {draft !== undefined && <BlockEditor draft={draft} t={t} pending={placing} onClose={() => { setDraft(undefined) }} onSave={saveBlock}
         nextSlot={(start, end) => nextSlot(draft.block?.id, start, end)}
         onDelete={draft.block !== undefined && port.deleteBlock !== undefined ? block => removeBlock(block, false) : undefined}
         onOpenTask={openTaskPeek === undefined ? undefined : (taskId) => {
@@ -496,7 +498,7 @@ export function Planner({
           // The editor closes first, so the side peek is the only surface over the page.
           queueMicrotask(() => { openTaskPeek(taskId) })
         }} />}
-      {conflict !== undefined && <Sheet open title={t('block.conflict')} closeLabel={t('block.cancel')} onClose={() => setConflict(undefined)}>
+      {conflict !== undefined && <Sheet open title={t('block.conflict')} closeLabel={t('block.cancel')} onClose={() => { setConflict(undefined) }}>
         <ConflictNotice title={conflict.title} body={t('block.conflictBody')} reloadLabel={t('block.nextFree')}
           keepLabel={t('block.keep')} onReload={() => {
             const start = nextSlot(conflict.id, conflict.start, conflict.end)
@@ -592,8 +594,8 @@ function Loaded({
   const [createFailed, setCreateFailed] = useState(false)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(timer)
+    const timer = setInterval(() => { setNow(new Date()) }, 60_000)
+    return () => { clearInterval(timer) }
   }, [])
   const proposals = useMemo(() => load.blocks.filter(block => block.kind === 'proposal'), [load.blocks])
   const proposalTaskTitles = useMemo(() => new Map(view.tasks.map(task => [task.id, task.title])), [view.tasks])
@@ -649,9 +651,9 @@ function Loaded({
         <div className={css.controls} role="group" aria-label={t('mode.group')}>
           <div className={css.segment}>{(['month', 'week', 'day'] as const).map(value =>
             <button key={value} type="button" aria-pressed={mode === value} onClick={() => { onMode(value) }}>{t(`mode.${value}`)}</button>)}</div>
-          <Tooltip label={t('page.previous')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.previous')} onClick={() => onShift(-1)}><IconChevronLeftOutlineRegular size={16} /></Button></Tooltip>
+          <Tooltip label={t('page.previous')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.previous')} onClick={() => { onShift(-1) }}><IconChevronLeftOutlineRegular size={16} /></Button></Tooltip>
           <Button variant="ghost" size="sm" onClick={() => { selectDay(new Date()) }}>{t('page.today')}</Button>
-          <Tooltip label={t('page.next')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.next')} onClick={() => onShift(1)}><IconChevronRightOutlineRegular size={16} /></Button></Tooltip>
+          <Tooltip label={t('page.next')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.next')} onClick={() => { onShift(1) }}><IconChevronRightOutlineRegular size={16} /></Button></Tooltip>
           {onNewBlock && <Button size="md" variant="accent" disabled={placing} onClick={() => {
             const today = columns.find(({ day }) => day.toDateString() === now.toDateString())?.day
             newBlock(today ?? columns[0]?.day ?? anchor, 9)
@@ -673,7 +675,7 @@ function Loaded({
           <strong>{t('schedule.overlap')}</strong>
           <p>{t('schedule.overlapDetail', { first: earlier.title, second: overlap.title, date: formatDayTitle(new Date(overlap.start), locale) })}</p>
         </div>
-        {canMoveOverlap && <Button size="sm" disabled={placing || load.refreshing} onClick={() => onFixOverlap(overlap)}>
+        {canMoveOverlap && <Button size="sm" disabled={placing || load.refreshing} onClick={() => { onFixOverlap(overlap) }}>
           {t('schedule.resolve', { title: overlap.title })}
         </Button>}
       </div>}
@@ -732,20 +734,21 @@ function Loaded({
                       }}>
                       {armed && <button type="button" className={css.placeHere}
                         ref={day === placementDay && hour === firstHour ? placementStart : undefined}
-                        aria-label={t('place.here', { title: armed.title, time: target })} onClick={() => placeArmed(armed, day, hour)}>{t('place.slot')}</button>}
+                        aria-label={t('place.here', { title: armed.title, time: target })} onClick={() => { placeArmed(armed, day, hour) }}>{t('place.slot')}</button>}
                     </div>
                   })}
                   {blocks.map(({ task, startMinute, endMinute, lane, laneCount }) =>
                     <div className={css.chip} data-kind={task.block?.kind ?? 'task'} data-compact={endMinute - startMinute < 30 || undefined}
-                      key={task.id} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}
+                      key={task.id} draggable onDragStart={(event) => { beginDrag(event, task.id) }} onDragEnd={endDrag}
                       onDragOver={allowDrop} onDrop={(event) => {
                         const bounds = event.currentTarget.getBoundingClientRect()
                         const fraction = Math.max(0, Math.min(0.999, (event.clientY - bounds.top) / (bounds.height || 1)))
                         dropOn(event, day, Math.min(1439, quarterHour(startMinute + fraction * (endMinute - startMinute))))
                       }}
                       data-conflict={laneCount > 1 ? 'true' : undefined}
-                      style={{ top: 'calc(var(--hour) * ' + (startMinute / 60 - firstHour) + ' + 1px)', height: 'calc(var(--hour) * ' + (endMinute - startMinute) / 60 + ' - 2px + var(--drag-height, 0px))',
-                        left: 'calc(' + lane / laneCount * 100 + '% + 2px)', width: 'calc(' + 100 / laneCount + '% - 4px)' }}>
+                      style={{ top: 'calc(var(--hour) * ' + String(startMinute / 60 - firstHour) + ' + 1px)',
+                        height: 'calc(var(--hour) * ' + String((endMinute - startMinute) / 60) + ' - 2px + var(--drag-height, 0px))',
+                        left: 'calc(' + String(lane / laneCount * 100) + '% + 2px)', width: 'calc(' + String(100 / laneCount) + '% - 4px)' }}>
                       <ArmButton task={task} armed={armed} t={t} onArm={arm} onKeyDown={(event) => {
                         if (placing || event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return
                         const key = event.key
@@ -762,7 +765,7 @@ function Loaded({
                       }} />
                       {task.end <= new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() &&
                         <ResizeGrip label={t('task.resize', { title: task.title })} disabled={placing}
-                          onResize={change => resizeTask(task, change)} />}
+                          onResize={(change) => { resizeTask(task, change) }} />}
                       {task.block !== undefined && onEditBlock !== undefined && <Tooltip label={t('block.edit')} portal>
                         <button className={css.editBlock} type="button" aria-label={t('block.editNamed', { title: task.title })}
                           onClick={() => { if (task.block) onEditBlock(task.block) }}><IconEditOutlineRegular size={14} /></button>
@@ -775,7 +778,7 @@ function Loaded({
                     </div>)}
                   {suggestions.map(({ task, startMinute, endMinute, lane, laneCount }) =>
                     <button type="button" className={css.chip} key={task.id} data-kind="proposal"
-                      onClick={() => setProposalId(task.id)}
+                      onClick={() => { setProposalId(task.id) }}
                       style={{ top: `calc(var(--hour) * ${startMinute / 60 - firstHour} + 1px)`,
                         height: `calc(var(--hour) * ${(endMinute - startMinute) / 60} - 2px)`,
                         left: `calc(${lane / laneCount * 100}% + 2px)`, width: `calc(${100 / laneCount}% - 4px)` }}>
@@ -783,7 +786,7 @@ function Loaded({
                       <span>{t('task.time', { start: formatClock(task.start, locale), end: formatClock(task.end, locale) })}</span>
                     </button>)}
                   {day.toDateString() === now.toDateString() && nowMinute >= firstHour * 60 && nowMinute < (lastHour + 1) * 60 &&
-                    <div className={css.now} aria-label={t('page.now')} style={{ top: 'calc(var(--hour) * ' + (nowMinute / 60 - firstHour) + ')' }}><span>{formatClock(now.getTime(), locale)}</span></div>}
+                    <div className={css.now} aria-label={t('page.now')} style={{ top: 'calc(var(--hour) * ' + String(nowMinute / 60 - firstHour) + ')' }}><span>{formatClock(now.getTime(), locale)}</span></div>}
                 </div>)}
             </div>
           </div>}
@@ -816,8 +819,8 @@ function Loaded({
                   {'–'}{formatClock(Date.parse(block.end), locale)}
                 </span>
                 {taskTitle !== undefined && taskTitle !== block.title && <span>{t('block.linkedTask', { title: taskTitle })}</span>}
-                <div>{onAcceptBlock && <Button size="sm" disabled={placing} onClick={() => onAcceptBlock(block)}>{t('block.accept')}</Button>}
-                  {onRemoveBlock && <Button size="sm" variant="ghost" disabled={placing} onClick={() => onRemoveBlock(block)}>{t('block.ignore')}</Button>}</div>
+                <div>{onAcceptBlock && <Button size="sm" disabled={placing} onClick={() => { onAcceptBlock(block) }}>{t('block.accept')}</Button>}
+                  {onRemoveBlock && <Button size="sm" variant="ghost" disabled={placing} onClick={() => { onRemoveBlock(block) }}>{t('block.ignore')}</Button>}</div>
               </li>
             })}</ul>
           </section>}
@@ -826,7 +829,7 @@ function Loaded({
             <p className={css.hint}>{t('tray.hint')}</p>
             {loose.length === 0 ? <EmptyState compact illustration="tasks" title={t('unscheduled.empty')} /> :
               <ul className={css.list}>{loose.map(task =>
-                <li key={task.id} className={css.row} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}>
+                <li key={task.id} className={css.row} draggable onDragStart={(event) => { beginDrag(event, task.id) }} onDragEnd={endDrag}>
                   <ArmButton task={task} armed={armed} t={t} onArm={arm} showSchedule />
                   {openDue !== undefined && <Tooltip label={t('task.open')} portal>
                     <button type="button" className={css.openTask} aria-label={t('task.openNamed', { title: task.title })}
@@ -839,7 +842,7 @@ function Loaded({
           </section>
         </aside>
       </div>
-      {proposalDetail !== undefined && <Sheet open title={proposalDetail.title} closeLabel={t('block.cancel')} onClose={() => setProposalId(undefined)}>
+      {proposalDetail !== undefined && <Sheet open title={proposalDetail.title} closeLabel={t('block.cancel')} onClose={() => { setProposalId(undefined) }}>
         <p>
           {formatDayTitle(new Date(proposalDetail.start), locale)} · {formatClock(Date.parse(proposalDetail.start), locale)}
           {'–'}{formatClock(Date.parse(proposalDetail.end), locale)}
@@ -924,14 +927,14 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
     </div>}>
     <form id={formId} className={css.blockForm} onSubmit={(event) => {
       event.preventDefault()
-      if (!valid || pending || interval === undefined) return
+      if (!valid || pending) return
       const { start: starts, end: ends } = interval
       if ((starts !== draft.start || ends !== draft.end || draft.block === undefined) && nextSlot(starts, ends) !== starts) {
         setConflicted(true)
       } else save(starts, ends)
     }}>
-      <label>{t('block.title')}<input value={title} disabled={pending} onChange={event => setTitle(event.target.value)} required data-modal-autofocus /></label>
-      {draft.block?.kind !== 'task' && <label>{t('block.kind')}<select value={kind} disabled={pending} onChange={event => setKind(event.target.value === 'event' ? 'event' : 'focus')}>
+      <label>{t('block.title')}<input value={title} disabled={pending} onChange={(event) => { setTitle(event.target.value) }} required data-modal-autofocus /></label>
+      {draft.block?.kind !== 'task' && <label>{t('block.kind')}<select value={kind} disabled={pending} onChange={(event) => { setKind(event.target.value === 'event' ? 'event' : 'focus') }}>
         <option value="focus">{t('block.focus')}</option><option value="event">{t('block.event')}</option>
       </select></label>}
       <label>{t('block.date')}
@@ -968,16 +971,16 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
         body={t('block.staleBody', { title: stale.title, start: blockStamp(stale.start), end: blockStamp(stale.end) })}
         reloadLabel={t('block.useLatest')} keepLabel={t('block.saveMine')} onReload={() => { if (!pending) useLatest(stale) }}
         onKeepMine={() => {
-          if (!valid || pending || interval === undefined) return
+          if (!valid || pending) return
           setBase(stale.revision)
           save(interval.start, interval.end, stale.revision)
         }} />}
       {conflicted ? <ConflictNotice title={t('block.conflict')} body={t('block.conflictBody')}
         reloadLabel={t('block.nextFree')} keepLabel={t('block.keep')} onReload={() => {
-          if (!valid || pending || interval === undefined) return
+          if (!valid || pending) return
           const starts = nextSlot(interval.start, interval.end)
           save(starts, starts + interval.end - interval.start)
-        }} onKeepMine={() => { if (valid && !pending && interval !== undefined) save(interval.start, interval.end) }} /> : null}
+        }} onKeepMine={() => { if (valid && !pending) save(interval.start, interval.end) }} /> : null}
     </form>
   </Sheet>
 }
@@ -1016,7 +1019,7 @@ function ResizeGrip({ label, disabled, onResize }: {
         if (event.button !== 0) return
         const block = event.currentTarget.parentElement
         const hour = block?.parentElement?.querySelector<HTMLElement>('[data-hour]')
-        if (block === null || block === undefined || !hour?.offsetHeight) return
+        if (block === null || !hour?.offsetHeight) return
         event.stopPropagation()
         event.preventDefault()
         event.currentTarget.focus()
@@ -1025,17 +1028,17 @@ function ResizeGrip({ label, disabled, onResize }: {
       }}
       onPointerMove={(event) => {
         const drag = start.current
-        if (drag !== undefined) drag.block.style.setProperty('--drag-height', (event.clientY - drag.y) + 'px')
+        if (drag !== undefined) drag.block.style.setProperty('--drag-height', String(event.clientY - drag.y) + 'px')
       }}
-      onPointerUp={event => finish(event, true)}
-      onPointerCancel={event => finish(event, false)}
-      onLostPointerCapture={event => finish(event, false)}
+      onPointerUp={(event) => { finish(event, true) }}
+      onPointerCancel={(event) => { finish(event, false) }}
+      onLostPointerCapture={(event) => { finish(event, false) }}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
         event.preventDefault()
         onResize(event.key === 'ArrowUp' ? -15 : 15)
       }}
-      onDragStart={event => event.preventDefault()}
+      onDragStart={(event) => { event.preventDefault() }}
     />
   )
 }

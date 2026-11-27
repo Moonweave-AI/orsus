@@ -173,8 +173,13 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts,
   } = props
-  const generalIds = useSyncExternalStore(props.generalItems?.subscribe ?? idleSubscribe, props.generalItems?.getSnapshot ?? noIds)
-  const pageTarget = useSyncExternalStore(props.pageHost?.subscribe ?? idleSubscribe, props.pageHost?.getSnapshot ?? noPage)
+  const { generalItems, pageHost } = props
+  const subscribeGeneralItems = useCallback((listener: () => void) =>
+    generalItems === undefined ? idleSubscribe() : generalItems.subscribe(listener), [generalItems])
+  const generalIds = useSyncExternalStore(subscribeGeneralItems, () => generalItems === undefined ? noIds() : generalItems.getSnapshot())
+  const subscribePageHost = useCallback((listener: () => void) =>
+    pageHost === undefined ? idleSubscribe() : pageHost.subscribe(listener), [pageHost])
+  const pageTarget = useSyncExternalStore(subscribePageHost, () => pageHost === undefined ? noPage() : pageHost.getSnapshot())
   const { open, activeId } = useStore(state => state)
   const openSettings = props.openPage ?? actions.open
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'settings.open'))

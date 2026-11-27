@@ -50,8 +50,8 @@ async function setup() {
   })
   const adopted: (() => void)[] = []
   const spaceMembers = {
-    getSnapshot: directory.getSnapshot,
-    subscribe: directory.subscribe,
+    getSnapshot: () => directory.getSnapshot(),
+    subscribe: (listener: () => void) => directory.subscribe(listener),
     refresh: vi.fn(async () => {}),
     invite: vi.fn(async () => ({ ok: true as const, principalId: 'new' })),
     openSignIn: vi.fn(),

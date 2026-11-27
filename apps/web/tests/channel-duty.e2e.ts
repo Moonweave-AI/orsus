@@ -80,7 +80,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
       .map(path => fileURLToPath(new URL(path, import.meta.url))),
     extraInstallAnchors: packages.map(name => fileURLToPath(new URL(`../../../packages/experimental/${name}/package.json`, import.meta.url))),
   })
-  onTestFinished(host.close)
+  onTestFinished(() => host.close())
   const { ctx } = host
   ctx.effect(() => ctx.llm.registerAdapter([providerId], new ChannelDutyModel()), 'channel duty model fixture')
   await ctx.agentDefaultModel.saveSelection({ provider: providerId, model: 'script' })
@@ -166,7 +166,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   const postedResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chatPage/post', { timeout: 30_000 })
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   expect(await (await postedResponse).json()).toMatchObject({ result: { ok: true, value: {
-    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', resident: expect.objectContaining({ id: resident.id }) })]),
+    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', resident: expect.objectContaining({ id: resident.id }) as object })]) as object[],
   } } })
   const posted = () => ctx.spaceChat.messages(channel.id, viewer).find(row => row.content === targetedRequest)
   await expect.poll(() => posted()?.runs?.[0], { timeout: 15_000 }).toMatchObject({
@@ -275,7 +275,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   await escalate.getByRole('button', { name: 'Escalate', exact: true }).click()
   await releaseRun.getByText(`Sent to ${supervisorName}’s inbox.`, { exact: true }).waitFor()
   expect(ctx.humanInbox.list(supervisor.principalId, undefined, { limit: 10 }).items)
-    .toEqual([expect.objectContaining({ body: expect.stringContaining(request) })])
+    .toEqual([expect.objectContaining({ body: expect.stringContaining(request) as string })])
   await shot('D5-02-escalated')
   await menu.click()
   await operation('Freeze').click()
@@ -324,7 +324,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   const approvalPost = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chatPage/post')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   expect(await (await approvalPost).json()).toMatchObject({ result: { ok: true, value: {
-    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', mode: 'activated' })]),
+    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', mode: 'activated' })]) as object[],
   } } })
   const readApprovalEvents = () => readPersistedEvents(host, approvalAgent.id)
   const findRequest = async () => (await readApprovalEvents())
@@ -349,7 +349,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   { timeout: 15_000 }).toMatchObject({ data: { outcome: 'rejected' } })
   await expect(stat(join(host.workspaceCwd, approvalFile))).rejects.toMatchObject({ code: 'ENOENT' })
   await openChannel.click()
-  const blobUrl = await checkChannelAttachment(page, process.env['DSH_ALIGNMENT_SCREENSHOTS'] ?? screenshots).catch(async (error) => {
+  const blobUrl = await checkChannelAttachment(page, process.env['DSH_ALIGNMENT_SCREENSHOTS'] ?? screenshots).catch(async (error: unknown) => {
     await saveFailureShot(page, 'channel-duty-attachment')
     throw error
   })

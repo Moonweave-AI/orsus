@@ -38,7 +38,7 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
     await workforceEntry.update({ config: { ownerPrincipal: principalId } })
     // The scaffold installs the route-only model after Loader startup.
     const dutyPath = new URL('../../../packages/experimental/duty/lib/index.js', import.meta.url).href
-    const duty: typeof import('@moonweaveai/dsh-experimental-duty') = await import(dutyPath)
+    const duty = await import(dutyPath) as typeof import('@moonweaveai/dsh-experimental-duty')
     await scaffold.ctx.plugin(duty, duty.Config({ triageModel: 'cantilune-official/cantilune-v4-flash' }))
     await loader.await()
     await chartEntry.update({ config: { spaceId: space.id } })
