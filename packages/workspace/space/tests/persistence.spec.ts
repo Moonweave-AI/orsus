@@ -381,13 +381,14 @@ describe('space comment persistence', () => {
     const open = backend.kv.open.bind(backend.kv)
     const holdRemoval = vi.spyOn(backend.kv, 'open').mockImplementationOnce(async (descriptor) => {
       const unit = await open(descriptor)
-      const put = unit.putRecord.bind(unit)
-      vi.spyOn(unit, 'putRecord').mockImplementation(async (table, key, value) => {
-        if (table === 'members' && key === memberKey) {
+      if (unit.batch === undefined) throw new Error('fixture requires atomic Space storage')
+      const batch = unit.batch.bind(unit)
+      vi.spyOn(unit as typeof unit & { batch: typeof batch }, 'batch').mockImplementation(async (mutations) => {
+        if (mutations.some(item => item.operation === 'put' && item.table === 'members' && item.key === memberKey)) {
           entered = true
           await release.promise
         }
-        await put(table, key, value)
+        await batch(mutations)
       })
       return unit
     })

@@ -212,13 +212,14 @@ describe('sandbox:policy request context', () => {
 
   it('reflects the latest durable switch on the next assembly and stays byte-stable otherwise', async () => {
     const ctx = await promptMounted()
+    ctx.provide('sandbox', { hostSecretProtectionStatus: () => 'enforced' } as never)
     const active = session('sess-switch', '/projects/current')
     const first = await policyContext(ctx, active)
     expect(await policyContext(ctx, active)).toBe(first)
 
     setSandboxMode(active, 'danger-full-access')
     const danger = await policyContext(ctx, active)
-    expect(danger).toBe('Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.')
+    expect(danger).toBe('Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.')
     expect(await policyContext(ctx, active)).toBe(danger)
 
     setSandboxMode(active, 'workspace-write')

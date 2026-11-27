@@ -269,10 +269,11 @@ describe('BashTerminalBackend startup rollback', () => {
       spawnTerminal,
       () => session,
     )
+    const owner = agent(ctx)
     const previous = process.env.PTY_TEST_SECRET
     process.env.PTY_TEST_SECRET = 'must-not-leak'
     try {
-      expect(await backend.spawn({ ...spec(agent(ctx)), cwd: '/work' })).toBe(session)
+      expect(await backend.spawn({ ...spec(owner), cwd: '/work' })).toBe(session)
     } finally {
       if (previous === undefined) delete process.env.PTY_TEST_SECRET
       else process.env.PTY_TEST_SECRET = previous
@@ -294,8 +295,12 @@ describe('BashTerminalBackend startup rollback', () => {
     expect(initialized).toHaveBeenCalledWith(undefined)
     expect((ctx.sandbox as RecordingSandbox).calls).toEqual([{
       argv: ['/bin/bash', '-i'],
-      policy: { mode: 'workspace-write', sessionId: 'agent', workspaceRoot: resolve('/workspace') },
+      policy: {
+        mode: 'workspace-write', sessionId: 'agent', workspaceRoot: resolve('/workspace'),
+        hostSecretProtection: ctx.sandboxPolicy.fileReadDenyOf(owner.session),
+      },
     }])
+    expect(ctx.sandboxPolicy.fileReadDenyOf(owner.session).roots.length).toBeGreaterThan(0)
   })
 
   it('resolves session mode and root together before wrapping the shell', async () => {
@@ -328,8 +333,12 @@ describe('BashTerminalBackend startup rollback', () => {
     })
     expect((ctx.sandbox as RecordingSandbox).calls).toEqual([{
       argv: ['/bin/bash', '-i'],
-      policy: { mode: 'workspace-write', sessionId: 'agent', workspaceRoot: resolve('/session-workspace') },
+      policy: {
+        mode: 'workspace-write', sessionId: 'agent', workspaceRoot: resolve('/session-workspace'),
+        hostSecretProtection: ctx.sandboxPolicy.fileReadDenyOf(owner.session),
+      },
     }])
+    expect(ctx.sandboxPolicy.fileReadDenyOf(owner.session).roots.length).toBeGreaterThan(0)
   })
 
   it('rejects a confined spawn without a sandbox provider', async () => {

@@ -595,7 +595,9 @@ describe('per-call sandbox policy resolution', () => {
       mode: 'read-only',
       workspaceRoot: sessionCwd,
       sessionId: 'policy-session',
+      hostSecretProtection: ctx.sandboxPolicy.fileReadDenyOf(agent.session),
     })
+    expect(bash.requests[0]?.sandboxPolicy?.hostSecretProtection?.roots.length).toBeGreaterThan(0)
   })
 
   it('falls back to the deployment policy without an agent, and omits the field entirely without a confining executor', async () => {
