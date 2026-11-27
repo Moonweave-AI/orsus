@@ -57,7 +57,7 @@ async function boot() {
     reviewerId: reviewer.principalId, capabilities }
 }
 
-it('sends an assignment notice to another member, and none to the member the Agent acts for', async () => {
+it('sends an assignment notice to the assignee, including the member the Agent acts for', async () => {
   const { registry, spaceId, ownerId, reviewerId, capabilities } = await boot()
   const execution = await capabilities(ownerId)
   const noticed = (principalId: string) =>
@@ -67,7 +67,7 @@ it('sends an assignment notice to another member, and none to the member the Age
   await create('for-reviewer', reviewerId)
   await create('for-authorizer', ownerId)
   expect(noticed(reviewerId)).toHaveLength(1)
-  expect(noticed(ownerId)).toEqual([])
+  expect(noticed(ownerId)).toHaveLength(1)
 })
 
 it('creates and assigns one task, preserves expected outputs, and replays the exact create result', async () => {

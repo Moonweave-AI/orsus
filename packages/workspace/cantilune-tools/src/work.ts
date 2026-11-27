@@ -433,7 +433,7 @@ export function createNativeWorkExecution(context: NativeWorkContext): WorkExecu
           await registry.updatePage(taskId, { assigneeAgentId: agent?.id ?? null }, undefined, undefined,
             { expectedStateRevision: pageMutationRevision(current), authorize: () => { authorize(taskId, 'write') } })
           await registry.saveTask(taskId, meta(taskId)?.revision ?? 1, { ownerPrincipalId: principalId },
-            () => { authorize(taskId, 'write') }, actorId)
+            () => { authorize(taskId, 'write') })
         }
         if (args.projectIds !== undefined || args.primaryProjectId !== undefined
           || args.relations?.dependencyTaskIds !== undefined || args.relations?.dependencies !== undefined) {

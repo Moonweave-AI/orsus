@@ -6,7 +6,7 @@
 
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
-import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -23,6 +23,7 @@ import type {
   InboxReplyRequest,
   InboxRow,
   InboxSnoozeRequest,
+  InboxToolCallView,
   InboxView,
 } from './types.ts'
 
@@ -323,6 +324,7 @@ export class InboxController extends TypertRemoteService {
       fromAgent: item.from.kind === 'agent',
       createdAt: item.createdAt,
       basis: basisView(item.basis),
+      ...(item.toolCall === undefined ? {} : { toolCall: toolCallView(item.toolCall) }),
     }
     return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
   }
@@ -366,6 +368,14 @@ function basisView(basis: InboxBasis): InboxBasisView {
     ...(basis.triage === undefined || basis.triage === '' ? {} : { triage: basis.triage }),
     ...(facts === undefined || facts.length === 0 ? {} : { facts: [...facts] }),
     ...(basis.diff === undefined || basis.diff === '' ? {} : { diff: basis.diff }),
+  }
+}
+
+function toolCallView(call: InboxToolCall): InboxToolCallView {
+  return {
+    toolName: call.toolName,
+    ...(call.pluginId === undefined ? {} : { pluginId: call.pluginId }),
+    ...(call.arguments === undefined ? {} : { arguments: call.arguments }),
   }
 }
 

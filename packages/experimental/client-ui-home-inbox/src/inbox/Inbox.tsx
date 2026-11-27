@@ -3,6 +3,7 @@ import { Avatar, EmptyState, Illustration, Button, Menu, Toast, Tooltip, IconRef
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
+import { ToolCallDetail } from './ToolCallDetail.tsx'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
 import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
@@ -731,7 +732,7 @@ function Loaded({
                     items={visible}
                     selected={selectedVisible}
                     disabled={busy}
-                    onDecide={(decision) => { onDecide(applicableIds(visible, selectedVisible, decision), decision, false) }}
+                    onDecide={(decision) => { onDecide(batchIds(visible, selectedVisible, decision), decision, false) }}
                     onLater={onLater === undefined ? undefined : () => onLater(laterSelection, section !== 'later')}
                     onSnooze={onSnooze === undefined || section === 'later' ? undefined : until => onSnooze(laterSelection, until)}
                     laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
@@ -783,6 +784,11 @@ function Loaded({
   )
 }
 
+/** Ids a batch can settle. Approving a tool call needs its arguments on screen, which only the item's detail shows. */
+function batchIds(items: readonly InboxRow[], selected: readonly string[], decision: InboxDecisionName): string[] {
+  return applicableIds(decision === 'approved' ? items.filter(item => item.toolCall === undefined) : items, selected, decision)
+}
+
 /** Whether the focused control uses Escape itself: a native select or a text-like input. */
 function ownsEscape(target: EventTarget): boolean {
   return target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox')
@@ -802,13 +808,15 @@ function Batch({
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
   const [open, setOpen] = useState(false)
+  const unreviewed = applicableIds(items, selected, 'approved').length - batchIds(items, selected, 'approved').length
   return (
     <span className={css.actions}>
       <span>{t('batch.count', { count: selected.length })}</span>
+      {unreviewed > 0 && <span role="status">{t('batch.toolCalls', { count: unreviewed })}</span>}
       <Button
         variant="outline"
         size="sm"
-        disabled={disabled || applicableIds(items, selected, 'approved').length === 0}
+        disabled={disabled || batchIds(items, selected, 'approved').length === 0}
         onClick={() => { onDecide('approved') }}
       >{t('batch.approve')}</Button>
       <Button
@@ -974,6 +982,7 @@ function Detail({
             {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
           </div>
           {item.body.trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{item.body}</p>}
+          {item.toolCall === undefined ? null : <ToolCallDetail call={item.toolCall} t={t} />}
           <div className={css.basis}>
             <h3 className={css.basisTitle}>{t('basis.title')}</h3>
             {item.basis.trigger === undefined && item.basis.triage === undefined && facts.length === 0 && item.basis.diff === undefined

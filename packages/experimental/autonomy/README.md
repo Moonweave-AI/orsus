@@ -112,8 +112,6 @@ With `verifyHumanPrompts: true`, a turn of a resident's own thread (not a child 
 
 Host context messages leave trust unchanged. Any other message, including chat deliveries, duty triggers, agent messages, job notifications, injected memory, and recovery relays, is unverified input. Tool results do not lower trust: a file, page, or memory that a verified turn reads can carry instructions that run with the verified level. Plugin code runs inside the Host and is trusted not to write `ownerEntry` itself. `noteInput` remains the decision of a Host producer and does not consult the history.
 
-An `ask` permission must not ship to users before the Inbox page shows the approval item's `toolCall` plugin, tool, and arguments; without them a person approves a call they cannot see.
-
 ### Classification
 
 The class selects the charter level. An attested read uses the read class. For other calls the following classification applies. Names, dynamic classifiers, declarations, and path checks grant no execution authority.
@@ -183,7 +181,6 @@ This package’s execution policy depends on the mounted Host providers.
 - **Effects describe the tool, not its reach.** Confinement of files, processes, and network stays with the provider's sandbox. A read changes no stored state that the user or an agent relies on, but it can send its arguments off the Host: `web_search` and `web_fetch` send queries and URLs to the search provider and the addressed server, and `memory_recall` sends its query to the configured embedding service. A read-only agent can therefore disclose data this way.
 - **Not runnable by residents** are unattested tools, including `run_code`, subagent and workflow delegation, agent messaging, job, schedule, LSP, terminal, browser, MCP resource, task, workforce, and charter proposal tools. A deployment that presents tools only through PTC leaves residents without tools.
 - **Turn trust covers input messages only.** Tool results read inside a verified turn do not lower trust. A resident with shell or code access that can reach the local Host's owner credential could submit a prompt as the owner; confine such access with the sandbox.
-- **Blind approvals.** Until the Inbox page shows `toolCall`, an `ask` approval cannot be reviewed there, so `ask` must not ship.
 - **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report, so an executed write can lack its report; the Session log still records the call.
 - **Turn authority.** Duty admission calls `applyTriggerLimits` for a trigger that carries ceilings, and `decideExternal` answers external automation actions. No producer calls `bindTurn`. A turn stays untrusted and capped at L1, where reads are drafted too, unless `verifyHumanPrompts` is on and the prompt qualifies, or a Host producer calls `noteInput`.
 - **Session use policies** registered with `registerUsePolicy` now also see the operation `execute-tool` at every tool invocation by an Agent and must accept it.

@@ -48,6 +48,13 @@ interface ItemPatch {
   readonly state?: HumanInboxItem['state']
   readonly createdAt?: number
   readonly expiresAt?: number
+  readonly toolCall?: {
+    readonly sessionId: string
+    readonly callId?: string
+    readonly toolName: string
+    readonly pluginId?: string
+    readonly arguments?: string
+  }
 }
 
 function item(id: string, patch: ItemPatch = {}): HumanInboxItem {
@@ -225,6 +232,22 @@ describe('authorization', () => {
 })
 
 describe('list', () => {
+  it('sends the whole tool call of an approval to its recipients only', async () => {
+    const args = JSON.stringify({ command: 'x'.repeat(100_000) })
+    const { controller } = fixture({
+      items: [
+        item('mine', { toolCall: { sessionId: 's', callId: 'c', toolName: 'shell', pluginId: 'p', arguments: args } }),
+        item('bare', { createdAt: NOW.getTime() - 2000, toolCall: { sessionId: 's', toolName: 'shell' } }),
+        item('foreign', { to: [OTHER], toolCall: { sessionId: 's', toolName: 'secret', arguments: '{"token":1}' } }),
+      ],
+    })
+    const view = await controller.list(new AbortController().signal)
+    expect(view.items.map(entry => [entry.id, entry.toolCall])).toEqual([
+      ['mine', { toolName: 'shell', pluginId: 'p', arguments: args }],
+      ['bare', { toolName: 'shell' }],
+    ])
+  })
+
   it('places open items into Important, Other, Later, and Cleared', async () => {
     const { controller, list } = fixture({
       items: [
