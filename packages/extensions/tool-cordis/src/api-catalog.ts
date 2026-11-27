@@ -10100,6 +10100,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'sessionId', description: 'Agent and Session identity.' }, { name: 'message', description: 'user-safe failure chain.' }],
   },
   {
+    name: 'api-session/records-owner-prompt',
+    mode: 'waterfall',
+    signature: '\'api-session/records-owner-prompt\'(sessionId: SessionId, next: () => boolean): boolean',
+    summary: 'Ask whether a prompt for this Session records `ownerEntry` on its source.',
+    description: 'Ask whether a prompt for this Session records `ownerEntry` on its source. It is asked only when an unrestricted owner Peer calls the `session/prompt` Remote method directly. Return true to record it; otherwise delegate to `next()`. Without such a listener the source is unchanged.',
+    parameters: [{ name: 'sessionId', description: 'Session that receives the prompt.' }, { name: 'next', description: 'the remaining listeners; the last answer is false.' }],
+  },
+  {
     name: 'api-session/removed',
     mode: 'emit',
     signature: '\'api-session/removed\'(sessionId: SessionId): void',
@@ -14749,7 +14757,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecallQuery',
-    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n}',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
   },
   {
     name: 'ReceiptRecord',

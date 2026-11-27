@@ -8649,6 +8649,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox

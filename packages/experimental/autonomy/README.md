@@ -45,7 +45,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 | `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
 | `maxApprovalArgumentChars` | 100000 | Longest argument JSON text a human can be asked to approve. An approval item carries the whole text, so a longer call fails with `AUTONOMY_APPROVAL_UNREVIEWABLE`. |
-| `verifyHumanPrompts` | `true` | Whether an authenticated human prompt in a resident's own thread lifts the untrusted-input limit for that turn. See [Input trust](#input-trust). |
+| `verifyHumanPrompts` | `false` | Whether a prompt the Host owner submits in a resident's own thread lifts the untrusted-input limit for that turn while the Session log holds no unverified input. See [Input trust](#input-trust). |
 
 The plugin requires `tools`, `sessions`, `storageDomain`, `residentBindings`, `residentCharters`, `residentControls`, `residents`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The plugin installs enforcement before publishing its services. Removing the resident policy seat withdraws enforcement and both services. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
 
@@ -103,7 +103,16 @@ An `ask` approval covers one call: its Session, call id, tool, and SHA-256 of th
 
 ### Input trust
 
-With `verifyHumanPrompts`, a turn of a resident's own thread (not a child or fork Session) becomes verified when it appends a `user` message that carries a request id, which only the session prompt Remote writes, and quotes no `[CHAT CONTEXT]` block. Host context messages leave trust unchanged. Any other message source, including chat deliveries, duty triggers, agent messages, job notifications, and recovery relays, taints the turn until it ends. `noteInput` remains the decision of a Host producer.
+With `verifyHumanPrompts: true`, a turn of a resident's own thread (not a child or fork Session) becomes verified when it appends a `user` message that meets all of these conditions:
+
+- **Owner entry.** The source holds `ownerEntry`. The Session Controller records it only when an owner Peer without an endpoint limit calls the `session/prompt` Remote method itself, and only for resident-bound Sessions. In-process calls to `sessionController.prompt()`, also from inside another Remote method, do not record it, although they write the same `user` source with a request id. Editing a queued prompt in any other way removes it.
+- **Who qualifies.** The one qualifying principal is the Host `owner`, the Peer of the local application and of its launch-token connections. Residents have no separate owner identity at the connection layer. A principal of any other kind is recorded as `principal` and does not qualify. Space sign-in and watchdog Peers carry the `owner` principal with a fixed endpoint list, and do not qualify.
+- **No quotation.** No text of the message contains `[CHAT CONTEXT]`, on any line or position.
+- **Clean history.** The Session log holds no unverified user message, in this turn or any earlier one, including inherited and replaced events. The `residentInputTrust` Session projection derives this from the log, so it survives restart and resume. Without the Session projection registry, no prompt verifies. Once unverified input arrives, no later prompt in that Session verifies; start a new thread to work with verified prompts.
+
+Host context messages leave trust unchanged. Any other message, including chat deliveries, duty triggers, agent messages, job notifications, injected memory, and recovery relays, is unverified input. Tool results do not lower trust: a file, page, or memory that a verified turn reads can carry instructions that run with the verified level. Plugin code runs inside the Host and is trusted not to write `ownerEntry` itself. `noteInput` remains the decision of a Host producer and does not consult the history.
+
+An `ask` permission must not ship to users before the Inbox page shows the approval item's `toolCall` plugin, tool, and arguments; without them a person approves a call they cannot see.
 
 ### Classification
 
@@ -171,11 +180,12 @@ This package’s execution policy depends on the mounted Host providers.
 
 - **Draft delivery** requires `humanInbox` and a recipient (a charter human or `fallbackApprovers`), or another provider registered through `registerInbox`.
 - **Duty and task authority** require a live Host producer. The package treats historical source fields as untrusted. A committed turn end or Session detach invalidates the token. A turn-stopping listener can steer another step in the same turn, so it does not invalidate the token.
-- **Effects describe the tool, not its reach.** Confinement of files, processes, and network stays with the provider's sandbox. `web_search` and `web_fetch` are reads, so a read-only agent can send data in a URL or query.
+- **Effects describe the tool, not its reach.** Confinement of files, processes, and network stays with the provider's sandbox. A read changes no stored state that the user or an agent relies on, but it can send its arguments off the Host: `web_search` and `web_fetch` send queries and URLs to the search provider and the addressed server, and `memory_recall` sends its query to the configured embedding service. A read-only agent can therefore disclose data this way.
 - **Not runnable by residents** are unattested tools, including `run_code`, subagent and workflow delegation, agent messaging, job, schedule, LSP, terminal, browser, MCP resource, task, workforce, and charter proposal tools. A deployment that presents tools only through PTC leaves residents without tools.
-- **Turn trust covers input messages only.** Content that a verified turn reads through a tool, and quoted or untrusted messages from earlier turns that remain in history, do not lower trust. Every signed-in Peer with access to the Session counts as a human.
+- **Turn trust covers input messages only.** Tool results read inside a verified turn do not lower trust. A resident with shell or code access that can reach the local Host's owner credential could submit a prompt as the owner; confine such access with the sandbox.
+- **Blind approvals.** Until the Inbox page shows `toolCall`, an `ask` approval cannot be reviewed there, so `ask` must not ship.
 - **L3 reports** follow the body invocation and are not durable across a process stop between the body and the report, so an executed write can lack its report; the Session log still records the call.
-- **Turn authority.** Duty admission calls `applyTriggerLimits` for a trigger that carries ceilings, and `decideExternal` answers external automation actions. No producer calls `bindTurn`, so apart from verified human prompts a turn stays untrusted and capped at L1.
+- **Turn authority.** Duty admission calls `applyTriggerLimits` for a trigger that carries ceilings, and `decideExternal` answers external automation actions. No producer calls `bindTurn`. A turn stays untrusted and capped at L1, where reads are drafted too, unless `verifyHumanPrompts` is on and the prompt qualifies, or a Host producer calls `noteInput`.
 - **Session use policies** registered with `registerUsePolicy` now also see the operation `execute-tool` at every tool invocation by an Agent and must accept it.
 
 <a id="dev-note"></a>

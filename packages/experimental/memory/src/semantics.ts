@@ -35,7 +35,7 @@ export function isCurrentAt(fact: Pick<MemoryFact, 'validFrom' | 'invalidAt'>, a
  * Apply recall defaults and range checks to a request.
  * @param query - the caller's request.
  * @param now - the instant that replaces an omitted `asOf`.
- * @returns the request with `asOf`, `entities`, and `minTrust` filled in.
+ * @returns the request with `asOf`, `entities`, `minTrust`, and `recordUse` filled in.
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when `limit` is not a positive safe integer or `asOf` is an invalid date.
  */
 export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
@@ -51,6 +51,7 @@ export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
     asOf,
     limit: query.limit,
     minTrust: query.minTrust ?? 'untrusted',
+    recordUse: query.recordUse ?? true,
   }
 }
 

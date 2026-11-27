@@ -15,6 +15,12 @@
       "path": "../human-inbox"
     },
     {
+      "path": "../../api/session-controller/tsconfig.host.json"
+    },
+    {
+      "path": "../../session/session-projection"
+    },
+    {
       "path": "../../session/working-directory"
     },
     {

@@ -18,7 +18,7 @@
 
 ## 有效级别
 
-`effective = min(charter.autonomy[class], duty level, task override)`，当前轮次带有不可信输入时至多为 1。轮次开始时即为不可信。[经验证的人类提示](../../packages/experimental/autonomy/README.zh.md#input-trust)或生产方通过 `noteInput` 给出的 `verified` 判定解除该限制；`internal` 输入不改变它。任务与职责级别来自 `bindTurn`。
+`effective = min(charter.autonomy[class], duty level, task override)`，当前轮次带有不可信输入时至多为 1。轮次开始时即为不可信。[经验证的所有者提示](../../packages/experimental/autonomy/README.zh.md#input-trust)（部署启用验证时）或生产方通过 `noteInput` 给出的 `verified` 判定解除该限制；`internal` 输入不改变它。任务与职责级别来自 `bindTurn`。
 
 ## 结果
 
@@ -36,7 +36,7 @@
 
 ## 限制
 
-`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；Host 生产方必须调用 `bindTurn`，职责级别才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；Session 日志仍记录该调用。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。没有经验证的人类提示或生产方判定时，轮次不可信，有效级别至多为 1。
+`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；Host 生产方必须调用 `bindTurn`，职责级别才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；Session 日志仍记录该调用。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。没有经验证的所有者提示或生产方判定时，轮次不可信，有效级别至多为 1。提示验证默认关闭；日志含未验证输入的 Session 不会再获得验证，工具结果也不会降低信任度。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

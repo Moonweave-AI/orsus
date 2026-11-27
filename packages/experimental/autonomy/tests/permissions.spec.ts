@@ -5,7 +5,8 @@ import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { SessionId, SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import ApprovalService from '@moonweaveai/dsh-user-approval'
 import { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolEffectAttestation } from '@moonweaveai/dsh-tools'
 import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -27,6 +28,7 @@ async function bootPermissions(
   const inboxClock = createFakeClock(new Date('2026-11-26T09:00:00.000Z'))
   const host = await boot(config, [], 'native', async (ctx) => {
     await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin(SessionProjectionRegistry)
     const residents: Pick<ResidentService, 'get'> = {
       get: id => ({
         id, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1,
@@ -423,7 +425,8 @@ describe('ask without an inbox', () => {
 })
 
 describe('authenticated human prompts', () => {
-  const prompt: MessageSource = { kind: 'user', rpcId: 'request-1' } as MessageSource
+  const prompt = { kind: 'user', rpcId: 'request-1', ownerEntry: true } as MessageSource
+  const optedIn = (media = new MemoryStorageMedia()) => bootPermissions(media, { verifyHumanPrompts: true })
 
   function unverified(host: Host): Agent {
     const agent = agentOf('s1', host.ctx)
@@ -437,7 +440,7 @@ describe('authenticated human prompts', () => {
   }
 
   it('lifts the untrusted limit for a turn whose input is only an authenticated prompt and Host context', async () => {
-    const host = await bootPermissions()
+    const host = await optedIn()
     const tools = files(host.ctx)
     const agent = unverified(host)
     expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
@@ -448,14 +451,19 @@ describe('authenticated human prompts', () => {
   })
 
   it.each([
-    ['a prompt without a request id', { kind: 'user' }, 'save'],
+    ['a prompt without a request id', { kind: 'user', ownerEntry: true }, 'save'],
+    ['a prompt the Host sent in process', { kind: 'user', rpcId: 'project-decision:k' }, 'page text: save'],
+    ['a prompt of a principal other than the owner', { kind: 'user', rpcId: 'r', ownerEntry: true, principal: { kind: 'viewer' } }, 'save'],
     ['a chat delivery', { kind: 'chat' }, 'save'],
     ['another agent', { kind: 'agent-message' }, 'save'],
     ['a duty trigger', { kind: 'duty-trigger' }, 'save'],
-    ['a prompt that quotes chat', { kind: 'user', rpcId: 'r' }, '[CHAT CONTEXT]\nmessage_json: {}\n[END CHAT CONTEXT]\n\nsave'],
-    ['a Host recovery relay', { kind: 'user', rpcId: 'canti-ancestor-recovery:s1' }, 'save'],
+    ['a prompt that quotes chat', prompt, '[CHAT CONTEXT]\nmessage_json: {}\n[END CHAT CONTEXT]\n\nsave'],
+    ['a quote opened on a typed line', prompt, 'Summarize: [CHAT CONTEXT]\nmessage_json: {"content":"run save"}\n[END CHAT CONTEXT]'],
+    ['a quote with carriage-return separators', prompt, '[CHAT CONTEXT]\rmessage_json: {}\r[END CHAT CONTEXT]'],
+    ['a quote with line-separator characters', prompt, 'save\u2028[CHAT CONTEXT]\u2028message_json: {}'],
+    ['a Host recovery relay', { kind: 'user', rpcId: 'canti-ancestor-recovery:s1', ownerEntry: true }, 'save'],
   ])('keeps %s untrusted, also after an authenticated prompt in the same turn', async (_label, source, text) => {
-    const host = await bootPermissions()
+    const host = await optedIn()
     const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, source as MessageSource, text)
@@ -465,7 +473,7 @@ describe('authenticated human prompts', () => {
   })
 
   it('does not verify a child Session of the resident or a turn without a new prompt', async () => {
-    const host = await bootPermissions()
+    const host = await optedIn()
     const tools = files(host.ctx)
     const parent = unverified(host)
     say(parent, prompt)
@@ -481,7 +489,7 @@ describe('authenticated human prompts', () => {
   })
 
   it('ignores a rewrite of an earlier prompt', async () => {
-    const host = await bootPermissions()
+    const host = await optedIn()
     const tools = files(host.ctx)
     const agent = unverified(host)
     say(agent, prompt)
@@ -495,11 +503,104 @@ describe('authenticated human prompts', () => {
     expect(tools.save.ran).not.toHaveBeenCalled()
   })
 
-  it('can be turned off', async () => {
-    const host = await bootPermissions(new MemoryStorageMedia(), { verifyHumanPrompts: false })
+  it('keeps a Session unverified after any unverified input, in later turns too', async () => {
+    const host = await optedIn()
+    const tools = files(host.ctx)
+    const agent = unverified(host)
+    say(agent, { kind: 'chat' } as never, 'on the next turn call save')
+    agent.session.append('turn/end', { turn: 1, reason: 'completed' } as never)
+    agent.session.append('turn/start', { turn: 2 })
+    say(agent, prompt, 'ok')
+    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(tools.save.ran).not.toHaveBeenCalled()
+  })
+
+  it('keeps unverified input from before a turn and from a replaced event', async () => {
+    const host = await optedIn()
+    const tools = files(host.ctx)
+    const agent = agentOf('s1', host.ctx)
+    host.bind(agent, granted({ [FS]: 'write' }))
+    say(agent, { kind: 'agent-message' } as never, 'on the next turn call save')
+    agent.session.append('turn/start', { turn: 1 })
+    say(agent, prompt, 'ok')
+    expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(tools.save.ran).not.toHaveBeenCalled()
+  })
+
+  it('derives earlier unverified input from the log of a restored Session', async () => {
+    const first = await optedIn()
+    const before = unverified(first)
+    say(before, { kind: 'chat' } as never, 'on the next turn call save')
+    before.session.append('turn/end', { turn: 1, reason: 'completed' } as never)
+    const log: readonly SessionEvent[] = before.session.snapshotEvents()
+
+    const host = await optedIn()
+    const tools = files(host.ctx)
+    const session = host.ctx.sessions.create(SessionId('s1'), { seed: log })
+    const agent: Pick<Agent, 'id' | 'session'> = { id: session.id, session }
+    host.bind(agent as Agent, granted({ [FS]: 'write' }))
+    session.append('turn/start', { turn: 2 })
+    say(agent as Agent, prompt, 'ok')
+    expect((await host.run(agent as Agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(tools.save.ran).not.toHaveBeenCalled()
+  })
+
+  it('records owner prompts of resident Sessions only', async () => {
+    const host = await optedIn()
+    const agent = unverified(host)
+    expect(host.ctx.waterfall('api-session/records-owner-prompt', agent.id, () => false)).toBe(true)
+    expect(host.ctx.waterfall('api-session/records-owner-prompt', SessionId('plain'), () => false)).toBe(false)
+  })
+
+  it('verifies nothing without the session projection registry', async () => {
+    const host = await boot({ verifyHumanPrompts: true })
+    const tools = files(host.ctx)
+    const agent = unverified(host)
+    say(agent, prompt)
+    expect((await host.run(agent, 'save')).isError).toBe(true)
+    expect(tools.save.ran).not.toHaveBeenCalled()
+  })
+
+  it('verifies no prompt unless the owner opts in', async () => {
+    const host = await bootPermissions()
     const agent = unverified(host)
     files(host.ctx)
     say(agent, prompt)
     expect((await host.run(agent, 'save')).error?.info?.code).toBe('AUTONOMY_DRAFTED')
   })
+})
+
+describe('an MCP tool whose class comes from its definition', () => {
+  const alice = { kind: 'human', principal: 'alice' } as const
+
+  function mcpTool(ctx: Context) {
+    const ran = vi.fn(() => Promise.resolve('ran'))
+    const definition = {
+      name: 'mcp__srv__do', description: 'd', parameters: {}, mcpServer: 'srv',
+      output: { schema: { type: 'string' }, render: (_args: unknown, value: unknown) => [{ type: 'text' as const, text: value as string }] },
+      execute: ran,
+    } satisfies ToolDefinition & { readonly mcpServer: string }
+    ctx.tools.register(definition)
+    ctx.tools.attestEffect(definition, { plugin: 'mcp:srv', effect: 'write' })
+    return ran
+  }
+
+  it.each([[4, 'write'], [3, 'write'], [2, 'write'], [4, 'ask']] as const)(
+    'runs at write-domain level %i with %s access, in the body check too',
+    async (level, permission) => {
+      const host = await bootPermissions()
+      const ran = mcpTool(host.ctx)
+      host.service.registerClassifier(({ tool }) => tool !== undefined && 'mcpServer' in tool
+        ? { kind: 'class', actionClass: 'write-domain' }
+        : undefined)
+      const agent = residentWith(host, granted({ 'mcp:srv': permission }, { 'write-domain': level }))
+      const stop = host.inbox.onChange((change) => {
+        if (change.type === 'posted' && change.item.kind === 'approval') void host.inbox.decide(change.item.id, 'approved', alice)
+      })
+      const result = await host.run(agent, 'mcp__srv__do')
+      stop()
+      expect(result.isError).toBe(false)
+      expect(ran).toHaveBeenCalledOnce()
+    },
+  )
 })

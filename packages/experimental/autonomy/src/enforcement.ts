@@ -278,7 +278,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (lease === undefined) return UNSUPPORTED
     const access = accessOf(exec.name, charter, lease)
     if ('code' in access) return access.reason
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access.effect)
+    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
     if (!evaluation.available) return UNAVAILABLE
     const receipt = approvals.get(exec)
     if (receipt === undefined) {

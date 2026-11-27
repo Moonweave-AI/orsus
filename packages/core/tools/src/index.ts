@@ -752,7 +752,12 @@ export type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefin
  */
 export type ToolBodyGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>) => string | undefined
 
-/** What a tool body may change. A `read` body changes no file, record, process, or external state a later call can observe. */
+/**
+ * What a tool body may change. A `read` body changes no file, record, process, or external state that the user
+ * or an Agent relies on; it may add to the Session log and fill Host caches or output spill files. `read` says
+ * nothing about disclosure: a read body may send its arguments off the Host, such as a search query, a fetched
+ * URL, or text sent to an embedding service.
+ */
 export type ToolEffect = 'read' | 'write'
 
 /** A provider's statement about the body of one tool definition it owns. */

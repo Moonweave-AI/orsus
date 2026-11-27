@@ -44,7 +44,7 @@ kind: "package-reference"
 
 ### 事实与时间
 
-事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
+事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
 
 `invalidate` 设置 `invalidAt` 并保留记录。`at` 可以在过去或未来，且不得早于该事实的 `validFrom`。事实只会被失效一次，首次失效被保留。携带 `supersedes` 的写入会在同一步骤中于新事实的 `validFrom` 使被指明的事实失效，操作者为系统任务 `supersession`。
 

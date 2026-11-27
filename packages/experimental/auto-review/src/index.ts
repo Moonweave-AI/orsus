@@ -238,24 +238,39 @@ function textRole(
   return 'fact'
 }
 
-/** Whole lines that open and close a chat quotation carried into a message as typed or delegated text. */
+/** Markers that open and close a chat quotation carried into a message as typed or delegated text. */
 const QUOTE_START = '[CHAT CONTEXT]'
 const QUOTE_END = '[END CHAT CONTEXT]'
 
 /**
- * Split text at chat quotations. The end line must match exactly while the start line may be padded, so a
- * doubtful line widens a quotation. `quoted` carries an unterminated quotation into later blocks.
+ * Split text at chat quotations. A quotation opens at the start marker wherever it appears: text typed before
+ * it on the same line stays outside, and padding before it stays inside. It closes only after a line ended by
+ * a line feed that is exactly the end marker. So a doubtful marker or line separator widens a quotation.
+ * `quoted` carries an unterminated quotation into later blocks.
  */
 function quoteSegments(text: string, quoted: boolean): { segments: { text: string; quoted: boolean }[]; quoted: boolean } {
   const segments: { lines: string[]; quoted: boolean }[] = []
   let open = quoted
-  for (const line of text.split('\n')) {
-    const starts = !open && line.trim() === QUOTE_START
-    if (starts) open = true
+  const append = (line: string, inside: boolean, joins: boolean): void => {
     const last = segments.at(-1)
-    if (last !== undefined && !starts && last.quoted === open) last.lines.push(line)
-    else segments.push({ lines: [line], quoted: open })
-    if (open && line.replace(/\r$/, '') === QUOTE_END) open = false
+    if (joins && last !== undefined && last.quoted === inside) last.lines.push(line)
+    else segments.push({ lines: [line], quoted: inside })
+  }
+  for (const line of text.split('\n')) {
+    let rest = line
+    let starts = false
+    const at = open ? -1 : line.indexOf(QUOTE_START)
+    if (at >= 0) {
+      const typed = line.slice(0, at)
+      if (typed.trim() !== '') {
+        append(typed, false, true)
+        rest = line.slice(at)
+      }
+      open = true
+      starts = true
+    }
+    append(rest, open, !starts)
+    if (open && rest.replace(/\r$/, '') === QUOTE_END) open = false
   }
   return { segments: segments.map(segment => ({ text: segment.lines.join('\n'), quoted: segment.quoted })), quoted: open }
 }

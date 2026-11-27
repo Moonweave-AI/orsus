@@ -45,7 +45,7 @@ kind: "package-reference"
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 | `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
-| `verifyHumanPrompts` | `true` | 常驻智能体自己线程中经认证的人类提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
+| `verifyHumanPrompts` | `false` | 当 Session 日志不含未验证输入时，Host 所有者在常驻智能体自己线程中提交的提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
 
 插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。插件在提供服务前安装规则执行逻辑。移除常驻智能体策略席位时，规则执行逻辑与两个服务一并卸载。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
 
@@ -104,7 +104,16 @@ kind: "package-reference"
 <a id="input-trust"></a>
 ### 输入信任
 
-启用 `verifyHumanPrompts` 时，常驻智能体自己线程（不含子 Session 或分叉 Session）的一轮在追加了带请求 ID 且未引用 `[CHAT CONTEXT]` 块的 `user` 消息后成为已验证；只有会话提示 Remote 会写入请求 ID。Host 上下文消息不改变信任度。其他任何消息来源，包括聊天投递、职责触发、智能体消息、作业通知和恢复转发，都会污染该轮直到结束。`noteInput` 仍由 Host 提供方决定。
+设置 `verifyHumanPrompts: true` 时，常驻智能体自己线程（不含子 Session 或分叉 Session）的一轮在追加了满足以下全部条件的 `user` 消息后成为已验证：
+
+- **所有者入口。** 来源带有 `ownerEntry`。仅当没有端点限制的所有者 Peer 直接调用 `session/prompt` Remote 方法时，Session Controller 才记录它，且只针对绑定常驻智能体的 Session。进程内调用 `sessionController.prompt()`（包括在另一个 Remote 方法内部调用）不会记录它，尽管写入的是同样带请求 ID 的 `user` 来源。以任何其他方式编辑排队中的提示都会移除它。
+- **谁符合条件。** 唯一符合条件的主体是 Host 的 `owner`，即本地应用及其启动令牌连接的 Peer。连接层没有单独的常驻智能体所有者身份。其他种类的主体会记录为 `principal`，不符合条件。Space 登录与 watchdog 的 Peer 携带 `owner` 主体但限定了固定端点列表，不符合条件。
+- **没有引用。** 消息的任何文本都不包含 `[CHAT CONTEXT]`，无论在哪一行或哪个位置。
+- **历史干净。** Session 日志中本轮及此前任何轮次都没有未验证的用户消息，包括继承与被替换的事件。`residentInputTrust` Session 投影从日志推导此结果，因此在重启和恢复后依然成立。没有 Session 投影注册表时，任何提示都不会通过验证。一旦出现未验证输入，该 Session 之后的任何提示都不再通过验证；要使用已验证提示，请新建线程。
+
+Host 上下文消息不改变信任度。其他任何消息，包括聊天投递、职责触发、智能体消息、作业通知、注入的记忆和恢复转发，都是未验证输入。工具结果不会降低信任度：已验证轮次读取的文件、页面或记忆可能带有指令，这些指令会以已验证级别运行。插件代码运行在 Host 内部，受信任不会自行写入 `ownerEntry`。`noteInput` 仍由 Host 提供方决定，且不查看历史。
+
+在收件箱页面显示审批条目 `toolCall` 的插件、工具和参数之前，`ask` 权限不得向用户发布；否则审批者看不到自己批准的调用。
 
 ### 分类
 
@@ -172,11 +181,12 @@ kind: "package-reference"
 
 - **草稿交付**需要 `humanInbox` 和接收人（章程中的人类或 `fallbackApprovers`），或通过 `registerInbox` 注册的其他提供方。
 - **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
-- **效果描述的是工具，而不是它能触及的范围。** 文件、进程和网络的约束仍由提供方的沙箱负责。`web_search` 和 `web_fetch` 是读取，因此只读智能体可以在 URL 或查询中发送数据。
+- **效果描述的是工具，而不是它能触及的范围。** 文件、进程和网络的约束仍由提供方的沙箱负责。读取不改变用户或智能体依赖的任何存储状态，但可以把参数发送到 Host 之外：`web_search` 和 `web_fetch` 把查询和 URL 发送给搜索提供方和目标服务器，`memory_recall` 把查询发送给所配置的嵌入服务。因此只读智能体可以借此泄露数据。
 - **常驻智能体无法运行**未经证明的工具，包括 `run_code`、子智能体与工作流委派、智能体消息、作业、定时、LSP、终端、浏览器、MCP 资源、任务、人力和章程提案工具。只通过 PTC 呈现工具的部署会使常驻智能体没有可用工具。
-- **轮次信任只覆盖输入消息。** 已验证轮次通过工具读到的内容，以及历史中保留的早先轮次的引用或不可信消息，不会降低信任度。能访问该 Session 的每个已登录 Peer 都视为人类。
+- **轮次信任只覆盖输入消息。** 已验证轮次内读取的工具结果不会降低信任度。拥有 shell 或代码访问权限、且能取得本地 Host 所有者凭据的常驻智能体可以冒充所有者提交提示；请用沙箱限制此类访问。
+- **盲目审批。** 在收件箱页面显示 `toolCall` 之前，无法在该页面审查 `ask` 审批，因此 `ask` 不得发布。
 - **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留，因此已执行的写入可能缺少报告；Session 日志仍记录该调用。
-- **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。没有生产方调用 `bindTurn`，因此除经验证的人类提示外，轮次仍按不可信处理，有效级别上限为 L1。
+- **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。没有生产方调用 `bindTurn`。除非启用 `verifyHumanPrompts` 且提示符合条件，或 Host 生产方调用 `noteInput`，轮次都按不可信处理，有效级别上限为 L1，此时读取也只生成草稿。
 - 通过 `registerUsePolicy` 注册的 **Session 使用策略**现在会在 Agent 的每次工具调用时看到操作 `execute-tool`，必须能正确处理它。
 
 <a id="dev-note"></a>

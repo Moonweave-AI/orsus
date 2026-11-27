@@ -18,7 +18,7 @@ A file write or shell `workdir` outside the permitted directories (the Session w
 
 ## Effective level
 
-`effective = min(charter.autonomy[class], duty level, task override)`, and at most 1 while the turn carries untrusted input. A turn starts untrusted. A [verified human prompt](../../packages/experimental/autonomy/README.md#input-trust) or a producer's `noteInput` `verified` decision lifts the limit; `internal` input leaves it unchanged. The duty and task levels come from `bindTurn`.
+`effective = min(charter.autonomy[class], duty level, task override)`, and at most 1 while the turn carries untrusted input. A turn starts untrusted. A [verified owner prompt](../../packages/experimental/autonomy/README.md#input-trust), when the deployment turns verification on, or a producer's `noteInput` `verified` decision lifts the limit; `internal` input leaves it unchanged. The duty and task levels come from `bindTurn`.
 
 ## Results
 
@@ -36,7 +36,7 @@ The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanIn
 
 ## Limits
 
-`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; a Host producer must call `bindTurn` for duty levels to apply. A process stop between an L3 body and its report loses the report; the Session log still records the call. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Without a verified human prompt or a producer decision, a turn is untrusted and the effective level is at most 1.
+`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; a Host producer must call `bindTurn` for duty levels to apply. A process stop between an L3 body and its report loses the report; the Session log still records the call. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Without a verified owner prompt or a producer decision, a turn is untrusted and the effective level is at most 1. Prompt verification is off by default, never applies again to a Session whose log holds unverified input, and is not lowered by tool results.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

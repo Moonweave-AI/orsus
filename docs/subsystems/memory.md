@@ -106,6 +106,11 @@ interface RecallQuery {
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
   readonly minTrust?: Trust
+  /**
+   * Whether the provider records that the returned facts were used, which a provider may count against their
+   * decay. False asks it to change no stored state. Defaults to true.
+   */
+  readonly recordUse?: boolean
 }
 ```
 
@@ -118,10 +123,11 @@ interface RecallSpec {
   readonly asOf: Date
   readonly limit: number
   readonly minTrust: Trust
+  readonly recordUse: boolean
 }
 ```
 
-`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `entities`, and `minTrust` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
+`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `entities`, `minTrust`, and `recordUse` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
 
 `selectRecall` keeps an item only when `validFrom <= asOf` and (`invalidAt` is absent or `invalidAt > asOf`), and its trust meets `minTrust`. It orders items by descending `score`, then later `validFrom`, then smaller `FactId`, and keeps at most `limit`. A recall with a past `asOf` therefore returns a fact that was later invalidated, and a recall at or after `invalidAt` does not.
 

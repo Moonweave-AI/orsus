@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId, type SessionSeq } from '@moonweaveai/dsh-session'
@@ -164,6 +164,22 @@ describe('memory_recall', () => {
       ],
     })
     expect(result.meta).toEqual({ count: 2 })
+  })
+
+  it.each([
+    ['no permission map', undefined, false],
+    ['read access', 'read', false],
+    ['ask access', 'ask', false],
+    ['write access', 'write', true],
+  ] as const)('records the use of recalled facts only with write access: %s', async (_label, permission, recorded) => {
+    const fixture = await setup()
+    const capabilities = permission === undefined
+      ? undefined
+      : { pluginPermissions: { '@moonweaveai/dsh-experimental-tool-memory': permission } }
+    fixture.ctx.provide('residents', { get: () => ({ charter: { capabilities } }) } as never)
+    const recall = vi.spyOn(fixture.memory, 'recall')
+    await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
+    expect(recall).toHaveBeenCalledWith(expect.objectContaining({ recordUse: recorded }))
   })
 
   it('excludes withdrawn facts and shows a scheduled withdrawal', async () => {

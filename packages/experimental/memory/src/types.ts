@@ -84,6 +84,11 @@ export interface RecallQuery {
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
   readonly minTrust?: Trust
+  /**
+   * Whether the provider records that the returned facts were used, which a provider may count against their
+   * decay. False asks it to change no stored state. Defaults to true.
+   */
+  readonly recordUse?: boolean
 }
 
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
@@ -94,6 +99,7 @@ export interface RecallSpec {
   readonly asOf: Date
   readonly limit: number
   readonly minTrust: Trust
+  readonly recordUse: boolean
 }
 
 /** Who invalidated a fact; recorded with the invalidation. */

@@ -106,6 +106,11 @@ interface RecallQuery {
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
   readonly minTrust?: Trust
+  /**
+   * Whether the provider records that the returned facts were used, which a provider may count against their
+   * decay. False asks it to change no stored state. Defaults to true.
+   */
+  readonly recordUse?: boolean
 }
 ```
 
@@ -118,10 +123,11 @@ interface RecallSpec {
   readonly asOf: Date
   readonly limit: number
   readonly minTrust: Trust
+  readonly recordUse: boolean
 }
 ```
 
-`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`entities` 与 `minTrust` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
+`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`entities`、`minTrust` 与 `recordUse` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
 
 `selectRecall` 仅当 `validFrom <= asOf`，且 `invalidAt` 不存在或 `invalidAt > asOf`，并且可信等级满足 `minTrust` 时保留条目。排序依次为 `score` 降序、`validFrom` 较晚者优先、`FactId` 较小者优先，最多保留 `limit` 条。因此以过去的 `asOf` 召回会返回后来被失效的事实，而在 `invalidAt` 或之后召回则不会。
 
