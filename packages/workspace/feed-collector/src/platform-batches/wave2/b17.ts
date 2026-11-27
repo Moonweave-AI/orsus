@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
 import { kugouTop500Route } from '../wave6/source07-kugou.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const BRAND_ID = /^[1-9]\d{0,6}$/
 const SINGER_ID = /^[1-9]\d{0,8}$/
@@ -11,15 +12,6 @@ const USER_ID = /^[1-9]\d{0,8}$/
 const DONGCHEDI_SERIES = 'https://www.dongchedi.com/motor/pc/car/brand/select_series_v2?aid=1839&app_name=auto_web_pc'
 const KUGOU_SONG = /^https:\/\/m\.kugou\.com\/mixsong\/[a-z0-9]+\.html$/
 const CLOCK = /^20\d{2}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function digits(value: unknown, max: number): string | undefined {
   const raw = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : text(value)

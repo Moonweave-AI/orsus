@@ -3,6 +3,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const PUBLISHER_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/
 const EXTENSION_NAME = /^[A-Za-z0-9-]{1,128}$/
@@ -14,15 +15,6 @@ const GALLERY_URL = 'https://marketplace.visualstudio.com/_apis/public/gallery/e
 const GALLERY_MESSAGE = 'Invalid VS Code Marketplace feed'
 const GALLERY_ACCEPT = 'application/json;api-version=7.2-preview.1'
 const EXTENSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function jsonObject(body: string, message: string): Record<string, unknown> {
   let payload: unknown

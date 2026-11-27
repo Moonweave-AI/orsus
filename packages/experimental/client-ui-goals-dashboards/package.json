@@ -62,8 +62,7 @@
   "dependencies": {
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3"
+    "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

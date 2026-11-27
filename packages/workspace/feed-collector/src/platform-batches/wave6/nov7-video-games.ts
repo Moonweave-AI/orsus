@@ -2,6 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const CHARTS = 'https://charts.youtube.com'
 const ENDPOINT = `${CHARTS}/youtubei/v1/browse?alt=json`
@@ -9,15 +10,6 @@ const VIDEO = /^[A-Za-z0-9_-]{11}$/
 const SELECTOR = /^([A-Z]{2})\/(daily|weekly)$/
 
 type Chart = { country: string; period: 'daily' | 'weekly' }
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function request(chart: Chart): string {
   return JSON.stringify({

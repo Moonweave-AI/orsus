@@ -1,11 +1,9 @@
 /** One stateless public MCP tool call over the bounded feed transport. */
+import { optionalRecord as record } from '../value-readers.ts'
+
 
 /** Response types required by the MCP Streamable HTTP protocol. */
 export const PUBLIC_MCP_ACCEPT = 'application/json, text/event-stream'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 /** Encode a call to a publisher's documented public read-only tool.
  * @param name - Tool name pinned by the adapter.

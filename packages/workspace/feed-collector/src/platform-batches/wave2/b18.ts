@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  httpsUrlOnHost as httpsUrl, optionalRecord as record, parseJsonBodyWithCause as jsonDocument, trimmedText as text,
+} from '../../value-readers.ts'
 
 const hackerOnePrograms = JSON.stringify({
   query: 'query { teams(first: 20, secure_order_by: {launched_at: {_direction: DESC}}) { edges { node { handle name url } } } }',
@@ -18,25 +21,6 @@ const blindPost = /^[a-z0-9]+(?:-[a-z0-9]+){2,40}$/
 const blindChannel = /^[a-z0-9]+(?:-[a-z0-9]+){0,12}$/
 const portalId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const portalSlug = /^[0-9]{1,8}-[a-z0-9]+(?:-[a-z0-9]+)*$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed || undefined
-}
-
-function jsonDocument(body: string, invalid: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(invalid, { cause: error })
-  }
-}
 
 function positiveId(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
@@ -65,14 +49,6 @@ function decodeHtml(value: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&')
-}
-
-function httpsUrl(value: string, hostname: string): string | undefined {
-  if (!URL.canParse(value)) return undefined
-  const url = new URL(value)
-  if (url.protocol !== 'https:' || url.username || url.password) return undefined
-  if (url.hostname !== hostname && !url.hostname.endsWith(`.${hostname}`)) return undefined
-  return url.href
 }
 
 function embeddedObject(body: string, marker: string, invalid: string): unknown {

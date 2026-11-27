@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  collapsedText as text, optionalRecord as record, parseJsonBody as jsonValue, positiveIdString as idString,
+} from '../../value-readers.ts'
 
 const SSPAI_MATRIX = 'https://sspai.com/api/v1/articles?offset=0&limit=20&is_matrix=1&sort=matrix_at&include_total=false'
 const SSPAI_HOT = 'https://sspai.com/api/v1/article/hot/page/get?limit=10&offset=0'
@@ -28,25 +31,8 @@ function route(sourceName: string, flow: FeedFlow, url: string, parse?: (body: s
   return { sourceName, flow, url, userAgent: DEFAULT_USER_AGENT, ...(parse && { parse }) }
 }
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.replace(/\s+/g, ' ').trim()
-  return trimmed || undefined
-}
-
 function plain(value: unknown): string | undefined {
   return typeof value === 'string' ? text(value.replace(/<[^>]*>/g, ' ')) : undefined
-}
-
-function idString(value: unknown, max = 16): string | undefined {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
-  if (typeof value === 'string' && /^[1-9]\d*$/.test(value) && value.length <= max) return value
-  return undefined
 }
 
 function stamp(value: unknown): string | undefined {
@@ -54,15 +40,6 @@ function stamp(value: unknown): string | undefined {
   const millis = value > 10_000_000_000 ? value : value * 1000
   const date = new Date(millis)
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
-}
-
-function jsonValue(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function httpsUrl(value: unknown): URL | undefined {

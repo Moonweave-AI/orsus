@@ -1,10 +1,11 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { FeedAccountResult, BeRealNativeAuthorization, BeRealNativeAuthorizationState,
   BeRealNativeCompletion, BeRealNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { FeedKey } from './locales.ts'
+import { usePhoneSignIn } from './account-requests.ts'
+import { ConnectedAccountActions, SmsCodeForm } from './AccountSignInControls.tsx'
 import { BeRealPreludeChallenge } from './BeRealPreludeChallenge.tsx'
 import css from './FeedPage.module.css'
 
@@ -30,56 +31,20 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [reconnect, setReconnect] = useState(false)
-  const [attempt, setAttempt] = useState<BeRealNativeAuthorization>()
-  const [challengeVersion, setChallengeVersion] = useState(0)
-  const [error, setError] = useState<FeedKey>()
-  const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
-  const generation = useRef(0)
-  const active = useRef<BeRealNativeAuthorization>()
-  const view = (value: BeRealNativeAuthorization | undefined) => {
-    active.current = value
-    setAttempt(value)
-    if (value?.status === 'challenge') setChallengeVersion(version => version + 1)
-  }
-  const discard = (value: BeRealNativeAuthorization) => {
-    void cancel(value.state).catch((error: unknown) => { void error; console.warn('Could not cancel BeReal sign-in attempt') })
-  }
-  useEffect(() => () => {
-    generation.current++
-    if (active.current) discard(active.current)
-  }, [cancel])
-  function perform<T>(operation: () => Promise<FeedAccountResult<T>>, accept: (value: T) => void, abandoned?: (value: T) => void) {
-    if (pending.current) return
-    pending.current = true
-    const current = ++generation.current
-    setBusy(true)
-    setError(undefined)
-    void Promise.resolve().then(operation).then((result) => {
-      if (current !== generation.current) { if (result.ok) abandoned?.(result.value); return }
-      if (result.ok) accept(result.value)
-      else {
-        setError(result.code === 'invalid-input' ? 'accountInvalid' : result.code === 'expired' ? 'accountExpired'
-          : result.code === 'denied' ? 'accountDenied' : result.code === 'storage' ? 'accountStorage' : 'accountUnavailable')
-        if (result.code === 'storage' || result.code === 'unavailable') onUncertain?.()
-      }
-    }, () => { if (current === generation.current) { setError('accountUnavailable'); onUncertain?.() } })
-      .finally(() => { pending.current = false; if (current === generation.current) setBusy(false) })
-  }
+  const { attempt, challengeVersion, view, discard, perform, busy, error, setError } =
+    usePhoneSignIn<BeRealNativeAuthorization>(cancel, 'BeReal', onUncertain)
   const clear = () => { view(undefined); setCode(''); setError(undefined) }
   return <div>
-    {connection && <div className={css.actions}>
-      <p>{t('connected')} {connection.account}</p>
-      <Button disabled={busy} onClick={() => {
+    {connection && <ConnectedAccountActions account={connection.account} busy={busy} reconnect={reconnect} t={t}
+      onReconnect={() => {
         const toggle = () => { clear(); setReconnect(value => !value) }
         if (attempt) perform(() => cancel(attempt.state), (closed) => { toggle(); if (!closed) { setError('accountUnavailable'); onUncertain?.() } })
         else toggle()
-      }}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
-      <Button disabled={busy} onClick={() => { perform(disconnect, (removed) => {
+      }}
+      onDisconnect={() => { perform(disconnect, (removed) => {
         if (removed) { clear(); setReconnect(false); onConnected(null) }
         else { setError('accountStorage'); onUncertain?.() }
-      }) }}>{t('disconnect')}</Button>
-    </div>}
+      }) }} />}
     {(!connection || reconnect) && <>
       {!attempt && <form className={css.form} onSubmit={(event) => {
         event.preventDefault()
@@ -96,26 +61,18 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
         key={`${attempt.state}:${challengeVersion}`} state={attempt.state} sdkKey={attempt.challenge.sdkKey} disabled={busy} t={t}
         onVerified={(result) => { perform(() => completeWidget(attempt.state, result), view, discard) }}
         onFailure={() => { setError('beRealWidgetUnavailable') }} />}
-      {attempt?.status === 'otp-sent' && <form className={css.form} onSubmit={(event) => {
-        event.preventDefault()
-        const entered = code.trim()
-        setCode('')
-        perform(() => finish(attempt.state, entered), (result) => {
-          clear()
-          switch (result.kind) {
-            case 'connected': setReconnect(false); onConnected(result.connection); break
-            case 'registration-required': setError('beRealRegistrationRequired'); break
-            case 'verification-required': setError('beRealVerificationRequired'); break
-            default: assertNever(result)
-          }
-        })
-      }}>
-        <p>{t('maimaiCodeSent')}</p>
-        <label className={css.field}>{t('maimaiSmsCode')}
-          <Input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(event) => { setCode(event.currentTarget.value) }} />
-        </label>
-        <Button type="submit" disabled={busy || !/^\d{6}$/.test(code.trim())}>{t('maimaiVerifyCode')}</Button>
-      </form>}
+      {attempt?.status === 'otp-sent' && <SmsCodeForm code={code} onCodeChange={setCode} pattern={/^\d{6}$/} busy={busy} t={t}
+        onSubmit={(entered) => {
+          perform(() => finish(attempt.state, entered), (result) => {
+            clear()
+            switch (result.kind) {
+              case 'connected': setReconnect(false); onConnected(result.connection); break
+              case 'registration-required': setError('beRealRegistrationRequired'); break
+              case 'verification-required': setError('beRealVerificationRequired'); break
+              default: assertNever(result)
+            }
+          })
+        }} />}
       {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('beRealWidgetUnavailable')}</p>}
       {attempt && <Button disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { clear(); if (!closed) { setError('accountUnavailable'); onUncertain?.() } })

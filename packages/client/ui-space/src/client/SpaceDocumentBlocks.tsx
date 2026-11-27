@@ -88,14 +88,12 @@ export function SpaceDocumentBlock({
       referenceIdentities={referenceIdentities}
       referenceRevisions={referenceRevisions} referenceDetails={referenceDetails}
       onOpenReference={onOpenReference} />
+  const nestedEditorProps = {
+    locked, t, renderEmbed: renderNested, onUpload, onCreatePage, loadContentReferences, resolveContentReference,
+    referenceIdentities, referenceRevisions, referenceDetails, onOpenReference,
+  }
   const textField = (value: string, label: string, update: (text: string) => void): React.ReactNode => (
-    <SpaceNestedEditor id={`${block.id}:${label}`} text={value} label={label} locked={locked}
-      t={t} renderEmbed={renderNested} onUpload={onUpload} onCreatePage={onCreatePage}
-      loadContentReferences={loadContentReferences}
-      resolveContentReference={resolveContentReference}
-      referenceIdentities={referenceIdentities}
-      referenceRevisions={referenceRevisions} referenceDetails={referenceDetails}
-      onOpenReference={onOpenReference} onChange={update} />
+    <SpaceNestedEditor {...nestedEditorProps} id={`${block.id}:${label}`} text={value} label={label} onChange={update} />
   )
   const pagePicker = (value: string, update: (id: string) => void, taskOnly = false, embedded = false): React.ReactNode => (
     <SpaceValuePicker value={value} label={t('block.sourcePage')} locked={locked} embedded={embedded} t={t}
@@ -122,13 +120,7 @@ export function SpaceDocumentBlock({
             <SpaceIconPicker value={block.icon ?? null} t={t} onChange={(icon) => { onChange({ ...block, icon }); setIconMenu(false) }} />
           </Menu>
           <div className={css.nestedBody}>
-            <SpaceNestedEditor id={block.id} text={block.text} blocks={block.children ?? []} label={t('block.text')}
-              locked={locked} t={t} renderEmbed={renderNested} onUpload={onUpload} onCreatePage={onCreatePage}
-              loadContentReferences={loadContentReferences}
-              resolveContentReference={resolveContentReference}
-              referenceIdentities={referenceIdentities}
-              referenceRevisions={referenceRevisions} referenceDetails={referenceDetails}
-              onOpenReference={onOpenReference}
+            <SpaceNestedEditor {...nestedEditorProps} id={block.id} text={block.text} blocks={block.children ?? []} label={t('block.text')}
               onChange={(text, children) =>{  onChange({ ...block, text, children: [...children] }) }} />
           </div>
         </aside>
@@ -144,13 +136,7 @@ export function SpaceDocumentBlock({
             {textField(block.text, t('block.text'), (text) =>{  onChange({ ...block, text }) })}
           </div>
           {expanded ? <div className={css.toggleBody}>
-            <SpaceNestedEditor id={`${block.id}:children`} text="" blocks={block.children ?? []} label={t('editor.placeholder')}
-              locked={locked} t={t} renderEmbed={renderNested} onUpload={onUpload} onCreatePage={onCreatePage}
-              loadContentReferences={loadContentReferences}
-              resolveContentReference={resolveContentReference}
-              referenceIdentities={referenceIdentities}
-              referenceRevisions={referenceRevisions} referenceDetails={referenceDetails}
-              onOpenReference={onOpenReference}
+            <SpaceNestedEditor {...nestedEditorProps} id={`${block.id}:children`} text="" blocks={block.children ?? []} label={t('editor.placeholder')}
               onChange={(_text, children) =>{  onChange({ ...block, children: [...children] }) }} />
           </div> : null}
         </div>

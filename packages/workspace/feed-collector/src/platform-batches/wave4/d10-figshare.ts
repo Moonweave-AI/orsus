@@ -5,6 +5,7 @@ import { SyntaxValidator } from 'fast-xml-validator'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const OAI = 'https://api.figshare.com/v3/oai?verb=ListRecords&metadataPrefix=oai_dc&set=portal_0'
 const ARTICLE = /^oai:figshare\.com:article\/([1-9]\d{0,14})$/
@@ -15,10 +16,6 @@ const PARSER = new XMLParser({
   isArray: (_name, path) => typeof path === 'string'
     && (path === 'OAI-PMH.ListRecords.record' || path.endsWith('.header.setSpec') || path.endsWith('.dc.relation')),
 })
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function text(node: DefaultTreeAdapterTypes.Node): string {
   if (node.nodeName === '#text' && 'value' in node) return node.value

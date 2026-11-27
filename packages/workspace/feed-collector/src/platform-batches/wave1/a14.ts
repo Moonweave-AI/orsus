@@ -6,14 +6,8 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const npmName = /^(?!.*\.\.)(?:@[a-z0-9_~-][a-z0-9._~-]{0,50}\/)?[a-z0-9_~-][a-z0-9._~-]{0,80}$/
 const npmRegistry = 'https://registry.npmjs.org'
@@ -138,10 +132,6 @@ function* htmlElements(node: DefaultTreeAdapterTypes.Node): Iterable<DefaultTree
 function htmlText(node: DefaultTreeAdapterTypes.Node): string {
   if (defaultTreeAdapter.isTextNode(node)) return node.value
   return 'childNodes' in node ? node.childNodes.map(htmlText).join('') : ''
-}
-
-function attr(node: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function parseMavenPopularity(body: string): readonly ParsedFeedItem[] {

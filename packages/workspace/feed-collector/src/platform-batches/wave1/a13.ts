@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const requestHeaders = { 'user-agent': DEFAULT_USER_AGENT, accept: '*/*' }
 const isoTime = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$/
@@ -14,11 +15,6 @@ const workspaceName = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const repositoryName = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/
 const nodebbSlug = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/
 const topicSlug = /^[0-9]+\/[a-z0-9]+(?:[.-][a-z0-9]+)*$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function rows(body: string, key: string, message: string): Record<string, unknown>[] {
   const value = record(JSON.parse(body))?.[key]

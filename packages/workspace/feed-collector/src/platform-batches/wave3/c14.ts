@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { collapsedText as text, optionalRecord as fields } from '../../value-readers.ts'
 
 const KAGGLE_ORIGIN = 'https://www.kaggle.com'
 const KAGGLE_DATASETS = '/api/v1/datasets/list'
@@ -12,17 +13,6 @@ const KAGGLE_HOTTEST = `${KAGGLE_ORIGIN}${KAGGLE_DATASETS}?sortBy=hottest&page=1
 const KAGGLE_PART = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/
 const DATASET_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\/[A-Za-z0-9][A-Za-z0-9_-]{0,160}$/
 const TOPIC_PATH = /^\/datasets\/([A-Za-z0-9][A-Za-z0-9_-]{0,80})\/([A-Za-z0-9][A-Za-z0-9_-]{0,160})\/discussion\/([1-9]\d{0,11})$/
-
-function fields(value: unknown): Record<string, unknown> | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.replace(/\s+/g, ' ').trim()
-  return trimmed || undefined
-}
 
 function wholeId(value: unknown): string | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return undefined

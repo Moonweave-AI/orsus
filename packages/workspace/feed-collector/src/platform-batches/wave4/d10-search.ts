@@ -2,6 +2,7 @@
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { trimmedText as text } from '../../value-readers.ts'
 
 const GITHUB = 'https://github.com'
 const GITLAB = 'https://gitlab.com'
@@ -14,10 +15,6 @@ const KAGGLE_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\/[A-Za-z0-9][A-Za-z0-9_-]{0,
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(INVALID)
   return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function makeItem(

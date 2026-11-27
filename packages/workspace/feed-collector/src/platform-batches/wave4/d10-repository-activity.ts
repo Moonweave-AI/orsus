@@ -4,6 +4,7 @@ import { parse } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements, text as htmlText } from './d11-html.ts'
+import { recordOrEmpty as object, trimmedText as text } from '../../value-readers.ts'
 
 const GITHUB = 'https://github.com'
 const GITHUB_API = 'https://api.github.com'
@@ -13,14 +14,6 @@ const GH_REPO = '[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}'
 const GH_SELECTION = new RegExp(`^/(${GH_REPO})(?:/(issues|pulls|discussions))?/?$`)
 const GL_PART = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 const GL_THREAD = /^(issues|work_items|merge_requests)\/([1-9]\d{0,12})$/
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function date(value: unknown): string | undefined {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined

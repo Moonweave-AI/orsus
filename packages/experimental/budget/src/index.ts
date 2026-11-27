@@ -92,6 +92,7 @@ export interface BudgetPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build a budget plugin over an explicit clock. The module itself is the plugin over `systemClock`.
  * @param options - same-process dependencies.
@@ -117,6 +118,7 @@ export function createBudgetPlugin(options: BudgetPluginOptions): BudgetPlugin {
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 /**
  * Refuse keys the schema would silently keep, and a present but empty `residentBackfill`.

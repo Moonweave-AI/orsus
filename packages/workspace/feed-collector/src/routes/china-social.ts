@@ -1,10 +1,7 @@
 /** Public community feeds hosted by their respective platforms. */
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 function parseBilibili(body: string): readonly ParsedFeedItem[] {
   const response = object(JSON.parse(body))

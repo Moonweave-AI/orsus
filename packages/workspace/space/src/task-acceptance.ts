@@ -212,7 +212,13 @@ export function taskWorkingCopyDrift(input: TaskAcceptanceInput): TaskWorkingCop
   return { candidateId: id, changed: outputPageIds.length > 0 || inputPageIds.length > 0, outputPageIds, inputPageIds }
 }
 
-function samePins(left: readonly { pageId: string; revisionId: string }[],
+/**
+ * Compare two evidence pin lists as sets of page revisions.
+ * @param left - first pin list.
+ * @param right - second pin list.
+ * @returns whether both lists pin the same page revisions.
+ */
+export function sameEvidencePins(left: readonly { pageId: string; revisionId: string }[],
   right: readonly { pageId: string; revisionId: string }[]): boolean {
   const pins = (items: typeof left) => [...new Set(items.map(pin => `${pin.pageId}\0${pin.revisionId}`))].sort()
   return isDeepStrictEqual(pins(left), pins(right))
@@ -274,10 +280,10 @@ export function currentTaskAcceptance(input: TaskAcceptanceInput): TaskAcceptanc
   }
   const approved = input.reviewedInputs?.(run, acceptance, meta)
   const baseline = approved === undefined && acceptance.ruleId === null ? acceptance.reviewedInputs : approved
-  if (baseline == null || !samePins(baseline, candidate.inputPins)) return { current: false, reason: 'recheck_required' }
+  if (baseline == null || !sameEvidencePins(baseline, candidate.inputPins)) return { current: false, reason: 'recheck_required' }
   if (candidate.artifacts.length === 0 || artifacts.length === 0) return { current: false, reason: 'evidence_missing' }
   if (!isDeepStrictEqual(sorted(artifacts), sorted(candidate.artifacts))
-    || !samePins(acceptance.reviewedInputs ?? baseline, candidate.inputPins)) {
+    || !sameEvidencePins(acceptance.reviewedInputs ?? baseline, candidate.inputPins)) {
     return { current: false, reason: 'artifact_changed' }
   }
   // A legacy receipt can authorize an adopted candidate only through its independently validated rich evidence.

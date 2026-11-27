@@ -6,6 +6,7 @@ import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { parseChineseBlog } from '../wave1/a01.ts'
+import { trimmedText as text } from '../../value-readers.ts'
 
 const HF = 'https://huggingface.co'
 const HF_REPOSITORY = 'https://github.com/huggingface/blog/blob/main/'
@@ -32,10 +33,6 @@ const S2_RANK = 'https://api.semanticscholar.org/graph/v1/paper/search/bulk'
 function record(value: unknown, failure: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(failure)
   return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function date(value: unknown): string | undefined {

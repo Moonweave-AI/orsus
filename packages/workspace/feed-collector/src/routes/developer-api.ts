@@ -2,10 +2,7 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 function parseCrates(body: string): readonly ParsedFeedItem[] {
   const crates = object(JSON.parse(body)).crates

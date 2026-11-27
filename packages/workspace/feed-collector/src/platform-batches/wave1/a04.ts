@@ -3,13 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as fields } from '../../value-readers.ts'
 
 const productHeaders = { 'content-type': 'application/json', 'user-agent': DEFAULT_USER_AGENT }
-
-function fields(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function slot(payload: readonly unknown[], index: unknown): unknown {
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= payload.length) return undefined

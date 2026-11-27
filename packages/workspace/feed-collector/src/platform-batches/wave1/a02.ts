@@ -3,13 +3,10 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const gitlabOrigin = 'https://gitlab.com/'
 const githubUser = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function articleUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined

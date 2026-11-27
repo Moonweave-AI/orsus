@@ -2,14 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 function parseDoubanMovies(body: string): readonly ParsedFeedItem[] {
   const subjects = record(JSON.parse(body))?.subjects

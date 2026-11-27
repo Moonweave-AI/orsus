@@ -2,6 +2,7 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { inputSources } from '../wave2/b06.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const JIANSHU = 'https://www.jianshu.com'
 const SLUG = /^[a-f0-9]{12}$/
@@ -9,12 +10,6 @@ const AUTHOR_PATH = /^\/u\/([a-f0-9]{12})\/?$/
 const NOTES_PATH = /^\/asimov\/users\/slug\/([a-f0-9]{12})\/public_notes$/
 
 const authorNotes = inputSources.get('简书')
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
 
 /** New publications by a Jianshu author chosen within Cantilune. */
 export const jianshuSubscription: FeedInputAdapter = {

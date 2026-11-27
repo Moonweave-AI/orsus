@@ -4,10 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 function zenodoHits(body: string): readonly unknown[] {
   const hits = record(record(JSON.parse(body)).hits).hits

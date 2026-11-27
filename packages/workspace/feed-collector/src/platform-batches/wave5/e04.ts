@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const MAX_ITEMS = 30
 const MICROBLOG = 'https://micro.blog'
@@ -29,16 +30,6 @@ const PRODUCT_HUNT_CATEGORIES = new Set([
 
 const JSON_HEADERS = { accept: 'application/json', 'user-agent': DEFAULT_USER_AGENT }
 const HTML_HEADERS = { accept: 'text/html', 'user-agent': DEFAULT_USER_AGENT }
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function decodeText(value: string): string {
   const decoded = value

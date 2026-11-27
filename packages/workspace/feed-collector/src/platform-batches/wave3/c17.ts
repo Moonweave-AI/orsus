@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  collapsedText as text, isoFromMillis as millis, optionalRecord as record, parseJsonBody as readJson, plainNbspText,
+} from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const userAgent = DEFAULT_USER_AGENT
@@ -26,46 +29,12 @@ function patreonPopularUrl(): string {
 
 const PATREON_POPULAR = patreonPopularUrl()
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.replace(/\s+/g, ' ').trim()
-  return trimmed || undefined
-}
-
 function digits(value: unknown, max = 16): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
     const raw = String(value)
     return raw.length <= max ? raw : undefined
   }
   return typeof value === 'string' && /^[1-9]\d*$/.test(value) && value.length <= max ? value : undefined
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&#39;', "'")
-    .replaceAll('&quot;', '"')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&amp;', '&')
-}
-
-function plain(value: string): string {
-  return decodeHtml(value.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
 }
 
 function calendarDay(value: string | undefined): string | undefined {
@@ -77,12 +46,6 @@ function calendarDay(value: string | undefined): string | undefined {
   const date = new Date(Date.UTC(year, month - 1, day))
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined
   return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
-}
-
-function millis(value: unknown): string | undefined {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined
-  if (value < 1_000_000_000_000 || value > 10_000_000_000_000) return undefined
-  return new Date(value).toISOString()
 }
 
 async function readHtml(
@@ -102,7 +65,7 @@ function parseKeylolForum(body: string): readonly ParsedFeedItem[] {
   for (const row of body.split('id="normalthread_').slice(1)) {
     if (items.length >= ITEM_LIMIT) break
     const id = /^(\d{1,12})"/.exec(row)?.[1]
-    const title = plain(/class="s xst"[^>]*>([\s\S]*?)<\/a>/.exec(row)?.[1] ?? '')
+    const title = plainNbspText(/class="s xst"[^>]*>([\s\S]*?)<\/a>/.exec(row)?.[1] ?? '')
     if (!id || !title || seen.has(id)) continue
     seen.add(id)
     const publishedAt = calendarDay(/<span title="(\d{4}-\d{1,2}-\d{1,2})">[\s\S]{0,80}?发表/.exec(row)?.[1])
@@ -126,7 +89,7 @@ function keylolForum(input: string, flow: FeedFlow): URL | undefined {
 function yicheWork(kind: string, chunk: string): ParsedFeedItem | undefined {
   const matched = /<h2 class="title">[\s\S]*?href="([^"]+)"[\s\S]*?>([\s\S]*?)<\/a>/.exec(chunk)
   const href = matched?.[1]
-  const title = plain(matched?.[2] ?? '')
+  const title = plainNbspText(matched?.[2] ?? '')
   if (!href || !title) return undefined
   const video = kind === 'video-item' ? /^(?:https?:)?\/\/vc\.yiche\.com\/vplay\/(\d{1,12})\.html$/.exec(href)?.[1] : undefined
   const article = kind === 'article-item'
@@ -218,10 +181,10 @@ function xueqiuToken(headers: Headers): string | undefined {
 }
 
 function statusText(row: Record<string, unknown>): string | undefined {
-  const own = plain(text(row.title) ?? text(row.description) ?? '')
+  const own = plainNbspText(text(row.title) ?? text(row.description) ?? '')
   if (own) return own
   const retweet = record(row.retweeted_status)
-  return retweet ? plain(text(retweet.title) ?? text(retweet.description) ?? '') || undefined : undefined
+  return retweet ? plainNbspText(text(retweet.title) ?? text(retweet.description) ?? '') || undefined : undefined
 }
 
 function parseXueqiuTimeline(body: string, userId: string): readonly ParsedFeedItem[] {

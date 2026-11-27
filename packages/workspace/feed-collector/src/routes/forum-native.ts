@@ -4,6 +4,8 @@ import type { FeedInputAdapter } from '../input-routes.ts'
 import { parseFeed } from '../parse.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../types.ts'
+import { attributeOf as attr } from '../html-nodes.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../value-readers.ts'
 
 const V2EX = 'https://www.v2ex.com'
 const DEV = 'https://dev.to'
@@ -17,14 +19,6 @@ const STACK_META = 'meta.stackexchange.com'
 const DIGITS = /^[1-9][0-9]{0,15}$/
 const ELEDUCK_ID = /^[A-Za-z0-9]{6,8}$/
 const ALIGNMENT_ID = /^[A-Za-z0-9]{8,40}$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function numericId(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value)
@@ -50,10 +44,6 @@ function htmlBody(value: unknown): FeedItemBody | undefined {
 function* elements(node: DefaultTreeAdapterTypes.Node): IterableIterator<DefaultTreeAdapterTypes.Element> {
   if ('attrs' in node) yield node
   if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child)
-}
-
-function attr(node: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
 }
 
 function v2exTopic(value: unknown): string | undefined {

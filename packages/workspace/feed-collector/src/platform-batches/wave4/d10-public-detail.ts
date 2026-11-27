@@ -6,6 +6,8 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import { crossrefDoiPattern } from '../../routes/scholar-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { parseRepositoryFile } from './d10-github.ts'
+import { attributeOf as attribute } from '../../html-nodes.ts'
+import { recordOrEmpty as record, trimmedText as string } from '../../value-readers.ts'
 
 const GITLAB = 'https://gitlab.com'
 const CODEBERG = 'https://codeberg.org'
@@ -27,21 +29,9 @@ const PAPER = /^[a-f0-9]{40}$/
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function string(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
 function pageUrl(value: unknown, origin: string): URL | undefined {
   const url = typeof value === 'string' ? URL.parse(value) : null
   return url && url.origin === origin && !url.username && !url.password && !url.search && !url.hash ? url : undefined
-}
-
-function attribute(node: Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
 }
 
 function* elements(node: Node): Generator<Element> {

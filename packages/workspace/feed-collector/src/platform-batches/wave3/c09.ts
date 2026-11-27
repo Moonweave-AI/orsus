@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { collapsedText as text, optionalRecord as record, parseJsonBody as readJson } from '../../value-readers.ts'
 
 const LEMON8 = 'https://www.lemon8-app.com'
 const LEMON8_FOR_YOU = LEMON8 + '/feed/foryou?region=us'
@@ -11,26 +12,6 @@ const LEMON8_POST = /^[1-9][0-9]{15,19}$/
 const LEMON8_USER_POST = /^\$UserPost\+(?:@|%40)([A-Za-z0-9_](?:[A-Za-z0-9._]{0,29}[A-Za-z0-9_])?)$/
 const LEMON8_TOPIC_PATH = /^\/topic\/([1-9][0-9]{15,19})\/?$/
 const ITEM_LIMIT = 30
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.replace(/\s+/g, ' ').trim()
-  return trimmed || undefined
-}
 
 function lemonDocument(body: string, message: string): Record<string, unknown> {
   const marker = 'data-ttark="__remixContext"'

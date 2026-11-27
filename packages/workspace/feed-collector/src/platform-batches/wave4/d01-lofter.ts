@@ -3,19 +3,12 @@ import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const origin = 'https://api.lofter.com'
 const webOrigin = 'https://www.lofter.com'
 const postPath = /^\/post\/(([0-9a-f]{1,8})_([0-9a-f]{1,13}))\/?$/
 const blogHost = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.lofter\.com$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function postUrl(value: unknown): { url: URL; id: string; permalink: string; blogId: string; blogDomain: string } | undefined {
   const url = URL.parse(text(value))

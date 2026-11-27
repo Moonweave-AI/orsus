@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as record } from '../value-readers.ts'
 
 /** The public relay index used by the default Nostr source. */
 export const NOSTR_ORIGIN = 'https://api.nostrarchives.com'
@@ -30,10 +31,6 @@ function selectedPubkey(input: string): string | undefined {
   if (checksum !== 1) return undefined
   const bits = words.slice(0, 52).map(word => word.toString(2).padStart(5, '0')).join('')
   return Buffer.from(Array.from({ length: 32 }, (_, index) => Number.parseInt(bits.slice(index * 8, index * 8 + 8), 2))).toString('hex')
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
 }
 
 function verifiedEvent(value: unknown, expectedKind: number) {

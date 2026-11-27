@@ -4,6 +4,7 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import { PUBLIC_MCP_ACCEPT, publicMcpRequest, publicMcpStructured } from '../../routes/public-mcp.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const SOURCE = 'Levels.fyi'
 const ENDPOINT = 'https://mcp.levels.fyi/'
@@ -11,14 +12,6 @@ const ORIGIN = 'https://www.levels.fyi'
 const JOB_ID = /^[a-z0-9]{8,32}$/
 const COMPANY_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const RANK = { jobFamilySlug: 'software-engineer', countrySlug: 'united-states' } as const
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function salaryRank(body: string): readonly ParsedFeedItem[] {
   const result = publicMcpStructured(body)

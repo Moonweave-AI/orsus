@@ -1,9 +1,9 @@
 /** Explicit native password sign-in keeps credentials local to one request and publishes only a verified account. */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { FeedAccountFailureCode, FeedAccountResult, LizhiNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { FeedKey } from './locales.ts'
+import type { FeedAccountResult, LizhiNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
+import { useCancellableAccountRequest } from './account-requests.ts'
 import css from './FeedPage.module.css'
 
 interface Props extends PropsLocale<'feed'> {
@@ -15,13 +15,6 @@ interface Props extends PropsLocale<'feed'> {
   onUncertain?: () => void
 }
 
-const failures: Record<FeedAccountFailureCode, FeedKey> = {
-  'invalid-input': 'accountInvalid', 'already-connected': 'accountAlreadyConnected', busy: 'accountBusy',
-  expired: 'accountExpired', pending: 'accountPending', 'reconnect-required': 'accountReconnectRequired',
-  unavailable: 'accountUnavailable', denied: 'accountDenied', protocol: 'accountProtocol',
-  'rate-limited': 'accountRateLimited', storage: 'accountStorage',
-}
-
 /** Submit credentials once, erase the form immediately, and preserve an existing account until replacement succeeds.
  * @param props - Safe account identity, owner-only native account operations, and localized labels.
  * @returns Native phone/password login, cancellation, and account removal controls.
@@ -31,48 +24,7 @@ export function LizhiNativeLogin({ connection, connect, disconnect, onConnected,
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [reconnect, setReconnect] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [closing, setClosing] = useState(false)
-  const [error, setError] = useState<FeedKey>()
-  const pending = useRef(false)
-  const active = useRef<AbortController>()
-  const generation = useRef(0)
-  useEffect(() => () => { generation.current++; active.current?.abort() }, [])
-
-  function perform<T>(operation: () => Promise<FeedAccountResult<T>>, accept: (value: T) => void, controller?: AbortController) {
-    if (pending.current) return
-    pending.current = true
-    active.current = controller
-    const current = ++generation.current
-    setBusy(true)
-    setClosing(false)
-    setError(undefined)
-    void Promise.resolve().then(() => {
-      controller?.signal.throwIfAborted()
-      return operation()
-    }).then((result) => {
-      if (current !== generation.current) return
-      if (controller?.signal.aborted) {
-        if (result.ok || result.code === 'storage' || result.code === 'unavailable') onUncertain?.()
-        return
-      }
-      if (result.ok) accept(result.value)
-      else {
-        if (result.code === 'storage' || result.code === 'unavailable') onUncertain?.()
-        setError(failures[result.code])
-      }
-    }, () => {
-      if (current !== generation.current) return
-      onUncertain?.()
-      if (!controller?.signal.aborted) setError('accountUnavailable')
-    }).finally(() => {
-      if (current !== generation.current) return
-      active.current = undefined
-      pending.current = false
-      setBusy(false)
-      setClosing(false)
-    })
-  }
+  const { busy, closing, error, setError, pending, active, run: perform, abort } = useCancellableAccountRequest(onUncertain, true)
 
   function clearCredentials() { setPhone(''); setPassword('') }
 
@@ -119,10 +71,7 @@ export function LizhiNativeLogin({ connection, connect, disconnect, onConnected,
         {t(connection ? 'reconnect' : 'connect')}
       </Button>
     </form>}
-    {busy && active.current && <Button disabled={closing} onClick={() => {
-      active.current?.abort()
-      setClosing(true)
-    }}>{t('closeAuthorization')}</Button>}
+    {busy && active.current && <Button disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
     {error && <p role="alert">{t(error)}</p>}
   </div>
 }

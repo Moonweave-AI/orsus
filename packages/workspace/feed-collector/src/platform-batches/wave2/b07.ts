@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  decodeCollapsedHtml as decodeHtml, isoFromMillis as millis, optionalRecord as record, parseJsonBody as readJson, trimmedText as text,
+} from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const requestHeaders = { accept: 'application/json', 'user-agent': userAgent }
@@ -14,37 +17,6 @@ const gettrName = /^[A-Za-z0-9_]{2,32}$/
 const isoTime = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$/
 const clockTime = /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/
 const newsPath = /^\/news\/(\d{6}\/\d+)\.html$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed ? trimmed : undefined
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 function digits(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
@@ -60,12 +32,6 @@ function iso(value: unknown): string | undefined {
 function clock(value: unknown): string | undefined {
   const time = text(value)
   return time && clockTime.test(time) ? time : undefined
-}
-
-function millis(value: unknown): string | undefined {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined
-  if (value < 1_000_000_000_000 || value > 10_000_000_000_000) return undefined
-  return new Date(value).toISOString()
 }
 
 function nextProps(body: string, message: string): Record<string, unknown> {
@@ -238,17 +204,11 @@ async function readQingtingChannel(url: URL, fetcher: typeof fetch): Promise<rea
   return parseQingtingPrograms(await response.text(), channel)
 }
 
-function parse3dmHot(body: string): readonly ParsedFeedItem[] {
-  const start = body.indexOf('近期热门')
-  if (start < 0) throw new Error('Invalid 3DM hot news')
+/** Unique headlines from matches capturing URL, id, and title in that order. */
+function linkedHeadlines(matches: Iterable<RegExpMatchArray>): ParsedFeedItem[] {
   const items: ParsedFeedItem[] = []
   const seen = new Set<string>()
-  const slice = body.slice(start, start + 20_000)
-  for (const match of slice.matchAll(new RegExp(
-    String.raw`<a href="(https:\/\/www\.3dmgame\.com\/news\/(\d{6}\/\d+)\.html)"[^>]*>\s*<i>\s*<\/i>\s*([`
-    + String.raw`^<]+)<\/a>`,
-    'g',
-  ))) {
+  for (const match of matches) {
     const url = match[1]
     const id = match[2]
     const title = decodeHtml(match[3] ?? '')
@@ -256,6 +216,18 @@ function parse3dmHot(body: string): readonly ParsedFeedItem[] {
     seen.add(id)
     items.push({ id, title, url })
   }
+  return items
+}
+
+function parse3dmHot(body: string): readonly ParsedFeedItem[] {
+  const start = body.indexOf('近期热门')
+  if (start < 0) throw new Error('Invalid 3DM hot news')
+  const slice = body.slice(start, start + 20_000)
+  const items = linkedHeadlines(slice.matchAll(new RegExp(
+    String.raw`<a href="(https:\/\/www\.3dmgame\.com\/news\/(\d{6}\/\d+)\.html)"[^>]*>\s*<i>\s*<\/i>\s*([`
+    + String.raw`^<]+)<\/a>`,
+    'g',
+  )))
   return kept(items, 'Invalid 3DM hot news')
 }
 
@@ -280,35 +252,18 @@ function parseAli213Hot(body: string): readonly ParsedFeedItem[] {
   const start = body.indexOf('>热门精选<')
   const end = body.indexOf('>推荐阅读<', start + 1)
   if (start < 0 || end < 0) throw new Error('Invalid Ali213 hot news')
-  const items: ParsedFeedItem[] = []
-  const seen = new Set<string>()
-  for (const match of body.slice(start, end).matchAll(new RegExp(
+  const items = linkedHeadlines(body.slice(start, end).matchAll(new RegExp(
     String.raw`<a href="(https:\/\/www\.ali213\.net\/news\/html\/(\d{4}-\d+\/\d+)\.html)"[^>]*class="item`
     + String.raw` sm[^"]*"[^>]*>[\s\S]{0,2500}?class="infotit">([^<]+)<\/div>`,
     'g',
-  ))) {
-    const url = match[1]
-    const id = match[2]
-    const title = decodeHtml(match[3] ?? '')
-    if (!url || !id || !title || seen.has(id)) continue
-    seen.add(id)
-    items.push({ id, title, url })
-  }
+  )))
   return kept(items, 'Invalid Ali213 hot news')
 }
 
 function parseAli213News(body: string): readonly ParsedFeedItem[] {
   if (!body.includes('/news/html/')) throw new Error('Invalid Ali213 news')
-  const items: ParsedFeedItem[] = []
-  const seen = new Set<string>()
-  for (const match of body.matchAll(/<a href="(https:\/\/www\.ali213\.net\/news\/html\/(\d{4}-\d+\/\d+)\.html)" title="([^"]+)"/g)) {
-    const url = match[1]
-    const id = match[2]
-    const title = decodeHtml(match[3] ?? '')
-    if (!url || !id || !title || seen.has(id)) continue
-    seen.add(id)
-    items.push({ id, title, url })
-  }
+  const items = linkedHeadlines(body.matchAll(
+    /<a href="(https:\/\/www\.ali213\.net\/news\/html\/(\d{4}-\d+\/\d+)\.html)" title="([^"]+)"/g))
   return kept(items, 'Invalid Ali213 news')
 }
 

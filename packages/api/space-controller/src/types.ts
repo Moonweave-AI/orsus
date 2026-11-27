@@ -4,7 +4,7 @@
  */
 
 import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, RunRecord, WorkSetRecord } from '@moonweaveai/dsh-space/types'
-import type { SessionBinding, TaskStatus } from '@moonweaveai/dsh-space/types'
+import type { AddCommentInput, UpsertAgentInput, SessionBinding, TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { NativeAutoVerificationState } from './automatic-state.ts'
 import type { NativeAutoReviewState, NativeReviewFailureCode } from './automatic-state.ts'
 import type { SpaceContentReference } from '@moonweaveai/dsh-space/references'
@@ -160,21 +160,7 @@ export interface SpaceDeletedValue {
 }
 
 /** Revision-bound comment with optional selected directory mentions and fixed attachment pages. */
-export interface SpaceCommentRequest {
-  readonly pageId: string
-  readonly revisionId: string
-  readonly anchor: string
-  readonly anchorUnit?: 'block' | 'char' | 'line' | 'cell' | 'rect' | 'page' | 'time' | 'none'
-  readonly body: string
-  readonly authorId: string
-  readonly parentId?: string | null
-  readonly attachments?: readonly CommentRecord['attachments'][number][]
-  readonly mentionedPrincipalIds?: readonly string[]
-  readonly selection?: {
-    readonly quote: string
-    readonly ranges: readonly { readonly blockId: string; readonly start: number; readonly end: number }[]
-  } | null | undefined
-}
+export type SpaceCommentRequest = AddCommentInput
 
 /** Comment receipt. */
 export interface SpaceCommentValue {
@@ -183,25 +169,9 @@ export interface SpaceCommentValue {
 }
 
 /** Agent save request. */
-export interface SpaceAgentRequest {
-  readonly spaceId: string
+export interface SpaceAgentRequest extends UpsertAgentInput {
   /** Current human whose membership and agent-page write permission the Host rechecks. */
   readonly actorId: string
-  readonly agentId?: string
-  /** Displayed prior name when renaming an existing agent. */
-  readonly expectedName?: string
-  readonly name: string
-  readonly duty: string
-  readonly instructions: string
-  readonly modelId: string
-  readonly toolPreset: string
-  readonly mayOwnTasks: boolean
-  readonly readableScope?: AgentRecord['readableScope']
-  readonly writableScope?: AgentRecord['writableScope']
-  readonly collaboratorIds?: readonly string[]
-  readonly access?: AgentRecord['access']
-  readonly avatar: AgentRecord['avatar']
-  readonly shareLevel?: AgentRecord['shareLevel']
 }
 
 /** Agent value. */

@@ -3,6 +3,7 @@ import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr, elementNodes, hasClass as has, walkNodes } from '../../html-nodes.ts'
 
 const OK = 'https://ok.ru'
 const SOURCE = 'Odnoklassniki'
@@ -18,36 +19,13 @@ const LIMIT = 20
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
 
-function* nodes(root: Node): Iterable<Node> {
-  const pending = [root]
-  while (pending.length) {
-    const node = pending.pop()
-    if (!node) break
-    yield node
-    if ('childNodes' in node) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        const child = node.childNodes[i]
-        if (child) pending.push(child)
-      }
-    }
-  }
-}
-
 function elements(root: Node): Element[] {
-  return [...nodes(root)].filter(node => defaultTreeAdapter.isElementNode(node))
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
-}
-
-function has(node: Element, name: string): boolean {
-  return attr(node, 'class')?.split(/\s+/).includes(name) ?? false
+  return elementNodes(walkNodes(root))
 }
 
 function text(node: Element): string {
   const parts: string[] = []
-  for (const child of nodes(node)) {
+  for (const child of walkNodes(node)) {
     if (defaultTreeAdapter.isTextNode(child)) parts.push(child.value)
     if (defaultTreeAdapter.isElementNode(child) && (child.tagName === 'br' || child.tagName === 'p')) parts.push('\n')
   }

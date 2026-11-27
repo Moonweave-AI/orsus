@@ -3,24 +3,13 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { calendarItems } from '../../calendar.ts'
+import { parseJsonBody as readJson, recordOrEmpty as fields } from '../../value-readers.ts'
 
 const HOLIDAY_CALENDAR = /^[a-z]{2}(?:\.[a-z0-9_]+)?#holiday@group\.v\.calendar\.google\.com$/
 const MANGO_COLLECTION = /^[1-9]\d{4,9}$/
 const NOTION_PAGE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CHINA_HOLIDAYS = 'https://calendar.google.com/calendar/ical/zh.china%23holiday%40group.v.calendar.google.com/public/basic.ics'
-
-function fields(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
 
 function httpsUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -29,29 +18,8 @@ function httpsUrl(value: unknown): string | undefined {
   return url.href
 }
 
-function icsValue(event: string, name: string): string | undefined {
-  for (const line of event.split(/\r?\n/)) {
-    if (!line.startsWith(`${name}:`) && !line.startsWith(`${name};`)) continue
-    const value = line.slice(line.indexOf(':') + 1).trim().replace(/\\n/g, ' ').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\').trim()
-    return value || undefined
-  }
-  return undefined
-}
-
 function parsePublicCalendar(body: string): readonly ParsedFeedItem[] {
-  const document = body.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').trim()
-  if (!document.startsWith('BEGIN:VCALENDAR')) throw new Error('Invalid public calendar')
-  return document.split('BEGIN:VEVENT').slice(1).flatMap((block): ParsedFeedItem[] => {
-    const end = block.indexOf('END:VEVENT')
-    if (end < 0) return []
-    const event = block.slice(0, end)
-    const id = icsValue(event, 'UID')
-    const title = icsValue(event, 'SUMMARY')
-    if (!id || !title) return []
-    const publishedAt = icsValue(event, 'DTSTART')
-    const url = httpsUrl(icsValue(event, 'URL'))
-    return [{ id, title, ...(url && { url }), ...(publishedAt && { publishedAt }) }]
-  })
+  return calendarItems(body, 'Invalid public calendar', httpsUrl)
 }
 
 function parseMangoRecommendations(body: string): readonly ParsedFeedItem[] {

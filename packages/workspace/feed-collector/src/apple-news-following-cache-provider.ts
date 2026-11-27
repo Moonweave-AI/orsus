@@ -1,11 +1,11 @@
 /** Explicitly authorized selected-followed-channel cache reads, independently of Saved Stories and direct channel grants. */
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
-import { lstat, open, realpath } from 'node:fs/promises'
-import { userInfo } from 'node:os'
+import { lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { credentialKey } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
+import { currentAppleNewsUser } from './apple-news-cache-consent.ts'
 import { AppleNewsCacheError, AppleNewsCachedChannelAccount, appleNewsChannelId,
   type AppleNewsCachedChannelProvider, type AppleNewsCacheSystem, type AppleNewsChannelId } from './apple-news-cache-provider.ts'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
@@ -119,12 +119,7 @@ export function createAppleNewsFollowingCacheSystem(limits: AppleNewsNativeLimit
     throw new Error('Invalid Apple News following limits')
   }
   const inspect = async (signal: AbortSignal) => {
-    signal.throwIfAborted()
-    if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
-    const user = userInfo()
-    if (user.uid !== process.getuid?.() || user.uid !== process.geteuid?.() || await realpath(user.homedir) !== user.homedir) {
-      throw new AppleNewsCacheError('scope-changed')
-    }
+    const user = await currentAppleNewsUser(signal)
     const facts: string[] = [String(user.uid), user.homedir]
     let directory = user.homedir
     for (const part of ['', ...storeParts]) {

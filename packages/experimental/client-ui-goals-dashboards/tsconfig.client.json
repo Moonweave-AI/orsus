@@ -52,6 +52,7 @@
     { "path": "../../typert/protocol" },
     { "path": "../objectives" },
     { "path": "../../util/crypto" },
-    { "path": "../../util/values" }
+    { "path": "../../util/values" },
+    { "path": "../../workspace/space" }
   ]
 }

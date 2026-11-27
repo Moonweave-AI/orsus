@@ -69,6 +69,7 @@ export interface OrgPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build an organization plugin over an explicit clock. The module itself is the plugin over `systemClock`.
  * @param options - clock and optional id source.
@@ -93,6 +94,7 @@ export function createOrgPlugin(options: OrgPluginOptions): OrgPlugin {
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 async function start(ctx: Context, config: Config, options: OrgPluginOptions): Promise<void> {
   if (config.ownerPrincipal.trim().length === 0) throw new OrgInvalid('ownerPrincipal is blank')

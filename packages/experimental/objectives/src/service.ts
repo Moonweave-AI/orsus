@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-objectives/service
  */
 
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
   BindingResolveFailed, KeyResultBound, KeyResultNotFound, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveNotFound,
@@ -367,11 +367,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const now = this.now()
     const stored = await this.domain.transaction((tx) => {
       const table = tx.table('key_results')
-      const current = table.get(id)
-      if (current === undefined) throw new KeyResultNotFound(id)
-      const objective = tx.table('objectives').get(current.objectiveId)
-      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
-      options?.authorize?.(objective)
+      const current = this.writableKeyResult(tx, id, options?.authorize)
       if (current.binding.kind !== 'manual') throw new KeyResultBound(id)
       checkValue(current.target, value)
       if (current.current === value && message === undefined) return current
@@ -393,14 +389,22 @@ export class ObjectivesEngine implements ObjectivesService {
     this.assertOpen()
     await this.domain.transaction((tx) => {
       const table = tx.table('key_results')
-      const current = table.get(id)
-      if (current === undefined) throw new KeyResultNotFound(id)
-      const objective = tx.table('objectives').get(current.objectiveId)
-      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
-      authorize?.(objective)
+      const current = this.writableKeyResult(tx, id, authorize)
       guard(current.setBy, actor, 'key result', id)
       table.delete(id)
     })
+  }
+
+  /** Read a key result inside a transaction after `authorize` accepts its objective. */
+  private writableKeyResult(
+    tx: DomainTransaction<typeof objectiveDomainSpec>, id: KeyResultId, authorize: ObjectiveWriteCheck | undefined,
+  ): KeyResult {
+    const current = tx.table('key_results').get(id)
+    if (current === undefined) throw new KeyResultNotFound(id)
+    const objective = tx.table('objectives').get(current.objectiveId)
+    if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
+    authorize?.(objective)
+    return current
   }
 
   /** @inheritDoc */

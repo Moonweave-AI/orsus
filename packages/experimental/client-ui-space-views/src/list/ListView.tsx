@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
 import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
@@ -9,6 +9,7 @@ import {
 } from './model.ts'
 import { LIST_ROW_HEIGHT, listWindow } from './window.ts'
 import css from './ListView.module.css'
+import { useViewportHeight } from '../client/viewport-height.ts'
 
 /** Saves one cell value; resolves to false when the value was not saved. */
 export type ListCellSaver = (pageId: string, propertyId: string, text: string, expectedText: string | null) => Promise<boolean>
@@ -73,18 +74,8 @@ function ListBody({ view, properties, rows, values, onOpen, members = NO_MEMBERS
   const [pending, setPending] = useState(NO_SET)
   const [failed, setFailed] = useState(false)
   const [scrollTop, setScrollTop] = useState(0)
-  const [viewport, setViewport] = useState(0)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-
-  useLayoutEffect(() => {
-    if (scroller === null) return undefined
-    const measure = (): void => { setViewport(scroller.clientHeight) }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(measure)
-    observer.observe(scroller)
-    return () => { observer.disconnect() }
-  }, [scroller])
+  const viewport = useViewportHeight(scroller)
 
   const valueIndex = useMemo(() => indexValues(values), [values])
   const context = useMemo(() => cellContext(properties, valueIndex, rows, members), [properties, valueIndex, rows, members])

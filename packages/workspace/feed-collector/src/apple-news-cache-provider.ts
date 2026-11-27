@@ -13,7 +13,7 @@ import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 import type { AppleNewsArticleId, AppleNewsNativeCredentialStore, AppleNewsNativeLimits }
   from './apple-news-native-provider.ts'
 import type { ParsedFeedItem } from './types.ts'
-import { AppleNewsCacheConsent } from './apple-news-cache-consent.ts'
+import { AppleNewsCacheConsent, AppleNewsConsentAccount } from './apple-news-cache-consent.ts'
 import { AppleNewsCacheError, type AppleNewsCacheAccountKey } from './apple-news-cache-types.ts'
 import { appleNewsShareMetadata } from './apple-news-share-metadata.ts'
 export { AppleNewsCacheError, type AppleNewsCacheAccountKey } from './apple-news-cache-types.ts'
@@ -342,8 +342,9 @@ export function createAppleNewsCacheSystem(limits: AppleNewsNativeLimits): Apple
 }
 
 /** Durable, revocable channel-cache consent, independently of Saved Stories and other cache purposes. */
-export class AppleNewsCachedChannelAccount implements AppleNewsCachedChannelProvider {
-  private readonly consent: AppleNewsCacheConsent<Exclude<AppleNewsNativeConnection, 'connected' | 'disconnected'>>
+export class AppleNewsCachedChannelAccount extends AppleNewsConsentAccount<
+  Exclude<AppleNewsNativeConnection, 'connected' | 'disconnected'>
+> implements AppleNewsCachedChannelProvider {
   /** @param store - Atomic private purpose-specific grant records.
    * @param lifetime - Plugin shutdown; persisted consent survives restart.
    * @param limits - Validated native and metadata bounds.
@@ -352,25 +353,9 @@ export class AppleNewsCachedChannelAccount implements AppleNewsCachedChannelProv
    */
   constructor(store: AppleNewsNativeCredentialStore, lifetime: AbortSignal,
     private readonly limits: AppleNewsNativeLimits, private readonly system: AppleNewsCacheSystem, private readonly fetcher: typeof fetch) {
-    this.consent = new AppleNewsCacheConsent(store, lifetime, limits, system, credential, error =>
-      error.code === 'permission-required' || error.code === 'missing' || error.code === 'invalid-store' || error.code === 'unsupported' ? error.code : 'failed')
+    super(new AppleNewsCacheConsent(store, lifetime, limits, system, credential, error =>
+      error.code === 'permission-required' || error.code === 'missing' || error.code === 'invalid-store' || error.code === 'unsupported' ? error.code : 'failed'))
   }
-  /** @returns Whether the native carrier supports this OS. */
-  available(): boolean { return this.consent.available() }
-  /** @returns Authoritative durable channel-cache connection status. */
-  connection(): Promise<AppleNewsNativeConnection> { return this.consent.connection() }
-  /** @param signal - Explicit owner authorization cancellation.
-   * @returns Connection state; storage uncertainty rejects without replacing the old grant.
-   */
-  connect(signal: AbortSignal): Promise<AppleNewsNativeConnection> { return this.consent.connect(signal) }
-  /** @returns Whether channel-cache consent was durably revoked. */
-  disconnect(): Promise<boolean> { return this.consent.disconnect() }
-  /** Cancel work on shutdown while preserving persisted consent. */
-  dispose(): void { this.consent.dispose() }
-  /** @param signal - Ownership-check cancellation.
-   * @returns Current purpose-specific durable revision, or null after revocation/replacement.
-   */
-  accountKey(signal: AbortSignal): Promise<AppleNewsCacheAccountKey | null> { return this.consent.accountKey(signal) }
   /** Read the exact selected native channel under its own revocable consent.
    * @param channelID - Native T-ID or exact channel share URL.
    * @param limit - Configured item maximum.

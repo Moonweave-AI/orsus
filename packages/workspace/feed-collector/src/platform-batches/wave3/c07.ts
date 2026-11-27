@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import {
+  decodeCollapsedHtml as decodeHtml, markedRegion as region, optionalRecord as record, trimmedText as text,
+} from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const JIUYAN_USER = /^[0-9a-f]{32}$/
@@ -11,26 +14,6 @@ const JIUYAN_CLOCK = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 const BAHAMUT_BOARD = /^[1-9]\d{0,6}$/
 const STOCK_TOPIC = '102'
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function plain(value: string): string {
   return decodeHtml(value.replace(/<[^>]+>/g, ' '))
 }
@@ -38,13 +21,6 @@ function plain(value: string): string {
 function bounded(items: ParsedFeedItem[], message: string): readonly ParsedFeedItem[] {
   if (items.length === 0) throw new Error(message)
   return items.slice(0, 30)
-}
-
-function region(body: string, startMark: string, endMark: string, message: string): string {
-  const start = body.indexOf(startMark)
-  const end = start < 0 ? -1 : body.indexOf(endMark, start + startMark.length)
-  if (start < 0 || end < 0) throw new Error(message)
-  return body.slice(start, end)
 }
 
 function parseMafengwoGroups(body: string): readonly ParsedFeedItem[] {
@@ -153,40 +129,23 @@ function eat(cursor: Cursor, expected: string, message: string): void {
   cursor.index += expected.length
 }
 
-function scanEnd(source: string, start: number, message: string): number {
+/** Index of the first unmatched closing bracket after `start`, ignoring double-quoted strings. */
+function scanClose(source: string, start: number, opens: string, closes: string, message: string): number {
   let depth = 0
   let string = false
   for (let index = start; index < source.length; index += 1) {
-    const char = source[index]
+    const char = source.charAt(index)
     if (string) {
       if (char === '\\') { index += 1; continue }
       if (char === '"') string = false
       continue
     }
     if (char === '"') { string = true; continue }
-    if (char === '{' || char === '[' || char === '(') { depth += 1; continue }
-    if (char === '}' || char === ']' || char === ')') {
+    if (opens.includes(char)) { depth += 1; continue }
+    if (closes.includes(char)) {
       depth -= 1
       if (depth < 0) return index
     }
-  }
-  return fail(message)
-}
-
-function scanArguments(source: string, start: number, message: string): number {
-  let depth = 0
-  let string = false
-  for (let index = start; index < source.length; index += 1) {
-    const char = source[index]
-    if (string) {
-      if (char === '\\') { index += 1; continue }
-      if (char === '"') string = false
-      continue
-    }
-    if (char === '"') { string = true; continue }
-    if (char === '(') { depth += 1; continue }
-    if (char === ')' && depth === 0) return index
-    if (char === ')') depth -= 1
   }
   return fail(message)
 }
@@ -312,10 +271,10 @@ function nuxtRoot(body: string, message: string): Record<string, unknown> {
   const params = body.slice(start + '(function('.length, paramsEnd).split(',').map(name => name.trim()).filter(Boolean)
   let expressionStart = paramsEnd + '){return'.length
   while (/\s/.test(body[expressionStart] ?? '')) expressionStart += 1
-  const expressionEnd = scanEnd(body, expressionStart, message)
+  const expressionEnd = scanClose(body, expressionStart, '{[(', '}])', message)
   if (body[expressionEnd] !== '}' || body[expressionEnd + 1] !== '(') fail(message)
   const argumentsStart = expressionEnd + 2
-  const argumentsEnd = scanArguments(body, argumentsStart, message)
+  const argumentsEnd = scanClose(body, argumentsStart, '(', ')', message)
   const values = parseLiteralList(body.slice(argumentsStart, argumentsEnd), message)
   if (values.length !== params.length) fail(message)
   const env = new Map(params.map((name, index) => [name, values[index]]))

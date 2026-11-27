@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedText as string } from '../../value-readers.ts'
 
 const PWC = 'https://paperswithcode.co'
 const CATALOG = `${PWC}/api/v1/papers/`
@@ -11,14 +12,6 @@ const PAPER_ID = /^[1-9]\d{0,14}$/
 const ARXIV_ID = /^\d{4}\.\d{4,5}(?:v[1-9]\d{0,3})?$/
 const AUTHOR = /^(?:[1-9]\d{0,14}|@[a-z0-9][a-z0-9-]{0,41}|[\p{L}][\p{L}\p{M} .’'-]{0,99})$/iu
 const SOURCE = 'Papers with Code · Hugging Face successor'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function string(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function papers(body: string, trending: boolean): readonly ParsedFeedItem[] {
   const payload: unknown = JSON.parse(body)

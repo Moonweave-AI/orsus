@@ -286,6 +286,16 @@ export class DeliveryBaselines {
     return sortedPins(pins)
   }
 
+  /** Require read access to every task and exact evidence revision that one baseline retains. */
+  private assertBaselineRead(baseline: Pick<DeliveryBaselineRecord, 'tasks'>, actorId: string): void {
+    for (const task of baseline.tasks) {
+      this.host.assertRead(task.taskId, actorId)
+      for (const pin of [...task.outputs, ...task.originalInputs, ...task.reviewedInputs]) {
+        this.host.assertRead(pin.pageId, actorId, pin.revisionId)
+      }
+    }
+  }
+
   /**
    * Read bounded selected delivery metadata without scanning history or changing either reference.
    * @param projectId - selected readable project.
@@ -302,14 +312,7 @@ export class DeliveryBaselines {
       || refs?.acceptedDeliveryId != null && accepted === undefined) {
       this.host.fail('page/not-found', 'A selected immutable delivery receipt is unavailable.')
     }
-    for (const baseline of [selected, acceptedBaseline]) if (baseline !== undefined) {
-      for (const task of baseline.tasks) {
-        this.host.assertRead(task.taskId, actorId)
-        for (const pin of [...task.outputs, ...task.originalInputs, ...task.reviewedInputs]) {
-          this.host.assertRead(pin.pageId, actorId, pin.revisionId)
-        }
-      }
-    }
+    for (const baseline of [selected, acceptedBaseline]) if (baseline !== undefined) this.assertBaselineRead(baseline, actorId)
     if (accepted !== undefined) {
       this.host.assertRead(accepted.deliveryTaskId, actorId)
       for (const pin of accepted.outputs) this.host.assertRead(pin.pageId, actorId, pin.revisionId)
@@ -338,12 +341,7 @@ export class DeliveryBaselines {
       .filter(([, item]) => item.projectId === projectId).map(([id, item]) => ({ id: DeliveryBaselineId(id), ...item }))
     const acceptances = [...this.domain.table('delivery_acceptances').entries()]
       .filter(([, item]) => item.projectId === projectId).map(([id, item]) => ({ id: DeliveryAcceptanceId(id), ...item }))
-    for (const baseline of baselines) for (const task of baseline.tasks) {
-      this.host.assertRead(task.taskId, actorId)
-      for (const pin of [...task.outputs, ...task.originalInputs, ...task.reviewedInputs]) {
-        this.host.assertRead(pin.pageId, actorId, pin.revisionId)
-      }
-    }
+    for (const baseline of baselines) this.assertBaselineRead(baseline, actorId)
     for (const acceptance of acceptances) {
       this.host.assertRead(acceptance.deliveryTaskId, actorId)
       for (const pin of acceptance.outputs) this.host.assertRead(pin.pageId, actorId, pin.revisionId)

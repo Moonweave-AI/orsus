@@ -3,8 +3,7 @@
  * @module @moonweaveai/dsh-experimental-space-chat/frame
  */
 
-import { memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import { frameJson, memberKey, publicMember, unicodeEscape } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { ChatMessage } from './types.ts'
 
 declare module '@moonweaveai/dsh-llm' {
@@ -28,23 +27,6 @@ export interface ChatMessageSource {
   readonly messageId: string
   readonly channelId: string
   readonly author: string
-}
-
-/** JSON object form of a member, safe to place in the frame. */
-function publicMember(member: MemberRef): { kind: 'human'; principal: string } | { kind: 'agent'; resident: string } {
-  return member.kind === 'human'
-    ? { kind: 'human', principal: member.principal }
-    : { kind: 'agent', resident: member.resident }
-}
-
-/** JSON string escapes for every UTF-16 unit of one matched character. */
-function unicodeEscape(character: string): string {
-  return character.split('').map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
-}
-
-/** Keep one JSON value on a single frame line, including line and direction controls. */
-function frameJson(value: unknown): string {
-  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu, unicodeEscape)
 }
 
 /**

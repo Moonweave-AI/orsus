@@ -15,7 +15,7 @@ import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { BusError } from './errors.ts'
-import { envelopeSource, frameEnvelope, memberKey } from './frame.ts'
+import { dedupeMembers, envelopeSource, frameEnvelope, memberKey } from './frame.ts'
 import type { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
 import { billableTokens } from './tokens.ts'
 import {
@@ -127,7 +127,7 @@ export class AgentBus implements AgentBusService {
       throw new BusError('budget-frozen', 'Handoff thread has exhausted its token budget.')
     }
     this.assertParticipant(thread, sender)
-    const recipients = dedupe(await this.expand(draft.to))
+    const recipients = dedupeMembers(await this.expand(draft.to))
     for (const member of recipients) this.assertNotRevoked(member)
     const envelope = this.blankEnvelope({ thread, sender, to: draft.to, act: 'handoff',
       content: requireText(draft.content, 'content-invalid', 'Handoff content is required.'),
@@ -150,7 +150,7 @@ export class AgentBus implements AgentBusService {
     const expanded: MemberRef[] = []
     for (const participant of request.participants) expanded.push(...await this.expand(participant))
     expanded.push(sender)
-    const participants = dedupe(expanded)
+    const participants = dedupeMembers(expanded)
     for (const member of participants) this.assertNotRevoked(member)
     const thread: BusThread = {
       id: ThreadId(request.requestKey === undefined ? `thread-${this.createId()}`
@@ -209,7 +209,7 @@ export class AgentBus implements AgentBusService {
     if (cause !== undefined && forbidsReply(cause.act)) {
       throw new BusError('reply-forbidden', `Replies to ${cause.act} envelopes are rejected.`)
     }
-    const recipients = dedupe(await this.expand(draft.to)).filter(member => memberKey(member) !== memberKey(sender))
+    const recipients = dedupeMembers(await this.expand(draft.to)).filter(member => memberKey(member) !== memberKey(sender))
     if (recipients.length === 0) throw new BusError('recipient-empty', 'The envelope has no recipient other than the sender.')
     this.assertNotRevoked(sender)
     for (const recipient of recipients) this.assertNotRevoked(recipient)
@@ -760,19 +760,6 @@ function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessa
   }
   agent.followup(message)
   return 'followup'
-}
-
-/** Drop duplicate members, keeping the first. */
-function dedupe(members: readonly MemberRef[]): MemberRef[] {
-  const seen = new Set<string>()
-  const out: MemberRef[] = []
-  for (const member of members) {
-    const key = memberKey(member)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(member)
-  }
-  return out
 }
 
 function requireText(value: string, code: 'content-invalid' | 'topic-invalid', message: string): string {

@@ -2,6 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as object, trimmedText as text } from '../../value-readers.ts'
 
 const SOURCE = '豆瓣FM'
 const SITE = 'https://doubanfm.kuwo.cn'
@@ -11,18 +12,10 @@ const MY_PAGE = 'fm.mooMyPage.mooMyPageServer'
 const ID = /^[1-9]\d{0,15}$/
 const PLAYLIST = /^https:\/\/doubanfm\.kuwo\.cn\/m\/playlist\.html\?id=([1-9]\d{0,15})$/
 
-function object(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
 function identifier(value: unknown): string | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined
   const id = String(value)
   return ID.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function moduleData(value: unknown, name: string): Record<string, unknown> {

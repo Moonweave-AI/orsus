@@ -2,20 +2,13 @@
 import type { NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as string } from '../../value-readers.ts'
 
 const ARXIV = 'https://arxiv.org'
 const OPENALEX_ARXIV = 'S4306400194'
 const EUROPE_PMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
 const PREPRINT_DOI = /^10\.(?:1101|64898)\/(?:\d{4}\.\d{2}\.\d{2}\.)?\d{5,10}$/
 type Rxiv = 'bioRxiv' | 'medRxiv'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function string(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function ranked(
   rows: readonly unknown[], index: string,

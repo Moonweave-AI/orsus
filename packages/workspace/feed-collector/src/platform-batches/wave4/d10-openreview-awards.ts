@@ -5,6 +5,7 @@ import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, elements, text } from './d11-html.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const AWARD_FEED = 'https://blog.tmlr.org/feed.xml'
 const ANNOUNCEMENT = /^https:\/\/blog\.tmlr\.org\/(20[0-9]{2})\/announcing-the-(?:first|\1)-tmlr-outstanding-certification\/$/
@@ -45,10 +46,6 @@ export const openReviewOutstandingAwardRoute: FeedRoute = {
     return awards.toSorted((a, b) => Number(b.year) - Number(a.year))
       .flatMap(({ announcement, year }) => awardPapers(announcement, year))
   },
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
 }
 
 /** Read the native abstract only when OpenReview returns the exact certified submission. */

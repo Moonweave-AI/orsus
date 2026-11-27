@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBody as readJson, trimmedText as text } from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const ELEDUCK_ID = /^[A-Za-z0-9]{6,8}$/
@@ -18,30 +19,12 @@ const DOUBAN_PATH = /^\/(?:column|ebook)\/[1-9][0-9]{0,11}\/?$/
 const PAPER_CHANNEL = 'https://api.thepaper.cn/contentapi/nodeCont/getByChannelId'
 const PAPER_USER = 'https://api.thepaper.cn/contentapi/cont/pph/user'
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
 function jsonp(body: string, message: string): unknown {
   const text = body.trim()
   const start = text.indexOf('(')
   const end = text.lastIndexOf(')')
   if (!/^[A-Za-z_][A-Za-z0-9_]*\(/.test(text) || end <= start) throw new Error(message)
   return readJson(text.slice(start + 1, end), message)
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function digits(value: unknown): string | undefined {

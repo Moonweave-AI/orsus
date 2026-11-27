@@ -1,7 +1,8 @@
 /** The Work panel's hierarchical path, derived from the current Space, viewer and Work selection. */
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import { crumbSignature } from './breadcrumbs.ts'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen, TeamWorkbenchSelection } from './store-types.ts'
 
@@ -50,16 +51,7 @@ export function workBreadcrumbs(inputs: WorkBreadcrumbInputs): {
     if (task !== undefined) path.push({ id: `work:task:${task.id}`, label: task.title })
     return path
   }
-  const signature = (path: readonly Crumb[]): string => JSON.stringify(path.map(crumb => [crumb.id, crumb.label]))
-  const store = createSnapshotStore<readonly Crumb[]>(derive())
-  let shown = signature(store.getSnapshot())
-  const refresh = (): void => {
-    const next = derive()
-    const nextShown = signature(next)
-    if (nextShown === shown) return
-    shown = nextShown
-    store.set(next)
-  }
-  const offs = [screen.subscribe(refresh), inputs.subscribeLocale(refresh)]
-  return { source: store, dispose: () => { for (const off of offs) off() } }
+  return createDerivedStore(derive, crumbSignature, [
+    listener => screen.subscribe(listener), listener => inputs.subscribeLocale(listener),
+  ])
 }

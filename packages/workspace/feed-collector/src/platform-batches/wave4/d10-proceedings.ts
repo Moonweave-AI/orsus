@@ -5,6 +5,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedSearchHit, ParsedFeedItem } from '../../types.ts'
 import { localSubscription } from './d10-subscriptions.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
 
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
@@ -28,10 +29,6 @@ const CVF_PAPER = /^\/content\/((?:CVPR|ICCV|WACV)20\d{2})(W\/([A-Za-z0-9_-]+))?
 const NEURIPS_VOLUME = /^(19[89]\d|20\d{2})(?:\/(vol[1-9]\d{0,2}-[a-z][a-z0-9-]{0,50}))?$/
 const NEURIPS_PAPER = /^\/paper_files\/paper\/(\d{4})\/hash\/([a-f0-9]{32})-Abstract(?:-[A-Za-z0-9_-]+)?\.html$/
 const CONFERENCE_POSTER = /^\/virtual\/(20\d{2})\/poster\/([1-9]\d{0,9})$/
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
-}
 
 function hasClass(node: Element, name: string): boolean {
   return attr(node, 'class')?.split(/\s+/).includes(name) === true

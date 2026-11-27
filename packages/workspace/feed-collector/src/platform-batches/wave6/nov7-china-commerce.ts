@@ -2,15 +2,11 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const ORIGIN = 'https://m.dewu.com'
 const POST_ID = /^[1-9]\d{0,15}$/
 const SHARE_PATHS = new Set(['/rn-activity/community-share', '/h5-sociality/community/community-share'])
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function postId(value: unknown): string | undefined {
   const id = typeof value === 'string' ? value

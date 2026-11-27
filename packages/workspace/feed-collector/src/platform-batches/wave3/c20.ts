@@ -3,6 +3,10 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
 import type { FeedRoute } from '../../routes.ts'
+import {
+  decodeCollapsedHtml as decodeHtml, isoFromMillis as millis, optionalRecord as record,
+  parseJsonBodyWithCause as readJson, trimmedText as text,
+} from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const KUAISHOU_ORIGIN = 'https://www.kuaishou.com'
@@ -27,41 +31,6 @@ const KUAISHOU_RECOMMEND = JSON.stringify({
     }
   }`,
 })
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(message, { cause: error })
-  }
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed || undefined
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function millis(value: unknown): string | undefined {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1_000_000_000_000 || value > 10_000_000_000_000) return undefined
-  return new Date(value).toISOString()
-}
 
 function isoTime(value: unknown): string | undefined {
   const time = text(value)

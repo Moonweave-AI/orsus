@@ -38,7 +38,7 @@ import type { EnsureVerificationCase, VerificationTargetView, VerificationHistor
 import { VerificationTargetId, type VerificationAttemptId, type VerificationCaseId,
   type VerificationAttachmentId, type VerificationAttachmentRecord, type VerificationCaseRecord } from './verification-records.ts'
 import { currentTaskAcceptance, acceptanceRequirementDigest, historicalTaskAcceptance, taskWorkingCopyDrift, taskEvidenceBindingMatches,
-  type TaskWorkingCopyDrift, type TaskAcceptanceInput, type TaskAcceptanceState, type TaskHistoricalAcceptanceState, type TaskAcceptanceBaselineResolver } from './task-acceptance.ts'
+  type TaskWorkingCopyDrift, type TaskAcceptanceInput, type TaskAcceptanceState, type TaskHistoricalAcceptanceState, type TaskAcceptanceBaselineResolver, sameEvidencePins } from './task-acceptance.ts'
 import { WorkstreamLedger } from './workstream-ledger.ts'
 import { PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spacePublicDocuments } from './public-document-links.ts'
 export { PublicDocumentLinkError, spacePublicDocuments } from './public-document-links.ts'
@@ -103,6 +103,8 @@ import {
 } from './spec.ts'
 import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTask, type TaskStatus } from './tasks.ts'
 import { databaseSystemFields } from './public-types.ts'
+import type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
+export type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
@@ -234,45 +236,6 @@ export interface CreatePageInput {
   readonly blobId?: string | null
   readonly mountId?: string | null
   readonly externalUri?: string | null
-}
-
-/** Revision-bound comment fields. Explicit mentions are validated against the space directory. */
-export interface AddCommentInput {
-  readonly pageId: string
-  readonly revisionId: string
-  readonly anchor: string
-  readonly anchorUnit?: CommentRecord['anchorUnit']
-  readonly body: string
-  readonly authorId: string
-  readonly parentId?: string | null
-  readonly attachments?: readonly CommentRecord['attachments'][number][]
-  readonly mentionedPrincipalIds?: readonly string[]
-  readonly selection?: {
-    readonly quote: string
-    readonly ranges: readonly { readonly blockId: string; readonly start: number; readonly end: number }[]
-  } | null | undefined
-}
-
-/** Agent settings. A new agent also creates its page. */
-export interface UpsertAgentInput {
-  readonly spaceId: string
-  /** Human authorizing the change; omitted only by trusted Host callers acting as the local owner. */
-  readonly actorId?: string
-  readonly agentId?: string
-  /** Required when renaming an existing agent; compared with its page title. */
-  readonly expectedName?: string
-  readonly name: string
-  readonly duty: string
-  readonly instructions: string
-  readonly modelId: string
-  readonly toolPreset: string
-  readonly mayOwnTasks: boolean
-  readonly readableScope?: AgentRecord['readableScope']
-  readonly writableScope?: AgentRecord['writableScope']
-  readonly collaboratorIds?: readonly string[]
-  readonly access?: AgentRecord['access']
-  readonly shareLevel?: AgentRecord['shareLevel']
-  readonly avatar: AgentRecord['avatar']
 }
 
 /** Page fields that can change without a new body. */
@@ -3996,22 +3959,17 @@ export default class SpaceRegistry extends Service {
    */
   async selectTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateSelection,
     preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate> {
-    return this.exclusive('run-state', async () => {
-      const domain = this.requireDomain()
-      const result = await domain.transaction((tx) => {
-        const run = this.requireRun(runId)
-        this.assertRunWrite(run, preconditions)
-        this.assertPageAction(run.taskPageId, actorId, 'write')
-        const task = this.requirePage(run.taskPageId), meta = this.requireTaskMeta().get(run.taskPageId) ?? this.emptyTask()
-        if (run.phase !== 'submitted' || task.lifecycle !== 'active' || task.status !== 'review' && task.status !== 'done') {
-          throw new SpaceStateError('illegal-transition', 'Only submitted task evidence can be selected for independent review.')
-        }
-        if ((meta.candidateId ?? null) !== selection.expectedCandidateId) {
-          throw new SpaceStateError('page/revision-conflict', 'The selected task evidence changed; read the current candidate before selecting again.')
-        }
-        const next = this.candidateEvidence(run, meta, actorId, selection)
-        return { candidate: this.stageCandidate(tx, next, meta), changed: meta.candidateId !== next.id }
-      })
+    return this.runWrite(runId, actorId, preconditions, (tx, run) => {
+      const task = this.requirePage(run.taskPageId), meta = this.requireTaskMeta().get(run.taskPageId) ?? this.emptyTask()
+      if (run.phase !== 'submitted' || task.lifecycle !== 'active' || task.status !== 'review' && task.status !== 'done') {
+        throw new SpaceStateError('illegal-transition', 'Only submitted task evidence can be selected for independent review.')
+      }
+      if ((meta.candidateId ?? null) !== selection.expectedCandidateId) {
+        throw new SpaceStateError('page/revision-conflict', 'The selected task evidence changed; read the current candidate before selecting again.')
+      }
+      const next = this.candidateEvidence(run, meta, actorId, selection)
+      return { candidate: this.stageCandidate(tx, next, meta), changed: meta.candidateId !== next.id }
+    }, (result) => {
       if (result.changed) this.changed(this.requireRun(runId).spaceId, 'task-evidence-selected')
       return result.candidate
     })
@@ -4027,43 +3985,47 @@ export default class SpaceRegistry extends Service {
    */
   async adoptAcceptedTaskEvidenceCandidate(runId: string, actorId: string, selection: TaskEvidenceCandidateAdoption,
     preconditions: RunWritePreconditions = {}): Promise<TaskEvidenceCandidate | undefined> {
-    return this.exclusive('run-state', async () => {
-      const domain = this.requireDomain()
-      const result = await domain.transaction((tx) => {
-        const run = this.requireRun(runId)
-        this.assertRunWrite(run, preconditions)
-        this.assertPageAction(run.taskPageId, actorId, 'write')
-        const meta = this.requireTaskMeta().get(run.taskPageId)
-        if (meta === undefined || (meta.candidateId ?? null) !== selection.expectedCandidateId
-          || meta.acceptedRunId !== runId || (meta.acceptedDecisionId ?? runId) !== selection.expectedAcceptanceDecisionId) {
-          throw new SpaceStateError('page/revision-conflict', 'The selected task evidence or historical decision changed before adoption.')
-        }
-        const receipt = tx.table('acceptances').get(selection.expectedAcceptanceDecisionId)
-        const input = this.acceptanceInput(run.taskPageId)
-        if (receipt?.runId !== runId || !historicalTaskAcceptance(input).accepted || receipt.ruleId === null
-          || receipt.requirementDigest !== undefined && receipt.requirementDigest !== acceptanceRequirementDigest(meta)) return undefined
-        const baseline = input.reviewedInputs?.(run, receipt, meta)
-        const artifacts = receipt.artifacts ?? run.artifacts, reviewedInputs = receipt.reviewedInputs ?? baseline
-        if (baseline == null || reviewedInputs == null || artifacts.length === 0
-          || !this.sameEvidencePins(baseline, reviewedInputs)) return undefined
-        const next = this.candidateEvidence(run, meta, actorId, { expectedCandidateId: selection.expectedCandidateId,
-          artifacts, inputPins: reviewedInputs })
-        if (receipt.candidateId !== undefined && receipt.candidateId !== next.id) return undefined
-        for (const artifact of next.artifacts) stageReferenceClaim(this.referenceStore(tx), { fromPageId: run.taskPageId,
-          fromSpaceId: run.spaceId, toPageId: artifact.pageId, toSpaceId: run.spaceId, kind: 'output', pin: artifact.revisionId,
-          anchor: null, anchorKind: null }, { kind: 'acceptance', decisionId: selection.expectedAcceptanceDecisionId,
-          runId, taskId: run.taskPageId }, { createdAt: receipt.acceptedAt, createdBy: receipt.acceptedBy })
-        return { candidate: this.stageCandidate(tx, next, meta), changed: meta.candidateId !== next.id }
-      })
+    return this.runWrite(runId, actorId, preconditions, (tx, run) => {
+      const meta = this.requireTaskMeta().get(run.taskPageId)
+      if (meta === undefined || (meta.candidateId ?? null) !== selection.expectedCandidateId
+        || meta.acceptedRunId !== runId || (meta.acceptedDecisionId ?? runId) !== selection.expectedAcceptanceDecisionId) {
+        throw new SpaceStateError('page/revision-conflict', 'The selected task evidence or historical decision changed before adoption.')
+      }
+      const receipt = tx.table('acceptances').get(selection.expectedAcceptanceDecisionId)
+      const input = this.acceptanceInput(run.taskPageId)
+      if (receipt?.runId !== runId || !historicalTaskAcceptance(input).accepted || receipt.ruleId === null
+        || receipt.requirementDigest !== undefined && receipt.requirementDigest !== acceptanceRequirementDigest(meta)) return undefined
+      const baseline = input.reviewedInputs?.(run, receipt, meta)
+      const artifacts = receipt.artifacts ?? run.artifacts, reviewedInputs = receipt.reviewedInputs ?? baseline
+      if (baseline == null || reviewedInputs == null || artifacts.length === 0
+        || !sameEvidencePins(baseline, reviewedInputs)) return undefined
+      const next = this.candidateEvidence(run, meta, actorId, { expectedCandidateId: selection.expectedCandidateId,
+        artifacts, inputPins: reviewedInputs })
+      if (receipt.candidateId !== undefined && receipt.candidateId !== next.id) return undefined
+      for (const artifact of next.artifacts) stageReferenceClaim(this.referenceStore(tx), { fromPageId: run.taskPageId,
+        fromSpaceId: run.spaceId, toPageId: artifact.pageId, toSpaceId: run.spaceId, kind: 'output', pin: artifact.revisionId,
+        anchor: null, anchorKind: null }, { kind: 'acceptance', decisionId: selection.expectedAcceptanceDecisionId,
+        runId, taskId: run.taskPageId }, { createdAt: receipt.acceptedAt, createdBy: receipt.acceptedBy })
+      return { candidate: this.stageCandidate(tx, next, meta), changed: meta.candidateId !== next.id }
+    }, (result) => {
       if (result?.changed === true) this.changed(this.requireRun(runId).spaceId, 'task-evidence-adopted')
       return result?.candidate
     })
   }
 
-  private sameEvidencePins(left: readonly { pageId: string; revisionId: string }[],
-    right: readonly { pageId: string; revisionId: string }[]): boolean {
-    const pins = (items: typeof left) => [...new Set(items.map(pin => `${pin.pageId}\0${pin.revisionId}`))].sort()
-    return isDeepStrictEqual(pins(left), pins(right))
+  /** Run one serialized transaction on a run that `actorId` may still write, then publish its committed result. */
+  private runWrite<T, R>(
+    runId: string, actorId: string, preconditions: RunWritePreconditions,
+    stage: (tx: DomainTransaction<typeof spaceDomainSpec>, run: Stored<RunRecord>) =>
+    T & (T extends PromiseLike<unknown> ? never : unknown),
+    publish: (staged: T) => R,
+  ): Promise<R> {
+    return this.exclusive('run-state', async () => publish(await this.requireDomain().transaction((tx) => {
+      const run = this.requireRun(runId)
+      this.assertRunWrite(run, preconditions)
+      this.assertPageAction(run.taskPageId, actorId, 'write')
+      return stage(tx, run)
+    })))
   }
 
   private candidateEvidence(run: RunRecord & { id: string }, meta: TaskMetaRecord, actorId: string,
@@ -4325,7 +4287,7 @@ export default class SpaceRegistry extends Service {
         }
         const artifacts = candidate.artifacts, candidates = artifacts
         const pins = preconditions.reviewInputPins ?? candidate.inputPins
-        if (!this.sameEvidencePins(pins, candidate.inputPins)) {
+        if (!sameEvidencePins(pins, candidate.inputPins)) {
           throw new SpaceStateError('page/revision-conflict', 'Independent acceptance must identify the exact selected candidate input revisions.')
         }
         const acceptedAt = new Date().toISOString()
@@ -5049,39 +5011,29 @@ export default class SpaceRegistry extends Service {
    * @returns the stable property id and new schema revision, or a preview without a mutation.
    */
   async savePropertyDefinition(input: PropertyDefinitionRequest): Promise<PropertyDefinitionResult> {
-    return this.exclusive('properties', async () => {
-      const page = this.requirePage(input.pageId)
-      const completed: ReceiptRecord['items'] = []
-      try {
-        this.assertPropertyEditor(input.pageId, input.actorId)
-        const current = this.propertySchema(input.pageId, input.scope)
-        if (current.revision !== input.expectedRevision) throw new SpaceStateError('page/revision-conflict', 'property definitions changed; refresh before saving')
-        if (input.propertyId !== undefined && !current.properties.some(property => property.id === input.propertyId)) {
-          throw new SpaceStateError('page/not-found', 'property definition does not exist')
-        }
-        const previous = current.properties.find(property => property.id === input.propertyId)
-        const icon = input.icon === undefined ? previous?.icon : input.icon
-        const property = databaseProperty.parse({ id: input.propertyId ?? randomUUID(), name: input.name.trim(), type: input.type, icon,
-          ...(input.type === 'member' ? { multiple: input.multiple ?? false } : {}) })
-        const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
-          kind: 'property-definition-save', scope: input.scope, propertyId: input.propertyId ?? null,
-          name: input.name, type: input.type, ...(property.multiple === undefined ? {} : { multiple: property.multiple }),
-          icon: icon ?? null, expectedRevision: input.expectedRevision,
-        }, input.previewId ?? null)
-        if (preview !== null) return { previewId: preview, propertyId: null, revision: null }
-        const properties = input.propertyId === undefined ? [...current.properties, property]
-          : current.properties.map(previous => previous.id === property.id ? property : previous)
-        const revision = current.revision + 1
-        await this.storePropertySchema(input.pageId, input.scope, properties, revision)
-        completed.push({ targetId: input.pageId, result: 'written', message: 'property definition saved', status: 'succeeded', errorCode: null })
-        await this.note(page.spaceId, 'save-property-definition', input.actorId, 'succeeded', [{ targetId: input.pageId,
-          result: 'written', message: `property ${property.id} saved` }], [], input.previewId ?? null)
-        this.changed(page.spaceId, 'property-definition')
-        return { propertyId: property.id, revision, previewId: null }
-      } catch (error) {
-        await this.recordOperationFailure(page.spaceId, 'save-property-definition', input.actorId, input.pageId, error, completed, [], input.previewId ?? null)
-        throw error
+    return this.editPropertyDefinitions(input, 'save-property-definition', 'saving', async (page, current, completed) => {
+      if (input.propertyId !== undefined && !current.properties.some(property => property.id === input.propertyId)) {
+        throw new SpaceStateError('page/not-found', 'property definition does not exist')
       }
+      const previous = current.properties.find(property => property.id === input.propertyId)
+      const icon = input.icon === undefined ? previous?.icon : input.icon
+      const property = databaseProperty.parse({ id: input.propertyId ?? randomUUID(), name: input.name.trim(), type: input.type, icon,
+        ...(input.type === 'member' ? { multiple: input.multiple ?? false } : {}) })
+      const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
+        kind: 'property-definition-save', scope: input.scope, propertyId: input.propertyId ?? null,
+        name: input.name, type: input.type, ...(property.multiple === undefined ? {} : { multiple: property.multiple }),
+        icon: icon ?? null, expectedRevision: input.expectedRevision,
+      }, input.previewId ?? null)
+      if (preview !== null) return { previewId: preview, propertyId: null, revision: null }
+      const properties = input.propertyId === undefined ? [...current.properties, property]
+        : current.properties.map(previous => previous.id === property.id ? property : previous)
+      const revision = current.revision + 1
+      await this.storePropertySchema(input.pageId, input.scope, properties, revision)
+      completed.push({ targetId: input.pageId, result: 'written', message: 'property definition saved', status: 'succeeded', errorCode: null })
+      await this.note(page.spaceId, 'save-property-definition', input.actorId, 'succeeded', [{ targetId: input.pageId,
+        result: 'written', message: `property ${property.id} saved` }], [], input.previewId ?? null)
+      this.changed(page.spaceId, 'property-definition')
+      return { propertyId: property.id, revision, previewId: null }
     })
   }
 
@@ -5091,49 +5043,74 @@ export default class SpaceRegistry extends Service {
    * @returns the new schema revision, or a preview without a mutation.
    */
   async removePropertyDefinition(input: RemovePropertyDefinitionRequest): Promise<RemovePropertyDefinitionResult> {
+    return this.editPropertyDefinitions(input, 'remove-property-definition', 'deleting', async (page, current, completed) => {
+      if (!current.properties.some(property => property.id === input.propertyId)) {
+        throw new SpaceStateError('page/not-found', 'property definition does not exist')
+      }
+      const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
+        kind: 'property-definition-remove', scope: input.scope, propertyId: input.propertyId,
+        expectedRevision: input.expectedRevision,
+      }, input.previewId ?? null)
+      if (preview !== null) return { previewId: preview, revision: null }
+      const revision = current.revision + 1
+      for (const [key, value] of this.requirePropertyValues().entries()) {
+        if (value.propertyId !== input.propertyId) continue
+        await this.requirePropertyValues().delete(key)
+        completed.push({ targetId: value.pageId, result: 'written', message: 'property value removed', status: 'succeeded', errorCode: null })
+      }
+      for (const [key, trigger] of this.requireTriggers().entries()) {
+        if (trigger.propertyId !== input.propertyId) continue
+        await this.requireTriggers().delete(key)
+        completed.push({ targetId: input.pageId, result: 'written', message: 'property trigger removed', status: 'succeeded', errorCode: null })
+      }
+      for (const [viewId, view] of this.requireViews().entries()) {
+        if (view.databasePageId !== input.pageId || input.scope !== 'database') continue
+        await this.requireViews().put(viewId, { ...view,
+          filterPropertyId: view.filterPropertyId === input.propertyId ? null : view.filterPropertyId,
+          filterEquals: view.filterPropertyId === input.propertyId ? null : view.filterEquals,
+          sortPropertyId: view.sortPropertyId === input.propertyId ? null : view.sortPropertyId,
+          groupPropertyId: view.groupPropertyId === input.propertyId ? null : view.groupPropertyId,
+          chartPropertyId: view.chartPropertyId === input.propertyId ? null : view.chartPropertyId })
+      }
+      await this.storePropertySchema(input.pageId, input.scope,
+        current.properties.filter(property => property.id !== input.propertyId), revision)
+      completed.push({ targetId: input.pageId, result: 'written', message: 'property definition removed', status: 'succeeded', errorCode: null })
+      await this.note(page.spaceId, 'remove-property-definition', input.actorId, 'succeeded', completed, [], input.previewId ?? null)
+      this.changed(page.spaceId, 'property-definition')
+      return { revision, previewId: null }
+    })
+  }
+
+  /**
+   * Run one serialized definition edit after rechecking the editor and the displayed schema revision,
+   * and record a failed operation receipt when it throws.
+   */
+  private editPropertyDefinitions<T>(
+    input: {
+      readonly pageId: string
+      readonly actorId: string
+      readonly scope: 'page' | 'database'
+      readonly expectedRevision: number
+      readonly previewId?: string | null | undefined
+    },
+    operation: 'save-property-definition' | 'remove-property-definition',
+    verb: 'saving' | 'deleting',
+    edit: (page: PageRecord, current: { properties: DatabaseRecord['properties']; revision: number },
+      completed: ReceiptRecord['items']) => Promise<T>,
+  ): Promise<T> {
     return this.exclusive('properties', async () => {
       const page = this.requirePage(input.pageId)
       const completed: ReceiptRecord['items'] = []
       try {
         this.assertPropertyEditor(input.pageId, input.actorId)
         const current = this.propertySchema(input.pageId, input.scope)
-        if (current.revision !== input.expectedRevision) throw new SpaceStateError('page/revision-conflict', 'property definitions changed; refresh before deleting')
-        if (!current.properties.some(property => property.id === input.propertyId)) {
-          throw new SpaceStateError('page/not-found', 'property definition does not exist')
+        if (current.revision !== input.expectedRevision) {
+          throw new SpaceStateError('page/revision-conflict', `property definitions changed; refresh before ${verb}`)
         }
-        const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
-          kind: 'property-definition-remove', scope: input.scope, propertyId: input.propertyId,
-          expectedRevision: input.expectedRevision,
-        }, input.previewId ?? null)
-        if (preview !== null) return { previewId: preview, revision: null }
-        const revision = current.revision + 1
-        for (const [key, value] of this.requirePropertyValues().entries()) {
-          if (value.propertyId !== input.propertyId) continue
-          await this.requirePropertyValues().delete(key)
-          completed.push({ targetId: value.pageId, result: 'written', message: 'property value removed', status: 'succeeded', errorCode: null })
-        }
-        for (const [key, trigger] of this.requireTriggers().entries()) {
-          if (trigger.propertyId !== input.propertyId) continue
-          await this.requireTriggers().delete(key)
-          completed.push({ targetId: input.pageId, result: 'written', message: 'property trigger removed', status: 'succeeded', errorCode: null })
-        }
-        for (const [viewId, view] of this.requireViews().entries()) {
-          if (view.databasePageId !== input.pageId || input.scope !== 'database') continue
-          await this.requireViews().put(viewId, { ...view,
-            filterPropertyId: view.filterPropertyId === input.propertyId ? null : view.filterPropertyId,
-            filterEquals: view.filterPropertyId === input.propertyId ? null : view.filterEquals,
-            sortPropertyId: view.sortPropertyId === input.propertyId ? null : view.sortPropertyId,
-            groupPropertyId: view.groupPropertyId === input.propertyId ? null : view.groupPropertyId,
-            chartPropertyId: view.chartPropertyId === input.propertyId ? null : view.chartPropertyId })
-        }
-        await this.storePropertySchema(input.pageId, input.scope,
-          current.properties.filter(property => property.id !== input.propertyId), revision)
-        completed.push({ targetId: input.pageId, result: 'written', message: 'property definition removed', status: 'succeeded', errorCode: null })
-        await this.note(page.spaceId, 'remove-property-definition', input.actorId, 'succeeded', completed, [], input.previewId ?? null)
-        this.changed(page.spaceId, 'property-definition')
-        return { revision, previewId: null }
+        return await edit(page, current, completed)
       } catch (error) {
-        await this.recordOperationFailure(page.spaceId, 'remove-property-definition', input.actorId, input.pageId, error, completed, [], input.previewId ?? null)
+        await this.recordOperationFailure(
+          page.spaceId, operation, input.actorId, input.pageId, error, completed, [], input.previewId ?? null)
         throw error
       }
     })
@@ -7108,12 +7085,7 @@ export default class SpaceRegistry extends Service {
   }
 
   private async putTaskMeta(pageId: string, patch: Partial<TaskMetaRecord>): Promise<void> {
-    const current = this.requireTaskMeta().get(pageId) ?? {
-      revision: 1, objective: '', acceptanceCriteria: '', expectedOutputs: [], acceptanceRuleId: null, ownerPrincipalId: null,
-      collaboratorIds: [], priority: null, budget: null, outputPageId: null, recheckRequired: false,
-      planRevision: 1, blockedReason: null, failedChecks: [], humanTask: null, acceptedRunId: null, acceptedAt: null,
-      acceptedBy: null, cancelReason: null, reopenReason: null,
-    }
+    const current = this.requireTaskMeta().get(pageId) ?? this.emptyTask()
     await this.requireTaskMeta().put(pageId, { ...current, ...patch })
   }
 
@@ -8311,27 +8283,22 @@ export default class SpaceRegistry extends Service {
    */
   async registerRunArtifacts(runId: string, actorId: string, items: readonly RunArtifactInput[],
     preconditions: RunWritePreconditions = {}): Promise<Stored<RunRecord>> {
-    return this.exclusive('run-state', async () => {
-      const domain = this.requireDomain()
-      const result = await domain.transaction((tx) => {
-        const run = this.requireRun(runId)
-        this.assertRunWrite(run, preconditions)
-        this.assertPageAction(run.taskPageId, actorId, 'write')
-        if (run.endedAt !== null || run.phase === 'failed' || run.phase === 'cancelled') {
-          throw new SpaceStateError('illegal-transition', 'a closed attempt cannot receive candidate artifacts')
-        }
-        const artifacts = this.prepareRunArtifacts(run, actorId, items)
-        if (isDeepStrictEqual(artifacts, run.artifacts)) return { run, changed: false }
-        const { id, ...body } = run
-        const next: RunRecord = { ...body, revision: run.revision + 1, artifacts,
-          outputRevisionIds: [...new Set([...run.outputRevisionIds, ...artifacts.map(item => item.revisionId)])] }
-        tx.table('runs').put(id, next)
-        for (const artifact of artifacts) stageReferenceClaim(this.referenceStore(tx), {
-          fromPageId: run.taskPageId, fromSpaceId: run.spaceId,
-          toPageId: artifact.pageId, toSpaceId: run.spaceId, kind: 'output', pin: artifact.revisionId, anchor: null, anchorKind: null },
-        { kind: 'run', runId, taskId: run.taskPageId, role: 'artifact' }, { createdAt: artifact.submittedAt, createdBy: artifact.submittedBy })
-        return { run: { id, ...next }, changed: true }
-      })
+    return this.runWrite(runId, actorId, preconditions, (tx, run) => {
+      if (run.endedAt !== null || run.phase === 'failed' || run.phase === 'cancelled') {
+        throw new SpaceStateError('illegal-transition', 'a closed attempt cannot receive candidate artifacts')
+      }
+      const artifacts = this.prepareRunArtifacts(run, actorId, items)
+      if (isDeepStrictEqual(artifacts, run.artifacts)) return { run, changed: false }
+      const { id, ...body } = run
+      const next: RunRecord = { ...body, revision: run.revision + 1, artifacts,
+        outputRevisionIds: [...new Set([...run.outputRevisionIds, ...artifacts.map(item => item.revisionId)])] }
+      tx.table('runs').put(id, next)
+      for (const artifact of artifacts) stageReferenceClaim(this.referenceStore(tx), {
+        fromPageId: run.taskPageId, fromSpaceId: run.spaceId,
+        toPageId: artifact.pageId, toSpaceId: run.spaceId, kind: 'output', pin: artifact.revisionId, anchor: null, anchorKind: null },
+      { kind: 'run', runId, taskId: run.taskPageId, role: 'artifact' }, { createdAt: artifact.submittedAt, createdBy: artifact.submittedBy })
+      return { run: { id, ...next }, changed: true }
+    }, (result) => {
       if (result.changed) this.changed(result.run.spaceId, 'run-artifacts')
       return result.run
     })

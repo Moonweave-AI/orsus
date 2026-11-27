@@ -2,6 +2,7 @@
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../value-readers.ts'
 
 const PYPI = 'https://pypi.org'
 const BREW = 'https://formulae.brew.sh'
@@ -17,14 +18,6 @@ const PYPI_RANK = [
   'WHERE month = toStartOfMonth(today() - INTERVAL 1 MONTH)',
   'GROUP BY project, month ORDER BY download_count DESC, project LIMIT 20 FORMAT JSON',
 ].join(' ')
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function publicUrl(value: string | undefined): URL | undefined {
   const url = value && URL.parse(value)

@@ -6,6 +6,7 @@ import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import { publicArticleUrl } from '../public-article-reader.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { optionalRecord as record } from '../value-readers.ts'
 
 const json = 'application/json'
 const html = 'text/html'
@@ -20,10 +21,6 @@ const sspai = '少数派'
 const sspaiOrigin = 'https://sspai.com'
 const jiQi = '机器之心'
 const guancha = '观察者网'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined

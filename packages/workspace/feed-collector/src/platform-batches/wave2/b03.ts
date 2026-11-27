@@ -6,6 +6,7 @@ import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
 import { attribute, classText, element, elements, hasClass, text as htmlText } from '../wave4/d11-html.ts'
+import { boundedDigits as digits, optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const QQ_ID = /^\d{8}[A-Z][0-9A-Z]{4,16}$/
 const QQ_GUEST = /^[A-Za-z0-9+/_-]{8,64}={0,2}$/
@@ -26,21 +27,6 @@ const QQ_RECOMMEND = JSON.stringify({
 const TENCENT_CLOUD_ARTICLES = 'https://cloud.tencent.com/developer/api/home/article-list'
 const TENCENT_CLOUD_LATEST = JSON.stringify({ classifyId: 0, page: 1, pagesize: 20, type: '' })
 const TENCENT_CLOUD_AI = JSON.stringify({ classifyId: 2, page: 1, pagesize: 20, type: '' })
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function digits(value: unknown, min: number, max: number): string | undefined {
-  const raw = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : text(value)
-  if (!raw || raw.length < min || raw.length > max || !/^\d+$/.test(raw)) return undefined
-  return raw
-}
 
 function stamp(value: unknown): string | undefined {
   if (typeof value === 'string') {

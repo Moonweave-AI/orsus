@@ -143,14 +143,19 @@ export class TeamController extends TypertRemoteService {
     readonly cursor?: string | null
   }): TeamTaskPage {
     return this.readAuthorized(() => {
-      this.assertLocalActor()
-      const snapshot = this.ctx.spaceRegistry.snapshot(request.spaceId, request.actorId)
-      this.ctx.spaceRegistry.teamActivity({ spaceId: request.spaceId, actorId: request.actorId, limit: 1, cursor: null })
-      const query = request.query?.trim().toLocaleLowerCase() ?? ''
+      const { snapshot, query } = this.taskSearch(request)
       const tasks = this.taskProjection(snapshot).filter(task => (request.memberId === undefined
         || task.assigneeId === request.memberId) && task.title.toLocaleLowerCase().includes(query))
       return teamTaskPage(tasks, request.group, this.config.pageLimit, request.cursor ?? null)
     })
+  }
+
+  /** Recheck the local viewer's space access and normalize the task search text. */
+  private taskSearch(request: { readonly spaceId: string; readonly actorId: string; readonly query?: string }) {
+    this.assertLocalActor()
+    const snapshot = this.ctx.spaceRegistry.snapshot(request.spaceId, request.actorId)
+    this.ctx.spaceRegistry.teamActivity({ spaceId: request.spaceId, actorId: request.actorId, limit: 1, cursor: null })
+    return { snapshot, query: request.query?.trim().toLocaleLowerCase() ?? '' }
   }
 
   /**
@@ -194,10 +199,7 @@ export class TeamController extends TypertRemoteService {
     readonly cursor?: string | null
   }): TeamTaskPage {
     return this.readAuthorized(() => {
-      this.assertLocalActor()
-      const snapshot = this.ctx.spaceRegistry.snapshot(request.spaceId, request.actorId)
-      this.ctx.spaceRegistry.teamActivity({ spaceId: request.spaceId, actorId: request.actorId, limit: 1, cursor: null })
-      const query = request.query?.trim().toLocaleLowerCase() ?? ''
+      const { snapshot, query } = this.taskSearch(request)
       const tasks = teamTasks(snapshot, new Date().toISOString(), true).filter(task => (task.status === 'done' || task.status === 'cancelled')
         && (request.status === undefined || task.status === request.status)
         && (request.memberId === undefined || task.assigneeId === request.memberId) && task.title.toLocaleLowerCase().includes(query))

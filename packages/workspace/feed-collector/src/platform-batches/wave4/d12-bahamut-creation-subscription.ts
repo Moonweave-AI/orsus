@@ -1,16 +1,13 @@
 /** Public creations from a Bahamut creator selected for updates in Cantilune. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const API = 'https://api.gamer.com.tw'
 const HOME = 'https://home.gamer.com.tw'
 const CREATOR = /^[a-z0-9]{2,20}$/i
 const ARTICLE = /^[1-9]\d{0,14}$/
 const PAGE_SIZE = 30
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function creations(body: string, owner: string): readonly ParsedFeedItem[] {
   const response = record(JSON.parse(body))

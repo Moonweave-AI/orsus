@@ -5,15 +5,12 @@ import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedSearchHit, ParsedFeedItem } from '../../types.ts'
 import { attribute, classText, element, elements, hasClass, text } from './d11-html.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const PUBMED = 'https://pubmed.ncbi.nlm.nih.gov'
 const NATURE = 'https://www.nature.com'
 const PMID_PATH = /^\/([1-9][0-9]{0,11})\/$/
 const NATURE_NEWS_PATH = /^\/(?:articles\/d41586-\d{3}-\d{5}-[a-z0-9]|nature-index\/news\/[a-z0-9]+(?:-[a-z0-9]+)*)$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function pubMedTrending(body: string): readonly ParsedFeedItem[] {
   const invalid = 'Invalid PubMed Trending Articles list'

@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { decodeHtmlEntities as decodeHtml, optionalRecord as record, parseJsonBody as readJson } from '../../value-readers.ts'
 
 const MIYOUSHE_GAME: Readonly<Record<string, string>> = {
   '1': 'bh3',
@@ -12,20 +13,6 @@ const MIYOUSHE_GAME: Readonly<Record<string, string>> = {
   '5': 'dby',
   '6': 'sr',
   '8': 'zzz',
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function digits(value: unknown): string | undefined {
@@ -42,24 +29,6 @@ function plain(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const text = value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
   return text || undefined
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replace(/&#(\d+);/g, (match, code: string) => {
-      const point = Number(code)
-      return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (match, code: string) => {
-      const point = Number.parseInt(code, 16)
-      return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match
-    })
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
 }
 
 function unixTime(value: unknown): string | undefined {

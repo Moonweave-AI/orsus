@@ -2,25 +2,17 @@
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attribute, textContent as content } from '../../html-nodes.ts'
 
 const articles = 'https://baijiahao.baidu.com'
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
-
-function attribute(element: Element, name: string): string | undefined {
-  return element.attrs.find(value => value.name === name)?.value
-}
 
 function* elements(node: Node): Iterable<Element> {
   if (defaultTreeAdapter.isElementNode(node)) yield node
   if ('childNodes' in node) {
     for (const child of node.childNodes) yield* elements(child)
   }
-}
-
-function content(node: Node): string {
-  if (defaultTreeAdapter.isTextNode(node)) return node.value
-  return 'childNodes' in node ? node.childNodes.map(content).join('') : ''
 }
 
 function results(body: string): readonly ParsedFeedItem[] {

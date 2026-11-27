@@ -3,33 +3,16 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { decodeCollapsedHtml as decodeHtml, markedRegion as region } from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const JISILU_USER = /^[A-Za-z0-9_\u4e00-\u9fff]{1,32}$/
 const JISILU_HOT = /<li class="active[^"]*">\s*<a [^>]*id="sort_control_hot"/
 const CSDN_ARTICLE = /https:\/\/blog\.csdn\.net\/([A-Za-z0-9_]{1,40})\/article\/details\/(\d{4,12})/
 
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function bounded(items: ParsedFeedItem[], message: string): readonly ParsedFeedItem[] {
   if (items.length === 0) throw new Error(message)
   return items.slice(0, 30)
-}
-
-function region(body: string, startMark: string, endMark: string, message: string): string {
-  const start = body.indexOf(startMark)
-  const end = start < 0 ? -1 : body.indexOf(endMark, start + startMark.length)
-  if (start < 0 || end < 0) throw new Error(message)
-  return body.slice(start, end)
 }
 
 function jisiluQuestions(section: string): ParsedFeedItem[] {

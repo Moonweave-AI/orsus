@@ -4,19 +4,11 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
 import { NOSTR_ORIGIN } from '../../routes/nostr-native.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const IDENTIFIER = DEFAULT_USER_AGENT
 const PIXELFED_ORIGIN = 'https://pixelfed.social'
 const ANGELLIST_ORIGIN = 'https://q8bht0jl.api.sanity.io'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function plain(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined

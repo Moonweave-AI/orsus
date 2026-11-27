@@ -1,43 +1,15 @@
 /** Dashboard page responses. Actor-only ledger details stay on the Host. */
 
-/** One task status a dashboard metric may filter. */
-export type DashboardTaskStatus =
-  | 'draft' | 'queued' | 'running' | 'waiting' | 'paused' | 'failed' | 'rework' | 'review' | 'done' | 'cancelled'
+import type {
+  DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus,
+} from '@moonweaveai/dsh-space/types'
+
+export type { DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus }
 
 /** Task statuses a metric card may count. Mirrors the ledger task statuses without importing that module. */
 export const DASHBOARD_TASK_STATUSES = [
   'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
 ] as const satisfies readonly DashboardTaskStatus[]
-
-/** Chart series a line, bar, or pie card reads. */
-export type DashboardChartSource = 'task-status' | 'objectives'
-
-/** What a metric card counts or reads. */
-export type DashboardMetricSource =
-  | { readonly kind: 'tasks'; readonly status?: DashboardTaskStatus | undefined }
-  | { readonly kind: 'objective'; readonly objectiveId: string }
-
-/** One stored card. The `kind` tag selects the remaining fields. */
-export type DashboardCard =
-  | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
-  | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
-  | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
-  | { readonly kind: 'task-list' | 'burndown' | 'workload'; readonly id: string; readonly title: string }
-  | {
-    readonly kind: 'agent-summary'
-    readonly id: string
-    readonly title: string
-    readonly body: string
-    readonly authorId: string
-    readonly generatedAt: string
-    readonly sources: readonly string[]
-  }
-  | { readonly kind: 'embedded-page'; readonly id: string; readonly title: string; readonly pageId: string }
-
-/** Card document stored in one revision. */
-export interface DashboardDocument {
-  readonly cards: readonly DashboardCard[]
-}
 
 /** Arguments of `rewriteSummary`. */
 export interface RewriteRequest {

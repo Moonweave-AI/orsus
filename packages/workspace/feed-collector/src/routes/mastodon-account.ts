@@ -1,5 +1,6 @@
 /** Pure Mastodon account authorization and timeline parsing helpers. */
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as fields } from '../value-readers.ts'
 
 const COLLECTION_SCOPES = 'read:accounts read:statuses read:bookmarks'
 
@@ -76,9 +77,6 @@ export function mastodonEndpoint(origin: string, endpoint: 'metadata' | 'registr
   return new URL(paths[endpoint], mastodonOrigin(origin))
 }
 
-function fields(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 function required(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Invalid Mastodon response')
   return value

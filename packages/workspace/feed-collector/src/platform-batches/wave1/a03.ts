@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as row } from '../../value-readers.ts'
 
 const wordpressNews = 'https://wordpress.org/news/'
 const wordpressPosts = wordpressNews + 'wp-json/wp/v2/posts'
@@ -11,11 +12,6 @@ const appleStore = 'https://itunes.apple.com'
 const applePodcasts = 'https://podcasts.apple.com'
 const appleEmbed = 'https://embed.podcasts.apple.com'
 const numericId = /^[1-9]\d{0,18}$/
-
-function row(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function httpsUrl(value: unknown): string | undefined {
   return typeof value === 'string' && value.startsWith('https://') ? value : undefined

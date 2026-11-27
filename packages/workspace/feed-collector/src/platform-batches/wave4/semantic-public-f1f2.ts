@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const BRUNCH = 'https://brunch.co.kr'
 const BAHAMUT = 'https://home.gamer.com.tw'
@@ -15,14 +16,6 @@ const MIX_CREATOR = /^[a-z0-9][a-z0-9_-]{0,63}$/i
 const MIX_PATH = /^\/([a-z0-9][a-z0-9_-]{0,63})\/[a-z0-9][a-z0-9_-]{0,255}\/$/i
 const NUMERIC_ID = /^[1-9]\d{0,15}$/
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function localUrl(value: unknown, origin: string): URL | undefined {
   const url = typeof value === 'string' ? URL.parse(value, origin) : null

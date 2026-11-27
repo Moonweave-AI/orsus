@@ -1,0 +1,54 @@
+/** Controls shared by the phone sign-in forms. */
+import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import css from './FeedPage.module.css'
+
+interface ConnectedProps extends PropsLocale<'feed'> {
+  account: string
+  busy: boolean
+  reconnect: boolean
+  onReconnect: () => void
+  onDisconnect: () => void
+}
+
+/** Show the connected account with its reconnect and disconnect buttons.
+ * @param props - account label, request state, and the two gestures.
+ * @returns the connected-account row.
+ */
+export function ConnectedAccountActions({ account, busy, reconnect, onReconnect, onDisconnect, t }: ConnectedProps) {
+  return <div className={css.actions}>
+    <p>{t('connected')} {account}</p>
+    <Button disabled={busy} onClick={onReconnect}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
+    <Button disabled={busy} onClick={onDisconnect}>{t('disconnect')}</Button>
+  </div>
+}
+
+interface SmsCodeProps extends PropsLocale<'feed'> {
+  code: string
+  onCodeChange: (code: string) => void
+  /** Accepted form of the trimmed code. */
+  pattern: RegExp
+  busy: boolean
+  variant?: 'outline'
+  /** Receives the trimmed code after the field is cleared. */
+  onSubmit: (code: string) => void
+}
+
+/** Collect the SMS code of a sent sign-in message.
+ * @param props - field value, accepted pattern, and the submit gesture.
+ * @returns the code form.
+ */
+export function SmsCodeForm({ code, onCodeChange, pattern, busy, variant, onSubmit, t }: SmsCodeProps) {
+  return <form className={css.form} onSubmit={(event) => {
+    event.preventDefault()
+    const entered = code.trim()
+    onCodeChange('')
+    onSubmit(entered)
+  }}>
+    <p>{t('maimaiCodeSent')}</p>
+    <label className={css.field}>{t('maimaiSmsCode')}
+      <Input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(event) => { onCodeChange(event.currentTarget.value) }} />
+    </label>
+    <Button type="submit" {...(variant === undefined ? {} : { variant })} disabled={busy || !pattern.test(code.trim())}>{t('maimaiVerifyCode')}</Button>
+  </form>
+}

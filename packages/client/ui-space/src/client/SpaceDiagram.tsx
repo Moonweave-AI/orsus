@@ -6,6 +6,7 @@ import { IconDataOutlineRegular, IconCodeOutlineRegular } from '@moonweaveai/dsh
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceBlockPresentation } from './SpaceBlockPresentation.tsx'
+import { observeNearViewport } from './near-viewport.ts'
 import css from './SpaceRichBlock.module.css'
 
 type DiagramBlock = Extract<SpaceBlock, { type: 'diagram' }>
@@ -60,11 +61,8 @@ export function DiagramPreview({ format, source, label, t }: {
   useEffect(() => {
     const element = host.current
     if (element === null) return
-    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return }
-    const observer = new IntersectionObserver((entries) => {
-      setVisible(entries.some(entry => entry.isIntersecting))
-    }, { rootMargin: '240px' })
-    observer.observe(element)
+    const observer = observeNearViewport(element, setVisible)
+    if (observer === undefined) return
     const theme = new MutationObserver(() => { setThemeVersion(value => value + 1) })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
     theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })

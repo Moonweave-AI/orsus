@@ -4,7 +4,7 @@ import { defaultTreeAdapter, html, serializeOuter } from 'parse5'
 import { z } from 'zod'
 import { FeedAccountError } from '../../account-errors.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-import { requestBeRealNativeRpc, type BeRealNativeRpcTransport } from './bereal-native-rpc.ts'
+import { callBeRealUnary, requestBeRealNativeRpc, type BeRealNativeRpcTransport } from './bereal-native-rpc.ts'
 
 const root = protobuf.Root.fromJSON({ nested: {
   Empty: { fields: {} },
@@ -138,21 +138,7 @@ export class BeRealNativeHome {
 
   private async call<T>(requestType: string, responseType: string, method: Parameters<BeRealNativeRpcTransport>[0]['method'],
     values: object, headers: Readonly<Record<string, string>>, signal: AbortSignal, schema: z.ZodType<T>): Promise<T> {
-    const codec = root.lookupType(requestType)
-    const bytes = await this.transport({ method, headers, body: codec.encode(codec.create(values)).finish(), signal,
-      maxResponseBytes: this.maxResponseBytes })
-    signal.throwIfAborted()
-    if (bytes.length > this.maxResponseBytes) throw new FeedAccountError('protocol')
-    let value: unknown
-    try {
-      const reply = root.lookupType(responseType)
-      value = reply.toObject(reply.decode(bytes), { defaults: true, longs: Number })
-    } catch (error) {
-      if (!(error instanceof Error)) throw error
-      throw new FeedAccountError('protocol')
-    }
-    const parsed = schema.safeParse(value)
-    if (!parsed.success) throw new FeedAccountError('protocol')
-    return parsed.data
+    return callBeRealUnary({ root, requestType, responseType, values, schema }, this.transport,
+      { method, headers, signal, maxResponseBytes: this.maxResponseBytes })
   }
 }

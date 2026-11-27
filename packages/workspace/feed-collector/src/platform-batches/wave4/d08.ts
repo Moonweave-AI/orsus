@@ -14,6 +14,7 @@ import { okAuthor, okDetail, okSearch } from './d08-ok.ts'
 import { facebookPageVideos, facebookPopularVideos, facebookWatchDetail, lemonDetail, plexDetail, plexSearch, plexShowUpdates, plurkAuthor, plurkDetail, plurkSearch, threadsAuthor, threadsDetail, threadsSearch, tiktokLiveAuthor, tiktokLiveDetail, tiktokLiveSearch } from './d08-public.ts'
 import { snapchatPublicInputs, snapchatSpotlightDetail, snapchatSpotlightSearch } from './d08-snap.ts'
 import { nextdoorPublicDetail, nextdoorPublicInputs } from './d08-nextdoor-public.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const GETTR_API = 'https://api.gettr.com'
 const ODYSEE_CLAIMS = 'https://api.na-backend.odysee.com/api/v1/proxy?m=claim_search'
@@ -44,15 +45,6 @@ export const wave4D08Routes: readonly FeedRoute[] = [
     },
   },
 ]
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function gettrDate(value: unknown): string | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1e12 || value >= 1e13) return undefined

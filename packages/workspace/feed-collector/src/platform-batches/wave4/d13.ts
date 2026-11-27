@@ -11,6 +11,7 @@ import { d13JobDetailRoutes, d13JobSearchRoutes, glassdoorEmployerRank, himalaya
 import { himalayasPopularRoles, indeedDemandInput, indeedDemandRank, linkedInRisingRoles, ycActiveJobs, ycJobDetail } from './d13-job-discovery.ts'
 import { levelsCompanyJobs, levelsJobDetail, levelsJobSearch, levelsSalaryRank } from './d13-levels.ts'
 import { nowcoderTopicUpdates } from './d13-nowcoder.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const NOWCODER_SOURCE = '牛客求职讨论流'
 const NOWCODER_API = 'https://gw-c.nowcoder.com'
@@ -34,10 +35,6 @@ export const wave4D13Inputs: ReadonlyMap<string, FeedInputAdapter> = new Map([
 export const wave4D13TopicInputs: ReadonlyMap<string, FeedInputAdapter> = new Map([
   [NOWCODER_SOURCE, nowcoderTopicUpdates], ['Himalayas Jobs', himalayasPopularRoles], ['Glassdoor', glassdoorBowlPosts],
 ])
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function nowcoderData(body: string): Record<string, unknown> {
   const payload = record(JSON.parse(body))

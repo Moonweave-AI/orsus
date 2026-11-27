@@ -5,6 +5,9 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import {
+  optionalRecord as record, parseJsonBody as jsonDocument, plainHttpsUrl as httpsUrl, trimmedOrEmpty as text,
+} from '../../value-readers.ts'
 
 const USER_AGENT = DEFAULT_USER_AGENT
 const MAX_ITEMS = 30
@@ -19,25 +22,6 @@ const FIVECH_HOST = /^(?:[a-z0-9-]+\.)*(?:5ch\.io|5ch\.net|bbspink\.com)$/
 const MEETUP_EVENT = /^https:\/\/www\.meetup\.com\/([a-z0-9]+(?:-[a-z0-9]+)*)\/events\/(\d+)\/?$/
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function jsonDocument(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function plainText(value: string): string {
@@ -62,12 +46,6 @@ function isoTime(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined
   const parsed = Date.parse(value.trim())
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined
-}
-
-function httpsUrl(value: string): URL | undefined {
-  const url = URL.parse(value)
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
-  return url
 }
 
 function searchQuery(sourceName: string, query: string): string {

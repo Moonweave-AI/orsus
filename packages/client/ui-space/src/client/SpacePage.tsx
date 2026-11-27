@@ -281,6 +281,16 @@ export function SpacePage({
   const referenceRevision = page === undefined ? null : store.referenceRevision(page.id)
   const pageSourceReference = screen.spaceId !== null && page !== undefined && referenceRevision !== null
     ? { type: 'page' as const, spaceId: screen.spaceId, pageId: page.id, revisionId: referenceRevision } : undefined
+  const pageSourceEditorProps = (source: NonNullable<typeof page>, text: string): SpaceSourceEditorProps => ({
+    reference: pageSourceReference, loadContentReferences, pageId: source.id, revisionId: source.headRevisionId,
+    title: source.title, t, text, draft: screen.documentDrafts[source.id],
+    locked: source.locked || source.bodyKind === 'external',
+    onChange: (next, base) => { void store.saveDocument(source.id, next, [], base) },
+    onRetry: () => { void store.retryDocument(source.id) },
+    onDiscard: () => store.discardDocumentDraft(source.id),
+    onRewrite: (selection) => { store.requestRevision(source.id, { ...selection, unit: 'line' }) },
+    onSelect: (selected) => { void beginComment(selected, 'line') },
+  })
   const viewerRole = screen.actorId === null ? 'owner' : snapshot?.members
     .find(member => member.principalId === screen.actorId && member.status === 'active')?.role
   const canManageSpace = viewerRole === 'owner' || viewerRole === 'admin'
@@ -835,26 +845,12 @@ export function SpacePage({
                       (page.bodyKind === 'file' || page.bodyKind === 'mount-file') &&
                       screen.body.mediaType !== 'text/csv' && screen.body.mediaType !== 'text/html'
                     )) ? (
-                        <SpaceSourceEditor reference={pageSourceReference} loadContentReferences={loadContentReferences}
+                        <SpaceSourceEditor {...pageSourceEditorProps(page, screen.body.text)}
                           key={`source-editor:${page.id}`}
-                          pageId={page.id}
-                          revisionId={page.headRevisionId}
-                          title={page.title}
-                          t={t}
-                          text={screen.body.text}
-                          draft={screen.documentDrafts[page.id]}
-                          locked={page.locked || page.bodyKind === 'external'}
-                          onChange={(text, base) => { void store.saveDocument(page.id, text, [], base) }}
-                          onRetry={() => { void store.retryDocument(page.id) }}
-                          onDiscard={() => store.discardDocumentDraft(page.id)}
-                          onRewrite={(selection) => { store.requestRevision(page.id, { ...selection, unit: 'line' }) }}
                           onRun={() => {
                             if (screen.body?.kind === 'text') store.requestRevision(page.id, {
                               text: page.title, start: 0, end: screen.body.text.split('\n').length, unit: 'line', allowWrite: false,
                             })
-                          }}
-                          onSelect={(text) => {
-                            void beginComment(text, 'line')
                           }}
                         />
                       ) : screen.body.mediaType === 'text/csv' ? (
@@ -884,22 +880,8 @@ export function SpacePage({
                             {t('file.source')}
                           </Button>
                           {htmlSource ? (
-                            <SpaceSourceEditor reference={pageSourceReference} loadContentReferences={loadContentReferences}
+                            <SpaceSourceEditor {...pageSourceEditorProps(page, screen.body.text)}
                               key={`source-editor:${page.id}`}
-                              onRewrite={(selection) => { store.requestRevision(page.id, { ...selection, unit: 'line' }) }}
-                              pageId={page.id}
-                              revisionId={page.headRevisionId}
-                              title={page.title}
-                              t={t}
-                              text={screen.body.text}
-                              draft={screen.documentDrafts[page.id]}
-                              locked={page.locked || page.bodyKind === 'external'}
-                              onChange={(text, base) => { void store.saveDocument(page.id, text, [], base) }}
-                              onRetry={() => { void store.retryDocument(page.id) }}
-                              onDiscard={() => store.discardDocumentDraft(page.id)}
-                              onSelect={(text) => {
-                                void beginComment(text, 'line')
-                              }}
                             />
                           ) : (
                             <iframe className={css.preview} sandbox="" title={page.title} srcDoc={screen.body.text} />

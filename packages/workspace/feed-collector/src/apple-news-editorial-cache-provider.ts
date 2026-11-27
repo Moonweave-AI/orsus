@@ -1,13 +1,12 @@
 /** Explicit local consent for native cached editorial Top Stories and configured Trending lists; no active-region claim. */
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
-import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { userInfo } from 'node:os'
+import { lstat, open, opendir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { credentialKey } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
-import { AppleNewsCacheConsent, type AppleNewsCacheAuthority } from './apple-news-cache-consent.ts'
+import { AppleNewsCacheConsent, AppleNewsConsentAccount, currentAppleNewsUser, type AppleNewsCacheAuthority } from './apple-news-cache-consent.ts'
 import { AppleNewsCacheError, type AppleNewsCacheAccountKey, type AppleNewsCacheFailureConnection,
   type AppleNewsEditorialCacheConnection } from './apple-news-cache-types.ts'
 import type { AppleNewsArticleId, AppleNewsNativeCredentialStore, AppleNewsNativeLimits } from './apple-news-native-provider.ts'
@@ -165,12 +164,7 @@ export function createAppleNewsEditorialCacheSystem(limits: AppleNewsNativeLimit
     throw new Error('Invalid Apple News editorial cache limits')
   }
   const inspect = async (signal: AbortSignal) => {
-    signal.throwIfAborted()
-    if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
-    const user = userInfo()
-    if (user.uid !== process.getuid?.() || user.uid !== process.geteuid?.() || await realpath(user.homedir) !== user.homedir) {
-      throw new AppleNewsCacheError('scope-changed')
-    }
+    const user = await currentAppleNewsUser(signal)
     const facts = [String(user.uid), user.homedir]
     const directoryIdentity = async (path: string) => {
       const stat = await lstat(path, { bigint: true })
@@ -274,8 +268,9 @@ export function createAppleNewsEditorialCacheSystem(limits: AppleNewsNativeLimit
 }
 
 /** Separate persisted editorial-cache purpose, with per-egress authorization and native list order. */
-export class AppleNewsEditorialCacheAccount implements AppleNewsEditorialCacheProvider {
-  private readonly consent: AppleNewsCacheConsent<AppleNewsCacheFailureConnection>
+export class AppleNewsEditorialCacheAccount extends AppleNewsConsentAccount<
+  AppleNewsCacheFailureConnection
+> implements AppleNewsEditorialCacheProvider {
   /** @param store - Atomic private consent records; other News purpose grants are not read.
    * @param lifetime - Plugin shutdown preserving restart consent.
    * @param limits - Validated native, item and public metadata bounds.
@@ -284,27 +279,11 @@ export class AppleNewsEditorialCacheAccount implements AppleNewsEditorialCachePr
    */
   constructor(store: AppleNewsNativeCredentialStore, lifetime: AbortSignal, private readonly limits: AppleNewsNativeLimits,
     private readonly system: AppleNewsEditorialCacheSystem, private readonly fetcher: typeof fetch) {
-    this.consent = new AppleNewsCacheConsent(store, lifetime, limits, system,
+    super(new AppleNewsCacheConsent(store, lifetime, limits, system,
       credentialKey('feed-collector', 'apple-news-native-editorial-cache'), error =>
         error.code === 'permission-required' || error.code === 'missing' || error.code === 'invalid-store'
-        || error.code === 'unsupported' || error.code === 'ambiguous-cache' ? error.code : 'failed')
+        || error.code === 'unsupported' || error.code === 'ambiguous-cache' ? error.code : 'failed'))
   }
-  /** @returns Whether the OS supports the bundled data carrier. */
-  available(): boolean { return this.consent.available() }
-  /** @returns Current independent consent state; cached configuration ambiguity stays visible. */
-  connection(): Promise<AppleNewsEditorialCacheConnection> { return this.consent.connection() }
-  /** @param signal - Explicit owner authorization cancellation.
-   * @returns Validated purpose connection state; storage failures reject.
-   */
-  connect(signal: AbortSignal): Promise<AppleNewsEditorialCacheConnection> { return this.consent.connect(signal) }
-  /** @returns Whether only editorial-cache consent was durably revoked. */
-  disconnect(): Promise<boolean> { return this.consent.disconnect() }
-  /** Cancel work without erasing persisted consent. */
-  dispose(): void { this.consent.dispose() }
-  /** @param signal - Ownership-check cancellation.
-   * @returns Current independent revision, or null after revoke/replacement.
-   */
-  accountKey(signal: AbortSignal): Promise<AppleNewsCacheAccountKey | null> { return this.consent.accountKey(signal) }
   /** Read summary metadata in the selected native cached array order, with local cache timestamp.
    * @param view - Editor Top Stories or cached configuration's Trending list.
    * @param limit - Configured maximum items.

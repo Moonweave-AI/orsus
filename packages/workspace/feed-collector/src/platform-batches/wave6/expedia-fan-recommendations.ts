@@ -2,6 +2,7 @@
 import { parse } from 'parse5'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements, text } from '../wave4/d11-html.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const ORIGIN = 'https://summerofsoccer.expedia.com'
 const API = 'https://hotel-listing.expedia.pulselive.com'
@@ -16,10 +17,6 @@ export function resolveExpediaFanDestination(input: string): URL | undefined {
   const url = URL.parse(input)
   return url && url.origin === ORIGIN && !url.username && !url.password && !url.search && !url.hash
     && PATH.test(url.pathname) ? url : undefined
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
 }
 
 /** Read the campaign's declared recommendation order and resolve its first-party hotel metadata.

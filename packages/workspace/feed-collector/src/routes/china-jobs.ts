@@ -5,6 +5,7 @@ import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { optionalRecord as object, trimmedText as text } from '../value-readers.ts'
 
 const zhaopin = 'https://www.zhaopin.com'
 const liepin = 'https://www.liepin.com'
@@ -20,14 +21,6 @@ const liepinPartTimePath = /^\/lptjob\/([1-9]\d{6,13})\/?$/
 const liepinHeadhunterPath = /^\/a\/([1-9]\d{6,13})\.shtml$/
 const bossJobPath = /^\/job_detail\/([A-Za-z0-9_-]{8,128}~{0,2})\.html$/
 const maimaiBrandPath = /^\/(?:n\/online\/)?brand\/home\/([A-Za-z0-9]{6,24})\/?$/
-
-function object(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function readDocument<T>(body: string, parse: (document: Document) => T): T {
   const { window } = new JSDOM(body)

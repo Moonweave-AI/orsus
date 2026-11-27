@@ -2,10 +2,7 @@
 import { parseFeed } from '../parse.ts'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 /** DOI names accepted for exact Crossref lookup. */
 export const crossrefDoiPattern = /^10\.\d{4,9}\/[^\s\p{Cc}\p{Cs}]{1,480}$/u

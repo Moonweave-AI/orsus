@@ -1,50 +1,12 @@
 /** Bucket local usage into the account page's charts. */
 
-/** One model call's tokens. */
-export interface UsagePoint {
-  readonly time: number
-  readonly sessionId: string
-  /** Parent session when this session is a subagent child; empty for a top-level session. */
-  readonly parentId: string
-  readonly title: string
-  readonly model: string
-  readonly output: number
-  readonly plugin: number
-  readonly skill: number
-  readonly reasoning: number
-  readonly cacheRead: number
-  readonly cacheMiss: number
-}
+import type { UsageCall, UsageDay, UsageMessage, UsagePoint, UsageReport as ScannedUsage } from '@moonweaveai/dsh-api-session-controller/types'
 
-/** One tool or skill invocation. */
-export interface UsageCall {
-  readonly time: number
-  readonly name: string
-  readonly kind: 'plugin' | 'skill'
-}
-
-/** One user or assistant message. */
-export interface UsageMessage {
-  readonly time: number
-  readonly model: string
-  readonly cache: 'hit' | 'miss'
-  readonly role: 'user' | 'assistant'
-}
-
-/** Usage the account page charts. */
-export interface UsageDay {
-  readonly time: number
-  readonly tokens: number
-}
+export type { UsageCall, UsageDay, UsageMessage, UsagePoint }
 
 /** Recorded activity used by the account usage charts. */
-export interface UsageReport {
-  readonly points: readonly UsagePoint[]
-  readonly calls: readonly UsageCall[]
-  readonly messages: readonly UsageMessage[]
-  readonly longestTaskMs?: number
-  readonly days?: readonly UsageDay[]
-}
+export type UsageReport = Pick<ScannedUsage, 'points' | 'calls' | 'messages'>
+  & Partial<Pick<ScannedUsage, 'longestTaskMs' | 'days'>>
 
 /** Totals, the busiest day, and the longest and current runs of active days.
  * @param days - local midnights that have token totals.

@@ -123,6 +123,7 @@ export interface DutyPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build a duty plugin over an explicit clock; the module itself is the plugin over `systemClock`.
  * @param options - same-process dependencies.
@@ -147,6 +148,7 @@ export function createDutyPlugin(options: DutyPluginOptions): DutyPlugin {
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 function bindTriggerLimits(ctx: Context, session: Agent['session'], limits: TriggerLimitBinding): boolean {
   // ctx.autonomy is optional. Without it, or without the method, the ceiling cannot be installed.

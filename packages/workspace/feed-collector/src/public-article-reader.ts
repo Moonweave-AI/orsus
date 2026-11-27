@@ -1,5 +1,6 @@
 /** Anonymous visible article text for the retained URLs of verified publisher feeds. */
 import type { FeedItemBody } from './types.ts'
+import { optionalRecord as record } from './value-readers.ts'
 
 interface Publisher {
   origin: string
@@ -50,10 +51,6 @@ const publishers = new Map<string, Publisher>([
 
 function attribute(doc: Document, selector: string, name: string): string | undefined {
   return doc.querySelector(selector)?.getAttribute(name) ?? undefined
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
 }
 
 function tmtPublicIdentity(doc: Document): string | undefined {

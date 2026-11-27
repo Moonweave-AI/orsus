@@ -3,21 +3,12 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { collapsedText as text, optionalRecord as record } from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const POST_ID = /^[1-9]\d{0,19}$/
 const BINANCE_TRENDING = 'https://www.binance.com/bapi/composite/v3/friendly/pgc/content/article/list?pageIndex=1&pageSize=20&type=1'
 const AIERA_TOP = 'https://aiera.com.cn/asi-articles.html'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
-  return raw || undefined
-}
 
 function plain(value: string): string {
   return value.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&apos;', "'")

@@ -1,9 +1,11 @@
 /** Eventbrite’s public location shelves and organizer event listings. */
-import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
+import { parse, serialize } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr, matchingElements as elements } from '../../html-nodes.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const ORIGIN = 'https://www.eventbrite.com'
 const US = '/d/united-states/events/'
@@ -13,21 +15,6 @@ const ORGANIZER_PAGE = /^\/o\/(?:[a-z0-9-]+-)?([1-9][0-9]{0,19})\/?$/
 const EVENT_ID = /^[1-9][0-9]{0,19}$/
 const EVENT_PAGE = /^\/e\/[a-z0-9-]+-tickets-([1-9][0-9]{0,19})\/?$/
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36'
-type Node = DefaultTreeAdapterTypes.Node
-type Element = DefaultTreeAdapterTypes.Element
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(item => item.name === name)?.value
-}
-
-function* elements(node: Node, match: (element: Element) => boolean): Generator<Element, void> {
-  if (defaultTreeAdapter.isElementNode(node) && match(node)) yield node
-  if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child, match)
-}
 
 function text(value: unknown, max = 512): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''

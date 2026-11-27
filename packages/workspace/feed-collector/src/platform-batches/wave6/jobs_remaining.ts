@@ -5,6 +5,7 @@ import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { lagouCampusRank } from '../wave4/d13-jobs.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
@@ -121,9 +122,6 @@ export const jobsRemainingDetailRoutes: readonly NativeFeedDetailRoute[] = [{
   },
 }]
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 function companyId(input: string): string | undefined {
   const url = URL.parse(input)
   const id = url ? url.origin === 'https://www.lagou.com' && !url.username && !url.password && !url.search && !url.hash

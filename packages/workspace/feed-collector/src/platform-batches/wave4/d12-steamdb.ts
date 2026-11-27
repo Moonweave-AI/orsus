@@ -4,6 +4,7 @@ import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element } from './d11-html.ts'
+import { recordOrEmpty as object } from '../../value-readers.ts'
 
 const COMMUNITY = 'https://steamcommunity.com'
 const STEAMDB = 'https://steamdb.info'
@@ -13,10 +14,6 @@ const WEEKLY_TITLE = /^Steam Global Top Sellers for week of [\dA-Za-z —–-]+ 
 const WEEKLY_URL = /^https:\/\/steamdb\.info\/topsellers\/(20\d{2}W(?:0[1-9]|[1-4]\d|5[0-3]))\/$/
 const GROUP_ID = '103582791434298690'
 const INVALID_BOARD = 'Invalid SteamDB weekly ranking announcement'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function parseRanking(body: string, gid: string, title: string, publishedAt: string): readonly ParsedFeedItem[] {
   const document = parse(body)

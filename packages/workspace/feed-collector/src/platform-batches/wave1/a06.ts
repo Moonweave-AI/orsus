@@ -2,6 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { newsSitemapItems } from '../../news-sitemap.ts'
 
 /** Subject codes from the medRxiv alerts list. `all` is the homepage stream and is not a subscription id. */
 const medrxivSubjects = new Set<string>([
@@ -58,37 +59,8 @@ const medrxivSubjects = new Set<string>([
   'Urology',
 ])
 
-function decodeXml(value: string): string {
-  return value
-    .replace(/&#(\d+);/g, (_, digits: string) => String.fromCodePoint(Number(digits)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-function element(block: string, name: string): string | undefined {
-  const match = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block)
-  if (!match?.[1]) return undefined
-  const text = decodeXml(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).replace(/<[^>]+>/g, '').trim()
-  return text || undefined
-}
-
 function parseCnnNewsSitemap(body: string): readonly ParsedFeedItem[] {
-  if (!body.includes('<urlset') || !body.includes('http://www.sitemaps.org/schemas/sitemap/0.9')) {
-    throw new Error('Invalid CNN news sitemap')
-  }
-  return body.split('<url>').slice(1).flatMap((block): ParsedFeedItem[] => {
-    const end = block.indexOf('</url>')
-    if (end < 0) return []
-    const entry = block.slice(0, end)
-    const loc = element(entry, 'loc')
-    const title = element(entry, 'news:title')
-    const publishedAt = element(entry, 'news:publication_date')
-    if (!loc || !title || !/^https:\/\/www\.cnn\.com\/\S+$/.test(loc)) return []
-    return [{ id: loc, title, url: loc, ...(publishedAt ? { publishedAt } : {}) }]
-  })
+  return newsSitemapItems(body, 'Invalid CNN news sitemap', /^https:\/\/www\.cnn\.com\/\S+$/)
 }
 
 /** Fixed public endpoints for this group. */

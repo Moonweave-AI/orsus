@@ -4,44 +4,9 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { InstanceFeedDetailRoute, InstanceFeedSearchRoute, NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
-
-function fields(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&#034;', '"')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function httpsSite(input: string, path: string): URL | undefined {
-  try {
-    const site = new URL(input)
-    if (site.protocol !== 'https:' || site.username || site.password || site.port || site.search || site.hash) return undefined
-    site.pathname = `${site.pathname.replace(/\/+$/, '')}/${path}`
-    return site
-  } catch (error) {
-    if (error instanceof TypeError) return undefined
-    throw error
-  }
-}
+import {
+  decodeQuotedHtml as decodeHtml, httpsSitePath as httpsSite, parseJsonBody as readJson, recordOrEmpty as fields,
+} from '../../value-readers.ts'
 
 function route(sourceName: string, flow: FeedFlow, url: string, parse?: (body: string) => readonly ParsedFeedItem[]): FeedRoute {
   return { sourceName, flow, url, userAgent: DEFAULT_USER_AGENT, ...(parse && { parse }) }

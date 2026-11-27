@@ -4,6 +4,7 @@ import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
 
 const mafengwo = 'https://m.mafengwo.cn'
 const mafengwoNotes = 'https://www.mafengwo.cn'
@@ -16,10 +17,6 @@ function* elements(root: Node): Iterable<Element> {
   if ('childNodes' in root) {
     for (const child of root.childNodes) yield* elements(child)
   }
-}
-
-function attr(element: Element, name: string): string | undefined {
-  return element.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function findClass(root: Node, name: string): Element | undefined {

@@ -2,11 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
+import { optionalRecord as record } from '../../value-readers.ts'
 
 function parseIthomeRank(body: string): readonly ParsedFeedItem[] {
   const rank = record(JSON.parse(body))?.channel48rank

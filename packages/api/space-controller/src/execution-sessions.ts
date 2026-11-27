@@ -14,6 +14,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type {} from '@moonweaveai/dsh-attachment'
 import type {} from '@moonweaveai/dsh-client-file-upload'
 import type {} from '@moonweaveai/dsh-session-persistence'
+import { DisposableOwner } from './disposable-owner.ts'
 
 const ownership = z.object({ key: z.string(), spaceId: z.string(), projectId: z.string(), taskId: z.string(),
   actorId: z.string(), memberId: z.string(), parentSessionId: z.string(), sessionId: z.string(),
@@ -41,16 +42,15 @@ export interface ExecutionSessionRequest {
 }
 
 /** Retains execution identities before native admission and keeps automatic work under a stable project entry. */
-export class ExecutionSessions {
+export class ExecutionSessions extends DisposableOwner {
   private readonly ready
   private readonly pending = new Map<string, Promise<unknown>>()
-  private closing = false
-  private shutdown: Promise<void> | undefined
   private readonly ancestorGates = new Map<string, { ready: Promise<void>; release: () => void }>()
   private readonly preparations = new Map<string, (agent: Agent) => Promise<SessionPromptRequest['content']>>()
 
   /** @param ctx - Host services and teardown owner. */
   constructor(private readonly ctx: Context) {
+    super()
     const storage = ctx.get('storageDomain')
     if (storage === undefined) throw new Error('Project execution ownership requires domain storage.')
     this.ready = storage.open(domain)
@@ -84,12 +84,7 @@ export class ExecutionSessions {
 
   /** Release owned storage after admitted bookkeeping drains; executions remain native-owned.
    * @returns Once the ownership store is closed. */
-  dispose(): Promise<void> {
-    this.shutdown ??= this.close()
-    return this.shutdown
-  }
-
-  private async close(): Promise<void> {
+  protected async close(): Promise<void> {
     this.closing = true
     for (const gate of this.ancestorGates.values()) gate.release()
     await Promise.allSettled(this.pending.values())

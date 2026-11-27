@@ -4,6 +4,7 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBodyWithCause as readJson, trimmedText as text } from '../../value-readers.ts'
 
 const DAILYMOTION_USER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$/
 const ODYSEE_CHANNEL = /^@[A-Za-z0-9][A-Za-z0-9_-]{0,63}:[A-Za-z0-9]{1,40}$/
@@ -14,19 +15,6 @@ const JETBRAINS_PLUGIN = /^[1-9][0-9]{0,7}$/
 const PACKAGIST_PACKAGE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*\/[a-z0-9]+(?:[._-][a-z0-9]+)*$/
 const RUBYGEM_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const DAILYMOTION_FIELDS = 'fields=id,title,url,created_time,description&limit=20'
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(message, { cause: error })
-  }
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function epochSeconds(value: unknown): string | undefined {
   const seconds = typeof value === 'number' && Number.isSafeInteger(value) ? value
@@ -40,10 +28,6 @@ function epochMillis(value: unknown): string | undefined {
     : typeof value === 'string' && /^[0-9]{13}$/.test(value) ? Number(value) : undefined
   if (millis === undefined || millis < 1_000_000_000_000) return undefined
   return new Date(millis).toISOString()
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function parseDailymotion(body: string): readonly ParsedFeedItem[] {

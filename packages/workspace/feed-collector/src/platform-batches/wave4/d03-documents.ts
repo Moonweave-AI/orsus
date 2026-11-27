@@ -2,17 +2,12 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const TENCENT = 'https://docs.qq.com'
 const SHIMO = 'https://shimo.im'
 const TENCENT_PATH = /^\/(?:doc|aio)\/[A-Za-z0-9]{8,128}\/?$/
 const SHIMO_PATH = /^\/docs\/([A-Za-z0-9]{8,64})\/?$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
 
 function publicUrl(input: string, origin: string, path: RegExp): URL | undefined {
   const url = URL.parse(input)

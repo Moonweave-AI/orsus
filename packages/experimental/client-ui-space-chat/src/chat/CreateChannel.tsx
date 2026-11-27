@@ -91,12 +91,14 @@ export function CreateChannel({ list, port, t, onClose, onCreated }: {
           {list.candidates.map((member) => {
             const key = `${member.kind}:${member.id}`
             return <Checkbox key={key} label={member.name} checked={selected.has(key)} onChange={(checked) => {
+              /* jscpd:ignore-start -- sharing would need a new package dependency. */
               setSelected((current) => {
                 const next = new Set(current)
                 if (checked) next.add(key)
                 else next.delete(key)
                 return next
               })
+              /* jscpd:ignore-end */
             }} />
           })}
         </details>

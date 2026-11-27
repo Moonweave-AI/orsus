@@ -1,7 +1,7 @@
 /** The Plugins page's hierarchical path, derived from its current view. */
 
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ConfigLedger } from './config-ledger.ts'
 import type { PluginManagerFace, PluginManagerState } from './manager-store.ts'
@@ -54,20 +54,11 @@ export function pluginBreadcrumbs(inputs: PluginBreadcrumbInputs): {
       ? [root, bundle]
       : [root, bundle, { id: `plugins:row:${view.rowId}`, label: rowText(row, resolveText).title }]
   }
-  const store = createSnapshotStore<readonly Crumb[]>(derive())
-  let shown = signature(store.getSnapshot())
-  const refresh = (): void => {
-    const next = derive()
-    // The bar re-renders only when a level or its name changes, not on every inventory read.
-    if (signature(next) === shown) return
-    shown = signature(next)
-    store.set(next)
-  }
-  const offs = [
-    navigation.subscribe(refresh), manager.subscribe(refresh), ledger.subscribe(refresh),
-    inputs.subscribeLocale(refresh),
-  ]
-  return { source: store, dispose: () => { for (const off of offs) off() } }
+  // The bar re-renders only when a level or its name changes, not on every inventory read.
+  return createDerivedStore(derive, signature, [
+    listener => navigation.subscribe(listener), listener => manager.subscribe(listener),
+    listener => ledger.subscribe(listener), listener => inputs.subscribeLocale(listener),
+  ])
 }
 
 function signature(path: readonly Crumb[]): string {

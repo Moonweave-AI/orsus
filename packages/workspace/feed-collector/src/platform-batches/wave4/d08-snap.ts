@@ -3,6 +3,7 @@ import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes } fr
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const SNAP = 'https://www.snapchat.com'
 const USER = /^[A-Za-z][A-Za-z0-9_.-]{1,29}$/
@@ -11,15 +12,6 @@ const HIGHLIGHT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const PROFILE_PATH = /^\/@([A-Za-z][A-Za-z0-9_.-]{1,29})$/
 const SPOTLIGHT_PATH = /^\/@([A-Za-z][A-Za-z0-9_.-]{1,29})\/spotlight\/([A-Za-z0-9_-]{32,128})\/?$/
 const TAG = /^[\p{L}\p{M}\p{N}_]{1,64}$/u
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function profileItems(body: string, username: string): readonly ParsedFeedItem[] {
   const marker = '<script id="__NEXT_DATA__" type="application/json">'

@@ -2,6 +2,7 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const DOUBAN = 'https://read.douban.com'
 const COLUMN_PATH = /^\/column\/([1-9]\d{0,14})\/?$/
@@ -10,12 +11,6 @@ const AUTHOR_PATH = /^\/author\/([1-9]\d{0,14})(?:\/published)?\/?$/
 const PUBLICATION_PATH = /^\/(ebook|column)\/([1-9]\d{0,14})\/$/
 const CHAPTER_LIMIT = 12
 const AUTHOR_WORK_LIMIT = 20
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
 
 async function readChapterPage(url: URL, start: number, limit: number, referer: string, fetcher: typeof fetch) {
   const request = new URL(url)

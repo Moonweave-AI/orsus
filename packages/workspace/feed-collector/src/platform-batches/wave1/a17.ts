@@ -2,16 +2,13 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { calendarItems } from '../../calendar.ts'
+import { optionalRecord as fields } from '../../value-readers.ts'
 
 const CALENDAR_ID = /^[a-z0-9][a-z0-9._+-]{0,64}(?:#[a-z0-9][a-z0-9._+-]{0,48})?@[a-z0-9][a-z0-9.-]{1,80}$/i
 const BOARD_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 const PLEROMA_ID = /^[A-Za-z0-9]{4,32}$/
 const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz'
-
-function fields(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function plainText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -109,31 +106,8 @@ function parsePleromaLocal(body: string): readonly ParsedFeedItem[] {
   })
 }
 
-function icsValue(event: string, name: string): string | undefined {
-  for (const line of event.split(/\r?\n/)) {
-    if (!line.startsWith(`${name}:`) && !line.startsWith(`${name};`)) continue
-    const raw = line.slice(line.indexOf(':') + 1).trim()
-    const value = raw.replace(/\\n/g, ' ').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\').trim()
-    return value || undefined
-  }
-  return undefined
-}
-
 function parseGoogleCalendar(body: string): readonly ParsedFeedItem[] {
-  const document = body.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').trim()
-  if (!document.startsWith('BEGIN:VCALENDAR')) throw new Error('Invalid Google Calendar feed')
-  return document.split('BEGIN:VEVENT').slice(1).flatMap((block): ParsedFeedItem[] => {
-    const end = block.indexOf('END:VEVENT')
-    if (end < 0) return []
-    const event = block.slice(0, end)
-    const id = icsValue(event, 'UID')
-    const title = icsValue(event, 'SUMMARY')
-    if (!id || !title) return []
-    const publishedAt = icsValue(event, 'DTSTART')
-    const link = icsValue(event, 'URL')
-    const url = link && /^https:\/\//.test(link) ? link : undefined
-    return [{ id, title, ...(url && { url }), ...(publishedAt && { publishedAt }) }]
-  })
+  return calendarItems(body, 'Invalid Google Calendar feed', link => link && /^https:\/\//.test(link) ? link : undefined)
 }
 
 /** Fixed public endpoints for this group. */

@@ -6,6 +6,7 @@ import type { FeedRoute } from '../../routes.ts'
 import { PUBLIC_MCP_ACCEPT, publicMcpRequest, publicMcpText } from '../../routes/public-mcp.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, classText, element, elements, hasClass, text } from './d11-html.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const INDEED = 'https://www.indeed.com'
 const EXPLORER = '/explorer/'
@@ -92,10 +93,6 @@ export const indeedDemandInput: FeedInputAdapter = {
     const response = await fetcher(target)
     return indeedInDemand(await response.text(), target.pathname)
   },
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
 }
 
 function ycProps(body: DefaultTreeAdapterTypes.Document, component: string, path: string) {

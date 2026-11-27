@@ -8,6 +8,7 @@ import { chineseArticleDetails, ifanrTopSearchRoute, sohuHotRoute, sohuHotSearch
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const QBITAI = 'https://www.qbitai.com'
 const AIERA = 'https://aiera.com.cn'
@@ -17,21 +18,11 @@ const XIMALAYA_ID = /^[1-9]\d{0,15}$/
 const XIMALAYA_PAGE_SIZE = 20
 const ID = /^[1-9]\d{0,14}$/
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
-
 function decimal(value: unknown, pattern = ID): string | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return undefined
   const id = String(value)
   return pattern.test(id) ? id : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function aieraArticle(id: string): string {

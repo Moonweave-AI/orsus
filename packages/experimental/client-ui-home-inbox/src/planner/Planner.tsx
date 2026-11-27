@@ -5,6 +5,7 @@ import {
   IconPlusOutlineRegular, IconSparkleRegular, IconWarningTriangleOutlineRegular, IconFullscreenOutlineRegular, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
+import { BudgetMeter } from '../client/BudgetMeter.tsx'
 import { budgetBar, formatAmount } from '../home/model.ts'
 import css from './Planner.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
@@ -1073,26 +1074,7 @@ function LaneBudget({ budget, t, locale }: {
   if (bar.kind === 'tokens') return <span className={css.amount}>{t('budget.tokens', { limit: formatAmount(bar.limit, locale) })}</span>
   if (bar.kind !== 'limited') return <span className={css.amount}>{t('budget.usedOnly', { spent })}</span>
   const used = t('budget.used', { spent, limit: formatAmount(bar.limit, locale) })
-  return (
-    <span className={css.budget}>
-      <span
-        className={css.track}
-        role="progressbar"
-        aria-label={t('budget.label')}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={bar.percent}
-        aria-valuetext={used}
-      >
-        <span
-          className={css.fill}
-          data-over={bar.over ? 'true' : undefined}
-          style={{ '--planner-budget': `${bar.percent}%` } as CSSProperties}
-        />
-      </span>
-      <span className={css.amount}>{used}</span>
-    </span>
-  )
+  return <BudgetMeter percent={bar.percent} over={bar.over} label={t('budget.label')} text={used} classes={css} fillProperty="--planner-budget" />
 }
 
 function ArmButton({ task, armed, t, onArm, onKeyDown, showSchedule = false }: {

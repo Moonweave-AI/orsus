@@ -26,6 +26,8 @@ export type {
   SpaceView,
   SpaceTitleDraft,
   AgreementPatch,
+  SpaceSettingsPatch,
+  TaskAgreementFields,
   SpaceAgreementDraft,
   SpaceExecutionReview,
   SpaceRevisionHistory,
@@ -45,6 +47,8 @@ import type {
   SpaceView,
   SpaceTitleDraft,
   AgreementPatch,
+  SpaceSettingsPatch,
+  TaskAgreementFields,
   SpaceAgreementDraft,
   SpaceExecutionReview,
 
@@ -1418,20 +1422,7 @@ export class SpaceScreenStore {
    * @returns whether the Host committed the operation.
    */
   async applyTeamPlan(request: Omit<PlanApplyRequest, 'actorId'>): Promise<boolean> {
-    const identity = this.identityGeneration
-    const spaceId = this.screen.spaceId
-    try {
-      const result = await this.api.applyStructuredPlan(request)
-      if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return false
-      if (!result.ok) { this.fail(result.error.message); return false }
-      await this.refresh()
-      return true
-    } catch (error) {
-      if (identity === this.identityGeneration && spaceId === this.screen.spaceId) {
-        this.fail(error instanceof Error ? error.message : String(error))
-      }
-      return false
-    }
+    return this.commitInCurrentSpace(() => this.api.applyStructuredPlan(request))
   }
 
   /**
@@ -1440,10 +1431,15 @@ export class SpaceScreenStore {
    * @returns whether the Host committed the association change.
    */
   async relateTeamTask(request: Omit<TaskRelationsRequest, 'actorId'>): Promise<boolean> {
+    return this.commitInCurrentSpace(() => this.api.relateTask(request))
+  }
+
+  /** Run one write, then refresh, unless the identity or selected Space changed while it ran. */
+  private async commitInCurrentSpace(write: () => Promise<RemoteResult<unknown>>): Promise<boolean> {
     const identity = this.identityGeneration
     const spaceId = this.screen.spaceId
     try {
-      const result = await this.api.relateTask(request)
+      const result = await write()
       if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return false
       if (!result.ok) { this.fail(result.error.message); return false }
       await this.refresh()
@@ -2320,17 +2316,9 @@ export class SpaceScreenStore {
    * @param pageId - originating task, independent of the current selection.
    * @param expectedValues - field values captured when editing began.
    */
-  async saveAgreement(patch: {
-    objective?: string
-    acceptanceCriteria?: string
-    priority?: number | null
-    budget?: { currency: string; amount: number } | null
-    collaboratorIds?: readonly string[]
-    outputPageId?: string | null
-    cancelReason?: string | null
-    reopenReason?: string | null
-    failedChecks?: readonly { code: string; message: string }[]
-  }, expectedRevision?: number, pageId?: string, expectedValues?: AgreementPatch): Promise<void> {
+  async saveAgreement(
+    patch: TaskAgreementFields, expectedRevision?: number, pageId?: string, expectedValues?: AgreementPatch,
+  ): Promise<void> {
     const page = pageId === undefined ? this.page() : this.screen.snapshot?.pages.find(item => item.id === pageId)
     if (page === undefined) return
     const current = this.screen.snapshot?.taskMeta.find(item => item.pageId === page.id)
@@ -2655,29 +2643,7 @@ export class SpaceScreenStore {
    * @param expectedRevision - revision shown when the editor opened, or use the current revision.
    * @returns whether the Host committed the change.
    */
-  async saveSettings(patch: {
-    icon?: string | null
-    readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
-    readonly purpose?: string
-    readonly boardWipLimits?: NonNullable<SpaceSnapshot['space']['settings']['boardWipLimits']>
-    memberCanReadInherited?: boolean
-    memberCanWriteOwn?: boolean
-    orgStructureMinRole?: 'admin' | 'owner'
-    agentMayStartRuns?: boolean
-    residency?: string
-    samlMetadataUrl?: string
-    scimEndpoint?: string
-    auditEnabled?: boolean
-    confirm?: {
-      purge: 'auto' | 'confirm'
-      share: 'auto' | 'confirm'
-      publish: 'auto' | 'confirm'
-      crossSpace: 'auto' | 'confirm'
-      edit: 'auto' | 'confirm'
-      move: 'auto' | 'confirm'
-      restore: 'auto' | 'confirm'
-    }
-  }, expectedRevision?: number): Promise<boolean> {
+  async saveSettings(patch: SpaceSettingsPatch, expectedRevision?: number): Promise<boolean> {
     const space = this.screen.snapshot?.space
     if (space === undefined) return false
     return this.refreshMutation(this.api.updateSettings({

@@ -5,6 +5,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements, hasClass, text } from '../wave4/d11-html.ts'
+import { decodeCollapsedHtml as decodeText, optionalRecord as record, parseJsonBody as readJson } from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const WEREAD_NEW_BOOKS = 'https://weread.qq.com/web/bookListInCategory/newbook?rank=1&maxIndex=0'
@@ -16,31 +17,6 @@ const SCHOLAR_ID = /^[A-Za-z0-9_-]{12}$/
 const SHORTS_CHANNEL = /^UC([A-Za-z0-9_-]{22})$/
 const WEREAD_LINK = /^https:\/\/weread\.qq\.com\/book-detail\?type=1&v=[A-Za-z0-9]+$/
 const NEWS_URL = /^https:\/\/news\.10jqka\.com\.cn\/\d{8}\/c(\d+)\.shtml$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function decodeText(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 function parseWereadNewBooks(body: string): readonly ParsedFeedItem[] {
   const books = record(readJson(body, 'Invalid WeRead new books'))?.books

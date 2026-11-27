@@ -7,20 +7,13 @@ import { jikeDailyRoutes, jikePublicDetailRoutes, jikePublicInputs } from './d01
 import { lofterDetailRoutes, lofterRecommendationRoutes, lofterTagSearchRoutes } from './d01-lofter.ts'
 import { iqiyiSearchRoutes, tencentRankRoutes } from './d01-video.ts'
 import { youkuCreatorInputs, youkuHomeRoutes } from './d01-youku.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as string } from '../../value-readers.ts'
 
 /** Public updates from selected creators and Jike circles. */
 export const wave4D01Inputs = [...doubanReviewInputs, ...jikePublicInputs, ...youkuCreatorInputs]
 
 /** Public recommendations, community selections and Tencent Video's hot-search chart. */
 export const wave4D01Routes = [...lofterRecommendationRoutes, ...youkuHomeRoutes, ...tencentRankRoutes, ...jikeDailyRoutes]
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function string(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function parseYoukuSearch(body: string): readonly ParsedFeedItem[] {
   const payload = record(JSON.parse(body))

@@ -1,5 +1,7 @@
 /** Atomic purpose-specific local News cache consent shared by concrete channel and editorial consumers. */
 import { createHash, randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { userInfo } from 'node:os'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CredentialKey, CredentialRecord } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
@@ -196,4 +198,40 @@ export class AppleNewsCacheConsent<C extends AppleNewsCacheFailureConnection> {
     try { return await this.store.modifyRecord(this.credential, update) }
     catch (error) { throw new AppleNewsCacheError('storage', { cause: error }) }
   }
+}
+
+/**
+ * Resolve the OS user that owns the local News stores.
+ * @param signal - Ownership-check cancellation.
+ * @returns The current user; an unsupported platform or a changed user or home identity throws.
+ */
+export async function currentAppleNewsUser(signal: AbortSignal): Promise<ReturnType<typeof userInfo>> {
+  signal.throwIfAborted()
+  if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
+  const user = userInfo()
+  if (user.uid !== process.getuid?.() || user.uid !== process.geteuid?.() || await realpath(user.homedir) !== user.homedir) {
+    throw new AppleNewsCacheError('scope-changed')
+  }
+  return user
+}
+
+/** The consent operations every purpose-specific cache account exposes. */
+export abstract class AppleNewsConsentAccount<C extends AppleNewsCacheFailureConnection> {
+  constructor(protected readonly consent: AppleNewsCacheConsent<C>) {}
+  /** @returns Whether the OS supports the bundled data carrier. */
+  available(): boolean { return this.consent.available() }
+  /** @returns Authoritative durable consent state for this purpose. */
+  connection(): Promise<'connected' | 'disconnected' | C> { return this.consent.connection() }
+  /** @param signal - Explicit owner authorization cancellation.
+   * @returns Connection state; storage uncertainty rejects without replacing the old grant.
+   */
+  connect(signal: AbortSignal): Promise<'connected' | 'disconnected' | C> { return this.consent.connect(signal) }
+  /** @returns Whether only this purpose's consent was durably revoked. */
+  disconnect(): Promise<boolean> { return this.consent.disconnect() }
+  /** Cancel work on shutdown while preserving persisted consent. */
+  dispose(): void { this.consent.dispose() }
+  /** @param signal - Ownership-check cancellation.
+   * @returns Current purpose-specific durable revision, or null after revocation/replacement.
+   */
+  accountKey(signal: AbortSignal): Promise<AppleNewsCacheAccountKey | null> { return this.consent.accountKey(signal) }
 }

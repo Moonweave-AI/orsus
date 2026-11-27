@@ -1,19 +1,12 @@
 /** Public TapTap forum search and text of the selected original post. */
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const ORIGIN = 'https://www.taptap.cn'
 const CLIENT = 'V=1&PN=WebApp&VN=0.1.0&LANG=zh_CN&PLT=PC'
 const MOMENT = /^https:\/\/www\.taptap\.cn\/moment\/([1-9]\d{0,19})$/
 const GAME = /^https:\/\/www\.taptap\.cn\/app\/([1-9]\d{0,15})$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function endpoint(path: string, params: Record<string, string>): URL {
   const url = new URL(path, ORIGIN)

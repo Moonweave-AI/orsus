@@ -1,6 +1,7 @@
 /** Latest visible posts in a selected Nowcoder topic. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const WEB = 'https://www.nowcoder.com'
 const API = 'https://gw-c.nowcoder.com'
@@ -10,14 +11,6 @@ const DETAIL = '/api/sparta/subject/detail'
 const NEWEST = '/api/sparta/subject/newest-content'
 const PAGE_LIMIT = 2
 const ITEM_LIMIT = 30
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function identity(value: unknown): string | undefined {
   return typeof value === 'string' ? value : typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : undefined

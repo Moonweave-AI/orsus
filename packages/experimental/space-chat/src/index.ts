@@ -92,6 +92,7 @@ export interface SpaceChatPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build a space-chat plugin over an explicit clock. The module itself uses `systemClock`.
  * @param options - same-process dependencies.
@@ -116,6 +117,7 @@ export function createSpaceChatPlugin(options: SpaceChatPluginOptions): SpaceCha
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 async function start(ctx: Context, config: Config, options: SpaceChatPluginOptions): Promise<void> {
   assertSpaceChatConfig(config)

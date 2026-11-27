@@ -1,13 +1,10 @@
 /** Public Vivaldi Social author posts when its federation documents require signed fetches. */
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as record } from '../value-readers.ts'
 
 const ORIGIN = 'https://social.vivaldi.net'
 const ACTOR_PATH = /^\/users\/([A-Za-z0-9_]{1,64})$/
 const ID = /^[1-9][0-9]{0,24}$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function preview(value: string): string | undefined {
   return value.slice(0, 4096).replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim() || undefined

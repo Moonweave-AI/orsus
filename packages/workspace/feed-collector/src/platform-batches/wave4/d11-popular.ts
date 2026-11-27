@@ -6,41 +6,24 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import { publicArticleUrl } from '../../public-article-reader.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr, elementNodes, hasClass, walkNodes } from '../../html-nodes.ts'
+import { recordOrEmpty as object } from '../../value-readers.ts'
 
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
-}
-
-function hasClass(node: Element, name: string): boolean {
-  return attr(node, 'class')?.split(/\s+/).includes(name) ?? false
-}
 
 function classPrefix(node: Element, prefix: string): boolean {
   return attr(node, 'class')?.split(/\s+/).some(value => value.startsWith(prefix)) ?? false
 }
 
-function* nodes(root: Node): Iterable<Node> {
-  const pending = [root]
-  while (pending.length) {
-    const node = pending.pop()
-    if (!node || defaultTreeAdapter.isElementNode(node)
-      && (['script', 'style', 'template'].includes(node.tagName) || attr(node, 'hidden') !== undefined
-        || attr(node, 'aria-hidden') === 'true')) continue
-    yield node
-    if ('childNodes' in node) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        const child = node.childNodes[i]
-        if (child) pending.push(child)
-      }
-    }
-  }
+function nodes(root: Node): Iterable<Node> {
+  return walkNodes(root, node => defaultTreeAdapter.isElementNode(node)
+    && (['script', 'style', 'template'].includes(node.tagName) || attr(node, 'hidden') !== undefined
+      || attr(node, 'aria-hidden') === 'true'))
 }
 
 function elements(root: Node): Element[] {
-  return [...nodes(root)].filter(node => defaultTreeAdapter.isElementNode(node))
+  return elementNodes(nodes(root))
 }
 
 function text(node: Node): string {
@@ -235,10 +218,6 @@ function jiemianHot(body: string): readonly ParsedFeedItem[] {
     seen.add(id)
     return { id, url: url.href, title: headline, summary: `最热 · #${index + 1}` }
   })
-}
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
 }
 
 function caixinArticle(value: unknown): { id: string; url: URL } | undefined {

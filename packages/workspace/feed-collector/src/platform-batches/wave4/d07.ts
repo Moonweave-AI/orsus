@@ -10,6 +10,8 @@ import type { ParsedFeedItem } from '../../types.ts'
 import { inputSources as c17Inputs } from '../wave3/c17.ts'
 import { doubanFmCreator, doubanFmPlaylistDetail } from './d07-douban-fm.ts'
 import { tapMomentDetail, tapMomentSearch } from './d07-taptap.ts'
+import { attributeOf as attribute } from '../../html-nodes.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const MOEGIRL = 'https://zh.moegirl.org.cn'
 const TAPTAP = 'https://www.taptap.cn'
@@ -35,10 +37,6 @@ if (!keylolInput?.parse) throw new Error('Missing existing Keylol forum parser')
 const keylolForum = keylolInput.parse
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
-
-function attribute(element: Element, name: string): string | undefined {
-  return element.attrs.find(attr => attr.name === name)?.value
-}
 
 function hasClass(element: Element, name: string): boolean {
   return attribute(element, 'class')?.split(/\s+/).includes(name) ?? false
@@ -226,10 +224,6 @@ export const wave4D07Routes: readonly FeedRoute[] = [{
 }, {
   sourceName: LIZHI_SOURCE, flow: 'F4', url: LIZHI_HOME, read: lizhiHome('F4'),
 }]
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 async function readHaoyouAuthor(url: URL, author: string, fetcher: typeof fetch): Promise<readonly ParsedFeedItem[]> {
   const response = await fetcher(new URL('/app/hykb_web/api/api_user.php', HAOYOU), {

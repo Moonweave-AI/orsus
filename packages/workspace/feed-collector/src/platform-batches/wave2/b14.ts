@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  collapsedText as text, decodeQuotedHtml as decodeTitle, optionalRecord as record, parseJsonBody as readJson,
+} from '../../value-readers.ts'
 
 const SINGER_MID = /^[0-9A-Za-z]{14}$/
 const SONG_MID = /^[0-9A-Za-z]{14}$/
@@ -15,25 +18,6 @@ const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
 const QQ_HOT = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg?topid=26&format=json&inCharset=utf-8&outCharset=utf-8&platform=h5&needNewCode=1&tpl=3&page=detail&type=top&song_begin=0&song_num=20'
 const QQ_NEW = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg?topid=27&format=json&inCharset=utf-8&outCharset=utf-8&platform=h5&needNewCode=1&tpl=3&page=detail&type=top&song_begin=0&song_num=20'
 const QQ_RADIO = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_radiolist.fcg?format=json&channel=radio&page=0&pagesize=2'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
-  return raw || undefined
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
 
 function digits(value: unknown, max: number): string | undefined {
   if (typeof value === 'number') {
@@ -55,19 +39,6 @@ function day(value: unknown): string | undefined {
 function millis(value: unknown): string | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1_000_000_000_000) return undefined
   return new Date(value).toISOString()
-}
-
-function decodeTitle(value: string): string {
-  return value
-    .replaceAll('&#034;', '"')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 function kuroUrl(gameId: unknown, postId: string): string | undefined {

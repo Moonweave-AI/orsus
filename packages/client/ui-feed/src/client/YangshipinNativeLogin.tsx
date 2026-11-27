@@ -1,10 +1,11 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { FeedAccountResult, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
   YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { FeedKey } from './locales.ts'
+import { usePhoneSignIn } from './account-requests.ts'
+import { ConnectedAccountActions, SmsCodeForm } from './AccountSignInControls.tsx'
 import { YangshipinTencentChallenge } from './YangshipinTencentChallenge.tsx'
 import css from './FeedPage.module.css'
 
@@ -28,58 +29,20 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [reconnect, setReconnect] = useState(false)
-  const [attempt, setAttempt] = useState<YangshipinNativeAuthorization>()
-  const [challengeVersion, setChallengeVersion] = useState(0)
-  const [error, setError] = useState<FeedKey>()
-  const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
-  const generation = useRef(0)
-  const active = useRef<YangshipinNativeAuthorization>()
-  const view = (value: YangshipinNativeAuthorization | undefined) => {
-    active.current = value
-    setAttempt(value)
-    if (value?.status === 'challenge') setChallengeVersion(version => version + 1)
-  }
-  const discard = (value: YangshipinNativeAuthorization) => {
-    void cancel(value.state).catch((error: unknown) => { void error; console.warn('Could not cancel Yangshipin sign-in attempt') })
-  }
-  useEffect(() => () => {
-    generation.current++
-    if (active.current) discard(active.current)
-  }, [cancel])
-  function perform<T>(operation: () => Promise<FeedAccountResult<T>>, accept: (value: T) => void, abandoned?: (value: T) => void) {
-    if (pending.current) return
-    pending.current = true
-    const current = ++generation.current
-    setBusy(true)
-    setError(undefined)
-    void Promise.resolve().then(operation).then((result) => {
-      if (current !== generation.current) { if (result.ok) abandoned?.(result.value); return }
-      if (result.ok) accept(result.value)
-      else {
-        if (result.code === 'storage' || result.code === 'unavailable') onUncertain?.()
-        setError(result.code === 'invalid-input' ? 'accountInvalid' : result.code === 'expired' ? 'accountExpired'
-          : result.code === 'denied' ? 'accountDenied' : result.code === 'storage' ? 'accountStorage' : 'accountUnavailable')
-      }
-    }, () => {
-      if (current === generation.current) { onUncertain?.(); setError('accountUnavailable') }
-    })
-      .finally(() => { pending.current = false; if (current === generation.current) setBusy(false) })
-  }
+  const { attempt, challengeVersion, view, discard, perform, busy, error, setError } =
+    usePhoneSignIn<YangshipinNativeAuthorization>(cancel, 'Yangshipin', onUncertain)
   const clear = () => { view(undefined); setCode(''); setError(undefined) }
   return <div>
-    {connection && <div className={css.actions}>
-      <p>{t('connected')} {connection.account}</p>
-      <Button disabled={busy} onClick={() => {
+    {connection && <ConnectedAccountActions account={connection.account} busy={busy} reconnect={reconnect} t={t}
+      onReconnect={() => {
         const toggle = () => { clear(); setReconnect(value => !value) }
         if (attempt) perform(() => cancel(attempt.state), (closed) => { if (closed) toggle(); else setError('accountUnavailable') })
         else toggle()
-      }}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
-      <Button disabled={busy} onClick={() => { perform(disconnect, (removed) => {
+      }}
+      onDisconnect={() => { perform(disconnect, (removed) => {
         if (removed) { clear(); setReconnect(false); onConnected(null) }
         else { onUncertain?.(); setError('accountStorage') }
-      }) }}>{t('disconnect')}</Button>
-    </div>}
+      }) }} />}
     {(!connection || reconnect) && <>
       {!attempt && <form className={css.form} onSubmit={(event) => {
         event.preventDefault()
@@ -99,22 +62,14 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
         key={`${attempt.state}:${challengeVersion}`} state={attempt.state} t={t}
         onVerified={(result) => { perform(() => answer(attempt.state, result), view, discard) }}
         onFailure={() => { setError('yangshipinWidgetUnavailable') }} />}
-      {attempt?.status === 'otp-sent' && <form className={css.form} onSubmit={(event) => {
-        event.preventDefault()
-        const entered = code.trim()
-        setCode('')
-        perform(() => finish(attempt.state, entered), (result) => {
-          clear()
-          if (result.kind === 'connected') { setReconnect(false); onConnected(result.connection) }
-          else setError(result.kind === 'registration-required' ? 'yangshipinRegistrationRequired' : 'yangshipinVerificationRequired')
-        })
-      }}>
-        <p>{t('maimaiCodeSent')}</p>
-        <label className={css.field}>{t('maimaiSmsCode')}
-          <Input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(event) => { setCode(event.currentTarget.value) }} />
-        </label>
-        <Button type="submit" disabled={busy || !/^\d{4,8}$/.test(code.trim())}>{t('maimaiVerifyCode')}</Button>
-      </form>}
+      {attempt?.status === 'otp-sent' && <SmsCodeForm code={code} onCodeChange={setCode} pattern={/^\d{4,8}$/} busy={busy} t={t}
+        onSubmit={(entered) => {
+          perform(() => finish(attempt.state, entered), (result) => {
+            clear()
+            if (result.kind === 'connected') { setReconnect(false); onConnected(result.connection) }
+            else setError(result.kind === 'registration-required' ? 'yangshipinRegistrationRequired' : 'yangshipinVerificationRequired')
+          })
+        }} />}
       {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('yangshipinWidgetUnavailable')}</p>}
       {attempt && <Button disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { if (closed) clear(); else setError('accountUnavailable') })

@@ -6,6 +6,7 @@ import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
 import type { FeedRoute } from '../../routes.ts'
 import { attribute, element, elements, text } from '../wave4/d11-html.ts'
 import { yelpTalkDetail } from '../wave4/d11-yelp-talk.ts'
+import { optionalRecord as record, trimmedText as string } from '../../value-readers.ts'
 
 const ORIGIN = 'https://www.yelp.com'
 const QYER = 'https://biu.qyer.com'
@@ -13,14 +14,6 @@ const KEY = '[A-Za-z0-9_-]{22}'
 const CITY = '[a-z0-9]+(?:-[a-z0-9]+)*'
 const DISCOVER = new RegExp(`^/collections/city/(${CITY})$`, 'u')
 const COLLECTION = new RegExp(`^/collection/(${KEY})(?:/[A-Za-z0-9_.%~-]{1,240})?/?$`, 'u')
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function string(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function providerState(doc: DefaultTreeAdapterTypes.Document, page: string): Record<string, unknown> {
   const nodes = [...elements(doc)].filter(node => node.tagName === 'script' && attribute(node, 'type') === 'application/json'

@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
 import { AutomationNotFound, AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
 import type {
   AutomationAction, AutomationEditor, AutomationId, AutomationProposalDecision, AutomationProposalId, AutomationRule,
-  AutomationTrigger, NewAutomationRule,
+  AutomationRulePatch, AutomationTrigger, NewAutomationRule, PrincipalId,
 } from '@moonweaveai/dsh-experimental-automations/types'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-session-query'
@@ -313,24 +313,14 @@ export class AutomationsController extends TypertRemoteService {
       const current = this.owned(member, id, expected)
       const entry = this.ctx.automations.revisions(current.id).find(item => item.rule.revision === targetRev)?.rule
       if (entry === undefined) throw notFound('revision')
-      let rule
-      try {
-        rule = await this.ctx.automations.update(asRuleId(id), {
-          name: entry.name,
-          trigger: entry.trigger,
-          conditions: entry.conditions,
-          actions: [...entry.actions],
-          enabled: entry.enabled,
-          ...bindingPatch(entry.binding, current),
-        }, { principal: member.principalId, approveExternal: request.approveExternal === true }, expected)
-      } catch (error) {
-        if (error instanceof AutomationRevisionConflict) throw conflict('revision')
-        throw error
-      }
-      const native = asNative(rule)
-      const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
-      const title = access.access === 'visible' ? access.title : current.scopePage
-      return toCard(native, title, canWrite(this.ctx, current.scopePage, current.authorizer))
+      return this.storeRevision(member, current, asRuleId(id), {
+        name: entry.name,
+        trigger: entry.trigger,
+        conditions: entry.conditions,
+        actions: [...entry.actions],
+        enabled: entry.enabled,
+        ...bindingPatch(entry.binding, current),
+      }, { principal: member.principalId, approveExternal: request.approveExternal === true }, expected)
     })
   }
 
@@ -407,12 +397,20 @@ export class AutomationsController extends TypertRemoteService {
     if (binding !== undefined && (binding.kind !== current.binding?.kind || binding.id !== current.binding.id)) {
       this.assertBindable(member, binding)
     }
+    return this.storeRevision(member, current, asRuleId(id), {
+      name: compiled.name, trigger, actions, enabled: compiled.enabled, ...bindingPatch(binding, current),
+      ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
+    }, editor, expected)
+  }
+
+  /** Update one native rule at `expected` and return the card of the stored revision. */
+  private async storeRevision(
+    member: VerifiedSpaceMember, current: { readonly scopePage: string; readonly authorizer: PrincipalId },
+    id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expected: number,
+  ): Promise<AutomationCard> {
     let rule
     try {
-      rule = await this.ctx.automations.update(asRuleId(id), {
-        name: compiled.name, trigger, actions, enabled: compiled.enabled, ...bindingPatch(binding, current),
-        ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
-      }, editor, expected)
+      rule = await this.ctx.automations.update(id, patch, editor, expected)
     } catch (error) {
       if (error instanceof AutomationRevisionConflict) throw conflict('revision')
       throw error

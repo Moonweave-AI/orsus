@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBody as json, trimmedText as trimmed } from '../../value-readers.ts'
 
 const GITLINK_UPDATED = 'https://www.gitlink.org.cn/api/projects.json?sort_by=updated_on&sort_direction=desc&page=1&limit=20'
 const GITLINK_PRAISES = 'https://www.gitlink.org.cn/api/projects.json?sort_by=praises_count&sort_direction=desc&page=1&limit=20'
@@ -24,24 +25,6 @@ const DEEPSHARE_ID = /^[1-9]\d{0,11}$/
 const MENTOR_SLUG = /^mentor-[0-9a-f]{12}$/
 const TOPIC_SLUG = /^topic-[0-9a-f]{12}$/
 const DZH_PATH = /^\/wap\/data\/news\/[a-z]{2,12}\/\d{4}\/\d{2}\/(\d{5,8})\.json$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function json(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function trimmed(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function gitlinkProject(value: unknown): ParsedFeedItem[] {
   const project = record(value)

@@ -2,6 +2,7 @@
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attribute, textContent as content } from '../../html-nodes.ts'
 
 const origin = 'https://www.douban.com'
 const accountId = '[A-Za-z0-9_-]{1,64}'
@@ -13,10 +14,6 @@ const reviewUrl = /^https:\/\/(?:movie|book|music|game)\.douban\.com\/review\/([
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
 
-function attribute(element: Element, name: string): string | undefined {
-  return element.attrs.find(attr => attr.name === name)?.value
-}
-
 function className(element: Element, name: string): boolean {
   return attribute(element, 'class')?.split(/\s+/).includes(name) === true
 }
@@ -26,11 +23,6 @@ function* elements(node: Node): Iterable<Element> {
   if ('childNodes' in node) {
     for (const child of node.childNodes) yield* elements(child)
   }
-}
-
-function content(node: Node): string {
-  if (defaultTreeAdapter.isTextNode(node)) return node.value
-  return 'childNodes' in node ? node.childNodes.map(content).join('') : ''
 }
 
 function parseAuthorReviews(body: string, account: string): readonly ParsedFeedItem[] {

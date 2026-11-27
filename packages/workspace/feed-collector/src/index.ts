@@ -1194,16 +1194,8 @@ export default class FeedController extends TypertRemoteService {
             const reader = route.read
             const origin = url.origin
             if (!Number.isSafeInteger(reader.maxRequests) || reader.maxRequests <= 0) throw new Error('Invalid fixed feed reader')
-            let requests = 0
-            const reserveRequest = () => {
-              if (++requests > reader.maxRequests) throw new Error('Feed request limit exceeded')
-            }
-            const fetcher: typeof fetch = async (input, init) => {
-              const target = new URL(input instanceof Request ? input.url : String(input))
-              if (!isHttpsFeedUrl(target) || target.origin !== origin) throw new Error('Cross-origin feed resource')
-              reserveRequest()
-              return this.fetchFixed(input, init, cancellation, route.alternateAddressOnReset ? reserveRequest : undefined)
-            }
+            const fetcher = this.readerFetch(reader.maxRequests, target => isHttpsFeedUrl(target) && target.origin === origin,
+              cancellation, route.alternateAddressOnReset)
             text = await reader.get(url, fetcher, item)
           } else {
             const postJson = route.postJson?.(item)
@@ -2184,6 +2176,22 @@ export default class FeedController extends TypertRemoteService {
     }
   }
 
+  /** Request-budgeted fetch for one multi-request feed reader; address retries draw on the same budget. */
+  private readerFetch(
+    maxRequests: number, allows: (target: URL) => boolean, signal: AbortSignal, alternateAddressOnReset: boolean | undefined,
+  ): typeof fetch {
+    let requests = 0
+    const reserveRequest = () => {
+      if (++requests > maxRequests) throw new Error('Feed request limit exceeded')
+    }
+    return async (input, init) => {
+      const target = new URL(input instanceof Request ? input.url : String(input))
+      if (!allows(target)) throw new Error('Cross-origin feed resource')
+      reserveRequest()
+      return this.fetchFixed(input, init, signal, alternateAddressOnReset ? reserveRequest : undefined)
+    }
+  }
+
   private async fetchFixed(
     input: RequestInfo | URL, init: RequestInit | undefined, signal: AbortSignal, alternateAddressOnReset?: true | (() => void),
   ): Promise<Response> {
@@ -2240,18 +2248,8 @@ export default class FeedController extends TypertRemoteService {
         if (!origins.has(new URL(route.url).origin) || !Number.isSafeInteger(reader.maxRequests) || reader.maxRequests <= 0) {
           throw new Error('Invalid fixed feed reader')
         }
-        let requests = 0
-        const reserveRequest = () => {
-          if (++requests > reader.maxRequests) throw new Error('Feed request limit exceeded')
-        }
-        const fetcher: typeof fetch = async (input, init) => {
-          const target = new URL(input instanceof Request ? input.url : String(input))
-          if (target.protocol !== 'https:' || target.port || target.username || target.password || !origins.has(target.origin)) {
-            throw new Error('Cross-origin feed resource')
-          }
-          reserveRequest()
-          return this.fetchFixed(input, init, signal, reader.alternateAddressOnReset ? reserveRequest : undefined)
-        }
+        const fetcher = this.readerFetch(reader.maxRequests, target => target.protocol === 'https:' && !target.port
+          && !target.username && !target.password && origins.has(target.origin), signal, reader.alternateAddressOnReset)
         return this.snapshot(await reader.collect(fetcher))
       }
       const response = await this.fetchFixed(route.url, {

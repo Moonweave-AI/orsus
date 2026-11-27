@@ -1,9 +1,6 @@
 /** Normalize public Bluesky XRPC timelines independently of feed registration. */
 import type { ParsedFeedItem } from '../types.ts'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 /** Normalize a Bluesky author feed for the selected or default author.
  * @param body - XRPC author feed response.

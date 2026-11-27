@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../public-api.ts'
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../value-readers.ts'
 
 const origin = 'https://maimai.cn'
 const topicPath = '/n/content/global-topic'
@@ -15,14 +16,6 @@ const gossipKey = /^[a-f0-9]{32}$/
 const articleKey = /^[A-Za-z0-9_-]{12,64}$/
 const creatorCode = /^[A-Za-z0-9+/_-]{8,32}$/
 const accept = 'text/html, application/xhtml+xml'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function selectedTopic(url: URL): string | undefined {
   const id = url.searchParams.get('topic_id')
