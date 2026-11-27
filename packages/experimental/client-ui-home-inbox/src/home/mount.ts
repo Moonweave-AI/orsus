@@ -10,7 +10,8 @@ import { bindHomeCapture } from './capture.ts'
 import { memberPanel } from '../client/member-panel.ts'
 import { HomeIcon } from './HomeIcon.tsx'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import type { HomeGoalsPort } from './supplements.ts'
+import type { HomeAutomationsPort, HomeGoalsPort } from './supplements.ts'
+import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, registerPagePath } from '../client/paths.ts'
 import type { HomeInjected } from './Home.tsx'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
@@ -36,20 +37,33 @@ interface HomeSessionList {
 export const PANEL_ID = 'home' as MainPanelId
 
 /** Required browser services: slots, localized copy, and the mounted `home` Remote namespace. */
-export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home']
+export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek']
 
 const MemberPanel = memberPanel(Home, true)
 
 /**
  * Register the dictionary, the Home main panel, and its sidebar entry.
  * @param ctx - Client Context carrying the injected services.
- * @param openInboxItem - optional navigation to a specific Inbox item.
- * @param onInboxChanged - refresh the sidebar count when Home settles an Inbox item.
+ * @param changes - local invalidation target for Inbox changes made by Home, Inbox or a side peek.
  */
-export function registerHome(ctx: ClientContext, openInboxItem?: (id: string) => void, onInboxChanged?: () => void): void {
+export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
   const t = ctx.locale.bind(NS)
   const formatLocale = formatLocaleSource(ctx.locale)
+  registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
+  const onInboxChanged = changes === undefined ? undefined : () => { changes.dispatchEvent(new Event('change')) }
+  const watchInbox = changes === undefined ? undefined : (listener: () => void) => {
+    changes.addEventListener('change', listener)
+    return () => { changes.removeEventListener('change', listener) }
+  }
+  // One object per mounted source set, so Home rereads only when the sources change.
+  let sources: HomeAutomationsPort = {}
+  const automationSources = (): HomeAutomationsPort => {
+    const rules = ctx.get('remote.automationsPage') as HomeAutomationsPort['rules']
+    const schedules = ctx.get('remote.schedule') as HomeAutomationsPort['schedules']
+    if (rules !== sources.rules || schedules !== sources.schedules) sources = { rules, schedules }
+    return sources
+  }
   const capture = bindHomeCapture(ctx.remote.home, t)
   if (capture !== undefined) ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
     const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
@@ -71,7 +85,10 @@ export function registerHome(ctx: ClientContext, openInboxItem?: (id: string) =>
     }
     return {
       formatLocale, port: ctx.remote.home, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
-      openInboxItem, onInboxChanged, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
+      onInboxChanged, watchInbox, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
+      openInboxItem: (id: string) => { ctx.sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId(id) }) },
+      openTaskPeek: (id: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(id) }) },
+      automations: automationSources(),
       planner: ctx.remote.planner,
       goals: ctx.get('remote.goalsPage') as HomeGoalsPort | undefined,
       ask: palette === undefined || knowledge === undefined ? undefined : () => palette.open({ query: '@' }),
@@ -87,8 +104,6 @@ export function registerHome(ctx: ClientContext, openInboxItem?: (id: string) =>
           else navigateSetup('members')
         }),
       },
-      openTask: ctx.get('uiSpaceOpenPage'),
-      taskLink: (id: string) => ctx.get('uiSpaceSearch')?.pages().find(page => page.key === `space:${id}`)?.open,
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))

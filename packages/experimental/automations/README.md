@@ -107,7 +107,7 @@ Conditions are a tree. `all` passes when every child passes, an empty `all` pass
 
 ### Actions and dispatch
 
-Actions run in order and stop at the first `failed` or `denied` action; later actions get a `skipped` receipt. Runs of one scope page are serialized in arrival order.
+Actions run in order and stop at the first `failed` or `denied` action; later actions get a `skipped` receipt. Runs of one scope page are serialized in arrival order. A finished run with a `failed` action, including one a restart left failed, posts one inbox `alert` with source `automations` to the rule authorizer; the inbox keeps one per run id, and an alert the inbox refuses is reported without changing the run.
 
 | Action | What happens |
 |---|---|

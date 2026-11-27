@@ -28,6 +28,10 @@ import type {
 
 const PAGE_SIZE = 100
 const MAX_IDS = 100
+/** Prefix that keeps a Space notice id apart from stored inbox item ids in one list. */
+const NOTICE_PREFIX = 'space-notice:'
+/** Shape of a system alert's stored id, `system-alert:<source>:<incidentId>`. */
+const SYSTEM_ALERT_ID = /^system-alert:([a-z][a-z0-9-]*):./u
 
 /** Host services the controller reads. Home's plugin inject already provides them. */
 export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember'] as const
@@ -82,11 +86,24 @@ export class InboxController extends TypertRemoteService {
     signal.throwIfAborted()
     const recipients = new Set(this.ctx.spaceRegistry.listMembers(member.spaceId).map(row => row.principalId))
     const generatedAt = Date.now()
-    return {
-      generatedAt,
-      items: read.items.map(item => this.row(item, member, recipients, generatedAt)),
-      truncated: read.truncated,
-    }
+    const rows = [...read.items.map(item => this.row(item, member, recipients, generatedAt)), ...this.noticeRows(member)]
+      .toSorted((left, right) => right.createdAt - left.createdAt)
+    const limit = this.config.home.inboxScanLimit
+    return { generatedAt, items: rows.slice(0, limit), truncated: read.truncated || rows.length > limit }
+  }
+
+  /** Comment mentions and task assignments that exist only as Space notices addressed to the member. */
+  private noticeRows(member: VerifiedSpaceMember): InboxRow[] {
+    return this.ctx.spaceRegistry.listAddressedNotices(member.spaceId, member.principalId).flatMap((notice) => {
+      if (notice.kind !== 'mention' && notice.kind !== 'assignment') return []
+      const state = notice.archivedAt === null ? 'open' as const : 'done' as const
+      return [{
+        id: `${NOTICE_PREFIX}${notice.id}`, kind: notice.kind, title: notice.summary, body: notice.pageTitle,
+        section: sectionOf({ kind: notice.kind, state, storedSection: notice.kind }), storedSection: notice.kind,
+        state, from: '', fromAgent: false, createdAt: Date.parse(notice.createdAt), basis: {},
+        notice: { spaceId: member.spaceId, pageId: notice.pageId, task: notice.pageKind === 'task' },
+      }]
+    })
   }
 
   /**
@@ -138,7 +155,7 @@ export class InboxController extends TypertRemoteService {
   async decide(request: InboxDecisionRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
     const parsed = parseDecision(request)
     return this.applyToItems(parsed.ids, signal, (id, actor, authorize) =>
-      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize))
+      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize), parsed.decision === 'done')
   }
 
   /**
@@ -202,6 +219,7 @@ export class InboxController extends TypertRemoteService {
     ids: readonly string[],
     signal: AbortSignal,
     apply: (id: InboxItemId, actor: MemberRef, authorize: () => boolean, member: VerifiedSpaceMember) => Promise<HumanInboxItem>,
+    resolvesNotices = false,
   ): Promise<InboxDecisionReport> {
     signal.throwIfAborted()
     const { member, peer } = this.authorizePeer()
@@ -215,6 +233,14 @@ export class InboxController extends TypertRemoteService {
     const failed: InboxDecisionFailure[] = []
     for (const id of ids) {
       signal.throwIfAborted()
+      if (id.startsWith(NOTICE_PREFIX)) {
+        const outcome = resolvesNotices
+          ? await this.ctx.spaceRegistry.resolveNotice(member.spaceId, id.slice(NOTICE_PREFIX.length), member.principalId, authorize)
+          : 'invalid' as const
+        if (outcome === 'resolved') settled.push(id)
+        else failed.push({ id, code: outcome })
+        continue
+      }
       try {
         await apply(brandString<InboxItemId>(id), actor, authorize, member)
         settled.push(id)
@@ -253,7 +279,9 @@ export class InboxController extends TypertRemoteService {
     const snoozedUntil = inboxSnoozedUntil(item, viewer.principalId, now)
     const completion = isPersonalAcknowledgement(item, viewer.principalId, now) ? item.completion : undefined
     const canReply = item.from.kind === 'human' && item.from.principal !== viewer.principalId && recipients.has(item.from.principal)
+    const alertSource = item.kind === 'alert' ? SYSTEM_ALERT_ID.exec(item.id)?.[1] : undefined
     const row: InboxRow = {
+      ...(alertSource === undefined ? {} : { alertSource }),
       id: item.id,
       kind: item.kind,
       title: item.title,

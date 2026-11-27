@@ -199,20 +199,16 @@ it('retries the same captured title under its original request identity', async 
   expect(source.getToday).toHaveBeenCalledTimes(2)
 })
 
-it('opens a newly captured task by its Space and task identity before search refreshes', async () => {
+it('previews a newly captured task in the side peek', async () => {
   const source = { ...port(), capture: vi.fn(async () => ok({ id: 'task-new', projectId: 'inbox', spaceId: 'current-space' })) }
-  const openTask = vi.fn().mockRejectedValueOnce(new Error('open failed')).mockResolvedValueOnce(undefined)
-  render(<Home port={source} t={makeTranslate(en)} openTask={openTask} taskLink={() => undefined} />)
+  const openTaskPeek = vi.fn()
+  render(<Home port={source} t={makeTranslate(en)} openTaskPeek={openTaskPeek} />)
   const input = await screen.findByRole('textbox', { name: en['capture.label'] })
   fireEvent.change(input, { target: { value: 'Follow up' } })
   fireEvent.submit(input.closest('form')!)
-  const open = await screen.findByRole('button', { name: en['capture.open'] })
-  fireEvent.click(open)
-  expect(await screen.findByText(en['capture.openFailed'])).toBeTruthy()
-  fireEvent.click(open)
-  await waitFor(() => expect(screen.queryByRole('button', { name: en['capture.open'] })).toBeNull())
-  expect(openTask).toHaveBeenNthCalledWith(2, 'current-space', 'task-new', expect.any(AbortSignal))
-  expect(source.capture).toHaveBeenCalledTimes(1)
+  fireEvent.click(await screen.findByRole('button', { name: en['capture.open'] }))
+  expect(openTaskPeek).toHaveBeenCalledWith('task-new')
+  expect(screen.queryByRole('button', { name: en['capture.open'] })).toBeNull()
 })
 
 it('settles an approval by calling the Inbox port and refreshes the summary', async () => {
@@ -407,21 +403,103 @@ describe('column stylesheet', () => {
   })
 })
 
-it('opens compact first use with real step progress and moves the first-task action to quick capture', async () => {
+it('keeps first use on Home with real step progress and moves the first-task action to quick capture', async () => {
   const setup = { invite: true, folder: false, project: false, agent: false, task: false }
   const scripted = port({ getToday: async () => ok(view({ setup, spaceName: 'First Space' })) })
   render(<Home port={scripted} t={makeTranslate(en)} newTask={vi.fn(async () => true)} />)
-  await screen.findByText(en['firstRun.subtitle'])
-  const checklist = screen.getByRole('region', { name: en['firstRun.title'] })
-  expect(checklist.getAttribute('data-standalone')).toBe('true')
+  const checklist = await screen.findByRole('region', { name: en['firstRun.setupSpace'].replace('{space}', 'First Space') })
   expect(within(checklist).getByRole('progressbar').getAttribute('value')).toBe('1')
   expect(within(checklist).getByText(en['firstRun.done'])).toBeTruthy()
-  expect(screen.queryByRole('textbox', { name: en['capture.label'] })).toBeNull()
   fireEvent.click(within(checklist).getByRole('button', { name: en['firstRun.startStep'].replace('{step}', en['firstRun.step.task']) }))
-  const capture = await screen.findByRole('textbox', { name: en['capture.label'] })
-  expect(document.activeElement).toBe(capture)
-  fireEvent.click(screen.getByRole('button', { name: en['firstRun.show'] }))
-  expect(await screen.findByText(en['firstRun.subtitle'])).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en['capture.label'] }))
+})
+
+it('shows a welcome card instead of zero metrics in a blank Space', async () => {
+  const { brief: _brief, ...blank } = view({ awaiting: [], awaitingTotal: 0, dueTasks: [], residents: [] })
+  await open(port({ getToday: async () => ok(blank) }))
+  expect(screen.getByRole('region', { name: en['first.titleBare'] })).toBeTruthy()
+  expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
+})
+
+describe('automations', () => {
+  const rules = (list: readonly object[]) => ({ list: vi.fn(async () => ok({ rules: list })) })
+  const catalog = (list: readonly object[]) => ({ catalog: vi.fn(async () => ok(list)) })
+  const scheduled = { id: 's1', title: 'Weekly digest', status: 'active', scheduledAt: new Date(GENERATED_AT + 3_600_000).toISOString(),
+    recentDeliveries: [{ deliveredAt: new Date(GENERATED_AT - 1000).toISOString() }] }
+
+  it('counts rules and schedules together and says when each runs', async () => {
+    const openPanel = vi.fn()
+    const sources = {
+      rules: rules([
+        { id: 'r0', name: 'Off rule', enabled: false },
+        { id: 'r1', name: 'Fresh rule', enabled: true },
+        { id: 'r2', name: 'Triage', enabled: true, latest: { startedAt: GENERATED_AT - 1000 }, recentRuns: [{ startedAt: GENERATED_AT - 1000 }] },
+      ]),
+      schedules: catalog([
+        scheduled,
+        { ...scheduled, id: 's2', title: 'Paused one', paused: true as const },
+        { ...scheduled, id: 's3', title: 'Ended one', status: 'inactive' },
+        { id: 's5', title: 'Never delivered', status: 'inactive', scheduledAt: scheduled.scheduledAt },
+        { ...scheduled, id: 's4', title: 'Proposed one', reviewRequired: true as const },
+      ]),
+    }
+    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} openPanel={openPanel} />)
+    const card = await screen.findByRole('region', { name: en['automations.title'] })
+    const items = within(card).getAllByRole('listitem').map(item => item.textContent)
+    expect(items).toHaveLength(4)
+    expect(items[0]).toBe('Fresh rule' + en['automations.when.never'])
+    expect(items[1]).toContain('Triage' + en['automations.when.ran'].replace(' {time}', ''))
+    expect(items[2]).toContain('Weekly digest' + en['automations.when.next'].replace(' {time}', ''))
+    expect(items[3]).toBe('Off rule' + en['automations.when.off'])
+    const metrics = screen.getByLabelText(en['today.metrics'])
+    expect(within(metrics).getByText(en['automations.total'].replace('{count}', '8'))).toBeTruthy()
+    fireEvent.click(within(metrics).getByRole('button', { name: en['automations.active'] }))
+    fireEvent.click(within(card).getByRole('button', { name: en['automations.open'] }))
+    expect(openPanel.mock.calls).toEqual([['schedules'], ['schedules']])
+  })
+
+  it('names paused, ended and unapproved schedules', async () => {
+    const sources = { schedules: catalog([
+      { ...scheduled, id: 's2', title: 'Paused one', paused: true as const },
+      { ...scheduled, id: 's3', title: 'Ended one', status: 'inactive' },
+      { ...scheduled, id: 's4', title: 'Proposed one', reviewRequired: true as const },
+    ]) }
+    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} />)
+    const card = await screen.findByRole('region', { name: en['automations.title'] })
+    expect(within(card).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Paused one' + en['automations.when.paused'], 'Ended one' + en['automations.when.off'],
+      'Proposed one' + en['automations.when.review'],
+    ])
+  })
+
+  it('shows an empty card for mounted sources with nothing configured', async () => {
+    render(<Home port={port()} t={makeTranslate(en)} automations={{ rules: rules([]) } as never} />)
+    expect(await screen.findByText(en['automations.empty'])).toBeTruthy()
+  })
+
+  it.each([
+    ['no source is mounted', {}],
+    ['one source refuses', { rules: rules([]), schedules: { catalog: async () => ({ ok: false, error: new Error('no') }) } }],
+  ])('hides automation figures when %s', async (_case, sources) => {
+    await open(port())
+    cleanup()
+    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByText(en['automations.title'])).toBeNull()
+    expect(screen.queryByText(en['automations.active'])).toBeNull()
+  })
+})
+
+it('rereads when the Inbox changes elsewhere and stops watching on unmount', async () => {
+  let changed: (() => void) | undefined
+  const stop = vi.fn()
+  const source = port()
+  const rendered = render(<Home port={source} t={makeTranslate(en)} watchInbox={(listener) => { changed = listener; return stop }} />)
+  await screen.findByRole('heading', { level: 1 })
+  act(() => { changed?.() })
+  await waitFor(() => { expect(source.getToday).toHaveBeenCalledTimes(2) })
+  rendered.unmount()
+  expect(stop).toHaveBeenCalled()
 })
 
 it('uses the Host checklist preference after remount and restores it through the same port', async () => {
@@ -443,4 +521,25 @@ it('uses the Host checklist preference after remount and restores it through the
   fireEvent.click(screen.getByRole('button', { name: en['firstRun.show'] }))
   expect(await screen.findByRole('region', { name: en['firstRun.title'] })).toBeTruthy()
   expect(setChecklistDismissed).toHaveBeenLastCalledWith(false, expect.any(AbortSignal))
+})
+
+it('names the Space on the welcome card before anything has happened', async () => {
+  const { brief: _brief, ...rest } = view({ dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [], spaceName: 'First Space' })
+  render(<Home port={port({ getToday: async () => ok(rest) })} t={makeTranslate(en)} />)
+  expect(await screen.findByRole('region', { name: en['first.title'].replace('{space}', 'First Space') })).toBeTruthy()
+})
+
+it('previews a planned task and a due task from the day plan', async () => {
+  const openTaskPeek = vi.fn()
+  const planned = {
+    id: 'block-1', title: 'Planned work', kind: 'task' as const, taskId: 'task-planned',
+    start: new Date(GENERATED_AT).toISOString(), end: new Date(GENERATED_AT + 3_600_000).toISOString(),
+  }
+  const { taskId: _linked, ...unlinked } = planned
+  const planner = { listBlocks: async () => ok([planned, { ...unlinked, id: 'block-2', title: 'Quiet hour' }]) }
+  render(<Home port={port()} t={makeTranslate(en)} planner={planner as never} openTaskPeek={openTaskPeek} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Planned work' }))
+  expect(screen.queryByRole('button', { name: 'Quiet hour' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send the report' }))
+  expect(openTaskPeek.mock.calls).toEqual([['task-planned'], ['t1']])
 })

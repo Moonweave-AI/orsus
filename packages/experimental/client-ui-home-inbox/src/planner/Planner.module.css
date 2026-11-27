@@ -355,3 +355,71 @@ button.editBlock {
 .editorActions { display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: 8px; }
 button.cancelBlock { margin-inline-start: auto; }
 button.deleteBlock { color: var(--dsx-danger); }
+
+.month { display: flex; flex-direction: column; min-width: 0; overflow-x: auto; }
+.monthHeads, .monthGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 560px; }
+.monthHeads span { padding: 6px 8px; color: var(--dsx-text-3); font: var(--dsx-type-micro); }
+.monthGrid { grid-auto-rows: minmax(112px, auto); border-block-start: 1px solid var(--dsx-chart-grid); }
+.monthCell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px;
+  border-block-end: 1px solid var(--dsx-chart-grid);
+  border-inline-end: 1px solid var(--dsx-chart-grid);
+}
+.monthCell:nth-child(7n) { border-inline-end: 0; }
+.monthCell[data-outside] { opacity: .62; }
+.monthCell[data-today] { background: color-mix(in srgb, var(--dsx-accent-soft) 55%, transparent); }
+.monthCellHead { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.monthDay, .monthAdd, .monthMore, .monthPlace, button.openTask {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: var(--dsx-type-meta);
+  cursor: pointer;
+}
+.monthDay { min-width: 22px; height: 22px; padding: 0 4px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.monthDay[aria-current=date] { background: var(--dsx-accent-fill); color: var(--dsw-alias-label-primary-foreground); }
+.monthAdd { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; opacity: 0; }
+.monthCell:focus-within .monthAdd { opacity: 1; }
+.monthPlace { min-height: 28px; border-radius: 6px; color: var(--dsx-text-2); box-shadow: inset 0 0 0 1px var(--dsx-strong); }
+.monthPill {
+  --pill-tone: var(--dsx-cat-indigo);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  padding: 2px 6px 2px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--pill-tone) 14%, var(--dsx-raised));
+  box-shadow: inset 2.5px 0 0 var(--pill-tone);
+  color: var(--dsx-text-1);
+  font: 400 11.5px/16px var(--dsw-font-family, inherit);
+  text-align: start;
+  cursor: pointer;
+}
+.monthPill:disabled { cursor: default; }
+.monthPill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monthPill time { flex: none; color: var(--dsx-text-2); font-variant-numeric: tabular-nums; }
+.monthPill[data-kind='block'] { cursor: grab; }
+.monthPill[data-kind='due'] { --pill-tone: var(--dsx-cat-orange); }
+.monthPill[data-done] > span { text-decoration: line-through; color: var(--dsx-text-3); }
+.monthPill[data-kind='milestone'] { --pill-tone: var(--dsx-cat-fuchsia); }
+.monthMore { align-self: flex-start; padding: 0 6px; color: var(--dsx-text-3); }
+.allDayLabel { position: sticky; left: 0; z-index: 2; background: var(--dsx-raised); }
+.allDay { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 2px 3px 6px; border-block-end: 1px solid var(--dsx-chart-grid); }
+button.openTask { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 6px; }
+.row { display: flex; align-items: center; gap: 4px; }
+@media (hover: hover) {
+  .monthCell:hover .monthAdd { opacity: 1; }
+  .monthDay:hover, .monthAdd:hover, button.openTask:hover { background: var(--dsx-hover); }
+  .monthDay[aria-current=date]:hover { background: var(--dsx-accent-fill); }
+}
+@media (pointer: coarse) {
+  .monthAdd { opacity: 1; }
+  .monthPill, button.openTask { min-height: 44px; }
+}

@@ -71,6 +71,20 @@ export interface InboxRow {
   readonly expiresAt?: number
   /** Evidence shown in the basis panel. */
   readonly basis: InboxBasisView
+  /** Service that raised a system alert, such as `automations` or `watchdog`. Absent for other items. */
+  readonly alertSource?: string
+  /**
+   * Present when the row is a Space notice instead of a stored inbox item. It accepts only `done`; `from` is empty and
+   * the notice cannot be deferred, replied to, or reopened.
+   */
+  readonly notice?: {
+    /** Space that holds the page. */
+    readonly spaceId: string
+    /** Page the notice is about. */
+    readonly pageId: string
+    /** Whether that page is a task. */
+    readonly task: boolean
+  }
 }
 
 /** The member's scanned inbox. */

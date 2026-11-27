@@ -243,3 +243,10 @@
   .tabs { gap: 10px; }
 }
 @media (max-width: 760px) { .column { --inbox-inset: 16px; padding-top: 24px; } }
+
+.peek {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  block-size: 100%;
+}

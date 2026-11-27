@@ -4,7 +4,7 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  InboxItemId, type HumanInboxItem, type HumanInboxService, type InboxChange, type InboxChangeListener, type NewInboxItem,
+  InboxItemId, type HumanInboxItem, type HumanInboxService, type InboxChange, type InboxChangeListener, type NewInboxItem, NewSystemAlert,
 } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import {
   AutomationsEngine, ruleDomainSpec, runDomainSpec,
@@ -80,6 +80,8 @@ export class FakeInbox {
   readonly items = new Map<string, HumanInboxItem>()
   readonly listeners = new Set<InboxChangeListener>()
   failPost: Error | undefined
+  failAlert: Error | undefined
+  readonly alerts: NewSystemAlert[] = []
   private n = 0
 
   readonly service: HumanInboxService = {
@@ -95,7 +97,19 @@ export class FakeInbox {
       this.items.set(item.id, item)
       return Promise.resolve(item)
     },
-    postSystemAlert: () => Promise.reject(new Error('unused')),
+    postSystemAlert: (alert) => {
+      if (this.failAlert !== undefined) return Promise.reject(this.failAlert)
+      this.alerts.push(alert)
+      const id = InboxItemId(`system-alert:${alert.source}:${alert.incidentId}`)
+      const existing = this.items.get(id)
+      if (existing !== undefined) return Promise.resolve({ item: existing, created: false })
+      const item: HumanInboxItem = {
+        id, kind: 'alert', to: alert.to, from: { kind: 'agent', resident: ResidentId(alert.source) }, title: alert.title,
+        body: alert.body, basis: alert.basis ?? {}, section: 'alert', state: 'open', createdAt: START.getTime(),
+      }
+      this.items.set(id, item)
+      return Promise.resolve({ item, created: true })
+    },
     decide: () => Promise.reject(new Error('unused')),
     setLater: () => Promise.reject(new Error('unused')),
     snooze: () => Promise.reject(new Error('unused')),

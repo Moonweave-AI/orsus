@@ -31,8 +31,6 @@ export interface FirstRunChecklistProps {
   readonly onDismiss?: (() => void) | undefined
   /** Whether a dismissal write is still pending. */
   readonly saving?: boolean
-  /** Render the standalone setup page's bare checklist and heading. */
-  readonly standalone?: boolean
 }
 
 const STEP_KEYS: Readonly<Record<FirstRunStep['id'], HomeKey>> = {
@@ -49,15 +47,15 @@ const STEP_KEYS: Readonly<Record<FirstRunStep['id'], HomeKey>> = {
  * @returns checklist section element, or null when all steps are done.
  */
 export function FirstRunChecklist({
-  steps, space, t, onDismiss, saving = false, standalone = false,
+  steps, space, t, onDismiss, saving = false,
 }: FirstRunChecklistProps): ReactElement | null {
   const doneCount = steps.filter(step => step.done).length
   if (steps.length === 0 || doneCount === steps.length) return null
 
-  const title = space && !standalone ? t('firstRun.setupSpace', { space }) : t('firstRun.title')
+  const title = space ? t('firstRun.setupSpace', { space }) : t('firstRun.title')
   const progress = t('firstRun.progress', { done: doneCount, total: steps.length })
   return (
-    <section className={css.checklist} data-standalone={standalone || undefined} aria-label={title} data-testid="first-run-checklist">
+    <section className={css.checklist} aria-label={title} data-testid="first-run-checklist">
       <div className={css.checklistHeader}>
         <progress className={css.checklistProgress} aria-label={progress} value={doneCount} max={steps.length} />
         <svg className={css.checklistRing} viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">

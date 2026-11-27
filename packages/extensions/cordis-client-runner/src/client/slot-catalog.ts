@@ -3839,7 +3839,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      'experimental-client-ui-home-inbox MemberPeek',
+      'experimental-client-ui-home-inbox MemberTaskPeek',
+      'experimental-client-ui-home-inbox MemberMilestonePeek',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'shell.peek\', () => ctx.slots.register(\n      { name: \'shell.peek\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-layout/src/client/index.ts:126',

@@ -150,6 +150,11 @@ export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation
 /** Largest avatar payload accepted into the blob table, in base64 characters. */
 const MAX_BLOB_CHARS = 1_500_000
 
+/** Task agreement fields a caller may replace. */
+export type TaskAgreementPatch = Partial<Pick<TaskMetaRecord,
+  'objective' | 'acceptanceCriteria' | 'expectedOutputs' | 'acceptanceRuleId' | 'ownerPrincipalId' | 'collaboratorIds' |
+  'priority' | 'budget' | 'outputPageId' | 'cancelReason' | 'reopenReason' | 'failedChecks'>>
+
 /** One project path compared with space pages. */
 export interface PathMembership {
   readonly relativePath: string
@@ -2278,7 +2283,10 @@ export default class SpaceRegistry extends Service {
         text: dispatch.text, actorId: dispatch.actorId, assigneeAgentId: ai?.id ?? null,
         ...(ai === undefined ? {} : { taskAgreement: { requestId, objective: dispatch.text, acceptanceCriteria: '' } }) })
       const meta = this.requireTaskMeta().get(created.page.id) ?? this.emptyTask()
-      await this.saveTask(created.page.id, meta.revision, { objective: dispatch.text, ownerPrincipalId: dispatch.targetPrincipalId })
+      // The dispatch posts its own notice with the sent text, so it skips the agreement writer's notice.
+      await this.writeTaskAgreement(created.page.id, meta.revision, {
+        objective: dispatch.text, ownerPrincipalId: dispatch.targetPrincipalId,
+      })
       if (created.page.status === 'draft') await this.transitionTask(created.page.id, 'queued', dispatch.actorId)
       await this.updateTeamDispatch(dispatchId, { taskPageId: created.page.id })
       await this.recordTeamActivity(dispatch.spaceId, dispatch.actorId, 'team-task-created', created.page.id, dispatch.text)
@@ -6746,6 +6754,47 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * List the notices addressed to one person on pages they can read now, newest first. Shared notices, which name no
+   * recipient, are not included.
+   * @param spaceId - containing space.
+   * @param principalId - recipient.
+   * @returns each notice with the current title and kind of its active page; archived notices stay listed.
+   */
+  listAddressedNotices(spaceId: string, principalId: string): readonly (Stored<NoticeRecord> & {
+    readonly pageTitle: string
+    readonly pageKind: PageRecord['kind']
+  })[] {
+    return [...this.requireNotices().entries()].flatMap(([id, notice]) => {
+      if (notice.spaceId !== spaceId || notice.recipientPrincipalId !== principalId) return []
+      const page = this.requirePages().get(notice.pageId)
+      if (page === undefined || page.lifecycle !== 'active' || !this.principalCan(notice.pageId, principalId, 'read')) return []
+      return [{ id, ...notice, pageTitle: page.title, pageKind: page.kind }]
+    }).toSorted((left, right) => right.createdAt.localeCompare(left.createdAt))
+  }
+
+  /**
+   * Mark one addressed notice read and archive it.
+   * @param spaceId - containing space.
+   * @param noticeId - notice to resolve.
+   * @param actorId - the notice's recipient.
+   * @param authorize - optional current authority check made before the write.
+   * @returns `not-found` when the notice is absent, unreadable, or not addressed to the actor; `not-open` when it is already
+   * archived; otherwise `resolved`.
+   */
+  async resolveNotice(spaceId: string, noticeId: string, actorId: string,
+    authorize?: () => boolean): Promise<'resolved' | 'not-found' | 'not-open'> {
+    return this.exclusive(`notice:${noticeId}`, async () => {
+      const notice = this.requireNotices().get(noticeId)
+      if (notice === undefined || notice.spaceId !== spaceId || notice.recipientPrincipalId !== actorId
+        || !this.principalCan(notice.pageId, actorId, 'read') || authorize?.() === false) return 'not-found'
+      if (notice.archivedAt !== null) return 'not-open'
+      const now = new Date().toISOString()
+      await this.requireNotices().put(noticeId, { ...notice, archivedAt: now, readAt: notice.readAt ?? now })
+      return 'resolved'
+    })
+  }
+
+  /**
    * Refresh derived search and lookup rows atomically from committed pages and references; equal rows write nothing.
    * A failure preserves the prior index without rolling back its authoritative page changes.
    * @param spaceId - space id.
@@ -8006,16 +8055,28 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Replace the task agreement. The task revision must match.
+   * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice.
    * @param pageId - task page.
    * @param expectedRevision - task revision the caller read.
    * @param patch - agreement fields.
    * @param authorize - optional current delegation checked inside the agreement writer.
    * @returns the stored agreement.
    */
-  async saveTask(pageId: string, expectedRevision: number, patch: Partial<Pick<TaskMetaRecord,
-    'objective' | 'acceptanceCriteria' | 'expectedOutputs' | 'acceptanceRuleId' | 'ownerPrincipalId' | 'collaboratorIds' | 'priority' | 'budget' | 'outputPageId' | 'cancelReason' | 'reopenReason' | 'failedChecks'>>,
-  authorize?: () => void): Promise<TaskMetaRecord> {
+  async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch,
+    authorize?: () => void): Promise<TaskMetaRecord> {
+    const previousOwner = this.requireTaskMeta().get(pageId)?.ownerPrincipalId ?? null
+    const next = await this.writeTaskAgreement(pageId, expectedRevision, patch, authorize)
+    const owner = patch.ownerPrincipalId
+    const kind = owner == null || owner === previousOwner ? undefined : this.requirePrincipals().get(owner)?.kind
+    if (owner != null && (kind === 'local-user' || kind === 'account')) {
+      const page = this.requirePage(pageId)
+      await this.addNotice(page.spaceId, pageId, 'assignment', page.title, owner)
+    }
+    return next
+  }
+
+  private async writeTaskAgreement(pageId: string, expectedRevision: number, patch: TaskAgreementPatch,
+    authorize?: () => void): Promise<TaskMetaRecord> {
     return this.exclusive(`task:${pageId}`, async () => {
       authorize?.()
       const page = this.requirePage(pageId)

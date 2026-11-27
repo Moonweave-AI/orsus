@@ -647,6 +647,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   StructuredPlanState: 'workspace.md',
   StructuredPlanRequestReceipt: 'workspace.md',
   TaskMetaRecord: 'workspace.md',
+  TaskAgreementPatch: 'workspace.md',
+  NoticeRecord: 'workspace.md',
   TaskRelations: 'workspace.md',
   TaskRelationsRequest: 'workspace.md',
   NativeProjectAuthorization: 'workspace.md',

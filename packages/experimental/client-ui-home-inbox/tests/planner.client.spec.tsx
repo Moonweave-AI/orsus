@@ -32,7 +32,7 @@ function ok<T>(value: T): RemoteResult<T> {
 }
 
 function view(patch: Partial<PlannerView> = {}): PlannerView {
-  return { generatedAt: NOW.getTime(), tasks: [], lanes: [], propertiesConfigured: true, ...patch }
+  return { generatedAt: NOW.getTime(), tasks: [], dueTasks: [], milestones: [], lanes: [], propertiesConfigured: true, ...patch }
 }
 
 function task(patch: Partial<PlannerTask> = {}): PlannerTask {
@@ -127,8 +127,6 @@ describe('the grid', () => {
     fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
     expect(document.querySelector('[data-mode="week"]')).toBeTruthy()
     expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(7)
-    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
-    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
     expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 11)))
     fireEvent.click(screen.getByRole('button', { name: en['page.next'] }))
     expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 18)))
@@ -136,7 +134,7 @@ describe('the grid', () => {
     expect(screen.getByRole('button', { name: en['mode.day'] }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('starts the calendar on Sunday when requested and still hides both weekend days', async () => {
+  it('starts the calendar on Sunday when requested', async () => {
     const weekStart = { getSnapshot: (): WeekStart => 'sunday', subscribe: () => () => {} }
     render(<Planner port={port()} t={makeTranslate(en)} weekStart={weekStart} />)
     await screen.findByRole('heading', { name: en.panel })
@@ -144,9 +142,6 @@ describe('the grid', () => {
     const hours = () => [...range.querySelectorAll('[data-hour="8"]')].map(slot => slot.getAttribute('aria-label'))
     expect(hours()[0]).toBe(formatWeekday(new Date(2026, 10, 8)) + ' 08:00')
     expect(hours()).toHaveLength(7)
-    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
-    expect(hours()[0]).toBe(formatWeekday(new Date(2026, 10, 9)) + ' 08:00')
-    expect(hours()).toHaveLength(5)
   })
 
   it('uses the Chinese labels', async () => {

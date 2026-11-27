@@ -42,7 +42,7 @@ export interface AutomationsEngineOptions {
   readonly ids: () => string
   readonly space: AutomationSpacePort
   readonly duties: Pick<DutyService, 'deliver'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'onChange'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange'>
   readonly limits: RuleLimits
   /** Most stored rules. */
   readonly maxRules: number
@@ -150,12 +150,14 @@ export class AutomationsEngine implements AutomationsService {
     const now = this.now()
     for (const [, run] of [...this.runDomain.table('runs').entries()]) {
       if (run.outcome !== 'running') continue
-      await this.runDomain.table('runs').put(run.id, {
+      const repaired: AutomationRun = {
         ...run,
         outcome: run.receipts.length === 0 ? 'failed' : outcomeOf(run.receipts),
         ...(run.receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: now }),
         reason: 'interrupted by a restart before the run finished',
-      })
+      }
+      await this.runDomain.table('runs').put(run.id, repaired)
+      await this.alertFailure(repaired)
     }
     // Decisions made while interrupted runs were being repaired are visible to the scan.
     this.watchApprovals()
@@ -479,6 +481,28 @@ export class AutomationsEngine implements AutomationsService {
       } catch (error) {
         this.options.report(error)
       }
+    }
+    await this.alertFailure(run)
+  }
+
+  /**
+   * Tell the rule's authorizer about a run with a failed action. The Inbox keeps one alert per run, so later saves of
+   * the run add nothing. A refused alert is reported and leaves the stored run unchanged.
+   */
+  private async alertFailure(run: AutomationRun): Promise<void> {
+    const failed = run.receipts.filter(receipt => receipt.status === 'failed')
+    if (run.outcome === 'running' || (run.outcome !== 'failed' && failed.length === 0)) return
+    const rule = this.ruleDomain.table('rules').get(run.ruleId)
+    if (rule === undefined) return
+    const detail = [run.reason, ...failed.map(receipt => `${receipt.kind}: ${receipt.detail ?? 'failed'}`)]
+      .filter(line => line !== undefined).join('\n')
+    try {
+      await this.options.inbox.postSystemAlert({
+        source: 'automations', incidentId: run.id, to: [rule.authorizer],
+        title: `Automation "${rule.name}" failed`, body: detail, basis: { trigger: run.eventKind },
+      })
+    } catch (error) {
+      this.options.report(error)
     }
   }
 

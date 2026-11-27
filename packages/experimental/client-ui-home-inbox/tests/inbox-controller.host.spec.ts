@@ -73,6 +73,26 @@ interface Options {
   readonly residentError?: Error
   readonly queuedDecision?: Promise<void>
   readonly onDecided?: (id: string) => void
+  readonly notices?: readonly NoticeRow[]
+}
+
+interface NoticeRow {
+  readonly id: string
+  readonly kind: 'mention' | 'assignment' | 'comment' | 'update'
+  readonly pageId: string
+  readonly pageTitle: string
+  readonly pageKind: string
+  readonly summary: string
+  readonly recipientPrincipalId: string
+  readonly archivedAt: string | null
+  readonly createdAt: string
+}
+
+function notice(id: string, patch: Partial<NoticeRow> = {}): NoticeRow {
+  return {
+    id, kind: 'mention', pageId: `page-${id}`, pageTitle: `Page ${id}`, pageKind: 'content', summary: `Summary ${id}`,
+    recipientPrincipalId: ME, archivedAt: null, createdAt: new Date(NOW.getTime() - 500).toISOString(), ...patch,
+  }
 }
 
 function fixture(options: Options = {}) {
@@ -82,7 +102,18 @@ function fixture(options: Options = {}) {
   ctx.root.accessor('invocation', { get: () => invocation })
   const principals = options.principals ?? { [ME]: { displayName: 'Me' }, [OTHER]: { displayName: 'Other Person' } }
   const residents = options.residents ?? { 'res-1': { name: 'Analyst' } }
+  const notices = new Map((options.notices ?? []).map(row => [row.id, { ...row }]))
+  const resolveNotice = vi.fn(async (space: string, id: string, actor: string, authorize?: () => boolean) => {
+    const row = notices.get(id)
+    if (row === undefined || space !== SPACE || row.recipientPrincipalId !== actor || authorize?.() === false) return 'not-found' as const
+    if (row.archivedAt !== null) return 'not-open' as const
+    notices.set(id, { ...row, archivedAt: NOW.toISOString() })
+    return 'resolved' as const
+  })
   ctx.provide('spaceRegistry', {
+    listAddressedNotices: (_space: string, principal: string) => [...notices.values()]
+      .filter(row => row.recipientPrincipalId === principal),
+    resolveNotice,
     listMembers: () => [],
     getPrincipal: (id: string) => {
       if (options.principalError !== undefined) throw options.principalError
@@ -129,7 +160,7 @@ function fixture(options: Options = {}) {
   const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)
-  return { controller, list, decide, audit, stored, stop, change: (event: InboxChange) => { listener?.(event) } }
+  return { controller, list, decide, audit, stored, resolveNotice, stop, change: (event: InboxChange) => { listener?.(event) } }
 }
 
 it('streams only newly posted agent requests for the verified recipient and stops on abort', async () => {
@@ -384,5 +415,63 @@ describe('decide', () => {
     expect(decide).toHaveBeenCalledTimes(1)
     expect(audit('a1')).toEqual([expect.objectContaining({ action: 'approved' })])
     expect(audit('a2')).toEqual([])
+  })
+})
+
+describe('Space notices and system alerts', () => {
+  it('lists addressed mentions and assignments beside stored items, newest first, and names the alert source', async () => {
+    const { controller } = fixture({
+      items: [
+        item('system-alert:automations:run-1', { kind: 'alert', createdAt: NOW.getTime() - 100 }),
+        item('system-alert:malformed', { kind: 'alert', createdAt: NOW.getTime() - 900 }),
+        item('plain', { kind: 'mention', createdAt: NOW.getTime() - 2000 }),
+      ],
+      notices: [
+        notice('m'),
+        notice('a', { kind: 'assignment', pageKind: 'task', createdAt: new Date(NOW.getTime() - 50).toISOString() }),
+        notice('old', { archivedAt: NOW.toISOString(), createdAt: new Date(NOW.getTime() - 3000).toISOString() }),
+        notice('shared', { kind: 'comment' }),
+        notice('edited', { kind: 'update' }),
+      ],
+    })
+    const view = await controller.list(signal())
+    expect(view.truncated).toBe(false)
+    expect(view.items.map(row => row.id)).toEqual([
+      'space-notice:a', 'system-alert:automations:run-1', 'space-notice:m', 'system-alert:malformed', 'plain', 'space-notice:old',
+    ])
+    expect(view.items[0]).toEqual({
+      id: 'space-notice:a', kind: 'assignment', title: 'Summary a', body: 'Page a', section: 'other', storedSection: 'assignment',
+      state: 'open', from: '', fromAgent: false, createdAt: NOW.getTime() - 50, basis: {}, notice: { spaceId: 'space-1', pageId: 'page-a', task: true },
+    })
+    expect(view.items[1]).toMatchObject({ alertSource: 'automations' })
+    expect(view.items[2]).toMatchObject({ notice: { spaceId: 'space-1', pageId: 'page-m', task: false } })
+    expect(view.items[3]).not.toHaveProperty('alertSource')
+    expect(view.items[5]).toMatchObject({ state: 'done', section: 'cleared' })
+  })
+
+  it('keeps the newest rows within the scan limit and reports the rest', async () => {
+    const { controller } = fixture({ scanLimit: 1, notices: [notice('m')], items: [item('older', { createdAt: 1 })] })
+    const view = await controller.list(signal())
+    expect(view.items.map(row => row.id)).toEqual(['space-notice:m'])
+    expect(view.truncated).toBe(true)
+  })
+
+  it('resolves a notice with done and refuses every other operation on it', async () => {
+    const { controller, resolveNotice, decide } = fixture({ notices: [notice('m'), notice('other', { recipientPrincipalId: OTHER })] })
+    const id = 'space-notice:m'
+    expect(await controller.decide({ ids: [id], decision: 'approved' }, signal()))
+      .toEqual({ settled: [], failed: [{ id, code: 'invalid' }] })
+    for (const call of [
+      () => controller.setLater({ ids: [id], later: true }, signal()),
+      () => controller.snooze({ ids: [id], until: NOW.getTime() + 1000 }, signal()),
+      () => controller.reopen({ id, completion: 1 }, signal()),
+      () => controller.reply({ id, body: 'hello' }, signal()),
+    ]) expect(await call()).toEqual({ settled: [], failed: [{ id, code: 'invalid' }] })
+    expect(await controller.decide({ ids: [id, 'space-notice:other', 'space-notice:gone'], decision: 'done' }, signal()))
+      .toEqual({ settled: [id], failed: [{ id: 'space-notice:other', code: 'not-found' }, { id: 'space-notice:gone', code: 'not-found' }] })
+    expect(await controller.decide({ ids: [id], decision: 'done' }, signal()))
+      .toEqual({ settled: [], failed: [{ id, code: 'not-open' }] })
+    expect(resolveNotice).toHaveBeenCalledTimes(4)
+    expect(decide).not.toHaveBeenCalled()
   })
 })
