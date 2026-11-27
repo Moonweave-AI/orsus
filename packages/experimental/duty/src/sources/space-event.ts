@@ -10,11 +10,11 @@ import { TriggerEventId, type TriggerSource } from '../types.ts'
  * Configuring a reason outside this list fails at construction.
  */
 export const SPACE_CHANGE_REASONS = [
-  'acceptance-association-restored', 'acceptance-baseline', 'agent-deleted', 'agent-saved', 'agent-session',
+  'acceptance-association-restored', 'acceptance-baseline', 'agent-deleted', 'agent-directory', 'agent-saved', 'agent-session',
   'agent-status-changed', 'audience', 'comment-added', 'comment-answered', 'comment-deleted',
   'comment-edited', 'comment-reply-state', 'comment-resolved', 'cursor', 'formal-plan', 'grant',
   'grant-revoked', 'member', 'member-responsibility', 'member-role', 'mount-attached', 'mount-changed',
-  'mount-detached', 'page-created', 'page-deleted', 'page-purged', 'page-restored', 'page-trashed',
+  'mount-detached', 'navigation-exclusion', 'notice-resolved', 'page-created', 'page-deleted', 'page-purged', 'page-restored', 'page-trashed',
   'page-updated', 'page-visited', 'preview-rejected', 'project', 'property', 'property-button',
   'property-copy', 'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added',
   'reference-removed', 'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session',
