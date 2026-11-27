@@ -40,8 +40,8 @@ function fail(error: RemoteFailure): RemoteResult<AppCenterView> {
 function port(
   read: AppCenterPort['read'] = async () => ok(view()),
   replace: AppCenterPort['replace'] = async () => ok(view()),
-): AppCenterPort {
-  return { read: vi.fn(read), replace: vi.fn(replace) }
+) {
+  return { read: vi.fn(read), replace: vi.fn(replace) } satisfies AppCenterPort
 }
 
 const pending = <T,>() => {

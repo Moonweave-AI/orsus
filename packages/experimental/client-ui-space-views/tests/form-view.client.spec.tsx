@@ -326,16 +326,16 @@ describe('FormView notices', () => {
   ] as const
 
   it.each(failures)('shows the notice for %s', async (code, key) => {
-    draw(null, vi.fn(async () => ({ ok: false, code }) as FormClientResult))
+    draw(null, vi.fn(async (): Promise<FormClientResult> => ({ ok: false, code })))
     await typeTitle('Hello')
     fireEvent.submit(screen.getByRole('form'))
     await screen.findByText(en[key])
   })
 
   it('tells the member when automations did not finish', async () => {
-    draw(null, vi.fn(async () => ({
+    draw(null, vi.fn(async (): Promise<FormClientResult> => ({
       ok: true, value: { pageId: 'page', automations: 'incomplete', unstored: [], aborted: false },
-    }) as FormClientResult))
+    })))
     await typeTitle('Hello')
     fireEvent.submit(screen.getByRole('form'))
     await screen.findByText(en['form.automationsIncomplete'])

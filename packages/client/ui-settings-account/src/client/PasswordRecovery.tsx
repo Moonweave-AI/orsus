@@ -52,8 +52,8 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
   useEffect(() => { (step === 'done' ? backButton.current : field.current)?.focus() }, [step])
   useEffect(() => {
     if (remaining === 0) return
-    const timer = setTimeout(() => setNow(Date.now()), 1000)
-    return () => clearTimeout(timer)
+    const timer = setTimeout(() => { setNow(Date.now()) }, 1000)
+    return () => { clearTimeout(timer) }
   }, [now, remaining])
 
   async function run(action: () => Promise<void>, failure: PasswordRecoveryKey): Promise<void> {
@@ -101,16 +101,16 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
         else reset()
       }} aria-busy={busy}>
         {step === 'email' ? <label className={css.field}>{t('email')}
-          <input ref={field} type="email" autoComplete="email" required disabled={busy} value={address} onChange={event => setAddress(event.target.value)} />
+          <input ref={field} type="email" autoComplete="email" required disabled={busy} value={address} onChange={(event) => { setAddress(event.target.value) }} />
         </label> : <>
           <p className={css.description}>{t('resetSent').replace('{email}', address)}</p>
           <label className={css.field}>{t('resetCode')}
             <input ref={field} autoComplete="one-time-code" required disabled={busy} value={token}
-              onChange={event => setToken(event.target.value)} />
+              onChange={(event) => { setToken(event.target.value) }} />
           </label>
           <label className={css.field}>{t('resetNewPassword')}
             <input type="password" autoComplete="new-password" required disabled={busy} value={password}
-              onChange={event => setPassword(event.target.value)} />
+              onChange={(event) => { setPassword(event.target.value) }} />
           </label>
           <div className={css.passwordGuidance}>
             <meter min={0} max={3} value={strength} aria-label={t('resetStrength')} />
@@ -122,7 +122,7 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
           </div>
           <label className={css.field}>{t('confirmPassword')}
             <input type="password" autoComplete="new-password" required disabled={busy} value={confirm}
-              onChange={event => setConfirm(event.target.value)} />
+              onChange={(event) => { setConfirm(event.target.value) }} />
           </label>
           <button type="button" className={css.switchAction} disabled={busy || remaining > 0} onClick={send}>
             {remaining > 0 ? t('resetResendIn').replace('{seconds}', String(remaining)) : t('resetResend')}

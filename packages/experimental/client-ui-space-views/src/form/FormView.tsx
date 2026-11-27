@@ -1,6 +1,6 @@
 /** Saved form. Field names and values are plain text. Submission uses the signed-in member. */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { Context } from '@moonweaveai/cordis'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
@@ -42,7 +42,8 @@ export function FormView(props: FormViewProps): ReactNode {
 }
 
 function AuthorizedForm(props: FormViewProps & { access: Context['uiSpaceMemberAccess'] }): ReactNode {
-  const { revision, signal } = useSyncExternalStore(props.access.subscribe, props.access.getSnapshot)
+  const subscribe = useCallback((listener: () => void) => props.access.subscribe(listener), [props.access])
+  const { revision, signal } = useSyncExternalStore(subscribe, () => props.access.getSnapshot())
   if (signal === undefined || signal.aborted) return <p role="status">{props.t('form.signIn')}</p>
   return <FormPanel key={JSON.stringify([props.view.id, revision])} {...props} accessSignal={signal} />
 }
@@ -154,7 +155,7 @@ function FormBody(
       <button className={css.submit} type="submit" disabled={busy || (status === 'form.outcomeUnknown' || status === 'form.conflict')}>{busy ? t('form.submitting') : t('form.submit')}</button>
       <p className={css.status} role="status">{status === null ? '' : t(status)}</p>
       {savedPage === null || onOpen === undefined ? null
-        : <button type="button" onClick={() => onOpen(savedPage)}>{t('form.openResponse')}</button>}
+        : <button type="button" onClick={() => { onOpen(savedPage) }}>{t('form.openResponse')}</button>}
     </form>
   )
 }

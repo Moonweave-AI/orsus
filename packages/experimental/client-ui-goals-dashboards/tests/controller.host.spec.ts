@@ -441,7 +441,7 @@ describe('dashboard Host adapter', () => {
     expect(initial).toMatchObject({ canShare: true, page: { shared: false } })
     expect(initial.reference).toBeUndefined()
     const shared = await controller.edit(request, signal())
-    expect(shared).toMatchObject({ page: { shared: true, headRevisionId: page.headRevisionId }, reference: expect.any(String) })
+    expect(shared).toMatchObject({ page: { shared: true, headRevisionId: page.headRevisionId }, reference: expect.any(String) as string })
     await expect(controller.edit(request, signal())).rejects.toMatchObject({ code: 'dashboard/conflict' })
     const unshare = { ...request, edit: { kind: 'set-sharing' as const, shared: false, expectedShared: true } }
     ledger.denial.set(`${page.id}:share`, named('SpaceStateError', 'page/forbidden'))

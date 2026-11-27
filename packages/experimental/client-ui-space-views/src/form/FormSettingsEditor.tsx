@@ -65,7 +65,8 @@ export function FormSettingsEditor({ load, save, properties, t, onSaved }: FormS
   return <form className={css.form} aria-label={t('form.editSettings')} onSubmit={(event) => { void submit(event) }}>
     <label className={css.field}>
       {t('form.submitter')}
-      <select value={settings.submitter} disabled={busy} onChange={event => update({ submitter: event.target.value as SubmitterPolicy })}>
+      <select value={settings.submitter} disabled={busy}
+        onChange={(event) => { update({ submitter: event.target.value as SubmitterPolicy }) }}>
         <option value="members">{t('form.policy.members')}</option>
         <option value="guests">{t('form.policy.guests')}</option>
         <option value="public-link">{t('form.policy.publicLink')}</option>
@@ -75,7 +76,7 @@ export function FormSettingsEditor({ load, save, properties, t, onSaved }: FormS
       <legend>{t('form.settingsFields')}</legend>
       {fields.map(field => <label key={field.id} className={css.check}>
         <input type="checkbox" checked={settings.fields.includes(field.id)}
-          onChange={event => update({ fields: toggle(settings.fields, field.id, event.target.checked) })} />
+          onChange={(event) => { update({ fields: toggle(settings.fields, field.id, event.target.checked) }) }} />
         {field.name}
       </label>)}
     </fieldset>
@@ -83,7 +84,7 @@ export function FormSettingsEditor({ load, save, properties, t, onSaved }: FormS
       <legend>{t('form.settingsRules')}</legend>
       {editor.rules.map(rule => <label key={rule.id} className={css.check}>
         <input type="checkbox" checked={settings.onSubmit.includes(rule.id)}
-          onChange={event => update({ onSubmit: toggle(settings.onSubmit, rule.id, event.target.checked) })} />
+          onChange={(event) => { update({ onSubmit: toggle(settings.onSubmit, rule.id, event.target.checked) }) }} />
         {rule.name}
       </label>)}
       {editor.rules.length === 0 ? <p>{t('form.noRules')}</p> : null}

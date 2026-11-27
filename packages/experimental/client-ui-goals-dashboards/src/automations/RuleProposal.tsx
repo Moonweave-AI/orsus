@@ -69,6 +69,7 @@ export function RuleProposal({ request, accessSignal, port, t }: RuleProposalPro
       const result = await port.decideProposal({
         sessionId, seq, ...(kind === 'enable' ? { kind, scopePage: scope } : { kind }),
       }, accessSignal)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (accessSignal.aborted) return
       if (result.ok) setView(result.value)
       else {
@@ -76,9 +77,11 @@ export function RuleProposal({ request, accessSignal, port, t }: RuleProposalPro
         retry(attempt => attempt + 1)
       }
     } catch {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!accessSignal.aborted) setError('proposal.unconfirmed')
     } finally {
       resolving.current = false
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!accessSignal.aborted) setBusy(false)
     }
   }

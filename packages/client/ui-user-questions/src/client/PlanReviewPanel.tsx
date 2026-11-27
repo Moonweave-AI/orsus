@@ -71,6 +71,7 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
     setEditing(false)
   }
   const noteKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
     if (event.nativeEvent.isComposing || event.keyCode === 229 || busy) return
     if (event.key === 'Escape') {
       event.stopPropagation()

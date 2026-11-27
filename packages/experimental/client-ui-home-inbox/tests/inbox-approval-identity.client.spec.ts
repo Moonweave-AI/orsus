@@ -41,7 +41,9 @@ function observable<T>(initial: T) {
 
 /** The parts of the Space screen store that member access reads. */
 function fakeStore(actorId: string | null) {
-  const screen = observable({ spaceId: VIEWER.spaceId as string | null, actorId, memberAccessVersion: 0 })
+  const initial: { spaceId: string | null; actorId: string | null; memberAccessVersion: number } =
+    { spaceId: VIEWER.spaceId, actorId, memberAccessVersion: 0 }
+  const screen = observable(initial)
   const member = { lease: actorId === null ? undefined : new AbortController(), pending: false }
   const store = {
     getSnapshot: () => screen.getSnapshot() as never,

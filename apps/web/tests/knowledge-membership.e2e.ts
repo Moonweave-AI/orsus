@@ -16,7 +16,7 @@ it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when
     extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', orgProfile)),
     extraInstallAnchors: [fileURLToPath(new URL('package.json', orgProfile))],
   })
-  onTestFinished(host.close)
+  onTestFinished(() => host.close())
   const space = await host.ctx.spaceRegistry.createSpace('Knowledge browser evidence')
   const member = await host.ctx.spaceRegistry.inviteMember(space.id, 'owner', 'Knowledge Reader', 'member', password)
   const evidence = await host.ctx.spaceRegistry.createPage({

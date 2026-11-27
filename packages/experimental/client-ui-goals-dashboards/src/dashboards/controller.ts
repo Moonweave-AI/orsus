@@ -87,6 +87,7 @@ export class DashboardsController extends TypertRemoteService {
    * @returns task, goal, automation, and agent-load metrics for this member; an unavailable capability is null.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async pulse(signal: AbortSignal): Promise<DashboardPulse> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -189,6 +190,7 @@ export class DashboardsController extends TypertRemoteService {
    * @returns page identity, current head and caller-authorized chart previews.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async list(signal: AbortSignal): Promise<readonly DashboardPageSummary[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -234,6 +236,7 @@ export class DashboardsController extends TypertRemoteService {
    * @returns the page and its cards.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async get(request: { readonly pageId: string }, signal: AbortSignal): Promise<DashboardView> {
     signal.throwIfAborted()
     return this.read(this.authenticate(), request.pageId, signal)
@@ -320,19 +323,25 @@ export class DashboardsController extends TypertRemoteService {
   async edit(request: DashboardEditRequest, signal: AbortSignal): Promise<DashboardView> {
     signal.throwIfAborted()
     const member = this.authenticate()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const page = this.writable(member, request?.pageId)
     this.text(request.expectedHeadId)
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (request.edit?.kind === 'set-sharing') return this.setSharing(member, page.id, request.expectedHeadId, request.edit, signal)
     if (page.headRevisionId !== request.expectedHeadId) throw new RemoteError('dashboard/conflict', 'The dashboard head changed.', {})
     const cards = [...this.parseHead(page).cards]
     const operation = request.edit
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (operation?.kind === 'add') {
       const encoded = this.documentText({ cards: [operation.card] })
       const [card] = parseDashboardDocument(encoded, this.limits()).cards
       if (card === undefined || cards.some(row => row.id === card.id)) throw refused('card-id')
       if (card.kind === 'agent-summary') throw refused('card-kind')
       cards.push(card)
-    } else if (operation?.kind === 'create-summary') {
+    } else if (
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+      operation?.kind === 'create-summary'
+    ) {
       this.text(operation.id)
       if (cards.some(card => card.id === operation.id || card.kind === 'agent-summary')) throw refused('card-id')
       if (this.config.maxSources === 0
@@ -341,19 +350,26 @@ export class DashboardsController extends TypertRemoteService {
       }
       cards.push({ kind: 'agent-summary', id: operation.id, title: operation.title, body: operation.body,
         authorId: member.principalId, generatedAt: new Date().toISOString(), sources: [page.id] })
-    } else if (operation?.kind === 'rewrite') {
+    } else if (
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+      operation?.kind === 'rewrite'
+    ) {
       this.text(operation.cardId)
       const index = cards.findIndex(card => card.id === operation.cardId)
       const card = cards[index]
       if (card?.kind !== 'agent-summary') throw notFound('summary')
       cards[index] = { ...card, body: operation.body, authorId: member.principalId, generatedAt: new Date().toISOString() }
-    } else if (operation?.kind === 'move' || operation?.kind === 'remove') {
+    } else if (
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+      operation?.kind === 'move' || operation?.kind === 'remove'
+    ) {
       this.text(operation.cardId)
       const index = cards.findIndex(card => card.id === operation.cardId)
       if (index < 0) throw notFound('card')
       const [card] = cards.splice(index, 1)
       if (card === undefined) throw notFound('card')
       if (operation.kind === 'move') {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
         if (operation.direction !== 'earlier' && operation.direction !== 'later') throw badRequest('Unknown card direction.')
         cards.splice(Math.max(0, index + (operation.direction === 'earlier' ? -1 : 1)), 0, card)
       }
@@ -373,6 +389,7 @@ export class DashboardsController extends TypertRemoteService {
   async setTrashed(request: DashboardTrashRequest, signal: AbortSignal): Promise<DashboardPageSummary> {
     signal.throwIfAborted()
     const member = this.authenticate()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     this.text(request?.pageId)
     this.text(request.expectedHeadId)
     if (typeof request.trashed !== 'boolean') throw badRequest('Trash selection must be boolean.')

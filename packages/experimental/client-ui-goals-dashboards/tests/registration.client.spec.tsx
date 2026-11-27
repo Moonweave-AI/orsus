@@ -31,7 +31,9 @@ async function setup(authenticated = true, pulse?: DashboardPulse) {
   if (pulse !== undefined) loadPulse.mockResolvedValue(result(pulse))
   const dashboardPage = pulse === undefined ? scripted : new Proxy<DashboardsPort>({ ...scripted, pulse: loadPulse }, {
     get(target, key, receiver) {
-      return key === 'pulse' ? (signal: AbortSignal) => loadPulse(signal) : Reflect.get(target, key, receiver)
+      if (key === 'pulse') return (signal: AbortSignal) => loadPulse(signal)
+      const member: unknown = Reflect.get(target, key, receiver)
+      return member
     },
   })
   const peekDefinitions = new Map<string, PeekDefinition>()
@@ -81,7 +83,7 @@ describe('dashboard browser plugin', () => {
     expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 14 })
     const entry = sidebar[0]
     const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
-      ? (entry.options.label as () => string)()
+      ? entry.options.label()
       : undefined
     expect(label).toBe(en.panel)
     expect(runtime.ctx.locale.bind('dashboards')('panel')).toBe(en.panel)

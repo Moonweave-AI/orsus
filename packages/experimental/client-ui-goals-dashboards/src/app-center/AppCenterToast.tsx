@@ -1,5 +1,5 @@
 /** Save outcome toast hosted in the frame-wide overlay so it survives leaving the Plugins page. */
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import { IconWarningOutlineRegular, Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AppCenterTranslate } from './model.ts'
 import type { AppCenterNotices } from './notices.ts'
@@ -23,7 +23,8 @@ function holdMs(text: string): number {
  * @returns the toast, or nothing when no notice is showing.
  */
 export function AppCenterToast({ notices, t }: AppCenterToastProps): ReactNode {
-  const notice = useSyncExternalStore(notices.subscribe, notices.get)
+  const subscribe = useCallback((listener: () => void) => notices.subscribe(listener), [notices])
+  const notice = useSyncExternalStore(subscribe, () => notices.get())
   if (notice === null) return null
   const text = t(notice.key)
   return (

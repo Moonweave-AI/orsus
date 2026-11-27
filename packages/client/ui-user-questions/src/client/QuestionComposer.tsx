@@ -430,6 +430,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
   }
 
   const chooseByNumber = (event: KeyboardEvent<HTMLElement>): void => {
+    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
     if (minimized || locked || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
       || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
       || !(event.target instanceof HTMLElement) || event.target.closest('input, textarea, select, [contenteditable]') !== null

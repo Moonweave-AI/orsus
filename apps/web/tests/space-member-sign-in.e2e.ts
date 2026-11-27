@@ -20,7 +20,7 @@ async function setup(options: Pick<LaunchOptions, 'publicMount' | 'remoteAuthori
     extraInstallAnchors: [installAnchor],
     ...options,
   })
-  onTestFinished(host.close)
+  onTestFinished(() => host.close())
   await host.ctx.workspaceRegistry.create(host.workspaceCwd)
   return host
 }
@@ -138,7 +138,7 @@ it.skipIf(webSnapshotMode() === 'record')('binds the returned member after brows
   const space = await host.ctx.spaceRegistry.createSpace(title)
   const { launchSamlIdp } = await import('../../../packages/experimental/space-peer-auth/tests/fixtures/saml-idp.ts')
   const idp = await launchSamlIdp({ subject: name })
-  onTestFinished(idp.close)
+  onTestFinished(() => idp.close())
   await host.ctx.spaceRegistry.updateSettings(space.id, space.settings.revision, { samlMetadataUrl: idp.metadataUrl })
   const peerRow = [...host.ctx.loader.entries()].find(entry => entry.options.id === 'sign-in-space-peer')
   if (peerRow === undefined) throw new Error('The browser sign-in fixture did not load the Space peer adapter')

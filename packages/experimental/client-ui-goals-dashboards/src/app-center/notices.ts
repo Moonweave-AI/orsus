@@ -21,18 +21,18 @@ export interface AppCenterNotices {
    */
   publish(key: AppCenterKey, tone: AppCenterNotice['tone']): void
   /** Clear the current notice. */
-  dismiss(): void
+  readonly dismiss: () => void
   /**
    * Subscribe to changes.
    * @param listener - called after every publish or dismiss.
    * @returns the unsubscribe function.
    */
-  subscribe(listener: () => void): () => void
+  readonly subscribe: (listener: () => void) => () => void
   /**
    * Read the current notice.
    * @returns the notice, or null when none is showing.
    */
-  get(): AppCenterNotice | null
+  readonly get: () => AppCenterNotice | null
 }
 
 /**

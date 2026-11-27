@@ -15,7 +15,10 @@ const resident = ResidentId('operator')
 const threadId = ThreadId('handoff-operations')
 const t: TranslateNS<'org-governance'> = (key, params) => {
   const text = en[key as GovernanceKey] ?? key
-  return text.replace(/\{(\w+)\}/g, (_, token: string) => String(params?.[token] ?? ''))
+  return text.replace(/\{(\w+)\}/g, (_, token: string) => {
+    const value = params?.[token]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  })
 }
 
 afterEach(cleanup)
@@ -50,7 +53,7 @@ it('scopes threads and dispatch targets to the selected circle and sends real re
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Dispatch' })) })
   expect(screen.getByText('Objective delivered')).toBeDefined()
   expect(port.dispatch).toHaveBeenCalledExactlyOnceWith(
-    { residentId: resident, objective: 'Review the queue', requestKey: expect.any(String) }, expect.any(AbortSignal),
+    { residentId: resident, objective: 'Review the queue', requestKey: expect.any(String) as string }, expect.any(AbortSignal),
   )
   expect(screen.getByRole('button', { name: 'Freeze thread' })).toHaveProperty('disabled', false)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Freeze thread' })) })

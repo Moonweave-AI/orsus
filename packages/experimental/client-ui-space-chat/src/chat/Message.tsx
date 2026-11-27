@@ -322,13 +322,13 @@ export function ChannelRun({ run, message, channel, port, t, onChanged, onOpen, 
           setPanel(undefined)
           setOutcome(undefined)
         }}
-        onReassign={owner => execute(() => port.reassign({ ...target, residentId: owner.id }, accessSignal),
-          value => reassignOutcome(value, owner.name, t))}
-        onFreeze={reason => execute(() => port.freeze({ ...target, reason }, accessSignal),
-          () => ({ tone: 'info', notice: { key: 'result.freeze' } }))}
-        onEscalate={() => execute(() => port.escalate(target, accessSignal), value => ({
+        onReassign={(owner) => { execute(() => port.reassign({ ...target, residentId: owner.id }, accessSignal),
+          value => reassignOutcome(value, owner.name, t)) }}
+        onFreeze={(reason) => { execute(() => port.freeze({ ...target, reason }, accessSignal),
+          () => ({ tone: 'info', notice: { key: 'result.freeze' } })) }}
+        onEscalate={() => { execute(() => port.escalate(target, accessSignal), value => ({
           tone: 'info', notice: { key: 'run.escalated', params: { name: value.target } },
-        }))} />}
+        })) }} />}
       {panel === undefined && outcome !== undefined && <p ref={status} tabIndex={-1} className={outcome.tone === 'info' ? css.result : css.problem}
         role={outcome.tone === 'info' ? 'status' : 'alert'}>
         {t(outcome.notice.key, outcome.notice.params)}

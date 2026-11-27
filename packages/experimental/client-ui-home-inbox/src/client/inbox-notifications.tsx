@@ -1,6 +1,6 @@
 /** In-app notifications for new approval requests from the authorized Inbox stream. */
 import type { Context } from '@moonweaveai/cordis'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import { NS } from '../inbox/locales.ts'
@@ -14,8 +14,10 @@ function InboxNotifications({ preferences, memberAccess, openApprovals, openInbo
   readonly openApprovals: () => ApprovalStream
   readonly openInbox: () => void
 }) {
-  const enabled = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot).value?.inboxNotificationsEnabled === true
-  const access = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  const subscribePreferences = useCallback((listener: () => void) => preferences.subscribe(listener), [preferences])
+  const enabled = useSyncExternalStore(subscribePreferences, () => preferences.getSnapshot()).value?.inboxNotificationsEnabled === true
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const access = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
   const signal = access.signal
   const [notice, setNotice] = useState<{ readonly id: string; readonly signal: AbortSignal } | null>(null)
   useEffect(() => {
@@ -30,6 +32,7 @@ function InboxNotifications({ preferences, memberAccess, openApprovals, openInbo
     signal.addEventListener('abort', stop, { once: true })
     void (async () => {
       for await (const frame of stream) {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- stop() can run while the next stream frame is awaited.
         if (disposed) break
         frame.accept()
         setNotice({ id: frame.value, signal })

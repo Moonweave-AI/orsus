@@ -27,7 +27,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
   try {
     // The scaffold installs its route-only model after Loader startup. Duty resolves its model when mounted.
     const dutyPath = new URL('../../../packages/experimental/duty/lib/index.js', import.meta.url).href
-    const duty: typeof import('@moonweaveai/dsh-experimental-duty') = await import(dutyPath)
+    const duty = await import(dutyPath) as typeof import('@moonweaveai/dsh-experimental-duty')
     await scaffold.ctx.plugin(duty, duty.Config({ triageModel: 'cantilune-official/cantilune-v4-flash' }))
     await scaffold.ctx.loader.await()
 

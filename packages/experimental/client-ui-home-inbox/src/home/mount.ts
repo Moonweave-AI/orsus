@@ -75,12 +75,12 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const injected = () => {
     const layout = ctx.get('layout')
     const navigateSetup = ctx.get('uiSpaceNavigateSetup')
-    const knowledge = ctx.get('remote.knowledgePage')
+    const knowledge: unknown = ctx.get('remote.knowledgePage')
     const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
     const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
     const setup = (destination: () => void) => () => {
       if (layout === undefined) return
-      ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => layout.selectPanel(PANEL_ID) })
+      ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) } })
       destination()
     }
     return {
@@ -91,14 +91,14 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       automations: automationSources(),
       planner: ctx.remote.planner,
       goals: ctx.get('remote.goalsPage') as HomeGoalsPort | undefined,
-      ask: palette === undefined || knowledge === undefined ? undefined : () => palette.open({ query: '@' }),
+      ask: palette === undefined || knowledge === undefined ? undefined : () => { palette.open({ query: '@' }) },
       openPanel: layout === undefined ? undefined : (id: Parameters<NonNullable<HomeInjected['openPanel']>>[0]) => {
         if (hasPanel(id)) layout.selectPanel(id as MainPanelId)
       },
       setupActions: layout === undefined || navigateSetup === undefined ? undefined : {
-        invite: setup(() => navigateSetup('members')),
-        folder: setup(() => navigateSetup('settings')),
-        ...(hasPanel('teams') ? { project: setup(() => navigateSetup('project')) } : {}),
+        invite: setup(() => { navigateSetup('members') }),
+        folder: setup(() => { navigateSetup('settings') }),
+        ...(hasPanel('teams') ? { project: setup(() => { navigateSetup('project') }) } : {}),
         agent: setup(() => {
           if (hasPanel('org-chart')) layout.selectPanel('org-chart' as MainPanelId)
           else navigateSetup('members')

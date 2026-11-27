@@ -1,5 +1,5 @@
 /** Host owner checks, settings writes, and the MCP classifier for the app center. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { AppCenterController } from '../src/app-center/controller.ts'
@@ -17,9 +17,9 @@ afterEach(async () => {
 })
 
 function setLive(ref: object, value: unknown): void {
-  const writer = Reflect.get(ref, write)
+  const writer: unknown = Reflect.get(ref, write)
   if (typeof writer !== 'function') throw new Error('missing volatile writer')
-  writer.call(ref, value)
+  Reflect.apply(writer, ref, [value])
 }
 
 function owner(abort = new AbortController()) {
@@ -29,7 +29,7 @@ function owner(abort = new AbortController()) {
 interface Settings {
   configure: ReturnType<typeof vi.fn>
   describe: ReturnType<typeof vi.fn>
-  mutate: ReturnType<typeof vi.fn>
+  mutate: Mock<(namespace: string, ops: { path: string[]; value: unknown }[]) => Promise<void>>
   dispose: ReturnType<typeof vi.fn>
 }
 

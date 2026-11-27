@@ -150,7 +150,7 @@ export class OrgGovernanceController extends TypertRemoteService {
     for (const entry of this.ctx.spaceRegistry.listMembers(member.spaceId)) {
       if (entry.status !== 'active') continue
       const principal = this.ctx.spaceRegistry.getPrincipal(entry.principalId)
-      if (principal?.kind === 'local-user' || principal?.kind === 'account') people.set(entry.principalId, principal.displayName ?? entry.principalId)
+      if (principal?.kind === 'local-user' || principal?.kind === 'account') people.set(entry.principalId, principal.displayName)
     }
     const residentCircles = new Map<ResidentId, GovernanceCircle['id'][]>()
     const targets = new Map<ResidentId, GovernanceTarget>()

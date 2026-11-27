@@ -186,11 +186,11 @@ export class AppCenterController extends TypertRemoteService {
 
 /** Read the loader entry id when the loader attached one. Absent on fibers created with `ctx.plugin()`. */
 function loaderEntryId(fiber: object): string | undefined {
-  const entry = Reflect.get(fiber, 'entry')
+  const entry: unknown = Reflect.get(fiber, 'entry')
   if (typeof entry !== 'object' || entry === null) return undefined
-  const options = Reflect.get(entry, 'options')
+  const options: unknown = Reflect.get(entry, 'options')
   if (typeof options !== 'object' || options === null) return undefined
-  const id = Reflect.get(options, 'id')
+  const id: unknown = Reflect.get(options, 'id')
   return typeof id === 'string' && id.length > 0 ? id : undefined
 }
 
@@ -217,8 +217,8 @@ function readOnly(reason: string): RemoteError<'app-center/read-only'> {
 function settingsConflict(error: unknown): { readonly expected: number; readonly actual: number } | undefined {
   if (typeof error !== 'object' || error === null) return undefined
   if (Reflect.get(error, 'code') !== 'SETTINGS_CONFLICT') return undefined
-  const expected = Reflect.get(error, 'expected')
-  const actual = Reflect.get(error, 'actual')
+  const expected: unknown = Reflect.get(error, 'expected')
+  const actual: unknown = Reflect.get(error, 'actual')
   if (typeof expected !== 'number' || typeof actual !== 'number') return undefined
   return { expected, actual }
 }

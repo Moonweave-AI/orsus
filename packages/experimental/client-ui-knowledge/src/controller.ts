@@ -357,9 +357,11 @@ function allowedSessions(
 }
 
 function sessionCitation(hit: SessionSearchHit, allowed: ReadonlySet<string>, excerptChars: number): Extract<StoredCitation, { kind: 'session' }> | undefined {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- search and memory providers can return incomplete records.
   const id = hit.header?.id
   if (typeof id !== 'string' || !allowed.has(id)) return undefined
   const match = hit.bestMatch
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- search and memory providers can return incomplete records.
   if (match == null) return undefined
   const { snippet, seq } = match
   if (typeof snippet !== 'string' || snippet.trim().length === 0) return undefined
@@ -369,6 +371,7 @@ function sessionCitation(hit: SessionSearchHit, allowed: ReadonlySet<string>, ex
 
 function factCitation(item: MemoryItem, allowed: ReadonlySet<string>, excerptChars: number): Extract<StoredCitation, { kind: 'fact' }> | undefined {
   if (item.untrustedMarker) return undefined
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- search and memory providers can return incomplete records.
   const session = item.source?.session
   if (typeof session !== 'string' || !allowed.has(session)) return undefined
   if (item.statement.trim().length === 0 || item.id.length === 0) return undefined

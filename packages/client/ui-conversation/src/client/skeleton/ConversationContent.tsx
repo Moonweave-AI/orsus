@@ -208,9 +208,11 @@ function FullConversationContent(props: ConversationContentProps) {
       {hero && (task === undefined
         ? <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
           useWorkspaces={useWorkspaces} openRecent={openRecent}
-          {...(!inert && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />
+          {...(!inert && inputActions !== undefined ? { setDraft: (text: string) => { inputActions.setDraft(text) } } : {})} />
         : <TaskSuggestions task={task} t={t}
-          {...(!inert && !blocked && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />)}
+          {...(!inert && !blocked && inputActions !== undefined
+            ? { setDraft: (text: string) => { inputActions.setDraft(text) } }
+            : {})} />)}
     </div>
   )
 

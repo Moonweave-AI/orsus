@@ -75,7 +75,7 @@ async function mount(): Promise<ConnectionHandle> {
 describe('connection client apply', () => {
   it('adds exact unary headers with caller cancellation and releases only the current registration', async () => {
     const transport = vi.fn<RpcFetch>(async (_path, init) => {
-      const request = JSON.parse(String(init.body)) as { rpcId: string }
+      const request = JSON.parse(init.body as string) as { rpcId: string }
       return Response.json({ type: 'server-response', rpcId: request.rpcId, result: { ok: true } })
     })
     vi.stubGlobal('__DSH_TRANSPORT__', { fetch: transport } satisfies ClientTransportHooks)

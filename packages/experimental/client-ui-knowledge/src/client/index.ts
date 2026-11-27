@@ -1,7 +1,7 @@
 /** Browser entry for the knowledge tab in the command palette. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createElement, useSyncExternalStore } from 'react'
+import { useCallback, createElement, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
@@ -72,7 +72,8 @@ function AuthorizedQuestionMode({ access, getThread, open, t, ...view }: Palette
   readonly open: Parameters<typeof QuestionMode>[0]['open']
   readonly t: KnowledgeTranslate
 }): ReactElement {
-  const membership = useSyncExternalStore(access.subscribe, access.getSnapshot)
+  const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
+  const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
   const thread = getThread()
   if (thread === undefined || membership.signal?.aborted !== false) {
     return createElement('p', { role: 'status' }, t('error.unauthenticated'))

@@ -142,7 +142,7 @@ export function OrgForceGraph({ graph, labels, onLabels, onOpen, t }: {
       active.moved = true
       userMoved.current = true
       // Capturing only after the threshold leaves a plain click targeted at the node.
-      event.currentTarget.setPointerCapture?.(event.pointerId)
+      if (typeof event.currentTarget.setPointerCapture === 'function') event.currentTarget.setPointerCapture(event.pointerId)
       if (active.node !== undefined) layout.simulation.alphaTarget(0.3).restart()
     }
     if (active.node === undefined) {

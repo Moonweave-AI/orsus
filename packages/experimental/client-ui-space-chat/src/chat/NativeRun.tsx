@@ -149,6 +149,7 @@ function NativeSessionRun({
         if (cancellation.signal.aborted) return
         reference = retainRun(sessionId, cancellation.signal)
         await reference.ready
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- the effect cleanup can abort while the reference is awaited.
         if (!cancellation.signal.aborted) setResult({ id: sessionId, reference })
       } catch {
         if (!cancellation.signal.aborted) setResult({ id: sessionId, reference: null })

@@ -51,7 +51,7 @@ describe('Goals browser plugin', () => {
     expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 10 })
     const entry = sidebar[0]
     const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
-      ? (entry.options.label as () => string)()
+      ? entry.options.label()
       : undefined
     expect(label).toBe(en['panel'])
     expect(runtime.ctx.locale.bind('goals')('panel')).toBe(en['panel'])

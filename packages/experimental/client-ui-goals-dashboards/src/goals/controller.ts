@@ -41,6 +41,7 @@ export class GoalsController extends TypertRemoteService {
   constructor(ctx: Context, private readonly config: GoalsConfig & LocalPageScope) {
     super(ctx, 'goalsPage')
     ctx.effect(() => ctx.objectives.registerResolver('task-rate', {
+      // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
       resolve: async (binding, { signal }) => {
         if (binding.kind !== 'task-rate' || binding.scope.kind !== 'space-shared-tasks' || binding.scope.id !== config.spaceId) {
           return { missing: true }
@@ -58,6 +59,7 @@ export class GoalsController extends TypertRemoteService {
    * @throws RemoteError for missing authentication or a different Space.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async getTree(signal: AbortSignal): Promise<GoalsView> {
     signal.throwIfAborted()
     const member = this.member()
@@ -85,6 +87,7 @@ export class GoalsController extends TypertRemoteService {
   async updateObjective(request: GoalsUpdateRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
     if (!validId(objectiveId)) throw invalid()
     if (title !== undefined && !validTitle(title)) throw invalid()
@@ -122,6 +125,7 @@ export class GoalsController extends TypertRemoteService {
   async removeObjective(request: GoalsRemoveRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { objectiveId } = request ?? {}
     if (!validId(objectiveId)) throw invalid()
     const id = ObjectiveId(objectiveId)
@@ -145,6 +149,7 @@ export class GoalsController extends TypertRemoteService {
   async setArchived(request: GoalsArchiveRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { objectiveId, archived } = request ?? {}
     if (!validId(objectiveId) || typeof archived !== 'boolean') throw invalid()
     const id = ObjectiveId(objectiveId)
@@ -166,6 +171,7 @@ export class GoalsController extends TypertRemoteService {
   async createObjective(request: GoalsCreateRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { title, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
     if (!validTitle(title) || !validDate(startsAt) || !validDate(endsAt) || startsAt >= endsAt) throw invalid()
     if (confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
@@ -189,6 +195,7 @@ export class GoalsController extends TypertRemoteService {
   async addKeyResult(request: GoalsAddResultRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { objectiveId, title } = request ?? {}
     if (!validId(objectiveId) || !validTitle(title)) throw invalid()
     const id = ObjectiveId(objectiveId)
@@ -205,6 +212,7 @@ export class GoalsController extends TypertRemoteService {
         return created
       })
     }
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (request.source !== undefined && request.source !== 'manual') throw invalid()
     const { start, goal, unit } = request
     if (!validValue(start) || !validValue(goal) || start === goal
@@ -224,6 +232,7 @@ export class GoalsController extends TypertRemoteService {
   async checkIn(request: GoalsCheckInRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { resultId, value, note } = request ?? {}
     if (!validId(resultId) || !validValue(value) || (note !== undefined &&
       (typeof note !== 'string' || note.trim().length > MAX_CHECK_IN_NOTE_CHARS))) throw invalid()
@@ -246,6 +255,7 @@ export class GoalsController extends TypertRemoteService {
   async removeKeyResult(request: { readonly resultId: string }, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { resultId } = request ?? {}
     if (!validId(resultId)) throw invalid()
     const result = this.ctx.objectives.keyResult(KeyResultId(resultId))

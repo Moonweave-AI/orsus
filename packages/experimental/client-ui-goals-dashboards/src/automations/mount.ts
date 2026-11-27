@@ -8,6 +8,7 @@ import { memberPage } from '../client/member-page.ts'
 import { Automations } from './Automations.tsx'
 import { en, zh, NS, type AutomationsKey } from './locales.ts'
 import { RuleProposal } from './RuleProposal.tsx'
+import type { AutomationsPort } from './port.ts'
 import { createRuleSource } from './rule-source.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
@@ -32,7 +33,7 @@ export const inject = ['locale', 'remote.automationsPage', 'uiSpaceMemberAccess'
 export function registerAutomations(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: automation dictionaries')
   const t = ctx.locale.bind(NS)
-  const port = ctx.get('remote.automationsPage') as NonNullable<Context['remote']['automationsPage']>
+  const port = ctx.get('remote.automationsPage') as AutomationsPort
   const access = ctx.uiSpaceMemberAccess
   const Detail = memberPage(
     access,

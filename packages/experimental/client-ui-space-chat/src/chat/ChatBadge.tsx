@@ -2,7 +2,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { SpaceChatPort } from './port.ts'
 
 interface Props extends PropsLocale<'space-chat'> {
@@ -17,7 +17,8 @@ interface Props extends PropsLocale<'space-chat'> {
  * @returns The unread count for this sidebar entry, when positive.
  */
 export function ChatBadge({ port, memberAccess, changes, t }: Props) {
-  const { signal: lease } = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const { signal: lease } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
   const [observed, setObserved] = useState<{ lease: AbortSignal; count: number }>()
   useEffect(() => {
     if (lease === undefined || lease.aborted) return

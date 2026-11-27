@@ -177,8 +177,8 @@ it('creates a task draft through the quick capture shortcut and opens its editor
   expect(document.activeElement).toBe(capture)
   fireEvent.change(capture, { target: { value: ' Write docs ' } })
   fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
-  await waitFor(() => expect(newTask).toHaveBeenCalledWith('Write docs'))
-  await waitFor(() => expect((capture as HTMLInputElement).value).toBe(''))
+  await waitFor(() => { expect(newTask).toHaveBeenCalledWith('Write docs') })
+  await waitFor(() => { expect((capture as HTMLInputElement).value).toBe('') })
 })
 
 it('retries the same captured title under its original request identity', async () => {
@@ -194,7 +194,7 @@ it('retries the same captured title under its original request identity', async 
   fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
   await screen.findByText(en['capture.confirmation'].replace('{title}', 'Inbox follow-up'))
   expect(capture.mock.calls[0]?.[0]).toEqual({
-    title: 'Inbox follow-up', inboxProjectTitle: 'Inbox', requestId: expect.any(String),
+    title: 'Inbox follow-up', inboxProjectTitle: 'Inbox', requestId: expect.any(String) as string,
   })
   expect(capture.mock.calls[0]?.[0]).toEqual(capture.mock.calls[1]?.[0])
   expect((input as HTMLInputElement).value).toBe('')
@@ -219,7 +219,7 @@ it('settles an approval by calling the Inbox port and refreshes the summary', as
   render(<Home port={source} t={makeTranslate(en)} inbox={{ decide, list: vi.fn() }} />)
   fireEvent.click(await screen.findByRole('button', { name: en['today.approve'] }))
   expect(decide).toHaveBeenCalledWith({ ids: [view().awaiting[0]!.id], decision: 'approved' }, expect.any(AbortSignal))
-  await waitFor(() => expect(source.getToday).toHaveBeenCalledTimes(2))
+  await waitFor(() => { expect(source.getToday).toHaveBeenCalledTimes(2) })
   expect(screen.queryByRole('button', { name: en['today.approve'] })).toBeNull()
 })
 
@@ -363,10 +363,10 @@ describe('loading and failure', () => {
     fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
     await waitFor(() => { expect(scripted.getToday).toHaveBeenCalledTimes(2) })
     expect(first?.aborted).toBe(true)
-    expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.refresh'] }).disabled).toBe(true)
     expect(screen.getByText('Send the report')).toBeTruthy()
     second.resolve(ok(view()))
-    await waitFor(() => { expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(false) })
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['page.refresh'] }).disabled).toBe(false) })
   })
 
   it('ignores an answer that arrives after the page unmounts', async () => {

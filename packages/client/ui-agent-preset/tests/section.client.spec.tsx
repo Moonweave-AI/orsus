@@ -33,7 +33,10 @@ function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?
       status: 'ready', writable: managed !== undefined, value: { managedPresets: [] }, base: {}, user: {}, revision: 12,
     })),
     fullPage,
-    t: (key, params) => (translations.get(key) ?? key).replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? '')) }
+    t: (key, params) => (translations.get(key) ?? key).replace(/\{(\w+)\}/gu, (_, name: string) => {
+      const value = params?.[name]
+      return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+    }) }
   render(outerClose === undefined ? <AgentPresetSection {...props} />
     : <Modal open onClose={outerClose} title="Settings" closeLabel="Close"><AgentPresetSection {...props} /></Modal>)
   return { ...actions, store, developerTools }
@@ -51,7 +54,7 @@ it('saves a preset with only the checked tool capabilities at the reviewed revis
   fireEvent.click(settings.getByRole('checkbox', { name: en['presetTool.edit'] }))
   fireEvent.click(settings.getByRole('button', { name: en.savePreset }))
   await waitFor(() => { expect(screen.queryByRole('dialog', { name: en.newPreset })).toBeNull() })
-  expect(save).toHaveBeenCalledExactlyOnceWith([{ id: expect.stringMatching(/^personal-[a-f\d]{32}$/),
+  expect(save).toHaveBeenCalledExactlyOnceWith([{ id: expect.stringMatching(/^personal-[a-f\d]{32}$/) as string,
     name: 'Personal research', description: '', instructions: 'Retain {{literal}} text', tools: ['read', 'search'] }], 12)
 })
 function rowFor(id: string): HTMLElement {

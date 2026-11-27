@@ -20,11 +20,11 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
     const { page: retainedPage } = await spaceController.createPage({ spaceId: space.id, actorId: 'owner', title: '交付记录',
       kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text })
     // The profile loads its own module instance of the registry, so its Host-only symbol is read from that instance.
-    let registryType: object | null = Object.getPrototypeOf(spaceRegistry)
+    let registryType = Object.getPrototypeOf(spaceRegistry) as object | null
     let ledgerKey: symbol | undefined
     while (registryType !== null && ledgerKey === undefined) {
       ledgerKey = Object.getOwnPropertySymbols(registryType).find(key => key.description === 'spacePublicDocuments')
-      registryType = Object.getPrototypeOf(registryType)
+      registryType = Object.getPrototypeOf(registryType) as object | null
     }
     if (ledgerKey === undefined) throw new Error('The Space registry exposes no publication ledger')
     const links = spaceRegistry[ledgerKey as typeof spacePublicDocuments]()

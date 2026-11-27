@@ -131,6 +131,7 @@ export class AutomationsController extends TypertRemoteService {
   @Remote
   async decideProposal(request: RuleProposalDecisionRequest, signal: AbortSignal): Promise<RuleProposalView> {
     return this.guard(signal, async () => {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
       if (request?.kind !== 'enable' && request?.kind !== 'discard') throw invalid('proposal-decision')
       const { id, draft, member } = await this.loggedProposal(request, signal)
       const prior = this.ctx.automations.proposalDecision(id, member.principalId)
@@ -363,6 +364,7 @@ export class AutomationsController extends TypertRemoteService {
     if (principalOf(this.ctx.invocation) !== undefined) throw forbidden('local-session')
     requireMember(this.ctx, this.spaceId)
     const query = this.ctx.get('sessionQuery')
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (query === undefined || readId(request?.sessionId) === undefined || !Number.isSafeInteger(request.seq) || request.seq < 0) {
       throw invalid('proposal-reference')
     }

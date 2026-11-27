@@ -645,10 +645,10 @@ describe('built-in conversation node Definitions', () => {
     const scoped = selectChatOrigin(origin, current.nodes, entries, undefined)
     expect(scoped.order.map(key => current.nodes.get(key))).toContainEqual(expect.objectContaining({
       kind: 'assistant-step',
-      data: expect.objectContaining({ turn: 1, blocks: [{ kind: 'text', text: 'Visible reply' }] }),
+      data: expect.objectContaining({ turn: 1, blocks: [{ kind: 'text', text: 'Visible reply' }] }) as object,
     }))
     expect(scoped.order.map(key => current.nodes.get(key))).not.toContainEqual(expect.objectContaining({
-      data: expect.objectContaining({ turn: 2 }),
+      data: expect.objectContaining({ turn: 2 }) as object,
     }))
     expect(scoped.order.map(key => current.nodes.get(key)?.kind)).not.toContain('turn-trigger')
     expect(selectChatOrigin({ ...origin, messageId: 'wrong' }, current.nodes, entries, undefined).entries).toEqual([])

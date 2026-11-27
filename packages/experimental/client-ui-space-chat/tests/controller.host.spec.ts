@@ -411,7 +411,7 @@ describe('post', () => {
     spaceChat.postMessage.mockResolvedValue({
       message: stored('answer', { author: human(ME), refs: [{ kind: 'message', id: 'root' }] }),
       trigger: {}, deliveries: [],
-    } as never)
+    })
     await expect(controller.post({ channelId: 'chan-1', content: 'hello', replyTo: 'other' }, signal()))
       .rejects.toMatchObject({ code: 'space-chat/invalid-request', details: { reason: 'replyTo' } })
     expect(spaceChat.postMessage).not.toHaveBeenCalled()

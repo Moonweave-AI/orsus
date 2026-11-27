@@ -1,5 +1,5 @@
 /** Sidebar account launcher and locally authoritative sign-out action. */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Avatar, Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineMedium, IconSettingsOutlineMedium,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -36,7 +36,8 @@ export function AccountMenu({
     settingsWasOpen.current = settingsOpen
   }, [refreshAccount, settingsOpen])
   const account = useAccount(state => state)
-  const memberName = useSyncExternalStore(spaceName.subscribe, spaceName.getSnapshot)
+  const subscribeSpaceName = useCallback((listener: () => void) => spaceName.subscribe(listener), [spaceName])
+  const memberName = useSyncExternalStore(subscribeSpaceName, () => spaceName.getSnapshot())
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const signedIn = account.view?.status === 'credential-stored'
   const [signInNotice, setSignInNotice] = useState(0)

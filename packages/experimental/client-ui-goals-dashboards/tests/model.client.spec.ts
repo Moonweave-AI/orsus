@@ -23,7 +23,7 @@ describe('dashboard presentation model', () => {
       ['gateway/internal', 'error.transport'],
     ] as const
     for (const [code, key] of cases) {
-      expect(failureKey(new RemoteError(code, 'secret stack', {} as never) as RemoteFailure)).toBe(key)
+      expect(failureKey(new RemoteError(code, 'secret stack', {}) as RemoteFailure)).toBe(key)
       expect(en[key]).not.toContain('secret')
     }
     expect(withdrawsPage('error.unauthenticated')).toBe(true)

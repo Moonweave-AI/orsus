@@ -154,7 +154,7 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     expect(await authorization.evaluate(() => window.opener === null)).toBe(true)
     await authorization.getByLabel('Email', { exact: true }).fill(email)
     await authorization.getByLabel('Password', { exact: true }).fill(password)
-    await authorization.getByRole('button', { name: 'Continue', exact: true }).click({ noWaitAfter: true })
+    await authorization.getByRole('button', { name: 'Continue', exact: true }).click()
     await menu.getByText('Web User', { exact: true }).waitFor({ timeout: 10_000 })
     const signedIn = await service.getState()
     expect(signedIn.status).toBe('credential-stored')

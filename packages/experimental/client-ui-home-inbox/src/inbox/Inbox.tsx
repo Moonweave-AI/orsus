@@ -132,7 +132,7 @@ export function Inbox({
   useEffect(() => {
     if (nextWake === undefined || viewTime === undefined) return
     const timer = setTimeout(reload, Math.max(50, nextWake - viewTime + 50))
-    return () => clearTimeout(timer)
+    return () => { clearTimeout(timer) }
   }, [nextWake, reload, viewTime])
 
   useEffect(() => {
@@ -707,7 +707,7 @@ function Loaded({
               }}>{t('list.selectMode')}</Button>
               <Button ref={helpButton} variant="ghost" size="sm" className={css.iconButton} title={t('keys.help')}
                 aria-label={t('keys.help')} aria-expanded={showHelp} aria-controls="inbox-key-help"
-                onClick={() => setShowHelp(open => !open)}><IconQuestionOutlineRegular size={16} /></Button>
+                onClick={() => { setShowHelp(open => !open) }}><IconQuestionOutlineRegular size={16} /></Button>
               {showHelp && <div id="inbox-key-help" className={css.keyboardHelp} role="region" aria-label={t('keys.help')}>
                 <p>{t('keys.hint')}</p>
               </div>}
@@ -716,20 +716,20 @@ function Loaded({
             {visible.length === 0 ? <EmptyState className={css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
               title={t(query === '' ? 'section.clear' : 'section.noResults')}
               body={t(query === '' ? 'section.clearBody' : 'section.noResultsBody')}
-              primary={query === '' ? undefined : <Button variant="ghost" size="sm" onClick={() => setSearch('')}>{t('list.clearSearch')}</Button>} /> : (
+              primary={query === '' ? undefined : <Button variant="ghost" size="sm" onClick={() => { setSearch('') }}>{t('list.clearSearch')}</Button>} /> : (
               <>
                 {(selectMode || some) && <div className={css.tools}>
                   <input type="checkbox" className={css.selectVisible} aria-label={t('list.selectAll')}
                     title={t('list.selectAll')} ref={(node) => { if (node !== null) node.indeterminate = some && !all }}
-                    checked={all} onChange={() => onSelectVisible(all ? [] : visibleIds)} />
+                    checked={all} onChange={() => { onSelectVisible(all ? [] : visibleIds) }} />
                   {some && <Batch
                     t={t}
                     items={visible}
                     selected={selectedVisible}
                     disabled={busy}
                     onDecide={(decision) => { onDecide(batchIds(visible, selectedVisible, decision), decision, false) }}
-                    onLater={onLater === undefined ? undefined : () => onLater(laterSelection, section !== 'later')}
-                    onSnooze={onSnooze === undefined || section === 'later' ? undefined : until => onSnooze(laterSelection, until)}
+                    onLater={onLater === undefined ? undefined : () => { onLater(laterSelection, section !== 'later') }}
+                    onSnooze={onSnooze === undefined || section === 'later' ? undefined : (until) => { onSnooze(laterSelection, until) }}
                     laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
                     laterDisabled={laterSelection.length === 0}
                   />}
@@ -1010,7 +1010,7 @@ function Detail({
             <label htmlFor="inbox-reply-text">{t('reply.label')}</label>
             <textarea id="inbox-reply-text" className={css.replyInput} rows={3} maxLength={4000}
               value={reply} placeholder={t('reply.placeholder')}
-              onChange={event => onReplyChange(event.target.value)} disabled={disabled}
+              onChange={(event) => { onReplyChange(event.target.value) }} disabled={disabled}
               onKeyDown={(event) => {
                 const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
                 if (event.key !== 'Enter' || !shortcut || event.nativeEvent.isComposing) return
@@ -1033,7 +1033,7 @@ function Detail({
         {actions.map(decision => <Button key={decision} type="button" size="sm"
           variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled}
           icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
-          onClick={() => onDecide(decision)}>
+          onClick={() => { onDecide(decision) }}>
           {t(actionKey(decision))}
           <kbd aria-hidden="true">{decision === 'approved' ? 'A' : decision === 'rejected' ? 'R' : 'E'}</kbd>
         </Button>)}
@@ -1096,10 +1096,10 @@ function LaterMenu({ t, disabled, open, setOpen, onPick }: {
   readonly setOpen: (open: boolean) => void
   readonly onPick: (until: number) => void
 }): ReactNode {
-  return <Menu open={open && !disabled} portal side="top" align="end" autoFocus onClose={() => setOpen(false)}
+  return <Menu open={open && !disabled} portal side="top" align="end" autoFocus onClose={() => { setOpen(false) }}
     anchor={<Tooltip label={t('later.save')}>
       <Button variant="ghost" size="sm" aria-label={t('later.save')} aria-haspopup="menu" aria-expanded={open && !disabled}
-        disabled={disabled} onClick={() => setOpen(!open)}><IconClockOutlineRegular size={16} /></Button>
+        disabled={disabled} onClick={() => { setOpen(!open) }}><IconClockOutlineRegular size={16} /></Button>
     </Tooltip>}
     items={[
       { type: 'label', id: 'when', text: t('later.when') },

@@ -132,7 +132,7 @@ describe('CommandPaletteService', () => {
     await service.executeCurrent()
     expect(service.isOpen()).toBe(false)
     expect(service.captureNotice.getSnapshot()).toBe(captureTask.mock.calls[0]?.[0].requestId)
-    expect(captureTask.mock.calls[0]?.[0]).toMatchObject({ title: 'Review capture', requestId: expect.any(String) })
+    expect(captureTask.mock.calls[0]?.[0]).toMatchObject({ title: 'Review capture', requestId: expect.any(String) as string })
     expect(captureTask.mock.calls[1]?.[0]).toEqual(captureTask.mock.calls[0]?.[0])
     service.open({ query: 'Review capture' })
     await service.executeCurrent()
