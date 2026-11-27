@@ -41,7 +41,8 @@ export interface SpaceCard {
 }
 
 /**
- * Find the card in the current snapshot. A different Space or viewer, a snapshot
+ * Find the card in the current snapshot. Changed or refused read access that no
+ * later snapshot has confirmed, a different Space or viewer, a snapshot
  * without the page, or a page that is no longer an active database card yields undefined.
  * @param screen - the current Space screen.
  * @param target - the opened card.
@@ -49,7 +50,8 @@ export interface SpaceCard {
  */
 export function spaceCard(screen: SpaceScreen, target: SpaceCardTarget): SpaceCard | undefined {
   const snapshot = screen.snapshot
-  if (screen.spaceId !== target.spaceId || screen.actorId !== target.actorId || snapshot?.space.id !== target.spaceId) return undefined
+  if (screen.accessStale === true || screen.spaceId !== target.spaceId || screen.actorId !== target.actorId) return undefined
+  if (snapshot?.space.id !== target.spaceId) return undefined
   const page = snapshot.pages.find(item => item.id === target.pageId && item.lifecycle === 'active')
   const database = snapshot.pages.find(item => item.id === page?.parentId && item.lifecycle === 'active'
     && item.organizationRole === 'database')

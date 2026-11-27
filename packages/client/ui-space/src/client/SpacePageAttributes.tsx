@@ -60,6 +60,7 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
     members={members}
     t={t}
     onDiscardCell={actions.discardCellDraft}
+    onCellDraft={actions.updateCellDraft}
     onCell={(id, propertyId, text, expectedText) => actions.setCell(id, propertyId, text, expectedText)}
     buttonAgents={snapshot.agents}
     triggers={snapshot.triggers}

@@ -7,6 +7,8 @@ import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
+import DataTree from '@moonweaveai/dsh-data-tree'
+import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import SpaceController from '@moonweaveai/dsh-api-space-controller'
@@ -40,6 +42,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { createRoot } from 'react-dom/client'
     import { SpaceProjectWorkbench } from ${source('ui-space/src/client/SpaceProjectWorkbench.tsx')}
     import { SpaceSidebar } from ${source('ui-space/src/client/SpaceSidebar.tsx')}
+    import { SpaceProjectTree } from ${source('ui-space/src/client/SpaceProjectTree.tsx')}
     import { SidebarRoot } from ${source('ui-sidebar/src/client/SidebarRoot.tsx')}
     import { en as sidebarLabels } from ${source('ui-sidebar/src/client/locales.ts')}
     import css from ${source('ui-space/src/client/SpacePage.module.css')}
@@ -67,10 +70,13 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
       const screen = useSpace(value => value)
       return <div className={css.shell}><SidebarRoot collapsed={collapsed} width={240}
         toggleSidebar={() => { setCollapsed(value => !value) }} startSession={unavailable} selectPanel={unavailable}
-        usePanels={selector => selector([])} useShortcuts={selector => selector([])} usePanelInfo={selector => selector({activePanelId:'space'})}
+        usePanels={selector => selector([])} useShortcuts={selector => selector([])}
+        useFoldedGroups={selector => selector([])} setGroupFolded={unavailable} usePanelInfo={selector => selector({activePanelId:'space'})}
         t={key => sidebarLabels[key] ?? key} renderSlot={(name, props, options) => name === 'sidebar.navigation'
-          ? <SpaceSidebar {...props} useSpace={useSpace} actions={actions} t={t}
+          ? <><SpaceSidebar {...props} useSpace={useSpace} actions={actions} t={t}
+            useSpaceTree={selector => selector({ open: true, closedBranches: [] })} setSpaceTreeOpen={unavailable} setSpaceBranchOpen={unavailable}
             navigate={destination => { store.navigate(destination) }} openPage={id => { void actions.selectPage(id) }} />
+            {props.wide && <SpaceProjectTree screen={screen} actions={actions} t={t} active onOpen={() => {}} onManage={unavailable} />}</>
           : options?.fallback ?? null} />
         <main className={css.main}><header className={css.toolbar}>{screen.spaces.find(space => space.id === screen.spaceId)?.title}</header>
         <div className={css.viewport} data-project="true"><SpaceProjectWorkbench screen={screen} actions={actions} t={t}
@@ -130,8 +136,8 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
         if (reference.type === 'project') {
           const {type, ...project} = reference
           setOpenedProject(project)
-          if (project.kind === 'directory') await store.browseProject(project.mountId,project.path)
-          else { await store.browseProject(project.mountId,project.path.split('/').slice(0,-1).join('/')); await store.openProjectFile(project.mountId,project.path) }
+          if (project.kind === 'directory') await store.projects.browseProject(project.mountId,project.path)
+          else { await store.projects.browseProject(project.mountId,project.path.split('/').slice(0,-1).join('/')); await store.projects.openProjectFile(project.mountId,project.path) }
         }
         if (resolveContentReference === undefined) return
         const resolved = await resolveContentReference(reference)
@@ -155,8 +161,8 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
         onBrowseProject={actions.reloadProjectDirectory}
         onOpenProject={reference => {
           setOpenedProject(reference)
-          if (reference.kind === 'directory' || reference.path === '') void store.browseProject(reference.mountId,reference.path)
-          else { void store.browseProject(reference.mountId,reference.path.split('/').slice(0,-1).join('/')); void store.openProjectFile(reference.mountId,reference.path) }
+          if (reference.kind === 'directory' || reference.path === '') void store.projects.browseProject(reference.mountId,reference.path)
+          else { void store.projects.browseProject(reference.mountId,reference.path.split('/').slice(0,-1).join('/')); void store.projects.openProjectFile(reference.mountId,reference.path) }
         }}
         renderEmbed={(block, onChange) => <SpaceDocumentBlock block={block} onChange={onChange}
           pages={screen.snapshot.pages} agents={screen.snapshot.agents} revisions={screen.snapshot.revisions} locked={false} t={t} {...referenceProps}
@@ -305,6 +311,8 @@ describe('inline document selection in Chromium', () => {
     await ctx.plugin(Persistence, { root: join(directory, 'sessions'), compression: 'none' })
     await ctx.plugin(WorkspaceRegistry)
     await ctx.plugin(SpaceRegistry)
+    await ctx.plugin(DataTree)
+    await ctx.plugin(ProjectGraph)
     const controller = new SpaceController(ctx)
     const { space } = await controller.createSpace({ title: 'Project browser verification' })
     const workspace = await ctx.workspaceRegistry.create(folder, 'Source project')
@@ -397,7 +405,7 @@ describe('inline document selection in Chromium', () => {
     })).toEqual(['0px', '0px', '0px', '0px'])
     await page.screenshot({ path: '/tmp/cantilune-project-narrow-browser.png', fullPage: true })
     await page.setViewportSize({ width: 1280, height: 900 })
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click()
+    await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
     await openTreeItem('red.png')
     const image = page.getByRole('img', { name: 'red.png', exact: true })
     await expect.poll(() => image.evaluate(element =>
@@ -484,6 +492,8 @@ describe('inline document selection in Chromium', () => {
     await ctx.plugin(Sqlite, { path: join(directory, 'ledger.sqlite'), journalMode: 'wal' })
     await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
     await ctx.plugin(SpaceRegistry)
+    await ctx.plugin(DataTree)
+    await ctx.plugin(ProjectGraph)
     const controller = new SpaceController(ctx)
     const { space } = await controller.createSpace({ title: 'Editing verification' })
     let projectMountId: string | null = null
@@ -758,6 +768,8 @@ describe('inline document selection in Chromium', () => {
       `)
       expect(authored[0]?.id).toBe('legacy-reference')
       expect(authored.map(block => block.width)).toEqual(['quarter', 'third', 'half', 'quarter', 'third', 'half', 'quarter'])
+      // Replacing the document would destroy a refresh that is still running in it.
+      await Promise.all(refreshes)
       await page.setContent('<!doctype html><html><body><div id="root"></div></body></html>')
       await page.addStyleTag({ content: fixture.css })
       await page.addStyleTag({ content: 'main { max-width: 1000px; margin: 32px auto; padding-inline: 16px } output { display: none }' })
@@ -819,7 +831,7 @@ describe('inline document selection in Chromium', () => {
     }
     if (input === 'long') {
       await editor.waitFor()
-      expect(await editor.locator(':scope > p').count()).toBe(719)
+      expect(await editor.locator(':scope > p').count()).toBe(240)
       const session = await page.context().newCDPSession(page)
       onTestFinished(() => session.detach())
       await session.send('Performance.enable')
@@ -837,7 +849,7 @@ describe('inline document selection in Chromium', () => {
       const heap = metrics.metrics.find(metric => metric.name === 'JSHeapUsedSize')?.value
       const ordered = [...samples].sort((left, right) => left - right)
       const middle = ordered.slice(Math.floor((ordered.length - 1) / 2), Math.ceil((ordered.length + 1) / 2))
-      console.log(JSON.stringify({ operation: 'long document input to next painted frame', sourceGroups: 240, paragraphs: 719,
+      console.log(JSON.stringify({ operation: 'long document input to next painted frame', paragraphs: 240,
         samples, median: middle.reduce((sum, value) => sum + value, 0) / middle.length, heap }))
       expect(await editor.locator(':scope > p').last().textContent()).toContain('abcd')
       expect(await page.locator('[data-error]').textContent()).toBe('')

@@ -32,7 +32,7 @@ it('downloads the selected saved page as structured Markdown through the normal 
       { id: 'list', type: 'list', ordered: false, text: 'An item' },
       { id: 'code', type: 'code', language: 'text', text: 'before\n\nafter' },
     ])
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}

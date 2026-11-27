@@ -8,6 +8,7 @@ import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, Space
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
+import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
@@ -107,6 +108,8 @@ export class SpaceScreenStore {
   private memberSignIn: AbortController | undefined
   private memberPeerLease: SpaceMemberPeerLease | undefined
   private memberAccessPending = true
+  /** The page carried to another person, until a refresh shows whether they can read it. */
+  private heldPageId: string | null = null
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
     'documentDrafts' | 'titleDrafts' | 'cellDrafts' | 'agreementDrafts'>>()
@@ -213,7 +216,8 @@ export class SpaceScreenStore {
     const permissionsChanged = reason !== 'run-work-set-created' && reason !== 'run-session'
     if (permissionsChanged) this.memberAccessPending = true
     ++this.refreshGeneration
-    this.replace({ ...this.screen, referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1,
+    this.replace({ ...this.screen, ...permissionsChanged ? { accessStale: true } : {},
+      referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1,
       memberAccessVersion: (this.screen.memberAccessVersion ?? 0) + (permissionsChanged ? 1 : 0) })
   }
 
@@ -234,7 +238,7 @@ export class SpaceScreenStore {
         executionSessionIds: bindings.ok ? bindings.value.executionSessionIds ?? [] : this.screen.executionSessionIds ?? [],
         bindingsReady: bindings.ok, bindingsError: bindings.ok ? null : bindings.error.message })
       if (!listed.ok) {
-        this.fail(listed.error.message)
+        this.failRefresh(listed.error)
         return
       }
       if (this.memberPeerLease !== undefined && !listed.value.spaces.some(space => space.id === this.screen.spaceId)) {
@@ -253,7 +257,7 @@ export class SpaceScreenStore {
       const snapshot = await this.api.snapshot({ spaceId, actorId: this.screen.actorId })
       if (generation !== this.refreshGeneration) return
       if (!snapshot.ok) {
-        this.fail(snapshot.error.message)
+        this.failRefresh(snapshot.error)
         return
       }
       if (this.memberPeerLease !== undefined && !snapshot.value.members.some(member =>
@@ -276,6 +280,10 @@ export class SpaceScreenStore {
       const avatars = await this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals)
       if (generation !== this.refreshGeneration) return
       this.memberAccessPending = false
+      const lostPage = this.heldPageId !== null && this.screen.pageId === this.heldPageId
+        && !snapshot.value.pages.some(page => page.id === this.heldPageId && page.lifecycle === 'active')
+      this.heldPageId = null
+      const surface = lostPage ? 'home' : this.screen.surface
       this.replace({
         status: 'ready',
         referenceAccessVersion: this.screen.referenceAccessVersion ?? 0,
@@ -304,7 +312,7 @@ export class SpaceScreenStore {
         pageId,
         body,
         view: this.screen.view,
-        ...this.screen.surface === undefined ? {} : { surface: this.screen.surface },
+        ...surface === undefined ? {} : { surface },
         selectedViewId: this.screen.selectedViewId,
         project: [],
         bindings: bindings.ok ? bindings.value.bindings : [],
@@ -1448,18 +1456,20 @@ export class SpaceScreenStore {
   /**
    * Move a page to the trash.
    * @param pageId - target page; omitted uses the open page.
+   * @returns whether the Host moved the page to the trash.
    */
-  async trash(pageId?: string): Promise<void> {
+  async trash(pageId?: string): Promise<boolean> {
     const page =
       pageId === undefined ? this.page() : this.screen.snapshot?.pages.find(item => item.id === pageId)
-    if (page === undefined) return
+    if (page === undefined) return false
     const saved = await this.api.trashPage({ pageId: page.id })
     if (!saved.ok) {
       this.fail(saved.error.message)
-      return
+      return false
     }
     if (this.screen.pageId === page.id) this.screen = { ...this.screen, pageId: null }
     await this.refresh()
+    return true
   }
 
   /**
@@ -2129,9 +2139,12 @@ export class SpaceScreenStore {
     await this.refresh()
     // The database exists even if its icon is refused or awaits confirmation; a refusal shows as the Space error.
     if (icon !== undefined) {
-      void this.commitEdit(created.id, previewId => this.api.updatePage({ pageId: created.id, icon,
+      const identity = this.identityGeneration
+      this.commitEdit(created.id, previewId => this.api.updatePage({ pageId: created.id, icon,
         expectedHeadId: created.headRevisionId, actorId: this.screen.actorId ?? 'owner', previewId }),
-      { spaceId, actorId: this.screen.actorId ?? 'owner' })
+      { spaceId, actorId: this.screen.actorId ?? 'owner' }).catch((error: unknown) => {
+        if (identity === this.identityGeneration) this.fail(error instanceof Error ? error.message : String(error))
+      })
     }
     return this.screen.spaceId === spaceId
   }
@@ -2198,7 +2211,10 @@ export class SpaceScreenStore {
     this.documentAcknowledgements.clear()
     this.agentAcknowledgements.clear()
     const drafts = this.actorDrafts.get(actorId ?? 'owner')
+    const surface = surfaceForNextActor(this.screen.surface)
+    this.heldPageId = (surface ?? 'page') === 'page' ? this.screen.pageId : null
     this.replace({ ...EMPTY, ...drafts, managedSessionIds: this.screen.managedSessionIds, actorId, memberName, spaceId: this.screen.spaceId,
+      pageId: this.heldPageId, ...surface === undefined ? {} : { surface },
       memberDrafts: this.screen.memberDrafts, projectWorkspaces: this.screen.projectWorkspaces ?? {},
       teamWorkbenches: this.screen.teamWorkbenches ?? {}, teamProjectDrafts: this.screen.teamProjectDrafts ?? {}, status: 'loading' }, beforeNotify)
   }
@@ -3352,14 +3368,24 @@ export class SpaceScreenStore {
   async setCell(pageId: string, propertyId: string, text: string, expectedText: string | null): Promise<boolean> {
     const request = { pageId, propertyId, text, expectedText, actorId: this.screen.actorId ?? 'owner' }
     const identity = this.identityGeneration
-    this.replace({ ...this.screen, cellDrafts: { ...this.screen.cellDrafts,
-      [pageId]: { ...this.screen.cellDrafts[pageId], [propertyId]: { text, expectedText } } } })
+    this.updateCellDraft(pageId, propertyId, text, expectedText)
     const saved = await this.commitEdit(pageId, previewId => this.api.setProperty({ ...request, previewId }))
     if (identity !== this.identityGeneration) return false
     if (saved) this.discardCellDraft(pageId, propertyId)
-    else this.replace({ ...this.screen, cellDrafts: { ...this.screen.cellDrafts,
-      [pageId]: { ...this.screen.cellDrafts[pageId], [propertyId]: { text, expectedText } } } })
+    else this.updateCellDraft(pageId, propertyId, text, expectedText)
     return saved
+  }
+
+  /**
+   * Retain cell text that is not saved yet, so its editor can be removed and restored.
+   * @param pageId - record containing the property.
+   * @param propertyId - edited property.
+   * @param text - unsaved text.
+   * @param expectedText - value loaded when editing began; null means no stored value.
+   */
+  updateCellDraft(pageId: string, propertyId: string, text: string, expectedText: string | null): void {
+    this.replace({ ...this.screen, cellDrafts: { ...this.screen.cellDrafts,
+      [pageId]: { ...this.screen.cellDrafts[pageId], [propertyId]: { text, expectedText } } } })
   }
 
   /**
@@ -3510,6 +3536,11 @@ export class SpaceScreenStore {
 
   private searchGeneration = 0
   private refreshGeneration = 0
+
+  private failRefresh(error: { readonly code: string; readonly message: string }): void {
+    if (error.code === 'space/forbidden') this.screen = { ...this.screen, accessStale: true }
+    this.fail(error.message)
+  }
 
   private fail(message: string): void {
     this.replace({ ...this.screen, status: 'error', error: message })

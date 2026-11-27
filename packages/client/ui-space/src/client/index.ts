@@ -119,7 +119,7 @@ const PANEL_ID = 'spaces' as MainPanelId
 
 /** Services required to open the space page. */
 export const inject = ['slots', 'locale', 'remote', 'remote.space', 'remote.session', 'remote.permissionPresets',
-  'resources', 'remote.teams', 'layout', 'breadcrumbs', 'sidePeek', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'chatNavigation', 'sidebarRight']
+  'resources', 'remote.teams', 'layout', 'breadcrumbs', 'sidePeek', 'rightPanel', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'chatNavigation', 'sidebarRight']
 
 /**
  * Register the sidebar entry, the page, and the conversation badge.
@@ -623,6 +623,8 @@ export function apply(ctx: ClientContext): void {
     },
     setSpaceTreeOpen: tree.setOpen,
     setSpaceBranchOpen: tree.setBranchOpen,
+    closePeek: (): void => { ctx.sidePeek.close() },
+    claimDock: (requestClose: () => boolean): (() => void) | undefined => ctx.rightPanel.claim('dock', requestClose),
     peekCard: (pageId: string): void => {
       const { spaceId, actorId } = store.getSnapshot()
       if (spaceId !== null) ctx.sidePeek.open({ kind: SPACE_CARD_PEEK, id: spaceCardPeekId({ spaceId, actorId, pageId }) })
@@ -797,6 +799,14 @@ export type SpaceInjected = InjectFace<{
   setSpaceBranchOpen: (pageId: string, open: boolean) => void
   /** Preview a database card in the shell side peek. */
   peekCard: (pageId: string) => void
+  /** Close the shell side peek; unsaved sheets inside it may refuse. */
+  closePeek: () => void
+  /**
+   * Take the right side for an inline panel.
+   * @param requestClose - hides the panel and reports whether it did.
+   * @returns the release disposer, or undefined when the current occupant refuses to leave.
+   */
+  claimDock: (requestClose: () => boolean) => (() => void) | undefined
   navigationTrail?: Pick<import('@moonweaveai/dsh-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
   openWork?: (spaceId?: string) => Promise<void>
   finishWorkCreation?: (id: number, restore: boolean) => void

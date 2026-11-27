@@ -1517,7 +1517,17 @@ test('previews a database card beside its database with a shell path, saving and
       fireEvent.click(await (await table()).findByRole('button', { name }, { timeout: 5000 }))
       return within(await within(document.body).findByLabelText(name, { selector: 'aside, section, [role="dialog"]' }, { timeout: 5000 }))
     }
+    // The inline discussion and the card peek share the right side of the shell.
+    const discussion = () => web.queryByRole('complementary', { name: en['comment.action'] })
+    const comment = () => fireEvent.click(web.getByRole('button', { name: en['comment.action'] }))
+    comment()
+    await expect.poll(discussion, { timeout: 5000 }).not.toBeNull()
     let peek = await preview(card.title)
+    await expect.poll(discussion, { timeout: 5000 }).toBeNull()
+    comment()
+    await expect.poll(discussion, { timeout: 5000 }).not.toBeNull()
+    await expect.poll(() => web.queryByRole('button', { name: 'Close preview' }), { timeout: 5000 }).toBeNull()
+    peek = await preview(card.title)
     const title = peek.getByRole('textbox', { name: en['database.rowName'] })
     act(() => { title.focus() })
     fireEvent.change(title, { target: { value: 'Calibrated sample' } })
@@ -1533,6 +1543,18 @@ test('previews a database card beside its database with a shell path, saving and
     fireEvent.click(sidebar.getByRole('button', { name: database.title }))
     peek = await preview('Calibrated sample')
     fireEvent.click(peek.getByRole('button', { name: en.trash }))
+    await expect.poll(() => web.queryByRole('button', { name: 'Close preview' }), { timeout: 5000 }).toBeNull()
+    await expect.poll(() => host.space.getPage(card.id)?.lifecycle, { timeout: 5000 }).toBe('trashed')
+
+    // A card removed elsewhere is withdrawn from the open preview, which then cannot expand.
+    const { page: other } = await controller.createPage({ ...record, kind: 'content', title: 'Second sample', parentId: database.id })
+    const announce = (reason: string) => {
+      mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [{ spaceId: space.id, reason }] })
+    }
+    announce('page-created')
+    await preview(other.title)
+    await host.space.trashPage(other.id)
+    announce('page-trashed')
     await within(document.body).findByText(en['space.cardUnavailable'], {}, { timeout: 5000 })
     fireEvent.click(within(document.body).getByRole('button', { name: 'Open as full page' }))
     expect(await within(document.body).findByText('Could not open the full page', {}, { timeout: 5000 })).toBeDefined()

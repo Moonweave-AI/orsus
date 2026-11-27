@@ -1,0 +1,694 @@
+/** Linked-project file state against a scripted Space Remote: listings, retained tabs, drafts and Data Tree outcomes. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
+import { projectScope, projectTabKey, type ProjectEntry, type ProjectTab } from '../src/client/project.ts'
+import { ProjectStore } from '../src/client/project-store.ts'
+import type { SpaceApi, SpaceScreen } from '../src/client/store-types.ts'
+
+type Request<K extends keyof SpaceApi> = Parameters<NonNullable<SpaceApi[K]>>[0]
+
+const ok = <T>(value: T) => ({ ok: true as const, value })
+const refused = (message: string, code = 'space/forbidden') => ({ ok: false as const,
+  error: new RemoteError(code as 'space/forbidden', message, {}) })
+const resolved = <T>(value: T) => ok({ status: 'resolved' as const, value })
+const unresolved = (message: string) => ok({ status: 'conflict' as const, message })
+const bytesDigest = (bytes: Uint8Array) => bytesToHex(sha256(bytes))
+
+/** A promise whose settlement the test chooses, to order overlapping requests. */
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((onValue, onError) => { resolve = onValue; reject = onError })
+  return { promise, resolve, reject }
+}
+
+function object(objectId: string, extra: Partial<DataObject> = {}): DataObject {
+  const target = { sourceKind: 'files', scopeId: 'mount', objectId }
+  return { target, name: objectId, kind: 'file', version: { versionId: `${objectId}-v1`, target, createdAt: 1,
+    availability: 'readable', retention: 'source' }, ...extra }
+}
+
+function entry(relativePath: string, dataObject?: DataObject): ProjectEntry {
+  return { name: relativePath, relativePath, kind: 'file', byteSize: 1, mediaType: 'text/plain',
+    ...dataObject === undefined ? {} : { dataObject } }
+}
+
+function file(relativePath: string, text = 'saved', digest = 'digest-1') {
+  return { mountId: 'mount', relativePath, mediaType: 'text/plain', body: { kind: 'text' as const, text, mediaType: 'text/plain' },
+    digest, byteSize: text.length, writable: true, desktopAvailable: true }
+}
+
+function tab(extra: Partial<ProjectTab> = {}): ProjectTab {
+  return { mountId: 'mount', relativePath: 'src/a.txt', body: { kind: 'text', text: 'saved', mediaType: 'text/plain' },
+    digest: 'digest-1', writable: true, desktopAvailable: true, reset: 0, editVersion: 0, draft: null, saving: false,
+    error: null, ...extra }
+}
+
+function harness(api: Partial<Record<keyof SpaceApi, unknown>> = {}, screen: Partial<SpaceScreen> = {}) {
+  let current = { spaceId: 'space', actorId: null, snapshot: null, ...screen } as SpaceScreen
+  let identity = 0
+  const cancelled = vi.fn()
+  const store = new ProjectStore({
+    api: api as SpaceApi,
+    screen: () => current,
+    replace: (next) => { current = next },
+    identityGeneration: () => identity,
+    cancelReferenceNavigation: cancelled,
+  })
+  const scope = projectScope('space', null)
+  return {
+    store, cancelled, scope,
+    screen: () => current,
+    set: (next: Partial<SpaceScreen>) => { current = { ...current, ...next } },
+    changeIdentity: () => { identity++ },
+    project: () => current.projectWorkspaces![scope]!,
+    seed(tabs: Record<string, ProjectTab>, directoryEntries: readonly ProjectEntry[] = []) {
+      current = { ...current, projectWorkspaces: { [scope]: { mountId: 'mount', relativePath: '', entries: [], truncated: false,
+        loading: false, error: null, selected: Object.keys(tabs)[0] ?? null, tabs, closeRequest: null,
+        directories: directoryEntries.length === 0 ? {} : { [projectTabKey('mount', '')]: { entries: directoryEntries,
+          truncated: false, loading: false, error: null, expanded: true } } } } }
+    },
+  }
+}
+
+const key = projectTabKey('mount', 'src/a.txt')
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('directories', () => {
+  it('expands every ancestor, and stops loading at the first refusal', async () => {
+    const browse = vi.fn(async ({ relativePath }: Request<'browseProject'>) => relativePath === 'a'
+      ? refused('No listing') : ok({ entries: [entry('a')], truncated: false }))
+    const h = harness({ browseProject: browse })
+    await h.store.browseProject('mount', 'a/b')
+    expect(browse.mock.calls.map(call => call[0].relativePath)).toEqual(['', 'a'])
+    expect(h.project()).toMatchObject({ relativePath: 'a/b', loading: false })
+    expect(h.project().directories[projectTabKey('mount', 'a')]).toMatchObject({ error: 'No listing', expanded: true })
+    expect(h.cancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([new Error('Offline'), 'Offline'])('reports a listing that throws %s and keeps earlier entries', async (failure) => {
+    let fail = false
+    const h = harness({ browseProject: async () => {
+      if (fail) throw failure
+      return ok({ entries: [entry('kept')], truncated: true })
+    } })
+    await h.store.reloadProjectDirectory('mount', '')
+    fail = true
+    await h.store.reloadProjectDirectory('mount', '')
+    expect(h.project().directories[projectTabKey('mount', '')]).toMatchObject({ error: 'Offline', loading: false,
+      entries: [{ relativePath: 'kept' }], truncated: true })
+  })
+
+  it('lets the latest browse and the latest listing win over slower ones', async () => {
+    const pending: ReturnType<typeof deferred<unknown>>[] = []
+    const h = harness({ browseProject: () => { const next = deferred<unknown>(); pending.push(next); return next.promise } })
+    const slow = h.store.browseProject('mount', 'a')
+    const fast = h.store.browseProject('mount', 'b')
+    pending[1]!.resolve(ok({ entries: [entry('newest')], truncated: false }))
+    await vi.waitFor(() => { expect(pending).toHaveLength(3) })
+    pending[2]!.resolve(ok({ entries: [], truncated: false }))
+    await fast
+    pending[0]!.resolve(ok({ entries: [entry('stale')], truncated: false }))
+    await slow
+    expect(pending).toHaveLength(3)
+    expect(h.project().directories[projectTabKey('mount', '')]!.entries.map(item => item.relativePath)).toEqual(['newest'])
+
+    const first = h.store.reloadProjectDirectory('mount', 'c')
+    const second = h.store.reloadProjectDirectory('mount', 'c')
+    pending[4]!.resolve(ok({ entries: [], truncated: false }))
+    pending[3]!.reject(new Error('late failure'))
+    await Promise.all([first, second])
+    expect(h.project().directories[projectTabKey('mount', 'c')]).toMatchObject({ error: null, loading: false })
+  })
+
+  it('continues no ancestor after a newer browse supersedes a running one', async () => {
+    const gate = deferred<unknown>()
+    const paths: string[] = []
+    let first = true
+    const h = harness({ browseProject: ({ relativePath }: Request<'browseProject'>) => {
+      paths.push(relativePath)
+      if (first) { first = false; return gate.promise }
+      return Promise.resolve(ok({ entries: [], truncated: false }))
+    } })
+    const slow = h.store.browseProject('mount', 'old/child')
+    await h.store.browseProject('other', '')
+    gate.resolve(ok({ entries: [], truncated: false }))
+    await slow
+    expect(paths).toEqual(['', ''])
+    expect(h.project()).toMatchObject({ mountId: 'other', relativePath: '' })
+  })
+
+  it('maps Data Tree objects of the mounted folder and marks a partial page truncated', async () => {
+    const items = [
+      object('folder', { kind: 'container' }),
+      object('note', { kind: 'document', path: 'elsewhere/note', mediaType: 'text/markdown',
+        version: { ...object('note').version, byteLength: 12 } }),
+      object('plain'),
+    ]
+    const query = vi.fn(async ({ target }: Request<'dataQuery'>) => target.objectId === 'root'
+      ? resolved({ items: [items[0]!], completeness: 'partial' as const })
+      : resolved({ items, completeness: 'complete' as const, nextCursor: 'more' }))
+    const snapshot = { space: { mountWorkspaceId: 'workspace' }, mounts: [{ id: 'mount', directoryWorkspaceId: 'workspace' }] }
+    const h = harness({ dataQuery: query }, { snapshot: snapshot as SpaceScreen['snapshot'] })
+    await h.store.reloadProjectDirectory(null, '')
+    expect(query.mock.calls[0]![0].target).toEqual({ sourceKind: 'files', scopeId: 'mount', objectId: 'root' })
+    expect(h.project()).toBeDefined()
+    expect(h.project().directories[projectTabKey(null, '')]).toMatchObject({ truncated: true, entries: [{ kind: 'directory', relativePath: 'folder' }] })
+    await h.store.reloadProjectDirectory(null, 'folder')
+    expect(h.project().directories[projectTabKey(null, 'folder')]).toMatchObject({ truncated: true, entries: [
+      { kind: 'directory', relativePath: 'folder/folder', byteSize: null, mediaType: null },
+      { kind: 'other', relativePath: 'elsewhere/note', byteSize: 12, mediaType: 'text/markdown' },
+      { kind: 'file', relativePath: 'folder/plain' },
+    ] })
+  })
+
+  it('reports refused, unresolved and thrown Data Tree listings, ignoring superseded ones', async () => {
+    const replies: (() => Promise<unknown>)[] = [
+      async () => refused('Not yours'),
+      async () => unresolved('Source moved'),
+      async () => { throw new Error('Source offline') },
+      async () => { throw 'Source gone' },
+    ]
+    const snapshot = { space: {}, mounts: [{ id: 'mount' }] }
+    const h = harness({ dataQuery: () => replies.shift()!() }, { snapshot: snapshot as SpaceScreen['snapshot'] })
+    const error = () => h.project().directories[projectTabKey('mount', '')]!.error
+    for (const expected of ['Not yours', 'Source moved', 'Source offline', 'Source gone']) {
+      await h.store.reloadProjectDirectory('mount', '')
+      expect(error()).toBe(expected)
+    }
+    const slowValue = deferred<unknown>(), slowFailure = deferred<unknown>()
+    replies.push(() => slowValue.promise, async () => resolved({ items: [], completeness: 'complete' }),
+      () => slowFailure.promise, async () => resolved({ items: [], completeness: 'complete' }))
+    const first = h.store.reloadProjectDirectory('mount', '')
+    await h.store.reloadProjectDirectory('mount', '')
+    slowValue.resolve(refused('stale refusal'))
+    await first
+    const third = h.store.reloadProjectDirectory('mount', '')
+    await h.store.reloadProjectDirectory('mount', '')
+    slowFailure.reject(new Error('stale throw'))
+    await third
+    expect(error()).toBeNull()
+    expect(h.project().directories[projectTabKey('mount', '')]!.truncated).toBe(false)
+  })
+
+  it('loads a folder when first expanded or after an error, not when collapsed or loaded', async () => {
+    let fail = true
+    const browse = vi.fn(async () => fail ? refused('Later') : ok({ entries: [], truncated: false }))
+    const h = harness({ browseProject: browse })
+    await h.store.toggleProjectDirectory('mount', 'a')
+    await h.store.toggleProjectDirectory('mount', 'a')
+    expect(browse).toHaveBeenCalledTimes(1)
+    fail = false
+    await h.store.toggleProjectDirectory('mount', 'a')
+    await h.store.toggleProjectDirectory('mount', 'a')
+    await h.store.toggleProjectDirectory('mount', 'a')
+    expect(browse).toHaveBeenCalledTimes(2)
+  })
+
+  it('does nothing without a current Space', async () => {
+    const h = harness({}, { spaceId: null })
+    await h.store.browseProject('mount')
+    await h.store.toggleProjectDirectory('mount', '')
+    await h.store.reloadProjectDirectory('mount', '')
+    await h.store.openProjectFile('mount', 'a')
+    await h.store.checkpointProjectFile(key)
+    await h.store.openProjectPath(key, 'open', new AbortController().signal)
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    await h.store.discardProjectFile(key)
+    await expect(h.store.downloadProjectFile(key, new AbortController().signal)[Symbol.asyncIterator]().next())
+      .rejects.toThrow('Project download is unavailable')
+    expect(h.screen().projectWorkspaces).toBeUndefined()
+    expect(ProjectStore.hasUnsavedTabs(h.screen())).toBe(false)
+  })
+})
+
+describe('opening files', () => {
+  it('shares one buffer across clicks and follows a renamed object', async () => {
+    const read = vi.fn(async ({ relativePath }: Request<'readProject'>) => ok(file(relativePath)))
+    const h = harness({ readProject: read })
+    await h.store.openProjectFile('mount', 'src/a.txt')
+    await h.store.openProjectFile('mount', 'src/a.txt')
+    expect(read).toHaveBeenCalledTimes(1)
+    const moved = object('stable')
+    h.seed({ [key]: tab({ dataObject: moved }) }, [entry('src/renamed.txt', moved)])
+    await h.store.openProjectFile('mount', 'src/renamed.txt')
+    expect(h.project().tabs[key]!.relativePath).toBe('src/renamed.txt')
+    expect(Object.keys(h.project().tabs)).toEqual([key])
+  })
+
+  it('keeps the newest selection and reports only the latest open failure', async () => {
+    const pending: ReturnType<typeof deferred<unknown>>[] = []
+    const h = harness({ readProject: () => { const next = deferred<unknown>(); pending.push(next); return next.promise } })
+    const [a, b] = [h.store.openProjectFile('mount', 'a'), h.store.openProjectFile('mount', 'b')]
+    pending[1]!.resolve(ok(file('b')))
+    await b
+    pending[0]!.resolve(ok(file('a')))
+    await a
+    expect(h.project().selected).toBe(projectTabKey('mount', 'b'))
+    expect(Object.keys(h.project().tabs)).toHaveLength(2)
+    for (const settle of [
+      (next: ReturnType<typeof deferred<unknown>>) => { next.reject(new Error('stale throw')) },
+      (next: ReturnType<typeof deferred<unknown>>) => { next.resolve(refused('stale refusal')) },
+    ]) {
+      const start = pending.length
+      const older = h.store.openProjectFile('mount', `old-${start}`), newer = h.store.openProjectFile('mount', `new-${start}`)
+      pending[start + 1]!.resolve(ok(file(`new-${start}`)))
+      await newer
+      settle(pending[start]!)
+      await older
+      expect(h.project().error).toBeNull()
+    }
+    for (const [failure, message] of [[new Error('Read broke'), 'Read broke'], ['Read stopped', 'Read stopped']] as const) {
+      const opening = h.store.openProjectFile('mount', message)
+      pending.at(-1)!.reject(failure)
+      await opening
+      expect(h.project().error).toBe(message)
+    }
+    const opening = h.store.openProjectFile('mount', 'denied')
+    pending.at(-1)!.resolve(refused('Denied'))
+    await opening
+    expect(h.project().error).toBe('Denied')
+  })
+
+  const listed = object('listed', { path: 'src/a.txt' })
+  async function openThroughDataRead(content: unknown, presented: unknown) {
+    const h = harness({ dataRead: async () => content, readProject: async () => presented })
+    h.seed({}, [entry('src/a.txt', listed)])
+    await h.store.openProjectFile('mount', 'src/a.txt')
+    return h
+  }
+  const contentOf = (bytes: Uint8Array, extra: Record<string, unknown> = {}, source: DataObject = listed) => resolved({
+    object: source, content: Buffer.from(bytes).toString('base64'), encoding: 'base64' as const, offset: 0,
+    totalBytes: bytes.length, truncated: false, ...extra,
+  })
+
+  it('reports a refused or unresolved Data Tree read', async () => {
+    const denied = await openThroughDataRead(refused('Read refused'), ok(file('src/a.txt')))
+    expect(denied.project().error).toBe('Read refused')
+    const moved = await openThroughDataRead(unresolved('Version gone'), ok(file('src/a.txt')))
+    expect(moved.project().error).toBe('Version gone')
+    const hidden = await openThroughDataRead(contentOf(new Uint8Array([1])), refused('Presentation refused'))
+    expect(hidden.project().error).toBe('Presentation refused')
+  })
+
+  it('takes the presented body when versions or bytes agree', async () => {
+    const versioned = object('v', { path: undefined, version: { ...listed.version, digest: 'digest-1' } })
+    const sameVersion = await openThroughDataRead(contentOf(new Uint8Array(), {}, versioned), ok(file('src/a.txt')))
+    expect(sameVersion.project().tabs[key]).toMatchObject({ digest: 'digest-1', dataObject: { name: 'v' } })
+    const text = new TextEncoder().encode('same bytes')
+    const sameBytes = await openThroughDataRead(resolved({ object: listed, content: 'same bytes', encoding: 'utf8',
+      offset: 0, totalBytes: text.length, truncated: false }), ok(file('src/a.txt', 'presented', bytesDigest(text))))
+    expect(sameBytes.project().tabs[key]!.body).toMatchObject({ text: 'presented' })
+  })
+
+  it('shows the pinned Data Tree bytes when the file on disk differs', async () => {
+    const text = new TextEncoder().encode('pinned text')
+    const pinned = await openThroughDataRead(contentOf(text), ok(file('src/a.txt', 'newer')))
+    expect(pinned.project().tabs[key]).toMatchObject({ writable: true, digest: bytesDigest(text),
+      body: { kind: 'text', text: 'pinned text' } })
+    for (const bytes of [new Uint8Array([97, 0, 98]), new Uint8Array([0xff, 0xfe, 0xfd])]) {
+      const binary = await openThroughDataRead(contentOf(bytes), ok(file('src/a.txt', 'newer')))
+      expect(binary.project().tabs[key]).toMatchObject({ writable: false,
+        body: { kind: 'bytes', data: Buffer.from(bytes).toString('base64') } })
+    }
+    const nul = await openThroughDataRead(resolved({ object: listed, content: 'a\0', encoding: 'utf8', offset: 0,
+      totalBytes: 2, truncated: false }), ok(file('src/a.txt', 'newer')))
+    expect(nul.project().tabs[key]!.body).toMatchObject({ kind: 'bytes', data: Buffer.from('a\0').toString('base64') })
+    for (const digest of ['pinned-digest', undefined]) {
+      const source = object('big', { path: 'src/a.txt', version: { ...listed.version, digest } })
+      const large = await openThroughDataRead(contentOf(new Uint8Array([1]), { truncated: true }, source), ok(file('src/a.txt')))
+      expect(large.project().tabs[key]).toMatchObject({ writable: false, digest: digest ?? '',
+        body: { kind: 'unavailable', reason: 'too-large' } })
+    }
+  })
+
+  it('does not disguise a decoder fault as binary content', async () => {
+    vi.stubGlobal('TextDecoder', class { decode(): string { throw new RangeError('decoder fault') } })
+    const h = await openThroughDataRead(contentOf(new Uint8Array([97])), ok(file('src/a.txt', 'newer')))
+    expect(h.project().error).toBe('decoder fault')
+  })
+})
+
+describe('history and checkpoints', () => {
+  const source = object('source')
+  const version = source.version
+
+  it('loads history, marking partial pages, and reports each failure on the tab', async () => {
+    const replies: unknown[] = [
+      resolved({ items: [version], completeness: 'complete' }),
+      resolved({ items: [], completeness: 'partial' }),
+      resolved({ items: [], completeness: 'complete', nextCursor: 'next' }),
+      unresolved('History moved'), refused('History refused'),
+    ]
+    const h = harness({ dataHistory: async () => {
+      const reply = replies.shift()
+      if (reply === undefined) throw new Error('History offline')
+      return reply
+    } })
+    h.seed({ [key]: tab({ dataObject: source }) })
+    const current = () => h.project().tabs[key]!
+    for (const partial of [false, true, true]) {
+      await h.store.loadProjectHistory(key)
+      expect(current()).toMatchObject({ dataHistoryPartial: partial, dataHistoryError: null, dataHistoryLoading: false })
+    }
+    for (const message of ['History moved', 'History refused', 'History offline']) {
+      await h.store.loadProjectHistory(key)
+      expect(current().dataHistoryError).toBe(message)
+    }
+  })
+
+  it('skips tabs without a source and drops results for a closed tab', async () => {
+    const pending: ReturnType<typeof deferred<unknown>>[] = []
+    const next = () => { const value = deferred<unknown>(); pending.push(value); return value.promise }
+    const h = harness({ dataHistory: next, dataSnapshot: next })
+    h.seed({ [key]: tab() })
+    await h.store.loadProjectHistory(key)
+    await h.store.checkpointProjectFile(key)
+    expect(pending).toHaveLength(0)
+    for (const run of [() => h.store.loadProjectHistory(key), () => h.store.checkpointProjectFile(key)]) {
+      for (const settle of ['resolve', 'reject'] as const) {
+        h.seed({ [key]: tab({ dataObject: source }) })
+        const running = run()
+        await run()
+        h.store.closeProjectFile(key)
+        if (settle === 'resolve') pending.at(-1)!.resolve(resolved({ items: [], completeness: 'complete' }))
+        else pending.at(-1)!.reject(new Error('closed'))
+        await running
+        expect(h.project().tabs).toEqual({})
+      }
+    }
+    expect(pending).toHaveLength(4)
+  })
+
+  it('records checkpoint coverage and reloads history, or reports the failure', async () => {
+    const replies: unknown[] = [resolved({ coverage: 'complete', recoverability: 'complete' }),
+      unresolved('Snapshot conflict'), refused('Snapshot refused'), new Error('Snapshot offline'), 'Snapshot stopped']
+    const history = vi.fn(async () => resolved({ items: [version], completeness: 'complete' }))
+    const h = harness({ dataHistory: history, dataSnapshot: async () => {
+      const reply = replies.shift()
+      if (reply instanceof Error || typeof reply === 'string') throw reply
+      return reply
+    } })
+    h.seed({ [key]: tab({ dataObject: source }) })
+    const current = () => h.project().tabs[key]!
+    await h.store.checkpointProjectFile(key)
+    expect(current()).toMatchObject({ checkpoint: { coverage: 'complete', recoverability: 'complete' }, dataHistory: [version] })
+    for (const message of ['Snapshot conflict', 'Snapshot refused', 'Snapshot offline', 'Snapshot stopped']) {
+      await h.store.checkpointProjectFile(key)
+      expect(current().dataHistoryError).toBe(message)
+    }
+    expect(history).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a history call that throws a non-error', async () => {
+    const h = harness({ dataHistory: async () => { throw 'History stopped' } })
+    h.seed({ [key]: tab({ dataObject: source }) })
+    await h.store.loadProjectHistory(key)
+    expect(h.project().tabs[key]!.dataHistoryError).toBe('History stopped')
+  })
+})
+
+describe('native open and download', () => {
+  it.each([
+    [ok({}), 'open', 'opened'], [ok({}), 'reveal', 'revealed'],
+    [refused('x', 'space-project/desktop-unavailable'), 'open', 'unavailable'],
+    [refused('x', 'space-project/changed'), 'open', 'changed'], [refused('x', 'space-project/conflict'), 'open', 'changed'],
+    [refused('x', 'space-project/forbidden'), 'open', 'denied'], [refused('x', 'space-project/invalid-path'), 'open', 'denied'],
+    [refused('x', 'space-project/other'), 'open', 'failed'], [undefined, 'open', 'failed'],
+  ] as const)('reports %o for %s as %s', async (reply, action, kind) => {
+    const h = harness({ openProjectPath: async () => {
+      if (reply === undefined) throw new Error('Carrier lost')
+      return reply
+    } })
+    h.seed({ [key]: tab() })
+    await h.store.openProjectPath(key, action, new AbortController().signal)
+    expect(h.screen().projectFileNotice).toMatchObject({ kind, name: 'a.txt' })
+    const seq = h.screen().projectFileNotice!.seq
+    h.store.dismissProjectFileNotice(seq + 1)
+    expect(h.screen().projectFileNotice).not.toBeNull()
+    h.store.dismissProjectFileNotice(seq)
+    expect(h.screen().projectFileNotice).toBeNull()
+  })
+
+  it('says opening is unavailable without a desktop, and stays silent once the gesture is obsolete', async () => {
+    const h = harness({ openProjectPath: async () => ok({}) })
+    h.seed({ [key]: tab({ desktopAvailable: false }) })
+    await h.store.openProjectPath(key, 'open', new AbortController().signal)
+    expect(h.screen().projectFileNotice?.kind).toBe('unavailable')
+    h.set({ projectFileNotice: null })
+    await h.store.openProjectPath('missing', 'open', new AbortController().signal)
+    const aborted = new AbortController()
+    aborted.abort()
+    await h.store.openProjectPath(key, 'open', aborted.signal)
+    h.seed({ [key]: tab() })
+    for (const change of [() => { h.changeIdentity() }, () => { h.set({ spaceId: 'other' }) }, () => { h.set({ actorId: 'else' }) }]) {
+      h.set({ spaceId: 'space', actorId: null })
+      const running = h.store.openProjectPath(key, 'open', new AbortController().signal)
+      change()
+      await running
+    }
+    expect(h.screen().projectFileNotice).toBeNull()
+  })
+
+  type Frame = { readonly kind: string }
+  const frames = (...items: Frame[]) => async function* () { yield* items }
+  async function drain(h: ReturnType<typeof harness>, signal = new AbortController().signal, between: () => void = () => {}) {
+    const seen: string[] = []
+    for await (const frame of h.store.downloadProjectFile(key, signal)) { seen.push(frame.kind); between() }
+    return seen
+  }
+
+  it('yields frames through completion and rejects a short or revoked transfer', async () => {
+    const complete = harness({ downloadProject: frames({ kind: 'chunk' }, { kind: 'complete' }, { kind: 'chunk' }) })
+    complete.seed({ [key]: tab() })
+    expect(await drain(complete)).toEqual(['chunk', 'complete'])
+    const short = harness({ downloadProject: frames({ kind: 'chunk' }) })
+    short.seed({ [key]: tab() })
+    await expect(drain(short)).rejects.toThrow('Project download was interrupted')
+    for (const change of [
+      (h: ReturnType<typeof harness>) => { h.set({ spaceId: 'other' }) },
+      (h: ReturnType<typeof harness>) => { h.set({ actorId: 'else' }) },
+      (h: ReturnType<typeof harness>) => { h.seed({ [key]: tab({ digest: 'changed' }) }) },
+    ]) {
+      const revoked = harness({ downloadProject: frames({ kind: 'chunk' }, { kind: 'chunk' }) })
+      revoked.seed({ [key]: tab() })
+      await expect(drain(revoked, undefined, () => { change(revoked) })).rejects.toThrow('Project download access changed')
+    }
+    const unsupported = harness()
+    unsupported.seed({ [key]: tab() })
+    await expect(drain(unsupported)).rejects.toThrow('Project download is unavailable')
+  })
+})
+
+describe('editing, saving, discarding and closing', () => {
+  const source = object('source', { path: 'src/a.txt' })
+
+  it('keeps a draft only while it differs from the saved text of a writable text file', () => {
+    const h = harness()
+    h.seed({ [key]: tab() })
+    h.store.editProjectFile('missing', 'x')
+    h.store.editProjectFile(key, 'saved')
+    expect(h.project().tabs[key]!.editVersion).toBe(0)
+    h.store.editProjectFile(key, 'draft')
+    expect(ProjectStore.hasUnsavedTabs(h.screen())).toBe(true)
+    h.store.editProjectFile(key, 'saved')
+    expect(h.project().tabs[key]).toMatchObject({ draft: null, editVersion: 2 })
+    for (const blocked of [tab({ writable: false }), tab({ body: { kind: 'unavailable', reason: 'too-large' } })]) {
+      h.seed({ [key]: blocked })
+      h.store.editProjectFile(key, 'draft')
+      expect(h.project().tabs[key]!.draft).toBeNull()
+    }
+  })
+
+  it('saves only a writable, idle draft and keeps text typed during the write', async () => {
+    const gate = deferred<RemoteResult<{ digest: string; byteSize: number }>>()
+    const save = vi.fn(() => gate.promise)
+    const h = harness({ saveProject: save })
+    h.seed({ [key]: tab() })
+    expect(await h.store.saveProjectFile('missing')).toBe(false)
+    expect(await h.store.saveProjectFile(key)).toBe(true)
+    h.seed({ [key]: tab({ draft: 'x', writable: false }) })
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    h.seed({ [key]: tab({ draft: 'first' }) })
+    const saving = h.store.saveProjectFile(key)
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    h.store.editProjectFile(key, 'second')
+    gate.resolve(ok({ digest: 'digest-2', byteSize: 5 }))
+    expect(await saving).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ digest: 'digest-2', draft: 'second', body: { text: 'first' } })
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [{ kind: 'unavailable', reason: 'too-large' }, ''],
+    [{ kind: 'text', text: 'saved', mediaType: 'text/plain' }, 'saved'],
+  ] as const)('keeps the replaced buffer text as a draft when a save lands over %o', async (body, draft) => {
+    const gate = deferred<unknown>()
+    const h = harness({ saveProject: () => gate.promise })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    const saving = h.store.saveProjectFile(key)
+    h.seed({ [key]: tab({ body, saving: true }) })
+    gate.resolve(ok({ digest: 'digest-2', byteSize: 4 }))
+    expect(await saving).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ draft, body: { text: 'mine' } })
+  })
+
+  it('retains the draft after a refusal or a thrown save', async () => {
+    const replies: (() => Promise<unknown>)[] = [async () => refused('Changed on disk'),
+      async () => { throw new Error('Disk offline') }, async () => { throw 'Disk gone' }]
+    const h = harness({ saveProject: () => replies.shift()!() })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    for (const message of ['Changed on disk', 'Disk offline', 'Disk gone']) {
+      expect(await h.store.saveProjectFile(key)).toBe(false)
+      expect(h.project().tabs[key]).toMatchObject({ draft: 'mine', saving: false, error: message })
+    }
+  })
+
+  it('applies a Data Tree edit once per request identity until its receipt settles', async () => {
+    const requests: Request<'dataApply'>[] = []
+    const replies: unknown[] = [
+      refused('Apply refused'), unresolved('Apply conflict'),
+      resolved({ status: 'failed', operations: [{ failure: { message: 'Source rejected it' } }] }),
+      resolved({ status: 'unknown_outcome', operations: [] }),
+      resolved({ status: 'complete', operations: [{}] }),
+      resolved({ status: 'complete', operations: [{ object: source }] }),
+    ]
+    const h = harness({ dataApply: async (request: Request<'dataApply'>) => { requests.push(request); return replies.shift() } })
+    h.seed({ [key]: tab({ dataObject: source, draft: 'edited' }) })
+    for (const message of ['Apply refused', 'Apply conflict', 'Source rejected it', 'unknown_outcome', 'complete']) {
+      expect(await h.store.saveProjectFile(key)).toBe(false)
+      expect(h.project().tabs[key]!.error).toBe(message)
+    }
+    expect(await h.store.saveProjectFile(key)).toBe(true)
+    expect(new Set(requests.map(request => request.requestId)).size).toBe(1)
+    expect(h.project().tabs[key]).toMatchObject({ draft: null, pendingDataChange: undefined,
+      digest: bytesDigest(new TextEncoder().encode('edited')), body: { text: 'edited' } })
+
+    const versioned = object('source', { version: { ...source.version, digest: 'receipt-digest', byteLength: 6 } })
+    replies.push(resolved({ status: 'complete', operations: [{ object: versioned }] }))
+    h.seed({ [key]: tab({ dataObject: source, draft: 'edited', body: { kind: 'bytes', data: '', mediaType: 'application/x' } }) })
+    expect(await h.store.saveProjectFile(key)).toBe(true)
+    expect(h.project().tabs[key]).toMatchObject({ digest: 'receipt-digest', body: { mediaType: 'text/plain' } })
+  })
+
+  it('ignores a save, read or failure that lands after the tab closed', async () => {
+    for (const run of [
+      (h: ReturnType<typeof harness>) => h.store.saveProjectFile(key),
+      (h: ReturnType<typeof harness>) => h.store.discardProjectFile(key),
+    ]) {
+      for (const fail of [false, true]) {
+        const gate = deferred<unknown>()
+        const h = harness({ saveProject: () => gate.promise, readProject: () => gate.promise })
+        h.seed({ [key]: tab({ draft: 'mine' }) })
+        const running = run(h)
+        h.seed({})
+        if (fail) gate.reject(new Error('after close'))
+        else gate.resolve(ok(file('src/a.txt')))
+        await running
+        expect(h.project().tabs).toEqual({})
+      }
+    }
+  })
+
+  it('discards a draft by reading disk again, keeping newer typing and reporting failures', async () => {
+    const replies: (() => Promise<unknown>)[] = [async () => ok(file('src/a.txt', 'disk', 'digest-2'))]
+    const h = harness({ readProject: () => replies.shift()!() })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    await h.store.discardProjectFile('missing')
+    await h.store.discardProjectFile(key)
+    expect(h.project().tabs[key]).toMatchObject({ draft: null, reset: 1, digest: 'digest-2' })
+    for (const [reply, message] of [
+      [async () => refused('Gone'), 'Gone'], [async () => { throw new Error('Offline') }, 'Offline'],
+      [async () => { throw 'Stopped' }, 'Stopped'],
+    ] as const) {
+      replies.push(reply)
+      await h.store.discardProjectFile(key)
+      expect(h.project().tabs[key]).toMatchObject({ saving: false, error: message })
+    }
+    for (const [typed, body, expected] of [
+      ['typed meanwhile', undefined, 'typed meanwhile'],
+      [null, undefined, 'saved'],
+      [null, { kind: 'unavailable', reason: 'too-large' }, null],
+    ] as const) {
+      const gate = deferred<unknown>()
+      replies.push(() => gate.promise)
+      h.seed({ [key]: tab({ ...body === undefined ? {} : { body } }) })
+      const running = h.store.discardProjectFile(key)
+      await h.store.discardProjectFile(key)
+      const live = h.project().tabs[key]!
+      h.seed({ [key]: { ...live, draft: typed, editVersion: live.editVersion + 1 } })
+      gate.resolve(ok(file('src/a.txt', 'disk')))
+      await running
+      expect(h.project().tabs[key]).toMatchObject({ draft: expected, reset: 0 })
+    }
+  })
+
+  it('rereads a Data Tree file through its latest listing', async () => {
+    const latest = object('source', { path: 'src/a.txt', version: { ...source.version, digest: 'digest-1' } })
+    const reads: string[] = []
+    let listed = true
+    const h = harness({
+      dataQuery: async () => resolved({ items: listed ? [latest] : [], completeness: 'complete' }),
+      dataRead: async ({ reference }: Request<'dataRead'>) => {
+        reads.push(reference.target.objectId)
+        return resolved({ object: latest, content: '', encoding: 'utf8', offset: 0, totalBytes: 0, truncated: false })
+      },
+      readProject: async () => ok(file('src/a.txt')),
+    }, { snapshot: { space: {}, mounts: [{ id: 'mount' }] } as SpaceScreen['snapshot'] })
+    for (const present of [true, false]) {
+      listed = present
+      h.seed({ [projectTabKey('mount', 'a.txt')]: tab({ relativePath: 'a.txt', dataObject: source, draft: 'mine' }) })
+      await h.store.discardProjectFile(projectTabKey('mount', 'a.txt'))
+      expect(h.project().tabs[projectTabKey('mount', 'a.txt')]).toMatchObject({ draft: null, dataObject: { name: 'source' } })
+    }
+    expect(reads).toEqual(['source', 'source'])
+  })
+
+  it('asks before closing unsaved text, and closes only the captured file after the decision holds', async () => {
+    const gate = deferred<unknown>()
+    let reply: () => Promise<unknown> = async () => refused('Conflict')
+    const h = harness({ saveProject: () => reply() })
+    const other = projectTabKey('mount', 'b')
+    h.seed({ [key]: tab({ draft: 'mine' }), [other]: tab({ relativePath: 'b' }) })
+    h.store.closeProjectFile('missing')
+    expect(await h.store.confirmProjectClose('discard')).toBe(false)
+    h.store.closeProjectFile(key)
+    expect(h.project().closeRequest).toEqual({ key })
+    h.store.cancelProjectClose()
+    expect(h.project().closeRequest).toBeNull()
+    h.store.closeProjectFile(key)
+    expect(await h.store.confirmProjectClose('save')).toBe(false)
+    reply = () => gate.promise
+    const saving = h.store.confirmProjectClose('save')
+    expect(await h.store.confirmProjectClose('discard')).toBe(false)
+    h.store.cancelProjectClose()
+    gate.resolve(ok({ digest: 'digest-2', byteSize: 4 }))
+    expect(await saving).toBe(false)
+    expect(h.project().tabs[key]).toBeDefined()
+    h.store.closeProjectFile(other)
+    expect(h.project().tabs[other]).toBeUndefined()
+    h.store.editProjectFile(key, 'again')
+    h.store.closeProjectFile(key)
+    expect(await h.store.confirmProjectClose('discard')).toBe(true)
+    expect(h.project()).toMatchObject({ tabs: {}, selected: null, closeRequest: null })
+  })
+
+  it('keeps the file open when the decided tab is gone or a newer edit follows the save', async () => {
+    const h = harness({ saveProject: async () => ok({ digest: 'digest-2', byteSize: 4 }) })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    h.store.closeProjectFile(key)
+    const state = h.project()
+    h.set({ projectWorkspaces: { [h.scope]: { ...state, tabs: {} } } })
+    expect(await h.store.confirmProjectClose('discard')).toBe(false)
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    h.store.closeProjectFile(key)
+    const deciding = h.store.confirmProjectClose('save')
+    queueMicrotask(() => { h.store.editProjectFile(key, 'typed after saving') })
+    expect(await deciding).toBe(false)
+    expect(h.project().tabs[key]!.draft).toBe('typed after saving')
+  })
+})

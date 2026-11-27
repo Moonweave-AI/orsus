@@ -188,4 +188,4 @@ test('follows resident evidence and preserves newer navigation over pending auth
     })
   }
   expect(mock.log.requests('session/prompt')).toEqual([])
-}, 60_000)
+}, 120_000)

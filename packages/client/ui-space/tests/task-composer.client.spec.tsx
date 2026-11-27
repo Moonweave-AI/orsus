@@ -81,7 +81,7 @@ it('opens existing submitted work in the same dialog and retains instructions wh
   const useResource = (() => ({ status: 'live', value: { kind: 'review', value: {
     taskId, submitted: true, automatic: null, reviewerIds: [reviewer.id], items: [],
   } }, failure: undefined })) as Parameters<typeof SpacePage>[0]['useResource']
-  render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+  render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
     useResource={useResource} requestNativeReview={requestNativeReview}
     controlNativeProject={async () => { throw new Error('No project execution requested') }}
     openTeamCollaboration={async () => { throw new Error('No Teams conversation requested') }}

@@ -6,12 +6,18 @@
  */
 
 import type { SpaceBodyValue, SpaceProjectDownloadFrame } from '@moonweaveai/dsh-api-space-controller/types'
-import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
+import type { DataObject, DataResult } from '@moonweaveai/dsh-data-tree/types'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectTab, type ProjectWorkbenchState } from './project.ts'
 import type { SpaceApi, SpaceScreen } from './store-types.ts'
+
+/** Fold a refused Remote call into the unresolved Data Tree outcome, so both carry the text to display. */
+function dataOutcome<T>(result: RemoteResult<DataResult<T>>): DataResult<T> | { readonly status: 'refused'; readonly message: string } {
+  return result.ok ? result.value : { status: 'refused', message: result.error.message }
+}
 
 /** The screen that owns project state; its owner publishes every change to its subscribers. */
 export interface ProjectStoreHost {
@@ -107,17 +113,17 @@ export class ProjectStore {
         const queried = await this.host.api.dataQuery({ target, limit: 100 })
         if (this.projectDirectoryReads.get(requestKey) !== token) return false
         const latest = this.projectDirectory(scope, key)
-        if (!queried.ok || queried.value.status !== 'resolved') {
-          this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false,
-            error: queried.ok ? queried.value.status === 'resolved' ? null : queried.value.message : queried.error.message })
+        const outcome = dataOutcome(queried)
+        if (outcome.status !== 'resolved') {
+          this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false, error: outcome.message })
           return false
         }
-        const entries: ProjectEntry[] = queried.value.value.items.map(object => ({ dataObject: object,
+        const entries: ProjectEntry[] = outcome.value.items.map(object => ({ dataObject: object,
           name: object.name, relativePath: object.path ?? (relativePath === '' ? object.name : `${relativePath}/${object.name}`),
           kind: object.kind === 'container' ? 'directory' : object.kind === 'file' ? 'file' : 'other',
           byteSize: object.version.byteLength ?? null, mediaType: object.mediaType ?? null }))
         this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false, entries,
-          truncated: queried.value.value.completeness === 'partial' || queried.value.value.nextCursor !== undefined, error: null })
+          truncated: outcome.value.completeness === 'partial' || outcome.value.nextCursor !== undefined, error: null })
         return true
       } catch (error) {
         if (this.projectDirectoryReads.get(requestKey) !== token) return false
@@ -211,7 +217,7 @@ export class ProjectStore {
     if (signal.aborted || identity !== this.host.identityGeneration() || this.host.screen().spaceId !== spaceId
       || (this.host.screen().actorId ?? 'owner') !== actorId) return
     this.host.replace({ ...this.host.screen(), projectFileNotice: { seq: ++this.projectFileNoticeSerial, spaceId, actorId,
-      name: tab.relativePath.split('/').at(-1) ?? tab.relativePath, kind } })
+      name: tab.relativePath.slice(tab.relativePath.lastIndexOf('/') + 1), kind } })
   }
 
   /**
@@ -338,10 +344,11 @@ export class ProjectStore {
       const result = await this.host.api.dataHistory({ target: tab.dataObject.target, limit: 100 })
       const state = this.projectState(scope), latest = state.tabs[key]
       if (latest === undefined) return
+      const outcome = dataOutcome(result)
       this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest, dataHistoryLoading: false,
-        ...(result.ok && result.value.status === 'resolved' ? { dataHistory: result.value.value.items,
-          dataHistoryPartial: result.value.value.completeness === 'partial' || result.value.value.nextCursor !== undefined, dataHistoryError: null }
-          : { dataHistoryError: result.ok ? result.value.status === 'resolved' ? null : result.value.message : result.error.message }) } } })
+        ...(outcome.status === 'resolved' ? { dataHistory: outcome.value.items,
+          dataHistoryPartial: outcome.value.completeness === 'partial' || outcome.value.nextCursor !== undefined, dataHistoryError: null }
+          : { dataHistoryError: outcome.message }) } } })
     } catch (error) {
       const state = this.projectState(scope), latest = state.tabs[key]
       if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
@@ -364,11 +371,12 @@ export class ProjectStore {
         maxBytes: 1024 * 1024, retainContent: true, requireVerified: true })
       const state = this.projectState(scope), latest = state.tabs[key]
       if (latest === undefined) return
+      const outcome = dataOutcome(result)
       this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest, dataHistoryLoading: false,
-        ...(result.ok && result.value.status === 'resolved' ? { checkpoint: { coverage: result.value.value.coverage,
-          recoverability: result.value.value.recoverability }, dataHistoryError: null }
-          : { dataHistoryError: result.ok ? result.value.status === 'resolved' ? null : result.value.message : result.error.message }) } } })
-      if (result.ok && result.value.status === 'resolved' && projectScope(this.host.screen().spaceId, this.host.screen().actorId) === scope) await this.loadProjectHistory(key)
+        ...(outcome.status === 'resolved' ? { checkpoint: { coverage: outcome.value.coverage,
+          recoverability: outcome.value.recoverability }, dataHistoryError: null }
+          : { dataHistoryError: outcome.message }) } } })
+      if (outcome.status === 'resolved' && projectScope(this.host.screen().spaceId, this.host.screen().actorId) === scope) await this.loadProjectHistory(key)
     } catch (error) {
       const state = this.projectState(scope), latest = state.tabs[key]
       if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,

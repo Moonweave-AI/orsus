@@ -9,7 +9,7 @@ import { SpacePageAttributes } from './SpacePageAttributes.tsx'
 import css from './SpacePage.module.css'
 
 /** Peek identity, authorized Space data and the full-page command. */
-export type SpaceCardPeekProps = PeekOwnerProps & Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'openPage'>
+export type SpaceCardPeekProps = PeekOwnerProps & Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'openPage' | 'closePeek'>
 
 /**
  * Edit one database card beside the current panel. The body shows nothing from
@@ -17,10 +17,16 @@ export type SpaceCardPeekProps = PeekOwnerProps & Pick<SpaceInjected, 'useSpace'
  * @param props - the previewed card and its authorized actions.
  * @returns the card editor, or the unavailable notice.
  */
-export function SpaceCardPeek({ id, useSpace, actions, t, openPage }: SpaceCardPeekProps): ReactNode {
+export function SpaceCardPeek({ id, useSpace, actions, t, openPage, closePeek }: SpaceCardPeekProps): ReactNode {
   const screen = useSpace(value => value)
   const root = useRef<HTMLDivElement>(null)
   const peek = useContext(SidePeekContext)
+  // A trash result that arrives after this body was replaced must not close the next preview.
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
   // Fields save on blur; blur the focused one before the peek replaces or removes this body.
   useEffect(() => peek?.guard(() => {
     const active = document.activeElement
@@ -28,6 +34,7 @@ export function SpaceCardPeek({ id, useSpace, actions, t, openPage }: SpaceCardP
     return true
   }), [peek])
   const card = spaceCard(screen, readSpaceCardPeekId(id))
+  if (screen.accessStale === true && screen.status !== 'error') return <div className={css.cardPeek} aria-busy="true" />
   if (card === undefined) return <p className={css.cardUnavailable} role="status">{t('space.cardUnavailable')}</p>
   const { snapshot, page } = card
   const viewer = screen.actorId === null ? 'owner'
@@ -46,7 +53,9 @@ export function SpaceCardPeek({ id, useSpace, actions, t, openPage }: SpaceCardP
       actions={actions} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />
     {canTrash && <div className={css.cardPeekCommands}>
       <Button size="sm" variant="outline" className={css.databaseRowTrash}
-        onClick={() => { void actions.trash(page.id) }}>{t('trash')}</Button>
+        onClick={() => { void actions.trash(page.id).then((trashed) => { if (trashed && shown.current) closePeek() }) }}>
+        {t('trash')}
+      </Button>
     </div>}
   </div>
 }

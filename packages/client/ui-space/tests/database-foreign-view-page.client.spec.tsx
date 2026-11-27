@@ -48,7 +48,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   const useResource: SpacePageProps['useResource'] = resource?.(host) ?? (() => ({ status: 'loading', value: undefined, failure: undefined }))
   const missing = (what: string) => async () => { throw new Error(`No ${what} expected in this scenario`) }
   render(
-    <SpacePage peekCard={peekCard}
+    <SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={peekCard}
       useResource={useResource}
       requestNativeReview={missing('independent review')}
       controlNativeProject={missing('project execution')}

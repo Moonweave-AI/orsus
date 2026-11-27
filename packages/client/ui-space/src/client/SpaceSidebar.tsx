@@ -119,7 +119,7 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
               {add(page)}
             </div>
             {expanded && children.length > 0 && <ul className={css.rows}>{children.map(child => <li key={child.id}>
-              <div className={css.item}>{row(child, true)}{add(child)}</div>
+              <div className={css.item}>{row(child, true)}</div>
             </li>)}</ul>}
           </li>
         })}

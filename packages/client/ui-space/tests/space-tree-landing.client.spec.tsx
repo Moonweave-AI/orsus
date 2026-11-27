@@ -64,6 +64,8 @@ it('lists documents with one child level, saves folding, and creates a child fro
   await waitFor(() => { expect(visited).toEqual(['home', 'page']) })
   expect(tree.source.getSnapshot().closedBranches).toEqual([])
   expect(within(nav).getByRole('button', { name: 'Calibration' })).toBeTruthy()
+  // The tree has one child level, so a child row offers no further child.
+  expect(within(nav).queryByRole('button', { name: t('space.treeAddChild', { title: 'Calibration' }) })).toBeNull()
 
   fireEvent.click(within(nav).getAllByRole('button', { name: zh['page.new'] })[0]!)
   await waitFor(() => { expect(visited).toEqual(['home', 'page', 'page']) })
@@ -243,4 +245,45 @@ it('opens member management from settings with and without loaded Space data', a
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
   expect(openMembers).toHaveBeenCalledTimes(2)
   expect(browse).toHaveBeenCalledTimes(1)
+})
+
+it('ages edit dates by hour, day and week, and shows an unreadable stamp as stored', async () => {
+  const { store } = await workspace()
+  const saved = store.getSnapshot().snapshot!
+  const template = saved.pages.find(page => page.title === 'Methods')!
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  const ages = [['Hours', ago(2), -2, 'hour'], ['Days', ago(72), -3, 'day'], ['Weeks', ago(336), -2, 'week']] as const
+  const pages = [...ages.map(([title, updatedAt]) => ({ ...template, id: title, title, updatedAt })),
+    { ...template, id: 'Stamp', title: 'Stamp', updatedAt: 'not a date' }]
+  // New ids have no page metadata, so the tiles take the Space audience.
+  const revisions = saved.revisions.map(item => item.id === template.headRevisionId ? { ...item, text: '\n## Sampling notes\nbody' } : item)
+  render(<SpaceLanding snapshot={{ ...saved, pages, revisions, navigationPageIds: pages.map(page => page.id) }} t={t}
+    onOpen={() => {}} onNavigate={() => {}}
+    onCreate={async () => {}} onCreateDatabase={async () => true} />)
+  const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  for (const [title, , amount, unit] of ages) {
+    expect(screen.getByRole('button', { name: new RegExp(`^${title}`) }).textContent).toContain(relative.format(amount, unit))
+  }
+  const stamp = screen.getByRole('button', { name: /^Stamp/ })
+  expect(stamp.textContent).toContain('Sampling notes')
+  expect(stamp.textContent).toContain('not a date')
+  expect(stamp.textContent).not.toContain(zh['audience.private'])
+})
+
+it('keeps the database sheet open when dismissal arrives during creation', async () => {
+  const { store } = await workspace()
+  let settle!: (created: boolean) => void
+  const create = vi.fn(() => new Promise<boolean>((resolve) => { settle = resolve }))
+  render(<SpaceLanding snapshot={store.getSnapshot().snapshot} t={t} onOpen={() => {}} onNavigate={() => {}}
+    onCreate={async () => {}} onCreateDatabase={create} />)
+  fireEvent.click(screen.getByRole('button', { name: zh['database.new'] }))
+  const sheet = await screen.findByRole('dialog', { name: zh['space.defineDatabase'] })
+  fireEvent.change(within(sheet).getByRole('textbox', { name: zh['space.databaseName'] }), { target: { value: 'Samples' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: zh['create.action'] }))
+  fireEvent.keyDown(document.activeElement ?? sheet, { key: 'Escape' })
+  fireEvent.keyDown(sheet, { key: 'Escape' })
+  fireEvent.click(within(sheet).getAllByRole('button', { name: zh['confirm.cancel'] })[0]!)
+  expect(screen.getByRole('dialog', { name: zh['space.defineDatabase'] })).toBeTruthy()
+  settle(true)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 })

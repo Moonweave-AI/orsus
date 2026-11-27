@@ -161,6 +161,7 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     slash: store.slash.bind(store),
     setCell: store.setCell.bind(store),
     discardCellDraft: store.discardCellDraft.bind(store),
+    updateCellDraft: store.updateCellDraft.bind(store),
     executePropertyButton: store.executePropertyButton.bind(store),
     addRow: store.addRow.bind(store),
   }

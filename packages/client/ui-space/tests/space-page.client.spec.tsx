@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { api } from './space-api.ts'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { useState, useSyncExternalStore } from 'react'
 import { LexicalComposerContext, createLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
@@ -38,7 +39,7 @@ describe('space page', () => {
     const store = new SpaceScreenStore(host.api)
     await store.refresh()
     const view = render(
-      <SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+      <SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         requestNativeReview={async () => { throw new Error('No independent review requested') }}
         controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -477,7 +478,7 @@ describe('CSV editing through the host ledger', () => {
       await store.refresh()
       await store.selectPage(created.value.page.id)
       const base = store.getSnapshot().snapshot!.pages.find(item => item.id === created.value.page.id)!.headRevisionId
-      const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+      const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         requestNativeReview={async () => { throw new Error('No independent review requested') }}
         controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -632,7 +633,7 @@ describe('Markdown file presentation', () => {
       const pageId = created.value.page.id
       await store.refresh()
       await store.selectPage(pageId)
-      const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+      const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         requestNativeReview={async () => { throw new Error('No independent review requested') }}
         controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -721,7 +722,7 @@ it('edits labeled task properties and chooses the exact output page among duplic
     const outputId = store.getSnapshot().pageId!
     await store.createPage('task', 'Review results')
     const taskId = store.getSnapshot().pageId!
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -812,7 +813,7 @@ describe('agent settings with the live model directory', () => {
         groups: [{ id: 'provider', name: 'Test provider', models: [{ id: 'model', name: 'Test model' }] }],
         failures: [],
       }))
-      const page = <SpacePage peekCard={() => { throw new Error('No card preview requested') }} actions={createSpaceActions(store)} t={translate} loadModels={loadModels}
+      const page = <SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }} actions={createSpaceActions(store)} t={translate} loadModels={loadModels}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         useViewRendererKinds={selector => selector([])}
         useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
@@ -864,7 +865,7 @@ describe('agent settings with the live model directory', () => {
       await store.saveAgent({ name: 'Researcher', duty: 'Read sources', instructions: 'Retain citations.',
         modelId: 'provider/model', avatar: { kind: 'monogram' } })
       const agentId = store.getSnapshot().snapshot!.agents[0]!.id
-      render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+      render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         requestNativeReview={async () => { throw new Error('No independent review requested') }}
         controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -924,7 +925,7 @@ describe('agent settings with the live model directory', () => {
       await store.saveAgent({ name: 'Recorder', duty: 'Keep notes', instructions: 'Retain sources.',
         modelId: 'provider/model', avatar: { kind: 'emoji', value: '🌙' } })
       const agent = store.getSnapshot().snapshot!.agents[0]!
-      const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+      const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
         useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
         requestNativeReview={async () => { throw new Error('No independent review requested') }}
         controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1079,7 +1080,7 @@ it('manages one task across the Space task views while its document retains only
     const agent = store.getSnapshot().snapshot!.agents[0]!
     await store.createPage('task', 'Parent task')
     const parentId = store.getSnapshot().pageId!
-    const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1182,7 +1183,7 @@ it('keeps one properties section and one editor through page navigation and fore
     const store = new SpaceScreenStore(host.api)
     await store.refresh()
     await store.selectPage(note.page.id)
-    const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1255,7 +1256,7 @@ it('searches page bodies and opens a distinct Home with real recent-page navigat
       { id: 'result', type: 'paragraph', text: 'A unique telescope observation' },
     ])
     await store.selectPage(parentId)
-    const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1368,7 +1369,7 @@ it('retains conflicting task instructions across navigation and blocks execution
     await store.saveAgreement({ objective: 'Original instruction' })
     const pageId = store.getSnapshot().pageId!
     const original = store.getSnapshot().snapshot!.taskMeta.find(item => item.pageId === pageId)!
-    const view = render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    const view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1433,7 +1434,7 @@ it('changes a task status from its own menu and asks for a cancellation reason',
     await store.createSpace('Task states')
     await store.createPage('task', 'Review sources')
     const pageId = store.getSnapshot().pageId!
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1526,7 +1527,7 @@ it('restores the visible agent switch when the host rejects its settings update'
     await store.saveAgent({ name: 'Original agent', duty: '', instructions: '', modelId: 'provider/model',
       avatar: { kind: 'monogram' } })
     const agent = store.getSnapshot().snapshot!.agents[0]!
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1599,7 +1600,7 @@ it('requires an explicit conversation choice before reviewing execution, includi
       kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
     await store.refresh()
     await store.prepareRecordRun(pageId)
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1680,7 +1681,7 @@ it('keeps accepted and closed attempt history separate from the task current sta
       readablePageIds: [], toolPreset: 'workspace-write', instruction: 'Review the measured result.' })
     await host.space.submitRun(first.run.id)
     await store.refresh()
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1741,7 +1742,7 @@ it('saves acceptance criteria focused before the preceding objective write finis
     await store.createPage('task', 'Review measurements')
     await store.saveAgreement({ objective: 'Original objective', acceptanceCriteria: 'Original criteria' })
     const pageId = store.getSnapshot().pageId!
-    render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
+    render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={async () => { throw new Error('No independent review requested') }}
       controlNativeProject={async () => { throw new Error('No project execution requested') }}
@@ -1778,5 +1779,73 @@ it('saves acceptance criteria focused before the preceding objective write finis
     expect(store.getSnapshot().snapshot!.taskMeta.find(item => item.pageId === pageId))
       .toMatchObject({ objective: 'Measure the selected source', acceptanceCriteria: 'Include units and uncertainty' })
     expect(screen.queryByRole('alert')).toBeNull()
+  } finally { await host.dispose() }
+})
+
+function renderPage(host: Awaited<ReturnType<typeof api>>, store: SpaceScreenStore,
+  claimDock: (requestClose: () => boolean) => (() => void) | undefined = () => () => {}) {
+  const unexpected = async (): Promise<never> => { throw new Error('Not requested in this scenario') }
+  return render(<SpacePage claimDock={claimDock} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
+    useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
+    requestNativeReview={unexpected} controlNativeProject={unexpected} openTeamCollaboration={unexpected}
+    resolveContentReference={unexpected} loadContentReferences={unexpected} openGraphDataReference={unexpected}
+    openContentReference={unexpected} loadDirectories={unexpected} pickDirectory={unexpected}
+    loadPermissionPresets={host.loadPermissionPresets} loadModels={unexpected}
+    actions={createSpaceActions(store)} t={translate} useViewRendererKinds={selector => selector([])}
+    useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
+    renderSlot={() => { throw new Error('No conversation expected') }}
+    renderFactorySlot={() => { throw new Error('No preview expected') }}
+    openPage={() => {}} openSession={() => { throw new Error('No session expected') }}
+    startChat={() => { throw new Error('No chat expected') }} />)
+}
+
+it.each([false, true])('keeps the Undo offer after the only Space is deleted (restore refused: %s)', async (refused) => {
+  const host = await api()
+  try {
+    const store = new SpaceScreenStore(refused ? { ...host.api, restoreDeletedSpace: async () => ({ ok: false,
+      error: new RemoteError('space/forbidden', 'Restore refused', {}) }) } : host.api)
+    await store.createSpace('Only Space')
+    const spaceId = store.getSnapshot().spaceId!
+    renderPage(host, store)
+    act(() => { store.navigate('settings') })
+    fireEvent.keyDown(await screen.findByRole('tab', { name: zh['space.general'] }), { key: 'End' })
+    fireEvent.click(screen.getByRole('button', { name: zh['space.deleteAction'] }))
+    const modal = screen.getByRole('dialog', { name: translate('space.deleteConfirm', { name: 'Only Space' }) })
+    fireEvent.change(within(modal).getByRole('textbox'), { target: { value: 'Only Space' } })
+    fireEvent.click(within(modal).getByRole('button', { name: zh['space.deleteAction'] }))
+    await waitFor(() => { expect(store.getSnapshot().spaces).toEqual([]) })
+    await screen.findByLabelText(zh['space.name'])
+    fireEvent.click(await screen.findByRole('button', { name: zh['space.undo'] }))
+    if (refused) {
+      await screen.findByText(zh['space.actionError'])
+      expect(host.space.getSpace(spaceId)?.deleted).not.toBeNull()
+    } else {
+      await waitFor(() => { expect(store.getSnapshot().spaces.map(space => space.id)).toEqual([spaceId]) })
+      expect(host.space.getSpace(spaceId)?.deleted).toBeNull()
+    }
+  } finally { await host.dispose() }
+})
+
+it.each(['granted', 'refused'] as const)('hides the inline discussion when the right side is %s to another panel', async (claim) => {
+  const host = await api()
+  try {
+    const store = new SpaceScreenStore(host.api)
+    await store.createSpace('Right side')
+    await store.createPage('content', 'Notes')
+    const requests: (() => boolean)[] = []
+    const release = vi.fn()
+    renderPage(host, store, (requestClose) => {
+      requests.push(requestClose)
+      return claim === 'granted' ? release : undefined
+    })
+    act(() => { store.navigate('page') })
+    fireEvent.click((await screen.findAllByRole('button', { name: zh['comment.action'] }))[0]!)
+    await waitFor(() => { expect(requests).toHaveLength(1) })
+    if (claim === 'granted') {
+      expect(screen.getByRole('complementary', { name: zh['comment.action'] })).toBeTruthy()
+      act(() => { expect(requests[0]!()).toBe(true) })
+      await waitFor(() => { expect(release).toHaveBeenCalledTimes(1) })
+    }
+    await waitFor(() => { expect(screen.queryByRole('complementary', { name: zh['comment.action'] })).toBeNull() })
   } finally { await host.dispose() }
 })

@@ -108,6 +108,7 @@ export function SpacePage({
   publicLinks,
   openPage: activatePage,
   peekCard,
+  claimDock,
   navigationTrail,
   renderFactorySlot,
   renderSlot,
@@ -216,6 +217,21 @@ export function SpacePage({
     if (needsModels) void reloadModels()
   }, [needsModels, reloadModels])
   const comments = snapshot?.comments.filter(item => item.pageId === page?.id) ?? []
+  const discussionShown = panel === 'comments' && destination === 'page' && page !== undefined && commentContext?.pageId === page.id
+  // The inline discussion occupies the right side, so a peek or sheet replaces it. Hidden composers keep their text.
+  useEffect(() => {
+    if (!discussionShown) return
+    const hide = (): void => { setPanel(current => current === 'comments' ? null : current) }
+    let release: (() => void) | undefined
+    let mounted = true
+    // A claim can flush another panel's React tree, so it runs outside this effect.
+    queueMicrotask(() => {
+      if (!mounted) return
+      release = claimDock(() => { hide(); return true })
+      if (release === undefined) hide()
+    })
+    return () => { mounted = false; release?.() }
+  }, [discussionShown, claimDock])
   const beginComment = async (anchor: string, unit: SpaceCommentContext['unit'], selection?: SpaceCommentSelection): Promise<void> => {
     if (page === undefined) return
     const request = ++commentRequest.current
@@ -339,11 +355,27 @@ export function SpacePage({
   const landingOpen = destination === 'home' || readingPage && page === undefined || destination === 'all'
     || destination === 'create'
     || destination === 'trash' || destination === 'members' || destination === 'members-invite' || settingsOpen
-  if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) return <div className={css.loading} aria-busy="true" />
+  // Deleting the only Space replaces the workspace with the creation wizard, which must keep the Undo offer.
+  const notice = workspaceNotice !== undefined && <Toast key={workspaceNotice.id} text={workspaceNotice.message} holdMs={6000}
+    {...workspaceNotice.undo === undefined ? {} : { tone: 'success', actions: [{
+      label: t('space.undo'),
+      onClick: () => {
+        const undo = workspaceNotice.undo
+        if (undo === undefined) return
+        setWorkspaceNotice(undefined)
+        void undo().then((restored) => {
+          if (!restored) setWorkspaceNotice({ id: ++workspaceNoticeId.current, message: t('space.actionError') })
+        })
+      },
+    }] as const }} onDone={() => { setWorkspaceNotice(undefined) }} />
+  if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) {
+    return <><div className={css.loading} aria-busy="true" />{notice}</>
+  }
   if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
     <div><p role="alert">{screen.error}</p><Button onClick={() => { void store.refresh() }}>
       <IconRefreshOutlineRegular size={16} />{t('editor.retry')}
     </Button></div>
+    {notice}
   </section>
   if (screen.spaces.length === 0 || creatingInitialSpace) {
     return <section className={css.welcome}>
@@ -351,6 +383,7 @@ export function SpacePage({
         setCreatingInitialSpace(true)
         return store.createSpaceRecord(name)
       }} saveIdentity={store.saveSpaceIdentity} onFinish={(destination) => { setCreatingInitialSpace(false); navigate(destination) }} />
+      {notice}
     </section>
   }
   return (
@@ -681,6 +714,7 @@ export function SpacePage({
                   members={members}
                   cellDrafts={screen.cellDrafts}
                   onDiscardCell={store.discardCellDraft}
+                  onCellDraft={store.updateCellDraft}
                   assignment={{ agents: snapshot?.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks) ?? [],
                     avatars: screen.avatars, onAssign: store.assign, onExecute: store.prepareRecordRun }}
                   onTrashRow={store.trash}
@@ -1330,18 +1364,7 @@ export function SpacePage({
         <MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
           mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />
       </Modal>
-      {workspaceNotice !== undefined && <Toast key={workspaceNotice.id} text={workspaceNotice.message} holdMs={6000}
-        {...workspaceNotice.undo === undefined ? {} : { tone: 'success', actions: [{
-          label: t('space.undo'),
-          onClick: () => {
-            const undo = workspaceNotice.undo
-            if (undo === undefined) return
-            setWorkspaceNotice(undefined)
-            void undo().then((restored) => {
-              if (!restored) setWorkspaceNotice({ id: ++workspaceNoticeId.current, message: t('space.actionError') })
-            })
-          },
-        }] as const }} onDone={() => { setWorkspaceNotice(undefined) }} />}
+      {notice}
       <SpaceExecutionOverlays screen={screen} actions={store} t={t} openPage={openPage} openSession={openSession}
         requestNativeReview={requestNativeReview} useResource={useResource} />
     </div>
@@ -2954,7 +2977,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
       dependencies={snapshot.dependencies} views={[]} selectedViewId={null} onSelectView={actions.selectDatabaseView}
       titleDrafts={screen.titleDrafts} cellDrafts={screen.cellDrafts} onTitleDraft={actions.updateTitleDraft}
       onDiscardTitleDraft={actions.discardTitleDraft} onRename={actions.renamePage} onCell={actions.setCell}
-      onDiscardCell={actions.discardCellDraft} onOpen={setSelectedId} t={t}
+      onDiscardCell={actions.discardCellDraft} onCellDraft={actions.updateCellDraft} onOpen={setSelectedId} t={t}
       onButton={(id, propertyId) => { void actions.executePropertyButton(id, propertyId) }}
       onAddRow={() => { void actions.addCollectionRow(parentId, t('database.untitled'), undefined, 'task') }}
       assignment={{ agents: snapshot.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks),
