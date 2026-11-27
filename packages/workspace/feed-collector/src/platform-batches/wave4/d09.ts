@@ -11,6 +11,8 @@ import type { FeedFlow, FeedItemBody, FeedSearchHit, ParsedFeedItem } from '../.
 import { inputSources as bearInputs } from '../wave1/a04.ts'
 import { inputSources as newsletterInputs } from '../wave1/a05.ts'
 import { inputSources as indieProductInputs } from '../wave3/c20.ts'
+import { attributeOf as attr, hasClass } from '../../html-nodes.ts'
+import { trimmedText as text } from '../../value-readers.ts'
 
 const PAGE_SIZE = 15
 const MAX_PAGES = 2
@@ -61,10 +63,6 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
     : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function numericId(value: unknown): string | undefined {
@@ -523,14 +521,6 @@ function* nodes(root: Node): Iterable<Node> {
       }
     }
   }
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
-}
-
-function hasClass(node: Element, name: string): boolean {
-  return attr(node, 'class')?.split(/\s+/).includes(name) ?? false
 }
 
 function* elements(root: Node, tag: string): Iterable<Element> {

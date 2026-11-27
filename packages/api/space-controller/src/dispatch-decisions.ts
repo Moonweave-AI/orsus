@@ -8,6 +8,7 @@ import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { z } from 'zod'
+import { DisposableOwner } from './disposable-owner.ts'
 import type { ExecutionSessions, ExecutionSessionRequest } from './execution-sessions.ts'
 
 const reason = z.string().trim().min(1)
@@ -28,17 +29,16 @@ export interface DispatchDecisionRequest extends Omit<ExecutionSessionRequest, '
 }
 
 /** Uses a retained project Agent and a scoped tool, without bypassing the Agent loop. */
-export class DispatchDecisions {
+export class DispatchDecisions extends DisposableOwner {
   private readonly ready
   private readonly pending = new Map<string, Promise<DispatchChoice>>()
-  private shutdown: Promise<void> | undefined
-  private closing = false
   private readonly active = new Set<Agent>()
 
   /** @param ctx - Domain storage and native Agent services.
    * @param sessions - Existing project/native Session adapter.
    * @param timeoutMs - Configured maximum time for one decision turn. */
   constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number) {
+    super()
     this.ready = ctx.storageDomain.open(domain)
     void this.ready.catch((error: unknown) => { ctx.logger.error('Project dispatch decisions could not be opened.', error) })
     ctx.effect(() => () => this.dispose())
@@ -46,12 +46,7 @@ export class DispatchDecisions {
 
   /** Stop owned coordination turns, drain their bookkeeping and release storage.
    * @returns Once the decision store is closed; retained decisions remain recoverable. */
-  dispose(): Promise<void> {
-    this.shutdown ??= this.close()
-    return this.shutdown
-  }
-
-  private async close(): Promise<void> {
+  protected async close(): Promise<void> {
     this.closing = true
     for (const agent of this.active) agent.cancel({ kind: 'hook', reason: 'Project decision plugin is unloading' })
     await Promise.allSettled(this.pending.values())

@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as fields } from '../../value-readers.ts'
 
 const YAHOO_SYMBOL = /^[A-Z0-9.^=-]{1,16}$/
 const YAHOO_MOST_ACTIVE = 'https://finance.yahoo.com/research-hub/screener/most_actives'
@@ -18,11 +19,6 @@ const HATENA_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 const HATENA_BLOG = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 const SHOPIFY_BEST_SELLERS = JSON.stringify({ query: '{ products(first: 20, sortKey: BEST_SELLING) { nodes { id title handle } } }' })
 const SHOPIFY_BLOG = JSON.stringify({ query: '{ blogs(first: 5) { nodes { handle articles(first: 20) { nodes { id title handle publishedAt } } } } }' })
-
-function fields(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function document(value: unknown, message: string): Record<string, unknown> {
   const entry = fields(value)

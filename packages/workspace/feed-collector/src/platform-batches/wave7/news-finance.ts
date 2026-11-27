@@ -5,6 +5,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const origin = 'https://www.jiqizhixin.com'
 const chartPath = '/awards/2021/events'
@@ -15,14 +16,6 @@ const newsId = /^[1-9]\d{0,10}$/
 const tiger = 'https://frontend-community.laohu8.com'
 const tigerPicked = `${tiger}/v1/feed/picked?pageSize=20&pageCount=1&startFromId=0`
 const tweetId = /^[1-9]\d{0,30}$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function parseRecommendations(body: string): readonly ParsedFeedItem[] {
   const payload = record(JSON.parse(body))

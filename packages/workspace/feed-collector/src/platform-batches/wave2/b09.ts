@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { boundedDigits as digits, optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const JUEJIN_USER = /^\d{16,20}$/
 const JUEJIN_FRONTEND = '6809637767543259144'
@@ -15,21 +16,6 @@ const KUAISHOU_HOT = JSON.stringify({
   query: 'query visionHotRank { visionHotRank { result items { id name hotValue } } }',
 })
 const JUEJIN_FRONTEND_FEED = JSON.stringify({ cate_id: JUEJIN_FRONTEND, limit: 20, sort_type: 300, cursor: '0', id_type: 2 })
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function digits(value: unknown, min: number, max: number): string | undefined {
-  const raw = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : text(value)
-  if (!raw || raw.length < min || raw.length > max || !/^\d+$/.test(raw)) return undefined
-  return raw
-}
 
 function unixTime(value: unknown): string | undefined {
   const seconds = typeof value === 'number' && Number.isSafeInteger(value) && value > 0

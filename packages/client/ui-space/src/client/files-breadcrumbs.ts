@@ -1,7 +1,8 @@
 /** The Files panel's path: Files, the linked folder and the focused file's directories. */
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import { crumbSignature } from './breadcrumbs.ts'
 import type { SpaceKey } from './locales.ts'
 import { projectPanes, projectScope } from './project.ts'
 import type { SpaceScreen } from './store-types.ts'
@@ -40,16 +41,7 @@ export function filesBreadcrumbs(inputs: FilesBreadcrumbInputs): {
     return [root, { id: `space-files:${mount.id}`, label: mount.label ?? inputs.t('project.root') },
       ...segments.map((label, index) => ({ id: `space-files:${mount.id}:${segments.slice(0, index + 1).join('/')}`, label }))]
   }
-  const signature = (path: readonly Crumb[]): string => JSON.stringify(path.map(crumb => [crumb.id, crumb.label]))
-  const store = createSnapshotStore<readonly Crumb[]>(derive())
-  let shown = signature(store.getSnapshot())
-  const refresh = (): void => {
-    const next = derive()
-    const nextShown = signature(next)
-    if (nextShown === shown) return
-    shown = nextShown
-    store.set(next)
-  }
-  const offs = [inputs.screen.subscribe(refresh), inputs.subscribeLocale(refresh)]
-  return { source: store, dispose: () => { for (const off of offs) off() } }
+  return createDerivedStore(derive, crumbSignature, [
+    listener => inputs.screen.subscribe(listener), listener => inputs.subscribeLocale(listener),
+  ])
 }

@@ -145,6 +145,7 @@ export interface AutomationsPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build an automations plugin over an explicit clock. The module itself is the plugin over `systemClock`.
  * @param options - clock and optional id source.
@@ -169,6 +170,7 @@ export function createAutomationsPlugin(options: AutomationsPluginOptions): Auto
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 function optionalService(ctx: Context, key: 'autonomy' | 'residents' | 'tools' | 'credentials'): unknown {
   if (key === 'autonomy') return ctx.get('autonomy')

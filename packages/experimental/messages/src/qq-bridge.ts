@@ -420,6 +420,13 @@ export class QQBridgeCapture {
     }
   }
 
+  private async historyPage(peer: { chatType: unknown; peerUid: string }, before: string) {
+    this.abort.signal.throwIfAborted()
+    const response = object(await this.request('history', { peer, before }))
+    if (response.result !== 0) throw new Error('qq_bridge_history_failed')
+    return array(response.msgList)
+  }
+
   private async recent(peer: { chatType: unknown; peerUid: string }, source: string, checkpoint: unknown): Promise<void> {
     const saved = typeof checkpoint === 'string' ? object(JSON.parse(checkpoint)) : {}
     const high = saved.high === undefined ? '0' : identity(saved.high)
@@ -429,10 +436,7 @@ export class QQBridgeCapture {
     if (!/^\d+$/.test(top)) throw new Error('qq_bridge_invalid_cursor')
     const seen = new Set<string>()
     for (let page = 0; page < this.config.historyPages; page++) {
-      this.abort.signal.throwIfAborted()
-      const response = object(await this.request('history', { peer, before }))
-      if (response.result !== 0) throw new Error('qq_bridge_history_failed')
-      const messages = array(response.msgList)
+      const messages = await this.historyPage(peer, before)
       const rows = messages.map(object)
       for (const row of rows) {
         const sequence = identity(row.msgSeq)
@@ -483,10 +487,7 @@ export class QQBridgeCapture {
       let before = typeof savedCursor === 'string' ? savedCursor : '0'
       const seen = new Set<string>()
       for (let page = 0; page < this.config.historyPages; page++) {
-        this.abort.signal.throwIfAborted()
-        const response = object(await this.request('history', { peer, before }))
-        if (response.result !== 0) throw new Error('qq_bridge_history_failed')
-        const messages = array(response.msgList)
+        const messages = await this.historyPage(peer, before)
         if (messages.length === 0) {
           await this.ingest([], { source, cursor: 'complete' })
           break

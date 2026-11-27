@@ -1,6 +1,7 @@
 /** Meituan's public Black Pearl Restaurant Guide with native city and cuisine filters. */
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const guide = 'https://blackpearl.meituan.com'
 const api = 'https://apimeishi.meituan.com'
@@ -9,14 +10,6 @@ const pageSize = 16
 const language = 'zh'
 const labelPattern = '[\\p{L}\\p{N} ·（）()\\-]{1,40}'
 const selectorPattern = new RegExp(`^blackpearl(?:/(${labelPattern})(?:/(${labelPattern}))?)?$`, 'u')
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function positiveInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined

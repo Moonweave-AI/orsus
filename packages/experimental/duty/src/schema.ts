@@ -58,6 +58,12 @@ const dropReasonSchema = z.enum([
   'autonomy-cap',
 ])
 
+/** Fields shared by both quiet-hours deferral decisions. */
+const quietHoursDeferral = {
+  until: z.union([z.date(), z.iso.datetime({ precision: 3 }).transform(value => new Date(value))]),
+  reason: z.literal('quiet-hours'),
+}
+
 const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUnion('decision', [
   z.object({
     decision: z.literal('activated'),
@@ -80,8 +86,7 @@ const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUni
     eventId: triggerEventId,
     residentId,
     dutyId,
-    until: z.union([z.date(), z.iso.datetime({ precision: 3 }).transform(value => new Date(value))]),
-    reason: z.literal('quiet-hours'),
+    ...quietHoursDeferral,
   }),
   z.object({
     decision: z.literal('dropped'),
@@ -115,8 +120,7 @@ const directMessageDecisionSchema: z.ZodType<DirectMessageDecision> = z.discrimi
     route: z.literal('direct-message'),
     eventId: triggerEventId,
     residentId,
-    until: z.union([z.date(), z.iso.datetime({ precision: 3 }).transform(value => new Date(value))]),
-    reason: z.literal('quiet-hours'),
+    ...quietHoursDeferral,
   }),
   z.object({
     decision: z.literal('dropped'),

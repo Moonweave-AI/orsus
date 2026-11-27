@@ -5,6 +5,8 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { RegisteredNativeFeedDetailRoute, RegisteredNativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const SNAP = 'https://www.snapchat.com'
 const DISCOVER = `${SNAP}/discover`
@@ -14,11 +16,6 @@ const SNAP_ID = /^[A-Za-z0-9_-]{32,128}$/u
 const STORY_ID = /^-?[1-9][0-9]{0,18}$/u
 const VIDEO_PATH = /^\/(v[a-z0-9]{4,24})-[a-z0-9]+(?:-[a-z0-9]+)*\.html$/u
 const ITEM_LIMIT = 20
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -33,10 +30,6 @@ function readJson(body: string, label: string): unknown {
     if (error instanceof SyntaxError) throw new Error(label)
     throw error
   }
-}
-
-function attr(element: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return element.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function hasClass(element: DefaultTreeAdapterTypes.Element, name: string): boolean {

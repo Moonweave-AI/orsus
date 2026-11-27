@@ -5,6 +5,7 @@ import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { coinGeckoPriceUpdates } from '../../routes/market-api.ts'
+import { optionalRecord as object } from '../../value-readers.ts'
 
 const INTEL_ORIGIN = 'https://app.blockworks.com'
 const INTEL_SCREENER = 'https://api.messari.io/screener/v2/asset/results'
@@ -15,10 +16,6 @@ const reportPathPattern = /^\/report\/([a-zA-Z0-9]+(?:[-_][a-zA-Z0-9]+)*)$/
 const reportIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const pageSize = 10
 const pageLimit = 2
-
-function object(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 const rankingSize = 20
 const minimumMarketCap = 1_000_000

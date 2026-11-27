@@ -40,17 +40,50 @@ export function memberKey(member: MemberRef): string {
   return member.kind === 'human' ? `human:${member.principal}` : `agent:${member.resident}`
 }
 
-/** JSON object form of a member, safe to place in the frame. */
-function publicMember(member: MemberRef): { kind: 'human'; principal: string } | { kind: 'agent'; resident: string } {
+/**
+ * Drop duplicate members, keeping the first.
+ * @param members - residents and humans in caller order.
+ * @returns the members with later repeats of a {@link memberKey} removed.
+ */
+export function dedupeMembers(members: readonly MemberRef[]): MemberRef[] {
+  const seen = new Set<string>()
+  const out: MemberRef[] = []
+  for (const member of members) {
+    const key = memberKey(member)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(member)
+  }
+  return out
+}
+
+/**
+ * JSON object form of a member, safe to place in a frame.
+ * @param member - resident or human.
+ * @returns only the member's public identity fields.
+ */
+export function publicMember(member: MemberRef): { kind: 'human'; principal: string } | { kind: 'agent'; resident: string } {
   return member.kind === 'human'
     ? { kind: 'human', principal: member.principal }
     : { kind: 'agent', resident: member.resident }
 }
 
-/** Keep one JSON value on a single frame line, including line and direction controls. */
-function frameJson(value: unknown): string {
-  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu, character =>
-    character.split('').map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''))
+/**
+ * JSON string escapes for every UTF-16 unit of one matched character.
+ * @param character - one matched code point.
+ * @returns one `\uXXXX` escape per code unit.
+ */
+export function unicodeEscape(character: string): string {
+  return character.split('').map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
+}
+
+/**
+ * Keep one JSON value on a single frame line, including line and direction controls.
+ * @param value - JSON-serializable value.
+ * @returns single-line JSON that `JSON.parse` restores to the same value.
+ */
+export function frameJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu, unicodeEscape)
 }
 
 /**

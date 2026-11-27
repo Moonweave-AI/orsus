@@ -4,14 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import { parseMastodonStatuses } from '../../routes/mastodon-account.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 function parseHimalayasJobs(body: string): readonly ParsedFeedItem[] {
   const payload = record(JSON.parse(body))

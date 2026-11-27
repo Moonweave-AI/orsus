@@ -2,6 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const origin = 'https://www.youku.com'
 const videoOrigin = 'https://v.youku.com'
@@ -9,16 +10,8 @@ const homeUrl = origin + '/ku/webhome'
 const accountPattern = /^U[A-Za-z0-9]{7,80}={0,2}$/
 const videoPattern = /^X[A-Za-z0-9]{7,80}={0,2}$/
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
 function entries(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : []
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
 }
 
 function state(body: string): Record<string, unknown> {

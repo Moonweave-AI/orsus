@@ -58,6 +58,31 @@ export function notifySubscribers<Args extends readonly unknown[]>(
 }
 
 /**
+ * Publish a value derived from other observables, replacing it only when its signature changes.
+ * @param derive - compute the current value.
+ * @param signature - text that differs exactly when subscribers must see the new value.
+ * @param subscriptions - subscribe functions of the inputs; each returns its disposer.
+ * @returns the derived source and the disposer of the input subscriptions.
+ */
+export function createDerivedStore<T>(
+  derive: () => T,
+  signature: (value: T) => string,
+  subscriptions: readonly ((listener: () => void) => () => void)[],
+): { readonly source: ObservableSnapshot<T>; readonly dispose: () => void } {
+  const store = createSnapshotStore<T>(derive())
+  let shown = signature(store.getSnapshot())
+  const refresh = (): void => {
+    const next = derive()
+    const nextShown = signature(next)
+    if (nextShown === shown) return
+    shown = nextShown
+    store.set(next)
+  }
+  const offs = subscriptions.map(subscribe => subscribe(refresh))
+  return { source: store, dispose: () => { for (const off of offs) off() } }
+}
+
+/**
  * Shallow equality for selector slices (zustand/shallow semantics; travels
  * with the engine so hook consumers need no zustand dependency).
  * @param a - left value.

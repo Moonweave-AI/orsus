@@ -175,6 +175,12 @@ export class ProjectStore {
     const token = (this.projectDirectoryReads.get(requestKey) ?? 0) + 1
     this.projectDirectoryReads.set(requestKey, token)
     this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: true, error: null })
+    const failRead = (error: unknown): false => {
+      if (this.projectDirectoryReads.get(requestKey) !== token) return false
+      this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: false,
+        error: error instanceof Error ? error.message : String(error) })
+      return false
+    }
     const mount = this.host.screen().snapshot?.mounts.find(item => item.id === mountId
       || (mountId === null && item.directoryWorkspaceId === this.host.screen().snapshot?.space.mountWorkspaceId))
     const target = relativePath === '' && mount !== undefined ? { sourceKind: 'files', scopeId: mount.id, objectId: 'root' }
@@ -198,20 +204,14 @@ export class ProjectStore {
           truncated: outcome.value.completeness === 'partial' || outcome.value.nextCursor !== undefined, error: null })
         return true
       } catch (error) {
-        if (this.projectDirectoryReads.get(requestKey) !== token) return false
-        this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: false,
-          error: error instanceof Error ? error.message : String(error) })
-        return false
+        return failRead(error)
       }
     }
     let result: Awaited<ReturnType<SpaceApi['browseProject']>>
     try {
       result = await this.host.api.browseProject({ spaceId, actorId, mountId, relativePath })
     } catch (error) {
-      if (this.projectDirectoryReads.get(requestKey) !== token) return false
-      this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: false,
-        error: error instanceof Error ? error.message : String(error) })
-      return false
+      return failRead(error)
     }
     if (this.projectDirectoryReads.get(requestKey) !== token) return false
     const latest = this.projectDirectory(scope, key)
@@ -404,6 +404,13 @@ export class ProjectStore {
       body, digest, byteSize: bytes.length, writable: text !== null } }
   }
 
+  /** Record a failed history or checkpoint request on its retained tab. */
+  private failProjectHistory(scope: string, key: string, error: unknown): void {
+    const state = this.projectState(scope), latest = state.tabs[key]
+    if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
+      dataHistoryLoading: false, dataHistoryError: error instanceof Error ? error.message : String(error) } } })
+  }
+
   /**
    * Load saved file versions while preserving unsaved editor buffers.
    * @param key - retained project tab identity.
@@ -423,9 +430,7 @@ export class ProjectStore {
           dataHistoryPartial: outcome.value.completeness === 'partial' || outcome.value.nextCursor !== undefined, dataHistoryError: null }
           : { dataHistoryError: outcome.message }) } } })
     } catch (error) {
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
-        dataHistoryLoading: false, dataHistoryError: error instanceof Error ? error.message : String(error) } } })
+      this.failProjectHistory(scope, key, error)
     }
   }
 
@@ -451,9 +456,7 @@ export class ProjectStore {
           : { dataHistoryError: outcome.message }) } } })
       if (outcome.status === 'resolved' && projectScope(this.host.screen().spaceId, this.host.screen().actorId) === scope) await this.loadProjectHistory(key)
     } catch (error) {
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
-        dataHistoryLoading: false, dataHistoryError: error instanceof Error ? error.message : String(error) } } })
+      this.failProjectHistory(scope, key, error)
     }
   }
 

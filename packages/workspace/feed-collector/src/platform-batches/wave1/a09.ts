@@ -2,27 +2,10 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function jsonDocument(body: string, invalid: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(invalid, { cause: error })
-  }
-}
-
-function httpsUrl(value: string, hostname: string): string | undefined {
-  if (!URL.canParse(value)) return undefined
-  const url = new URL(value)
-  if (url.protocol !== 'https:' || url.username || url.password) return undefined
-  if (url.hostname !== hostname && !url.hostname.endsWith(`.${hostname}`)) return undefined
-  return url.href
-}
+import { newsSitemapItems } from '../../news-sitemap.ts'
+import {
+  httpsUrlOnHost as httpsUrl, optionalRecord as record, parseJsonBodyWithCause as jsonDocument,
+} from '../../value-readers.ts'
 
 function peopleArticleUrl(value: string): string | undefined {
   if (!URL.canParse(value)) return undefined
@@ -119,38 +102,9 @@ function parseXinhua(body: string, invalid: string): readonly ParsedFeedItem[] {
   })
 }
 
-function decodeXml(value: string): string {
-  return value
-    .replace(/&#(\d+);/g, (_, digits: string) => String.fromCodePoint(Number(digits)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-function element(block: string, name: string): string | undefined {
-  const match = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(block)
-  if (!match?.[1]) return undefined
-  const text = decodeXml(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).replace(/<[^>]+>/g, '').trim()
-  return text || undefined
-}
-
 /** Google News sitemap of current Benzinga articles. Rows outside Benzinga are dropped. */
 function parseBenzingaNews(body: string): readonly ParsedFeedItem[] {
-  if (!body.includes('<urlset') || !body.includes('http://www.sitemaps.org/schemas/sitemap/0.9')) {
-    throw new Error('Invalid Benzinga news sitemap')
-  }
-  return body.split('<url>').slice(1).flatMap((block): ParsedFeedItem[] => {
-    const end = block.indexOf('</url>')
-    if (end < 0) return []
-    const entry = block.slice(0, end)
-    const loc = element(entry, 'loc')
-    const title = element(entry, 'news:title')
-    const publishedAt = element(entry, 'news:publication_date')
-    if (!loc || !title || !/^https:\/\/www\.benzinga\.com\/\S+$/.test(loc)) return []
-    return [{ id: loc, title, url: loc, ...(publishedAt && { publishedAt }) }]
-  })
+  return newsSitemapItems(body, 'Invalid Benzinga news sitemap', /^https:\/\/www\.benzinga\.com\/\S+$/)
 }
 
 function gamePayload(body: string, invalid: string): Record<string, unknown> {

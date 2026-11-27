@@ -1,6 +1,7 @@
 /** Public detail readers for native Chinese finance community posts. */
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const TIGER = 'https://www.laohu8.com'
 const GUBA = 'https://guba.eastmoney.com'
@@ -8,10 +9,6 @@ const FUTU = 'https://q.futunn.com'
 const numericId = /^[1-9]\d{0,19}$/
 const gubaPost = /^\/news,([A-Za-z0-9_-]{1,24}),([1-9]\d{0,19})\.html$/
 const futuPost = /^\/(?:hk\/|en\/)?feed\/([1-9]\d{0,19})$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function objectJson(body: string | undefined): Record<string, unknown> | undefined {
   if (!body) return undefined

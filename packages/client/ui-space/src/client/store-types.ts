@@ -33,6 +33,44 @@ export type AgentSave = (Pick<AgentSettings, 'name' | 'duty' | 'instructions' | 
   & Partial<Pick<AgentSettings, 'toolPreset' | 'mayOwnTasks' | 'shareLevel' | 'readableScope' | 'writableScope' | 'collaboratorIds'>> & { agentId?: never; expectedName?: never })
   | (Partial<AgentSettings> & { agentId: string; expectedName?: string })
 
+/** Task agreement fields that one save may replace. */
+export interface TaskAgreementFields {
+  objective?: string
+  acceptanceCriteria?: string
+  priority?: number | null
+  budget?: { currency: string; amount: number } | null
+  collaboratorIds?: readonly string[]
+  outputPageId?: string | null
+  cancelReason?: string | null
+  reopenReason?: string | null
+  failedChecks?: readonly { code: string; message: string }[]
+}
+
+/** Space settings that one save may replace. */
+export interface SpaceSettingsPatch {
+  icon?: string | null
+  readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
+  readonly purpose?: string
+  readonly boardWipLimits?: NonNullable<SpaceSnapshot['space']['settings']['boardWipLimits']>
+  memberCanReadInherited?: boolean
+  memberCanWriteOwn?: boolean
+  orgStructureMinRole?: 'admin' | 'owner'
+  agentMayStartRuns?: boolean
+  residency?: string
+  samlMetadataUrl?: string
+  scimEndpoint?: string
+  auditEnabled?: boolean
+  confirm?: {
+    purge: 'auto' | 'confirm'
+    share: 'auto' | 'confirm'
+    publish: 'auto' | 'confirm'
+    crossSpace: 'auto' | 'confirm'
+    edit: 'auto' | 'confirm'
+    move: 'auto' | 'confirm'
+    restore: 'auto' | 'confirm'
+  }
+}
+
 /** Host methods this page calls. */
 export interface SpaceApi {
   renameSpace: (request: { spaceId: string; title: string }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
@@ -335,16 +373,7 @@ export interface SpaceApi {
   saveTask: (request: {
     pageId: string
     expectedRevision: number
-    objective?: string
-    acceptanceCriteria?: string
-    priority?: number | null
-    budget?: { currency: string; amount: number } | null
-    collaboratorIds?: readonly string[]
-    outputPageId?: string | null
-    cancelReason?: string | null
-    reopenReason?: string | null
-    failedChecks?: readonly { code: string; message: string }[]
-  }) => Promise<RemoteResult<{ objective: string; revision: number }>>
+  } & TaskAgreementFields) => Promise<RemoteResult<{ objective: string; revision: number }>>
   editBlocks: (request: {
     previewId?: string | null
     pageId: string
@@ -362,28 +391,7 @@ export interface SpaceApi {
   updateSettings: (request: {
     spaceId: string
     expectedRevision: number
-    icon?: string | null
-    readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
-    readonly purpose?: string
-    readonly boardWipLimits?: NonNullable<SpaceSnapshot['space']['settings']['boardWipLimits']>
-    memberCanReadInherited?: boolean
-    memberCanWriteOwn?: boolean
-    orgStructureMinRole?: 'admin' | 'owner'
-    agentMayStartRuns?: boolean
-    residency?: string
-    samlMetadataUrl?: string
-    scimEndpoint?: string
-    auditEnabled?: boolean
-    confirm?: {
-      purge: 'auto' | 'confirm'
-      share: 'auto' | 'confirm'
-      publish: 'auto' | 'confirm'
-      crossSpace: 'auto' | 'confirm'
-      edit: 'auto' | 'confirm'
-      move: 'auto' | 'confirm'
-      restore: 'auto' | 'confirm'
-    }
-  }) => Promise<RemoteResult<{ revision: number }>>
+  } & SpaceSettingsPatch) => Promise<RemoteResult<{ revision: number }>>
   removeMember: (request: {
     spaceId: string
     actorId: string

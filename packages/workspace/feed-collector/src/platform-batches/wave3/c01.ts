@@ -3,25 +3,13 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { plainNbspText } from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const TRAVELERS_HOTELS = 'https://tripadvisor.mediaroom.com/2025-04-29-Tripadvisor-Reveals-2025-Travelers-Choice-Awards-Best-of-the-Best-Hotels-Winners,-Unveiling-the-Worlds-Most-Unforgettable-Stays'
 
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&#x27;', "'")
-    .replaceAll('&#039;', "'")
-    .replaceAll('&#39;', "'")
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&amp;', '&')
-}
-
 function plain(value: string): string {
-  return decodeHtml(value.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
+  return plainNbspText(value.replaceAll('&#x27;', "'").replaceAll('&#039;', "'").replaceAll('&apos;', "'"))
 }
 
 function hotelHref(value: string): string {

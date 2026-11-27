@@ -1,12 +1,9 @@
 /** Topic-selected scholarly updates from public catalog APIs. */
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as fields } from '../value-readers.ts'
 
 const ORIGIN = 'https://eutils.ncbi.nlm.nih.gov'
-
-function fields(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 const pubmed: FeedInputAdapter = {
   input: 'query', flows: ['F5'], nativeSearch: ['F5'], format: 'json',

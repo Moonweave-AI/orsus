@@ -11,6 +11,7 @@ import type { ProjectMentionProps } from './SpaceProjectMentions.tsx'
 import { SpaceBlockPresentation } from './SpaceBlockPresentation.tsx'
 import { SpaceReferenceBrowser, type LoadContentReferences } from './SpaceReferenceBrowser.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
+import { observeNearViewport } from './near-viewport.ts'
 import css from './SpaceLinkedContent.module.css'
 
 /** An authorized resolution may be aborted when its source view is unmounted. */
@@ -42,11 +43,8 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
   useEffect(() => {
     const element = host.current
     if (element === null) return
-    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return }
-    const observer = new IntersectionObserver((entries) => {
-      setVisible(entries.some(entry => entry.isIntersecting))
-    }, { rootMargin: '240px' })
-    observer.observe(element)
+    const observer = observeNearViewport(element, setVisible)
+    if (observer === undefined) return
     return () => { observer.disconnect() }
   }, [])
   useEffect(() => {

@@ -52,6 +52,34 @@ function clientConfigs(dir = REQUESTING_PACKAGE_DIR) {
   ).filter(config => config.platform === 'browser')
 }
 
+async function buildFixtureClient(root: string) {
+  const config = clientConfigs(root)[0]
+  if (config === undefined) throw new Error('client config missing')
+  return await build({ ...config, cwd: root, config: false, tsconfig: false,
+    write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+}
+
+/** The shipped module system over in-memory compiled chunks, with the requesting package as its one module at `rev`. */
+function fixtureModuleSystem(rev: string, scripts: ReadonlyMap<string, string>, onFetch?: (url: string) => void) {
+  const target: ClientModuleLoaderTarget = { mode: 'queue', pendingQueue: [],
+    load(registration) { this.pendingQueue.push(registration) },
+    create() { throw new Error('the test constructs the actual module system directly') } }
+  const url = `plugins/??${REQUESTING_PACKAGE}/client.js&rev=${rev}`
+  return new ClientModuleSystem({
+    manifest: { rev, release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
+      id: REQUESTING_PACKAGE, url, initialUrl: url, rev, inject: [], external: [],
+    }] },
+    staticModules: {}, bootstrapModule: { id: '@moonweaveai/dsh-client-modules', exports: {} }, registrationTarget: target,
+    async loadBundle(requested) {
+      onFetch?.(requested)
+      const fileName = requested.includes('/??') ? 'client.js' : new URL(requested, 'https://client.test/').pathname.split('/').at(-1)
+      const script = fileName === undefined ? undefined : scripts.get(fileName)
+      if (script === undefined) throw new Error(`missing compiled chunk: ${fileName}`)
+      runInNewContext(script, { window: { __ModuleLoader__: target } })
+    },
+  })
+}
+
 describe('client bundle build faces', () => {
   it('names both configs and the loader registration after the package directory manifest', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-client-manifest-'))
@@ -228,10 +256,7 @@ describe('client bundle dynamic imports', () => {
     symlinkSync(dirname(yamlManifest), join(root, 'node_modules/yaml'), 'dir')
     writeFileSync(join(root, 'lib/types/client/index.js'),
       'export { marker } from "browser-conditional"; export const load = () => import("yaml");')
-    const config = clientConfigs(root)[0]
-    if (config === undefined) throw new Error('client config missing')
-    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
-      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    const builds = await buildFixtureClient(root)
     try {
       const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
       const output = chunks.map(chunk => chunk.code).join('\n')
@@ -255,10 +280,7 @@ describe('client bundle dynamic imports', () => {
       'export const loadSelf = () => import("./shared.js");',
       'export const loadLegacy = () => import("./legacy.cjs");',
     ].join('\n'))
-    const config = clientConfigs(root)[0]
-    if (config === undefined) throw new Error('client config missing')
-    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
-      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    const builds = await buildFixtureClient(root)
     try {
       const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
       const registrations = new Map<string, { factory: (require: object) => object }>()
@@ -318,24 +340,7 @@ describe('client bundle dynamic imports', () => {
       }
       const scripts = new Map(chunks.map(chunk => [chunk.fileName, chunk.code]))
       const fetched: string[] = []
-      const target: ClientModuleLoaderTarget = { mode: 'queue', pendingQueue: [],
-        load(registration) { this.pendingQueue.push(registration) },
-        create() { throw new Error('the test constructs the actual module system directly') } }
-      const loader = new ClientModuleSystem({
-        manifest: { rev: 'initial', release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
-          id: REQUESTING_PACKAGE, url: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=initial`,
-          initialUrl: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=initial`,
-          rev: 'initial', inject: [], external: [],
-        }] },
-        staticModules: {}, bootstrapModule: { id: '@moonweaveai/dsh-client-modules', exports: {} }, registrationTarget: target,
-        async loadBundle(url) {
-          fetched.push(url)
-          const fileName = url.includes('/??') ? 'client.js' : new URL(url, 'https://client.test/').pathname.split('/').at(-1)
-          const script = fileName === undefined ? undefined : scripts.get(fileName)
-          if (script === undefined) throw new Error(`missing compiled chunk: ${fileName}`)
-          runInNewContext(script, { window: { __ModuleLoader__: target } })
-        },
-      })
+      const loader = fixtureModuleSystem('initial', scripts, (url) => { fetched.push(url) })
       const assertExports = (value: unknown): { increment: () => number; readThrough: () => number; load: () => Promise<unknown> } => {
         if (typeof value !== 'object' || value === null || !('increment' in value) || typeof value.increment !== 'function'
           || !('readThrough' in value) || typeof value.readThrough !== 'function'
@@ -384,31 +389,13 @@ describe('client bundle dynamic imports', () => {
     }
     writeFileSync(join(sources, 'index.js'),
       'export const load = () => Promise.all([import("./diagram/dist.js"), import("./parser/dist.js"), import("./sanitizer/dist.js")]);')
-    const config = clientConfigs(root)[0]
-    if (config === undefined) throw new Error('client config missing')
-    const builds = await build({ ...config, cwd: root, config: false, tsconfig: false,
-      write: false, clean: false, exports: false, report: false, logLevel: 'silent' })
+    const builds = await buildFixtureClient(root)
     try {
       const chunks = builds.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
       expect(chunks).toHaveLength(4)
       expect(chunks.every(chunk => /^client(?:\.[\w.-]+)?\.js$/.test(chunk.fileName))).toBe(true)
       const scripts = new Map(chunks.map(chunk => [chunk.fileName, chunk.code]))
-      const target: ClientModuleLoaderTarget = { mode: 'queue', pendingQueue: [],
-        load(registration) { this.pendingQueue.push(registration) },
-        create() { throw new Error('the test constructs the actual module system directly') } }
-      const loader = new ClientModuleSystem({
-        manifest: { rev: 'test', release: { version: 'test', commit: 'test' }, plugins: [], modules: [{
-          id: REQUESTING_PACKAGE, url: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=test`,
-          initialUrl: `plugins/??${REQUESTING_PACKAGE}/client.js&rev=test`,
-          rev: 'test', inject: [], external: [],
-        }] }, staticModules: {}, bootstrapModule: { id: '@moonweaveai/dsh-client-modules', exports: {} }, registrationTarget: target,
-        async loadBundle(url) {
-          const fileName = url.includes('/??') ? 'client.js' : new URL(url, 'https://client.test/').pathname.split('/').at(-1)
-          const script = fileName === undefined ? undefined : scripts.get(fileName)
-          if (script === undefined) throw new Error(`missing compiled chunk: ${fileName}`)
-          runInNewContext(script, { window: { __ModuleLoader__: target } })
-        },
-      })
+      const loader = fixtureModuleSystem('test', scripts)
       const result = await loader.import(REQUESTING_PACKAGE)
       if (typeof result !== 'object' || result === null || !('load' in result) || typeof result.load !== 'function') {
         throw new Error('compiled entry exports missing')

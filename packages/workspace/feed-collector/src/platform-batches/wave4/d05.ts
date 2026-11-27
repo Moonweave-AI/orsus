@@ -7,6 +7,7 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { wave4D05CommunityDetails } from './d05-communities.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const GELONG_ORIGIN = 'https://www.gelonghui.com'
 const JISILU_ORIGIN = 'https://www.jisilu.cn'
@@ -51,10 +52,6 @@ function parseHotColumns(body: string): readonly ParsedFeedItem[] {
   }
   if (items.size === 0) throw new Error('Invalid Gelonghui hot columns')
   return [...items.values()].slice(0, 30)
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
 }
 
 function timestamp(stamp: unknown): string | undefined {

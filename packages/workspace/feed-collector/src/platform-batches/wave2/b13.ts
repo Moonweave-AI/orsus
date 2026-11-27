@@ -2,29 +2,13 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBodyWithCause as jsonDocument, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const googleSource = /^[A-Za-z][A-Za-z0-9]{1,40}$/
 const tencentCover = /^[a-z0-9]{10,20}$/
 const youkuShow = /^[a-f0-9]{16,40}$/
 const youkuVideo = /video_(XN[A-Za-z0-9+/]{8,80}={0,2})/
 const dated = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function jsonDocument(body: string, invalid: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(invalid, { cause: error })
-  }
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function digits(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)

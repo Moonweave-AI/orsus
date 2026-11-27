@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const FEED_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 const BITCHUTE_VIDEOS = 'https://api.bitchute.com/api/beta/videos'
@@ -15,11 +16,6 @@ const FIVECH = 'https://asahi.5ch.io'
 const RUMBLE = 'https://rumble.com'
 const RUMBLE_TRENDING = `${RUMBLE}/videos?sort=views&date=today`
 const FIVE_BOARDS = ['fakenewsplus', 'idolplus', 'nagaraplus', 'newsplus'] as const
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function decodeEntities(value: string): string {
   return value

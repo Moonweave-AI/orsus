@@ -5,6 +5,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { RegisteredNativeFeedDetailRoute, RegisteredNativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { parseJsonBody as readJson } from '../../value-readers.ts'
 
 const HUXIU_HOT = 'https://api-ms-article.huxiu.com/v1/index/hotArticleList'
 const JINGJI_FLASHES = 'https://api.21jingji.com/timestream/getListweb?page=1'
@@ -19,15 +20,6 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
     : undefined
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function visibleText(value: string): string {

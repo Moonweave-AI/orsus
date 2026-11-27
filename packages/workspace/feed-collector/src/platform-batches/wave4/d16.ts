@@ -3,21 +3,13 @@ import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const SOURCE = '小众软件社区'
 const ORIGIN = 'https://meta.appinn.net'
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
 function identity(value: unknown): string | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function searchResults(body: string): readonly ParsedFeedItem[] {

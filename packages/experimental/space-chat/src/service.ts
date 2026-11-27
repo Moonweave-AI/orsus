@@ -5,7 +5,7 @@
 
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
-import { memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
+import { dedupeMembers, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
@@ -78,7 +78,7 @@ export class SpaceChat implements SpaceChatService {
     if (request.members.length === 0) {
       throw new SpaceChatError('members-invalid', 'A channel must have at least one member.')
     }
-    const members = dedupe(request.members)
+    const members = dedupeMembers(request.members)
     const channel: ChatChannel = {
       id: ChannelId(`channel-${this.createId()}`),
       scope: request.scope,
@@ -639,18 +639,6 @@ function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessa
 function requireText(value: string, code: 'content-invalid' | 'scope-invalid', message: string): string {
   if (value.trim().length === 0) throw new SpaceChatError(code, message)
   return value
-}
-
-function dedupe(members: readonly MemberRef[]): MemberRef[] {
-  const seen = new Set<string>()
-  const out: MemberRef[] = []
-  for (const member of members) {
-    const key = memberKey(member)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(member)
-  }
-  return out
 }
 
 function uniqueResidents(ids: readonly ResidentId[]): ResidentId[] {

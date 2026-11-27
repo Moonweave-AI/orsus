@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { collapsedText as text, optionalRecord as record, parseJsonBody as readJson } from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const QYER_MESSAGE = 'Invalid Qyer forum'
@@ -20,16 +21,6 @@ const CVF_CONFERENCES = new Set([
 ])
 
 const htmlHeaders = { accept: 'text/html', 'user-agent': DEFAULT_USER_AGENT }
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
-  return raw || undefined
-}
 
 function decode(value: string): string {
   return value
@@ -54,15 +45,6 @@ function threadId(value: unknown): string | undefined {
     return THREAD_ID.test(id) ? id : undefined
   }
   return typeof value === 'string' && THREAD_ID.test(value) ? value : undefined
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function initialState(body: string): Record<string, unknown> {

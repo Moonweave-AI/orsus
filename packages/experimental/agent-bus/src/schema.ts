@@ -20,7 +20,8 @@ const circleId = z.string().min(1).transform(value => CircleId(value))
 
 const residentId = z.string().min(1).transform(value => ResidentId(value))
 
-const memberRefSchema = z.discriminatedUnion('kind', [
+/** Durable form of a resident or human member reference. */
+export const memberRefSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
   z.object({ kind: z.literal('agent'), resident: residentId }),
 ])

@@ -19,12 +19,14 @@ interface Props extends PropsLocale<'space-chat'> {
 export function ChatBadge({ port, memberAccess, changes, t }: Props) {
   const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
   const { signal: lease } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
+  /* jscpd:ignore-start -- independent plugins; sharing would need a new package dependency. */
   const [observed, setObserved] = useState<{ lease: AbortSignal; count: number }>()
   useEffect(() => {
     if (lease === undefined || lease.aborted) return
     const lifetime = new AbortController()
     const signal = AbortSignal.any([lease, lifetime.signal])
     let request: AbortController | undefined
+    /* jscpd:ignore-end */
     const refresh = (): void => {
       if (signal.aborted) return
       request?.abort()

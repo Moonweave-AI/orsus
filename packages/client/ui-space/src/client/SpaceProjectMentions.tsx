@@ -2,7 +2,7 @@ import { SpaceReferenceBrowser, type LoadContentReferences } from './SpaceRefere
 /** Project mentions insert durable references without adopting files as pages. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { $createTextNode, $getNodeByKey, $getSelection, $insertNodes, $isRangeSelection, $setSelection, KEY_ESCAPE_COMMAND } from 'lexical'
-import type { RangeSelection } from 'lexical'
+import type { RangeSelection, TextNode } from 'lexical'
 import { $createLinkNode } from '@lexical/link'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { LexicalTypeaheadMenuPlugin, MenuOption, useBasicTypeaheadTriggerMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin'
@@ -119,6 +119,18 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
       editor.focus()
     })
   }
+  /** Close the typeahead and record the selected query text so a folder or content browser can replace it later. */
+  const captureMention = (node: TextNode, close: () => void, capture: (selection: RangeSelection, source: string) => void): void => {
+    // Capture the normalized selection after Lexical merges any split query nodes.
+    editor.update(() => { node.select(0, node.getTextContentSize()); close() }, { onUpdate: () => {
+      editor.getEditorState().read(() => {
+        const selection = $getSelection()
+        if (!$isRangeSelection(selection) || selection.anchor.key !== selection.focus.key) return
+        setInsertError(false)
+        capture(selection.clone(), selection.anchor.getNode().getTextContent())
+      })
+    } })
+  }
   return <>
     <LexicalTypeaheadMenuPlugin options={options} onQueryChange={setQuery} triggerFn={trigger}
       onOpen={(resolution) => { rect.current = resolution.getRect }}
@@ -126,28 +138,16 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
         const target = parseContentReferenceLink(option.url)
         const root = parseProjectLink(option.url), position = rect.current?.()
         if (root !== null && position !== undefined && onBrowseProject !== undefined && node !== null) {
-          // Capture the normalized selection after Lexical merges any split query nodes.
-          editor.update(() => { node.select(0, node.getTextContentSize()); close() }, { onUpdate: () => {
-            editor.getEditorState().read(() => {
-              const selection = $getSelection()
-              if (!$isRangeSelection(selection) || selection.anchor.key !== selection.focus.key) return
-              setInsertError(false)
-              setBrowsing({ root, label: option.label, rect: position, selection: selection.clone(),
-                source: selection.anchor.getNode().getTextContent() })
-            })
-          } })
+          captureMention(node, close, (selection, source) => {
+            setBrowsing({ root, label: option.label, rect: position, selection, source })
+          })
           return
         }
         if (target !== null && position !== undefined && loadContentReferences !== undefined && node !== null) {
-          editor.update(() => { node.select(0, node.getTextContentSize()); close() }, { onUpdate: () => {
-            editor.getEditorState().read(() => {
-              const selection = $getSelection()
-              if (!$isRangeSelection(selection) || selection.anchor.key !== selection.focus.key) return
-              setContentBrowsing({ item: { label: option.label, url: option.url, kind: option.kind },
-                rect: position, selection: selection.clone(),
-                source: selection.anchor.getNode().getTextContent() })
-            })
-          } })
+          captureMention(node, close, (selection, source) => {
+            setContentBrowsing({ item: { label: option.label, url: option.url, kind: option.kind },
+              rect: position, selection, source })
+          })
           return
         }
         editor.update(() => {

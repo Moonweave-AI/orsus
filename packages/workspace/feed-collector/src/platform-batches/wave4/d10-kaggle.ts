@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { trimmedText as string } from '../../value-readers.ts'
 
 const ORIGIN = 'https://www.kaggle.com'
 const SERVICE = '/api/v1/discussions.DiscussionApiService/'
@@ -17,10 +18,6 @@ const INVALID = 'Invalid Kaggle dataset discussion response'
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(INVALID)
   return Object.fromEntries(Object.entries(value))
-}
-
-function string(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function identifier(value: unknown): string {

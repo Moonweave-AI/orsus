@@ -230,19 +230,7 @@ export class HumanInboxProvider implements HumanInboxService {
    * @returns after the expiries and their audit entries are stored.
    */
   expireOrphanedToolApprovals(): Promise<void> {
-    return this.serial(async () => {
-      const expired = await this.domain.transaction((tx) => {
-        const now = this.options.clock.now().getTime()
-        const items: HumanInboxItem[] = []
-        for (const [, item] of tx.table('items').entries()) {
-          if (item.state === 'open' && item.kind === 'approval' && item.toolCall !== undefined) {
-            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, ORPHANED_APPROVAL))
-          }
-        }
-        return items
-      })
-      for (const item of expired) this.publishSettlement(item)
-    })
+    return this.expireOpen(item => item.kind === 'approval' && item.toolCall !== undefined, ORPHANED_APPROVAL)
   }
 
   /** @inheritDoc */
@@ -314,49 +302,57 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   private updateLater(id: InboxItemId, later: boolean | number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
-    const recipient = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
-    return this.serial(async () => {
-      const item = await this.domain.transaction((tx) => {
-        if (recipient === undefined || authorize?.() === false) throw new InboxDecisionForbidden(id)
-        const current = this.requireRecipient(tx, id, recipient.principal)
-        const now = this.options.clock.now().getTime()
-        if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
-        if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
-        const until = typeof later === 'number' ? later : undefined
-        if (until !== undefined && (!Number.isSafeInteger(until) || !Number.isFinite(new Date(until).getTime()) || until <= now)) {
-          throw new InboxItemInvalid('its snooze deadline is not a future timestamp')
-        }
-        const manual = later === true
-        const recipients = current.deferredFor ?? []
-        const snoozes = current.snoozedFor ?? []
-        if (recipients.includes(recipient.principal) === manual
-          && snoozes.find(entry => entry.principal === recipient.principal)?.until === until) return current
-        const deferredFor = recipients.filter(principal => principal !== recipient.principal)
-        const snoozedFor = snoozes.filter(entry => entry.principal !== recipient.principal)
-        if (manual) deferredFor.push(recipient.principal)
-        if (until !== undefined) snoozedFor.push({ principal: recipient.principal, until })
-        return this.store(tx, { ...current, deferredFor, snoozedFor }, recipient, now, undefined, later === false ? 'restored' : 'deferred')
-      })
-      return structuredClone(item)
+    return this.changeAsRecipient(id, actor, authorize, (tx, current, recipient, now) => {
+      if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
+      const until = typeof later === 'number' ? later : undefined
+      if (until !== undefined && (!Number.isSafeInteger(until) || !Number.isFinite(new Date(until).getTime()) || until <= now)) {
+        throw new InboxItemInvalid('its snooze deadline is not a future timestamp')
+      }
+      const manual = later === true
+      const recipients = current.deferredFor ?? []
+      const snoozes = current.snoozedFor ?? []
+      if (recipients.includes(recipient.principal) === manual
+        && snoozes.find(entry => entry.principal === recipient.principal)?.until === until) return current
+      const deferredFor = recipients.filter(principal => principal !== recipient.principal)
+      const snoozedFor = snoozes.filter(entry => entry.principal !== recipient.principal)
+      if (manual) deferredFor.push(recipient.principal)
+      if (until !== undefined) snoozedFor.push({ principal: recipient.principal, until })
+      return this.store(tx, { ...current, deferredFor, snoozedFor }, recipient, now, undefined, later === false ? 'restored' : 'deferred')
     })
   }
 
   /** @inheritDoc */
   reopen(id: InboxItemId, completion: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    return this.changeAsRecipient(id, actor, authorize, (tx, current, recipient, now) => {
+      if (!isPersonalAcknowledgement(current, recipient.principal, now)) throw new InboxReopenInvalid(id)
+      const observed = current.completion
+        ?? legacyCompletions(new Set([id]), recipient.principal, tx.table('inbox_audit').entries()).get(id)
+      if (observed === undefined || observed !== completion) throw new InboxReopenInvalid(id)
+      return this.store(tx, { ...current, state: 'open', deferredFor: undefined, snoozedFor: undefined, completion: undefined },
+        recipient, now, undefined, 'restored', observed)
+    }, (item) => { this.notify({ type: 'reopened', item }) })
+  }
+
+  /** Apply one serialized change to an item on behalf of a human recipient, then return a copy of the result. */
+  private changeAsRecipient(
+    id: InboxItemId,
+    actor: MemberRef,
+    authorize: (() => boolean) | undefined,
+    change: (
+      tx: DomainTransaction<typeof inboxItemDomainSpec>, current: HumanInboxItem,
+      recipient: Extract<MemberRef, { kind: 'human' }>, now: number,
+    ) => HumanInboxItem,
+    committed?: (item: HumanInboxItem) => void,
+  ): Promise<HumanInboxItem> {
     const recipient = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const item = await this.domain.transaction((tx) => {
         if (recipient === undefined || authorize?.() === false) throw new InboxDecisionForbidden(id)
         const current = this.requireRecipient(tx, id, recipient.principal)
-        const now = this.options.clock.now().getTime()
-        if (!isPersonalAcknowledgement(current, recipient.principal, now)) throw new InboxReopenInvalid(id)
-        const observed = current.completion
-          ?? legacyCompletions(new Set([id]), recipient.principal, tx.table('inbox_audit').entries()).get(id)
-        if (observed === undefined || observed !== completion) throw new InboxReopenInvalid(id)
-        return this.store(tx, { ...current, state: 'open', deferredFor: undefined, snoozedFor: undefined, completion: undefined },
-          recipient, now, undefined, 'restored', observed)
+        return change(tx, current, recipient, this.options.clock.now().getTime())
       })
-      this.notify({ type: 'reopened', item })
+      committed?.(item)
       return structuredClone(item)
     })
   }
@@ -472,50 +468,31 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** @inheritDoc */
   revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void> {
-    return this.serial(async () => {
-      const expired = await this.domain.transaction((tx) => {
-        const items: HumanInboxItem[] = []
-        const now = this.options.clock.now().getTime()
-        for (const [, item] of tx.table('items').entries()) {
-          if (item.state === 'open' && DECISION_KINDS.includes(item.kind)
-            && item.from.kind === 'agent' && item.from.resident === resident) {
-            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'resident offboarding'))
-          }
-        }
-        return items
-      })
-      for (const item of expired) this.publishSettlement(item)
-    })
+    return this.expireOpen(item => DECISION_KINDS.includes(item.kind)
+      && item.from.kind === 'agent' && item.from.resident === resident, 'resident offboarding')
   }
 
   /** @inheritDoc */
   async expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void> {
     if (triggerPrefix.length === 0) throw new InboxItemInvalid('the trigger prefix is empty')
-    await this.serial(async () => {
-      const expired = await this.domain.transaction((tx) => {
-        const items: HumanInboxItem[] = []
-        const now = this.options.clock.now().getTime()
-        for (const [, item] of tx.table('items').entries()) {
-          if (item.state === 'open' && DECISION_KINDS.includes(item.kind)
-            && item.basis.trigger?.startsWith(triggerPrefix) === true) {
-            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, reason))
-          }
-        }
-        return items
-      })
-      for (const item of expired) this.publishSettlement(item)
-    })
+    await this.expireOpen(item => DECISION_KINDS.includes(item.kind)
+      && item.basis.trigger?.startsWith(triggerPrefix) === true, reason)
   }
 
   /** Expire every open item whose `expiresAt` has passed; also runs on the sweep timer. */
   expireDue(): Promise<void> {
+    return this.expireOpen((item, now) => item.expiresAt !== undefined && item.expiresAt <= now, 'expired')
+  }
+
+  /** Expire, as one serialized change, every open item that `matches`, and publish each settlement. */
+  private expireOpen(matches: (item: HumanInboxItem, now: number) => boolean, note: string): Promise<void> {
     return this.serial(async () => {
       const expired = await this.domain.transaction((tx) => {
         const now = this.options.clock.now().getTime()
         const items: HumanInboxItem[] = []
         for (const [, item] of tx.table('items').entries()) {
-          if (item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now) {
-            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired'))
+          if (item.state === 'open' && matches(item, now)) {
+            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, note))
           }
         }
         return items

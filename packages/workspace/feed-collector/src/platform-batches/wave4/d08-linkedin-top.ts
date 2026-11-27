@@ -2,20 +2,14 @@
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attribute } from '../../html-nodes.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const LINKEDIN = 'https://www.linkedin.com'
 const SLUG = '[a-z0-9][a-z0-9-]{0,119}'
 const TOPIC = new RegExp(`^/top-content/${SLUG}/${SLUG}/${SLUG}/?$`)
 const ACTIVITY = /^urn:li:activity:([1-9][0-9]{0,24})$/
 const POST = /^\/posts\/[^/]{1,600}-activity-([1-9][0-9]{0,24})-[A-Za-z0-9_-]{3,20}\/?$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function attribute(node: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
-}
 
 function topicUrl(value: unknown): URL | undefined {
   const url = typeof value === 'string' && URL.parse(value)

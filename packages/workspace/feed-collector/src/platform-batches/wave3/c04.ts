@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBody as jsonValue } from '../../value-readers.ts'
 
 const ITEM_LIMIT = 30
 const TIGER_ORIGIN = 'https://www.laohu8.com'
@@ -16,11 +17,6 @@ const ALIYUN_GROUP_PATH = /^\/group\/([a-z][a-z0-9_]{1,39})\/?$/
 
 function route(sourceName: string, flow: FeedFlow, url: string, parse: (body: string) => readonly ParsedFeedItem[]): FeedRoute {
   return { sourceName, flow, url, userAgent: DEFAULT_USER_AGENT, parse }
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
 }
 
 function text(value: unknown): string | undefined {
@@ -52,15 +48,6 @@ function day(value: string | undefined): string | undefined {
   const parsed = new Date(Date.UTC(year, month - 1, date))
   if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== date) return undefined
   return value
-}
-
-function jsonValue(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function decodeHtml(value: string): string {

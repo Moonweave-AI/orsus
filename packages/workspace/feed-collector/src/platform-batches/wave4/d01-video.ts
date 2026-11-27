@@ -2,16 +2,9 @@
 import type { NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const iqiyi = 'https://www.iqiyi.com'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function iqiyiResults(body: string): readonly ParsedFeedItem[] {
   const payload = record(JSON.parse(body))

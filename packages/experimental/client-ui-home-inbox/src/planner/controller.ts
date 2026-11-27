@@ -14,13 +14,17 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import z from '@moonweaveai/schemastery'
 import { blockOf, canonicalInstant } from './schedule.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
-import type { PlannerBlockDomain } from './block-storage.ts'
+import type { DomainTransactionTable, TableKeyOf, TableValueOf } from '@moonweaveai/dsh-storage-domain'
+import type { PlannerBlockDomain, plannerBlockDomain } from './block-storage.ts'
 import { PlannerBlockId } from './types.ts'
 import type {
   PlannerBlock, PlannerBlockKind, PlannerCreateBlockRequest, PlannerDeleteBlockRequest, PlannerLane,
   PlannerDueTask, PlannerMilestone, PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerTaskSummary,
   PlannerUpdateBlockRequest, PlannerView,
 } from './types.ts'
+
+type BlockTable = DomainTransactionTable<TableKeyOf<typeof plannerBlockDomain, 'blocks'>, BlockRow>
+type BlockRow = TableValueOf<typeof plannerBlockDomain, 'blocks'>
 
 /** Host services the controller reads. The package inject already provides them. */
 export const inject = ['spaceRegistry', 'residents', 'duties', 'verifiedSpaceMember'] as const
@@ -275,13 +279,7 @@ export class PlannerController extends TypertRemoteService {
    */
   @Remote
   async updateBlock(request: PlannerUpdateBlockRequest, signal: AbortSignal): Promise<PlannerBlock> {
-    signal.throwIfAborted()
-    const member = this.authenticate()
-    return await this.config.blocks.transaction((transaction) => {
-      this.assertMember(member, signal)
-      const table = transaction.table('blocks')
-      const existing = table.get(request.id)
-      if (existing === undefined || !belongsTo(existing, member)) throw invalidRequest('block')
+    return await this.changeOwnBlock(request.id, signal, (table, existing, member) => {
       if (existing.taskId !== undefined
         && !this.visibleLinkedTask(this.snapshot(member), existing.taskId, existing.placement, member.principalId)) {
         throw invalidRequest('task')
@@ -313,15 +311,25 @@ export class PlannerController extends TypertRemoteService {
    */
   @Remote
   async deleteBlock(request: PlannerDeleteBlockRequest, signal: AbortSignal): Promise<{ readonly id: PlannerBlockId }> {
-    signal.throwIfAborted()
-    const member = this.authenticate()
-    return await this.config.blocks.transaction((transaction) => {
-      this.assertMember(member, signal)
-      const table = transaction.table('blocks')
-      const existing = table.get(request.id)
-      if (existing === undefined || !belongsTo(existing, member)) throw invalidRequest('block')
+    return await this.changeOwnBlock(request.id, signal, (table, existing) => {
       table.delete(existing.id)
       return { id: existing.id }
+    })
+  }
+
+  /** Run one transaction on a block the authenticated member owns, rechecking the member inside it. */
+  private changeOwnBlock<T>(
+    id: PlannerBlockId, signal: AbortSignal,
+    change: (table: BlockTable, existing: BlockRow, member: VerifiedSpaceMember) => T & (T extends PromiseLike<unknown> ? never : unknown),
+  ): Promise<T> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    return this.config.blocks.transaction((transaction) => {
+      this.assertMember(member, signal)
+      const table = transaction.table('blocks')
+      const existing = table.get(id)
+      if (existing === undefined || !belongsTo(existing, member)) throw invalidRequest('block')
+      return change(table, existing, member)
     })
   }
 

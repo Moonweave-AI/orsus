@@ -1,6 +1,6 @@
 /** The Space panel's hierarchical path, derived from the selected Space, surface and page. */
 import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen } from './store-types.ts'
@@ -69,20 +69,16 @@ export function spaceBreadcrumbs(inputs: SpaceBreadcrumbInputs): {
     }
     return [...root, { id: `space:${surface}`, label: t(leafKeys[surface]) }]
   }
-  const store = createSnapshotStore<readonly Crumb[]>(derive())
-  let shown = signature(store.getSnapshot())
-  const refresh = (): void => {
-    const next = derive()
-    // The bar re-renders only when a level or its name changes.
-    const nextShown = signature(next)
-    if (nextShown === shown) return
-    shown = nextShown
-    store.set(next)
-  }
-  const offs = [screen.subscribe(refresh), inputs.subscribeLocale(refresh)]
-  return { source: store, dispose: () => { for (const off of offs) off() } }
+  return createDerivedStore(derive, crumbSignature, [
+    listener => screen.subscribe(listener), listener => inputs.subscribeLocale(listener),
+  ])
 }
 
-function signature(path: readonly Crumb[]): string {
+/**
+ * Identify what the breadcrumb bar displays; it re-renders only when a level or its name changes.
+ * @param path - breadcrumb levels.
+ * @returns text that differs when a level identity or label differs.
+ */
+export function crumbSignature(path: readonly Crumb[]): string {
   return JSON.stringify(path.map(crumb => [crumb.id, crumb.label]))
 }

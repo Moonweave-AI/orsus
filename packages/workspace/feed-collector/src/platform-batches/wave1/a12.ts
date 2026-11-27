@@ -4,26 +4,9 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import { pinterestTrending } from '../../routes/pinterest-native.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBody as jsonDocument, trimmedText as text } from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
-
-function jsonDocument(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function httpsUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined

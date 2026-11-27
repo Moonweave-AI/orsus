@@ -4,14 +4,12 @@ import { FeedAccountError, accountHttpError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'
 import { kugouAndroidSignature, kugouNativeParameters, kugouNativeTokenProof, type KugouNativeSession } from './kugou-native-protocol.ts'
 import type { ParsedFeedItem } from './types.ts'
+import { optionalRecord as object } from './value-readers.ts'
 
 // Standard account protocol follows TuneWeave (MIT OR Apache-2.0).
 const MODULUS = 'c8006ed03842d2628209bd314984ca5ed6cfe06e30c95f9d4704d9c49791d7a935ba950ecb0bc8ebf5f5994f0bac927a7eb151b3c1de343303fa539c83136eccfd7d7e511e2dbce18eaa9f784c9b50d443e75865979e0a5e216e46c684066a8d6b998580bbaa22d73f5790286bb14742e83244e44db6d707ffe162c5c7002d45'
 const SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
-function object(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 function integer(value: unknown): number | undefined {
   if (typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)) value = Number(value)
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined

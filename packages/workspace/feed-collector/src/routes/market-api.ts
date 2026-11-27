@@ -5,6 +5,7 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api
 import type { FeedRoute } from '../routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
 import { text } from '../platform-batches/wave4/d11-html.ts'
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 const coinGeckoApi = 'https://api.coingecko.com'
 const coinGeckoSite = 'https://www.coingecko.com'
@@ -13,10 +14,6 @@ const coinPagePath = /^\/en\/coins\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/historical_da
 const coinChartPath = /^\/api\/v3\/coins\/([a-z0-9]+(?:-[a-z0-9]+)*)\/market_chart$/
 const chartDays = 14
 const dayMs = 86_400_000
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function coin(value: unknown): ParsedFeedItem | undefined {
   const item = object(value)

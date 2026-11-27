@@ -76,6 +76,7 @@ export interface HumanInboxPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build a human-inbox plugin over an explicit clock; the module itself is the plugin over `systemClock`.
  * @param options - same-process dependencies.
@@ -100,6 +101,7 @@ export function createHumanInboxPlugin(options: HumanInboxPluginOptions): HumanI
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 async function start(ctx: Context, config: Config, options: HumanInboxPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(inboxItemDomainSpec)

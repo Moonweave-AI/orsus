@@ -9,6 +9,9 @@ import type { ReferenceView, ReferenceSourceGroup } from './reference-spec.ts'
 export type { ReferenceView, ReferenceSourceGroup, ReferenceClaimView, ReferenceOwner, ReferenceClaimId, ReferenceRelationId } from './reference-spec.ts'
 import type { TaskOutputView } from './task-output-view.ts'
 export type { VerificationTargetView, VerificationHistory } from './verification-types.ts'
+export type {
+  DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus,
+} from './dashboard-page.ts'
 export type { VerificationTargetId, VerificationCaseId, VerificationAttemptId } from './verification-records.ts'
 export type { TaskOutputView, TaskOutputHistoryPage } from './task-output-view.ts'
 export type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions } from './run-resources.ts'
@@ -53,6 +56,45 @@ export {
   UNASSIGNED_MEMBER_KEY, memberRefKey, memberValueProblem, parseMemberValue, formatMemberValue, legacyAssigneeMembers,
   memberGroupKeys, matchesMemberFilter,
 } from './properties.ts'
+
+/** Revision-bound comment fields. Explicit mentions are validated against the space directory. */
+export interface AddCommentInput {
+  readonly pageId: string
+  readonly revisionId: string
+  readonly anchor: string
+  readonly anchorUnit?: CommentRecord['anchorUnit']
+  readonly body: string
+  readonly authorId: string
+  readonly parentId?: string | null
+  readonly attachments?: readonly CommentRecord['attachments'][number][]
+  readonly mentionedPrincipalIds?: readonly string[]
+  readonly selection?: {
+    readonly quote: string
+    readonly ranges: readonly { readonly blockId: string; readonly start: number; readonly end: number }[]
+  } | null | undefined
+}
+
+/** Agent settings. A new agent also creates its page. */
+export interface UpsertAgentInput {
+  readonly spaceId: string
+  /** Human authorizing the change; omitted only by trusted Host callers acting as the local owner. */
+  readonly actorId?: string
+  readonly agentId?: string
+  /** Required when renaming an existing agent; compared with its page title. */
+  readonly expectedName?: string
+  readonly name: string
+  readonly duty: string
+  readonly instructions: string
+  readonly modelId: string
+  readonly toolPreset: string
+  readonly mayOwnTasks: boolean
+  readonly readableScope?: AgentRecord['readableScope']
+  readonly writableScope?: AgentRecord['writableScope']
+  readonly collaboratorIds?: readonly string[]
+  readonly access?: AgentRecord['access']
+  readonly shareLevel?: AgentRecord['shareLevel']
+  readonly avatar: AgentRecord['avatar']
+}
 
 /** Reserved view field identifiers backed by page state, never user property values. */
 export const databaseSystemFields = { assignee: '$assigneeAgentId', status: '$status' } as const

@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
 import { scholarApiRoutes } from '../../routes/scholar-api.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const crossrefWorks = scholarApiRoutes.find(route => route.sourceName === 'Crossref')?.parse
 if (!crossrefWorks) throw new Error('Crossref feed parser is not registered')
@@ -18,14 +19,6 @@ const PRODUCT_HUNT_CATEGORIES = new Set([
   'vibe-coding', 'developer-tools', 'productivity', 'design-creative', 'marketing-sales',
   'no-code-platforms', 'llms', 'finance', 'social-community', 'engineering-development',
 ])
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function readJson(parse: (body: string) => readonly ParsedFeedItem[]): NonNullable<FeedInputAdapter['readFixed']> {
   return async (url, fetcher) => {

@@ -121,6 +121,7 @@ const Reconnect: z<ReconnectConfig> = z.object({
   maxAttempts: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(RECONNECT_DEFAULTS.maxAttempts),
 })
 
+/* jscpd:ignore-start -- gen-config-catalog accepts only plain keys in each union variant, so the common fields cannot be spread in. */
 export const Config = z.union([
   z.object({
     transport: z.const('stdio'),
@@ -147,6 +148,7 @@ export const Config = z.union([
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
   }),
 ]) as z<ConfigInput, Config>
+/* jscpd:ignore-end */
 
 // ---- Plugin apply ----
 

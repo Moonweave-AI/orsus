@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { isoFromMillis as millis, optionalRecord as record, parseJsonBody as json, trimmedText as text } from '../../value-readers.ts'
 
 const XIMALAYA_ALBUMS = 'https://www.ximalaya.com/revision/category/v2/albums?category=youshengshu&pageNum=1&pageSize=20'
 const XIMALAYA_MOST_PLAYED = 'https://www.ximalaya.com/revision/category/v2/albums?category=youshengshu&sort=3&pageNum=1&pageSize=20'
@@ -36,36 +37,10 @@ interface GamerskyCommunity {
   readonly id: number
 }
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function json(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed || undefined
-}
-
 function positiveId(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
   if (typeof value === 'string' && ALBUM_ID.test(value)) return value
   return undefined
-}
-
-function millis(value: unknown): string | undefined {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined
-  if (value < 1_000_000_000_000 || value > 10_000_000_000_000) return undefined
-  return new Date(value).toISOString()
 }
 
 function unixSeconds(value: unknown): string | undefined {

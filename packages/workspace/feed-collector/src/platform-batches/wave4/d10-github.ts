@@ -3,6 +3,8 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const GITHUB = 'https://github.com'
 const API = 'https://api.github.com'
@@ -10,10 +12,6 @@ const REPO = /^\/([A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100})(?:\/(iss
 const ID = /^[1-9]\d{0,15}$/
 const RELEASE_TAG = /^[A-Za-z0-9_+-][A-Za-z0-9._+/\-]{0,199}$/
 const decoder = new TextDecoder('utf-8', { fatal: true })
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function webPath(value: unknown): RegExpExecArray | null {
   if (typeof value !== 'string') return null
@@ -175,10 +173,6 @@ function* descendants(node: Node): Iterable<Element> {
 function trendingText(node: Node): string {
   if (defaultTreeAdapter.isTextNode(node)) return node.value
   return 'childNodes' in node ? node.childNodes.map(trendingText).join('') : ''
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function trendingCanonical(path: string): string {

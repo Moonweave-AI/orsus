@@ -8,6 +8,7 @@ import type { IndexedFeedDetailRoute, IndexedFeedSearchRoute } from '../../publi
 import type { ParsedFeedItem } from '../../types.ts'
 import { crossrefAbstract } from './d10-public-detail.ts'
 import { text } from './d11-html.ts'
+import { optionalRecord as object } from '../../value-readers.ts'
 
 const API = 'https://api.ssrn.com'
 const PAPERS = 'https://papers.ssrn.com'
@@ -28,11 +29,6 @@ function selectedAuthor(input: string): string | undefined {
   if (url.search) return undefined
   if (url.origin === SHORT) return /^\/author=([1-9]\d{0,9})\/?$/.exec(url.pathname)?.[1]
   return [API, PAPERS].includes(url.origin) ? AUTHOR_FEED.exec(url.pathname)?.[1] : undefined
-}
-
-function object(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
 }
 
 function paperId(link: string | undefined): string | undefined {

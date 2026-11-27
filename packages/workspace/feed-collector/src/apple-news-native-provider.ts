@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { boundedFetch } from './bounded-fetch.ts'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 import type { ParsedFeedItem } from './types.ts'
+import { optionalRecord as record } from './value-readers.ts'
 export type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 
 /** A connection grant for one local OS user and its native News store directory. */
@@ -124,10 +125,6 @@ function savedGrant(record: CredentialRecord | undefined): SavedGrant | undefine
 }
 
 function digest(value: string): string { return createHash('sha256').update(value).digest('hex') }
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function plistText(value: unknown, tag: string): string | undefined {
   const rows = record(value)?.[tag]

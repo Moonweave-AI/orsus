@@ -140,21 +140,43 @@ export class BeRealNativeRpc {
 
   private async call<T>(requestType: string, responseType: string, method: BeRealNativeRpcRequest['method'], values: object,
     headers: Readonly<Record<string, string>>, signal: AbortSignal, schema: z.ZodType<T>): Promise<T> {
-    const codec = root.lookupType(requestType)
-    const bytes = await this.transport({ method, headers, body: codec.encode(codec.create(values)).finish(), signal,
-      maxResponseBytes: this.maxResponseBytes })
-    signal.throwIfAborted()
-    if (bytes.length > this.maxResponseBytes) throw new FeedAccountError('protocol')
-    let value: unknown
-    try {
-      const reply = root.lookupType(responseType)
-      value = reply.toObject(reply.decode(bytes), { defaults: true, longs: Number })
-    } catch (error) {
-      if (!(error instanceof Error)) throw error
-      throw new FeedAccountError('protocol')
-    }
-    const parsed = schema.safeParse(value)
-    if (!parsed.success) throw new FeedAccountError('protocol')
-    return parsed.data
+    return callBeRealUnary({ root, requestType, responseType, values, schema }, this.transport,
+      { method, headers, signal, maxResponseBytes: this.maxResponseBytes })
   }
+}
+
+/** Message types and reply validation of one BeReal unary operation. */
+export interface BeRealUnaryMessages<T> {
+  root: protobuf.Root
+  requestType: string
+  responseType: string
+  values: object
+  schema: z.ZodType<T>
+}
+
+/**
+ * Send one protobuf unary request and validate its bounded reply.
+ * @param messages - Protobuf types, request values, and reply schema.
+ * @param transport - Host unary carrier.
+ * @param request - Carrier request without its encoded body.
+ * @returns The validated reply; oversized, undecodable, or invalid replies throw a protocol account error.
+ */
+export async function callBeRealUnary<T>(
+  messages: BeRealUnaryMessages<T>, transport: BeRealNativeRpcTransport, request: Omit<BeRealNativeRpcRequest, 'body'>,
+): Promise<T> {
+  const codec = messages.root.lookupType(messages.requestType)
+  const bytes = await transport({ ...request, body: codec.encode(codec.create(messages.values)).finish() })
+  request.signal.throwIfAborted()
+  if (bytes.length > request.maxResponseBytes) throw new FeedAccountError('protocol')
+  let value: unknown
+  try {
+    const reply = messages.root.lookupType(messages.responseType)
+    value = reply.toObject(reply.decode(bytes), { defaults: true, longs: Number })
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    throw new FeedAccountError('protocol')
+  }
+  const parsed = messages.schema.safeParse(value)
+  if (!parsed.success) throw new FeedAccountError('protocol')
+  return parsed.data
 }

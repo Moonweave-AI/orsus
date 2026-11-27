@@ -389,6 +389,17 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
       pending = result
       return result
     }) as CantiluneExecution[K]
+  return forwardedExecution(forward)
+}
+
+/**
+ * Build the full tool execution table from one per-operation forwarder.
+ * @param forward - returns the handler for the named operation.
+ * @returns a handler for every Cantilune tool operation.
+ */
+export function forwardedExecution(
+  forward: <K extends CantiluneOperation>(operation: K) => CantiluneExecution[K],
+): CantiluneExecution {
   return {
     spaceQuery: forward('spaceQuery'), spaceApply: forward('spaceApply'), projectQuery: forward('projectQuery'),
     projectApply: forward('projectApply'), projectPlan: forward('projectPlan'), contentFind: forward('contentFind'),
@@ -411,6 +422,5 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
     dataHistoryQuery: forward('dataHistoryQuery'),
     dataSnapshotCreate: forward('dataSnapshotCreate'),
     dataChangeObserve: forward('dataChangeObserve'),
-
   }
 }

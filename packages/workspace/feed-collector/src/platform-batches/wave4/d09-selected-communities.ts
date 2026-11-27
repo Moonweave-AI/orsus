@@ -4,6 +4,8 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attribute } from '../../html-nodes.ts'
+import { recordOrEmpty as object, trimmedText as text } from '../../value-readers.ts'
 
 const BANGUMI = 'https://bgm.tv'
 const BANGUMI_API = 'https://next.bgm.tv'
@@ -20,17 +22,9 @@ const GOODREADS_GROUP = /^\/group\/show\/([1-9]\d{0,9})(?:-[^/?#]+)?$/
 const HACKERONE_REPORT = /^\/reports\/([1-9]\d{0,9})$/
 const COMMUNITY = /^[a-z0-9][a-z0-9_-]{0,79}$/i
 
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
 function array(value: unknown, message: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(message)
   return value
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function id(value: unknown): string | undefined {
@@ -233,10 +227,6 @@ type Element = DefaultTreeAdapterTypes.Element
 function* elements(node: TreeNode): Generator<Element> {
   if (defaultTreeAdapter.isElementNode(node)) yield node
   if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child)
-}
-
-function attribute(node: Element, name: string): string | undefined {
-  return node.attrs.find(attr => attr.name === name)?.value
 }
 
 function hasClass(node: Element, name: string): boolean {

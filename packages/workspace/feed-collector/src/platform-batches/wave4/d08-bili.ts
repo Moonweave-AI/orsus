@@ -3,6 +3,7 @@ import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes } fr
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr, hasClass } from '../../html-nodes.ts'
 
 const ORIGIN = 'https://www.bilibili.tv'
 const VIDEO_ID = /^\d{1,19}$/
@@ -21,14 +22,6 @@ function* elements(root: Node): Iterable<Element> {
       for (const child of node.childNodes.toReversed()) pending.push(child)
     }
   }
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
-}
-
-function hasClass(node: Element, name: string): boolean {
-  return attr(node, 'class')?.split(/\s+/).includes(name) ?? false
 }
 
 function videoId(href: string): string | undefined {

@@ -128,6 +128,7 @@ export interface UiWorkspace {
    * are preserved unless clearPreviousDraft is true.
    */
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void
+  /* jscpd:ignore-start -- these signatures match the Workspace commands, but each documents its own selection and ordering effects. */
   /**
    * Archive a Session and clear it when it is the current selection.
    * @param sessionId - Session to archive.
@@ -158,6 +159,7 @@ export interface UiWorkspace {
    * @param sessionId - Session to unpin.
    */
   unpinSession(sessionId: SessionId): Promise<void>
+  /* jscpd:ignore-end */
   /**
    * Open the Host-native directory picker.
    * @returns the selected directory, or null when cancelled.

@@ -230,6 +230,7 @@ export interface HistoryView {
   readonly runs: readonly RunCard[]
 }
 
+/* jscpd:ignore-start -- the browser face does not load Host automations types; no signal trigger here. */
 /** A trigger the Host can store. */
 export type CompiledTrigger =
   | { readonly kind: 'record.created' }
@@ -243,6 +244,7 @@ export type CompiledTrigger =
   | { readonly kind: 'form.submitted'; readonly formPageId?: string }
   | { readonly kind: 'webhook'; readonly hook: string }
   | { readonly kind: 'schedule'; readonly everyMinutes: number }
+/* jscpd:ignore-end */
 
 /** A leaf condition the Host can store. */
 export type CompiledLeaf =

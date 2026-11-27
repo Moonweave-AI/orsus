@@ -1,17 +1,7 @@
 /** Public feeds selected by a site's HTTPS base URL. */
 import type { FeedInputAdapter } from '../input-routes.ts'
 import { futabaInput } from './futaba.ts'
-
-function siteFeed(input: string, path: string): URL | undefined {
-  try {
-    const site = new URL(input)
-    if (site.protocol !== 'https:' || site.username || site.password || site.port || site.search || site.hash) return undefined
-    site.pathname = `${site.pathname.replace(/\/+$/, '')}/${path}`
-    return site
-  } catch {
-    return undefined
-  }
-}
+import { httpsSitePath as siteFeed } from '../value-readers.ts'
 
 /** Native site feeds for supported platforms. */
 export const siteInputs: ReadonlyMap<string, FeedInputAdapter> = new Map([

@@ -2,13 +2,10 @@
 import { parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { attributeOf as attr } from '../html-nodes.ts'
 
 type Element = DefaultTreeAdapterTypes.Element
 type Node = DefaultTreeAdapterTypes.Node
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(value => value.name === name)?.value
-}
 
 function hasClass(node: Element, name: string): boolean {
   return attr(node, 'class')?.split(/\s+/u).includes(name) ?? false

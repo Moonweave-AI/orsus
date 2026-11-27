@@ -4,6 +4,8 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr, matchingElements as elements } from '../../html-nodes.ts'
+import { recordOrEmpty as object, trimmedText as text } from '../../value-readers.ts'
 
 const HIMALAYAS = 'https://himalayas.app'
 const HUODONGXING = 'https://www.huodongxing.com'
@@ -23,14 +25,6 @@ const PAY_PERIODS = new Set(['hourly', 'weekly', 'fortnightly', 'monthly', 'annu
 
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function date(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 8_640_000_000_000) return undefined
@@ -136,17 +130,8 @@ export const himalayasCompanyUpdates: FeedInputAdapter = {
   },
 }
 
-function attr(element: Element, name: string): string | undefined {
-  return element.attrs.find(attribute => attribute.name === name)?.value
-}
-
 function hasClass(element: Element, name: string): boolean {
   return attr(element, 'class')?.split(/\s+/).includes(name) === true
-}
-
-function* elements(node: Node, match: (element: Element) => boolean): Generator<Element, void> {
-  if (defaultTreeAdapter.isElementNode(node) && match(node)) yield node
-  if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child, match)
 }
 
 function nodeText(node: Node): string {

@@ -4,15 +4,12 @@ import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements, text } from './d11-html.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const RUBYGEMS = 'https://rubygems.org'
 const GEM = '[A-Za-z0-9_-]{1,128}'
 const GEM_PATH = new RegExp(`^/gems/(${GEM})$`)
 const STATS_TITLE = 'All Time Most Downloaded'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function chart(body: string): readonly ParsedFeedItem[] {
   const error = 'Invalid RubyGems all-time downloads chart'

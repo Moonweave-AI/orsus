@@ -1,6 +1,7 @@
 /** Upcoming CFPs grouped by the CCF venue grades recorded by CCFDDL. */
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const CCFDDL = 'https://ccfddl.com/conference/allconf.json'
 const VENUE_ID = /^[A-Za-z0-9_-]{1,80}$/
@@ -10,10 +11,6 @@ const pacificTime = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function localTime(now: number, zone: unknown): string | undefined {
   if (zone === 'PT') return pacificTime.format(now)

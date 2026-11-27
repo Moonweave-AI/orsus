@@ -21,7 +21,7 @@ import type { AgentBusService, BusLimits, BusSessionRef } from './types.ts'
 export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
-export { frameEnvelope, memberKey } from './frame.ts'
+export { dedupeMembers, frameEnvelope, frameJson, memberKey, publicMember, unicodeEscape } from './frame.ts'
 export { billableTokens } from './tokens.ts'
 export { orgBusDirectory } from './org-directory.ts'
 
@@ -97,6 +97,7 @@ export interface AgentBusPlugin {
   apply(ctx: Context, config: Config): Promise<void>
 }
 
+/* jscpd:ignore-start -- each package declares its own Cordis plugin exports; sharing them would need a new cross-package dependency. */
 /**
  * Build an agent-bus plugin over an explicit clock. The module itself uses `systemClock`.
  * @param options - same-process dependencies.
@@ -121,6 +122,7 @@ export function createAgentBusPlugin(options: AgentBusPluginOptions): AgentBusPl
 export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
+/* jscpd:ignore-end */
 
 function assertPositiveInteger(field: string, value: number): void {
   if (!Number.isSafeInteger(value) || value < 1) {

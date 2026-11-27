@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedSearchRoute, RegisteredNativeFeedDetailRoute, RegisteredNativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBody as parseJson } from '../../value-readers.ts'
 
 const HACKERONE_API = 'https://api.hackerone.com'
 const STOCKTWITS = 'https://stocktwits.com'
@@ -26,21 +27,6 @@ function plainText(value: string): string {
       default: return entity
     }
   }).replace(/\s+/g, ' ').trim()
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
-
-function parseJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function searchQuery(input: string, sourceName: string): string {

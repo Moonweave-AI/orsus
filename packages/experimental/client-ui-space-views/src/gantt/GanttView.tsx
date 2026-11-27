@@ -1,6 +1,6 @@
 /** Saved Gantt view: date bars, critical path, today, and dependency warnings when a bar is dragged. */
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
 import { GANTT_NS } from './locales.ts'
@@ -14,6 +14,7 @@ import {
   type GanttSpan,
 } from './window.ts'
 import css from './GanttView.module.css'
+import { useViewportHeight } from '../client/viewport-height.ts'
 
 export type { GanttCellSaver } from './model.ts'
 
@@ -99,24 +100,14 @@ function GanttBody({
   )
   const [dayWidth, setDayWidth] = useState(GANTT_DEFAULT_DAY_WIDTH)
   const [scrollTop, setScrollTop] = useState(0)
-  const [viewport, setViewport] = useState(0)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const viewport = useViewportHeight(scroller)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [saveNotice, setSaveNotice] = useState<'failed' | 'partial' | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [pendingId, setPendingId] = useState<string | null>(null)
   const drag = useRef<DragOrigin | null>(null)
-
-  useLayoutEffect(() => {
-    if (scroller === null) return undefined
-    const measure = (): void => { setViewport(scroller.clientHeight) }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(measure)
-    observer.observe(scroller)
-    return () => { observer.disconnect() }
-  }, [scroller])
 
   const hintId = useId()
   const range = ganttWindow(model.rows.length, scrollTop, viewport)

@@ -3,6 +3,8 @@ import { defaultTreeAdapter, parse, parseFragment, serialize, type DefaultTreeAd
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const SOURCE = '官方产品Changelog'
 const GITHUB_BLOG = 'https://github.blog'
@@ -22,10 +24,6 @@ const CHANGELOG_URLS = new Set(CHANGELOGS.values())
 type HtmlNode = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
 function pageUrl(value: unknown): URL | undefined {
   const url = typeof value === 'string' ? URL.parse(value) : undefined
   return url && !url.username && !url.password && !url.search && !url.hash ? url : undefined
@@ -34,10 +32,6 @@ function pageUrl(value: unknown): URL | undefined {
 function changelogLink(value: unknown): string | undefined {
   const url = pageUrl(value)
   return url?.origin === GITHUB_BLOG && GITHUB_CHANGELOG_PATH.test(url.pathname) ? url.href.replace(/\/$/, '') : undefined
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function text(node: HtmlNode): string {

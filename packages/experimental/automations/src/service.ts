@@ -306,10 +306,7 @@ export class AutomationsEngine implements AutomationsService {
     }
     await this.ruleDomain.transaction((tx) => {
       const rules = tx.table('rules')
-      const latest = rules.get(id)
-      if (latest === undefined) throw new AutomationNotFound(id)
-      this.assertEditor(editor, latest.authorizer, latest.scopePage)
-      if (latest.revision !== revision) throw new AutomationRevisionConflict()
+      const latest = this.editableAt(rules.get(id), id, editor, revision)
       rules.put(id, next)
       const revisions = tx.table('revisions')
       const previousKey = JSON.stringify([id, latest.revision])
@@ -327,14 +324,19 @@ export class AutomationsEngine implements AutomationsService {
     const revision = expectedRevision ?? current.revision
     await this.ruleDomain.transaction((tx) => {
       const rules = tx.table('rules')
-      const latest = rules.get(id)
-      if (latest === undefined) throw new AutomationNotFound(id)
-      this.assertEditor(editor, latest.authorizer, latest.scopePage)
-      if (latest.revision !== revision) throw new AutomationRevisionConflict()
+      this.editableAt(rules.get(id), id, editor, revision)
       rules.delete(id)
       const revisions = tx.table('revisions')
       for (const [key, snapshot] of revisions.entries()) if (snapshot.rule.id === id) revisions.delete(key)
     })
+  }
+
+  /** Recheck, inside a transaction, that the rule still exists at `revision` and `editor` may change it. */
+  private editableAt(latest: AutomationRule | undefined, id: AutomationId, editor: AutomationEditor, revision: number): AutomationRule {
+    if (latest === undefined) throw new AutomationNotFound(id)
+    this.assertEditor(editor, latest.authorizer, latest.scopePage)
+    if (latest.revision !== revision) throw new AutomationRevisionConflict()
+    return latest
   }
 
   /** @inheritDoc */
@@ -440,6 +442,7 @@ export class AutomationsEngine implements AutomationsService {
     this.unsubscribeInbox = undefined
     this.unregisterRouter?.()
     this.unregisterRouter = undefined
+    /* jscpd:ignore-start -- own typed closed error; sharing needs a new package dependency. */
     for (const controller of this.controllers) controller.abort()
     await Promise.allSettled([...this.inflight])
   }
@@ -451,6 +454,7 @@ export class AutomationsEngine implements AutomationsService {
   private assertOpen(): void {
     if (this.isClosed()) throw new AutomationClosed()
   }
+  /* jscpd:ignore-end */
 
   /** Whether {@link AutomationsEngine.close} has started. Re-read after every await. */
   private isClosed(): boolean {

@@ -4,6 +4,8 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { optionalRecord as record, trimmedText as text } from '../../value-readers.ts'
 
 const PLEX = 'https://watch.plex.tv'
 const PLEX_PATH = /^\/(movie|show)\/([a-z0-9][a-z0-9-]{0,150})$/
@@ -48,21 +50,8 @@ function* elements(root: Node, tag: string): Iterable<Element> {
   }
 }
 
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
-}
-
 function directText(node: Element): string {
   return node.childNodes.flatMap(child => defaultTreeAdapter.isTextNode(child) ? [child.value] : []).join('')
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 async function tiktokPageState(url: URL, fetcher: typeof fetch, scriptId: string): Promise<Record<string, unknown> | undefined> {
@@ -601,6 +590,12 @@ function facebookVideoUrl(value: unknown, id: string, page?: string): URL | unde
   return url.pathname === '/watch/' && url.searchParams.get('v') === id ? new URL(`/watch/?v=${id}`, FACEBOOK) : undefined
 }
 
+function videoItem(id: string, title: string, url: string, content: string | undefined, timestamp: unknown): ParsedFeedItem {
+  const publishedAt = typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp < 1e10
+    ? new Date(timestamp * 1000).toISOString() : undefined
+  return { id, title, url, ...(content && { content: { text: content, format: 'text' } }), ...(publishedAt && { publishedAt }) }
+}
+
 /** Facebook Watch's provider-ordered public Popular videos section, without the separate Reels section.
  * @param body - Public Watch HTML containing native Relay section data.
  * @returns Identifiable Popular video cards in native section order.
@@ -632,10 +627,7 @@ export function facebookPopularVideos(body: string): readonly ParsedFeedItem[] {
           const content = text(record(video.savable_description)?.text)
           const title = (text(video.name) ?? content ?? text(record(video.owner)?.name))?.split(/\r?\n/, 1)[0]?.slice(0, 512)
           if (!target || !title) continue
-          const timestamp = video.created_time
-          const publishedAt = typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp < 1e10
-            ? new Date(timestamp * 1000).toISOString() : undefined
-          items.set(id, { id, title, url: target.href, ...(content && { content: { text: content, format: 'text' } }), ...(publishedAt && { publishedAt }) })
+          items.set(id, videoItem(id, title, target.href, content, video.created_time))
           if (items.size === ITEM_LIMIT) return [...items.values()]
         }
       }
@@ -706,10 +698,7 @@ export const facebookPageVideos: FeedInputAdapter = {
         const content = text(record(record(video?.creation_story)?.message)?.text)
         const title = (text(record(video?.savable_title)?.text) ?? content)?.split(/\r?\n/, 1)[0]?.slice(0, 512)
         if (!target || !title) continue
-        const timestamp = video?.publish_time
-        const publishedAt = typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp < 1e10
-          ? new Date(timestamp * 1000).toISOString() : undefined
-        items.set(id, { id, title, url: target.href, ...(content && { content: { text: content, format: 'text' } }), ...(publishedAt && { publishedAt }) })
+        items.set(id, videoItem(id, title, target.href, content, video?.publish_time))
         if (items.size === ITEM_LIMIT) return [...items.values()]
       }
     }

@@ -3,16 +3,13 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import { PUBLIC_MCP_ACCEPT, publicMcpRequest, publicMcpStructured } from '../../routes/public-mcp.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const ENDPOINT = 'https://mcp.pocketcasts.com/'
 const ORIGIN = 'https://pocketcasts.com'
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const SEARCH_LIMIT = 10
 const EPISODE_LIMIT = 20
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function pocketCastsUrl(value: unknown): URL | undefined {
   const url = typeof value === 'string' ? URL.parse(value) : null

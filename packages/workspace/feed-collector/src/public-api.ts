@@ -22,6 +22,7 @@ import { nostrNativeDetail, nostrNativeSearch } from './routes/nostr-native.ts'
 import { coinGeckoNativeDetail, coinGeckoNativeSearch } from './routes/market-api.ts'
 import { pinterestDetail } from './routes/pinterest-native.ts'
 import { ssrnCrossrefDetail, ssrnCrossrefSearch } from './platform-batches/wave4/d10-ssrn.ts'
+import { recordOrEmpty as object } from './value-readers.ts'
 
 type SameOriginRead = (target: URL, postJson?: string) => Promise<string>
 type InstanceFeedTransport<Result, Args extends unknown[]> = {
@@ -150,10 +151,6 @@ nugetNativeDetail, nostrNativeDetail, ...repositoryNativeDetail, ...forumNativeD
 ...chineseJobDetail, ...federatedFixedDetails, ...federatedInstanceDetails,
 ...wave4DetailRoutes.filter(route => route.sourceName !== 'Yelp' && route.sourceName !== '老虎社区'),
 ...wave5DetailRoutes, ...wave6DetailRoutes, ...wave7DetailRoutes, coinGeckoNativeDetail, pinterestDetail]
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 export { parseBluesky } from './routes/bluesky-public.ts'
 

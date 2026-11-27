@@ -4,15 +4,12 @@ import { parse } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { attribute, element, elements } from './d11-html.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const ORIGIN = 'https://m.ctrip.com'
 const RANKING_BASE = '/webapp/xranking/cranking/crankingCity/'
 const BOARD_ID = /^[1-9]\d{11}$/
 const ATTRACTION_PATH = /^\/webapp\/you\/gspoi\/sight\/[1-9]\d{0,11}\/0\.html$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function boardId(url: URL): string | undefined {
   if (url.origin !== ORIGIN || url.username || url.password || url.search || url.hash || !url.pathname.startsWith(RANKING_BASE)) return

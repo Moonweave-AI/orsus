@@ -1,13 +1,10 @@
 /** The MarketWatch publisher's Most Popular article stream. */
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as object } from '../../value-readers.ts'
 
 const marketWatchOrigin = 'https://www.marketwatch.com'
 const articlePath = /^\/story\/[a-z0-9]+(?:-[a-z0-9]+)+$/
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function marketWatchMostPopular(body: string): readonly ParsedFeedItem[] {
   const entries = object(JSON.parse(body)).mostPopular

@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { decodeCollapsedHtml as decodeHtml, optionalRecord as record, parseJsonBodyWithCause as jsonValue } from '../../value-readers.ts'
 
 const CNBLOGS_TOPVIEWS = 'https://www.cnblogs.com/aggsite/topviews'
 const TIKTOK_HASHTAGS = 'https://ads.tiktok.com/CreativeOne/KnowledgeAPI/GetHashtagList'
@@ -12,30 +13,6 @@ const YANGSHIPIN_ORIGIN = 'https://m.yangshipin.cn'
 const COLUMN_ID = /^[1-9][0-9]{9,19}$/
 const POST_HREF = /^https:\/\/www\.cnblogs\.com\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/p\/([1-9][0-9]{0,11})(?:\/[A-Za-z0-9_-]{1,120})?$/
 const VIDEO_ID = /^[a-z][a-z0-9]{6,24}$/
-
-function decodeHtml(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function jsonValue(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(message, { cause: error })
-  }
-}
 
 function sliceJson(body: string, start: number, message: string): string {
   let depth = 0

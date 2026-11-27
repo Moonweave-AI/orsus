@@ -2,13 +2,10 @@
 import type { FeedInputAdapter } from '../input-routes.ts'
 import { parseFeed } from '../parse.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { trimmedText as text } from '../value-readers.ts'
 
 const TUMBLR_API_KEY = 'jXEKg45EriP62z0zSUEWHNMMtRtZuO384nXnCd9zLk1yaDWBva'
 const TUMBLR_TAG = /^[A-Za-z0-9][A-Za-z0-9 -]{0,40}$/
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function plain(value: string): string {
   return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()

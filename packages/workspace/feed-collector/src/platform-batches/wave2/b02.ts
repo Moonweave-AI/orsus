@@ -3,6 +3,9 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import {
+  collapsedText as text, optionalRecord as record, parseJsonBody as jsonValue, positiveIdString as digits,
+} from '../../value-readers.ts'
 
 const userAgent = DEFAULT_USER_AGENT
 const GUOKR_SUBJECTS = new Set([
@@ -19,23 +22,6 @@ const NETEASE_RANK = 'https://gw.m.163.com/nc-main/api/v1/hqc/no-repeat-hot-list
 const NETEASE_COLUMN = 'https://3g.163.com/touch/reconstruct/article/list/BD29LPUBwangning/0-20.html'
 const XIMALAYA_DISCOVERY = 'https://www.ximalaya.com/revision/category/v2/albums?category=youshengshu&page=1&perPage=20&sort=1'
 const XIMALAYA_RANK = 'https://www.ximalaya.com/revision/category/v2/albums?category=youshengshu&page=1&perPage=20&sort=3'
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.replace(/\s+/g, ' ').trim()
-  return trimmed || undefined
-}
-
-function digits(value: unknown, max = 16): string | undefined {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
-  if (typeof value === 'string' && /^[1-9]\d*$/.test(value) && value.length <= max) return value
-  return undefined
-}
 
 function published(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
@@ -64,15 +50,6 @@ function httpsUrl(value: unknown, hosts: readonly string[]): string | undefined 
   url.search = ''
   url.hash = ''
   return url.href
-}
-
-function jsonValue(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(message)
-    throw error
-  }
 }
 
 function item(id: string, title: string, url: string, publishedAt?: string): ParsedFeedItem {

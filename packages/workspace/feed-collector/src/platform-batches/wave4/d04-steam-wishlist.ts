@@ -2,6 +2,8 @@
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attribute } from '../../html-nodes.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const steamApi = 'https://api.steampowered.com'
 const steamCommunity = 'https://steamcommunity.com'
@@ -9,10 +11,6 @@ const steamStore = 'https://store.steampowered.com'
 const wishlistEndpoint = '/IWishlistService/GetWishlist/v1/'
 const steamUser = /^7656119\d{10}$/
 const steamApp = /^[1-9]\d{0,9}$/
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
-}
 
 function selectedSteamUser(input: string): string | undefined {
   if (steamUser.test(input)) return input
@@ -70,10 +68,6 @@ async function readWishlist(url: URL, get: GetDocument): Promise<readonly Parsed
 function* elements(node: DefaultTreeAdapterTypes.Node): Iterable<DefaultTreeAdapterTypes.Element> {
   if (defaultTreeAdapter.isElementNode(node)) yield node
   if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child)
-}
-
-function attribute(node: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return node.attrs.find(entry => entry.name === name)?.value
 }
 
 function hasClass(node: DefaultTreeAdapterTypes.Element, name: string): boolean {

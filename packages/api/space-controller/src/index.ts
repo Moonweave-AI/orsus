@@ -55,9 +55,9 @@ import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
 import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/dsh-data-tree/types'
 import { createNativeAgencyExecution, createNativeTeamExecution } from '@moonweaveai/dsh-cantilune-tools'
-import type { CantiluneExecution, CantiluneOperation, ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
+import type { CantiluneExecution, CantiluneOperation, NativeAgencyContext, ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
 import { nativeSessionCapabilities } from './native.ts'
-import { ordinaryConversationExecution, registerConversationAuthorization } from './conversation-native.ts'
+import { forwardedExecution, ordinaryConversationExecution, registerConversationAuthorization } from './conversation-native.ts'
 import { installNativeConversationContext, recordNativeDispatch, selectNativeConversationContext } from './native-conversation-context.ts'
 import { createNativeArtifactFile } from './native-artifact-file.ts'
 import NativeReviewController from './native-review.ts'
@@ -3894,32 +3894,21 @@ export class SpaceController extends TypertRemoteService {
               acceptanceCriteria: agreement?.acceptanceCriteria ?? '', owner, initiatorSessionId: String(agent.id),
               mode: admitted.mode }, existingSessionId)
           },
-          message: (targetSessionId, text) => {
-            const recipient = this.ctx.get('agents')?.get(SessionId(targetSessionId))
-            if (recipient === undefined) return this.executionSessions.continue(targetSessionId, createUserMessage({
-              content: [{ type: 'text', text }], source: { kind: 'agent-message', form: 'relay', senderSessionId: agent.id } }))
-            recipient.steer(createUserMessage({ content: [{ type: 'text', text }],
-              source: { kind: 'agent-message', form: 'relay', senderSessionId: agent.id } }))
-            return Promise.resolve()
-          },
-          resume: async (targetSessionId, preconditions) => {
-            const run = this.registry.getSessionRun(targetSessionId)
-            if (run === undefined) throw new SpaceStateError('page/not-found', 'the target Session has no execution attempt')
-            await this.resumeExecution(run.id, preconditions)
-          },
-          cancel: (targetSessionId) => {
-            const recipient = this.ctx.get('agents')?.get(SessionId(targetSessionId))
-            if (recipient === undefined) throw new SpaceStateError('page/not-found', 'the target Session is not active')
-            this.ctx.get('goals')?.disarm(recipient)
-            recipient.cancel({ kind: 'user' })
-            return Promise.resolve()
-          },
+          ...this.sessionControls(agent),
         }) }
     }
     this.nativeExecutions.set(sessionId, native)
     const dispose = async () => { this.nativeExecutions.delete(sessionId); await disposeLegacy() }
     this.executionTools.set(sessionId, dispose)
     agent.ctx.effect(() => async () => { await dispose(); this.executionTools.delete(sessionId) })
+  }
+
+  /** Whether `agent` is a root conversation of the local owner that no AI member or task attempt has taken over. */
+  private holdsOwnerConversation(agent: Agent, sessionId: string): boolean {
+    const state = this.ctx.get('sessionProjections')?.stateOf(agent.session, 'nativeConversationAuthorization')
+    return state?.localOwner === true && this.ctx.get('agents')?.roots().includes(agent) === true
+      && this.registry.getSessionWorkSet(sessionId)?.aiMemberId == null
+      && this.registry.getSessionRun(sessionId) === undefined
   }
 
   private installNative(agent: Agent): void {
@@ -3936,10 +3925,7 @@ export class SpaceController extends TypertRemoteService {
         if (projects === undefined) throw new Error('native project execution is unavailable')
         const assertCaller = (): void => {
           signal.throwIfAborted()
-          const state = this.ctx.get('sessionProjections')?.stateOf(agent.session, 'nativeConversationAuthorization')
-          if (!state?.localOwner || !this.ctx.get('agents')?.roots().includes(agent)
-            || this.registry.getSessionWorkSet(sessionId)?.aiMemberId != null
-            || this.registry.getSessionRun(sessionId) !== undefined) {
+          if (!this.holdsOwnerConversation(agent, sessionId)) {
             throw new SpaceStateError('page/forbidden', 'project execution requires current ordinary owner authority')
           }
           if (args.action !== 'observe' && this.ctx.get('sandboxPolicy')?.resolve({ session: agent.session }).mode === 'read-only') {
@@ -3986,10 +3972,7 @@ export class SpaceController extends TypertRemoteService {
         const permissionCeiling = presets.current(agent.session)
         const assertCaller = (): void => {
           signal.throwIfAborted()
-          const state = this.ctx.get('sessionProjections')?.stateOf(agent.session, 'nativeConversationAuthorization')
-          if (!state?.localOwner || !this.ctx.get('agents')?.roots().includes(agent)
-            || this.registry.getSessionWorkSet(sessionId)?.aiMemberId != null
-            || this.registry.getSessionRun(sessionId) !== undefined
+          if (!this.holdsOwnerConversation(agent, sessionId)
             || this.ctx.get('sandboxPolicy')?.resolve({ session: agent.session }).mode === 'read-only') {
             throw new SpaceStateError('page/forbidden', 'independent review requires current ordinary owner execution authority')
           }
@@ -4028,6 +4011,21 @@ export class SpaceController extends TypertRemoteService {
           ...(agent.session.header.cwd === undefined ? {} : { unmountedCwd: agent.session.header.cwd }) }, existingSessionId)
         recordNativeDispatch(this.ctx, agent, this.registry.getRun(started.run.id), requestId)
       },
+      ...this.sessionControls(agent),
+    })
+    const forward = <K extends CantiluneOperation>(operation: K): CantiluneExecution[K] =>
+      ((args, signal, call) =>
+        (this.nativeExecutions.get(sessionId)?.() ?? ordinary)[operation](args, signal, call)) as CantiluneExecution[K]
+    const disposeContext = installNativeConversationContext(this.ctx, this.registry, agent, this.config.referenceListLimit)
+    const disposeNative = this.ctx.cantiluneTools.install(agent, forwardedExecution(forward))
+    const dispose = async () => { await disposeNative(); await disposeContext() }
+    this.nativeTools.set(sessionId, dispose)
+    agent.ctx.effect(() => async () => { await dispose(); this.nativeTools.delete(sessionId) })
+  }
+
+  /** Message, resume, and cancel handlers for the Sessions that `agent` coordinates. */
+  private sessionControls(agent: Agent): Pick<NativeAgencyContext, 'message' | 'resume' | 'cancel'> {
+    return {
       message: (targetSessionId, text) => {
         const recipient = this.ctx.get('agents')?.get(SessionId(targetSessionId))
         if (recipient === undefined) return this.executionSessions.continue(targetSessionId, createUserMessage({
@@ -4048,40 +4046,7 @@ export class SpaceController extends TypertRemoteService {
         recipient.cancel({ kind: 'user' })
         return Promise.resolve()
       },
-    })
-    const forward = <K extends CantiluneOperation>(operation: K): CantiluneExecution[K] =>
-      ((args, signal, call) =>
-        (this.nativeExecutions.get(sessionId)?.() ?? ordinary)[operation](args, signal, call)) as CantiluneExecution[K]
-    const disposeContext = installNativeConversationContext(this.ctx, this.registry, agent, this.config.referenceListLimit)
-    const disposeNative = this.ctx.cantiluneTools.install(agent, {
-      spaceQuery: forward('spaceQuery'), spaceApply: forward('spaceApply'),
-      projectQuery: forward('projectQuery'), projectApply: forward('projectApply'), projectPlan: forward('projectPlan'),
-      contentFind: forward('contentFind'), contentRead: forward('contentRead'), contentEdit: forward('contentEdit'),
-      contentOrganize: forward('contentOrganize'), taskQuery: forward('taskQuery'), taskApply: forward('taskApply'),
-      taskPlan: forward('taskPlan'), taskTransition: forward('taskTransition'), reviewDecide: forward('reviewDecide'),
-      reviewRequest: forward('reviewRequest'), projectRun: forward('projectRun'),
-      teamQuery: forward('teamQuery'), teamApply: forward('teamApply'),
-      agentDispatch: forward('agentDispatch'), agentObserve: forward('agentObserve'), agentControl: forward('agentControl'),
-      artifactSubmit: forward('artifactSubmit'),
-      projectGraphOverview: forward('projectGraphOverview'),
-      projectGraphExpand: forward('projectGraphExpand'),
-      projectGraphPath: forward('projectGraphPath'),
-      projectGraphInspect: forward('projectGraphInspect'),
-      projectGraphChanges: forward('projectGraphChanges'),
-      projectExecutionNext: forward('projectExecutionNext'),
-      projectCheckpoint: forward('projectCheckpoint'),
-      dataTreeQuery: forward('dataTreeQuery'),
-      dataObjectRead: forward('dataObjectRead'),
-      dataReferenceResolve: forward('dataReferenceResolve'),
-      dataChangeApply: forward('dataChangeApply'),
-      dataHistoryQuery: forward('dataHistoryQuery'),
-      dataSnapshotCreate: forward('dataSnapshotCreate'),
-      dataChangeObserve: forward('dataChangeObserve'),
-
-    })
-    const dispose = async () => { await disposeNative(); await disposeContext() }
-    this.nativeTools.set(sessionId, dispose)
-    agent.ctx.effect(() => async () => { await dispose(); this.nativeTools.delete(sessionId) })
+    }
   }
 
   private async resumeExecution(runId: string, preconditions?: RunWritePreconditions): Promise<void> {
@@ -4267,21 +4232,15 @@ export class SpaceController extends TypertRemoteService {
   }
 
   private appendContext(sessionId: string | null, data: SessionEventMap['space/context']): number | undefined {
-    if (sessionId === null) return undefined
-    const agents = this.ctx.get('agents')
-    if (agents === undefined) return undefined
-    const agent = agents.get(SessionId(sessionId))
-    if (agent === undefined) return undefined
-    return agent.session.append('space/context', data, { ignorable: true }).seq
+    return this.activeSession(sessionId)?.append('space/context', data, { ignorable: true }).seq
   }
 
   private appendUsed(sessionId: string | null, data: SessionEventMap['page/used']): number | undefined {
-    if (sessionId === null) return undefined
-    const agents = this.ctx.get('agents')
-    if (agents === undefined) return undefined
-    const agent = agents.get(SessionId(sessionId))
-    if (agent === undefined) return undefined
-    return agent.session.append('page/used', data, { ignorable: true }).seq
+    return this.activeSession(sessionId)?.append('page/used', data, { ignorable: true }).seq
+  }
+
+  private activeSession(sessionId: string | null): Agent['session'] | undefined {
+    return sessionId === null ? undefined : this.ctx.get('agents')?.get(SessionId(sessionId))?.session
   }
 
   private projectRoot(spaceId: string, mountId: string | null = null): string {

@@ -1,19 +1,19 @@
 /** BeReal native login attempts, atomic grant generations and account-scoped refresh reads. */
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { brandString } from '@moonweaveai/dsh-brand'
-import { credentialKey, type CredentialProvider, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection } from './bereal-native-types.ts'
 import { beRealNativeGrantSchema, BeRealNativeProtocol } from './platform-batches/wave7/bereal-native-protocol.ts'
 import type { BeRealNativeRpcTransport } from './platform-batches/wave7/bereal-native-rpc.ts'
+import { nativeRevision, NativeGrantAccount, type NativeGrantRecords } from './native-grant-account.ts'
 import type { ParsedFeedItem } from './types.ts'
 
 const key = credentialKey('feed-collector', 'bereal-native')
 const storedSchema = z.object({ version: z.literal(1), revision: z.string().regex(/^[A-Za-z0-9_-]{43}$/u), deviceId: z.uuid().optional(),
   grant: beRealNativeGrantSchema.optional() })
 type Stored = z.infer<typeof storedSchema>
-type Store = Pick<CredentialProvider, 'readRecord' | 'modifyRecord'>
 
 interface Pending {
   readonly phone: string
@@ -26,7 +26,6 @@ interface Pending {
   requestId: string | undefined
 }
 
-function revision(): string { return randomBytes(32).toString('base64url') }
 function storedOf(record: CredentialRecord | undefined): Stored | undefined {
   if (!record) return undefined
   const value = record.kind === 'grant' && storedSchema.safeParse(record.payload)
@@ -38,14 +37,11 @@ function storedOf(record: CredentialRecord | undefined): Stored | undefined {
 }
 
 /** Own one native BeReal grant. Preparing a challenge sends no SMS; replacing an account requires successful owner verification. */
-export class BeRealNativeAccount {
+export class BeRealNativeAccount extends NativeGrantAccount<Stored, Pending> {
   private readonly protocol: BeRealNativeProtocol
-  private pending: Pending | undefined
   private beginning: AbortController | undefined
   private busy = false
   private committing = false
-  private disconnecting = false
-  private readEpoch = new AbortController()
   private refreshing: { revision: string; promise: Promise<Stored> } | undefined
 
   /** @param store - Host credential storage with serialized record modification.
@@ -56,12 +52,13 @@ export class BeRealNativeAccount {
    * @param fetcher - Bounded Host transport for the fixed provider endpoints.
    * @param rpcTransport - Optional unary carrier; omitted uses the installed process dispatcher.
    */
-  constructor(private readonly store: Store, private readonly lifetime: AbortSignal, private readonly requestTimeoutMs: number,
+  constructor(records: NativeGrantRecords, lifetime: AbortSignal, requestTimeoutMs: number,
     private readonly attemptTimeoutMs: number, maxResponseBytes: number, fetcher: typeof fetch, rpcTransport?: BeRealNativeRpcTransport) {
     if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0
       || !Number.isSafeInteger(attemptTimeoutMs) || attemptTimeoutMs <= 0) {
       throw new FeedAccountError('invalid-input')
     }
+    super({ records, key, parse: storedOf }, lifetime, requestTimeoutMs)
     this.protocol = new BeRealNativeProtocol(fetcher, maxResponseBytes, rpcTransport)
   }
 
@@ -106,7 +103,7 @@ export class BeRealNativeAccount {
       const deviceId = stored.deviceId
       const challenge = this.protocol.prepare(this.timed(signal))
       signal.throwIfAborted()
-      const view: BeRealNativeAuthorization = { state: brandString<BeRealNativeAuthorizationState>(`bereal.${revision()}`),
+      const view: BeRealNativeAuthorization = { state: brandString<BeRealNativeAuthorizationState>(`bereal.${nativeRevision()}`),
         expiresAt: new Date(deadline).toISOString(), status: 'challenge', challenge }
       this.pending = { phone, deviceId, previous: stored.revision, deadline, signal, abort, view, requestId: undefined }
       return structuredClone(view)
@@ -150,7 +147,7 @@ export class BeRealNativeAccount {
       const reply = await this.protocol.verify(pending.requestId, code, pending.phone, pending.deviceId, this.timed(pending.signal))
       pending.signal.throwIfAborted()
       if (reply.kind !== 'granted') { this.clear(); return reply }
-      const nextRevision = revision()
+      const nextRevision = nativeRevision()
       this.committing = true
       this.cancelReads()
       const saved = await this.modify((current) => {
@@ -215,15 +212,9 @@ export class BeRealNativeAccount {
    */
   async disconnect(): Promise<boolean> {
     if (this.disconnecting) throw new FeedAccountError('busy')
-    this.disconnecting = true
     this.beginning?.abort()
-    this.clear()
-    this.cancelReads()
-    try {
-      const saved = await this.modify(current => Promise.resolve({ kind: 'grant', payload: { version: 1, revision: revision(),
-        deviceId: storedOf(current)?.deviceId ?? randomUUID() } }))
-      return !storedOf(saved)?.grant
-    } finally { this.disconnecting = false }
+    return this.eraseGrant(current => ({ version: 1, revision: nativeRevision(),
+      deviceId: storedOf(current)?.deviceId ?? randomUUID() }))
   }
 
   private async refresh(stored: Stored, epoch: AbortSignal): Promise<Stored> {
@@ -249,10 +240,6 @@ export class BeRealNativeAccount {
     return saved
   }
 
-  private async stored(): Promise<Stored | undefined> {
-    try { return storedOf(await this.store.readRecord(key)) }
-    catch (error) { void error; throw new FeedAccountError('storage') }
-  }
   private async installation(): Promise<Stored & { deviceId: string }> {
     const existing = await this.stored()
     if (existing?.deviceId) return { ...existing, deviceId: existing.deviceId }
@@ -260,27 +247,11 @@ export class BeRealNativeAccount {
       const active = storedOf(current)
       if (active?.deviceId) return Promise.resolve(current)
       return Promise.resolve({ kind: 'grant', payload: active ? { ...active, deviceId: randomUUID() }
-        : { version: 1, revision: revision(), deviceId: randomUUID() } })
+        : { version: 1, revision: nativeRevision(), deviceId: randomUUID() } })
     }))
     if (!saved?.deviceId) throw new FeedAccountError('storage')
     return { ...saved, deviceId: saved.deviceId }
   }
-  private async modify(
-    update: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
-  ): Promise<CredentialRecord | undefined> {
-    try { return await this.store.modifyRecord(key, update) }
-    catch (error) { void error; throw new FeedAccountError('storage') }
-  }
-  private timed(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([signal, this.lifetime, AbortSignal.timeout(this.requestTimeoutMs)])
-  }
   private cancelled(epoch: AbortSignal): boolean { return epoch.aborted }
   private isCommitting(): boolean { return this.committing }
-  private attempt(state: string): Pending {
-    const pending = this.pending
-    if (!pending || pending.view.state !== state || pending.signal.aborted || Date.now() >= pending.deadline) throw new FeedAccountError('expired')
-    return pending
-  }
-  private clear(): void { this.pending?.abort.abort(); this.pending = undefined }
-  private cancelReads(): void { this.readEpoch.abort(); this.readEpoch = new AbortController() }
 }

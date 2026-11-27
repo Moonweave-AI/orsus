@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedSearchHit, ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const OSF = 'https://osf.io'
 const OSF_API = 'https://api.osf.io'
@@ -19,14 +20,6 @@ const OPENML_DATA_PATH = /^\/d\/([1-9]\d{0,9})\/?$/
 const OPENML_ITEM = /^\/(d|s)\/([1-9]\d{0,9})\/?$/
 const PREPRINT_DOI = '(?:10\\.(?:1101|64898)/)?(?:\\d{4}(?:\\.\\d{2}){2}\\.)?\\d{5,10}'
 const PREPRINT_PATH = new RegExp(`^/content/(?:early/\\d{4}/\\d{2}/\\d{2}/)?(${PREPRINT_DOI})(?:v([1-9]\\d{0,5}))?/?$`)
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function nodeText(node: DefaultTreeAdapterTypes.Node): string {
   if ('value' in node) return node.value

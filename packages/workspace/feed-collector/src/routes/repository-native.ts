@@ -5,15 +5,12 @@ import type { FeedInputAdapter } from '../input-routes.ts'
 import { parseZenodo } from '../platform-batches/wave1/a15.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { ParsedFeedItem } from '../types.ts'
+import { recordOrEmpty as record } from '../value-readers.ts'
 
 const idPattern = /^[1-9]\d{0,14}$/
 const zenodo = 'https://zenodo.org'
 const figshare = 'https://figshare.com'
 const figshareApi = 'https://api.figshare.com'
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function visibleText(node: DefaultTreeAdapterTypes.Node): string {
   if ('value' in node) return node.value

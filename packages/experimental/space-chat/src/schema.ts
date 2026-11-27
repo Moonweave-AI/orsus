@@ -5,6 +5,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { memberRefSchema } from '@moonweaveai/dsh-experimental-agent-bus'
 import { CircleId, EnvelopeId } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
@@ -18,11 +19,6 @@ const messageId = z.string().min(1).transform(value => ChatMessageId(value))
 const circleId = z.string().min(1).transform(value => CircleId(value))
 const envelopeId = z.string().min(1).transform(value => EnvelopeId(value))
 const residentId = z.string().min(1).transform(value => ResidentId(value))
-
-const memberRefSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
-  z.object({ kind: z.literal('agent'), resident: residentId }),
-])
 
 const chatRefSchema: z.ZodType<ChatRef> = z.object({
   kind: z.enum(CHAT_REF_KINDS),

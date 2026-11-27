@@ -1,15 +1,12 @@
 /** Public keyword search and dataset README reads in the OpenXLab archive. */
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedSearchHit, ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const origin = 'https://openxlab.org.cn'
 const datasets = '/datasets/api/v3/datasets'
 const namePattern = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/
 const idPattern = /^[1-9]\d{0,15}$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function retainedName(item: FeedSearchHit['item']): string | undefined {
   const url = URL.parse(item.url ?? '')

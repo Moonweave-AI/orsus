@@ -3,17 +3,13 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, parseJsonBodyWithCause as readJson } from '../../value-readers.ts'
 
 const TEACHER_ID = /^[1-9]\d{0,6}$/
 const ARTICLE_ID = /^[1-9]\d{0,12}$/
 const ENID = /^[A-Za-z0-9]{8,64}$/
 const TEACHERS = 'https://aiquan.dedao.cn/aichannel/bauhinia/h5/class/sphere/teachers'
 const ITEM_LIMIT = 30
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Object.fromEntries(Object.entries(value))
-}
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
@@ -26,14 +22,6 @@ function digits(value: unknown, pattern: RegExp): string | undefined {
     return pattern.test(raw) ? raw : undefined
   }
   return typeof value === 'string' && pattern.test(value) ? value : undefined
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(message, { cause: error })
-  }
 }
 
 function seconds(value: unknown): string | undefined {

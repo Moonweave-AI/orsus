@@ -299,29 +299,24 @@ export function FeedPage({
   const [authPending, setAuthPending] = useState(false)
   const authGeneration = useRef(0)
   const [authError, setAuthError] = useState<{ source: FeedSourceId; message: FeedKey }>()
-  const [accountLoading, setAccountLoading] = useState({ mastodon: true, issuer: Boolean(issuerConnections),
+  const pendingAccountLoads = () => ({ mastodon: true, issuer: Boolean(issuerConnections),
     platform: Boolean(platformConnections), maimai: Boolean(maimaiNativeConnection), appleNews: Boolean(appleNewsLocalConnection),
     appleNewsCache: Boolean(appleNewsCacheConnection), appleNewsFollowingCache: Boolean(appleNewsFollowingCacheConnection),
     appleNewsEditorialCache: Boolean(appleNewsEditorialCacheConnection),
     lizhi: Boolean(lizhiNativeConnection), douban: Boolean(doubanNativeConnection),
     beReal: Boolean(beRealNativeConnection), yangshipin: Boolean(yangshipinNativeConnection) })
-  const [accountLoadError, setAccountLoadError] = useState({
+  const noAccountLoadErrors = () => ({
     mastodon: false, issuer: false, platform: false, maimai: false, appleNews: false, appleNewsCache: false,
     appleNewsFollowingCache: false, appleNewsEditorialCache: false,
     lizhi: false, douban: false, beReal: false, yangshipin: false,
   })
+  const [accountLoading, setAccountLoading] = useState(pendingAccountLoads)
+  const [accountLoadError, setAccountLoadError] = useState(noAccountLoadErrors)
   const [accountReload, setAccountReload] = useState(0)
   useEffect(() => {
     let active = true
-    setAccountLoading({ mastodon: true, issuer: Boolean(issuerConnections),
-      platform: Boolean(platformConnections), maimai: Boolean(maimaiNativeConnection), appleNews: Boolean(appleNewsLocalConnection),
-      appleNewsCache: Boolean(appleNewsCacheConnection), appleNewsFollowingCache: Boolean(appleNewsFollowingCacheConnection),
-      appleNewsEditorialCache: Boolean(appleNewsEditorialCacheConnection),
-      lizhi: Boolean(lizhiNativeConnection), douban: Boolean(doubanNativeConnection),
-      beReal: Boolean(beRealNativeConnection), yangshipin: Boolean(yangshipinNativeConnection) })
-    setAccountLoadError({ mastodon: false, issuer: false, platform: false, maimai: false, appleNews: false, appleNewsCache: false,
-      appleNewsFollowingCache: false, appleNewsEditorialCache: false,
-      lizhi: false, douban: false, beReal: false, yangshipin: false })
+    setAccountLoading(pendingAccountLoads())
+    setAccountLoadError(noAccountLoadErrors())
     function load<T>(
       method: keyof typeof accountLoading,
       query: () => Promise<T>, apply: (value: T) => void,

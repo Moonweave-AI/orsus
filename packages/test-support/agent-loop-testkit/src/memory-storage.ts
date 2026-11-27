@@ -129,6 +129,7 @@ class MemoryUnit implements KvUnit {
     })
   }
 
+  /* jscpd:ignore-start -- the unit classes are standalone; these single-mutation methods mirror the shared KvUnit contract */
   putRecord(table: string, key: string, value: unknown): Promise<void> {
     return this.batch([{ operation: 'put', table, key, value }])
   }
@@ -144,6 +145,7 @@ class MemoryUnit implements KvUnit {
   batch(mutations: readonly KvMutation[]): Promise<void> {
     return settle(() => { this.commit(mutations) })
   }
+  /* jscpd:ignore-end */
 
   private commit(mutations: readonly KvMutation[]): void {
     this.checkOpen()

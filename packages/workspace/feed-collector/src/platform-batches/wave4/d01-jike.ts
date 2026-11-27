@@ -3,18 +3,11 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedOrEmpty as text } from '../../value-readers.ts'
 
 const origin = 'https://m.okjike.com'
 const postId = /^[a-f0-9]{24}$/i
 const username = /^[A-Za-z0-9_-]{1,80}$/
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 function pageData(body: string): Record<string, unknown> {
   const state = /<script id="__NEXT_DATA__" type="application\/json">([^<]*)<\/script>/i.exec(body)?.[1]

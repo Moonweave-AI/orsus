@@ -3,6 +3,7 @@ import type { InstanceFeedDetailRoute, InstanceFeedSearchRoute, NativeFeedDetail
 import type { FeedItemBody, FeedSearchHit, ParsedFeedItem } from '../types.ts'
 import { parseMastodonStatuses } from './mastodon-account.ts'
 import { vivaldiObjectEndpoint, vivaldiPublicObject } from './vivaldi-activitypub.ts'
+import { recordOrEmpty as object } from '../value-readers.ts'
 
 const FOSSTODON = 'https://fosstodon.org'
 const SOYKAF = 'https://pleroma.soykaf.com'
@@ -15,10 +16,6 @@ const PIXELFED_ID = /^[1-9][0-9]{0,23}$/
 const PIXELFED_PERMALINK = /^\/p\/[A-Za-z0-9_.-]+\/([1-9][0-9]{0,23})\/?$/
 const ACTIVITY_JSON = 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"'
 const PUBLIC = 'https://www.w3.org/ns/activitystreams#Public'
-
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function itemUrl(value: string | undefined): URL | undefined {
   const url = value && URL.parse(value)

@@ -10,6 +10,8 @@ import { ctoBlogDetail } from '../wave2/b03.ts'
 import { inputSources as communityInputs } from '../wave3/c04.ts'
 import { openXLabDatasetDetail, openXLabDatasetSearch } from './d04-openxlab.ts'
 import { steamPublicWishlist } from './d04-steam-wishlist.ts'
+import { attributeOf as htmlAttribute } from '../../html-nodes.ts'
+import { trimmedText as text } from '../../value-readers.ts'
 
 const giteeOrigin = 'https://gitee.com'
 const csdnOrigin = 'https://blog.csdn.net'
@@ -54,10 +56,6 @@ const steamThreadPath = /^\/app\/([1-9]\d{0,9})\/discussions\/0\/([1-9]\d{0,19})
 function record(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value))
   return undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function htmlText(markup: string | undefined): string | undefined {
@@ -270,10 +268,6 @@ function retainedDeepShare(item: FeedSearchHit['item']): { url: URL; kind: 'ment
 function* htmlElements(node: DefaultTreeAdapterTypes.Node): Iterable<DefaultTreeAdapterTypes.Element> {
   if (defaultTreeAdapter.isElementNode(node)) yield node
   if ('childNodes' in node) for (const child of node.childNodes) yield* htmlElements(child)
-}
-
-function htmlAttribute(element: DefaultTreeAdapterTypes.Element, name: string): string | undefined {
-  return element.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function hasClass(element: DefaultTreeAdapterTypes.Element, name: string): boolean {

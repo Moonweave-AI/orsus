@@ -2,6 +2,7 @@
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record } from '../../value-readers.ts'
 
 const ORIGIN = 'https://www.glassdoor.com'
 const PUBLIC_API = 'https://api.glassdoor.com'
@@ -31,10 +32,6 @@ const POSTS = `query GetBowlPostsCG($params: GetFishbowlBowlPostsParams!, $query
     }
   }
 }`
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
 
 function bowlHandle(url: URL | null, origin: string): string | undefined {
   if (!url || url.origin !== origin || url.username || url.password || url.search || url.hash || url.pathname.length > 132) return undefined

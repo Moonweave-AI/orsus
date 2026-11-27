@@ -2,18 +2,11 @@
 import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'
+import { recordOrEmpty as record, trimmedText as text } from '../../value-readers.ts'
 
 const repository = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9_.-]+'
 const selection = new RegExp(`^repo:(${repository})\\s+(.+)$`, 's')
 const commitPath = new RegExp(`^/(${repository})/commit/([a-f0-9]{40})$`)
-
-function record(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {}
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined
-}
 
 function queryRepository(query: string): string {
   const match = selection.exec(query)

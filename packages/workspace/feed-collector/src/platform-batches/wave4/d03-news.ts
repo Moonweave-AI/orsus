@@ -4,6 +4,8 @@ import { defaultTreeAdapter, parse, parseFragment, serialize, type DefaultTreeAd
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { attributeOf as attr } from '../../html-nodes.ts'
+import { optionalRecord as record } from '../../value-readers.ts'
 
 const YICAI = 'https://www.yicai.com'
 const IFANR = 'https://www.ifanr.com'
@@ -18,12 +20,6 @@ const SOHU_PATH = /^\/a\/([1-9]\d{5,12})_[1-9]\d{3,12}\/?$/
 
 type Node = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
 
 function* nodes(root: Node): Iterable<Node> {
   const remaining = [root]
@@ -45,10 +41,6 @@ function element(root: Node, matches: (node: Element) => boolean): Element | und
     if (defaultTreeAdapter.isElementNode(node) && matches(node)) return node
   }
   return undefined
-}
-
-function attr(node: Element, name: string): string | undefined {
-  return node.attrs.find(attribute => attribute.name === name)?.value
 }
 
 function text(root: Node): string {

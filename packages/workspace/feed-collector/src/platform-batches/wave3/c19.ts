@@ -3,6 +3,7 @@ import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
+import { parseJsonBodyWithCause as readJson, trimmedText as text } from '../../value-readers.ts'
 
 const MAX_ITEMS = 30
 const APPINN_ORIGIN = 'https://meta.appinn.net'
@@ -27,23 +28,9 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return Object.fromEntries(Object.entries(value))
 }
 
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed ? trimmed : undefined
-}
-
 function integer(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return undefined
   return value
-}
-
-function readJson(body: string, message: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch (error) {
-    throw new Error(message, { cause: error })
-  }
 }
 
 function iso(value: unknown): string | undefined {

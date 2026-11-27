@@ -1,4 +1,4 @@
-/** The Host copy of the dashboard parser matches the Space ledger parser. */
+/** The Host module exposes the Space ledger dashboard parser under the same contract. */
 import { describe, expect, it } from 'vitest'
 import * as local from '../src/dashboards/document.ts'
 import * as ledger from '../../../workspace/space/src/dashboard-page.ts'

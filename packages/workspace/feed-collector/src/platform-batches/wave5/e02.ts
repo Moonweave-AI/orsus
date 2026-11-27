@@ -4,6 +4,7 @@ import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute, RegisteredNativeFeedDetailRoute, RegisteredNativeFeedSearchRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
+import { optionalRecord as record, plainHttpsUrl as httpsUrl } from '../../value-readers.ts'
 
 const WALL_API = 'https://api.wscn.net'
 const WALL_SITE = 'https://wallstreetcn.com'
@@ -16,12 +17,6 @@ const GITHUB_ACCEPT = 'application/vnd.github+json'
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
 const ITEM_LIMIT = 30
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined
-}
 
 function plainText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -52,12 +47,6 @@ function isoTime(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined
   const parsed = Date.parse(value.trim())
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined
-}
-
-function httpsUrl(value: string): URL | undefined {
-  const url = URL.parse(value)
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
-  return url
 }
 
 function limited(items: readonly ParsedFeedItem[]): readonly ParsedFeedItem[] {
