@@ -18,20 +18,20 @@
   en: b3cec5bcf281b473
   zh: b9fab5e33db6a108
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/configuration:
-  en: 099230ab1e39dd5f
-  zh: b000a1f75bb957fd
+  en: f50d1d651829d3fa
+  zh: 27c3bc009888185c
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
-  en: 9e895399ad2f5be6
-  zh: 15314713b9b9c634
+  en: 2c663138e6131172
+  zh: cab47678ae52a27f
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-inbox-shows:
-  en: ff50cfd77039b8bf
-  zh: 880492227ec30a79
+  en: 5c53610dbe3ffea4
+  zh: 531b1fb4a476eb7b
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-the-planner-shows:
-  en: 5a302e023e095dc0
-  zh: cb97c1162f8d881b
+  en: ce696091e22a2fa3
+  zh: 2818fec448b885c2
 /moonweaveai-dsh-experimental-client-ui-home-inbox/understand-the-implementation:
-  en: 9e99af9875b2b6ea
-  zh: 91051f55bf0f23d9
+  en: 055220ebbef03bf0
+  zh: c6dd3bb73f96fb4a
 /moonweaveai-dsh-experimental-client-ui-home-inbox/further-exploration:
   en: 5d68223be3ae6e35
   zh: d1d305913f3d4721
@@ -42,8 +42,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
-  en: ac6aa5b5d5f41c11
-  zh: f2f1f5d93a0b8d80
+  en: 9b37c5312115e95a
+  zh: 2f122c2945c0f745
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

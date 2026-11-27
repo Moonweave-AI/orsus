@@ -4,15 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { Inbox, type InboxProps } from '../src/inbox/Inbox.tsx'
-import { InboxPeek } from '../src/inbox/InboxPeek.tsx'
-import { en } from '../src/inbox/locales.ts'
+import type { InboxProps } from '../src/inbox/Inbox.tsx'
+import { en, zh } from '../src/inbox/locales.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxRow } from '../src/inbox/types.ts'
 import { peekId } from '../src/client/paths.ts'
 import { GENERATED_AT, ok } from './support.client.ts'
+import { InboxPeekUnderTest, InboxUnderTest, VIEWER, disposeInboxOwners } from './support-inbox.client.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  disposeInboxOwners()
+})
 
 function row(patch: Partial<InboxRow> = {}): InboxRow {
   return {
@@ -29,15 +32,15 @@ const mention = () => row({
 
 const failedRun = (): InboxRow => {
   const { notice: _notice, ...rest } = row({
-    id: 'system-alert:automations:run-1', kind: 'alert', alertSource: 'automations', title: 'Automation "Digest" failed',
+    id: 'system-alert:automations:run-1', kind: 'alert', alertSource: 'automations', title: 'Digest',
     body: 'webhook: refused', section: 'important', storedSection: 'alert',
   })
   return rest
 }
 
-function scripted(items: readonly InboxRow[]): InboxPort {
+function scripted(items: readonly InboxRow[]) {
   return {
-    list: vi.fn<InboxPort['list']>(() => Promise.resolve(ok({ generatedAt: GENERATED_AT, items, truncated: false }))),
+    list: vi.fn<InboxPort['list']>(() => Promise.resolve(ok({ generatedAt: GENERATED_AT, viewer: VIEWER, items, truncated: false }))),
     decide: vi.fn<InboxPort['decide']>(request => Promise.resolve(ok({ settled: request.ids, failed: [] }))),
     setLater: vi.fn(() => Promise.resolve(ok({ settled: [], failed: [] }))),
     snooze: vi.fn(() => Promise.resolve(ok({ settled: [], failed: [] }))),
@@ -46,7 +49,7 @@ function scripted(items: readonly InboxRow[]): InboxPort {
 
 async function openItem(items: readonly InboxRow[], title: string, props: Partial<InboxProps> = {}) {
   const port = scripted(items)
-  render(<Inbox port={port} t={makeTranslate(en)} {...props} />)
+  render(<InboxUnderTest port={port} t={makeTranslate(en)} {...props} />)
   await screen.findByRole('tab', { name: /Needs you/ })
   fireEvent.click(screen.getByRole('tab', { name: /All open/ }))
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }))
@@ -82,7 +85,7 @@ describe('Space notices', () => {
 describe('failed automations', () => {
   it('names the group and links to the Automations page', async () => {
     const openAutomations = vi.fn()
-    await openItem([failedRun()], 'Automation "Digest" failed', { openAutomations })
+    await openItem([failedRun()], 'Automation “Digest” had a failed run', { openAutomations })
     expect(screen.getByRole('heading', { level: 3, name: /Failed automation/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['link.automations'] }))
     await waitFor(() => { expect(openAutomations).toHaveBeenCalledOnce() })
@@ -106,7 +109,7 @@ describe('side peek', () => {
   it('shows one item in place, names the heading, and settles it', async () => {
     const port = scripted([row(), failedRun()])
     const renamePeek = vi.fn()
-    render(<InboxPeek id={peekId('space-notice:a')} renamePeek={renamePeek} port={port} t={makeTranslate(en)} />)
+    render(<InboxPeekUnderTest id={peekId('space-notice:a')} renamePeek={renamePeek} port={port} t={makeTranslate(en)} />)
     expect(await screen.findByRole('heading', { level: 2, name: 'Prepare the brief' })).toBeTruthy()
     expect(screen.queryByRole('tab')).toBeNull()
     expect(screen.queryByRole('button', { name: en['detail.back'] })).toBeNull()
@@ -121,7 +124,7 @@ describe('side peek', () => {
   })
 
   it('says when the item left the Inbox', async () => {
-    render(<InboxPeek id={peekId('space-notice:gone')} renamePeek={vi.fn()} port={scripted([row()])} t={makeTranslate(en)} />)
+    render(<InboxPeekUnderTest id={peekId('space-notice:gone')} renamePeek={vi.fn()} port={scripted([row()])} t={makeTranslate(en)} />)
     expect(await screen.findByText(en['peek.gone'])).toBeTruthy()
   })
 })
@@ -129,9 +132,9 @@ describe('side peek', () => {
 describe('side peek after a failed reread', () => {
   it('keeps the item and shows why the reread failed', async () => {
     const port = scripted([row()])
-    render(<InboxPeek id={peekId('space-notice:a')} renamePeek={vi.fn()} port={port} t={makeTranslate(en)} />)
+    render(<InboxPeekUnderTest id={peekId('space-notice:a')} renamePeek={vi.fn()} port={port} t={makeTranslate(en)} />)
     await screen.findByRole('heading', { level: 2, name: 'Prepare the brief' })
-    vi.mocked(port.list).mockResolvedValue({ ok: false, error: new RemoteError('gateway/internal', 'boom', {}) })
+    port.list.mockResolvedValue({ ok: false, error: new RemoteError('gateway/internal', 'boom', {}) })
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['action.done']) }))
     expect(await screen.findByRole('alert')).toBeTruthy()
   })
@@ -147,7 +150,7 @@ describe('deferral and completion commands', () => {
     const cleared = stored({ id: 'settled', title: 'Settled report', section: 'cleared', state: 'done', completion: 3 })
     const base = scripted([later, cleared])
     const reopen = vi.fn<NonNullable<InboxPort['reopen']>>(() => Promise.resolve(ok({ settled: ['settled'], failed: [] })))
-    render(<Inbox port={{ ...base, reopen }} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={{ ...base, reopen }} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('tab', { name: new RegExp(en['section.later']) }))
     fireEvent.click(await screen.findByRole('button', { name: /Deferred report/ }))
     fireEvent.click(screen.getByRole('button', { name: en['later.restore'] }))
@@ -157,4 +160,10 @@ describe('deferral and completion commands', () => {
     fireEvent.click(screen.getByRole('button', { name: en['decision.reopen'] }))
     await waitFor(() => { expect(reopen).toHaveBeenCalledWith({ id: 'settled', completion: 3 }, expect.anything()) })
   })
+})
+
+it('words a failed-automation heading in the reader\'s locale from the rule name', async () => {
+  const alert = { ...failedRun(), title: 'Weekly sync' }
+  render(<InboxPeekUnderTest id={peekId(alert.id)} renamePeek={vi.fn()} port={scripted([alert])} t={makeTranslate(zh)} />)
+  expect(await screen.findByRole('heading', { level: 2, name: '自动化“Weekly sync”运行失败' })).toBeTruthy()
 })

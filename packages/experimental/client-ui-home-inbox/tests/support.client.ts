@@ -13,13 +13,17 @@ export function resident(patch: Partial<HomeResident> = {}): HomeResident {
   }
 }
 
+export function due(candidates: HomeView['due']['candidates'] = []): HomeView['due'] {
+  return { candidates, windowHours: 24, limit: 20 }
+}
+
 export function view(patch: Partial<HomeView> = {}): HomeView {
   return {
     generatedAt: GENERATED_AT,
-    dueTasks: [
-      { id: 't1', title: 'Send the report', dueAt: GENERATED_AT - 3_600_000, overdue: true },
-      { id: 't2', title: 'Review the plan', dueAt: GENERATED_AT + 3_600_000, overdue: false },
-    ],
+    due: due([
+      { id: 't1', title: 'Send the report', due: new Date(GENERATED_AT - 3_600_000).toISOString() },
+      { id: 't2', title: 'Review the plan', due: new Date(GENERATED_AT + 3_600_000).toISOString() },
+    ]),
     awaiting: [
       { id: 'i1', kind: 'approval', title: 'Approve the purchase', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000 },
     ],

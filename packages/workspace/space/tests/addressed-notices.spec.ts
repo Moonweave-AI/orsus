@@ -1,5 +1,5 @@
 /** Notices addressed to one person: assignment on agreement owner changes, and single-notice resolution. */
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -27,7 +27,7 @@ async function fixture() {
     mediaType: 'text/plain' })
   const revision = () => registry.snapshot(space.id).taskMeta.find(meta => meta.pageId === task.page.id)?.revision ?? 1
   const assignments = () => registry.listAddressedNotices(space.id, member.principalId).filter(row => row.kind === 'assignment')
-  return { registry, space, member, agent, taskId: task.page.id, revision, assignments }
+  return { ctx, registry, space, member, agent, taskId: task.page.id, revision, assignments }
 }
 
 it('notifies a person once when a task agreement hands them ownership', async () => {
@@ -84,4 +84,63 @@ it('orders several notices newest first', async () => {
   await new Promise(resolve => setTimeout(resolve, 5))
   await registry.saveTask(taskId, revision(), { ownerPrincipalId: member.principalId })
   expect(registry.listAddressedNotices(space.id, member.principalId).map(row => row.kind)).toEqual(['assignment', 'mention'])
+})
+
+async function agreedTask(registry: SpaceRegistry, spaceId: string, ownerPersonId: string, actorId: string, requestId: string) {
+  return await registry.createPage({ requestId, spaceId, title: 'Draft the summary', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: 'x', actorId,
+    taskAgreement: { requestId, objective: 'Summarize', acceptanceCriteria: '', ownerPersonId } })
+}
+
+const addressedTo = (registry: SpaceRegistry, spaceId: string, principalId: string, pageId: string) =>
+  registry.listAddressedNotices(spaceId, principalId).filter(row => row.kind === 'assignment' && row.pageId === pageId)
+
+it('addresses the assignee of a task created with a human owner, once, and not a self-assignment', async () => {
+  const { registry, space, member } = await fixture()
+  const created = await agreedTask(registry, space.id, member.principalId, 'owner', 'create-for-member')
+  await agreedTask(registry, space.id, member.principalId, 'owner', 'create-for-member')
+  expect(addressedTo(registry, space.id, member.principalId, created.page.id))
+    .toMatchObject([{ summary: 'Draft the summary', archivedAt: null }])
+
+  const own = await agreedTask(registry, space.id, member.principalId, member.principalId, 'create-for-self')
+  expect(addressedTo(registry, space.id, member.principalId, own.page.id)).toEqual([])
+})
+
+it('moves the open assignment notice to the new owner on handoff and on reassignment', async () => {
+  const { registry, space, member, agent, taskId, revision } = await fixture()
+  const second = await registry.inviteMember(space.id, null, 'Writer', 'member', 'secret-2')
+  await registry.saveTask(taskId, revision(), { ownerPrincipalId: member.principalId })
+  await registry.handoffTask(taskId, 'handoff-1', revision(), member.principalId, second.principalId, () => {})
+  expect(addressedTo(registry, space.id, member.principalId, taskId)[0]!.archivedAt).not.toBeNull()
+  expect(addressedTo(registry, space.id, second.principalId, taskId)).toMatchObject([{ archivedAt: null }])
+
+  await registry.saveTask(taskId, revision(), { ownerPrincipalId: agent.id })
+  expect(addressedTo(registry, space.id, second.principalId, taskId)[0]!.archivedAt).not.toBeNull()
+})
+
+it('does not notify a person who assigns the task to themselves', async () => {
+  const { registry, space, member, taskId, revision } = await fixture()
+  await registry.saveTask(taskId, revision(), { ownerPrincipalId: member.principalId }, undefined, member.principalId)
+  expect(addressedTo(registry, space.id, member.principalId, taskId)).toEqual([])
+})
+
+it('announces a resolved notice as a Space change', async () => {
+  const { registry, space, member, taskId, revision, assignments, ctx } = await fixture()
+  await registry.saveTask(taskId, revision(), { ownerPrincipalId: member.principalId })
+  const reasons: string[] = []
+  ctx.on('space/changed', ({ reason }) => { reasons.push(reason) })
+  await registry.resolveNotice(space.id, assignments()[0]!.id, member.principalId)
+  expect(reasons).toEqual(['notice-resolved'])
+})
+
+it('keeps a committed task save successful when the assignment notice cannot be written, and logs it', async () => {
+  const { registry, space, member, taskId, revision, assignments, ctx } = await fixture()
+  const warnings: unknown[][] = []
+  vi.spyOn(ctx.logger, 'warn').mockImplementation((...args: unknown[]) => { warnings.push(args) })
+  Reflect.set(registry, 'addNotice', () => Promise.reject(new Error('disk full')))
+  await expect(registry.saveTask(taskId, revision(), { ownerPrincipalId: member.principalId }))
+    .resolves.toMatchObject({ ownerPrincipalId: member.principalId })
+  await expect(agreedTask(registry, space.id, member.principalId, 'owner', 'create-with-failure')).resolves.toBeTruthy()
+  expect(assignments()).toEqual([])
+  expect(JSON.stringify(warnings.map(args => args.map(String)))).toContain('disk full')
 })

@@ -58,6 +58,7 @@ kind: "package-reference"
 | `maxDueRecordsPerScan` | 500 | 一次扫描中为一条规则检查的到期记录数上限。 |
 | `externalTimeoutSeconds` | 30 | 外部执行器的调用被中止前可运行的秒数。 |
 | `approvalExpiryHours` | 72 | 外部动作的批准请求失效前的小时数。 |
+| `failureAlertWindowMinutes` | 1440 | 同一规则的多次失败运行共用一条收件箱提醒的分钟数。 |
 | `httpAllowedHosts` | `[]` | `http` 动作可以调用的精确主机名。空名单拒绝所有主机。 |
 | `httpTimeoutSeconds` | 30 | `http` 动作被中止前的秒数。 |
 | `httpMaxBodyBytes` | 1000000 | `http` 请求或响应体的字节上限。 |
@@ -107,7 +108,7 @@ kind: "package-reference"
 
 ### 动作与派发
 
-动作按顺序运行，遇到第一个 `failed` 或 `denied` 动作即停止；之后的动作得到 `skipped` 回执。同一范围页面的运行按到达顺序串行。带有 `failed` 动作的已结束运行（包括重启后记为失败的运行）会向规则授权人发布一条来源为 `automations` 的收件箱 `alert`；收件箱按运行 id 只保留一条，收件箱拒收时只上报该错误，运行记录不变。
+动作按顺序运行，遇到第一个 `failed` 或 `denied` 动作即停止；之后的动作得到 `skipped` 回执。同一范围页面的运行按到达顺序串行。带有 `failed` 动作的已结束运行（包括重启后记为失败的运行）会向规则授权人发布来源为 `automations` 的收件箱 `alert`；同一规则在一个 `failureAlertWindowMinutes` 时间窗内开始的运行共用一条提醒，即使它已被处理。提醒以规则名称为标题、以记录的诊断信息为正文，标题文案由阅读它的客户端按其语言生成。收件箱拒收时只上报该错误，运行记录不变。
 
 | 动作 | 行为 |
 |---|---|

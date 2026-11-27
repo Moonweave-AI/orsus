@@ -85,13 +85,14 @@ interface NoticeRow {
   readonly summary: string
   readonly recipientPrincipalId: string
   readonly archivedAt: string | null
+  readonly readAt: string | null
   readonly createdAt: string
 }
 
 function notice(id: string, patch: Partial<NoticeRow> = {}): NoticeRow {
   return {
     id, kind: 'mention', pageId: `page-${id}`, pageTitle: `Page ${id}`, pageKind: 'content', summary: `Summary ${id}`,
-    recipientPrincipalId: ME, archivedAt: null, createdAt: new Date(NOW.getTime() - 500).toISOString(), ...patch,
+    recipientPrincipalId: ME, archivedAt: null, readAt: null, createdAt: new Date(NOW.getTime() - 500).toISOString(), ...patch,
   }
 }
 
@@ -132,7 +133,8 @@ function fixture(options: Options = {}) {
   const decisionKinds = ['approval', 'draft', 'requisition', 'proposal']
   const list = vi.fn((principal: string, section: string | undefined, page: InboxPage): InboxPageResult => {
     const matching = [...stored.values()].filter(candidate => candidate.to.includes(principal)
-      && (section === undefined || candidate.section === section))
+      && (section === undefined || candidate.section === section)
+      && (page.states === undefined || page.states.includes(candidate.state)))
       .toSorted((left, right) => right.createdAt - left.createdAt)
     return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
   })
@@ -247,7 +249,8 @@ describe('list', () => {
       residents: { 'res-1': { name: 'Analyst' }, blank: { name: '  ' } },
     })
     const view = await controller.list(signal())
-    expect(list).toHaveBeenCalledWith(ME, undefined, { offset: 0, limit: 100 })
+    expect(list).toHaveBeenCalledWith(ME, undefined, { offset: 0, limit: 100, states: ['open'] })
+    expect(view.viewer).toEqual({ spaceId: SPACE, principalId: ME })
     expect(view.generatedAt).toBe(NOW.getTime())
     expect(view.truncated).toBe(false)
     expect(view.items.map(entry => [entry.id, entry.section, entry.from, entry.fromAgent])).toEqual([
@@ -256,10 +259,10 @@ describe('list', () => {
       ['req', 'important', 'ghost', true],
       ['mention', 'other', 'Analyst', true],
       ['later', 'later', 'Analyst', true],
+      ['blank-agent', 'important', 'blank', true],
       ['cleared', 'cleared', 'Analyst', true],
       ['expired', 'cleared', 'Analyst', true],
       ['full', 'cleared', 'Analyst', true],
-      ['blank-agent', 'important', 'blank', true],
     ])
     expect(view.items.find(entry => entry.id === 'expired')?.basis).toEqual({})
     expect(view.items.find(entry => entry.id === 'expired')?.expiresAt).toBe(NOW.getTime() + 5000)
@@ -288,16 +291,62 @@ describe('list', () => {
     expect((await controller.list(signal())).items[0]?.from).toBe(OTHER)
   })
 
-  it('reads page by page and marks a scan that stops before the end', async () => {
-    const items = Array.from({ length: 250 }, (_unused, index) => item(`a${String(index)}`, { createdAt: NOW.getTime() - index }))
-    const full = fixture({ items })
+  it('reads every open item page by page and marks settled history that the limit leaves out', async () => {
+    const open = Array.from({ length: 250 }, (_unused, index) => item(`a${String(index)}`, { createdAt: NOW.getTime() - index }))
+    const full = fixture({ items: open })
     expect((await full.controller.list(signal())).items).toHaveLength(250)
-    expect(full.list.mock.calls.map(call => [call[2].offset, call[2].limit])).toEqual([[0, 100], [100, 100], [200, 100]])
-    const capped = fixture({ items, scanLimit: 150 })
+    expect(full.list.mock.calls.filter(call => call[2].states?.[0] === 'open').map(call => [call[2].offset, call[2].limit]))
+      .toEqual([[0, 100], [100, 100], [200, 100]])
+    const history = Array.from({ length: 200 }, (_unused, index) => item(`h${String(index)}`, { state: 'approved', createdAt: NOW.getTime() - index }))
+    const capped = fixture({ items: history, scanLimit: 150 })
     const view = await capped.controller.list(signal())
     expect(view.truncated).toBe(true)
     expect(view.items).toHaveLength(150)
-    expect(capped.list.mock.calls.map(call => [call[2].offset, call[2].limit])).toEqual([[0, 100], [100, 50]])
+    expect(capped.list.mock.calls.filter(call => call[2].states?.[0] !== 'open').map(call => [call[2].offset, call[2].limit]))
+      .toEqual([[0, 100], [100, 50]])
+  })
+
+  it('never cuts an open decision for newer notices, alerts, or cleared history', async () => {
+    const at = (offset: number) => new Date(NOW.getTime() - offset).toISOString()
+    const { controller } = fixture({
+      scanLimit: 3,
+      items: [
+        item('old-approval', { createdAt: 1 }),
+        item('old-draft', { kind: 'draft', createdAt: 2 }),
+        item('settled', { state: 'approved', createdAt: NOW.getTime() - 10 }),
+        item('alert', { kind: 'alert', createdAt: NOW.getTime() - 400 }),
+        item('older-alert', { kind: 'alert', createdAt: 3 }),
+      ],
+      notices: Array.from({ length: 10 }, (_unused, index) => notice(`n${String(index)}`, { archivedAt: at(index), createdAt: at(index) })),
+    })
+    const view = await controller.list(signal())
+    expect(view.items.map(row => row.id)).toEqual(['alert', 'old-draft', 'old-approval'])
+    expect(view.truncated).toBe(true)
+  })
+
+  it('keeps every open decision even when they alone exceed the limit', async () => {
+    const { controller } = fixture({ scanLimit: 1, items: [item('one'), item('two'), item('done', { state: 'rejected' })] })
+    const view = await controller.list(signal())
+    expect(view.items.map(row => row.id).toSorted()).toEqual(['one', 'two'])
+    expect(view.truncated).toBe(true)
+  })
+
+  it('shows a notice already read before this page existed as cleared, and fills spare room with it', async () => {
+    const { controller } = fixture({ notices: [notice('seen', { readAt: NOW.toISOString() })] })
+    expect((await controller.list(signal())).items).toMatchObject([{ id: 'space-notice:seen', state: 'done', section: 'cleared' }])
+  })
+})
+
+describe('decisions bound to the viewer who made them', () => {
+  it('settles only while the same member is signed in', async () => {
+    const { controller, decide } = fixture({ items: [item('a1')] })
+    await expect(controller.decide({ ids: ['a1'], decision: 'approved', viewer: { spaceId: SPACE, principalId: OTHER } }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/identity-changed' })
+    await expect(controller.decide({ ids: ['a1'], decision: 'approved', viewer: { spaceId: 'other-space', principalId: ME } }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/identity-changed' })
+    expect(decide).not.toHaveBeenCalled()
+    expect(await controller.decide({ ids: ['a1'], decision: 'approved', viewer: { spaceId: SPACE, principalId: ME } }, signal()))
+      .toEqual({ settled: ['a1'], failed: [] })
   })
 })
 
@@ -447,13 +496,6 @@ describe('Space notices and system alerts', () => {
     expect(view.items[2]).toMatchObject({ notice: { spaceId: 'space-1', pageId: 'page-m', task: false } })
     expect(view.items[3]).not.toHaveProperty('alertSource')
     expect(view.items[5]).toMatchObject({ state: 'done', section: 'cleared' })
-  })
-
-  it('keeps the newest rows within the scan limit and reports the rest', async () => {
-    const { controller } = fixture({ scanLimit: 1, notices: [notice('m')], items: [item('older', { createdAt: 1 })] })
-    const view = await controller.list(signal())
-    expect(view.items.map(row => row.id)).toEqual(['space-notice:m'])
-    expect(view.truncated).toBe(true)
   })
 
   it('resolves a notice with done and refuses every other operation on it', async () => {

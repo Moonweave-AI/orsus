@@ -131,7 +131,7 @@ describe('month view', () => {
   it('moves a block by arrow keys, a day sideways and a week vertically', async () => {
     const scripted = port()
     await openMonth(scripted)
-    fireEvent.keyDown(blockPill(), { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getAllByRole('button', { name: /Write$/ })[0]!, { key: 'ArrowDown' })
     expect(vi.mocked(scripted.updateBlock).mock.calls[0]?.[0]).toMatchObject({ start: local(25, 10), end: local(25, 11) })
     await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
     await waitFor(() => { expect(document.activeElement).toBe(blockPill()) })
@@ -440,5 +440,149 @@ describe('date-only deadlines', () => {
     render(<PlannerMilestonePeek t={makeTranslate(en)} id={peekId(milestoneKey(milestone))} renamePeek={vi.fn()}
       port={port([], { getView: () => Promise.resolve(ok(view({ milestones: [{ ...milestone, date: stored }] }))) })} />)
     expect(await screen.findByText(chosen)).toBeTruthy()
+  })
+})
+
+describe('what an interrupted write reports', () => {
+  const loose = (start: string | null, end: string | null) => view({
+    tasks: [{ id: 'loose', title: 'Loose end', startText: start, endText: end,
+      ...(start === null ? {} : { start: Date.parse(start) }), ...(end === null ? {} : { end: Date.parse(end) }) }],
+  })
+
+  /** Place the unscheduled task on the 18th at its first free hour; the second load answers `after`. */
+  async function placeThenLoad(
+    place: PlannerPort['place'], after: () => Promise<RemoteResult<PlannerView>>, blocksAfter: readonly PlannerBlock[] = [],
+  ) {
+    let loads = 0
+    const scripted = port([], {
+      place,
+      getView: vi.fn<PlannerPort['getView']>(() => ++loads === 1 ? Promise.resolve(ok(view())) : after()),
+      listBlocks: vi.fn(() => Promise.resolve(ok(loads < 2 ? [] : blocksAfter))),
+    })
+    await openMonth(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['place.move'].replace('{title}', 'Loose end') }))
+    fireEvent.click(screen.getByRole('button', {
+      name: en['place.here'].replace('{title}', 'Loose end').replace('{time}', formatDayTitle(new Date(2026, 10, 18))),
+    }))
+    return scripted
+  }
+  const failed: PlannerPort['place'] = () => Promise.resolve({ ok: false, error: new RemoteError('planner/place-failed', 'end refused', { message: 'end refused' }) })
+  const noAnswer: PlannerPort['place'] = () => Promise.reject(new Error('socket closed'))
+  const status = () => screen.getByRole('status').textContent
+
+  it('does not claim a rollback when only the start was stored', async () => {
+    await placeThenLoad(failed, () => Promise.resolve(ok(loose(local(18, 9), null))))
+    expect(await screen.findByText(en['schedule.differs'])).toBeTruthy()
+    expect(screen.queryByText(en['schedule.reverted'])).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('end refused')
+  })
+
+  it('says the time is stored when the answer was lost after the write', async () => {
+    await placeThenLoad(noAnswer, () => Promise.resolve(ok(loose(local(18, 9), local(18, 10)))))
+    await waitFor(() => { expect(status()).toBe(en['schedule.savedAfterError']) })
+    expect(screen.getByRole('alert').textContent).toBe(en['error.interrupted'])
+  })
+
+  it('says moved back only after a load shows the previous time', async () => {
+    const answer = Promise.withResolvers<RemoteResult<PlannerView>>()
+    await placeThenLoad(noAnswer, () => answer.promise)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.interrupted']) })
+    expect(screen.queryByText(en['schedule.reverted'])).toBeNull()
+    answer.resolve(ok(loose(null, null)))
+    expect(await screen.findByText(en['schedule.reverted'])).toBeTruthy()
+  })
+
+  it('says it cannot tell when the reload fails, and answers after a retry', async () => {
+    let attempts = 0
+    await placeThenLoad(noAnswer, () => ++attempts === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(ok(loose(null, null))))
+    expect(await screen.findByText(en['schedule.unconfirmed'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
+    expect(await screen.findByText(en['schedule.reverted'])).toBeTruthy()
+  })
+
+  it('compares a personal calendar placement with the task block', async () => {
+    let loads = 0
+    const scripted = port([], {
+      place: noAnswer,
+      getView: vi.fn<PlannerPort['getView']>(() => { loads++; return Promise.resolve(ok(view({ personalTaskBlocks: true }))) }),
+      listBlocks: vi.fn(() => Promise.resolve(ok<readonly PlannerBlock[]>(loads < 2 ? [] : [
+        { id: PlannerBlockId('placed'), title: 'Loose end', kind: 'task', taskId: 'loose', start: local(18, 9), end: local(18, 10) },
+      ]))),
+    })
+    await openMonth(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['place.move'].replace('{title}', 'Loose end') }))
+    fireEvent.click(screen.getByRole('button', {
+      name: en['place.here'].replace('{title}', 'Loose end').replace('{time}', formatDayTitle(new Date(2026, 10, 18))),
+    }))
+    expect(await screen.findByText(en['schedule.savedAfterError'])).toBeTruthy()
+  })
+
+  it('reports a block that is no longer there as different, not as moved back', async () => {
+    let lists = 0
+    const scripted = port([block], {
+      updateBlock: () => Promise.reject(new Error('socket closed')),
+      listBlocks: vi.fn(() => Promise.resolve(ok<readonly PlannerBlock[]>(++lists === 1 ? [block] : []))),
+    })
+    await openMonth(scripted)
+    fireEvent.keyDown(blockPill(), { key: 'ArrowRight' })
+    expect(await screen.findByText(en['schedule.differs'])).toBeTruthy()
+  })
+
+  it('tells the editor that a new block may already be saved, and reloads', async () => {
+    const getView = vi.fn<PlannerPort['getView']>(() => Promise.resolve(ok(view())))
+    const scripted = port([], { getView, createBlock: vi.fn(() => Promise.reject(new Error('socket closed'))) })
+    await openMonth(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['block.new'] }))
+    fireEvent.change(screen.getByLabelText(en['block.title']), { target: { value: 'Focus' } })
+    const loads = getView.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: en['block.create'] }))
+    expect(await screen.findByText(en['error.blockUnknown'])).toBeTruthy()
+    await waitFor(() => { expect(getView.mock.calls.length).toBe(loads + 1) })
+  })
+
+  it('reports an unexplained refusal of a drag as interrupted, and compares a resize that only moves the end', async () => {
+    await placeThenLoad(() => Promise.resolve({ ok: false, error: new RemoteError('gateway/internal', 'boom', {}) }),
+      () => Promise.resolve(ok(view({ tasks: [] }))))
+    expect(await screen.findByText(en['schedule.differs'])).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(en['error.interrupted'])
+  })
+
+  it('treats an unrecognized block answer as unknown and a refused new block as not saved', async () => {
+    const unknown = () => Promise.resolve({ ok: false as const, error: new RemoteError('gateway/internal', 'boom', {}) })
+    const refused = () => Promise.resolve({ ok: false as const, error: new RemoteError('planner/invalid-request', 'no', { reason: 'title' }) })
+    await openMonth(port([block], { updateBlock: unknown, createBlock: refused }))
+    fireEvent.keyDown(blockPill(), { key: 'ArrowRight' })
+    expect(await screen.findByText(en['schedule.reverted'])).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(en['error.interrupted'])
+    fireEvent.click(screen.getByRole('button', { name: en['block.new'] }))
+    fireEvent.change(screen.getByLabelText(en['block.title']), { target: { value: 'Focus' } })
+    fireEvent.click(screen.getByRole('button', { name: en['block.create'] }))
+    await waitFor(() => { expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe(en['error.block']) })
+  })
+
+  it('says nothing about a write whose member access ended while it was in flight', async () => {
+    const answer = Promise.withResolvers<RemoteResult<PlannerBlock>>()
+    const access = new AbortController()
+    await openMonth(port([block], { updateBlock: () => answer.promise }), { accessSignal: access.signal })
+    fireEvent.keyDown(blockPill(), { key: 'ArrowRight' })
+    access.abort()
+    answer.resolve(ok(block))
+    await answer.promise
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('moves by fifteen elapsed minutes through a daylight-saving change', async () => {
+    // 01:45 on the first Sunday of November in America/Los_Angeles, before the clock repeats the hour.
+    const repeated: PlannerBlock = { ...block, start: '2026-11-01T08:45:00.000Z', end: '2026-11-01T09:00:00.000Z' }
+    vi.setSystemTime(new Date(repeated.start))
+    const updateBlock = vi.fn<NonNullable<PlannerPort['updateBlock']>>(() => Promise.resolve(ok(repeated)))
+    const scripted = port([repeated], { updateBlock })
+    render(<Planner port={scripted} t={makeTranslate(en)} />)
+    await screen.findByRole('heading', { level: 1 })
+    fireEvent.keyDown(screen.getAllByRole('button', { name: /Write$/ })[0]!, { key: 'ArrowDown' })
+    await waitFor(() => { expect(updateBlock).toHaveBeenCalledOnce() })
+    expect(updateBlock.mock.calls[0]?.[0]).toMatchObject({
+      start: '2026-11-01T09:00:00.000Z', end: '2026-11-01T09:15:00.000Z',
+    })
   })
 })

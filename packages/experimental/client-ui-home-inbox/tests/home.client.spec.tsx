@@ -9,9 +9,9 @@ import type { SpaceMemberAccess } from '@moonweaveai/dsh-client-ui-space/src/cli
 import { Home } from '../src/home/Home.tsx'
 import { memberPanel } from '../src/client/member-panel.ts'
 import { en, zh } from '../src/home/locales.ts'
-import { formatAmount, formatDay, formatTime } from '../src/home/model.ts'
+import { formatAmount, formatDay, formatDueDay, formatTime } from '../src/home/model.ts'
 import type { HomeResident } from '../src/home/types.ts'
-import { GENERATED_AT, internal, ok, port, resident, unauthenticated, view } from './support.client.ts'
+import { GENERATED_AT, due, internal, ok, port, resident, unauthenticated, view } from './support.client.ts'
 
 afterEach(cleanup)
 
@@ -68,7 +68,9 @@ it('keeps the authorized Home visible and disables writes while the local owner 
 describe('reading', () => {
   it('shows all three metrics and their observed trends in a populated Space', async () => {
     const active = view({
-      awaiting: [], awaitingTotal: 0, dueTasks: [], dueWeek: { total: 5, counts: [0, 3, 1, 0, 0, 1, 0] }, residents: [resident({ heartbeat: 'idle' })],
+      awaiting: [], awaitingTotal: 0, due: due([1, 1, 1, 2, 5].map((days, index) => ({
+        id: `due-${String(index)}`, title: 'Later', due: new Date(GENERATED_AT + days * 86_400_000).toISOString(),
+      }))), residents: [resident({ heartbeat: 'idle' })],
       activityTrend: {
         days: [0, 3, 1, 4, 2, 4, 0].map((activations, index) => ({
           dayStart: GENERATED_AT + (index - 6) * 86_400_000, activations,
@@ -143,7 +145,7 @@ describe('reading', () => {
   })
 
   it('uses one secondary sentence when a part is empty', async () => {
-    const empty = { generatedAt: GENERATED_AT, dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [] }
+    const empty = { generatedAt: GENERATED_AT, due: due(), awaiting: [], awaitingTotal: 0, residents: [] }
     await open(port({ getToday: () => Promise.resolve(ok(empty)) }))
     expect(screen.getByText(en['today.empty'])).toBeTruthy()
     expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
@@ -154,7 +156,7 @@ describe('reading', () => {
 
   it('shows the metrics when finished setup is the only activity', async () => {
     const setup = { invite: false, folder: false, project: false, agent: false, task: true }
-    const { brief: _brief, ...rest } = view({ dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [] })
+    const { brief: _brief, ...rest } = view({ due: due(), awaiting: [], awaitingTotal: 0, residents: [] })
     const data = { ...rest, setup }
     render(<Home port={port({ getToday: async () => ok(data) })} t={makeTranslate(en)} />)
     expect(await screen.findByLabelText(en['today.metrics'])).toBeTruthy()
@@ -415,7 +417,7 @@ it('keeps first use on Home with real step progress and moves the first-task act
 })
 
 it('shows a welcome card instead of zero metrics in a blank Space', async () => {
-  const { brief: _brief, ...blank } = view({ awaiting: [], awaitingTotal: 0, dueTasks: [], residents: [] })
+  const { brief: _brief, ...blank } = view({ awaiting: [], awaitingTotal: 0, due: due(), residents: [] })
   await open(port({ getToday: async () => ok(blank) }))
   expect(screen.getByRole('region', { name: en['first.titleBare'] })).toBeTruthy()
   expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
@@ -524,7 +526,7 @@ it('uses the Host checklist preference after remount and restores it through the
 })
 
 it('names the Space on the welcome card before anything has happened', async () => {
-  const { brief: _brief, ...rest } = view({ dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [], spaceName: 'First Space' })
+  const { brief: _brief, ...rest } = view({ due: due(), awaiting: [], awaitingTotal: 0, residents: [], spaceName: 'First Space' })
   render(<Home port={port({ getToday: async () => ok(rest) })} t={makeTranslate(en)} />)
   expect(await screen.findByRole('region', { name: en['first.title'].replace('{space}', 'First Space') })).toBeTruthy()
 })
@@ -542,4 +544,16 @@ it('previews a planned task and a due task from the day plan', async () => {
   expect(screen.queryByRole('button', { name: 'Quiet hour' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Send the report' }))
   expect(openTaskPeek.mock.calls).toEqual([['task-planned'], ['t1']])
+})
+
+it('shows a date-only deadline as a day and opens the Planner from the task count', async () => {
+  const openPanel = vi.fn()
+  const dated = view({ due: due([{ id: 'dated', title: 'File the report', due: new Date(GENERATED_AT).toISOString().slice(0, 10) + 'T00:00:00.000Z' }]) })
+  render(<Home port={port({ getToday: async () => ok(dated) })} t={makeTranslate(en)} openPanel={openPanel} />)
+  await screen.findByText('File the report')
+  const [year, month, day] = new Date(GENERATED_AT).toISOString().slice(0, 10).split('-').map(Number)
+  const label = formatDueDay(new Date(year!, month! - 1, day).getTime())
+  expect(screen.getByText(en['today.due'].replace('{time}', label))).toBeTruthy()
+  fireEvent.click(within(screen.getByLabelText(en['today.metrics'])).getByRole('button', { name: new RegExp(en['today.tasks']) }))
+  expect(openPanel).toHaveBeenCalledWith('planner')
 })

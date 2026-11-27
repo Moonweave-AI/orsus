@@ -72,7 +72,7 @@ async function setup(
     home: scripted,
     ...(goalsPage === undefined ? {} : { goalsPage }),
     inbox: {
-      list: () => Promise.resolve(ok({ generatedAt: 0, items: inboxItems, truncated: false })),
+      list: () => Promise.resolve(ok({ generatedAt: 0, viewer: { spaceId: 'space-1', principalId: 'member-me' }, items: inboxItems, truncated: false })),
       decide: ({ ids }: { ids: readonly string[] }) => {
         const settled = inboxItems.filter(item => ids.includes(item.id)).map(item => item.id)
         inboxItems = inboxItems.filter(item => !settled.includes(item.id))
@@ -186,6 +186,30 @@ describe('home browser plugin', () => {
     await waitFor(() => { expect(badge.view.getByTitle(inboxEn['page.waiting'].replace('{count}', '1'))).toBeTruthy() })
     act(() => { setMemberAccess(undefined) })
     expect(badge.view.queryByTitle(inboxEn['page.waiting'].replace('{count}', '1'))).toBeNull()
+  })
+
+  it('keeps an approval from a closed side peek in the shell overlay until it is sent', async () => {
+    const waiting: InboxRow = {
+      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval',
+      state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
+    }
+    const { runtime, sidePeek, handle } = await setup(false, undefined, [waiting])
+    expect(runtime.slots.entries('shell.overlay').map(entry => 'id' in entry.options ? entry.options.id : undefined))
+      .toContain('inbox-decisions')
+    runtime.renderSlot('shell.overlay', {})
+    const peek = runtime.renderSlot('shell.peek', { id: peekId('i1') }, { entryKey: INBOX_ITEM_PEEK })
+    const approve = await peek.view.findByRole('button', { name: new RegExp(`^${inboxEn['action.approve']}`) })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.click(approve)
+      act(() => { sidePeek.close() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => { expect(document.body.textContent).toContain(inboxEn['decision.approved']) })
+    await act(async () => { await handle.dispose() })
+    expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
   })
 
   it('observes the class-backed General settings form while the Inbox overlay is mounted', async () => {
@@ -411,7 +435,7 @@ describe('home browser plugin', () => {
         ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'schedules' as MainPanelId }, () => null))
       } })
       const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-      fireEvent.click(await inbox.view.findByRole('button', { name: /Digest failed/ }))
+      fireEvent.click(await inbox.view.findByRole('button', { name: /Digest/ }))
       fireEvent.click(await inbox.view.findByRole('button', { name: inboxEn['link.automations'] }))
       await waitFor(() => { expect(selectPanel).toHaveBeenCalledWith('schedules') })
       fireEvent.click(await inbox.view.findByRole('button', { name: /Prepare the brief/ }))

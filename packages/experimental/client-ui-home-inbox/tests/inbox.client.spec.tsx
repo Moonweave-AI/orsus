@@ -6,15 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { Inbox } from '../src/inbox/Inbox.tsx'
 import { en, zh } from '../src/inbox/locales.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxRow, InboxView } from '../src/inbox/types.ts'
 import { GENERATED_AT, fail, ok } from './support.client.ts'
 import { formatTime } from '../src/home/model.ts'
+import { InboxUnderTest, VIEWER, disposeInboxOwners } from './support-inbox.client.ts'
 
 afterEach(() => {
   cleanup()
+  disposeInboxOwners()
   vi.useRealTimers()
 })
 
@@ -37,10 +38,10 @@ function row(patch: Omit<Partial<InboxRow>, 'expiresAt'> & { readonly expiresAt?
 }
 
 function view(items: readonly InboxRow[], truncated = false): InboxView {
-  return { generatedAt: GENERATED_AT, items, truncated }
+  return { generatedAt: GENERATED_AT, viewer: VIEWER, items, truncated }
 }
 
-function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row()]): InboxPort {
+function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row()]) {
   return {
     list: vi.fn<InboxPort['list']>(patch.list ?? (() => Promise.resolve(ok(view(items))))),
     decide: vi.fn<InboxPort['decide']>(patch.decide ?? (() => Promise.resolve(ok({ settled: items.map(item => item.id), failed: [] })))),
@@ -48,7 +49,7 @@ function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row(
 }
 
 async function open(scripted: InboxPort = port(), locale: typeof en | typeof zh = en) {
-  const rendered = render(<Inbox port={scripted} t={makeTranslate(locale)} />)
+  const rendered = render(<InboxUnderTest port={scripted} t={makeTranslate(locale)} />)
   await screen.findByRole('tab', { name: /Needs you|待你处理/ })
   selectFirst(locale)
   return rendered
@@ -73,7 +74,7 @@ it('keeps the page idle when member access already ended before its first load',
   const scripted = port()
   const access = new AbortController()
   access.abort()
-  render(<Inbox port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+  render(<InboxUnderTest port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
   expect(scripted.list).not.toHaveBeenCalled()
 })
 
@@ -94,7 +95,7 @@ describe('reading', () => {
   ]
 
   it('starts without a selection and filters only the current queue', async () => {
-    render(<Inbox port={port({}, items)} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} />)
     const search = await screen.findByRole('searchbox', { name: en['list.search'] })
     expect(screen.getByText(en['detail.select'])).toBeTruthy()
     expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
@@ -147,7 +148,7 @@ describe('reading', () => {
 
   it('offers the authorized review conversation only for requisitions', async () => {
     const openRequisitionReview = vi.fn(async () => false)
-    render(<Inbox port={port({}, [row({ kind: 'requisition' })])} t={makeTranslate(en)} openRequisitionReview={openRequisitionReview} />)
+    render(<InboxUnderTest port={port({}, [row({ kind: 'requisition' })])} t={makeTranslate(en)} openRequisitionReview={openRequisitionReview} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     selectFirst()
     fireEvent.click(screen.getByRole('button', { name: en['review.open'] }))
@@ -157,7 +158,7 @@ describe('reading', () => {
 
   it('selects the requested item and its current queue when opened from another panel', async () => {
     const takeInitialItem = vi.fn(() => 'l1')
-    render(<Inbox port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
+    render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
     await screen.findByRole('heading', { name: 'Read later' })
     expect(screen.getByRole('tab', { name: /Later/ }).getAttribute('aria-selected')).toBe('true')
     expect(document.querySelector('[data-pane="detail"]')).toBeTruthy()
@@ -228,7 +229,7 @@ describe('Later and replies', () => {
       later = request.later
       return ok({ settled: request.ids, failed: [] })
     })
-    render(<Inbox t={makeTranslate(en)} port={{ ...scripted, setLater }} />)
+    render(<InboxUnderTest t={makeTranslate(en)} port={{ ...scripted, setLater }} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     selectFirst()
     fireEvent.click(await screen.findByRole('button', { name: en['later.save'] }))
@@ -259,7 +260,7 @@ describe('Later and replies', () => {
     const reply = vi.fn<NonNullable<InboxPort['reply']>>()
       .mockResolvedValueOnce(ok({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] }))
       .mockResolvedValueOnce(ok({ settled: ['a1'], failed: [] }))
-    render(<Inbox t={makeTranslate(en)} port={{ ...scripted, reply }} />)
+    render(<InboxUnderTest t={makeTranslate(en)} port={{ ...scripted, reply }} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     selectFirst()
     const area = await screen.findByLabelText<HTMLTextAreaElement>(en['reply.label'])
@@ -284,7 +285,7 @@ describe('decisions', () => {
   it('does not submit a visible decision after member access ends', async () => {
     const scripted = port()
     const access = new AbortController()
-    render(<Inbox port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+    render(<InboxUnderTest port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     selectFirst()
     const approve = await screen.findByRole('button', { name: en['action.approve'] })
@@ -309,7 +310,7 @@ describe('decisions', () => {
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
     await advanceApproval()
     await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
-    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'ship it' }, expect.any(AbortSignal))
+    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'ship it', viewer: VIEWER }, expect.any(AbortSignal))
     expect(screen.getByText(en['decision.approved'])).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toBe(en['decision.approved'])
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
@@ -328,16 +329,6 @@ describe('decisions', () => {
     expect(scripted.decide).not.toHaveBeenCalled()
     expect(screen.getByText(en['decision.approvalCancelled'])).toBeTruthy()
     expect(screen.getByRole('button', { name: en['action.approve'] })).toBeTruthy()
-  })
-
-  it('discards an approval queued before the page unmounts', async () => {
-    const scripted = port()
-    const { unmount } = await open(scripted)
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
-    unmount()
-    await advanceApproval()
-    expect(scripted.decide).not.toHaveBeenCalled()
   })
 
   it('sends no note when the field is blank', async () => {
@@ -363,8 +354,8 @@ describe('decisions', () => {
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
     await advanceApproval()
-    expect((await screen.findByRole('alert')).textContent).toBe('Could not decide 1 items')
-    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal))
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not approve 1 items.')
+    expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', viewer: VIEWER }, expect.any(AbortSignal))
   })
 
   it('marks done for an acknowledgement and skips approve', async () => {
@@ -385,14 +376,14 @@ describe('decisions', () => {
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
     await advanceApproval()
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.invalid'])
+    expect((await screen.findByRole('alert')).textContent).toContain(en['approval.notSent'])
     const rejected = port({ decide: () => Promise.reject(new Error('down')) })
     cleanup()
     await open(rejected)
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
     await advanceApproval()
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect((await screen.findByRole('alert')).textContent).toContain(en['approval.unknown'])
   })
 
   it('selects one row, then all, then none', async () => {
@@ -441,7 +432,8 @@ describe('decisions', () => {
     vi.useFakeTimers()
     fireEvent.keyDown(article, { key: 'a' })
     await advanceApproval()
-    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal)) })
+    // The note typed before moving away is still attached to that item.
+    await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'keep', viewer: VIEWER }, expect.any(AbortSignal)) })
   })
 
   it('does nothing with a when the section is empty', async () => {
@@ -468,7 +460,7 @@ describe('keyboard and accessibility', () => {
   const many = () => [row(), row({ id: 'a2', title: 'Second' }), row({ id: 'a3', title: 'Third' })]
 
   it('keeps approval groups ahead of drafts and traverses them in that order', async () => {
-    render(<Inbox port={port({}, [row({ id: 'draft', kind: 'draft', title: 'New draft' }), row()])} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={port({}, [row({ id: 'draft', kind: 'draft', title: 'New draft' }), row()])} t={makeTranslate(en)} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     const list = screen.getByRole('group', { name: en['list.label'] })
     fireEvent.keyDown(list, { key: 'j' })
@@ -586,16 +578,16 @@ describe('keyboard and accessibility', () => {
   })
 
   it('marks long lists for off-screen layout skipping and rejects an invalid threshold', async () => {
-    render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={2} />)
+    render(<InboxUnderTest port={port({}, many())} t={makeTranslate(en)} longListThreshold={2} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     expect(screen.getByRole('group', { name: en['list.label'] }).getAttribute('data-long')).toBe('true')
     cleanup()
-    render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={3} />)
+    render(<InboxUnderTest port={port({}, many())} t={makeTranslate(en)} longListThreshold={3} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     expect(screen.getByRole('group', { name: en['list.label'] }).hasAttribute('data-long')).toBe(false)
     cleanup()
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(() => render(<Inbox port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
+    expect(() => render(<InboxUnderTest port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
     quiet.mockRestore()
   })
 
@@ -612,17 +604,17 @@ describe('keyboard and accessibility', () => {
 describe('loading and failure', () => {
   it('centers a signed-out failure in the same stage as the first load', async () => {
     const pending = Promise.withResolvers<never>()
-    const loading = render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    const loading = render(<InboxUnderTest port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
     const stage = loading.getByRole('status').className
     loading.unmount()
-    render(<Inbox port={port({ list: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={port({ list: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} />)
     const alert = await screen.findByRole('alert')
     expect(alert.parentElement?.parentElement?.className).toBe(stage)
   })
 
   it('centers a spinner and no loading sentence', () => {
     const pending = Promise.withResolvers<never>()
-    render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
     const status = screen.getByRole('status')
     expect(status.getAttribute('aria-label')).toBe(en['page.loading'])
     expect(status.textContent).toBe('')
@@ -635,7 +627,7 @@ describe('loading and failure', () => {
   ])('keeps a column for a %s failure and retries', async (_name, failure, message) => {
     let attempts = 0
     const scripted = port({ list: () => Promise.resolve(attempts++ === 0 ? failure() : ok(view([row()]))) })
-    render(<Inbox port={scripted} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={scripted} t={makeTranslate(en)} />)
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
     expect(await screen.findByRole('tab', { name: /Needs you/ })).toBeTruthy()
@@ -663,7 +655,7 @@ describe('loading and failure', () => {
   })
 
   it('reports a rejected first read as a generic failure', async () => {
-    render(<Inbox port={port({ list: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} />)
+    render(<InboxUnderTest port={port({ list: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} />)
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
   })
 
@@ -687,7 +679,7 @@ describe('loading and failure', () => {
   it('ignores an answer that arrives after the page unmounts', async () => {
     const pending = Promise.withResolvers<ReturnType<typeof ok<InboxView>>>()
     const scripted = port({ list: () => pending.promise })
-    const { unmount } = render(<Inbox port={scripted} t={makeTranslate(en)} />)
+    const { unmount } = render(<InboxUnderTest port={scripted} t={makeTranslate(en)} />)
     unmount()
     pending.resolve(ok(view([row()])))
     await pending.promise
@@ -696,7 +688,7 @@ describe('loading and failure', () => {
 
   it('ignores a rejection after the page unmounts', async () => {
     const pending = Promise.withResolvers<never>()
-    const { unmount } = render(<Inbox port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
+    const { unmount } = render(<InboxUnderTest port={port({ list: () => pending.promise })} t={makeTranslate(en)} />)
     unmount()
     pending.reject(new Error('aborted'))
     await expect(pending.promise).rejects.toThrow('aborted')

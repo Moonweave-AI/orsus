@@ -16,9 +16,9 @@ import {
   readAutomations, type HomeAutomationRow, type HomeAutomations, type HomeAutomationsPort, type HomeGoal, type HomeGoalsPort,
 } from './supplements.ts'
 import type { InboxPort } from '../inbox/port.ts'
-import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate } from './model.ts'
+import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate, dueWork, formatDueDay, type HomeDueTask } from './model.ts'
 import type { HomePort } from './port.ts'
-import type { HomeAwaitingItem, HomeCaptureResult, HomeDueTask, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
+import type { HomeAwaitingItem, HomeCaptureResult, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface HomeInjected {
@@ -244,7 +244,8 @@ function Loaded({
   const decision = useRef<AbortController | undefined>(undefined)
   const [settled, setSettled] = useState<readonly string[]>([])
   const awaiting = view.awaiting.filter(item => !settled.includes(item.id))
-  const overdue = view.dueTasks.filter(task => task.overdue).length
+  const due = dueWork(view.due, view.generatedAt)
+  const overdue = due.tasks.filter(task => task.overdue).length
   const working = view.residents.filter(resident => resident.heartbeat === 'running')
   const activeAgents = working.length
   const calendarDate = new Date(view.generatedAt)
@@ -256,10 +257,10 @@ function Loaded({
   const upcoming = blocks.findIndex(block => Date.parse(block.end) >= view.generatedAt)
   const proposals = calendar?.filter(block => block.kind === 'proposal').length ?? 0
   const plannedTaskIds = new Set(blocks.flatMap(block => block.taskId === undefined ? [] : [block.taskId]))
-  const dueTasks = view.dueTasks.filter(task => !plannedTaskIds.has(task.id))
+  const dueTasks = due.tasks.filter(task => !plannedTaskIds.has(task.id))
   const setup = view.setup !== undefined && Object.values(view.setup).some(done => !done)
   const remaining = Math.max(0, view.awaitingTotal - (view.awaiting.length - awaiting.length))
-  const dueCount = view.dueWeek?.total ?? view.dueTasks.length
+  const dueCount = due.week.total
   const populated = remaining > 0 || dueCount > 0 || view.residents.length > 0 || brief !== undefined
     || blocks.length > 0 || proposals > 0 || (objectives?.length ?? 0) > 0 || (automated?.rows.length ?? 0) > 0
     || (view.setup !== undefined && Object.values(view.setup).some(Boolean))
@@ -269,7 +270,6 @@ function Loaded({
   const addedToday = view.awaitingToday === undefined ? observedNeeds?.at(-1) : Math.max(0, view.awaitingToday
     - view.awaiting.filter(item => settled.includes(item.id)
       && item.createdAt >= hostDayStart && item.createdAt <= view.generatedAt).length)
-  const observedDue = view.dueWeek?.counts ?? countsOnDays(view.dueTasks.map(task => task.dueAt), calendarDate, -3, 7)
   const observedActivity = activity?.truncated ? undefined : activity?.days.map(day => day.activations)
   const observedRuns = automated === undefined ? undefined : countsOnDays(automated.runs, calendarDate, -11, 12)
 
@@ -419,7 +419,7 @@ function Loaded({
             <Metric label={t('today.decisions')} icon={<IconCheckOutlineRegular size={14} />} value={remaining} subtitle={
               <>{addedToday !== undefined && addedToday > 0 && <strong className={css.metricDelta}>{t('today.newNeeds', { count: addedToday })}</strong>} {t('today.needsPeriod')}</>
             } trend={observedNeeds} onOpen={openPanel && (() => openPanel('inbox'))} />
-            <Metric label={t('today.tasks')} value={dueCount} subtitle={t(view.dueWeek === undefined ? 'today.duePeriod' : 'today.dueWeek')} trend={observedDue} onOpen={openPanel && (() => openPanel('planner'))} />
+            <Metric label={t('today.tasks')} value={dueCount} subtitle={t('today.dueWeek')} trend={due.week.counts} onOpen={openPanel && (() => { openPanel('planner') })} />
             <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('workforce'))} />
             {automated !== undefined && <Metric label={t('automations.active')} value={automated.active}
               subtitle={t('automations.total', { count: automated.rows.length })} trend={observedRuns}
@@ -540,10 +540,11 @@ function TaskRow({ task, day, locale, t, open }: {
   readonly t: HomeTranslate
   readonly open?: (() => void) | undefined
 }): ReactNode {
-  const time = t('today.due', { time: formatTime(task.dueAt, day, locale) })
+  const when = task.dateOnly ? formatDueDay(task.dueAt, locale) : formatTime(task.dueAt, day, locale)
+  const time = t('today.due', { time: when })
   return (
     <li className={css.timelineItem} data-overdue={task.overdue || undefined}>
-      <time className={css.time} dateTime={new Date(task.dueAt).toISOString()}>{formatTime(task.dueAt, day, locale)}</time>
+      <time className={css.time} dateTime={new Date(task.dueAt).toISOString()}>{when}</time>
       <span className={css.rail} />
       <div className={css.rowContent}>
         {open ? <button className={css.taskTitle} type="button" onClick={open}>{task.title}</button>

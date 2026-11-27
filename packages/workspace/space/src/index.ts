@@ -155,6 +155,17 @@ export type TaskAgreementPatch = Partial<Pick<TaskMetaRecord,
   'objective' | 'acceptanceCriteria' | 'expectedOutputs' | 'acceptanceRuleId' | 'ownerPrincipalId' | 'collaboratorIds' |
   'priority' | 'budget' | 'outputPageId' | 'cancelReason' | 'reopenReason' | 'failedChecks'>>
 
+/** One change the assignment notices must reflect: a shared notice for an agent assignee, or a change of task owner. */
+type AssignmentChange =
+  | { readonly shared: string }
+  | {
+    readonly owner: string | null
+    readonly previous: string | null
+    readonly actorId?: string | undefined
+    readonly summary?: string | undefined
+    readonly includeAgents?: boolean | undefined
+  }
+
 /** One project path compared with space pages. */
 export interface PathMembership {
   readonly relativePath: string
@@ -1104,9 +1115,11 @@ export default class SpaceRegistry extends Service {
         }
         await this.replaceReferences(pageId, input.spaceId, revision.text, revision.id)
         if (agreement !== undefined && input.actorId !== undefined) {
-          if (input.assigneeAgentId != null || agreement.ownerPersonId != null) {
-            const noticed = this.rows(this.requireNotices(), notice => notice.pageId === pageId && notice.kind === 'assignment').length > 0
-            if (!noticed) await this.addNotice(input.spaceId, pageId, 'assignment', input.title)
+          const owner = agreement.ownerPersonId ?? null
+          const noticed = this.rows(this.requireNotices(), notice => notice.pageId === pageId && notice.kind === 'assignment').length > 0
+          if (!noticed && (owner !== null || input.assigneeAgentId != null)) {
+            await this.settleAssignment(input.spaceId, pageId, owner === null
+              ? { shared: input.title } : { owner, previous: null, actorId: input.actorId, summary: input.title })
           }
           validateAssignee(input.actorId)
         }
@@ -1276,7 +1289,7 @@ export default class SpaceRegistry extends Service {
           await this.syncAgentPrincipalName(agent.id, stored.title)
         }
         if (input.assigneeAgentId !== undefined && input.assigneeAgentId !== page.assigneeAgentId) {
-          await this.addNotice(page.spaceId, pageId, 'assignment', next.title)
+          await this.settleAssignment(page.spaceId, pageId, { shared: next.title })
         }
         if (input.title !== undefined && input.title !== page.title) await this.addNotice(page.spaceId, pageId, 'update', input.title)
         await this.note(page.spaceId, 'update-page', 'owner', 'succeeded', [{ targetId: pageId, result: 'written', message: 'page updated' }])
@@ -2283,15 +2296,14 @@ export default class SpaceRegistry extends Service {
         text: dispatch.text, actorId: dispatch.actorId, assigneeAgentId: ai?.id ?? null,
         ...(ai === undefined ? {} : { taskAgreement: { requestId, objective: dispatch.text, acceptanceCriteria: '' } }) })
       const meta = this.requireTaskMeta().get(created.page.id) ?? this.emptyTask()
-      // The dispatch posts its own notice with the sent text, so it skips the agreement writer's notice.
+      // The dispatch's notice carries the sent text and also reaches an AI target.
       await this.writeTaskAgreement(created.page.id, meta.revision, {
         objective: dispatch.text, ownerPrincipalId: dispatch.targetPrincipalId,
-      })
+      }, undefined, { actorId: dispatch.actorId, summary: dispatch.text, includeAgents: true })
       if (created.page.status === 'draft') await this.transitionTask(created.page.id, 'queued', dispatch.actorId)
       await this.updateTeamDispatch(dispatchId, { taskPageId: created.page.id })
       await this.recordTeamActivity(dispatch.spaceId, dispatch.actorId, 'team-task-created', created.page.id, dispatch.text)
       if (ai === undefined) this.assertPageAction(created.page.id, dispatch.targetPrincipalId, 'read')
-      await this.addNotice(dispatch.spaceId, created.page.id, 'assignment', dispatch.text, dispatch.targetPrincipalId)
       return created.page.id
     })
   }
@@ -3563,6 +3575,7 @@ export default class SpaceRegistry extends Service {
       await this.putTaskMeta(taskPageId, { ownerPrincipalId: input.ownerPrincipalId,
         ...(typeof blockedReason === 'object' && blockedReason?.code === 'dependency' ? { blockedReason: null } : {}),
         revision: (this.requireTaskMeta().get(taskPageId)?.revision ?? 1) + 1 })
+      await this.settleAssignment(page.spaceId, taskPageId, { owner: input.ownerPrincipalId, previous: input.ownerPrincipalId })
       await this.note(page.spaceId, 'start-run', input.ownerPrincipalId, 'succeeded', [{ targetId: runId, result: 'written',
         message: 'run started' }])
       return { run: { id: runId, ...run }, workSet }
@@ -6605,6 +6618,35 @@ export default class SpaceRegistry extends Service {
     })
   }
 
+  /**
+   * The one writer of assignment notices. It runs after the task change is stored, so a failure here is logged and does
+   * not report that change as failed. A change of owner archives the open notices addressed to anyone else.
+   */
+  private async settleAssignment(spaceId: string, pageId: string, change: AssignmentChange): Promise<void> {
+    try {
+      if ('shared' in change) {
+        await this.addNotice(spaceId, pageId, 'assignment', change.shared)
+        return
+      }
+      const now = new Date().toISOString()
+      let closed = false
+      for (const [id, notice] of [...this.requireNotices().entries()]) {
+        if (notice.pageId !== pageId || notice.kind !== 'assignment' || notice.archivedAt !== null
+          || notice.recipientPrincipalId === null || notice.recipientPrincipalId === change.owner) continue
+        await this.requireNotices().put(id, { ...notice, archivedAt: now, readAt: notice.readAt ?? now })
+        closed = true
+      }
+      if (closed) this.changed(spaceId, 'notice-resolved')
+      const { owner } = change
+      if (owner === null || owner === change.previous || owner === change.actorId) return
+      const kind = this.requirePrincipals().get(owner)?.kind
+      if (change.includeAgents !== true && kind !== 'local-user' && kind !== 'account') return
+      await this.addNotice(spaceId, pageId, 'assignment', change.summary ?? this.requirePage(pageId).title, owner)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`space '${spaceId}' could not update the assignment notices of page '${pageId}'; the task change remains saved`, error)
+    }
+  }
+
   /** Read a page's stored audience before applying inherited ACL.
    * @param pageId - existing page.
    * @returns its audience, using the inherited Space default for pages without metadata.
@@ -6790,6 +6832,7 @@ export default class SpaceRegistry extends Service {
       if (notice.archivedAt !== null) return 'not-open'
       const now = new Date().toISOString()
       await this.requireNotices().put(noticeId, { ...notice, archivedAt: now, readAt: notice.readAt ?? now })
+      this.changed(spaceId, 'notice-resolved')
       return 'resolved'
     })
   }
@@ -8050,33 +8093,32 @@ export default class SpaceRegistry extends Service {
           handoffReceipts: { ...current.handoffReceipts, [key]: request } })
         return page.spaceId
       })
-      if (spaceId !== undefined) this.changed(spaceId, 'task-agreement')
+      if (spaceId === undefined) return
+      this.changed(spaceId, 'task-agreement')
+      await this.settleAssignment(spaceId, pageId, { owner: to, previous: from })
     })
   }
 
   /**
-   * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice.
+   * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice
+   * unless they are the actor, and any owner change archives the previous owner's open assignment notice. A notice that
+   * cannot be written is logged and does not fail the save.
    * @param pageId - task page.
    * @param expectedRevision - task revision the caller read.
    * @param patch - agreement fields.
    * @param authorize - optional current delegation checked inside the agreement writer.
+   * @param actorId - who asked, when the caller knows; assigning to oneself posts no notice.
    * @returns the stored agreement.
    */
   async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch,
-    authorize?: () => void): Promise<TaskMetaRecord> {
-    const previousOwner = this.requireTaskMeta().get(pageId)?.ownerPrincipalId ?? null
-    const next = await this.writeTaskAgreement(pageId, expectedRevision, patch, authorize)
-    const owner = patch.ownerPrincipalId
-    const kind = owner == null || owner === previousOwner ? undefined : this.requirePrincipals().get(owner)?.kind
-    if (owner != null && (kind === 'local-user' || kind === 'account')) {
-      const page = this.requirePage(pageId)
-      await this.addNotice(page.spaceId, pageId, 'assignment', page.title, owner)
-    }
-    return next
+    authorize?: () => void, actorId?: string): Promise<TaskMetaRecord> {
+    return this.writeTaskAgreement(pageId, expectedRevision, patch, authorize, { actorId })
   }
 
   private async writeTaskAgreement(pageId: string, expectedRevision: number, patch: TaskAgreementPatch,
-    authorize?: () => void): Promise<TaskMetaRecord> {
+    authorize: (() => void) | undefined,
+    announce: { readonly actorId?: string | undefined; readonly summary?: string; readonly includeAgents?: boolean },
+  ): Promise<TaskMetaRecord> {
     return this.exclusive(`task:${pageId}`, async () => {
       authorize?.()
       const page = this.requirePage(pageId)
@@ -8090,6 +8132,10 @@ export default class SpaceRegistry extends Service {
         recheckRequired: previous.recheckRequired || page.status === 'done' && changedCriteria }
       await this.requireTaskMeta().put(pageId, next)
       this.changed(page.spaceId, 'task-agreement')
+      if (patch.ownerPrincipalId !== undefined) {
+        const change = { ...announce, owner: patch.ownerPrincipalId, previous: previous.ownerPrincipalId }
+        await this.settleAssignment(page.spaceId, pageId, change)
+      }
       return next
     })
   }

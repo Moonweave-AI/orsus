@@ -8,6 +8,8 @@ import { Inbox } from './Inbox.tsx'
 import { memberPanel } from '../client/member-panel.ts'
 import { InboxIcon } from './InboxIcon.tsx'
 import { InboxPeek } from './InboxPeek.tsx'
+import { DecisionToasts } from './DecisionToasts.tsx'
+import { createPendingDecisions } from './pending-decisions.ts'
 import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath } from '../client/paths.ts'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { en, NS, zh, type InboxKey } from './locales.ts'
@@ -53,6 +55,18 @@ export function registerInbox(
   const labels = () => ({ group: t('crumb.group'), panel: t('panel') })
   const showDetailCrumb = registerPagePath(ctx, PANEL_ID, labels)
   const headings = peekPaths(ctx, labels, () => t('page.title'))
+  const onInboxChanged = changes === undefined ? undefined : () => { changes.dispatchEvent(new Event('change')) }
+  const decisions = createPendingDecisions({
+    send: (request, signal) => ctx.remote.inbox.decide(request, signal),
+    memberAccess: ctx.uiSpaceMemberAccess,
+    onSettled: () => { onInboxChanged?.() },
+    page: window,
+  })
+  ctx.effect(() => () => { decisions.dispose() }, 'client-ui-home-inbox: pending inbox decisions')
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'inbox-decisions', locale: NS,
+    inject: () => ({ decisions, memberAccess: ctx.uiSpaceMemberAccess }),
+  }, DecisionToasts))
   const injected = () => {
     const layout = ctx.get('layout')
     const openPage = ctx.get('uiSpaceOpenPage')
@@ -60,7 +74,7 @@ export function registerInbox(
       openInboxItem(inboxItemId: string): Promise<boolean>
     } | undefined
     return {
-      formatLocale, takeInitialItem, port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
+      formatLocale, decisions, takeInitialItem, port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
       showDetailCrumb,
       openRequisitionReview: review?.openInboxItem.bind(review),
       openTaskPeek: (pageId: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(pageId) }) },
@@ -68,7 +82,7 @@ export function registerInbox(
       openAutomations: layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === AUTOMATIONS_PANEL)
         ? undefined
         : () => { layout.selectPanel(AUTOMATIONS_PANEL) },
-      onInboxChanged: changes === undefined ? undefined : () => { changes.dispatchEvent(new Event('change')) },
+      onInboxChanged,
     }
   }
   ctx.effect(() => ctx.sidePeek.register(INBOX_ITEM_PEEK, {

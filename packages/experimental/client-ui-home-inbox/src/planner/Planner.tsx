@@ -19,6 +19,8 @@ import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import { HOURS, weekDays, type WeekStart } from './schedule.ts'
 import { blockEndDate, blockLocalFields, resolveBlockInterval, type BlockTimeFields } from './block-time.ts'
 import type { PlannerBlock, PlannerBudget, PlannerLane, PlannerMilestone, PlannerTask, PlannerView } from './types.ts'
+import { scheduleOutcome, type ScheduleCheck, type ScheduleOutcome } from './outcome.ts'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 
 /** Port supplied by the registration owner. */
 export interface PlannerInjected {
@@ -50,6 +52,12 @@ const defaultWeekStart: HostObservable<WeekStart> = {
 }
 
 type Confirmation = 'block.saved' | 'block.accepted' | 'schedule.resolved'
+
+/** `refused` wrote nothing; `unknown` may have written; `skipped` sent nothing because the page was busy or access ended. */
+type WriteResult = 'saved' | 'refused' | 'unknown' | 'skipped'
+
+/** Answers the Host gives before it writes anything. */
+const REFUSED_CODES: readonly string[] = ['planner/invalid-request', 'planner/unauthenticated', 'planner/not-found']
 
 type BoardItem = PlannerTask & { readonly block?: PlannerBlock }
 /** A move shown on the grid while its write is pending. */
@@ -101,12 +109,15 @@ export function Planner({
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [anchor, setAnchor] = useState(() => new Date())
-  const [mode, setMode] = useState<PlannerMode>(() => window.matchMedia?.('(max-width: 760px)').matches ? 'day' : 'week')
+  const [mode, setMode] = useState<PlannerMode>(() =>
+    typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? 'day' : 'week')
   const [placing, setPlacing] = useState(false)
   const [notice, setNotice] = useState<FailureMessage | undefined>(undefined)
   const [confirmation, setConfirmation] = useState<Confirmation>()
   const [move, setMove] = useState<PendingMove>()
-  const [reverted, setReverted] = useState(false)
+  const [outcome, setOutcome] = useState<ScheduleOutcome>()
+  /** Set after an interrupted write: the next successful load keeps its notice and compares the stored times. */
+  const interrupted = useRef<{ readonly check: ScheduleCheck | undefined } | undefined>(undefined)
   const [armedId, setArmedId] = useState<string | undefined>(undefined)
   const armButtons = useRef(new Map<string, HTMLButtonElement>())
   const refocus = useRef<string | undefined>(undefined)
@@ -140,6 +151,7 @@ export function Planner({
       return current
     })
     const fail = (message: FailureMessage): void => {
+      if (interrupted.current?.check !== undefined) setOutcome('schedule.unconfirmed')
       setLoad(current => current.status === 'ready'
         ? { ...current, refreshing: false, failure: message }
         : { status: 'failed', message, refreshing: false })
@@ -148,7 +160,10 @@ export function Planner({
       if (signal.aborted) return
       if (blocks?.ok === false) { fail(failureMessage(blocks.error)); return }
       if (result.ok) {
-        setNotice(undefined)
+        const after = interrupted.current
+        interrupted.current = undefined
+        if (after === undefined) setNotice(undefined)
+        setOutcome(after?.check === undefined ? undefined : scheduleOutcome(after.check, result.value, blocks?.value ?? []))
         setMove(undefined)
         setLoad({ status: 'ready', view: result.value, blocks: blocks?.value ?? [], refreshing: false })
       } else fail(failureMessage(result.error))
@@ -159,10 +174,13 @@ export function Planner({
     return () => { controller.abort() }
   }, [port, attempt, accessSignal])
 
-  /** Draw the block back where the store has it and say that the move was not saved. */
-  const revert = useCallback((): void => {
+  /** Show why a write did not complete, then reload before saying what is stored. */
+  const interrupt = useCallback((notice: FailureMessage | undefined, check?: ScheduleCheck): void => {
+    interrupted.current = { check }
+    if (notice !== undefined) setNotice(notice)
+    setOutcome(undefined)
     setMove(undefined)
-    setReverted(true)
+    setAttempt(value => value + 1)
   }, [])
 
   const place = useCallback((task: PlannerTask, start: number, end: number, confirmed?: Confirmation): void => {
@@ -174,8 +192,11 @@ export function Planner({
     placingRef.current = true
     setPlacing(true)
     setConfirmation(undefined)
-    setReverted(false)
+    setOutcome(undefined)
     setMove({ id: task.id, start, end })
+    const check: ScheduleCheck = {
+      target: 'task', id: task.id, before: { start: task.startText, end: task.endText }, wanted: { start, end },
+    }
     void port.place({
       pageId: task.id,
       start: new Date(start).toISOString(),
@@ -185,8 +206,8 @@ export function Planner({
     }, signal).then((result) => {
       if (signal.aborted) return
       if (!result.ok) {
-        setNotice(failureMessage(result.error))
-        revert()
+        const message = failureMessage(result.error)
+        interrupt(message.key === 'error.generic' ? { key: 'error.interrupted' } : message, check)
         return
       }
       setNotice(undefined)
@@ -194,42 +215,48 @@ export function Planner({
       setAttempt(value => value + 1)
     }, () => {
       if (signal.aborted) return
-      setNotice({ key: 'error.generic' })
-      revert()
+      interrupt({ key: 'error.interrupted' }, check)
     }).finally(() => {
       placingRef.current = false
       if (!signal.aborted) setPlacing(false)
     })
-  }, [port, accessSignal, revert])
+  }, [port, accessSignal, interrupt])
 
   const mutate = async (
-    write: (signal: AbortSignal) => Promise<{ readonly ok: boolean }>, report = true, confirmed?: Confirmation,
-  ): Promise<boolean> => {
-    if (placingRef.current) return false
+    write: (signal: AbortSignal) => Promise<RemoteResult<unknown>>, report = true, confirmed?: Confirmation, check?: ScheduleCheck,
+  ): Promise<WriteResult> => {
+    if (placingRef.current) return 'skipped'
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
-    if (signal.aborted) return false
+    if (signal.aborted) return 'skipped'
     placeAbort.current = controller
     placingRef.current = true
     setPlacing(true)
     setConfirmation(undefined)
-    setReverted(false)
+    setOutcome(undefined)
+    let written: WriteResult
     try {
       const result = await write(signal)
-      if (signal.aborted) return false
-      if (report || result.ok) setNotice(result.ok ? undefined : { key: 'error.block' })
-      if (result.ok) {
-        setConfirmation(confirmed)
-        reload()
-      }
-      return result.ok
-    } catch {
-      if (!signal.aborted && report) setNotice({ key: 'error.block' })
-      return false
+      written = result.ok ? 'saved' : REFUSED_CODES.includes(result.error.code) ? 'refused' : 'unknown'
+    } catch (_error: unknown) {
+      // No answer arrived, so the write may or may not be stored; the reload below shows which.
+      written = 'unknown'
     } finally {
       placingRef.current = false
       if (!signal.aborted) setPlacing(false)
     }
+    // The signal can abort while the write is awaited.
+    if (controller.signal.aborted || accessSignal?.aborted === true) return 'skipped'
+    if (written === 'saved') {
+      setNotice(undefined)
+      setConfirmation(confirmed)
+      reload()
+    } else if (report) {
+      interrupt({ key: written === 'refused' ? 'error.block' : 'error.interrupted' }, check)
+    } else if (written === 'unknown') {
+      interrupt(undefined)
+    }
+    return written
   }
 
   const overlapping = (id: string | undefined, start: number, end: number) =>
@@ -255,20 +282,24 @@ export function Planner({
       if (placingRef.current) return
       refocus.current = block.id
       setMove({ id: block.id, start: nextStart, end: nextEnd })
+      const moved = nextStart !== Date.parse(block.start) || nextEnd !== Date.parse(block.end)
       void mutate(signal => update({
         id: block.id, start: new Date(nextStart).toISOString(), end: new Date(nextEnd).toISOString(), kind,
-      }, signal), true, confirmed).then((saved) => { if (!saved) revert() })
+      }, signal), true, confirmed, moved ? {
+        target: 'block', id: block.id, before: { start: block.start, end: block.end },
+        wanted: { start: nextStart, end: nextEnd },
+      } : undefined)
     }
     if (overlapping(block.id, start, end).length) setConflict({ id: block.id, title: block.title, start, end, write })
     else write(start, end)
   }
 
-  const removeBlock = async (block: PlannerBlock, report = true): Promise<boolean> => {
+  const removeBlock = async (block: PlannerBlock, report = true): Promise<WriteResult> => {
     const remove = port.deleteBlock
-    return remove === undefined ? false : await mutate(signal => remove({ id: block.id }, signal), report)
+    return remove === undefined ? 'skipped' : await mutate(signal => remove({ id: block.id }, signal), report)
   }
 
-  const saveBlock = async (title: string, kind: 'event' | 'focus', start: number, end: number): Promise<boolean> => {
+  const saveBlock = async (title: string, kind: 'event' | 'focus', start: number, end: number): Promise<WriteResult> => {
     const block = draft?.block
     if (block !== undefined && port.updateBlock !== undefined) {
       const update = port.updateBlock
@@ -278,7 +309,7 @@ export function Planner({
       }, signal), false, 'block.saved')
     }
     const create = port.createBlock
-    if (create === undefined) return false
+    if (create === undefined) return 'skipped'
     return await mutate(signal => create({
       title, kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
     }, signal), false, 'block.saved')
@@ -306,7 +337,8 @@ export function Planner({
     const start = new Date(task.start)
     if (mode === 'month') start.setDate(start.getDate() + MONTH_STEP[key])
     else if (key === 'ArrowLeft' || key === 'ArrowRight') start.setDate(start.getDate() + (key === 'ArrowLeft' ? -1 : 1))
-    else start.setMinutes(start.getMinutes() + (key === 'ArrowUp' ? -15 : 15))
+    // Elapsed time, so a step keeps its size across a daylight-saving change.
+    else start.setTime(start.getTime() + (key === 'ArrowUp' ? -QUARTER_MS : QUARTER_MS))
     refocus.current = task.id
     placeItem(task, start.getTime(), start.getTime() + task.end - task.start)
   }
@@ -407,7 +439,7 @@ export function Planner({
         newTask={newTask}
         selectDay={setAnchor}
         peeks={{ openTaskPeek, openMilestonePeek }}
-        reverted={reverted}
+        outcome={outcome}
         dropOnDay={dropOnDay}
         placeArmedDay={(task, day) => {
           setArmedId(undefined)
@@ -467,10 +499,10 @@ function Loaded({
   load, items, t, locale, anchor, mode, weekStart, placing, reload, newTask, selectDay, resizeTask, offsetTask, onMode, onShift,
   onNewBlock, onEditBlock, onRemoveBlock, onAcceptBlock, onFixOverlap,
   beginDrag, endDrag, allowDrop, dropOn, notice, confirmation, armedId, onArm, placeArmed,
-  peeks, reverted, dropOnDay, placeArmedDay,
+  peeks, outcome, dropOnDay, placeArmedDay,
 }: {
   readonly peeks: Peeks
-  readonly reverted: boolean
+  readonly outcome: ScheduleOutcome | undefined
   readonly dropOnDay: (event: DragEvent<HTMLElement>, day: Date) => void
   readonly placeArmedDay: (task: BoardItem, day: Date) => void
   readonly items: readonly BoardItem[]
@@ -611,7 +643,7 @@ function Loaded({
       {confirmation !== undefined && <p className={css.confirmation} role="status">{t(confirmation)}</p>}
       {failure && <div className={css.notice}>
         <p className={css.failure} role="alert">{t(failure.key, noticeParams(failure))}</p>
-        {reverted && <p className={css.failure} role="status">{t('schedule.reverted')}</p>}
+        {outcome !== undefined && <p className={css.failure} role="status">{t(outcome)}</p>}
         <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing || placing}>{t('page.retry')}</Button>
       </div>}
       {mode !== 'month' && overlap !== undefined && earlier !== undefined && <div className={css.overlap} role="alert">
@@ -807,8 +839,8 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   readonly pending: boolean
   readonly onClose: () => void
   readonly nextSlot: (start: number, end: number) => number
-  readonly onDelete: ((block: PlannerBlock) => Promise<boolean>) | undefined
-  readonly onSave: (title: string, kind: 'event' | 'focus', start: number, end: number) => Promise<boolean>
+  readonly onDelete: ((block: PlannerBlock) => Promise<WriteResult>) | undefined
+  readonly onSave: (title: string, kind: 'event' | 'focus', start: number, end: number) => Promise<WriteResult>
 }): ReactNode {
   const formId = useId()
   const linkedTask = draft.block?.taskId
@@ -819,7 +851,7 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
     const end = blockLocalFields(draft.end)
     return { date: start.date, start: start.time, end: end.time, endDate: start.date === end.date ? undefined : end.date }
   })
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'error.block' | 'error.blockUnknown'>()
   const [conflicted, setConflicted] = useState(false)
   const interval = resolveBlockInterval(fields, draft)
   const valid = title.trim() !== '' && interval !== undefined
@@ -830,11 +862,12 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   }
   const save = (starts: number, ends: number): void => {
     setConflicted(false)
-    setFailed(false)
-    void onSave(title.trim(), kind, starts, ends).then((saved) => {
-      if (saved) onClose()
-      else setFailed(true)
-    })
+    setFailed(undefined)
+    void onSave(title.trim(), kind, starts, ends).then(finish)
+  }
+  const finish = (written: WriteResult): void => {
+    if (written === 'saved') onClose()
+    else setFailed(written === 'unknown' ? 'error.blockUnknown' : 'error.block')
   }
   const close = () => { if (!pending) onClose() }
   return <Sheet open title={t(draft.block ? 'block.edit' : 'block.new')} closeLabel={t('block.cancel')} onClose={close}
@@ -842,7 +875,7 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
       {draft.block !== undefined && onDelete !== undefined && <Button type="button" className={css.deleteBlock}
         disabled={pending} onClick={() => {
           const block = draft.block
-          if (block !== undefined) void onDelete(block).then((deleted) => { if (deleted) onClose(); else setFailed(true) })
+          if (block !== undefined) void onDelete(block).then(finish)
         }}>{t('block.delete')}</Button>}
       {linkedTask !== undefined && onOpenTask !== undefined && <Button type="button" variant="ghost" disabled={pending}
         onClick={() => { onOpenTask(linkedTask) }}>{t('task.open')}</Button>}
@@ -892,7 +925,7 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
           onChange={(event) => { changeTimes({ endDate: event.target.value }) }} required />
       </label>}
       {dateInvalid && <p className={css.failure} role="alert">{t('block.invalidTime')}</p>}
-      {failed && <p className={css.failure} role="alert">{t('error.block')}</p>}
+      {failed !== undefined && <p className={css.failure} role="alert">{t(failed)}</p>}
       {conflicted ? <ConflictNotice title={t('block.conflict')} body={t('block.conflictBody')}
         reloadLabel={t('block.nextFree')} keepLabel={t('block.keep')} onReload={() => {
           if (!valid || pending || interval === undefined) return

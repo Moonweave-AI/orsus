@@ -195,7 +195,7 @@ describe('authorization', () => {
 })
 
 describe('due tasks', () => {
-  it('lists the viewer\'s overdue and soon due human tasks, earliest first, and skips the rest', async () => {
+  it('offers the viewer\'s dated human tasks and skips the rest', async () => {
     const at = (offsetHours: number) => new Date(NOW.getTime() + offsetHours * hour).toISOString()
     const { controller, snapshot } = await fixture({
       tasks: [
@@ -216,8 +216,8 @@ describe('due tasks', () => {
     })
     const view = await controller.getToday(signal())
     expect(snapshot).toHaveBeenCalledWith(SPACE, ME)
-    expect(view.dueTasks.map(task => [task.id, task.overdue])).toEqual([['overdue', true], ['unaccepted', false], ['soon', false], ['edge', false]])
-    expect(view.dueTasks[0]).toMatchObject({ title: 'Task overdue', dueAt: NOW.getTime() - 3 * hour })
+    expect(view.due.candidates.map(task => task.id)).toEqual(['soon', 'overdue', 'later', 'edge', 'unaccepted'])
+    expect(view.due.candidates[1]).toEqual({ id: 'overdue', title: 'Task overdue', due: at(-3) })
     expect(view.generatedAt).toBe(NOW.getTime())
   })
 
@@ -233,12 +233,12 @@ describe('due tasks', () => {
       runs: [{ taskPageId: 'busy' }],
       principalKinds: { [ME]: 'account', bot: 'agent' },
     })
-    expect((await kept.controller.getToday(signal())).dueTasks.map(entry => entry.id)).toEqual(['recheck'])
+    expect((await kept.controller.getToday(signal())).due.candidates.map(entry => entry.id)).toEqual(['recheck'])
     const missing = await fixture({
       tasks: [{ id: 'ghost', dueAt: due }],
       principalKinds: { stranger: 'local-user' },
     })
-    expect((await missing.controller.getToday(signal())).dueTasks).toEqual([])
+    expect((await missing.controller.getToday(signal())).due.candidates).toEqual([])
   })
 
   it('applies the configured window and list limit', async () => {
@@ -249,9 +249,8 @@ describe('due tasks', () => {
         { id: 'past', dueAt: at(-240) }, { id: 'week', dueAt: at(144) }, { id: 'outside', dueAt: at(240) }],
     })
     const home = await controller.getToday(signal())
-    expect(home.dueTasks.map(task => task.id)).toEqual(['past'])
-    expect(home.dueWeek?.total).toBe(5)
-    expect(home.dueWeek?.counts.reduce((total, count) => total + count, 0)).toBe(4)
+    expect(home.due).toMatchObject({ windowHours: 2, limit: 1 })
+    expect(home.due.candidates.map(task => task.id)).toEqual(['a', 'b', 'c', 'past', 'week'])
   })
 })
 
@@ -307,9 +306,8 @@ describe('inbox', () => {
     expect(full.list.mock.calls.filter(call => call[2].states !== undefined).map(call => [call[2].offset, call[2].limit]))
       .toEqual([[0, 100], [100, 100], [200, 100]])
     const capped = await fixture({ items, config: { home: { inboxScanLimit: 150 } } })
-    expect((await capped.controller.getToday(signal())).awaitingTotal).toBe(150)
-    expect(capped.list.mock.calls.filter(call => call[2].states !== undefined).map(call => [call[2].offset, call[2].limit]))
-      .toEqual([[0, 100], [100, 50]])
+    // Open decisions are never cut by recency; the scan limit bounds only the brief lookup.
+    expect((await capped.controller.getToday(signal())).awaitingTotal).toBe(250)
   })
 
   it('stops reading once the last page is short', async () => {

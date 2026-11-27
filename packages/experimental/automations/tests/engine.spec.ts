@@ -1561,10 +1561,23 @@ describe('failed runs reach the authorizer\'s Inbox', () => {
     await h.engine.ingest(event())
     expect(h.inbox.alerts).toHaveLength(1)
     expect(h.inbox.alerts[0]).toMatchObject({
-      source: 'automations', to: [ada], title: 'Automation "Notify the ledger" failed',
+      source: 'automations', to: [ada], title: 'Notify the ledger', basis: { trigger: event().kind },
     })
-    expect(h.inbox.alerts[0]?.body).toContain('remote refused')
-    expect(h.inbox.alerts[0]?.incidentId).toBe(h.engine.runs()[0]?.id)
+    expect(h.inbox.alerts[0]?.body).toBe('http: remote refused')
+    await h.engine.close()
+  })
+
+  it('coalesces repeated failures of one rule inside the alert window and alerts again after it', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', broken)
+    await createRule(h, { actions: [http] }, true)
+    await h.engine.ingest(event())
+    await h.engine.ingest({ ...event(), id: 'second', pageId: undefined, scopePage: undefined })
+    await h.engine.ingest({ ...event(), id: 'third' })
+    expect(new Set(h.inbox.alerts.map(alert => alert.incidentId)).size).toBe(1)
+    await h.clock.advance(24 * 60 * 60 * 1000)
+    await h.engine.ingest({ ...event(), id: 'next-day' })
+    expect(new Set(h.inbox.alerts.map(alert => alert.incidentId)).size).toBe(2)
     await h.engine.close()
   })
 
@@ -1600,7 +1613,7 @@ describe('failed runs reach the authorizer\'s Inbox', () => {
     if (run === undefined) throw new Error('no run')
     await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [] })
     await h.engine.recover()
-    expect(h.inbox.alerts).toMatchObject([{ source: 'automations', incidentId: run.id }])
+    expect(h.inbox.alerts.map(alert => alert.source)).toEqual(['automations'])
 
     h.inbox.failAlert = new Error('inbox is full')
     await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [] })
@@ -1632,7 +1645,8 @@ describe('a failed run whose rule was deleted', () => {
     if (run === undefined) throw new Error('no run')
     await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [{ index: 0, kind: 'http', status: 'failed' }] })
     await h.engine.recover()
-    expect(h.inbox.alerts[0]?.body).toContain('http: failed')
+    expect(h.inbox.alerts[0]?.body).toContain('http')
+    expect(h.inbox.alerts[0]?.body).not.toContain('failed')
     await h.engine.close()
   })
 })

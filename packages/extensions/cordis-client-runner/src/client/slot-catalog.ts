@@ -3799,6 +3799,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-client-ui-command-palette CommandPalette id \'command-palette\'',
       'experimental-client-ui-goals-dashboards AppCenterToast id \'app-center.toast\'',
       'experimental-client-ui-home-inbox InboxNotifications id \'inbox-approvals\'',
+      'experimental-client-ui-home-inbox DecisionToasts id \'inbox-decisions\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'shell.overlay\', () => ctx.slots.register(\n      { name: \'shell.overlay\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

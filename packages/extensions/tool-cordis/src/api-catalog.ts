@@ -8025,9 +8025,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'pageId', description: 'task whose agreement to update.' }, { name: 'key', description: 'durable operation identity.' }, { name: 'expectedRevision', description: 'original agreement revision.' }, { name: 'from', description: 'expected current owner.' }, { name: 'to', description: 'successor principal.' }, { name: 'authorize', description: 'current write authorization, rechecked inside the serialized writer.' }, { name: 'pageRevision', description: 'captured complete page revision; omitted compares only the agreement owner and revision.' }],
       },
       {
-        signature: 'async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void): Promise<TaskMetaRecord>',
-        description: 'Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice.',
-        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }],
+        signature: 'async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void, actorId?: string): Promise<TaskMetaRecord>',
+        description: 'Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice unless they are the actor, and any owner change archives the previous owner\'s open assignment notice. A notice that cannot be written is logged and does not fail the save.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }, { name: 'actorId', description: 'who asked, when the caller knows; assigning to oneself posts no notice.' }],
         returns: 'the stored agreement.',
       },
       {

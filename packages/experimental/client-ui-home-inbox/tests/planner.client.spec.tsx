@@ -263,7 +263,7 @@ describe('drag', () => {
     await open(rejected)
     fireEvent.dragStart(screen.getByText('Write the note'))
     fireEvent.drop(document.querySelector('[data-hour="16"]')!)
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.interrupted'])
     cleanup()
     const invalid = port({
       place: () => Promise.resolve({ ok: false, error: new RemoteError('planner/invalid-request', 'no', { reason: 'order' }) }),

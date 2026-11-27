@@ -66,6 +66,8 @@ export interface AutomationsEngineOptions {
   readonly externalTimeoutSeconds: number
   /** Hours before an approval request lapses. */
   readonly approvalExpiryHours: number
+  /** Minutes in which repeated failed runs of one rule share one Inbox alert. */
+  readonly failureAlertWindowMinutes: number
   /**
    * Receives a failure that happens outside a caller's request, such as a timer tick.
    * @param error - the failure.
@@ -486,20 +488,23 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /**
-   * Tell the rule's authorizer about a run with a failed action. The Inbox keeps one alert per run, so later saves of
-   * the run add nothing. A refused alert is reported and leaves the stored run unchanged.
+   * Tell the rule's authorizer about a run with a failed action. The alert id names the rule and the window its run
+   * started in, so the Inbox keeps at most one alert per rule and window. The alert carries the rule name as its title
+   * and the recorded diagnostics as its body; the reader's client words the heading. A refused alert is reported and
+   * leaves the stored run unchanged.
    */
   private async alertFailure(run: AutomationRun): Promise<void> {
     const failed = run.receipts.filter(receipt => receipt.status === 'failed')
     if (run.outcome === 'running' || (run.outcome !== 'failed' && failed.length === 0)) return
     const rule = this.ruleDomain.table('rules').get(run.ruleId)
     if (rule === undefined) return
-    const detail = [run.reason, ...failed.map(receipt => `${receipt.kind}: ${receipt.detail ?? 'failed'}`)]
+    const detail = [run.reason, ...failed.map(receipt => receipt.detail === undefined ? receipt.kind : `${receipt.kind}: ${receipt.detail}`)]
       .filter(line => line !== undefined).join('\n')
+    const window = Math.floor(run.startedAt / (this.options.failureAlertWindowMinutes * MINUTE_MS))
     try {
       await this.options.inbox.postSystemAlert({
-        source: 'automations', incidentId: run.id, to: [rule.authorizer],
-        title: `Automation "${rule.name}" failed`, body: detail, basis: { trigger: run.eventKind },
+        source: 'automations', incidentId: `${rule.id}:${String(window)}`, to: [rule.authorizer],
+        title: rule.name.slice(0, 200), body: detail, basis: { trigger: run.eventKind },
       })
     } catch (error) {
       this.options.report(error)

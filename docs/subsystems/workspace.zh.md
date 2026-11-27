@@ -4488,14 +4488,17 @@ async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: s
 async handoffTask(pageId: string, key: string, expectedRevision: number, from: string, to: string, authorize: () => void, pageRevision?: string): Promise<void>
 
 /**
- * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice.
+ * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice
+ * unless they are the actor, and any owner change archives the previous owner's open assignment notice. A notice that
+ * cannot be written is logged and does not fail the save.
  * @param pageId - task page.
  * @param expectedRevision - task revision the caller read.
  * @param patch - agreement fields.
  * @param authorize - optional current delegation checked inside the agreement writer.
+ * @param actorId - who asked, when the caller knows; assigning to oneself posts no notice.
  * @returns the stored agreement.
  */
-async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void): Promise<TaskMetaRecord>
+async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void, actorId?: string): Promise<TaskMetaRecord>
 
 /**
  * Reserve one control against the displayed attempt revision before an external runtime side effect.

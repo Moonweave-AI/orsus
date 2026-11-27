@@ -87,13 +87,23 @@ export interface InboxRow {
   }
 }
 
+/** Signed-in member of one Space. */
+export interface InboxViewer {
+  /** Space the member signed in to. */
+  readonly spaceId: string
+  /** The member's principal id. */
+  readonly principalId: string
+}
+
 /** The member's scanned inbox. */
 export interface InboxView {
   /** Epoch milliseconds when the Host assembled the view. */
   readonly generatedAt: number
+  /** Member the view was assembled for. */
+  readonly viewer: InboxViewer
   /** Scanned items, newest first, each placed in one visible section. */
   readonly items: readonly InboxRow[]
-  /** True when older items exist beyond `home.inboxScanLimit`. */
+  /** True when `home.inboxScanLimit` left rows out. Open decisions are never left out. */
   readonly truncated: boolean
 }
 
@@ -105,6 +115,11 @@ export interface InboxDecisionRequest {
   readonly decision: InboxDecisionName
   /** Note stored on each audit row, when the member wrote one. */
   readonly note?: string
+  /**
+   * Member who made the decision, for a call sent some time after the click. The Host refuses the whole call with
+   * `inbox/identity-changed` when another member is signed in by then.
+   */
+  readonly viewer?: InboxViewer
 }
 
 /** Update the viewer’s Later queue. */
@@ -163,5 +178,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'inbox/invalid-request': {
       readonly reason: string
     }
+    /** A delayed decision arrived while another member was signed in; nothing was decided. */
+    'inbox/identity-changed': {}
   }
 }

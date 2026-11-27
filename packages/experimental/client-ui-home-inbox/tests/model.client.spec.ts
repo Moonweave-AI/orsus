@@ -1,7 +1,7 @@
 /** Pure Home page model. */
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd } from '../src/home/model.ts'
+import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, dueWork, formatDueDay } from '../src/home/model.ts'
 
 describe('formatting', () => {
   it('shows the clock on the same local day and adds the date on another day, never the seconds', () => {
@@ -49,5 +49,42 @@ describe('failure messages', () => {
   it('asks an unauthenticated caller to sign in and words every other failure generically', () => {
     expect(failureMessage(new RemoteError('home/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
     expect(failureMessage(new RemoteError('gateway/internal', 'x', {}))).toEqual({ key: 'error.generic' })
+  })
+})
+
+describe('due work in the viewer\'s time zone', () => {
+  const noon = new Date(2026, 10, 12, 12).getTime()
+  const work = (values: readonly string[], now = noon) => dueWork({
+    candidates: values.map(due => ({ id: due, title: due, due })), windowHours: 24, limit: 20,
+  }, now)
+
+  it('keeps a date-only deadline on its date and overdue only after that day ends', () => {
+    const today = '2026-11-12T00:00:00.000Z'
+    for (const now of [new Date(2026, 10, 12, 0, 1), new Date(2026, 10, 12, 23, 59)]) {
+      expect(work([today], now.getTime()).tasks).toEqual([
+        { id: today, title: today, dueAt: new Date(2026, 10, 12).getTime(), dateOnly: true, overdue: false },
+      ])
+    }
+    expect(work([today], new Date(2026, 10, 13).getTime()).tasks[0]?.overdue).toBe(true)
+    expect(work([today]).week).toEqual({ total: 1, counts: [1, 0, 0, 0, 0, 0, 0, 0] })
+  })
+
+  it('lists tomorrow\'s date inside the window, leaves the day after out, and counts both this week', () => {
+    const result = work(['2026-11-14T00:00:00.000Z', '2026-11-13T00:00:00.000Z', '2026-11-30T00:00:00.000Z'])
+    expect(result.tasks.map(task => task.id)).toEqual(['2026-11-13T00:00:00.000Z'])
+    expect(result.week.total).toBe(2)
+  })
+
+  it('orders timed deadlines, marks past ones overdue, and applies the window, limit and week', () => {
+    const at = (hours: number) => new Date(noon + hours * 3_600_000).toISOString()
+    const values = [at(1), at(2), at(3), at(-240), at(144), at(240)]
+    const result = dueWork({ candidates: values.map(due => ({ id: due, title: due, due })), windowHours: 2, limit: 3 }, noon)
+    expect(result.tasks.map(task => [task.id, task.overdue])).toEqual([[at(-240), true], [at(1), false], [at(2), false]])
+    expect(result.week.total).toBe(5)
+    expect(result.week.counts.reduce((total, count) => total + count, 0)).toBe(4)
+  })
+
+  it('formats a deadline day without a clock time', () => {
+    expect(formatDueDay(new Date(2026, 10, 12).getTime(), 'en-US')).toBe('11/12')
   })
 })

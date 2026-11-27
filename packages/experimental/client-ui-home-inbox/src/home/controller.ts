@@ -26,7 +26,8 @@ import type {
   HomeBrief,
   HomeCaptureRequest,
   HomeCaptureResult,
-  HomeDueTask,
+  HomeDue,
+  HomeDueCandidate,
   HomeResident,
   HomeResidentState,
   HomeSetupProgress,
@@ -36,6 +37,7 @@ import type {
 
 const MS_PER_HOUR = 3_600_000
 const TREND_DAYS = 7
+const HOURS_PER_DAY = 24
 const AWAITING_KINDS: readonly HomeAwaitingKind[] = ['approval', 'draft', 'requisition', 'proposal']
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
@@ -46,7 +48,10 @@ export interface HomeConfig {
   dueTaskLimit: number
   /** Most awaiting items returned; `awaitingTotal` still counts all. */
   awaitingLimit: number
-  /** Most inbox items read per scan of the viewer's inbox; older items are not considered. */
+  /**
+   * Most inbox items read when looking for the latest brief, and the room Inbox leaves for rows other than open
+   * decisions. Open items waiting for the viewer are never cut by it.
+   */
   inboxScanLimit: number
   /** Most duty ledger records used per resident across the seven-day activity view. */
   ledgerReadLimit: number
@@ -141,19 +146,19 @@ export class HomeController extends TypertRemoteService {
     const current = this.authenticate()
     const visible = currentResidentRows(this.ctx.spaceRegistry, current, this.ctx.residents.list(), projected)
     const residents = visible.map(entry => entry.residentRow)
-    const awaiting = this.scan(current, ['open'], (item): item is AwaitingInboxItem =>
+    // Open items are read to the end: a recency cut here would hide a decision that is still waiting.
+    const awaiting = this.scan(current, ['open'], Number.POSITIVE_INFINITY, (item): item is AwaitingInboxItem =>
       isAwaiting(item) && !isInboxDeferred(item, current.principalId, now.getTime()), false)
     const brief = this.latestBrief(current)
     const snapshot = this.ctx.spaceRegistry.snapshot(current.spaceId, current.principalId)
     const viewerName = this.ctx.spaceRegistry.getPrincipal(current.principalId)?.displayName
-    const due = this.dueWork(current, snapshot, now, dayStart)
+    const due = this.dueWork(current, snapshot, now)
     const view = {
       generatedAt: now.getTime(),
       spaceName: snapshot.space.title,
       ...(viewerName === undefined ? {} : { viewerName }),
       activityTrend: { days: activityDays(since, visible), truncated: visible.some(entry => entry.truncated) },
-      dueTasks: due.tasks,
-      dueWeek: due.week,
+      due,
       setup: setupProgress(snapshot, current, residents),
       checklistDismissed: this.config.blocks.table('home_checklists').get(checklistKey(current)) === true,
       awaiting: awaiting.slice(0, this.config.home.awaitingLimit).map(item => this.awaitingView(item)),
@@ -228,21 +233,11 @@ export class HomeController extends TypertRemoteService {
     return member
   }
 
-  private dueWork(member: VerifiedSpaceMember, snapshot: SpaceSnapshot, now: Date, dayStart: Date): {
-    readonly tasks: readonly HomeDueTask[]
-    readonly week: NonNullable<HomeView['dueWeek']>
-  } {
-    const nowMs = now.getTime()
-    const horizon = nowMs + this.config.home.dueWindowHours * MS_PER_HOUR
-    const cursor = new Date(dayStart)
-    const weekDayEnds = Array.from({ length: TREND_DAYS + 1 }, () => {
-      cursor.setDate(cursor.getDate() + 1)
-      return cursor.getTime()
-    })
-    const weekLimit = cursor.getTime()
-    const counts = weekDayEnds.map(() => 0)
-    let total = 0
-    const due: HomeDueTask[] = []
+  private dueWork(member: VerifiedSpaceMember, snapshot: SpaceSnapshot, now: Date): HomeDue {
+    const { dueWindowHours, dueTaskLimit } = this.config.home
+    // A date-only deadline can start up to a day away from its UTC instant, and the week view reaches past today.
+    const horizon = now.getTime() + Math.max(dueWindowHours, (TREND_DAYS + 2) * HOURS_PER_DAY) * MS_PER_HOUR
+    const candidates: HomeDueCandidate[] = []
     for (const page of snapshot.pages) {
       if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled') continue
       const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
@@ -258,33 +253,27 @@ export class HomeController extends TypertRemoteService {
       const owner = snapshot.principals.find(person => person.id === ownerId)
       if (owner === undefined || (owner.kind !== 'local-user' && owner.kind !== 'account')) continue
       if (snapshot.runs.some(run => run.taskPageId === page.id)) continue
-      const dueAt = Date.parse(page.dueAt ?? '')
-      if (Number.isNaN(dueAt)) continue
-      if (dueAt < weekLimit) total += 1
-      if (dueAt >= dayStart.getTime()) {
-        const bin = weekDayEnds.findIndex(end => end > dueAt)
-        const count = counts[bin]
-        if (count !== undefined) counts[bin] = count + 1
-      }
-      if (dueAt <= horizon) due.push({ id: page.id, title: page.title, dueAt, overdue: dueAt < nowMs })
+      if (page.dueAt === null || !(Date.parse(page.dueAt) <= horizon)) continue
+      candidates.push({ id: page.id, title: page.title, due: page.dueAt })
     }
-    return { tasks: due.toSorted((a, b) => a.dueAt - b.dueAt).slice(0, this.config.home.dueTaskLimit), week: { total, counts } }
+    return { candidates, windowHours: dueWindowHours, limit: dueTaskLimit }
   }
 
   /**
-   * Read the viewer's items newest first, page by page, until the list or `inboxScanLimit` ends or, with
+   * Read the viewer's items newest first, page by page, until the list or `scanLimit` ends or, with
    * `stopAfterFirst`, one item passed `keep`.
    */
   private scan<Item extends HumanInboxItem>(
     member: VerifiedSpaceMember,
     states: readonly InboxItemState[] | undefined,
+    scanLimit: number,
     keep: (item: HumanInboxItem) => item is Item,
     stopAfterFirst: boolean,
   ): Item[] {
     const inbox = this.ctx.humanInbox
     const kept: Item[] = []
-    for (let offset = 0; offset < this.config.home.inboxScanLimit; offset += PAGE_SIZE) {
-      const limit = Math.min(PAGE_SIZE, this.config.home.inboxScanLimit - offset)
+    for (let offset = 0; offset < scanLimit; offset += PAGE_SIZE) {
+      const limit = Math.min(PAGE_SIZE, scanLimit - offset)
       const page = inbox.list(member.principalId, undefined, { offset, limit, states })
       for (const item of page.items) {
         if (!keep(item)) continue
@@ -297,7 +286,7 @@ export class HomeController extends TypertRemoteService {
   }
 
   private latestBrief(member: VerifiedSpaceMember): HomeBrief | undefined {
-    const [item] = this.scan(member, undefined, isBrief, true)
+    const [item] = this.scan(member, undefined, this.config.home.inboxScanLimit, isBrief, true)
     if (item === undefined) return undefined
     return { id: item.id, title: item.title, body: item.body, createdAt: item.createdAt, unread: item.state === 'open' }
   }

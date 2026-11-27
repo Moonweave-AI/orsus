@@ -154,7 +154,7 @@ export class PlannerController extends TypertRemoteService {
     if (page === undefined || !readableTask(page)) {
       throw new RemoteError('planner/not-found', 'No readable task has this id', { pageId })
     }
-    return taskSummary(member.spaceId, snapshot, page)
+    return await Promise.resolve(taskSummary(member.spaceId, snapshot, page))
   }
 
   /**
