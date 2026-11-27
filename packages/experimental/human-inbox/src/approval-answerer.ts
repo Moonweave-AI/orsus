@@ -23,6 +23,7 @@ export interface ApprovalAnswererOptions {
 /**
  * Answer `approval/request` for resident Agents and their descendant Sessions by posting an `approval` item to the humans in the resident's
  * charter escalation (or the configured fallback) and waiting for a human decision, expiry, or cancellation.
+ * Recipient routing also adds the persona Space's current owners, who hold the authority to decide.
  * This answerer runs before ordinary approval listeners. It delegates unbound Agents with `next()`.
  * A missing or archived resident, missing human recipient, or storage failure returns `unavailable`.
  * A human approval grants access only if the same Session still resolves to the same current, non-archived resident.

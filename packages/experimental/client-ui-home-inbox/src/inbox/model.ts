@@ -3,7 +3,7 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { InboxKey, NS } from './locales.ts'
-import type { InboxDecisionReport, InboxItemStateName, InboxRow } from './types.ts'
+import type { InboxDecisionAuthority, InboxDecisionReport, InboxItemStateName, InboxRow } from './types.ts'
 
 /** Translate in the Inbox namespace. */
 export type InboxTranslate = TranslateNS<typeof NS>
@@ -15,6 +15,19 @@ export const INBOX_KIND_KEYS = [
 ] as const satisfies readonly InboxKey[]
 
 type InboxKindKey = typeof INBOX_KIND_KEYS[number]
+
+/**
+ * Dictionary key that explains why the viewer cannot send one or both decisions.
+ * @param authority - the item's projected authority.
+ * @returns the key, or undefined when nothing is refused.
+ */
+export function authorityKey(
+  authority: InboxDecisionAuthority | undefined,
+): 'authority.owner' | 'authority.authorizer' | 'authority.authorizerReject' | undefined {
+  if (authority?.limit === undefined) return undefined
+  if (authority.limit === 'owner') return 'authority.owner'
+  return authority.canReject ? 'authority.authorizerReject' : 'authority.authorizer'
+}
 
 /**
  * Dictionary key for a decision batch with refusals; lost authority is named because a retry cannot succeed.

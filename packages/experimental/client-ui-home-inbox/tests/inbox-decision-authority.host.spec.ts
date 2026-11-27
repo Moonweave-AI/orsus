@@ -44,8 +44,9 @@ async function fixture() {
   })
   const decide = (id: string, decision: 'approved' | 'rejected' | 'done' = 'approved') =>
     controller.decide({ ids: [id], decision }, new AbortController().signal)
+  const rows = async () => (await controller.list(new AbortController().signal)).items
   return {
-    ctx, space, root, other, page, alice, post, decide,
+    ctx, space, root, other, page, alice, post, decide, rows,
     movePersona: () => { personaSpace = other.id },
   }
 }
@@ -94,24 +95,47 @@ it('refuses an Agent request whose persona page is in another Space or whose Age
 it('still lets a demoted member acknowledge, and keeps foreign items indistinguishable from absent ones', async () => {
   const h = await fixture()
   const mention = await h.post({ kind: 'mention' })
-  const foreign = await h.post({ to: ['someone-else'] })
+  // A human's own draft is not routed to Space owners, so it stays foreign to this member.
+  const foreign = await h.post({ to: ['someone-else'], from: { kind: 'human', principal: 'someone-else' } })
   await h.space.setMember(h.root.id, h.alice, 'member')
   expect(await h.decide(mention.id, 'done')).toEqual({ settled: [mention.id], failed: [] })
   expect(await h.decide(foreign.id)).toEqual({ settled: [], failed: [{ id: foreign.id, code: 'not-found' }] })
   expect(await h.decide('absent')).toEqual({ settled: [], failed: [{ id: 'absent', code: 'not-found' }] })
 })
 
-it('lets an automation authorizer decide only while it can write the rule page', async () => {
+it('lets an automation authorizer approve only while it can write the rule page, and owners only reject', async () => {
   const h = await fixture()
-  const from = { kind: 'human', principal: h.alice } as const
+  const bob = (await h.space.inviteMember(h.root.id, 'owner', 'Bob', 'member', 'password')).principalId
+  const from = { kind: 'human', principal: bob } as const
   const item = await h.post({ kind: 'approval', from })
-  await h.space.setMember(h.root.id, h.alice, 'guest')
-  // Without the automation record the approval needs the owner role.
+  // Without the automation record nobody can approve, because a later automation would run an approved action.
   expect(await h.decide(item.id)).toEqual(refused(item.id))
+  let authorizer = bob
   h.ctx.provide('automations', {
-    approvalAuthority: (id: string) => id === item.id ? { authorizer: h.alice, scopePage: h.page.page.id } : undefined,
+    approvalAuthority: (id: string) => id.length > 0 ? { authorizer, scopePage: h.page.page.id } : undefined,
   } as never)
+  await h.space.setMember(h.root.id, bob, 'guest')
   expect(await h.decide(item.id)).toEqual(refused(item.id))
+  expect((await h.rows())[0]?.authority).toEqual({ canApprove: false, canReject: true, limit: 'authorizer' })
+  expect(await h.decide(item.id, 'rejected')).toEqual({ settled: [item.id], failed: [] })
+
+  const second = await h.post({ kind: 'approval', from })
   await h.space.setMember(h.root.id, h.alice, 'admin')
-  expect(await h.decide(item.id)).toEqual({ settled: [item.id], failed: [] })
+  // Neither the authorizer nor an owner: both decisions are refused.
+  expect((await h.rows()).find(row => row.id === second.id)?.authority).toEqual({ canApprove: false, canReject: false, limit: 'authorizer' })
+  expect(await h.decide(second.id, 'rejected')).toEqual(refused(second.id))
+  authorizer = h.alice
+  expect((await h.rows()).find(row => row.id === second.id)?.authority).toEqual({ canApprove: true, canReject: true })
+  expect(await h.decide(second.id)).toEqual({ settled: [second.id], failed: [] })
+})
+
+it('lets the new owner decide an open draft after an ownership transfer, and projects each member authority', async () => {
+  const h = await fixture()
+  const bob = (await h.space.inviteMember(h.root.id, 'owner', 'Bob', 'member', 'password')).principalId
+  const item = await h.post({ to: [bob] })
+  expect(item.to).toEqual([bob, h.alice])
+  expect((await h.rows())[0]?.authority).toEqual({ canApprove: true, canReject: true })
+  await h.space.setMember(h.root.id, h.alice, 'member')
+  expect((await h.rows())[0]?.authority).toEqual({ canApprove: false, canReject: false, limit: 'owner' })
+  expect(await h.decide(item.id)).toEqual(refused(item.id))
 })

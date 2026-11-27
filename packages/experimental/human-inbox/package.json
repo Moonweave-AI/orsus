@@ -42,6 +42,7 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*"
   },
@@ -54,10 +55,16 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-scope": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-space": {
+      "optional": true
+    }
   }
 }

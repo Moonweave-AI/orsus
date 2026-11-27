@@ -242,10 +242,19 @@ export interface InboxPageResult {
 
 /** A change that {@link HumanInboxService.onChange} listeners observe. */
 export interface InboxChange {
-  readonly type: 'posted' | 'decided' | 'expired' | 'reopened'
+  /** `rerouted` means recipients were added to an open decision; its state did not change. */
+  readonly type: 'posted' | 'decided' | 'expired' | 'reopened' | 'rerouted'
   /** The item after the change. */
   readonly item: HumanInboxItem
+  /** The recipients a `rerouted` change added. */
+  readonly added?: readonly PrincipalId[] | undefined
 }
+
+/**
+ * Names humans who must also receive one open decision item, normally the current owners of the Space that decides it.
+ * Recipients are only added. Being a recipient does not grant the authority to decide.
+ */
+export type InboxRecipientRouter = (item: HumanInboxItem) => readonly PrincipalId[]
 
 /** Receives each committed inbox change. */
 export type InboxChangeListener = (change: InboxChange) => void
@@ -285,11 +294,22 @@ export interface HumanInboxService {
   /**
    * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
    * @param item - the item to queue.
+   * @param admit - records what the poster needs to judge a decision on this item. It runs with the item before
+   * anyone can read or decide it; when it fails, nothing is posted. A later storage failure leaves its record behind.
+   * It must not call an inbox method that changes items.
    * @returns the stored open item.
    * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
    * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
    */
-  post(item: NewInboxItem): Promise<HumanInboxItem>
+  post(item: NewInboxItem, admit?: (posting: HumanInboxItem) => Promise<void>): Promise<HumanInboxItem>
+
+  /**
+   * Add recipients to open decision items. The router applies to each decision posted afterwards, to the stored open
+   * decisions right after registration, and again whenever the provider reroutes after an ownership change.
+   * @param router - names the additional recipients of one open decision item.
+   * @returns disposer that removes the router; recipients already added remain.
+   */
+  registerRecipientRouter(router: InboxRecipientRouter): () => void
 
   /**
    * Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans,

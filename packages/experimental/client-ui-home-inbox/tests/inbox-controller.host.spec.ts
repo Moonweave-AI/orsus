@@ -269,7 +269,10 @@ describe('list', () => {
         item('blank-agent', { from: { kind: 'agent', resident: 'blank' } }),
         item('theirs', { to: [OTHER] }),
       ],
-      residents: { 'res-1': { name: 'Analyst' }, blank: { name: '  ' } },
+      residents: {
+        'res-1': { name: 'Analyst', charter: { personaPage: { spaceId: SPACE } } },
+        blank: { name: '  ', charter: { personaPage: { spaceId: SPACE } } },
+      },
     })
     const view = await controller.list(signal())
     expect(list).toHaveBeenCalledWith(ME, undefined, { offset: 0, limit: 100, states: ['open'] })
@@ -300,7 +303,8 @@ describe('list', () => {
       principalError: named('SpaceStateError'),
     })
     expect((await denied.controller.list(signal())).items.map(entry => entry.from)).toEqual([OTHER, 'Analyst'])
-    const agentDenied = fixture({ items: [item('agent')], residentError: named('SpaceStateError') })
+    // A settled item projects no decision authority, so only the name lookup reads the resident.
+    const agentDenied = fixture({ items: [item('agent', { state: 'done' })], residentError: named('SpaceStateError') })
     expect((await agentDenied.controller.list(signal())).items[0]?.from).toBe('res-1')
     const broken = fixture({ items: [item('agent')], residentError: new Error('registry offline') })
     await expect(broken.controller.list(signal())).rejects.toThrow('registry offline')

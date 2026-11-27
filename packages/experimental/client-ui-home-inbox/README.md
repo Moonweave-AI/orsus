@@ -95,7 +95,7 @@ A row shows its kind, sender, title, preview, and time. The selected item displa
 
 Arrow keys, Home, and End move focus within the queue or switch tabs. Command or Ctrl+A selects the visible results. Escape clears the selection and returns focus from the note field. Lists longer than `longListThreshold` skip offscreen row layout while preserving keyboard and accessibility access. The threshold defaults to 100.
 
-Approving or rejecting checks the member's authority when the decision is stored, not when the item was posted. Approvals, drafts, proposals, and requisitions need the Space owner role; an Agent's request also needs the Agent's persona page in that Space. An automation's external-action approval instead needs its current authorizer with write access to the rule's scope page. A recipient who lost that authority gets the `role-required` refusal and the item stays open. Acknowledgements need no role.
+Approving or rejecting checks the member's authority when the decision is stored, not when the item was posted. Approvals, drafts, proposals, and requisitions need the Space owner role; an Agent's request also needs the Agent's persona page in that Space. Approving an automation's external action instead needs its current authorizer with write access to the rule's scope page; that authorizer, or an owner of the rule page's Space, may reject it. Home and Inbox rows carry the result of the same check, disable refused buttons, batch decisions, and keyboard shortcuts, and show the reason. A recipient who lost that authority gets the `role-required` refusal and the item stays open. Acknowledgements need no role.
 
 ### What the Planner shows
 

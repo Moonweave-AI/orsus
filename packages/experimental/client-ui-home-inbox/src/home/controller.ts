@@ -17,6 +17,7 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import { SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
+import { decisionAuthority } from '../inbox/authority.ts'
 import type { PlannerBlockDomain } from '../planner/block-storage.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
 import type {
@@ -161,7 +162,7 @@ export class HomeController extends TypertRemoteService {
       due,
       setup: setupProgress(snapshot, current, residents),
       checklistDismissed: this.config.blocks.table('home_checklists').get(checklistKey(current)) === true,
-      awaiting: awaiting.slice(0, this.config.home.awaitingLimit).map(item => this.awaitingView(item)),
+      awaiting: awaiting.slice(0, this.config.home.awaitingLimit).map(item => this.awaitingView(item, current)),
       awaitingTotal: awaiting.length,
       awaitingToday: awaiting.filter(item => item.createdAt >= dayStart.getTime() && item.createdAt <= now.getTime()).length,
       residents,
@@ -291,8 +292,9 @@ export class HomeController extends TypertRemoteService {
     return { id: item.id, title: item.title, body: item.body, createdAt: item.createdAt, unread: item.state === 'open' }
   }
 
-  private awaitingView(item: AwaitingInboxItem): HomeAwaitingItem {
+  private awaitingView(item: AwaitingInboxItem, viewer: VerifiedSpaceMember): HomeAwaitingItem {
     return {
+      authority: decisionAuthority(this.ctx, item, viewer),
       id: item.id,
       kind: item.kind,
       title: item.title,

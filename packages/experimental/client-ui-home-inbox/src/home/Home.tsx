@@ -16,6 +16,8 @@ import {
   readAutomations, type HomeAutomationRow, type HomeAutomations, type HomeAutomationsPort, type HomeGoal, type HomeGoalsPort,
 } from './supplements.ts'
 import type { InboxPort } from '../inbox/port.ts'
+import { authorityKey } from '../inbox/model.ts'
+import { permits } from '../inbox/sections.ts'
 import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate, dueWork, formatDueDay, type HomeDueTask } from './model.ts'
 import type { HomePort } from './port.ts'
 import type { HomeAwaitingItem, HomeCaptureResult, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
@@ -573,6 +575,7 @@ function AwaitingRow({ item, day, locale, t, disabled, decide, open, openInbox }
   readonly openInbox: (() => void) | undefined
 }): ReactNode {
   const review = open ?? openInbox
+  const limit = authorityKey(item.authority)
   return (
     <li className={css.row}>
       <span className={css.needIcon}><IconArchiveCheckOutlineRegular size={16} /></span>
@@ -584,14 +587,17 @@ function AwaitingRow({ item, day, locale, t, disabled, decide, open, openInbox }
           <span>{formatTime(item.createdAt, day, locale)}</span>
           {item.runsToolCall && review === undefined && <span>{t('today.reviewInInbox')}</span>}
         </p>
+        {limit !== undefined && <p className={css.sub}>{t(limit)}</p>}
       </div>
       <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={24} />
       {(decide || open || (item.runsToolCall && review)) && <div className={css.actions}>
         {item.runsToolCall && review && <Button variant="ghost" size="sm" onClick={review}>{t('today.reviewCall')}</Button>}
         {decide && <>
-          {!item.runsToolCall && <Button variant="ghost" size="sm" disabled={disabled} icon={<IconCheckOutlineRegular size={14} />}
+          {!item.runsToolCall && <Button variant="ghost" size="sm" disabled={disabled || !permits(item, 'approved')}
+            icon={<IconCheckOutlineRegular size={14} />}
             onClick={() => { void decide(item.id, 'approved') }}>{t('today.approve')}</Button>}
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={() => { void decide(item.id, 'rejected') }}>{t('today.reject')}</Button>
+          <Button variant="ghost" size="sm" disabled={disabled || !permits(item, 'rejected')}
+            onClick={() => { void decide(item.id, 'rejected') }}>{t('today.reject')}</Button>
         </>}
         {open && <Tooltip label={t('today.details')} side="bottom">
           <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('today.detailsFor', { title: item.title })} onClick={open}>

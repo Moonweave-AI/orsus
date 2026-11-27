@@ -9,6 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
+import { registerDecisionRouting } from './decision-routing.ts'
 import { inboxItemDomainSpec } from './schema.ts'
 import { HumanInboxProvider } from './service.ts'
 import type { HumanInboxService } from './types.ts'
@@ -18,6 +19,7 @@ export * from './errors.ts'
 export * from './schema.ts'
 export * from './service.ts'
 export * from './approval-answerer.ts'
+export * from './decision-routing.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -128,6 +130,8 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     approvalTtlMinutes: config.approvalTtlMinutes,
     fallbackApprovers: config.fallbackApprovers,
   })
+
+  ctx.inject(['spaceRegistry'], (spaceCtx) => { registerDecisionRouting(spaceCtx, provider, ctx.residents) })
 
   ctx.provide('humanInbox', provider)
 }

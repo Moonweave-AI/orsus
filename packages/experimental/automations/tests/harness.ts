@@ -70,6 +70,10 @@ export class FakeSpace implements AutomationSpacePort {
     return this.legacy
   }
 
+  owners(): readonly PrincipalId[] {
+    return []
+  }
+
   dueRecords(_scopePage: string, beforeMs: number): readonly RecordSnapshot[] {
     return this.dueList.filter(item => item.dueAt === null || item.dueAt <= beforeMs)
   }
@@ -88,7 +92,8 @@ export class FakeInbox {
     revokeResident: async () => undefined,
     expireRetiredRequests: async () => undefined,
     describeToolApproval: () => ({ approved: () => false, release: () => {} }),
-    post: (input: NewInboxItem) => {
+    registerRecipientRouter: () => () => undefined,
+    post: async (input: NewInboxItem, admit) => {
       if (this.failPost !== undefined) return Promise.reject(this.failPost)
       this.n += 1
       const item: HumanInboxItem = {
@@ -96,8 +101,9 @@ export class FakeInbox {
         basis: input.basis ?? {}, section: input.section ?? input.kind, state: 'open', createdAt: START.getTime(),
         ...(input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt }),
       }
+      await admit?.(item)
       this.items.set(item.id, item)
-      return Promise.resolve(item)
+      return item
     },
     postSystemAlert: (alert) => {
       if (this.failAlert !== undefined) return Promise.reject(this.failAlert)

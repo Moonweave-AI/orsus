@@ -93,6 +93,8 @@ A timer sweeps open items every `expirySweepSeconds`, and `decide` checks the ex
 
 The `approval/request` listener runs before ordinary approval listeners. It delegates only Agents whose Session chain has no durable resident binding, so a child or fork Session of a resident asks the resident's humans. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome. It checks the resident before posting and rechecks the binding and resident before returning `allowed-once`.
 
+When the Space registry is mounted, the inbox also adds the current owners of the deciding Space to each open `approval`, `draft`, `requisition`, or `proposal`: when it is posted, after an ownership change, and for stored items at startup. An Agent's request is decided in its persona page's Space. A human's organization escalation is decided in the active Spaces of its first addressee, or of its sender when the addressee has none. Earlier recipients keep the item, and being a recipient grants no authority to decide. Added recipients appear as a `rerouted` change without an audit entry. Other services add their own recipients with `registerRecipientRouter(router)`.
+
 | Event | Answer |
 |---|---|
 | A human approves | `allowed-once` |
@@ -124,7 +126,7 @@ This package contributes no prompt text or tool declarations, so it has no KV ca
 These are current package constraints, not a task backlog:
 
 - A tool call waiting for approval when the Host stops is not resumed. At the next start the inbox expires each open `approval` item that has a `toolCall`, with a `system` audit entry, so it cannot be approved afterwards. The model must issue the call again.
-- Recipients are fixed at post time; a later change of charter escalation does not re-address open items.
+- A later change of charter escalation or of a resident's persona page does not re-address open items by itself. Open decisions are routed again after a Space ownership change and at startup.
 - Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.
 
 <a id="dev-note"></a>

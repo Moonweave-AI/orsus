@@ -46,6 +46,7 @@ function recordingInbox(): Recording {
     fail: false,
     inbox: {
       revokeResident: async () => undefined,
+      registerRecipientRouter: () => () => undefined,
       expireRetiredRequests: () => Promise.reject(new Error('unused')),
       describeToolApproval: () => ({ approved: () => false, release: () => {} }),
       post: async (item) => {
