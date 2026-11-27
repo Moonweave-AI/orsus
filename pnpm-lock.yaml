@@ -14725,6 +14725,12 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@moonweaveai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@moonweaveai/dsh-sandbox':
         specifier: workspace:*
         version: link:../sandbox

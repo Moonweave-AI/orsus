@@ -244,3 +244,11 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Stays visible while collapsed: the command ran without Harness secret read protection. */
+.notice {
+  margin: 2px 0 2px 20px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-warn-label);
+}

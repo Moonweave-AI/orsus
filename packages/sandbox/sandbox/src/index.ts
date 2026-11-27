@@ -58,7 +58,17 @@ export interface SandboxExecutionPolicy {
    * that cannot enforce it must refuse before the process starts.
    */
   readDeny?: SandboxReadDeny
+  /**
+   * Host-secret read protection of a Session that has no {@link readDeny}. A
+   * route that can enforce it applies it as a read denial; any other route runs
+   * the execution without it and reports the protection as absent. It never
+   * accompanies `readDeny`, whose refusals it does not change.
+   */
+  hostSecretProtection?: SandboxReadDeny
 }
+
+/** Whether one execution route applies a policy's `hostSecretProtection`. */
+export type HostSecretProtectionStatus = 'enforced' | 'absent'
 
 /**
  * Enforcement completeness for this host. `partial` means an active backend or
@@ -128,6 +138,8 @@ export interface ConfinedArgv {
    * command never ran, while denial means confinement worked and blocked it.
    */
   runnerFailureRules: readonly RunnerFailureRule[]
+  /** Present only when the policy carried `hostSecretProtection` without `readDeny`. */
+  hostSecretProtection?: HostSecretProtectionStatus
 }
 
 /**
@@ -189,6 +201,17 @@ export abstract class SandboxProvider extends Service {
    *   the selected backend achieves for it.
    */
   abstract confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv>
+
+  /**
+   * Report whether {@link confine} would apply the policy's
+   * `hostSecretProtection`. A provider that overrides this applies the
+   * protection in `confine` exactly when it reports `enforced`.
+   * @param _policy - the confined policy about to run.
+   * @returns `absent` unless the provider overrides it.
+   */
+  hostSecretProtectionStatus(_policy: SandboxPolicy): HostSecretProtectionStatus {
+    return 'absent'
+  }
 }
 
 export default SandboxProvider

@@ -73,13 +73,15 @@ kind: "package-reference"
 
 `restrictReads` 允许一个所有者指定某个会话不得读取的路径；第二次注册会抛出错误。之后 `resolve` 在任何模式下都附加规范化的 `readDeny`，`readDenyOf` 向进程内读取方返回同一值。
 
+其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。
+
 ### 逐会话存储
 
 运行时切换是在对应会话日志中追加的一条仅写入日志的 `sandbox/mode` 事件——切换本身就是事件，任何机制都不会在带外修改模式状态。`effective = explicit grant ?? fold(events) ?? deployment default`，因此覆盖通过回放跨重启保留，两个会话也绝不会看到彼此状态。工作区标识无需事件：创建时记录的不可变 `SessionHeader.cwd` 是该会话每次调用使用的根。事件仍只进入日志；在每次请求前，归属方会把当前事实贡献给完整运行时上下文快照，agent loop（智能体循环）将该快照记录为一条带来源的 `user/message`。
 
 ### 模型可见文本
 
-`sandbox:policy` 贡献说明该模式与具体能力无关的文件操作约定，以及 `workspace-write` 下已记录的会话工作区。它不枚举已挂载能力；工具插件保留特定于操作的拒绝与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。
+`sandbox:policy` 贡献说明该模式与具体能力无关的文件操作约定，以及 `workspace-write` 下已记录的会话工作区。它不枚举已挂载能力；工具插件保留特定于操作的拒绝与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。当 `shellProtectionOf` 报告 `absent` 时，再追加一句说明。
 
 ### 源码地图
 
@@ -128,6 +130,14 @@ Current DSH file policy: workspace-write. Any available operation enforced by th
 
 ```markdown
 Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.
+```
+
+##### 缺少 Host 机密保护
+
+当不受限会话的 Shell 命令在没有该保护的情况下运行时（包括所有 `danger-full-access` 会话），作为第二行追加。
+
+```markdown
+Harness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.
 ```
 
 #### Token 影响

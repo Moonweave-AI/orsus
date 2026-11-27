@@ -202,11 +202,15 @@ interface StartedJob {
   readonly stopped: () => string | undefined
 }
 
+/** First line of a result from an unconfined executor, which no policy context sentence describes. */
+const UNPROTECTED_RESULT_NOTICE = '[Harness secret read protection is absent for this command]\n'
+
 /** Canonical background-handle properties shared by the pwsh output union. */
 const BACKGROUND_OUTPUT_PROPERTIES = {
   kind: { type: 'string', required: true, const: 'background' },
   jobId: { type: 'string', required: true },
   cwd: { type: 'string', required: true },
+  secretReadProtection: { type: 'string' },
 } as const
 /* jscpd:ignore-end */
 
@@ -441,6 +445,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                 jobId: { type: 'string', required: true },
                 timeoutMs: { type: 'number', required: true },
                 output: { type: 'string', required: true },
+                secretReadProtection: { type: 'string' },
               },
             },
             {
@@ -448,6 +453,7 @@ export function apply(ctx: Context, config: Config = {}): void {
               additionalProperties: false,
               properties: {
                 kind: { type: 'string', required: true, const: 'foreground' },
+                secretReadProtection: { type: 'string' },
                 cwd: { type: 'string', required: true },
                 exitCode: { required: true, oneOf: [{ type: 'integer' }, { type: 'null' }] },
                 signal: { required: true, oneOf: [{ type: 'string' }, { type: 'null' }] },
@@ -492,13 +498,17 @@ export function apply(ctx: Context, config: Config = {}): void {
         /* jscpd:ignore-end */
         render: (_args, value) => [{
           type: 'text',
-          text: value.kind === 'background'
-            ? `started background job ${value.jobId}`
-            : value.kind === 'promoted'
-              ? renderPwshPromoted(value)
-              : renderPwshResult(value as RenderablePwshResult, escalationModes),
+          text: (defaultMode === undefined && value.secretReadProtection === 'absent' ? UNPROTECTED_RESULT_NOTICE : '')
+            + (value.kind === 'background'
+              ? `started background job ${value.jobId}`
+              : value.kind === 'promoted'
+                ? renderPwshPromoted(value)
+                : renderPwshResult(value as RenderablePwshResult, escalationModes)),
         }],
-        presentationMeta: (_args, value) => ({ cwd: value.cwd }),
+        presentationMeta: (_args, value) => ({
+          cwd: value.cwd,
+          ...value.secretReadProtection === undefined ? {} : { secretReadProtection: value.secretReadProtection },
+        }),
       },
       /* jscpd:ignore-start -- the execute path mirrors dsh-tool-bash's by design (see the pwsh-tool-and-executor Agent Note). */
       async execute(args: PwshToolArgs, exec) {
@@ -516,6 +526,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         const policy = approvedMode === undefined
           ? standingPolicy
           : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
+        // A confined route reports through the provider; an unconfined executor never applies the protection.
+        const unprotected = defaultMode === undefined
+          ? exec.agent !== undefined && ctx.get('sandboxPolicy')?.protectionOf(exec.agent.session) !== undefined
+          : policy !== undefined && sandboxPolicy?.shellProtectionOf(policy) === 'absent'
+        const marked = <T extends object>(value: T): T & { secretReadProtection?: string } =>
+          unprotected ? { ...value, secretReadProtection: 'absent' } : value
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         const workdir = resolveWorkdir(args.workdir, cwd)
         const request: ShellExecRequest = {
@@ -536,7 +552,7 @@ export function apply(ctx: Context, config: Config = {}): void {
           // The caller owns cancellation until ctx.jobs commits detached ownership.
           if (exec.signal.aborted) throw toolAborted()
           const spec = ctx.shell.resolve({ ...request, onExpiry: 'none' })
-          return { kind: 'background' as const, jobId: startJob(jobs, args, exec, spec).id, cwd: spec.workdir }
+          return marked({ kind: 'background' as const, jobId: startJob(jobs, args, exec, spec).id, cwd: spec.workdir })
         }
         // A foreground call is a job the tool waits on, so the command is
         // visible and killable from the moment it starts and outlives the wait
@@ -551,13 +567,13 @@ export function apply(ctx: Context, config: Config = {}): void {
           } catch (error) {
             ctx.logger.warn(`pwsh: job registration refused, running in the foreground with the timeout kill instead: ${String(error)}`)
           }
-          if (attached !== undefined) return waitOnJob(jobs, attached, exec, spec)
+          if (attached !== undefined) return marked(await waitOnJob(jobs, attached, exec, spec))
         }
         const spec = ctx.shell.resolve({ ...request, signal: exec.signal })
         const foreground = await ctx.shell.execute(spec)
         const result = await foreground.result()
         if (result.aborted) throw toolAborted()
-        return canonicalPwshResult(result, spec.workdir)
+        return marked(canonicalPwshResult(result, spec.workdir))
       },
       /* jscpd:ignore-end */
       /* jscpd:ignore-start -- the background call card mirrors presentBashCall's by design (Agent Note). */

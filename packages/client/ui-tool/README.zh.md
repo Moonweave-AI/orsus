@@ -89,6 +89,8 @@ Auto 拒绝优先于按工具名选择的专门视图。其通用行保留调用
 
 展开后的状态圆点和文字使用静态语义色。操作回执和任务输出的标题保持中性色，展开时省略标题中的状态。中断回执仅确认已发出中断请求。
 
+记录的结果元数据带有 `secretReadProtection: 'absent'` 的终端卡片会显示本地化提示，折叠时同样可见。命令输出无法设置它。
+
 终端提示标签使用结果记录的 `cwd`。成功的旧根 shell 调用回退到原始工作区与调用参数中的 workdir；运行中的调用只有在 workdir 为绝对路径时才显示目录。终端发送不会根据 Session 推测进程目录。
 
 terminal model 使用浏览器安全入口 `@moonweaveai/dsh-spill-policy/notice` 的 `hasSpillNotice`，而非独立的 UI 匹配规则。[spill-policy README](../../spill/spill-policy/README.zh.md#shared-notice-ownership) 负责提示文本的格式化与识别。该检查保守地选择通用输出；匹配的文本无法证明其来源，回放也不改变已记录的结果字节。

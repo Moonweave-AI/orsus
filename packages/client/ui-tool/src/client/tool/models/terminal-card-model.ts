@@ -40,6 +40,8 @@ export function terminalBlockLabels(t: TranslateNS<'conversation'>): TerminalBlo
  * each render site.
  */
 export interface TerminalCardModel {
+  /** Set when the logged result says its command ran without Harness secret read protection. */
+  secretReadUnprotected?: true
   /**
    * The locale-neutral props {@link TerminalBlock} draws. The render site adds
    * `command` after resolving {@link copy} through its locale seat.
@@ -284,6 +286,11 @@ function terminalSendCall(name: string, args: Record<string, unknown>): Terminal
   }
 }
 
+/** Read the Host-authored result metadata, which command output cannot set. */
+function recordsUnprotectedRead(meta: unknown): boolean {
+  return meta !== null && typeof meta === 'object' && 'secretReadProtection' in meta && meta.secretReadProtection === 'absent'
+}
+
 /**
  * Parse the marker literals owned by `@moonweaveai/dsh-shell/render` without
  * importing that Host-only package into the Client dependency graph.
@@ -341,8 +348,9 @@ export function terminalCardModel(
     }
   }
   if (block.isError || (call.kind === 'shell' && call.persistent) || isSpilledShellCall(block)) return null
+  const protection = recordsUnprotectedRead(block.meta) ? { secretReadUnprotected: true as const } : {}
   if (call.kind === 'shell' && call.background) {
-    return { copy, card: { cwd, running: false, background: call.background } }
+    return { copy, card: { cwd, running: false, background: call.background }, ...protection }
   }
   const output = singleResultText(block)
   if (output === undefined) return null
@@ -356,5 +364,6 @@ export function terminalCardModel(
       signal: status.signal,
       running: false,
     },
+    ...protection,
   }
 }

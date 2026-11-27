@@ -85,11 +85,13 @@ describe('SandboxPolicyService', () => {
       mode: 'workspace-write',
       workspaceRoot: '/projects/first',
       sessionId: 'sess-first',
+      hostSecretProtection: expect.anything(),
     })
     expect(ctx.sandboxPolicy.resolve({ session: second })).toEqual({
       mode: 'read-only',
       workspaceRoot: '/projects/second',
       sessionId: 'sess-second',
+      hostSecretProtection: expect.anything(),
     })
     expect(ctx.sandboxPolicy.overrideOf(first)).toBeUndefined()
     expect(ctx.sandboxPolicy.overrideOf(second)).toBe('read-only')
@@ -116,6 +118,7 @@ describe('SandboxPolicyService', () => {
         mode: 'workspace-write',
         workspaceRoot: cwd,
         sessionId: 'sess-symlink-parent',
+        hostSecretProtection: expect.anything(),
       })
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -130,6 +133,7 @@ describe('SandboxPolicyService', () => {
       mode: 'danger-full-access',
       workspaceRoot: '/projects/approved',
       sessionId: 'sess-approved',
+      hostSecretProtection: expect.anything(),
     })
   })
 
@@ -171,11 +175,12 @@ describe('sandbox:policy request context', () => {
 
   it.each(['read-only', 'workspace-write', 'danger-full-access'] as const)('renders the exact %s policy without a capability inventory', async (mode) => {
     const ctx = await promptMounted({ mode, workspaceRoot: '/fallback' })
+    ctx.provide('sandbox', { hostSecretProtectionStatus: () => 'enforced' } as never)
     const workspaceRoot = '/projects/../projects/current'
     const expected = {
       'read-only': 'Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.',
       'workspace-write': `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(workspaceRoot)}. Some platform temporary areas may also be writable.`,
-      'danger-full-access': 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.',
+      'danger-full-access': 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.',
     } as const
 
     expect(await policyContext(ctx, session(`sess-${mode}`, '/projects/../projects/current'))).toBe(expected[mode])
@@ -247,5 +252,48 @@ describe('the sandbox/mode session kit', () => {
     const modeEvents = session.snapshotEvents().filter(e => e.type === 'sandbox/mode')
     expect(modeEvents).toHaveLength(1)
     expect(modeEvents[0]?.data).toEqual({ mode: 'danger-full-access' })
+  })
+})
+
+describe('Host-secret protection of ordinary Sessions', () => {
+  const NOTICE = 'Harness secret read protection is absent for shell commands under this policy'
+
+  it('names the Harness home for a Session and nothing for an agentless call', async () => {
+    const ctx = await mounted()
+    const active = session('sess-protected', '/projects/protected')
+    const resolved = ctx.sandboxPolicy.resolve({ session: active })
+    expect(resolved.readDeny).toBeUndefined()
+    expect(resolved.hostSecretProtection).toEqual(ctx.sandboxPolicy.fileReadDenyOf(active))
+    expect(resolved.hostSecretProtection?.roots.length).toBeGreaterThan(0)
+    expect(ctx.sandboxPolicy.resolve().hostSecretProtection).toBeUndefined()
+  })
+
+  it('never offers a restricted Session the protection that routes may drop', async () => {
+    const ctx = await mounted()
+    ctx.sandboxPolicy.restrictReads(() => ({ roots: [resolve(tmpdir(), 'restricted')], files: [], allow: [] }))
+    const active = session('sess-restricted', '/projects/restricted')
+    for (const mode of SANDBOX_MODES) {
+      const resolved = ctx.sandboxPolicy.resolve({ session: active, mode })
+      expect(resolved.readDeny).toBeDefined()
+      expect(resolved.hostSecretProtection).toBeUndefined()
+      expect(ctx.sandboxPolicy.shellProtectionOf(resolved)).toBeUndefined()
+    }
+    expect(ctx.sandboxPolicy.protectionOf(active)).toBeUndefined()
+    expect(ctx.sandboxPolicy.fileReadDenyOf(active)).toEqual(ctx.sandboxPolicy.readDenyOf(active))
+  })
+
+  it.each([
+    ['full access', 'danger-full-access', 'enforced', true],
+    ['an enforcing backend', 'workspace-write', 'enforced', false],
+    ['a backend that cannot enforce it', 'workspace-write', 'absent', true],
+    ['no sandbox provider', 'workspace-write', undefined, true],
+  ] as const)('tells the model about absent protection under %s', async (_name, mode, status, told) => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(SessionProjectionRegistry)
+    if (status !== undefined) ctx.provide('sandbox', { hostSecretProtectionStatus: () => status } as never)
+    await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: '/fallback' })
+    const text = await policyContext(ctx, session('sess-notice', '/projects/notice'))
+    expect(text?.includes(NOTICE)).toBe(told)
   })
 })

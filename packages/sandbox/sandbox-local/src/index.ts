@@ -34,8 +34,12 @@ import {
 } from '@moonweaveai/node-addon-system/landlock-run'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent, canonicalPath } from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxEnforcement, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import {
+  SandboxProvider, SandboxReadDenyUnenforceableError, SandboxUnavailableError, assertReadDenyAbsent, canonicalPath,
+} from '@moonweaveai/dsh-sandbox'
+import type {
+  ConfinedArgv, ConfinedSandboxMode, HostSecretProtectionStatus, RunnerFailureRule, SandboxEnforcement, SandboxPolicy,
+} from '@moonweaveai/dsh-sandbox'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { AclWriteGrant, assertTempRootOutsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@moonweaveai/dsh-sandbox-windows-acl'
 import { assertNever } from '@moonweaveai/dsh-util-values'
@@ -324,6 +328,12 @@ export class LocalSandboxProvider extends SandboxProvider {
    */
   async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
+    if (policy.hostSecretProtection !== undefined && policy.readDeny === undefined) {
+      const { hostSecretProtection, ...rest } = policy
+      const status = this.hostSecretProtectionStatus(policy)
+      const confined = await this.confine(argv, status === 'enforced' ? { ...rest, readDeny: hostSecretProtection } : rest, signal)
+      return { ...confined, hostSecretProtection: status }
+    }
     policy = { ...policy, workspaceRoot: canonicalPath(policy.workspaceRoot) }
     // A configured runner receives bwrap arguments, but nothing verifies that it applies them.
     if (this.runnerCommand !== undefined) {
@@ -350,6 +360,30 @@ export class LocalSandboxProvider extends SandboxProvider {
       denialSignatures: DENIAL_SIGNATURES[selected.runner],
       runnerFailureRules: RUNNER_FAILURE_RULES[selected.runner],
     })
+  }
+
+  /**
+   * Seatbelt and bubblewrap apply `hostSecretProtection`. A configured
+   * `runnerCommand`, Landlock, the Windows ACL runner, a host without a usable
+   * backend, and a bubblewrap mount layout that cannot cover a replaced secret
+   * file leave it absent.
+   * @param policy - the confined policy about to run.
+   * @returns whether {@link confine} applies the protection.
+   */
+  override hostSecretProtectionStatus(policy: SandboxPolicy): HostSecretProtectionStatus {
+    if (this.runnerCommand !== undefined) return 'absent'
+    const readDeny = policy.hostSecretProtection
+    try {
+      const { runner } = this.selectRunner(policy.mode)
+      if (runner === 'landlock' || runner === 'windows-acl') return 'absent'
+      if (runner === 'bwrap' && readDeny !== undefined) {
+        bwrapProfileArgs({ ...policy, workspaceRoot: canonicalPath(policy.workspaceRoot), readDeny })
+      }
+      return 'enforced'
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError || error instanceof SandboxReadDenyUnenforceableError) return 'absent'
+      throw error
+    }
   }
 
   /** The selected rung's runner invocation (program + profile arguments) for one policy. */

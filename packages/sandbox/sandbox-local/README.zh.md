@@ -89,6 +89,8 @@ Windows 档为每个工作区保留一个确定性写入 SID 和常驻 ACE，同
 
 当策略带有 `readDeny` 时，Seatbelt 在写入授权之后拒绝对受限路径的读写，重新开放允许的子树，禁止重命名受限路径及其祖先目录，隐藏其他进程的参数与环境变量（同时拒绝 `process-info*` 与 `sysctl*`，再放行固定的 sysctl 名称列表），并拒绝 LaunchServices、Apple events 和 launchd 作业创建。因此在此类会话中，读取进程表或其他 sysctl 名称的工具会失败。bubblewrap 在受限目录上挂载空的 tmpfs，将允许的子树绑定回来，用 `/dev/null` 遮蔽受限文件，并隐藏 `/run/user/<uid>`；尚不存在的受限路径不在覆盖范围内。bubblewrap 自有的进程命名空间与 `/proc` 使 Host 进程不可见。对于 `replaced` 的同级文件，Seatbelt 按名称模式拒绝；bubblewrap 会隐藏位于拒绝根目录之外的被替换文件所在的整个目录，当该目录不存在或包含工作区或某个允许子树时则拒绝该命令。Landlock、Windows ACL 运行器和配置的 `runnerCommand` 无法执行该限制，会拒绝命令。
 
+Seatbelt 与 bubblewrap 对普通会话的 `hostSecretProtection` 按与 `readDeny` 相同的方式执行。无法执行时，命令在没有它的情况下运行，结果报告 `absent`；而以 `readDeny` 给出的相同路径会被拒绝。
+
 ### 拒绝与 runner 失败方言
 
 每个 runner 的内核都有自己的拒绝方言，随每次包装以 `denialSignatures` 携带，`runnerFailureRules` 则给出每个 runner 的致命签名，因此消费方先分类 runner 拒绝，再检查拒绝签名。精确的字符串与退出码位于 [`src/index.ts`](src/index.ts)。

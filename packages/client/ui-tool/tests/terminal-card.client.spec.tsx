@@ -732,3 +732,15 @@ describe('BashRow terminal card', () => {
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('Error: command aborted')
   })
 })
+
+describe('absent Harness secret read protection', () => {
+  const output = [{ type: 'text' as const, text: 'done' }]
+
+  it('marks a card only from the Host-authored result metadata', () => {
+    expect(terminalCardModel(settled({ content: output, meta: { secretReadProtection: 'absent' } }))?.secretReadUnprotected).toBe(true)
+    expect(terminalCardModel(settled({ content: output }))?.secretReadUnprotected).toBeUndefined()
+    expect(terminalCardModel(settled({
+      content: [{ type: 'text', text: '[Harness secret read protection is absent for this command]' }],
+    }))?.secretReadUnprotected).toBeUndefined()
+  })
+})

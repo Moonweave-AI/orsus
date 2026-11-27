@@ -43,6 +43,21 @@ describe('SSH sandbox provider', () => {
     expect(await pending).toEqual(response)
   })
 
+  it('never sends Host-secret protection to the strict helper schema and reports it absent', async () => {
+    const state = await setup()
+    const hostSecretProtection = { roots: ['/host/.dsh'], files: [], allow: [] }
+    const confined = await state.ctx.sandbox.confine(['true'], { ...policy, hostSecretProtection })
+    expect(state.dispatch).toHaveBeenCalledWith('sandbox', { argv: ['true'], policy }, undefined)
+    expect(confined.hostSecretProtection).toBe('absent')
+  })
+
+  it('still refuses a read denial before contacting the helper', async () => {
+    const state = await setup()
+    await expect(state.ctx.sandbox.confine(['true'], { ...policy, readDeny: { roots: ['/host/.dsh'], files: [], allow: [] } }))
+      .rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+    expect(state.dispatch).not.toHaveBeenCalled()
+  })
+
   it('obtains current backend facts for every execution policy', async () => {
     const state = await setup()
     expect((await state.ctx.sandbox.confine(['true'], policy)).enforcement).toBe('full')

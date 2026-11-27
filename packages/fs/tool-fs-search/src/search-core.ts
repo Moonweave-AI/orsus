@@ -240,7 +240,7 @@ export async function runRipgrep(
     : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
   // ripgrep runs unconfined, so a restricted Session's search root is checked here and every result
   // path is checked again. Ripgrep does not follow symlinks it meets while walking a directory.
-  const deny = exec.agent === undefined ? undefined : ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session)
+  const deny = exec.agent === undefined ? undefined : ctx.get('sandboxPolicy')?.fileReadDenyOf(exec.agent.session)
   let searchArgv = argv
   if (deny !== undefined) {
     const separator = argv.indexOf('--')

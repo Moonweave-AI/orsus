@@ -4349,6 +4349,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'argv', description: 'the exact argv the caller is about to spawn (program plus arguments), NOT a shell string — a shell-shaped consumer passes `[\'bash\', \'-c\', command]`.' }, { name: 'policy', description: 'the file-effect policy this execution runs under, carried per call (see {@link SandboxPolicy}).' }, { name: 'signal', description: 'cancellation while the provider resolves the policy and runner.' }],
         returns: 'the argv to spawn instead, plus the enforcement completeness the selected backend achieves for it.',
       },
+      {
+        signature: 'hostSecretProtectionStatus(_policy: SandboxPolicy): HostSecretProtectionStatus',
+        description: 'Report whether confine would apply the policy\'s `hostSecretProtection`. A provider that overrides this applies the protection in `confine` exactly when it reports `enforced`.',
+        parameters: [{ name: '_policy', description: 'the confined policy about to run.' }],
+        returns: '`absent` unless the provider overrides it.',
+      },
     ],
   },
   {
@@ -4384,6 +4390,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Resolve the Host paths one Session must not read. In-process file readers check the result with `isReadDenied`.',
         parameters: [{ name: 'session', description: 'the calling Session.' }],
         returns: 'the canonical denial, or undefined when the Session is unrestricted.',
+      },
+      {
+        signature: 'protectionOf(session: Session): SandboxReadDeny | undefined',
+        description: 'Resolve the Host-secret read protection of a Session that no read restriction covers. A restricted Session never receives it, so it cannot reach a route that runs without the protection.',
+        parameters: [{ name: 'session', description: 'the calling Session.' }],
+        returns: 'the canonical protection, or undefined when the Session is restricted.',
+      },
+      {
+        signature: 'fileReadDenyOf(session: Session): SandboxReadDeny',
+        description: 'Resolve the Host paths in-process file readers must refuse for one Session: its read restriction, otherwise its Host-secret protection.',
+        parameters: [{ name: 'session', description: 'the calling Session.' }],
+        returns: 'the canonical denial to check with `isReadDenied`.',
+      },
+      {
+        signature: 'shellProtectionOf(policy: SandboxExecutionPolicy): HostSecretProtectionStatus | undefined',
+        description: 'Report whether a shell command under this policy gets the Host-secret read protection from the mounted sandbox provider. An executor that never calls the provider is outside this report.',
+        parameters: [{ name: 'policy', description: 'a policy from resolve.' }],
+        returns: 'the status, or undefined when the policy carries no protection.',
       },
       {
         signature: 'overrideOf(session: Session): SandboxMode | undefined',

@@ -69,6 +69,8 @@ kind: "package-reference"
 
 当已挂载的执行器约束命令（例如 `dsh-bash-sandbox`）时，被阻止的文件操作会报告为 `[sandbox: file access denied under <mode> mode]`——这是策略拒绝，不是命令失败。模型随后可以在同一轮次中用 `sandbox_permissions`（满足需要的最窄更宽模式）与一句 `justification` 重试完全相同的命令一次；该重试引发的审批提示就是用户同意的方式。只有发生真实拒绝后才请求更宽权限；被拒绝的升权对该命令即为最终结果。重复当前模式无需审批即可执行，更窄目标则在执行前失败。未提供 `sandbox_permissions` 时，`justification` 可以省略、为空字符串或仅含空白；未指定模式却提供非空理由会被拒绝。重复当前生效模式时也可省略理由或提供空白理由。请求不同模式时必须提供非空理由；升权仍需审批。
 
+当命令在没有 [Harness 机密读取保护](../../sandbox/sandbox-policy/README.zh.md#understand-the-implementation)的情况下运行时，结果值与记录的元数据带有 `secretReadProtection: 'absent'`，客户端将其显示为提示。使用无约束执行器时，结果文本还以 `[Harness secret read protection is absent for this command]` 开头。带读取限制的会话从不以这种方式运行。
+
 ### 可能出什么问题
 
 没有执行器提供方的组合永远不会激活该工具。没有任务运行时的后台调用会以 `background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs` 失败；没有沙箱执行器时的 `sandbox_permissions` 会以 `sandbox_permissions is not available in this composition (no sandboxing executor to escalate)` 失败。`enableRunInBackground: false` 会移除该参数，并在执行时拒绝强制后台调用。
