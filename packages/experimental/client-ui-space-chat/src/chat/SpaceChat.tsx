@@ -28,6 +28,9 @@ export interface SpaceChatInjected {
   readonly port: SpaceChatPort
   /** Verified member access in a Space-aware Client. */
   readonly memberAccess?: Context['uiSpaceMemberAccess'] | undefined
+  /** Space directory and the Space home, which tell a missing Space apart from a missing sign-in. */
+  readonly spaces?: Context['uiSpaceMembers'] | undefined
+  readonly setupSpace?: (() => void) | undefined
   /** Open a canonical link with the current member's source permissions. */
   readonly openReference?: Context['uiSpaceOpenReference'] | undefined
   /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
@@ -94,10 +97,24 @@ export function SpaceChat(props: SpaceChatProps): ReactNode {
 }
 
 function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Context['uiSpaceMemberAccess'] }) {
-  const { memberAccess, t } = props
+  const { memberAccess, spaces, setupSpace, t } = props
   const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
   const { revision, signal } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
-  if (signal === undefined || signal.aborted) return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
+  const subscribeSpaces = useCallback((listener: () => void) => spaces?.subscribe(listener) ?? (() => {}), [spaces])
+  const missingSpace = useSyncExternalStore(subscribeSpaces, () => {
+    const directory = spaces?.getSnapshot()
+    return directory !== undefined && directory.spaceId === null && directory.status !== 'loading'
+  })
+  const blocked = signal === undefined || signal.aborted
+  // Read the Spaces once, so a Space that exists is not reported missing.
+  useEffect(() => { if (blocked) void spaces?.refresh() }, [blocked, spaces])
+  if (blocked) {
+    if (missingSpace && setupSpace !== undefined) {
+      return <EmptyState illustration="people" title={t('space.none')} body={t('space.noneBody')}
+        primary={<Button variant="accent" onClick={setupSpace}>{t('space.setup')}</Button>} />
+    }
+    return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
+  }
   return <ChatPanel {...props} accessSignal={signal} key={revision} />
 }
 

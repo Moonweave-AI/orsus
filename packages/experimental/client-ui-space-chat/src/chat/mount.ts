@@ -73,10 +73,13 @@ export function registerSpaceChat(ctx: ClientContext): void {
       workspace.startSession(undefined, { prompt: { text: label, references: [chip] }, clearPreviousDraft: true, fresh: true })
     }
   }
+  const setupSpace = (): void => { ctx.get('uiSpaceNavigateSetup')?.('home') }
   const injected = (): SpaceChatInjected => ({
     port: ctx.remote.chatPage,
     startWorkSession: startWorkSession(),
     memberAccess: ctx.get('uiSpaceMemberAccess'),
+    spaces: ctx.get('uiSpaceMembers'),
+    setupSpace: ctx.get('uiSpaceNavigateSetup') === undefined ? undefined : setupSpace,
     openReference: ctx.get('uiSpaceOpenReference'),
     onRead: () => { changes.dispatchEvent(new Event('change')) },
   })

@@ -46,7 +46,7 @@ Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md)
 | `resident` and the Space registry | Resident and principal display names. |
 | Browser | `remote.chatPage`, `slots`, and `locale`; the optional `uiWorkspace` and `inputTriggers` services together add the work Session actions. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
 
-Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller with `space-chat/unauthenticated`, and the page tells the member to sign in.
+Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller with `space-chat/unauthenticated`, and the page tells the member to sign in. While no Space exists or is chosen, the page offers Create or choose a Space, which opens the Space home.
 
 ### Configuration
 

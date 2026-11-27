@@ -46,7 +46,7 @@ kind: "package-reference"
 | `resident` 与空间注册表 | 常驻智能体和 principal 的显示名。 |
 | 浏览器 | `remote.chatPage`、`slots` 和 `locale`；可选的 `uiWorkspace` 与 `inputTriggers` 服务一起提供工作会话操作。页面不需要宿主面板提供档案、路由或空间 id：空间就是已核验成员自己的空间。 |
 
-每次调用都需要通过 `space-peer-auth` 登录的空间成员。Host 以 `space-chat/unauthenticated` 拒绝其他调用者，页面会提示成员先登录。
+每次调用都需要通过 `space-peer-auth` 登录的空间成员。Host 以 `space-chat/unauthenticated` 拒绝其他调用者，页面会提示成员先登录。还没有或尚未选择空间时，页面提供“创建或选择空间”，点击后打开空间首页。
 
 ### 配置
 

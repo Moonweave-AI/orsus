@@ -202,6 +202,9 @@ export const zh = {
   'reject.circle-empty': '圈子里没有成员',
   'error.rejected': '服务拒绝了这次操作（{code}）',
   'error.unauthenticated': '请先以空间成员身份登录',
+  'space.none': '还没有空间',
+  'space.noneBody': '消息属于某个空间。请先创建或选择一个空间。',
+  'space.setup': '创建或选择空间',
   'error.invalid': '请求没有被接受，请检查内容后再试',
   'error.generic': '操作没有完成，请稍后重试',
 } satisfies Record<string, string>
@@ -408,6 +411,9 @@ export const en = {
   'reject.circle-empty': 'The circle has no members.',
   'error.rejected': 'The server declined this ({code}).',
   'error.unauthenticated': 'Sign in as a Space member first.',
+  'space.none': 'No Space yet',
+  'space.noneBody': 'Messages belong to a Space. Create one or choose one to continue.',
+  'space.setup': 'Create or choose a Space',
   'error.invalid': 'The request was not accepted. Check the text and try again.',
   'error.generic': 'That did not complete. Try again later.',
 } satisfies Record<SpaceChatKey, string>
