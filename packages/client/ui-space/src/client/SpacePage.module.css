@@ -1279,7 +1279,7 @@
 .fileAnnotations summary { cursor: pointer; }
 .fileAnnotations label { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
 .fileAnnotations input { width: 80px; }
-.fileAnnotations textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-default); border-radius: var(--dsw-radius-lg); font: inherit; }
+.fileAnnotations textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); font: inherit; }
 .fileAnnotations textarea::placeholder { color: var(--dsw-alias-label-tertiary); }
 .imagePreview { display: grid; gap: 8px; justify-items: start; }
 .imageDialog { width: min(1100px, 100%); max-height: 100%; overflow-y: auto; }
@@ -1523,7 +1523,7 @@
   height: 42px;
   place-items: center;
   margin-block-end: 8px;
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-md);
 }
 .trashEmpty > h2 { margin: 0; color: var(--dsx-text-1); font: var(--dsx-type-section); }

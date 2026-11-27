@@ -123,26 +123,21 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
   },
   {
-    file: PLUGIN_MANAGER,
-    selector: '.detailTop',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
-    file: PLUGIN_MANAGER,
-    selector: '.moreHead',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
     file: PLATFORM_OVERLAY,
     selector: '.header',
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',
     height: ['height', '48px'],
   },
   {
-    file: 'client/ui-space/src/client/SpaceLanding.module.css',
-    selector: '.returnBar',
+    file: 'client/ui-space/src/client/SpacePage.module.css',
+    selector: '.toolbar',
     markup: 'client/ui-space/src/client/SpacePage.tsx',
-    height: ['min-height', '36px'],
+    height: ['min-height', '40px'],
+  },
+  {
+    file: 'client/ui-space/src/client/SpaceFilesPage.module.css',
+    selector: '.header',
+    markup: 'client/ui-space/src/client/SpaceFilesPage.tsx',
   },
   {
     file: WORK_PAGES,
@@ -153,6 +148,12 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: WORK_PAGES,
     selector: '.detailHeader',
     markup: WORK_MARKUP,
+  },
+  {
+    file: WORK_PAGES,
+    selector: '.taskBar',
+    markup: WORK_MARKUP,
+    height: ['min-height', '36px'],
   },
 ]
 

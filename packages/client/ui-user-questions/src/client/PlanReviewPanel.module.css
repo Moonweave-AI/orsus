@@ -16,6 +16,8 @@
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .header {
@@ -89,7 +91,7 @@
   margin: 8px 16px 0;
   padding: 8px 10px;
   resize: vertical;
-  border: 1px solid var(--dsw-alias-border-l3);
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-overlay);
   color: inherit;

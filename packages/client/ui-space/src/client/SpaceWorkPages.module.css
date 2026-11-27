@@ -67,7 +67,7 @@
 .taskProject { grid-area: project; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taskProject, .taskDue { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .taskProject:not(:empty)::before {
-  display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%;
+  display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; corner-shape: round;
   background: var(--dsw-alias-brand-accent); content: '';
 }
 .taskDue { grid-area: due; display: flex; justify-self: end; align-items: center; gap: 4px; white-space: nowrap; }
@@ -301,4 +301,4 @@
 .taskUndo > span { min-width: 0; overflow-wrap: anywhere; }
 .taskUndo > button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .taskPage { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(880px, 100%); margin-inline: auto; }
-.taskPage > button { align-self: flex-start; }
+.taskBar { display: flex; flex: none; align-items: center; min-height: 36px; }

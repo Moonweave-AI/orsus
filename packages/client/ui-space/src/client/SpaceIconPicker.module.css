@@ -1,5 +1,5 @@
 .picker { width: min(360px, calc(100vw - 40px)); max-width: 100%; box-sizing: border-box; padding: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); }
-.tabs { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-default); }
+.tabs { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 .tabs > button { min-height: 32px; padding: 4px 8px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .tabs > button[aria-selected='true'] { color: var(--dsw-alias-label-primary); box-shadow: inset 0 -2px var(--dsw-alias-label-primary); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); max-height: 280px; overflow: auto; gap: 4px; padding: 8px 2px; }

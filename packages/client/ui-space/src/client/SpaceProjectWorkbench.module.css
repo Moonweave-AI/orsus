@@ -5,7 +5,7 @@
 .pane { container-type: inline-size; }
 .pane + .pane { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
 .tabs { display: flex; flex-shrink: 0; min-height: 36px; overflow-x: auto; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
-.pane[data-focused] > .tabs { background: var(--dsw-alias-bg-layer-2); }
+.pane[data-focused] > .tabs { background: var(--dsw-alias-bg-layer-2); --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2); }
 .tab { display: flex; flex-shrink: 0; max-width: 240px; border-inline-end: 0.5px solid var(--dsw-alias-border-l2); }
 .tab button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px; border: 0; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; cursor: pointer; }
 .tab button > span:not(.dirty) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

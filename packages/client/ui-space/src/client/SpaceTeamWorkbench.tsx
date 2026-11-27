@@ -245,6 +245,9 @@ function Workbench(props: WorkbenchProps) {
     : workProjectDashboard({ projects, shown: matchingProjects, tasks, snapshot, avatars: screen.avatars, now, t, onOpen: openProject })
   const taskMode = selection.mode === 'tasks'
   const closeTaskPage = (): void => { actions.setTeamSelection({ taskId: null }) }
+  const taskBar = <header className={pageCss.taskBar} data-window-drag>
+    <Button size="sm" variant="ghost" onClick={closeTaskPage}><IconChevronLeftOutlineRegular size={14} />{t('work.task.back')}</Button>
+  </header>
   const taskPage = pageTaskId === null || snapshot === null || screen.spaceId === null ? undefined
     : spaceTask(screen, { spaceId: screen.spaceId, actorId: screen.actorId, taskId: pageTaskId })
   return <div className={css.page} data-team-workbench onKeyDown={focusSearch}>
@@ -258,13 +261,13 @@ function Workbench(props: WorkbenchProps) {
         <Button onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button>
       </> : <StateDot state="ongoing" size={24} />}
     </main> : <main ref={mainRef} className={pageCss.page} data-project-detail={isProjectDetail || undefined}>
-      {pageTaskId !== null ? <div className={pageCss.taskPage} data-window-drag>
+      {pageTaskId !== null ? <div className={pageCss.taskPage}>
         {screen.accessStale === true && screen.status !== 'error' ? <StateDot state="ongoing" size={24} />
           : taskPage === undefined ? <>
+            {taskBar}
             <p role="status">{t('work.task.unavailable')}</p>
-            <Button size="sm" variant="ghost" onClick={closeTaskPage}><IconChevronLeftOutlineRegular size={14} />{t('work.task.back')}</Button>
           </> : <>
-            <Button size="sm" variant="ghost" onClick={closeTaskPage}><IconChevronLeftOutlineRegular size={14} />{t('work.task.back')}</Button>
+            {taskBar}
             <SpaceTaskDetail key={pageTaskId} {...props} screen={screen} snapshot={taskPage.snapshot} taskId={pageTaskId}
               onClose={closeTaskPage} onTrashed={closeTaskPage} />
           </>}
