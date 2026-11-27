@@ -24,6 +24,7 @@ async function fixture() {
   cleanups.push(() => host.dispose())
   await host.ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
   await host.ctx.plugin(WorkspaceRegistry)
+  await host.ctx.plugin(DataFiles, new DataFiles.Config())
   const workspace = await host.ctx.workspaceRegistry.create(directory, 'Linked source')
   await writeFile(join(directory, 'first.txt'), 'First source')
   await writeFile(join(directory, 'second.txt'), 'Second source')
@@ -42,7 +43,6 @@ async function fixture() {
 
 async function dataFixture() {
   const result = await fixture()
-  await result.host.ctx.plugin(DataFiles, new DataFiles.Config())
   const access = { actorId: 'owner', scopes: [{ sourceKind: 'files', scopeId: result.mountId }] }
   const tree = result.host.ctx.dataTree
   result.host.api.dataQuery = async request => ({ ok: true, value: await tree.query(access, request.target, request) })
@@ -225,7 +225,7 @@ it('stops a transfer after mount removal and after the active actor changes', as
   }
 })
 
-it('rebinds a saved tab to the Data Tree version of the written bytes and drops the earlier history', async () => {
+it('keeps source identity and exact saved-version history through a project save', async () => {
   const f = await dataFixture()
   await f.store.projects.browseProject(f.mountId)
   await f.store.projects.openProjectFile(f.mountId, 'first.txt')
@@ -237,12 +237,11 @@ it('rebinds a saved tab to the Data Tree version of the written bytes and drops 
   f.store.projects.editProjectFile(f.first, 'Saved through the mount')
   expect(await f.store.projects.saveProjectFile(f.first)).toBe(true)
   const saved = f.state()!.tabs[f.first]!
-  expect(saved.dataObject!.version.digest).toBe(createHash('sha256').update('Saved through the mount').digest('hex'))
-  expect(saved.dataObject!.version.versionId).not.toBe(original.version.versionId)
-  expect(saved.checkpoint).toBeUndefined()
+  expect(saved.dataObject!.target).toEqual(original.target)
+  expect(saved.checkpoint).toEqual({ coverage: 'complete', recoverability: 'complete' })
+  expect(saved.dataHistory).toHaveLength(2)
+  expect(saved.dataHistory!.every(version => version.target.objectId === original.target.objectId)).toBe(true)
   expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('Saved through the mount')
-  await f.store.projects.loadProjectHistory(f.first)
-  expect(f.state()!.tabs[f.first]!.dataHistory?.map(version => version.target)).toEqual([saved.dataObject!.target])
 })
 
 it('preserves the local buffer when an external edit invalidates the exact loaded file version', async () => {

@@ -587,16 +587,30 @@ describe('editing, saving, discarding and closing', () => {
     expect(h.project().tabs[key]).toMatchObject({ draft: null, saveFailure: null, digest: 'saved-digest' })
   })
 
-  it('rebinds a saved tab to the Data Tree version of the saved bytes only', async () => {
-    const digest = bytesDigest(new TextEncoder().encode('edited'))
-    for (const observed of [digest, 'someone-else']) {
-      const next = object('source', { path: 'src/a.txt', version: { ...source.version, versionId: 'v2', digest: observed } })
-      const h = harness({ saveProject: async () => ok({ digest, byteSize: 6 }),
-        browseProject: async () => ok({ entries: [entry('src/a.txt', next)], truncated: false }) })
-      h.seed({ [key]: tab({ dataObject: source, draft: 'edited' }) })
-      expect(await h.store.saveProjectFile(key)).toBe(true)
-      expect(h.project().tabs[key]!.dataObject).toEqual(observed === digest ? next : source)
-    }
+  it.each([['absent', 'not-saved'], ['unknown', 'unconfirmed'], [undefined, 'unconfirmed']])(
+    'reports a save-failed outcome of %s as %s and keeps the draft', async (outcome, expected) => {
+      const h = harness({ saveProject: async () => ({ ok: false, error: new RemoteError('space-project/save-failed' as 'space/forbidden',
+        'Reason', { relativePath: 'src/a.txt', outcome }) }) })
+      h.seed({ [key]: tab({ draft: 'mine' }) })
+      expect(await h.store.saveProjectFile(key)).toBe(false)
+      expect(h.project().tabs[key]).toMatchObject({ draft: 'mine', saveFailure: expected })
+    })
+
+  it('records the editing limit of a too-large refusal', async () => {
+    const h = harness({ saveProject: async () => ({ ok: false, error: new RemoteError('space-project/too-large' as 'space/forbidden',
+      'Large', { relativePath: 'src/a.txt', limit: 12 }) }) })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ draft: 'mine', saveFailure: 'too-large', saveLimit: 12 })
+  })
+
+  it('reads history on screen again after a save', async () => {
+    const history = vi.fn(async () => resolved({ items: [], completeness: 'complete' }))
+    const h = harness({ saveProject: async () => ok({ digest: 'd', byteSize: 6 }), dataHistory: history })
+    h.seed({ [key]: tab({ dataObject: source, dataHistory: [source.version], draft: 'edited' }) })
+    expect(await h.store.saveProjectFile(key)).toBe(true)
+    expect(history).toHaveBeenCalledTimes(1)
+    expect(h.project().tabs[key]).toMatchObject({ dataObject: source, dataHistory: [] })
   })
 
   it('ignores a save, read or failure that lands after the tab closed', async () => {
@@ -739,9 +753,10 @@ describe('new files', () => {
     expect(h.project().tabs).toEqual({})
   })
 
-  it.each(['.git/config', 'nested/.GIT/hooks/new'])('reports creating %s as a Git metadata refusal', async (path) => {
-    const { h } = create(async () => refused('No', 'space-project/invalid-path'))
-    expect(await h.store.createProjectFile('mount', path, '')).toEqual({ status: 'repository-metadata' })
+  it('reports a named Git metadata refusal of a new file', async () => {
+    const { h } = create(async () => ({ ok: false, error: new RemoteError('space-project/invalid-path' as 'space/forbidden', 'No',
+      { relativePath: '.git/config', reason: 'repository-metadata' }) }))
+    expect(await h.store.createProjectFile('mount', '.git/config', '')).toEqual({ status: 'repository-metadata' })
     expect(h.project().tabs).toEqual({})
   })
 

@@ -27,11 +27,15 @@ export type ProjectCreateOutcome =
   | { readonly status: 'created' }
   | { readonly status: typeof CREATE_REFUSALS[number] | 'repository-metadata' | 'absent' | 'unknown' }
 
+/** One field of a refusal's details, which arrive over the wire. */
+function detail(error: { readonly details?: unknown }, name: string): unknown {
+  const details = error.details
+  return typeof details === 'object' && details !== null ? Object.getOwnPropertyDescriptor(details, name)?.value : undefined
+}
+
 /** Whether a refusal names Git metadata as its reason. */
 function namesRepositoryMetadata(error: { readonly code: string; readonly details?: unknown }): boolean {
-  const details = error.details
-  return error.code === 'space-project/invalid-path' && typeof details === 'object' && details !== null
-    && 'reason' in details && details.reason === 'repository-metadata'
+  return error.code === 'space-project/invalid-path' && detail(error, 'reason') === 'repository-metadata'
 }
 
 /**
@@ -41,6 +45,10 @@ function namesRepositoryMetadata(error: { readonly code: string; readonly detail
  */
 function saveFailure(error: { readonly code: string; readonly details?: unknown }): ProjectSaveFailure {
   if (namesRepositoryMetadata(error)) return 'repository-metadata'
+  if (error.code === 'space-project/save-failed') {
+    // Only an explicit `absent` establishes that none of the text was published.
+    return detail(error, 'outcome') === 'absent' ? 'not-saved' : 'unconfirmed'
+  }
   const { code } = error
   switch (code) {
     case 'space-project/conflict': return 'conflict'
@@ -50,6 +58,12 @@ function saveFailure(error: { readonly code: string; readonly details?: unknown 
     case 'space-project/not-text': return 'not-text'
     default: return code.startsWith('gateway/') ? 'unconfirmed' : 'failed'
   }
+}
+
+/** The Host's editing limit in bytes, when a refusal states one. */
+function saveLimit(error: { readonly details?: unknown }): number | undefined {
+  const limit = detail(error, 'limit')
+  return typeof limit === 'number' ? limit : undefined
 }
 
 /** Last file of a pane other than the excluded one. */
@@ -491,36 +505,12 @@ export class ProjectStore {
       body: { kind: 'text', text, mediaType: tab.body.kind === 'text' ? tab.body.mediaType : 'text/plain' },
       digest: result.value.digest, draft: currentText === text ? null : currentText,
       saving: false, error: null, saveFailure: null }
-      : { ...buffer, saving: false, error: result.error.message, saveFailure: saveFailure(result.error) }
+      : { ...buffer, saving: false, error: result.error.message, saveFailure: saveFailure(result.error),
+        saveLimit: saveLimit(result.error) }
     this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
-    if (result.ok && tab.dataObject !== undefined && this.currentScope() === scope) {
-      await this.observeSavedVersion(spaceId, actorId, key, result.value.digest)
-    }
+    // The save added a version to the same file, so history already on screen is read again.
+    if (result.ok && tab.dataHistory !== undefined && this.currentScope() === scope) await this.loadProjectHistory(key)
     return result.ok && this.projectState(scope).tabs[key]?.draft === null
-  }
-
-  /** Rebind a tab to the Data Tree version of the bytes it just saved, so history and checkpoints address them. */
-  private async observeSavedVersion(spaceId: string, actorId: string, key: string, digest: string): Promise<void> {
-    const scope = projectScope(spaceId, actorId), tab = this.projectState(scope).tabs[key]
-    if (tab === undefined) return
-    await this.loadProjectDirectory(spaceId, actorId, tab.mountId, tab.relativePath.split('/').slice(0, -1).join('/'))
-    let object = this.listedEntries(scope, tab.mountId).find(item => item.relativePath === tab.relativePath)?.dataObject
-    // A listing omits the content digest until the version has been read.
-    if (object !== undefined && object.version.digest === undefined && this.host.api.dataRead !== undefined) {
-      try {
-        const read = await this.host.api.dataRead({ reference: { target: object.target, selection: { mode: 'current' } },
-          offset: 0, maxBytes: 1024 * 1024 })
-        if (read.ok && read.value.status === 'resolved') object = read.value.value.object
-      } catch (error) {
-        // The save is already confirmed; without this read the tab keeps its earlier version identity.
-        void error
-      }
-    }
-    const state = this.projectState(scope), latest = state.tabs[key]
-    if (latest === undefined || latest.digest !== digest || object?.version.digest !== digest) return
-    // The Host publishes a save as a replacement file, so listed history and checkpoint belong to the earlier version.
-    const { dataHistory: _history, checkpoint: _checkpoint, ...kept } = latest
-    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...kept, dataObject: object, dataHistoryPartial: false } } })
   }
 
   /**
@@ -582,9 +572,7 @@ export class ProjectStore {
       } else {
         // Any other error, such as a lost connection, says nothing about whether the file was published.
         const refusal = CREATE_REFUSALS.find(reason => result.error.code === `space-project/${reason}`) ?? 'unknown'
-        // Creation refuses a `.git` path as an invalid path, with or without naming that reason.
-        outcome = { status: refusal === 'invalid-path' && (namesRepositoryMetadata(result.error)
-          || relativePath.split(/[\\/]/u).some(segment => segment.toLowerCase() === '.git')) ? 'repository-metadata' : refusal }
+        outcome = { status: namesRepositoryMetadata(result.error) ? 'repository-metadata' : refusal }
       }
     } catch (error) {
       // A carrier failure leaves the same uncertainty.
