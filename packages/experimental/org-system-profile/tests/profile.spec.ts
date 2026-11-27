@@ -129,7 +129,8 @@ describe('organization system profile bundle', () => {
 
     it('validates every configured row against its package schema', () => {
       expect(residentConfig(resolved(residentConfig, 'resident'))).toMatchObject({
-        maxResidents: 24, requireToolPolicy: true, requireBudgetAdmission: true, requireWorkforceAdmission: true,
+        maxResidents: 24, requireToolPolicy: true, requireReadIsolation: true,
+        requireBudgetAdmission: true, requireWorkforceAdmission: true,
       })
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
       expect(row('workforce').config).toBeUndefined()

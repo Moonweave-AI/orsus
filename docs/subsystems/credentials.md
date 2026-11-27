@@ -317,6 +317,14 @@ A CredentialKey answers "what credential does this plugin hold for this id". Not
 
 ```ts cordis-catalog
 /**
+ * Host files that hold secrets this provider serves. Compositions that run
+ * restricted agents deny those Sessions read and write access to them. A
+ * provider that keeps secrets in files must name every one.
+ * @returns absolute Host paths; empty when the provider reads no files.
+ */
+secretPaths(): readonly string[]
+
+/**
  * Register a caller check for {@link resolve}, {@link readRecord}, and {@link modifyRecord}.
  * With no registration, those methods keep their previous behavior. Every registration must allow the credential.
  * A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading

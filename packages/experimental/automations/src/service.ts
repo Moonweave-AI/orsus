@@ -22,7 +22,8 @@ import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
 import type { PendingExternal, ruleDomainSpec, runDomainSpec } from './schema.ts'
 import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, TRIGGER_KINDS } from './types.ts'
 import type {
-  ActionReceipt, AutomationAction, AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
+  ActionReceipt, AutomationAction, AutomationApprovalAuthority,
+  AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
   AutomationRule, AutomationRulePatch,
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
   AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RunQuery,
@@ -231,6 +232,15 @@ export class AutomationsEngine implements AutomationsService {
   /** @inheritDoc */
   proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined {
     return this.ruleDomain.table('proposal_decisions').get(JSON.stringify([principal, proposalId]))
+  }
+
+  /** @inheritDoc */
+  approvalAuthority(itemId: string): AutomationApprovalAuthority | undefined {
+    const row = this.runDomain.table('pending_external').get(itemId)
+    if (row === undefined) return undefined
+    const rule = this.ruleDomain.table('rules').get(row.ruleId)
+    if (rule === undefined || rule.authorizer !== row.approver) return undefined
+    return { authorizer: rule.authorizer, scopePage: rule.scopePage }
   }
 
   /** @inheritDoc */

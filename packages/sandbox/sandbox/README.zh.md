@@ -75,6 +75,8 @@ kind: "package-reference"
 
 -----
 
+策略可以携带 `readDeny`，即某个会话在任何模式下都不得读取的 Host 规范路径。`resolveReadDeny` 构建它，`isReadDenied` 供进程内读取方检查单个路径，并匹配符号链接、大小写与 Unicode 写法以及硬链接。无法执行该限制的提供方或执行器调用 `assertReadDenyAbsent`，它会在任何进程启动前抛出 `SandboxReadDenyUnenforceableError`（`SANDBOX_UNAVAILABLE`）。`danger-full-access` 运行（包括已批准的提权）就是这样的路径。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

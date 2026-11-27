@@ -23,7 +23,7 @@ import type { JobId, JobRegistry, JobView } from '@moonweaveai/dsh-jobs'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type {} from '@moonweaveai/dsh-shell-env'
 import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
+import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
 import type { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
 import { DSH_ENV_PREFIX } from '@moonweaveai/dsh-shell'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
@@ -477,6 +477,11 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       async execute(args: BashToolArgs, exec) {
         // Description is display metadata; workdir defaults to the caller's session.
+        // An executor without a sandbox ignores policy, so a Session with a read denial cannot use it.
+        if (defaultMode === undefined && exec.agent !== undefined
+          && ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session) !== undefined) {
+          throw new SandboxReadDenyUnenforceableError('the unconfined shell executor')
+        }
         const standingPolicy = resolveSandboxPolicy(exec)
         validateBashArgs(args, standingPolicy?.mode)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined

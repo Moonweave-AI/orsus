@@ -72,6 +72,7 @@ function noticeText(notice: DecisionNotice, t: InboxTranslate): string {
     case 'unknown': return t('approval.unknown')
     case 'change-unknown': return t('change.unknown')
     case 'refused': return t('approval.refused', { count: notice.count })
+    case 'refused-role': return t('approval.roleRequired', { count: notice.count })
     case 'change-refused': return t('change.refused', { count: notice.count })
   }
 }

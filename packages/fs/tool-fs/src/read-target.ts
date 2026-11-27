@@ -7,6 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { FsError } from '@moonweaveai/dsh-fs'
 import type { FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
 import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { assertSessionMayAccess } from './read-guard.ts'
 import { sessionResolveOptions } from './session-cwd.ts'
 
 /**
@@ -22,6 +23,7 @@ export async function resolveRegularReadTarget(
   requestedPath: string,
 ): Promise<{ target: FsTarget; info: FsInfo }> {
   const target = await ctx.fs.resolve(requestedPath, await sessionResolveOptions(ctx, exec))
+  assertSessionMayAccess(ctx, exec, target)
   const info = await ctx.fs.stat(target, exec.signal)
   if (info === undefined) {
     ctx.emit('fs/observed', target, { kind: 'absent' }, exec)

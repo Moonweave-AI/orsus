@@ -129,6 +129,8 @@ An external action runs only after `ctx.autonomy` allows it for the rule authori
 
 The engine reads the inbox decision again after indexing the approval, so a decision made while the original run is still saving receipts is processed without restarting.
 
+`approvalAuthority(itemId)` returns the current authorizer and scope page behind a pending external-action approval, so a decision surface can recheck them.
+
 ### Existing Space automations
 
 Space property automations and button triggers appear in `list` and `get` as read-only rules with the id `legacy:<trigger id>` and no actions; `origin.agentId` names the AI member Space mentions in a comment on the row. Space still runs them exactly as before, and the engine never dispatches them, so nothing fires twice. A trigger whose authorization lapsed is listed as disabled.

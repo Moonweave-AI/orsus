@@ -18,6 +18,7 @@ import { residentBindingForSession, ResidentSessionAncestry } from './binding.ts
 import { installAdmissionOwnerGate } from './owner-gate.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { openResidentDomain } from './charter-migration.ts'
+import { installResidentReadIsolation } from './read-isolation.ts'
 import { validateResidentStore } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
@@ -70,6 +71,8 @@ export interface Config {
   threadIdleCloseMinutes: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
+  /** Refuse every resident tool call while no sandbox policy enforces read isolation; requires `requireToolPolicy`. */
+  requireReadIsolation: boolean
   /** Refuse resident admission, model requests, and credential access while no budget admission is registered. */
   requireBudgetAdmission: boolean
   /** Refuse resident admission, model requests, and credential access while no Workforce admission is registered. */
@@ -88,6 +91,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
   threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
   requireToolPolicy: z.boolean().default(false),
+  requireReadIsolation: z.boolean().default(false),
   requireBudgetAdmission: z.boolean().default(false),
   requireWorkforceAdmission: z.boolean().default(false),
   episodeExtraction: z.union([z.object({
@@ -159,6 +163,9 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   if (config.requireToolPolicy && (policyTools === undefined || ctx.get('sessions') === undefined)) {
     throw new Error('Resident tool policy requires ctx.tools and ctx.sessions.')
   }
+  if (config.requireReadIsolation && !config.requireToolPolicy) {
+    throw new Error('Resident read isolation requires requireToolPolicy.')
+  }
   const extraction = config.episodeExtraction
   if (extraction !== undefined) {
     const llm = ctx.get('llm')
@@ -224,6 +231,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       ?? (await ctx.get('sessionPersistence')?.stat(id, { signal }))?.header,
   )
   ctx.on('session/prepare-agent-use', (session, signal) => bindings.prepare(session, signal))
+  const readIsolationInstalled = installResidentReadIsolation(ctx, bindings)
   const requiredOwners: ResidentAdmissionOwner[] = []
   if (config.requireBudgetAdmission) requiredOwners.push('budget')
   if (config.requireWorkforceAdmission) requiredOwners.push('workforce')
@@ -280,7 +288,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   if (policyTools !== undefined) {
     // oxlint-disable-next-line typescript/no-non-null-assertion -- requireToolPolicy checks sessions before installing the policy
     const seat = new ResidentToolPolicySeat(bindings, id => ctx.get('sessions')!.get(id),
-      id => controls.isResidentFrozen(id) || registry.get(id)?.state === 'archived')
+      id => controls.isResidentFrozen(id) || registry.get(id)?.state === 'archived',
+      () => !config.requireReadIsolation || readIsolationInstalled())
     toolPolicy = seat
     ctx.effect(function* () {
       yield policyTools.guardBody(seat.guard)

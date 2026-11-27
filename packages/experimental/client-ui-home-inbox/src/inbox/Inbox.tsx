@@ -5,7 +5,7 @@ import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { ToolCallDetail } from './ToolCallDetail.tsx'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
-import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
+import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, refusalKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
 import type { InboxDecisions, InboxDraft } from './pending-decisions.ts'
@@ -219,7 +219,7 @@ export function Inbox({
       if (result.ok) {
         noticeRef.current = result.value.failed.length === 0
           ? undefined
-          : { key: 'error.decide', count: result.value.failed.length }
+          : { key: refusalKey(result.value), count: result.value.failed.length }
         setSelected(current => current.filter(id => !settled.includes(id)))
         complete?.(settled, result.value.failed.length !== 0)
       } else {

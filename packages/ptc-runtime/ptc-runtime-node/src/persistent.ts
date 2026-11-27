@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import type { PtcRunRequest, PtcRunSpec, PtcRunResult, PtcRunSandbox, PtcRunFailure, PtcBindingNamespace, PtcJsonValue } from '@moonweaveai/dsh-ptc-runtime'
 import { clampTimeout } from '@moonweaveai/dsh-timeout'
-import { SandboxUnavailableError, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
+import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
 import type { PolicyProcesses } from './policy-processes.ts'
@@ -187,6 +187,7 @@ class Kernel {
     if (this.closed) return
     const argv = [executable, `--max-old-space-size=${this.config.maxOldGenerationSizeMb}`, ...bootstrapArgs(this.ctx.fs, this.config.launch, this.config.maxMessageBytes, true)]
     const policy = this.policy
+    if (policy.mode === 'danger-full-access') assertReadDenyAbsent(policy, 'danger-full-access mode')
     this.confined = policy.mode === 'danger-full-access' ? undefined : await this.ctx.sandbox.confine(argv, { ...policy, mode: policy.mode }, this.controller.signal)
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Cancellation can close the kernel during confinement.
     if (this.closed) return

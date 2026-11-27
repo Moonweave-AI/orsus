@@ -32,7 +32,7 @@ import type { JobId, JobRegistry, JobView } from '@moonweaveai/dsh-jobs'
 import type {} from '@moonweaveai/dsh-shell-env'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
+import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
 import type { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
 import { parseExitStatus } from '@moonweaveai/dsh-shell'
@@ -504,6 +504,11 @@ export function apply(ctx: Context, config: Config = {}): void {
       async execute(args: PwshToolArgs, exec) {
         validatePwshArgs(args)
         // Description is display metadata; workdir defaults to the caller's session.
+        // An executor without a sandbox ignores policy, so a Session with a read denial cannot use it.
+        if (defaultMode === undefined && exec.agent !== undefined
+          && ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session) !== undefined) {
+          throw new SandboxReadDenyUnenforceableError('the unconfined shell executor')
+        }
         const standingPolicy = resolveSandboxPolicy(exec)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
           ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)

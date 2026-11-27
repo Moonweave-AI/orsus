@@ -3,7 +3,7 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { InboxKey, NS } from './locales.ts'
-import type { InboxItemStateName, InboxRow } from './types.ts'
+import type { InboxDecisionReport, InboxItemStateName, InboxRow } from './types.ts'
 
 /** Translate in the Inbox namespace. */
 export type InboxTranslate = TranslateNS<typeof NS>
@@ -15,6 +15,15 @@ export const INBOX_KIND_KEYS = [
 ] as const satisfies readonly InboxKey[]
 
 type InboxKindKey = typeof INBOX_KIND_KEYS[number]
+
+/**
+ * Dictionary key for a decision batch with refusals; lost authority is named because a retry cannot succeed.
+ * @param report - the Host's answer with at least one refusal.
+ * @returns the dictionary key for the notice.
+ */
+export function refusalKey(report: InboxDecisionReport): InboxKey {
+  return report.failed.some(failure => failure.code === 'role-required') ? 'error.roleRequired' : 'error.decide'
+}
 
 /** A translated failure notice. */
 export interface FailureMessage {

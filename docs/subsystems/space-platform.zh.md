@@ -65,6 +65,14 @@ create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: Automati
 proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined
 
 /**
+ * Find the authority behind an open external-action approval, so a decision surface can recheck it.
+ * @param itemId - Inbox approval item.
+ * @returns the rule's current authorizer and scope page; undefined when the item is not a pending approval of this
+ * service, its rule is gone, or the rule was reassigned after the request.
+ */
+approvalAuthority(itemId: string): AutomationApprovalAuthority | undefined
+
+/**
  * Discard an undecided proposal for one reviewer.
  * @param proposalId - identity of the logged proposal.
  * @param principal - authenticated reviewer.

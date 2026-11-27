@@ -22,7 +22,7 @@ import { PtcRuntime, DUNDER_MEMBER, PORTABLE_RESERVED_WORDS, RESERVED_BINDING_GL
 import type { PtcBindingErrorClass, PtcBindingFunction, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
 import { snapshotJsonValue } from '@moonweaveai/dsh-util-values'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { SandboxUnavailableError, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
+import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import { bootstrapInput, PYTHON_BOOTSTRAP_LOADER } from './launch.ts'
@@ -1026,6 +1026,7 @@ export class PythonPtcRuntime extends PtcRuntime {
       let confined: ConfinedArgv | undefined
       // Unbuffered native output stays observable before process-group teardown.
       let argv: [string, ...string[]] = [this.pythonBin, '-u', '-I', '-c', PYTHON_BOOTSTRAP_LOADER]
+      if (policy.mode === 'danger-full-access') assertReadDenyAbsent(policy, 'danger-full-access mode')
       if (policy.mode !== 'danger-full-access') {
         confined = await this.ctx.sandbox.confine(argv, { ...policy, mode: policy.mode }, controller.signal)
         controller.signal.throwIfAborted()

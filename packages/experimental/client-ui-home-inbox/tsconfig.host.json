@@ -27,6 +27,7 @@
     { "path": "../../util/brand" },
     { "path": "../../util/time" },
     { "path": "../../workspace/space" },
+    { "path": "../automations" },
     { "path": "../budget" },
     { "path": "../duty" },
     { "path": "../human-inbox" },

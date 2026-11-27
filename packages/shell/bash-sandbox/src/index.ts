@@ -11,7 +11,7 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/dsh-shell'
-import { SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
+import { SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
 import type {
   ConfinedArgv,
   ConfinedSandboxMode,
@@ -90,6 +90,7 @@ export class SandboxBashExecutor extends LocalBashExecutor {
     const policy = spec.sandboxPolicy as SandboxExecutionPolicy
     const { mode } = policy
     if (mode === 'danger-full-access') {
+      assertReadDenyAbsent(policy, 'danger-full-access mode')
       return SandboxBashExecutor.decorateResult(
         await super.execute(spec),
         result => ({ ...result, sandbox: { mode, denied: false } }),

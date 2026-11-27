@@ -42,7 +42,9 @@
     "@moonweaveai/dsh-timeout": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/dsh-agent": "workspace:*",
@@ -58,6 +60,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-scope": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*"
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
   }
 }

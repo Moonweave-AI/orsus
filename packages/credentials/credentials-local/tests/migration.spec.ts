@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
 import { LocalCredentialProvider, renderFlatLayoutMigration } from '../src/index.ts'
@@ -136,5 +136,15 @@ describe('flat-layout boot migration', () => {
 
   it('renders a final newline for a document that lacks one', () => {
     expect(renderFlatLayoutMigration('DSH_CRED_TEST: bare')).toBe('version: 1\nrefs:\n  DSH_CRED_TEST: bare\n')
+  })
+})
+
+describe('secretPaths', () => {
+  it('names the credential store and both environment files', async () => {
+    const home = await tempDir()
+    const ctx = await boot({ dshHome: home, watch: false })
+    expect(ctx.credentials.secretPaths()).toEqual([
+      join(home, '.credentials.yaml'), resolve('.env'), join(home, '.env'),
+    ])
   })
 })

@@ -37,7 +37,9 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/dsh-util-values": "workspace:*",
@@ -60,6 +62,8 @@
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tool-fs": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/dsh-working-directory": "workspace:*",
+    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
   }
 }

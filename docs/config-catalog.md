@@ -2153,7 +2153,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:66`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:67`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2164,6 +2164,8 @@ export interface Config {
   threadIdleCloseMinutes: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
+  /** Refuse every resident tool call while no sandbox policy enforces read isolation; requires `requireToolPolicy`. */
+  requireReadIsolation: boolean
   /** Refuse resident admission, model requests, and credential access while no budget admission is registered. */
   requireBudgetAdmission: boolean
   /** Refuse resident admission, model requests, and credential access while no Workforce admission is registered. */
@@ -3919,7 +3921,7 @@ export interface Config {
 
 - `inject`: `sessionProjections`
 - `refs`: [`SandboxMode`](subsystems/sandbox.md)
-- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:71`](../packages/sandbox/sandbox-policy/src/index.ts)
+- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:72`](../packages/sandbox/sandbox-policy/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -5290,7 +5292,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tool-str-replace-editor`
 
 - `inject`: `tools` · `fs`
-- `source`: [`packages/fs/tool-str-replace-editor/src/index.ts:508`](../packages/fs/tool-str-replace-editor/src/index.ts)
+- `source`: [`packages/fs/tool-str-replace-editor/src/index.ts:527`](../packages/fs/tool-str-replace-editor/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the string-replacement editor tool. */

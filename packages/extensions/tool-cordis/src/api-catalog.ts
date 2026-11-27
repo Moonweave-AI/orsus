@@ -686,6 +686,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the committed decision, or undefined while undecided.',
       },
       {
+        signature: 'approvalAuthority(itemId: string): AutomationApprovalAuthority | undefined',
+        description: 'Find the authority behind an open external-action approval, so a decision surface can recheck it.',
+        parameters: [{ name: 'itemId', description: 'Inbox approval item.' }],
+        returns: 'the rule\'s current authorizer and scope page; undefined when the item is not a pending approval of this service, its rule is gone, or the rule was reassigned after the request.',
+      },
+      {
         signature: 'discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promise<AutomationProposalDecision>',
         description: 'Discard an undecided proposal for one reviewer.',
         parameters: [{ name: 'proposalId', description: 'identity of the logged proposal.' }, { name: 'principal', description: 'authenticated reviewer.' }],
@@ -1432,6 +1438,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Abstract credential service over two key spaces that answer two questions.',
     description: 'Abstract credential service over two key spaces that answer two questions.\n\nA CredentialRef answers "what is behind this environment-variable name": the provider-managed store first, then ambient fallbacks such as the process environment and `.env` files. One seam-wide rule binds that half: an empty stored value is absent everywhere — `resolve` skips it, `describe` reports it unconfigured — so a blank never masquerades as a configured secret.\n\nA CredentialKey answers "what credential does this plugin hold for this id". Nothing can layer here — an authorization grant has no environment to be read from — so presence of the record is the whole fact, and modifyRecord is the only write path because a correct write depends on the current value (a token refresh is read-decide-replace under one lock).',
     methods: [
+      {
+        signature: 'secretPaths(): readonly string[]',
+        description: 'Host files that hold secrets this provider serves. Compositions that run restricted agents deny those Sessions read and write access to them. A provider that keeps secrets in files must name every one.',
+        parameters: [],
+        returns: 'absolute Host paths; empty when the provider reads no files.',
+      },
       {
         signature: 'registerAccessGrant(grant: CredentialAccessGrant): () => void',
         description: 'Register a caller check for resolve, readRecord, and modifyRecord. With no registration, those methods keep their previous behavior. Every registration must allow the credential. A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading the store or its ambient fallbacks, and makes `modifyRecord` throw CredentialAccessDenied before `mutate`.',
@@ -4353,6 +4365,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Resolve the complete policy for one capability call. An approved explicit mode outranks the session\'s last `sandbox/mode` event, which outranks the deployment default. A session cwd is its workspace-write boundary; the configured root is the fallback for agentless calls and sessions without a cwd.',
         parameters: [{ name: 'request', description: 'optional session and approved mode override.' }],
         returns: 'the fully resolved per-call mode and absolute workspace root.',
+      },
+      {
+        signature: 'restrictReads(restriction: SandboxReadRestriction): () => void',
+        description: 'Install the owner of per-Session read restrictions. Every later resolve for a Session it restricts carries the denial in every mode, including an approved escalation.',
+        parameters: [{ name: 'restriction', description: 'names the denied paths of one Session, or undefined when it is unrestricted.' }],
+        returns: 'the disposer; registration is also disposed with the calling plugin fiber.',
+        throws: ['when a restriction is already installed.'],
+      },
+      {
+        signature: 'readDenyOf(session: Session): SandboxReadDeny | undefined',
+        description: 'Resolve the Host paths one Session must not read. In-process file readers check the result with `isReadDenied`.',
+        parameters: [{ name: 'session', description: 'the calling Session.' }],
+        returns: 'the canonical denial, or undefined when the Session is unrestricted.',
       },
       {
         signature: 'overrideOf(session: Session): SandboxMode | undefined',
@@ -10350,6 +10375,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutomationActionKind = (typeof ACTION_KINDS)[number];',
   },
   {
+    name: 'AutomationApprovalAuthority',
+    declaration: 'export interface AutomationApprovalAuthority {\n    readonly authorizer: PrincipalId;\n    readonly scopePage: string;\n}',
+  },
+  {
     name: 'AutomationBinding',
     declaration: 'export interface AutomationBinding {\n    readonly kind: \'team\' | \'channel\';\n    readonly id: string;\n}',
   },
@@ -14155,7 +14184,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxExecutionPolicy',
-    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    sessionId?: SessionId;\n}',
+    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    sessionId?: SessionId;\n    readDeny?: SandboxReadDeny;\n}',
   },
   {
     name: 'SandboxMode',
@@ -14168,6 +14197,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SandboxPolicyRequest',
     declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
+  },
+  {
+    name: 'SandboxReadDeny',
+    declaration: 'export interface SandboxReadDeny {\n    readonly roots: readonly string[];\n    readonly files: readonly string[];\n    readonly allow: readonly string[];\n}',
+  },
+  {
+    name: 'SandboxReadDenyRequest',
+    declaration: 'export type SandboxReadDenyRequest = SandboxReadDeny;',
+  },
+  {
+    name: 'SandboxReadRestriction',
+    declaration: 'export type SandboxReadRestriction = (session: Session) => SandboxReadDenyRequest | undefined;',
   },
   {
     name: 'SaveFileAttachment',

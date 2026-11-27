@@ -34,7 +34,7 @@ import {
 } from '@moonweaveai/node-addon-system/landlock-run'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { SandboxProvider, SandboxUnavailableError, canonicalPath } from '@moonweaveai/dsh-sandbox'
+import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent, canonicalPath } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxEnforcement, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import { AclWriteGrant, assertTempRootOutsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@moonweaveai/dsh-sandbox-windows-acl'
@@ -325,7 +325,9 @@ export class LocalSandboxProvider extends SandboxProvider {
   async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
     policy = { ...policy, workspaceRoot: canonicalPath(policy.workspaceRoot) }
+    // A configured runner receives bwrap arguments, but nothing verifies that it applies them.
     if (this.runnerCommand !== undefined) {
+      assertReadDenyAbsent(policy, 'the configured runnerCommand sandbox')
       return Promise.resolve<ConfinedArgv>({
         argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...argv],
         enforcement: 'full',
@@ -336,6 +338,10 @@ export class LocalSandboxProvider extends SandboxProvider {
     const selected = this.selectRunner(policy.mode)
     if (policy.network === 'deny' && (selected.runner === 'landlock' || selected.runner === 'windows-acl')) {
       throw new SandboxUnavailableError(policy.mode, 'network denial requires the bwrap or Seatbelt backend')
+    }
+    // Landlock grants are allow-lists over `/`, and the Windows restricted token leaves reads unconfined.
+    if (selected.runner === 'landlock' || selected.runner === 'windows-acl') {
+      assertReadDenyAbsent(policy, `the ${selected.runner} sandbox backend`)
     }
     const runnerArgv = this.runnerArgv(selected.runner, policy)
     return Promise.resolve<ConfinedArgv>({

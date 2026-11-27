@@ -86,6 +86,8 @@ With the built-in Windows runner and a skill registry, this provider registers t
 
 When the built ACL runner is absent, source launch pins the `tsx/esm/api` loader and TypeScript path mapping to this installation. The command's working directory and ambient `TSX_TSCONFIG_PATH` cannot select the runner's source dependencies.
 
+For a policy with `readDeny`, Seatbelt denies reads and writes of the denied paths after the write grants, re-opens the allowed subtrees, pins denied paths and their ancestors against rename, hides other processes' arguments and environment (denying both `process-info*` and `sysctl*`, then allowing a fixed sysctl name list), and denies LaunchServices, Apple events, and launchd job creation. A consequence is that tools which read the process table or other sysctl names fail inside such a Session. bubblewrap mounts an empty tmpfs over denied directories, binds allowed subtrees back, hides denied files with `/dev/null`, and hides `/run/user/<uid>`; denied paths that do not exist yet are not covered. Landlock, the Windows ACL runner, and a configured `runnerCommand` cannot enforce the denial and refuse the command.
+
 ### Denial and runner-failure dialects
 
 Each runner's kernel speaks its own denial dialect, carried on every wrap as `denialSignatures`, and `runnerFailureRules` give each runner's fatal signature, so consumers classify a runner refusal before checking denial signatures. The exact strings and exit codes live in [`src/index.ts`](src/index.ts).

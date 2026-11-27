@@ -25,7 +25,8 @@ import { Context, Service } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-agent'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
+import { resolveReadDeny } from '@moonweaveai/dsh-sandbox'
+import type { SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest } from '@moonweaveai/dsh-sandbox'
 import type { Session } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-system-prompt'
@@ -86,6 +87,9 @@ export interface SandboxPolicyRequest {
   mode?: SandboxMode
 }
 
+/** Names the Host paths one Session must not read. */
+export type SandboxReadRestriction = (session: Session) => SandboxReadDenyRequest | undefined
+
 /** The sandbox-mode projection's state schema (state equals the public shape). */
 const sandboxModeStateSchema = zod.union([
   zod.literal('read-only'),
@@ -122,6 +126,8 @@ export class SandboxPolicyService extends Service {
   readonly defaultMode: SandboxMode
   /** The absolute `workspace-write` fallback root for calls without a session cwd. */
   readonly workspaceRoot: string
+  private readRestriction: SandboxReadRestriction | undefined
+
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sandboxPolicy')
     // schemastery (static Config) already filled `mode`; the cast records that
@@ -163,11 +169,41 @@ export class SandboxPolicyService extends Service {
    */
   resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy {
     const { session } = request
+    const readDeny = session === undefined ? undefined : this.readDenyOf(session)
     return {
+      ...readDeny === undefined ? {} : { readDeny },
       mode: request.mode ?? (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode,
       workspaceRoot: resolveWorkspaceRoot(session?.header.cwd ?? this.workspaceRoot),
       ...session === undefined ? {} : { sessionId: session.id },
     }
+  }
+
+  /**
+   * Install the owner of per-Session read restrictions. Every later
+   * {@link resolve} for a Session it restricts carries the denial in every
+   * mode, including an approved escalation.
+   * @param restriction - names the denied paths of one Session, or undefined when it is unrestricted.
+   * @returns the disposer; registration is also disposed with the calling plugin fiber.
+   * @throws when a restriction is already installed.
+   */
+  restrictReads(restriction: SandboxReadRestriction): () => void {
+    const dispose = this.ctx.effect(function* (this: SandboxPolicyService) {
+      if (this.readRestriction !== undefined) throw new Error('sandbox-policy: a read restriction is already registered')
+      this.readRestriction = restriction
+      yield () => { this.readRestriction = undefined }
+    }.bind(this), 'sandboxPolicy.restrictReads()')
+    return () => void dispose()
+  }
+
+  /**
+   * Resolve the Host paths one Session must not read. In-process file readers
+   * check the result with `isReadDenied`.
+   * @param session - the calling Session.
+   * @returns the canonical denial, or undefined when the Session is unrestricted.
+   */
+  readDenyOf(session: Session): SandboxReadDeny | undefined {
+    const request = this.readRestriction?.(session)
+    return request === undefined ? undefined : resolveReadDeny(request)
   }
 
   /**

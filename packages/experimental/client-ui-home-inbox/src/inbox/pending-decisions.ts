@@ -37,7 +37,7 @@ export interface PendingApproval {
  */
 export type DecisionNotice = { readonly key: number } & (
   | { readonly kind: 'approved' | 'cancelled' | 'not-sent' | 'identity-changed' | 'unknown' | 'change-unknown' }
-  | { readonly kind: 'refused' | 'change-refused'; readonly count: number }
+  | { readonly kind: 'refused' | 'refused-role' | 'change-refused'; readonly count: number }
 )
 
 /** A notice before the owner numbers it. */
@@ -169,8 +169,8 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
   }
   const completed = (settled: readonly string[]): DecisionsSnapshot['completed'] =>
     ({ sequence: snapshot.completed.sequence + 1, settled })
-  const numbered = (notice: DecisionNoticeInput | { readonly kind: 'refused'; readonly count: number }
-    | { readonly kind: Exclude<DecisionNotice['kind'], 'refused' | 'change-refused'> }): DecisionNotice =>
+  const numbered = (notice: DecisionNoticeInput | { readonly kind: 'refused' | 'refused-role'; readonly count: number }
+    | { readonly kind: Exclude<DecisionNotice['kind'], 'refused' | 'refused-role' | 'change-refused'> }): DecisionNotice =>
     ({ ...notice, key: ++sequence })
   const clearNotes = (viewer: InboxViewer, ids: readonly string[]): void => {
     for (const id of ids) write(viewer, id, { note: '' })
@@ -210,7 +210,10 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
         settled = result.value.settled
         notice = result.value.failed.length === 0
           ? numbered({ kind: 'approved' })
-          : numbered({ kind: 'refused', count: result.value.failed.length })
+          : numbered({
+            kind: result.value.failed.some(failure => failure.code === 'role-required') ? 'refused-role' : 'refused',
+            count: result.value.failed.length,
+          })
       } else if (result.error.code === 'inbox/identity-changed') {
         notice = numbered({ kind: 'identity-changed' })
       } else if (result.error.code === 'inbox/unauthenticated' || result.error.code === 'inbox/invalid-request') {

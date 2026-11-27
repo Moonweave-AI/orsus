@@ -1,5 +1,5 @@
 /** Remote argv wrapper that selects and applies the sandbox on the SSH host. */
-import { SandboxProvider, SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
+import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-ssh'
 import { z } from 'zod'
@@ -12,6 +12,7 @@ export class SshSandboxProvider extends SandboxProvider {
 
   override async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
+    assertReadDenyAbsent(policy, 'SSH confinement')
     if (policy.network === 'deny') {
       throw new SandboxUnavailableError(policy.mode, 'SSH confinement does not negotiate network-denial support')
     }

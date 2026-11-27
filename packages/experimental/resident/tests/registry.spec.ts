@@ -126,7 +126,7 @@ describe('Config', () => {
   it('defaults to 24 residents and 120 idle minutes', () => {
     expect(Config({})).toEqual({
       maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: false,
-      requireBudgetAdmission: false, requireWorkforceAdmission: false,
+      requireReadIsolation: false, requireBudgetAdmission: false, requireWorkforceAdmission: false,
     })
   })
 

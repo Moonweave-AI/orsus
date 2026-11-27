@@ -11,6 +11,7 @@ import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
 import { TerminalBackendCleanupError } from '@moonweaveai/dsh-terminal'
 import type { TerminalBackend, TerminalBackendSpawnSpec, TerminalSendOperation } from '@moonweaveai/dsh-terminal'
 import type { SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import { assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type {} from '@moonweaveai/dsh-session-projection'
@@ -100,7 +101,10 @@ export const PWSH_PROMPT_SETUP =
 
 async function spawnArgv(ctx: Context, config: ResolvedConfig, policy: SandboxExecutionPolicy, signal?: AbortSignal): Promise<string[]> {
   const argv = [config.shellPath, ...config.shellArgs]
-  if (policy.mode === 'danger-full-access') return argv
+  if (policy.mode === 'danger-full-access') {
+    assertReadDenyAbsent(policy, 'a danger-full-access terminal')
+    return argv
+  }
   const sandbox = ctx.get('sandbox')
   if (sandbox === undefined) {
     throw new Error(`terminal-bash: sandbox mode "${policy.mode}" requires a ctx.sandbox provider in the execution world`)

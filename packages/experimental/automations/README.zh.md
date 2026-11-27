@@ -129,6 +129,8 @@ kind: "package-reference"
 
 引擎建立批准索引后会再次读取收件箱决定，因此原运行仍在保存回执时作出的决定也会在当前进程处理。
 
+`approvalAuthority(itemId)` 返回待处理外部操作审批背后的当前授权人和范围页面，供决策界面重新检查。
+
 ### 现有 Space 自动化
 
 Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只读规则，id 为 `legacy:<触发器 id>`，没有动作；`origin.agentId` 指出 Space 在该行评论中提及的 AI 成员。Space 仍像以前一样运行它们，引擎从不派发它们，所以不会重复触发。授权已失效的触发器显示为停用。

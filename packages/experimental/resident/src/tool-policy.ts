@@ -43,11 +43,13 @@ export class ResidentToolPolicySeat implements ResidentToolPolicy {
    * @param bindings - exact resident Session ownership, including archived associations.
    * @param getSession - live parent lookup; absent parents refuse descendant authorization.
    * @param denied - durable admission exclusion; defaults to no additional restriction.
+   * @param isolated - whether required read isolation is installed; every bound call is refused while it is not.
    */
   constructor(
     private readonly bindings: ResidentBindingService,
     private readonly getSession: (id: SessionId) => Session | undefined = () => undefined,
     private readonly denied: (resident: ResidentId) => boolean = () => false,
+    private readonly isolated: () => boolean = () => true,
   ) {}
 
   /** Whether the body check is installed and available to the Session-use authority. */
@@ -88,6 +90,7 @@ export class ResidentToolPolicySeat implements ResidentToolPolicy {
     const resident = residentBindingForSession(this.bindings, agent.session, this.getSession)?.residentId
     if (resident === undefined) return undefined
     if (this.denied(resident)) return 'Resident admissions are frozen.'
+    if (!this.isolated()) return 'Resident read isolation is unavailable.'
     const delegate = this.delegate
     if (delegate === undefined) return POLICY_UNAVAILABLE
     return delegate.guard(execution, tool, resident, agent)

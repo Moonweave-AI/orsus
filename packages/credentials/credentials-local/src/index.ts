@@ -554,6 +554,14 @@ export class LocalCredentialProvider extends CredentialProvider {
     this.spec = resolveSpec(config)
   }
 
+  /**
+   * The managed document, plus the invoking directory's and Harness home's
+   * `.env` files this provider falls back to.
+   */
+  override secretPaths(): readonly string[] {
+    return [this.spec.filename, resolve('.env'), join(resolveDshHome(this.config.dshHome), '.env')]
+  }
+
   /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
   private inherited(ref: CredentialRef): string | undefined {
     const entry = launchEnvironmentOf(this.ctx).getFrom(ref, ['process'])

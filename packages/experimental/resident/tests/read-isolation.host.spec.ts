@@ -1,0 +1,205 @@
+/**
+ * A resident and its descendant Sessions cannot read the credential store through any reader, using the real sandbox
+ * policy, filesystem, file tools, search tools, shell executor, and web fetch provider over temporary directories.
+ */
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
+import LocalCredentialProvider from '@moonweaveai/dsh-credentials-local'
+import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
+import SandboxedFileSystem from '@moonweaveai/dsh-fs-sandbox'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
+import { seatbeltProfileArgs } from '../../../sandbox/sandbox-local/src/profiles.ts'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
+import { SandboxBashExecutor } from '@moonweaveai/dsh-bash-sandbox'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
+import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+import * as ToolFsSearch from '@moonweaveai/dsh-tool-fs-search'
+import * as ToolStrReplaceEditor from '@moonweaveai/dsh-tool-str-replace-editor'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
+import { installResidentReadIsolation } from '../src/read-isolation.ts'
+import { ResidentId } from '../src/types.ts'
+
+const MARKER = 'fixture-credential-marker'
+const RESIDENT_SESSION = SessionId('resident-session')
+
+let base: string
+let home: string
+let work: string
+let ctx: Context
+
+beforeEach(async () => {
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-resident-isolation-')))
+  home = join(base, 'user', '.cantilune')
+  work = join(base, 'work')
+  for (const dir of [join(home, 'skills'), join(home, 'sessions'), work]) mkdirSync(dir, { recursive: true })
+  // Both the default home and DSH_HOME stay inside the fixture.
+  vi.stubEnv('HOME', join(base, 'user'))
+  vi.stubEnv('DSH_HOME', home)
+  writeFileSync(join(home, 'credentials.json'), `{"note":"${MARKER}"}\n`, { mode: 0o600 })
+  writeFileSync(join(home, 'sessions', 'log.jsonl'), `${MARKER}\n`)
+  writeFileSync(join(home, 'skills', 'SKILL.md'), 'skill-body\n')
+  writeFileSync(join(work, 'own.txt'), 'own-body\n')
+  symlinkSync(join(home, 'credentials.json'), join(work, 'alias'))
+  symlinkSync(join(home, 'credentials.json'), join(work, 'picture.png'))
+
+  ctx = new Context()
+  provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(AgentRegistry)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(LocalSandboxProvider, {})
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: work })
+  await ctx.plugin(LocalSubprocessRuntime)
+  await ctx.plugin(SandboxedFileSystem, { cwd: work })
+  await ctx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.json'), watch: false })
+  await ctx.plugin(FsPolicy)
+  await ctx.plugin(LocalAttachmentStore, { dshHome: home })
+  // read_image checks the calling route's image input before it resolves the file.
+  ctx.provide('llm', { resolveModelInfo: async () => ({ inputModalities: ['text', 'image'] }) } as never)
+  await ctx.plugin(ToolFs)
+  await ctx.plugin(ToolFsSearch, { sampleOverCapGlobResults: true })
+  await ctx.plugin(ToolStrReplaceEditor, {})
+  const installed = installResidentReadIsolation(ctx, {
+    boundResidentId: id => id === RESIDENT_SESSION ? ResidentId('res-1') : undefined,
+  })
+  await vi.waitFor(() => { expect(installed()).toBe(true) })
+})
+afterEach(async () => {
+  await ctx.fiber.dispose()
+  vi.unstubAllEnvs()
+  rmSync(base, { recursive: true, force: true })
+})
+
+async function agent(id: SessionId, parentSession?: SessionId): Promise<Agent> {
+  const scope = ctx.plugin(() => {})
+  const session = Session.create(id, [], {
+    version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: work, isSeeded: false,
+    ...parentSession === undefined ? {} : { parentSession },
+  })
+  const value: Agent = {
+    id, options: { provider: 'fixture', model: 'fixture' }, session, inbox: unsupportedInbox(), status: 'idle', ctx: scope.ctx,
+    send: () => {}, followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
+    inject: () => {}, cancel() {}, runMaintenance: task => task(new AbortController().signal),
+    whenIdle: () => Promise.resolve(),
+  }
+  await ctx.agents.register(value)
+  return value
+}
+
+let calls = 0
+async function call(owner: Agent, name: string, args: unknown): Promise<{ isError: boolean; text: string }> {
+  const result = await ctx.tools.execute({
+    signal: new AbortController().signal, callId: ToolCallId(`isolation-${++calls}`), name, arguments: args, agent: owner,
+  })
+  return { isError: result.isError, text: JSON.stringify(result.content) }
+}
+
+const view = (path: string) => ({
+  command: 'view', path, file_text: null, insert_line: null, new_str: null, old_str: null, view_range: null,
+})
+
+function attacks(): [string, unknown][] {
+  const store = join(home, 'credentials.json')
+  return [
+    ['read', { file_path: store }],
+    ['read', { file_path: join(work, 'alias') }],
+    ['read', { file_path: join(base, 'user', '.CANTILUNE', 'Credentials.json') }],
+    ['read', { file_path: join(home, 'sessions', 'log.jsonl') }],
+    ['read', { file_path: '../user/.cantilune/credentials.json' }],
+    ['read_image', { file_path: join(work, 'picture.png') }],
+    ['grep', { pattern: MARKER, path: store }],
+    ['grep', { pattern: MARKER, path: home }],
+    ['grep', { pattern: MARKER, path: join(work, 'alias') }],
+    ['glob', { pattern: '**/*', path: home }],
+    ['str_replace_editor', view(store)],
+    ['str_replace_editor', view(home)],
+    ['edit', { file_path: store, old_string: MARKER, new_string: 'x' }],
+    ['write', { file_path: store, content: 'x' }],
+  ]
+}
+
+describe('resident read isolation', () => {
+  it.each([['the resident Session', false], ['a descendant Session', true]])(
+    'refuses the credential store through every file reader for %s', async (_name, descendant) => {
+      const resident = await agent(RESIDENT_SESSION)
+      const owner = descendant ? await agent(SessionId('child'), RESIDENT_SESSION) : resident
+      for (const [tool, args] of attacks()) {
+        const result = await call(owner, tool, args)
+        const label = `${tool} ${JSON.stringify(args)}`
+        expect(result.isError, label).toBe(true)
+        // A refusal echoes the requested pattern for grep, so only a matched line would show the stored JSON.
+        expect(result.text, label).not.toContain('note')
+        expect(result.text, label).toMatch(/Harness secret or state files/)
+      }
+      expect(readFileSync(join(home, 'credentials.json'), 'utf8')).toContain(MARKER)
+    })
+
+  it('omits a symlink to the store from searches of the workspace', async () => {
+    const owner = await agent(RESIDENT_SESSION)
+    for (const result of [await call(owner, 'grep', { pattern: MARKER, path: work }),
+      await call(owner, 'glob', { pattern: '**/*', path: work })]) {
+      expect(result.text).not.toContain('note')
+      expect(result.text).not.toContain('alias')
+      expect(result.text).not.toContain('picture')
+    }
+  })
+
+  it('keeps the workspace and skills readable and leaves other Sessions unrestricted', async () => {
+    const resident = await agent(RESIDENT_SESSION)
+    expect((await call(resident, 'read', { file_path: join(work, 'own.txt') })).text).toContain('own-body')
+    expect((await call(resident, 'read', { file_path: join(home, 'skills', 'SKILL.md') })).text).toContain('skill-body')
+    expect((await call(resident, 'grep', { pattern: 'own-body', path: work })).text).toContain('own.txt')
+    const human = await agent(SessionId('human-session'))
+    expect((await call(human, 'read', { file_path: join(home, 'sessions', 'log.jsonl') })).text).toContain(MARKER)
+  })
+
+  it('attaches the denial in every sandbox mode, and the shell refuses an unconfined escalation', async () => {
+    const owner = await agent(RESIDENT_SESSION)
+    await ctx.plugin(SandboxBashExecutor, { cwd: work, timeoutMs: 30_000 })
+    const policy = ctx.sandboxPolicy.resolve({ session: owner.session, mode: 'danger-full-access' })
+    expect(policy.readDeny?.files).toContain(join(home, 'credentials.json'))
+    const shell = ctx.shell
+    await expect(async () => shell.execute(shell.resolve({ command: 'true', sandboxPolicy: policy })))
+      .rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+  })
+
+  const seatbeltUsable = process.platform === 'darwin' && spawnSync('sandbox-exec',
+    [...seatbeltProfileArgs({ mode: 'read-only', workspaceRoot: '/' }), '--', 'true'], { timeout: 5_000 }).status === 0
+
+  it.skipIf(!seatbeltUsable)('refuses the credential store to the real sandboxed shell', async () => {
+    const owner = await agent(RESIDENT_SESSION)
+    await ctx.plugin(SandboxBashExecutor, { cwd: work, timeoutMs: 30_000 })
+    const run = async (command: string) => (await ctx.shell.execute(ctx.shell.resolve({
+      command, sandboxPolicy: ctx.sandboxPolicy.resolve({ session: owner.session }),
+    }))).result()
+    for (const command of [`cat '${join(home, 'credentials.json')}'`, 'cat alias', `grep -r note '${home}'`]) {
+      const result = await run(command)
+      expect(result.exitCode, command).not.toBe(0)
+      expect(JSON.stringify(result), command).not.toContain(MARKER)
+    }
+    const allowed = await run(`cat own.txt '${join(home, 'skills', 'SKILL.md')}'`)
+    expect(allowed.exitCode).toBe(0)
+  })
+
+  it('cannot fetch a file or loopback URL that would reach local secrets', async () => {
+    const provider = new HttpFetchProvider({
+      maxResponseBytes: 1000, maxBodyChars: 1000, timeoutMs: 1000, maxRedirects: 0, userAgent: 'test',
+    })
+    for (const url of [`file://${join(home, 'credentials.json')}`, 'http://127.0.0.1:9/', 'http://localhost:9/', 'http://[::1]:9/']) {
+      await expect(provider.fetch({ url }, new AbortController().signal), url).rejects.toThrow()
+    }
+  })
+})

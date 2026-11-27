@@ -14,6 +14,10 @@ import type { Context } from '@moonweaveai/cordis'
 import { isDeepStrictEqual } from 'node:util'
 import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { FileSystem, FsTarget } from '@moonweaveai/dsh-fs'
+import { isReadDenied } from '@moonweaveai/dsh-sandbox'
+import type { SandboxReadDeny } from '@moonweaveai/dsh-sandbox'
+import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type { Session, UserMessage } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/dsh-tools'
@@ -34,6 +38,18 @@ import { instructionCandidateGroup, instructionScopeKey, scopeForDisplayPath, ty
 export { Config, name }
 /** Services required by workspace instruction projection. */
 export const inject = ['sessionProjections', 'workingDirectory']
+
+/**
+ * Report files a Session must not read as absent, so an instruction-file symlink
+ * cannot bring a protected Host file into the model context.
+ */
+function readableOnly(fileSystem: FileSystem, deny: SandboxReadDeny): FileSystem {
+  return Object.assign(Object.create(fileSystem) as FileSystem, {
+    stat: async (target: FsTarget, signal?: AbortSignal) => isReadDenied(fileSystem.processPath(target), deny)
+      ? undefined
+      : fileSystem.stat(target, signal),
+  })
+}
 export {
   discoverBaselineInstructionFiles,
   loadBaselineInstructions,
@@ -118,8 +134,10 @@ export function apply(ctx: Context, config: Config): void {
     if (resolved.maxBytes <= 0 || !Number.isFinite(resolved.maxBytes)) {
       return undefined
     }
-    const fileSystem = ctx.get('fs')
-    if (fileSystem === undefined) return undefined
+    const mounted = ctx.get('fs')
+    if (mounted === undefined) return undefined
+    const deny = ctx.get('sandboxPolicy')?.readDenyOf(agent.session)
+    const fileSystem = deny === undefined ? mounted : readableOnly(mounted, deny)
     const content: UserMessage['content'][number][] = []
     const changes: AgentInstructionChange[] = []
     let desiredBaseline = false

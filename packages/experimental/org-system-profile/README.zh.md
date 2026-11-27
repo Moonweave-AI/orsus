@@ -73,6 +73,8 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 通过针对行 id 的用户补丁可覆盖任一值。超出包已验证 `Config` 的值会在该行加载时失败。`resident` 行设置 `requireBudgetAdmission` 和 `requireWorkforceAdmission`，因此任一所有者缺席时常驻 agent 被拒绝。组合出的 `budget` 或 `workforce` 条目未能加载时，应用启动失败。
 
+常驻会话无法读取 Harness 的机密与状态文件，其 Shell 命令仅在沙箱能够执行该限制的环境中运行：macOS，或带 bubblewrap 的 Linux。参见[常驻代理读取隔离](../resident/README.zh.md)。
+
 ### Web 页面
 
 在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。组织绑定到 Space 后，目标和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。

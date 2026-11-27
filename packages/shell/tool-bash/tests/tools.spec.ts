@@ -1519,3 +1519,19 @@ describe('resolved launch directory metadata', () => {
     }
   })
 })
+
+describe('a Session with a read denial', () => {
+  it('is refused by an unconfined executor before the command runs', async () => {
+    const ctx = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: spillDir })
+    ctx.sandboxPolicy.restrictReads(() => ({ roots: [join(spillDir, 'denied-home')], files: [], allow: [] }))
+    const agent = await registerFakeAgent(ctx, 'restricted-session')
+    const execute = vi.spyOn(ctx.shell, 'execute')
+    const result = await call(ctx, 'bash', { command: 'echo ran', description: 'print' }, agent)
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('the unconfined shell executor cannot enforce that; the command was not run')
+    expect(execute).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+})
