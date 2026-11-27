@@ -87,7 +87,7 @@ Windows 档为每个工作区保留一个确定性写入 SID 和常驻 ACE，同
 
 构建后的 ACL runner 缺失时，源码启动将 `tsx/esm/api` 加载器和 TypeScript 路径映射固定到本安装目录。命令的工作目录和环境中的 `TSX_TSCONFIG_PATH` 无法选择 runner 的源码依赖。
 
-当策略带有 `readDeny` 时，Seatbelt 在写入授权之后拒绝对受限路径的读写，重新开放允许的子树，禁止重命名受限路径及其祖先目录，隐藏其他进程的参数与环境变量（同时拒绝 `process-info*` 与 `sysctl*`，再放行固定的 sysctl 名称列表），并拒绝 LaunchServices、Apple events 和 launchd 作业创建。因此在此类会话中，读取进程表或其他 sysctl 名称的工具会失败。bubblewrap 在受限目录上挂载空的 tmpfs，将允许的子树绑定回来，用 `/dev/null` 遮蔽受限文件，并隐藏 `/run/user/<uid>`；尚不存在的受限路径不在覆盖范围内。Landlock、Windows ACL 运行器和配置的 `runnerCommand` 无法执行该限制，会拒绝命令。
+当策略带有 `readDeny` 时，Seatbelt 在写入授权之后拒绝对受限路径的读写，重新开放允许的子树，禁止重命名受限路径及其祖先目录，隐藏其他进程的参数与环境变量（同时拒绝 `process-info*` 与 `sysctl*`，再放行固定的 sysctl 名称列表），并拒绝 LaunchServices、Apple events 和 launchd 作业创建。因此在此类会话中，读取进程表或其他 sysctl 名称的工具会失败。bubblewrap 在受限目录上挂载空的 tmpfs，将允许的子树绑定回来，用 `/dev/null` 遮蔽受限文件，并隐藏 `/run/user/<uid>`；尚不存在的受限路径不在覆盖范围内。bubblewrap 自有的进程命名空间与 `/proc` 使 Host 进程不可见。对于 `replaced` 的同级文件，Seatbelt 按名称模式拒绝；bubblewrap 会隐藏位于拒绝根目录之外的被替换文件所在的整个目录，当该目录不存在或包含工作区或某个允许子树时则拒绝该命令。Landlock、Windows ACL 运行器和配置的 `runnerCommand` 无法执行该限制，会拒绝命令。
 
 ### 拒绝与 runner 失败方言
 

@@ -92,7 +92,7 @@ apiKeyEnv: CANTILUNE_API_KEY
 
 Requests that need the key use its current stored value, so rotating the key takes effect on the very next request — no restart and no configuration edit.
 
-`secretPaths()` returns the absolute files a provider stores or reads secrets in, so a read restriction can deny them. It defaults to an empty list; the local provider names its credential document and the working-directory and Harness-home `.env` files.
+`secretPaths()` returns the absolute files a provider stores or reads secrets in, so a read restriction can deny them. It defaults to an empty list; the local provider names its credential document and the working-directory and Harness-home `.env` files. `replacedSecretPaths()` names the files a provider rewrites through `<file>.*` temporaries and locks, so those siblings are denied too; the local provider names its credential document.
 
 ### What can go wrong
 

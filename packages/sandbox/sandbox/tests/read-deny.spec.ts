@@ -77,3 +77,47 @@ it('refuses an unenforcing route only when a denial is present', () => {
     .toThrow(SandboxReadDenyUnenforceableError)
   expect(() => { assertReadDenyAbsent({ mode: 'danger-full-access', workspaceRoot: work }, 'a route') }).not.toThrow()
 })
+
+describe('process state', () => {
+  const none = () => resolveReadDeny({ roots: [], files: [], allow: [] })
+
+  it.skipIf(process.platform === 'win32')('denies process state in every spelling, including through a workspace link', () => {
+    symlinkSync('/proc/self/environ', join(work, 'environ'))
+    symlinkSync('/proc/self', join(work, 'self'))
+    symlinkSync('/proc/self/fd/3', join(work, 'descriptor'))
+    for (const path of ['/proc', '/proc/self/environ', '/proc/1/cmdline', '/proc/thread-self/mem', '/dev/fd/0', '/dev/stdin',
+      join(work, 'environ'), join(work, 'self', 'environ'), join(work, 'descriptor')]) {
+      expect(isReadDenied(path, none()), path).toBe(true)
+    }
+    for (const path of ['/dev/null', join(work, 'proc'), join(work, 'src', 'proc', 'a')]) {
+      expect(isReadDenied(path, none()), path).toBe(false)
+    }
+  })
+
+  it('follows a dangling link into the denied home, which a write would create', () => {
+    symlinkSync(join(home, 'sessions', 'not-yet'), join(work, 'dangling'))
+    expect(isReadDenied(join(work, 'dangling'), deny())).toBe(true)
+  })
+})
+
+describe('replaced secret files', () => {
+  it('denies the temporaries and locks beside a replaced file without denying its neighbors', () => {
+    const store = join(work, 'store.yaml')
+    writeFileSync(store, 'fixture')
+    const spec = resolveReadDeny({ roots: [], files: [], allow: [], replaced: [store] })
+    for (const path of [store, `${store}.0a1b2c3d4e5f.tmp`, `${store}.lock`, join(work, 'STORE.yaml.0a1b2c3d4e5f.tmp')]) {
+      expect(isReadDenied(path, spec), path).toBe(true)
+    }
+    for (const path of [join(work, 'store.yml'), join(work, 'store'), join(work, 'other.tmp')]) {
+      expect(isReadDenied(path, spec), path).toBe(false)
+    }
+  })
+
+  it('covers the temporary beside a linked store as well as its target', () => {
+    writeFileSync(join(home, 'target'), 'fixture')
+    symlinkSync(join(home, 'target'), join(work, 'linked-store'))
+    const spec = resolveReadDeny({ roots: [], files: [], allow: [], replaced: [join(work, 'linked-store')] })
+    expect(isReadDenied(join(work, 'linked-store.0a1b2c3d4e5f.tmp'), spec)).toBe(true)
+    expect(isReadDenied(join(home, 'target'), spec)).toBe(true)
+  })
+})

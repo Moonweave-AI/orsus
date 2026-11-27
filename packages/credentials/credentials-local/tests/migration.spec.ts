@@ -148,3 +148,11 @@ describe('secretPaths', () => {
     ])
   })
 })
+
+describe('replacedSecretPaths', () => {
+  it('names only the credential store, which is rewritten through sibling temporaries and a lock', async () => {
+    const home = await tempDir()
+    const ctx = await boot({ dshHome: home, watch: false })
+    expect(ctx.credentials.replacedSecretPaths()).toEqual([join(home, '.credentials.yaml')])
+  })
+})

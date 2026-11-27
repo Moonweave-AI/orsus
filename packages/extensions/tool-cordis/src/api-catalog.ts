@@ -1445,6 +1445,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'absolute Host paths; empty when the provider reads no files.',
       },
       {
+        signature: 'replacedSecretPaths(): readonly string[]',
+        description: 'Secret files this provider rewrites through sibling temporaries and locks named `<file>.*`. Restricted Sessions are denied those siblings too.',
+        parameters: [],
+        returns: 'absolute Host paths; empty when the provider rewrites no files.',
+      },
+      {
         signature: 'registerAccessGrant(grant: CredentialAccessGrant): () => void',
         description: 'Register a caller check for resolve, readRecord, and modifyRecord. With no registration, those methods keep their previous behavior. Every registration must allow the credential. A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading the store or its ambient fallbacks, and makes `modifyRecord` throw CredentialAccessDenied before `mutate`.',
         parameters: [{ name: 'grant', description: 'the check for the current caller.' }],

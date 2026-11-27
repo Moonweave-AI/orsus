@@ -52,6 +52,21 @@ describe('worktree checkout Git configuration', () => {
     expect(await readFile(join(root, '.git/config'))).toEqual(configuration)
   })
 
+  // Git versions without configuration hooks ignore these keys.
+  it('does not run a hook that repository configuration names, which core.hooksPath does not disable', async () => {
+    const root = await repo()
+    const { command, marker } = await filterCommand(root)
+    await git(root, 'config', 'hook.planted.command', `${command} </dev/null`)
+    for (const event of ['post-checkout', 'post-index-change', 'reference-transaction']) {
+      await git(root, 'config', '--add', 'hook.planted.event', event)
+    }
+
+    ctx = await harness(root)
+    await ctx.worktrees.create(testAgent(ctx, root), { name: 'unhooked' })
+
+    await expect(access(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('disables a required process filter that makes ordinary checkout fail', async () => {
     const root = await repo()
     await writeFile(join(root, '.gitattributes'), '*.txt filter=process-driver -text\n')

@@ -206,6 +206,15 @@ export abstract class CredentialProvider extends Service {
     return []
   }
 
+  /**
+   * Secret files this provider rewrites through sibling temporaries and locks
+   * named `<file>.*`. Restricted Sessions are denied those siblings too.
+   * @returns absolute Host paths; empty when the provider rewrites no files.
+   */
+  replacedSecretPaths(): readonly string[] {
+    return []
+  }
+
   private readonly accessGrants: CredentialAccessGrant[] = []
 
   constructor(ctx: Context) {

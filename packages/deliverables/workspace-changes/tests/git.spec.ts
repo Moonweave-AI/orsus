@@ -1,5 +1,5 @@
 /** Git command bounds, snapshot recovery, and diff failure reporting. */
-import { chmod, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
@@ -241,5 +241,84 @@ describe('TurnRecorder', () => {
     const announced = session.snapshotEvents().find(event => event.type === 'workspace/changes')
     expect(recorder.summary(announced!.seq)?.files.map(file => file.display)).toEqual(['tracked.txt'])
     await recorder.dispose()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('snapshots of a repository whose configuration names programs', () => {
+  async function planted(): Promise<{ root: string; marker: string; program: string }> {
+    const base = await scratchDir('dsh-git-planted-', cleanups)
+    const root = join(base, 'repo')
+    await mkdir(root)
+    git(root, 'init', '-q', '-b', 'main')
+    await writeFile(join(root, 'tracked.txt'), 'one\n')
+    git(root, 'add', 'tracked.txt')
+    git(root, 'commit', '-q', '-m', 'initial')
+    const marker = join(base, 'executed')
+    const program = join(base, 'program.sh')
+    await writeFile(program, `#!/bin/sh\necho ran >> '${marker}'\ncat\n`)
+    await chmod(program, 0o755)
+    return { root, marker, program }
+  }
+
+  async function snapshot(root: string): Promise<string> {
+    const { git: command } = await runner()
+    const store = await scratchDir('dsh-git-planted-store-', cleanups)
+    const workspace = await locateGitWorkspace(command, root, () => Promise.resolve(store), signal)
+    if (workspace === null) throw new Error('fixture is a repository')
+    return snapshotTree(command, workspace, signal)
+  }
+
+  const ran = (marker: string) => readFile(marker, 'utf8').catch(() => '')
+
+  it.each([
+    ['a filesystem monitor', async (root: string, program: string) => {
+      git(root, 'config', 'core.fsmonitor', program)
+    }],
+    ['a required clean filter', async (root: string, program: string) => {
+      await writeFile(join(root, '.gitattributes'), '*.txt filter=planted\n')
+      git(root, 'config', 'filter.planted.clean', program)
+      git(root, 'config', 'filter.planted.required', 'true')
+    }],
+    ['a process filter', async (root: string, program: string) => {
+      await writeFile(join(root, '.gitattributes'), '*.txt filter=planted\n')
+      git(root, 'config', 'filter.planted.process', program)
+    }],
+    ['a hook in a configured hooks directory', async (root: string, program: string) => {
+      const hooks = join(root, 'planted-hooks')
+      await mkdir(hooks)
+      await writeFile(join(hooks, 'post-index-change'), `#!/bin/sh\n'${program}' </dev/null\n`)
+      await chmod(join(hooks, 'post-index-change'), 0o755)
+      git(root, 'config', 'core.hooksPath', hooks)
+    }],
+    // Git versions without configuration hooks ignore these keys.
+    ['a configuration hook', async (root: string, program: string) => {
+      git(root, 'config', 'hook.planted.command', `'${program}' </dev/null`)
+      git(root, 'config', 'hook.planted.event', 'post-index-change')
+    }],
+  ])('does not run %s', async (_name, plant) => {
+    const { root, marker, program } = await planted()
+    await plant(root, program)
+    await writeFile(join(root, 'tracked.txt'), 'two, changed\n')
+    await rm(marker, { force: true })
+    expect(await snapshot(root)).toMatch(/^[0-9a-f]{40,64}$/)
+    expect(await ran(marker)).toBe('')
+  })
+
+  it('does not run a filter configured only in a nested repository recorded as a gitlink', async () => {
+    const { root, marker, program } = await planted()
+    const nested = join(root, 'nested')
+    await mkdir(nested)
+    git(nested, 'init', '-q', '-b', 'main')
+    await writeFile(join(nested, 'inner.txt'), 'one\n')
+    git(nested, 'add', 'inner.txt')
+    git(nested, 'commit', '-q', '-m', 'inner')
+    git(root, '-c', 'advice.addEmbeddedRepo=false', 'add', 'nested')
+    git(root, 'commit', '-q', '-m', 'gitlink')
+    await writeFile(join(nested, '.gitattributes'), '*.txt filter=inner\n')
+    git(nested, 'config', 'filter.inner.clean', program)
+    await writeFile(join(nested, 'inner.txt'), 'two, changed\n')
+    await rm(marker, { force: true })
+    await snapshot(root)
+    expect(await ran(marker)).toBe('')
   })
 })
