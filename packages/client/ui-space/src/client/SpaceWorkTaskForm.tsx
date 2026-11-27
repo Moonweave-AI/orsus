@@ -28,6 +28,20 @@ export function workDueOptions(now: Date, dueAt: string | null, t: SpaceTranslat
   return choices
 }
 
+/**
+ * List the principals the Space accepts as a task assignee: active non-guest people, then every readable active
+ * Space agent that may own tasks, whether or not it belongs to a team or project.
+ * @param snapshot - current authorized Space snapshot.
+ * @returns assignable identities for the create form and the task detail.
+ */
+export function taskAssigneeCandidates(snapshot: NonNullable<SpaceScreen['snapshot']>) {
+  const people = teamMembers(snapshot).flatMap(person => person.kind !== 'human' || person.permissions.role === 'guest' ? []
+    : [{ id: person.id, kind: 'human' as const, name: person.name, avatar: person.avatar }])
+  const agents = snapshot.agents.flatMap(agent => agent.status !== 'active' || !agent.mayOwnTasks ? []
+    : [{ id: agent.id, kind: 'ai' as const, name: agent.name, avatar: agent.avatar }])
+  return [...people, ...agents]
+}
+
 /** @param props - authorized create targets, members, mutation callback and form feedback. @returns the task creation sheet. */
 export function WorkTaskForm({ snapshot, actions, t, parentId, avatars, error, initialInbox, initialTitle, onClose, onCreated }: {
   snapshot: NonNullable<SpaceScreen['snapshot']>
@@ -58,8 +72,7 @@ export function WorkTaskForm({ snapshot, actions, t, parentId, avatars, error, i
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => new Date())
-  const members = teamMembers(snapshot).filter(person => person.kind === 'human' ? person.permissions.role !== 'guest'
-    : snapshot.agents.some(agent => agent.id === person.id && agent.status === 'active' && agent.mayOwnTasks))
+  const members = taskAssigneeCandidates(snapshot)
   const inboxSelected = projectId === INBOX_DESTINATION
   const inboxTitle = inbox?.title ?? t('work.page.inboxProject')
   const eligible = projectId === '' || inboxSelected ? snapshot.canCreateRoot : allowed.includes(projectId)
@@ -93,6 +106,7 @@ export function WorkTaskForm({ snapshot, actions, t, parentId, avatars, error, i
         title: normalized,
         description: description.trim(),
         parentId: inboxSelected ? null : projectId || null,
+        ...(snapshot.projects.some(project => project.projectId === projectId) ? { projectId } : {}),
         ...(inboxSelected ? { inboxProjectTitle: inboxTitle } : {}),
         priority: Number(priority), dueAt: due || null, assignee: selected === undefined ? null : { id: selected.id, kind: selected.kind },
       }, request.current)

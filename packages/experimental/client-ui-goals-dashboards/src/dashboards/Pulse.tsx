@@ -27,16 +27,18 @@ function metricText(pulse: DashboardPulse, metric: PulseMetric, t: DashboardTran
     case 'tasks': return [`${pulse.tasks.completed} / ${pulse.tasks.total}`, t('pulse.open', { count: pulse.tasks.open })]
     case 'goals': return pulse.goals === null || pulse.goals.progress === null ? unavailable : [
       t('pulse.percent', { percent: Math.round(pulse.goals.progress * 100) }),
-      t('pulse.goalDetail', { count: pulse.goals.total, missing: pulse.goals.missingMeasurements }),
+      t(pulse.goals.total === 1 ? 'pulse.goalDetail.one' : 'pulse.goalDetail',
+        { count: pulse.goals.total, missing: pulse.goals.missingMeasurements }),
     ]
     case 'automations': {
       const health = pulse.automations
       if (health === null) return unavailable
       return [`${health.active} / ${health.total}`, health.finishedRuns === 0 ? t('pulse.noRuns')
-        : t('pulse.success', { percent: Math.round(health.succeededRuns / health.finishedRuns * 100), count: health.finishedRuns })]
+        : t(health.finishedRuns === 1 ? 'pulse.success.one' : 'pulse.success',
+          { percent: Math.round(health.succeededRuns / health.finishedRuns * 100), count: health.finishedRuns })]
     }
     case 'load': return pulse.load === null ? unavailable
-      : [String(pulse.load.openTasks), t('pulse.agents', { count: pulse.load.agents })]
+      : [String(pulse.load.openTasks), t(pulse.load.agents === 1 ? 'pulse.agents.one' : 'pulse.agents', { count: pulse.load.agents })]
   }
 }
 

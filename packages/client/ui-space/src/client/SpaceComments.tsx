@@ -151,7 +151,7 @@ function Discussion({ root, replies, authors, actorId, canModerate, canComment, 
     <div hidden={!active}>{replies.map(reply => <CommentMessage key={reply.id} comment={reply} authors={authors}
       actorId={actorId} canModerate={canModerate} actions={actions} pages={pages} t={t} />)}</div>
     {!active ? <Button size="sm" variant="ghost" onClick={onSelect}><IconNewChatOutlineRegular size={14} />
-      {replies.length === 0 ? t('comment.reply') : t('comment.replies', { count: replies.length })}
+      {replies.length === 0 ? t('comment.reply') : t(replies.length === 1 ? 'comment.replies.one' : 'comment.replies', { count: replies.length })}
     </Button> : null}
     <div hidden={!active || root.resolvedAt !== null}><CommentComposer key={root.id} context={{ pageId: root.pageId,
       revisionId: root.revisionId, anchor: root.anchor, unit: root.anchorUnit, parentId: root.id, selection: root.selection }}

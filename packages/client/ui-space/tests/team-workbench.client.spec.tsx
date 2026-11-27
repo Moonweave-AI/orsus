@@ -204,6 +204,9 @@ it('opens a newly created task without leaving its project tab', async () => {
   expect(await screen.findByRole('dialog', { name: 'Project task' })).toBeTruthy()
   const created = value.host.space.snapshot(value.spaceId).pages.find(page => page.title === 'Project task')
   expect(created?.parentId).toBe(value.project.projectId)
+  // The project field of the form links the task, so the project lists it as its primary project.
+  expect(value.host.space.projectOverview(value.project.projectId, 'owner').taskIds).toContain(created?.id)
+  expect(value.host.space.taskRelations(created!.id, 'owner').primaryProjectId).toBe(value.project.projectId)
   closeTaskSheet('Project task')
   expect(screen.getByRole('tab', { name: en['work.page.map'], selected: true })).toBeTruthy()
 })
@@ -1295,7 +1298,8 @@ it('edits project team and objective links and a task assignee in place through 
   const person = await value.host.space.inviteMember(value.spaceId, null, 'Grace', 'owner', 'password-grace')
   await value.store.refresh()
   act(() => { value.store.setTeamSelection({ mode: 'tasks', projectId: null, taskId: value.task.id }) })
-  fireEvent.change(await screen.findByRole('combobox', { name: en['task.assignee'] }), { target: { value: person.principalId } })
+  fireEvent.click(await screen.findByRole('button', { name: en['task.assignee'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Grace' }))
   await waitFor(() => {
     expect(value.host.space.snapshot(value.spaceId, person.principalId).taskMeta
       .find(meta => meta.pageId === value.task.id)?.ownerPrincipalId).toBe(person.principalId)

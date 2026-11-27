@@ -1228,7 +1228,8 @@ export class SpaceScreenStore {
 
   /**
    * Create an authorized task and its initial fields, then select it in Work.
-   * @param draft - task text, authorized parent and assignee, and initial priority and due time.
+   * @param draft - task text, authorized parent, owning logical project and assignee, and initial priority and due time.
+   * `projectId` becomes the task's primary project; the parent page alone creates no project link.
    * @param requestId - stable creation identity reused after an uncertain acknowledgment.
    * @returns the task page ID after creation, or null if creation did not complete in the current Space.
    */
@@ -1236,6 +1237,7 @@ export class SpaceScreenStore {
     title: string
     description: string
     parentId: string | null
+    projectId?: string
     inboxProjectTitle?: string
     priority: number
     dueAt: string | null
@@ -1248,6 +1250,7 @@ export class SpaceScreenStore {
       const created = await this.api.createPage({ spaceId, title: draft.title, parentId: draft.parentId, kind: 'task', bodyKind: 'prose',
         mediaType: 'text/plain', text: draft.description, actorId: this.screen.actorId ?? 'owner', requestId,
         ...(draft.inboxProjectTitle === undefined ? {} : { inboxProjectTitle: draft.inboxProjectTitle }),
+        ...(draft.projectId === undefined ? {} : { initialTaskProjectId: draft.projectId }),
         ...(draft.assignee?.kind === 'ai' ? { assigneeAgentId: draft.assignee.id } : {}),
         taskAgreement: { requestId, objective: draft.description || draft.title, acceptanceCriteria: '',
           priority: draft.priority, dueAt: draft.dueAt,

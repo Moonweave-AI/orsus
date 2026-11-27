@@ -228,7 +228,7 @@ export function Dashboards({
   return (
     <PageFrame title={selected?.page.title ?? t('panel')} className={css.page ?? ''}
       breadcrumb={selected === null ? null : <button className={css.back} type="button" onClick={() => { navigate(null) }} disabled={writeBusy}>{t('panel')}</button>}
-      subtitle={selected === null ? t('list.count', { count: dashboardPages.length }) : t(selected.page.shared === true ? 'share.shared' : 'share.private')}
+      subtitle={selected === null ? t(dashboardPages.length === 1 ? 'list.count.one' : 'list.count', { count: dashboardPages.length }) : t(selected.page.shared === true ? 'share.shared' : 'share.private')}
       actions={<div className={css.headerActions}>
         <Tooltip label={t('refresh')}>
           <Button variant="ghost" size="sm" aria-label={t('refresh')} onClick={reload} disabled={busy || writeBusy}><IconRefreshOutlineRegular size={16} /></Button>
@@ -274,7 +274,7 @@ export function Dashboards({
               {page.summary === undefined ? null : <span className={css.preview}>{page.summary}</span>}
               {page.cardKinds === undefined ? null : <>
                 <span className={css.kinds}>{[...new Set(page.cardKinds)].map(kind => <span key={kind}>{t(`kind.${kind}`)}</span>)}</span>
-                <span className={css.kinds}>{t('list.cards', { count: page.cardKinds.length })}</span>
+                <span className={css.kinds}>{t(page.cardKinds.length === 1 ? 'list.cards.one' : 'list.cards', { count: page.cardKinds.length })}</span>
               </>}
             </button>
           </li>)}
@@ -550,7 +550,8 @@ function HistoryLine({ card, t }: { readonly card: ChartCard; readonly t: Dashbo
     </svg>
     <figcaption className={css.historyCaption}>
       <span>{date.formatRange(first.at, last.at)}</span>
-      <span>{t('chart.latestHistory', { count: observed.length, percent: Math.round(last.value) })}</span>
+      <span>{t(observed.length === 1 ? 'chart.latestHistory.one' : 'chart.latestHistory',
+        { count: observed.length, percent: Math.round(last.value) })}</span>
     </figcaption>
     {card.truncated ? <p>{t('truncated')}</p> : null}
   </figure>

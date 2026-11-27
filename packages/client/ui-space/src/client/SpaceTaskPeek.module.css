@@ -118,7 +118,7 @@ form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minma
 .embedded[data-work-layout] .properties dt { font-size: 12px; }
 .embedded[data-work-layout] .properties dd, .embedded[data-work-layout] .properties dd > span { min-width: 0; }
 .embedded[data-work-layout] .properties dd > [aria-hidden='true'] { flex: none; }
-.embedded[data-work-layout] .properties dd:nth-of-type(n + 3) > button[aria-haspopup='menu'] {
+.embedded[data-work-layout] .properties dd:nth-of-type(n + 2) > button[aria-haspopup='menu'] {
   max-width: 100%; background: var(--dsw-alias-interactive-bg-hover);
 }
 .embedded[data-work-layout] .properties dd:nth-of-type(n + 3) > button[aria-haspopup='menu'] > svg:first-child { display: none; }
@@ -156,6 +156,7 @@ form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minma
 .runActivity { gap: 4px; }
 .runActivity li[data-kind='step-started']::before { background: var(--dsw-alias-brand-accent); }
 .runActivity li[data-kind='step-finished']::before { background: var(--dsw-alias-state-success-primary); }
-.peekHost { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }
+/* The shell peek body has no inset; the sticky task footer offsets this bottom padding. */
+.peekHost { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 100%; padding: 12px 20px 20px; }
 .peekHost > * { flex: 1 0 auto; }
-.unavailable { margin: 0; color: var(--dsw-alias-label-secondary); }
+.unavailable { margin: 0; padding: 12px 20px; color: var(--dsw-alias-label-secondary); }

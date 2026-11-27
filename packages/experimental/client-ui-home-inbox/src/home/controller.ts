@@ -247,15 +247,12 @@ export class HomeController extends TypertRemoteService {
         : meta?.currentAcceptance !== undefined ? meta.currentAcceptance.reason
           : meta?.recheckRequired === true ? 'recheck_required' : meta === undefined ? 'evidence_missing' : null
       const status = acceptanceReason === null ? page.status : 'review'
-      if (status === 'done' || status === 'draft') continue
-      if (page.assigneeAgentId !== null) continue
-      const ownerId = meta?.ownerPrincipalId
-      if (ownerId !== member.principalId) continue
-      const owner = snapshot.principals.find(person => person.id === ownerId)
-      if (owner === undefined || (owner.kind !== 'local-user' && owner.kind !== 'account')) continue
-      if (snapshot.runs.some(run => run.taskPageId === page.id)) continue
+      if (status === 'done') continue
       if (page.dueAt === null || !(Date.parse(page.dueAt) <= horizon)) continue
-      candidates.push({ id: page.id, title: page.title, due: page.dueAt })
+      const owner = snapshot.principals.find(person => person.id === meta?.ownerPrincipalId)
+      const mine = page.assigneeAgentId === null && owner?.id === member.principalId
+        && (owner.kind === 'local-user' || owner.kind === 'account') && !snapshot.runs.some(run => run.taskPageId === page.id)
+      candidates.push({ id: page.id, title: page.title, due: page.dueAt, mine })
     }
     return { candidates, windowHours: dueWindowHours, limit: dueTaskLimit }
   }
@@ -409,7 +406,7 @@ function setupProgress(snapshot: SpaceSnapshot, member: VerifiedSpaceMember, res
     folder: snapshot.mounts.some(mount => mount.status === 'active'),
     project: snapshot.projects.some(project => project.status === 'active'),
     agent: residents.length > 0,
-    task: snapshot.pages.some(page => page.kind === 'task' && page.lifecycle === 'active' && page.status !== 'draft' && !verification.has(page.id)),
+    task: snapshot.pages.some(page => page.kind === 'task' && page.lifecycle === 'active' && !verification.has(page.id)),
   }
 }
 

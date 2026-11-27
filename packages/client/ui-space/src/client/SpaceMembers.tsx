@@ -161,7 +161,8 @@ export function SpaceMembers({
   }
   const optionCounts = ['all', ...roles] as const
   return <section className={landingCss.wide}>
-    <SpaceLandingHeading title={t('page.members')} subtitle={t('space.membersSubtitle', { count: active.length })}
+    <SpaceLandingHeading title={t('page.members')} subtitle={t(active.length === 1 ? 'space.membersSubtitle.one' : 'space.membersSubtitle',
+      { count: active.length })}
       actions={<>
         <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
           {t(name === null ? 'member.login' : 'space.loginSwitchMember')}

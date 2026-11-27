@@ -86,7 +86,8 @@ export function SpaceStructuredPlan(props: PlanProps) {
       : compact ? null : taskSteps ? <TaskPlanContents plan={active.plan} t={t} adopted /> : <>
         {milestones.length === 0 ? null : <>
           <div className={css.progressSummary}>
-            <span>{t('workbench.acceptedProgress', { accepted, planned: milestones.length })}</span>
+            <span>{t(milestones.length === 1 ? 'workbench.acceptedProgress.one' : 'workbench.acceptedProgress',
+              { accepted, planned: milestones.length })}</span>
           </div>
           <div className={css.progressBar} role="progressbar" aria-label={t('workbench.progress')} aria-valuemin={0} aria-valuemax={milestones.length} aria-valuenow={accepted}>
             {milestones.map(milestone => <span key={milestone.id} title={milestone.title}
@@ -105,7 +106,8 @@ export function SpaceStructuredPlan(props: PlanProps) {
           if (entries.length === 0 && group.id === null) return null
           return <li className={editorCss.stageGroup} key={group.id ?? 'unassigned'}>
             <div className={editorCss.stageHeading}><h3>{group.title}</h3>
-              {projectedPhase === undefined ? null : <span>{t('workbench.stageTasks', projectedPhase.taskCounts)}
+              {projectedPhase === undefined ? null : <span>{t(projectedPhase.taskCounts.total === 1 ? 'workbench.stageTasks.one' : 'workbench.stageTasks',
+                projectedPhase.taskCounts)}
                 <span className={editorCss.stageState}>{t(`workbench.stage.${projectedPhase.state}`)}</span></span>}</div>
             {entries.map((milestone) => {
               const acceptance = acceptances.find(item => item.milestoneId === milestone.id)
@@ -121,7 +123,8 @@ export function SpaceStructuredPlan(props: PlanProps) {
                   <IconChevronDownOutlineRegular size={14} /></button>
                 {!expanded ? null : <div className={editorCss.milestoneDetail}>
                   <p>{acceptance?.basis ?? milestone.acceptance.join(' · ')}</p>
-                  {projected === undefined ? null : <p className={editorCss.automaticHint}>{t('workbench.stageTasks', projected.taskCounts)}</p>}
+                  {projected === undefined ? null : <p className={editorCss.automaticHint}>{t(projected.taskCounts.total === 1 ? 'workbench.stageTasks.one' : 'workbench.stageTasks',
+                    projected.taskCounts)}</p>}
                   {!editable || isAccepted || acceptance !== undefined ? null : <Button size="sm" variant="ghost"
                     aria-expanded={accepting === milestone.id} onClick={() => {
                       lifecycle.current = null; setAccepting(accepting === milestone.id ? null : milestone.id); setBasis(''); setError(null)

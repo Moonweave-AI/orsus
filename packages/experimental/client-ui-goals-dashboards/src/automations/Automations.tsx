@@ -425,7 +425,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
           <p>{t('preview')}</p>
           <div>
             <span>{kindLabel(t, 'trigger', draft.triggerKind)}</span>
-            {draft.conditions.length === 0 ? null : <span>{t('preview.conditions', { count: draft.conditions.length })}</span>}
+            {draft.conditions.length === 0 ? null : <span>{t(draft.conditions.length === 1 ? 'preview.conditions.one' : 'preview.conditions', { count: draft.conditions.length })}</span>}
             {draft.actions.map((action, index) => <span key={`${action.kind}:${index}`}>{kindLabel(t, 'action', action.kind)}</span>)}
           </div>
         </section> : null}

@@ -208,6 +208,13 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
   )
 }
 
+function daySummary(t: HomeTranslate, decisions: number, running: number): string {
+  return t('today.summary', {
+    decisions: t(decisions === 1 ? 'today.summaryDecisions.one' : 'today.summaryDecisions', { count: decisions }),
+    running: t(running === 1 ? 'today.summaryRunning.one' : 'today.summaryRunning', { count: running }),
+  })
+}
+
 function Loaded({
   load, calendar, objectives, automated, locale, t, reload, accessSignal, newTask, captureTask, openPanel, openInboxItem, onInboxChanged,
   openTaskPeek, inbox, ask, setupActions, setChecklist, savingChecklist, checklistFailed,
@@ -362,7 +369,7 @@ function Loaded({
             <p className={css.date}>{day}</p>
             <h1 id="home-day">{greeting}</h1>
             <p className={css.intro}>{remaining === 0 && activeAgents === 0 ? t('today.empty')
-              : t('today.summary', { decisions: remaining, running: activeAgents })}</p>
+              : daySummary(t, remaining, activeAgents)}</p>
           </div>
           <div className={css.heroActions}>
             {activeAgents > 0 && <div className={css.presence}>
@@ -413,7 +420,7 @@ function Loaded({
         {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
         {overdue > 0 && openPanel && <div className={css.overdueNotice}>
           <IconClockOutlineRegular size={16} />
-          <span>{t('today.overdueNotice', { count: overdue })}</span>
+          <span>{t(overdue === 1 ? 'today.overdueNotice.one' : 'today.overdueNotice', { count: overdue })}</span>
           <Button size="sm" variant="ghost" onClick={() => { openPanel('planner') }}>{t('today.replan')}</Button>
         </div>}
         {!populated && <section className={css.firstCard} aria-labelledby="home-first">
@@ -426,7 +433,7 @@ function Loaded({
               <>{addedToday !== undefined && addedToday > 0 && <strong className={css.metricDelta}>{t('today.newNeeds', { count: addedToday })}</strong>} {t('today.needsPeriod')}</>
             } trend={observedNeeds} onOpen={openPanel && (() => { openPanel('inbox') })} />
             <Metric label={t('today.tasks')} value={dueCount} subtitle={t('today.dueWeek')} trend={due.week.counts} onOpen={openPanel && (() => { openPanel('planner') })} />
-            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => { openPanel('org-chart') })} />
+            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t(view.residents.length === 1 ? 'today.totalAgents.one' : 'today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => { openPanel('org-chart') })} />
             {automated !== undefined && <Metric label={t('automations.active')} value={automated.active}
               subtitle={t('automations.total', { count: automated.rows.length })} trend={observedRuns}
               onOpen={openPanel && (() => { openPanel('schedules') })} />}
@@ -436,7 +443,7 @@ function Loaded({
               <IconCheckOutlineRegular size={16} />
               <div>
                 <h2 id="home-decisions">{t('today.decisions')}</h2>
-                {remaining > 0 && <p>{t('today.summary', { decisions: remaining, running: activeAgents })}</p>}
+                {remaining > 0 && <p>{daySummary(t, remaining, activeAgents)}</p>}
               </div>
               {remaining > 0 && openPanel && <Button variant="ghost" size="sm" aria-label={t('page.openInbox')} onClick={() => { openPanel('inbox') }}>{t('page.inbox')}<IconChevronRightOutlineRegular size={12} /></Button>}
             </div>
@@ -451,7 +458,8 @@ function Loaded({
           <section className={css.block} data-span="2" aria-labelledby="home-plan">
             <div className={css.sectionHead}>
               <IconSparkleRegular size={16} />
-              <div><h2 id="home-plan">{t('today.plan')}</h2><p>{t('today.planCount', { count: blocks.length + dueTasks.length })}</p></div>
+              <div><h2 id="home-plan">{t('today.plan')}</h2><p>{t(blocks.length + dueTasks.length === 1 ? 'today.planCount.one' : 'today.planCount',
+                { count: blocks.length + dueTasks.length })}</p></div>
               {openPanel && <Button variant="ghost" size="sm" onClick={() => { openPanel('planner') }}>{t('today.openPlan')}<IconChevronRightOutlineRegular size={12} /></Button>}
             </div>
             {brief && <div className={css.brief} role="region" aria-labelledby="home-brief">
@@ -484,7 +492,7 @@ function Loaded({
                   locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })} />)}
               </ol>}
             {proposals > 0 && openPanel && <Button variant="ghost" size="sm" className={css.proposals} onClick={() => { openPanel('planner') }}>
-              <IconSparkleRegular size={14} />{t('today.proposals', { count: proposals })}
+              <IconSparkleRegular size={14} />{t(proposals === 1 ? 'today.proposals.one' : 'today.proposals', { count: proposals })}
             </Button>}
           </section>
           <section className={css.block} data-span="2" aria-labelledby="home-agents">

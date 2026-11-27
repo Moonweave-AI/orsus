@@ -513,7 +513,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
         ) : (
           <DatabaseBody {...bodyProps} kind={kind} />
         )}
-        <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
+        <div className={css.footer}>{t(rows.length === 1 ? 'db.rows.one' : 'db.rows', { count: rows.length })}</div>
       </>}
       {removing !== undefined && <Modal open title={t('space.deleteViewTitle', { name: removing.name })}
         description={t('space.deleteViewHelp')} closeLabel={t('confirm.cancel')}

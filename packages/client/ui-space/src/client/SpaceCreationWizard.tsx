@@ -98,7 +98,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
         </label>
         <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIcon} setAccent={setAccent} disabled={false} t={t} />
         <div className={css.preview}><SpaceIdentityTile icon={icon} accent={accent} />
-          <span><strong>{name.trim() || t('create.wizard.example')}</strong><span className={css.hint}>{t('space.memberCount', { count: 1 })}</span></span>
+          <span><strong>{name.trim() || t('create.wizard.example')}</strong><span className={css.hint}>{t('space.memberCount.one')}</span></span>
         </div>
       </>}
       {step === 1 && <>

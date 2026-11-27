@@ -195,7 +195,8 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
       </>}
       {tab === 'folders' && <section className={landingCss.identityForm} aria-label={t('space.linkedFolders')}>
         <h2>{t('space.linkedFolders')}</h2><p className={landingCss.muted}>{t('space.linkedFoldersHelp')}</p>{folders}
-        <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={15} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>
+        {(folderCount ?? 0) === 0 ? null
+          : <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={15} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>}
       </section>}
       {tab === 'danger' && <section className={settingsCss.dangerZone} aria-label={t('space.deleteHeading')}>
         <h2>{t('space.deleteHeading')}</h2>

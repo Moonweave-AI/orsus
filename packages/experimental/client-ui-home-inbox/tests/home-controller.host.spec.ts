@@ -195,7 +195,7 @@ describe('authorization', () => {
 })
 
 describe('due tasks', () => {
-  it('offers the viewer\'s dated human tasks and skips the rest', async () => {
+  it('offers every open dated task and marks the viewer\'s human tasks', async () => {
     const at = (offsetHours: number) => new Date(NOW.getTime() + offsetHours * hour).toISOString()
     const { controller, snapshot } = await fixture({
       tasks: [
@@ -216,12 +216,15 @@ describe('due tasks', () => {
     })
     const view = await controller.getToday(signal())
     expect(snapshot).toHaveBeenCalledWith(SPACE, ME)
-    expect(view.due.candidates.map(task => task.id)).toEqual(['soon', 'overdue', 'later', 'edge', 'unaccepted'])
-    expect(view.due.candidates[1]).toEqual({ id: 'overdue', title: 'Task overdue', due: at(-3) })
+    expect(view.due.candidates.map(task => [task.id, task.mine])).toEqual([
+      ['soon', true], ['overdue', true], ['later', true], ['edge', true], ['unaccepted', true],
+      ['draft', true], ['theirs', false], ['agent', false],
+    ])
+    expect(view.due.candidates[1]).toEqual({ id: 'overdue', title: 'Task overdue', due: at(-3), mine: true })
     expect(view.generatedAt).toBe(NOW.getTime())
   })
 
-  it('keeps a recheck for an account owner and skips an agent owner, a running task, and a missing principal', async () => {
+  it('keeps a recheck as the account owner\'s work and leaves an agent owner, a running task, and a missing principal unlisted', async () => {
     const due = new Date(NOW.getTime() + hour).toISOString()
     const kept = await fixture({
       tasks: [
@@ -233,12 +236,14 @@ describe('due tasks', () => {
       runs: [{ taskPageId: 'busy' }],
       principalKinds: { [ME]: 'account', bot: 'agent' },
     })
-    expect((await kept.controller.getToday(signal())).due.candidates.map(entry => entry.id)).toEqual(['recheck'])
+    expect((await kept.controller.getToday(signal())).due.candidates.map(entry => [entry.id, entry.mine]))
+      .toEqual([['recheck', true], ['nometa', false], ['bot', false], ['busy', false]])
     const missing = await fixture({
       tasks: [{ id: 'ghost', dueAt: due }],
       principalKinds: { stranger: 'local-user' },
     })
-    expect((await missing.controller.getToday(signal())).due.candidates).toEqual([])
+    expect((await missing.controller.getToday(signal())).due.candidates.map(entry => [entry.id, entry.mine]))
+      .toEqual([['ghost', false]])
   })
 
   it('applies the configured window and list limit', async () => {
@@ -468,7 +473,7 @@ describe('residents', () => {
 
 it('derives checklist progress from active Space records and excludes verification tasks', async () => {
   const configured = await fixture({
-    tasks: [{ id: 'verify', dueAt: null, verificationFor: 'delivery' }, { id: 'draft', dueAt: null, status: 'draft' }],
+    tasks: [{ id: 'verify', dueAt: null, verificationFor: 'delivery' }],
     residents: [resident('setup-agent')],
     setupState: {
       members: [{ status: 'active', principalId: ME }, { status: 'active', principalId: OTHER }],
@@ -479,7 +484,7 @@ it('derives checklist progress from active Space records and excludes verificati
   expect((await configured.controller.getToday(signal())).setup).toEqual({
     invite: true, folder: true, project: false, agent: true, task: false,
   })
-  const started = await fixture({ tasks: [{ id: 'first-task', dueAt: null }], setupState: { members: [], mounts: [], projects: [{ status: 'active' }] } })
+  const started = await fixture({ tasks: [{ id: 'first-task', dueAt: null, status: 'draft' }], setupState: { members: [], mounts: [], projects: [{ status: 'active' }] } })
   expect((await started.controller.getToday(signal())).setup).toEqual({
     invite: false, folder: false, project: true, agent: false, task: true,
   })

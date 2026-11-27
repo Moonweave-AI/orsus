@@ -49,7 +49,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
       title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
       <SpaceIdentityTile icon={current?.settings.icon} accent={current?.settings.accent} size={16} />
       {wide && <><span className={css.switcherText}><strong>{name}</strong>
-        {current !== undefined && <span>{t('space.memberCount', { count: members })}</span>}
+        {current !== undefined && <span>{t(members === 1 ? 'space.memberCount.one' : 'space.memberCount', { count: members })}</span>}
       </span><IconChevronsUpDownOutlineRegular size={14} /></>}
     </button>} />
 }

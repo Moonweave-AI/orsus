@@ -18,7 +18,7 @@ export type HomeResidentState = 'probation' | 'active' | 'dormant'
 /** Item kinds that a human settles with an approve or reject decision. */
 export type HomeAwaitingKind = 'approval' | 'draft' | 'requisition' | 'proposal'
 
-/** One open dated task of the viewer. */
+/** One open dated task of the Space that the viewer may read. */
 export interface HomeDueCandidate {
   /** Task page id. */
   readonly id: string
@@ -26,10 +26,12 @@ export interface HomeDueCandidate {
   readonly title: string
   /** Stored ISO-8601 deadline. Midnight UTC names a calendar date without a time of day. */
   readonly due: string
+  /** Whether the viewer owns it as human work: no agent assignee and no run. Only these rows are listed. */
+  readonly mine: boolean
 }
 
 /**
- * The viewer's due work. The browser decides what is overdue, due soon and due this week, because a date without a
+ * The Space's due work and the viewer's share of it. The browser decides what is overdue, due soon and due this week, because a date without a
  * time of day belongs to the viewer's local day.
  */
 export interface HomeDue {

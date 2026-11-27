@@ -56,7 +56,7 @@ export interface PlannerControllerConfig {
   readonly planner: PlannerConfig
 }
 
-const SKIPPED_STATUS = new Set(['done', 'cancelled', 'draft'])
+const SKIPPED_STATUS = new Set(['done', 'cancelled'])
 
 interface PropertyDefinition {
   readonly id: string
@@ -533,7 +533,7 @@ function taskSummary(spaceId: string, snapshot: SnapshotRows, page: PageRow & { 
 
 function dueTasks(spaceId: string, snapshot: SnapshotRows): PlannerDueTask[] {
   return snapshot.pages.flatMap((page) => {
-    if (!readableTask(page) || page.status === 'cancelled' || page.status === 'draft') return []
+    if (!readableTask(page) || page.status === 'cancelled') return []
     if (snapshot.taskMeta.find(row => row.pageId === page.id)?.verificationFor != null) return []
     const { due, ...summary } = taskSummary(spaceId, snapshot, page)
     return due === undefined ? [] : [{ ...summary, due }]

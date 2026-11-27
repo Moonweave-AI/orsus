@@ -205,14 +205,14 @@ describe('the view', () => {
     expect(snapshot).toHaveBeenCalledWith(SPACE, ME)
     expect(view.propertiesConfigured).toBe(true)
     expect(view.generatedAt).toBe(NOW.getTime())
-    expect(view.tasks.map(task => task.id)).toEqual(['a', 'b', 'loose', 'same'])
+    expect(view.tasks.map(task => task.id)).toEqual(['a', 'b', 'draft', 'loose', 'same'])
     expect(view.tasks[0]).toMatchObject({ title: 'Alpha', startText: null, endText: 'not-a-date' })
     expect(view.tasks[0]?.start).toBeUndefined()
     expect(view.tasks[1]).toMatchObject({ start: Date.parse(START), end: Date.parse(END), startText: START, endText: END })
-    expect(view.tasks[2]).toMatchObject({ startText: START, endText: null })
-    expect(view.tasks[2]?.start).toBeUndefined()
-    expect(view.tasks[3]).toMatchObject({ startText: START, endText: START })
+    expect(view.tasks[3]).toMatchObject({ startText: START, endText: null })
     expect(view.tasks[3]?.start).toBeUndefined()
+    expect(view.tasks[4]).toMatchObject({ startText: START, endText: START })
+    expect(view.tasks[4]?.start).toBeUndefined()
   })
 
   it('orders equal titles by id and reads a task with no property schema', async () => {
@@ -669,8 +669,16 @@ describe('due dates and milestones', () => {
     const view = await controller.getView(signal())
     expect(view.dueTasks).toEqual([
       { id: 'captured', title: 'Captured', due: DUE, status: 'queued', spaceId: SPACE },
+      { id: 'draft', title: 'draft', due: DUE, status: 'draft', spaceId: SPACE, ownerName: 'Morgan' },
       { id: 'mine', title: 'Mine', due: DUE, status: 'queued', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Morgan' },
       { id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Peer' },
+    ])
+  })
+
+  it('shows an unassigned draft with a due date on the calendar', async () => {
+    const { controller } = await fixture({ tasks: [{ id: 'unassigned', title: 'Unassigned', dueAt: DUE, status: 'draft', owner: null }] })
+    expect((await controller.getView(signal())).dueTasks).toEqual([
+      { id: 'unassigned', title: 'Unassigned', due: DUE, status: 'draft', spaceId: SPACE },
     ])
   })
 

@@ -176,7 +176,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   }
   return (
     <PageFrame title={t('panel')} className={css.page ?? ''}
-      subtitle={load.status === 'ready' ? t('subtitle', { count: load.view.roots.length }) : null}
+      subtitle={load.status === 'ready' ? t(load.view.roots.length === 1 ? 'subtitle.one' : 'subtitle', { count: load.view.roots.length }) : null}
       actions={<div className={css.headerActions}>
         <Button variant="ghost" size="sm" onClick={reload} disabled={load.busy}>{t('refresh')}</Button>
         {!canCreate ? null : <Button variant="accent" onClick={() => { open({ kind: 'objective' }) }} icon={<IconPlusOutlineRegular size={14} />}>
@@ -439,7 +439,7 @@ function CardMeta({ node, owner, t }: { readonly node: GoalsNode; readonly owner
       </span>}
       {node.period === undefined ? null : <>
         <span>{new Date(node.period.startsAt).toLocaleDateString()} – {new Date(node.period.endsAt).toLocaleDateString()}</span>
-        <span className={days <= 0 ? css.warning : undefined}>{days <= 0 ? t('card.ended') : t('card.daysLeft', { days })}</span>
+        <span className={days <= 0 ? css.warning : undefined}>{days <= 0 ? t('card.ended') : t(days === 1 ? 'card.daysLeft.one' : 'card.daysLeft', { days })}</span>
       </>}
     </span>
   )
@@ -591,7 +591,7 @@ function PeriodFields({ period, t }: { readonly period: GoalsNode['period']; rea
         {previousEnd === undefined || presets.some(preset => preset.end === previousEnd) ? null : (
           <option value={previousEnd}>{previousEnd}</option>
         )}
-        {presets.map(preset => <option key={preset.days} value={preset.end}>{t('period.days', { days: preset.days })}</option>)}
+        {presets.map(preset => <option key={preset.days} value={preset.end}>{t(preset.days === 1 ? 'period.days.one' : 'period.days', { days: preset.days })}</option>)}
         <option value="custom">{t('period.custom')}</option>
       </select>
     </label>
@@ -641,7 +641,7 @@ function GoalsMetrics({ nodes, t }: { readonly nodes: readonly GoalsNode[]; read
   return (
     <dl className={insight.metrics}>
       <div className={`${insight.metric} ${css.metricRadial}`}><dt>{t('metrics.progress')}</dt><dd>{average}<small>%</small></dd>
-        <span className={insight.metricCaption}>{t('metrics.progressCaption', { count: nodes.length })}</span>
+        <span className={insight.metricCaption}>{t(nodes.length === 1 ? 'metrics.progressCaption.one' : 'metrics.progressCaption', { count: nodes.length })}</span>
         <Radial title={t('metrics.progress')} value={average / 100} t={t} /></div>
       <div className={insight.metric}><dt>{t('metrics.complete')}</dt><dd>{complete}<small>/ {results.length}</small></dd><progress aria-label={t('metrics.complete')} value={complete} max={Math.max(1, results.length)} /></div>
       <div className={insight.metric}><dt>{t('metrics.risk')}</dt><dd>{risks}</dd><progress aria-label={t('metrics.risk')} value={risks} max={nodes.length} /></div>

@@ -46,6 +46,11 @@ export interface SpaceSnapshotRequest {
 export interface SpacePageCreateRequest {
   /** File the task in the Space's reserved Inbox, using this title when creating that project. */
   readonly inboxProjectTitle?: string
+  /**
+   * Link a new task to this readable, active logical project as its primary project, published with the page.
+   * Requires `actorId` and a creation request id. Placing a task below a project page alone does not link it.
+   */
+  readonly initialTaskProjectId?: string
   /** Stable identity for a creation attempt; reuse only with identical input after a failed response. */
   readonly requestId?: string
   /** Initial database columns and table view, prepared before the page becomes visible. */

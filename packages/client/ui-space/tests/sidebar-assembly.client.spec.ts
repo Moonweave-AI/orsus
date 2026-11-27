@@ -750,7 +750,7 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
     const dialog = within(await body.findByRole('dialog', { name: en['project.references'] }, { timeout: 5000 }))
     const alert = await dialog.findByRole('alert', {}, { timeout: 5000 })
     expect(alert.textContent).toContain(en['mount.unavailable'])
-    expect(dialog.getByRole('button', { name: en['space.attachExistingFolder'] })).toHaveProperty('disabled', true)
+    expect(dialog.queryByRole('button', { name: en['mount.existing'] })).toBeNull()
     expect(attach).not.toHaveBeenCalled()
 
     const baseline: WorkspaceFollowFrame = { type: 'baseline', value: {
@@ -765,7 +765,6 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
     await expect.poll(() => dialog.queryByRole('alert'), { timeout: 5000 }).toBeNull()
     fireEvent.click(dialog.getByRole('button', { name: en['mount.existing'] }))
     fireEvent.click(await body.findByRole('menuitem', { name: `${workspace.title} · ${workspace.path}` }, { timeout: 5000 }))
-    fireEvent.click(dialog.getByRole('button', { name: en['space.attachExistingFolder'] }))
     const detachName = `${en['mount.detach']} ${workspace.title}`
     expect(await dialog.findByRole('button', { name: detachName }, { timeout: 5000 })).toBeDefined()
     expect(dialog.getByText(workspace.path)).toBeDefined()
