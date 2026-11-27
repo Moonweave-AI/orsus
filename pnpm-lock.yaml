@@ -11358,6 +11358,13 @@ importers:
         version: link:../../typert/protocol
 
   packages/experimental/resident-profile-controller:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -11380,6 +11387,12 @@ importers:
       '@moonweaveai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../agent-bus
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
@@ -11395,15 +11408,24 @@ importers:
       '@moonweaveai/dsh-experimental-memory-sqlite':
         specifier: workspace:*
         version: link:../memory-sqlite
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-tool-memory':
+        specifier: workspace:*
+        version: link:../tool-memory
       '@moonweaveai/dsh-experimental-workforce':
         specifier: workspace:*
         version: link:../workforce
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill
@@ -11416,6 +11438,15 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/dsh-token-meter':
+        specifier: workspace:*
+        version: link:../../llm/token-meter
+      '@moonweaveai/dsh-tool-todo':
+        specifier: workspace:*
+        version: link:../../todo/tool-todo
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol

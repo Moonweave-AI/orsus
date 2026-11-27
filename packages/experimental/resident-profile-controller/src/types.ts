@@ -57,6 +57,14 @@ export interface ResidentProfileView {
   readonly autonomy: Unbranded<Charter['autonomy']>
   /** Latest applicable charter proposal addressed to the member. */
   readonly pendingCharter?: PendingCharterDraft
+  /** Lifecycle status shown to people. */
+  readonly status: AgentStatus
+  /** Current roles in circles the viewer may read. */
+  readonly roles: readonly RosterRole[]
+  /** Editable configuration, absent for an agent stored without one. */
+  readonly config?: AgentConfigurationView
+  /** Whether the viewer may configure, archive, and restore this agent. */
+  readonly canManage: boolean
   /** Current thread records for this resident. */
   readonly threads: Unbranded<readonly ResidentThreadRecord[]>
   /** Model spend recorded against the resident's own budget account, when it exists. */
@@ -229,6 +237,172 @@ export interface ApplyCharterProposalResult {
   readonly revision: number
 }
 
+/** A Host service group that an agent operation depends on. */
+export type AgentCapabilityName =
+  | 'approval' | 'journal' | 'model' | 'organization' | 'plugins' | 'revocation'
+
+/** Why an agent's lifecycle refuses an operation. */
+export type AgentLifecycleRefusal =
+  | 'creation-incomplete' | 'archive-incomplete' | 'restore-incomplete' | 'archived' | 'offboarding' | 'workforce-refused'
+
+/** Access an agent has through one plugin: reads only, writes after a human approval, or writes. */
+export type AgentPluginPermission = 'read' | 'ask' | 'write'
+
+/** The configuration a human edits for an agent. An unlisted plugin is unavailable to it. */
+export interface AgentConfigurationView {
+  /** Model route as `provider/model`. */
+  readonly model: string
+  /** Instructions given to the agent. */
+  readonly systemPrompt: string
+  /** Permission of every plugin the agent can use, keyed by plugin id. */
+  readonly pluginPermissions: Readonly<Record<string, AgentPluginPermission>>
+}
+
+/** Create an agent directly. */
+export interface CreateAgentRequest {
+  /** Caller-minted id of this creation; retry a failed response with the same id and identical fields. */
+  readonly requestId: string
+  /** Display name. */
+  readonly name: string
+  /** Vacant role to assign. Omitted, the agent has no role. */
+  readonly roleId?: string
+  /** Model route as `provider/model`. */
+  readonly model: string
+  /** Instructions given to the agent. */
+  readonly systemPrompt: string
+  /** Selected plugins and their permissions, using ids from `pluginCatalog`. */
+  readonly pluginPermissions: Readonly<Record<string, AgentPluginPermission>>
+}
+
+/** A created agent. */
+export interface CreateAgentResult {
+  readonly residentId: string
+  readonly personaPageId: string
+  /** Current charter revision, the `expectedRevision` of the next update. */
+  readonly revision: number
+}
+
+/** Change an agent's name or configuration at one observed revision. */
+export interface UpdateAgentRequest {
+  readonly residentId: string
+  /** Revision the editor read. */
+  readonly expectedRevision: number
+  readonly name?: string
+  readonly model?: string
+  readonly systemPrompt?: string
+  /** Replaces the whole plugin selection and its permissions. */
+  readonly pluginPermissions?: Readonly<Record<string, AgentPluginPermission>>
+}
+
+/** The revision an update committed. */
+export interface UpdateAgentResult {
+  readonly residentId: string
+  readonly revision: number
+}
+
+/** Name the agent to archive. */
+export interface ArchiveAgentRequest {
+  readonly residentId: string
+}
+
+/** An archived agent: its access is revoked and its identity, memory, and history stay readable. */
+export interface ArchiveAgentResult {
+  readonly residentId: string
+  readonly status: 'archived'
+}
+
+/** Name the agent to restore. */
+export interface RestoreAgentRequest {
+  readonly residentId: string
+}
+
+/** A restored agent. Credential grants, scopes, and roles are not restored. */
+export interface RestoreAgentResult {
+  readonly residentId: string
+  readonly status: 'active'
+  readonly revision: number
+}
+
+/** One plugin that can be granted to an agent. */
+export interface AgentPluginView {
+  /** The id its tools attest, used as the `pluginPermissions` key. */
+  readonly id: string
+  /** `preset`: mounted into the agent when selected; `host`: provided by the Host; `mcp`: a connected MCP server. */
+  readonly kind: 'preset' | 'host' | 'mcp'
+  /** MCP server name, or the plugin id. */
+  readonly label: string
+  /** Tools that can run with `read`. A tool whose effect depends on its arguments is in both lists. */
+  readonly readTools: readonly string[]
+  /** Tools that change something; they need `ask` or `write`. */
+  readonly writeTools: readonly string[]
+  /** Permissions that make a difference for this plugin. MCP writes still ask under the external-send limit. */
+  readonly permissions: readonly AgentPluginPermission[]
+}
+
+/** Something present in the Host that no permission can make available to an agent. */
+export interface UngrantablePlugin {
+  /** Tool name, preset module name, or `mcp:<server>`. */
+  readonly id: string
+  readonly kind: 'tool' | 'preset' | 'mcp'
+  readonly reason: 'unattested-tool' | 'no-attested-tools' | 'mcp-not-connected'
+}
+
+/** Grantable plugins of the preset that directly created agents use. */
+export interface PluginCatalog {
+  readonly presetId: string
+  readonly plugins: readonly AgentPluginView[]
+  readonly unavailable: readonly UngrantablePlugin[]
+}
+
+/** One current role of a roster member, limited to circles the viewer may read. */
+export interface RosterRole {
+  readonly roleId: string
+  readonly role: string
+  readonly circleId: string
+  readonly circle: string
+}
+
+/** `creating`, `archiving`, and `restoring` agents are refused every use until the operation finishes. */
+export type AgentStatus = 'active' | 'creating' | 'archiving' | 'archived' | 'restoring'
+
+/** One agent of the viewer's organization, with zero or more roles. */
+export interface RosterAgent {
+  readonly residentId: string
+  readonly name: string
+  readonly status: AgentStatus
+  /** Whether a freeze or an unfinished lifecycle operation currently refuses the agent. */
+  readonly frozen: boolean
+  /** Charter revision, the `expectedRevision` of the next update. */
+  readonly revision: number
+  readonly personaPageId: string
+  /** Selected model, absent for an agent stored without a configuration. */
+  readonly model?: string
+  /** Effective duty pause, when Duty is mounted. */
+  readonly paused?: boolean
+  /** State of the agent's Workforce record, when one exists. */
+  readonly workforceState?: string
+  readonly roles: readonly RosterRole[]
+  readonly dailySpendUsd?: number
+  readonly dailyBudgetUsd?: number
+}
+
+/** One human member of the viewer's Space. */
+export interface RosterHuman {
+  readonly principalId: string
+  readonly name: string
+  readonly spaceRole: string
+  readonly roles: readonly RosterRole[]
+}
+
+/** Humans and agents of the organization, archived agents included. */
+export interface AgentRoster {
+  readonly humans: readonly RosterHuman[]
+  /** Agents whose persona page the viewer may read, oldest first. */
+  readonly agents: readonly RosterAgent[]
+  /** Whether the viewer may create, configure, archive, and restore agents. */
+  readonly canManage: boolean
+}
+
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a valid Space-authenticated Peer. */
@@ -247,6 +421,35 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'resident-profile/fact-not-found': {
       readonly residentId: string
       readonly factId: string
+    }
+    /** A service this operation needs is not mounted, so nothing was changed by the refused step. */
+    'resident-profile/agent-unavailable': {
+      readonly capability: AgentCapabilityName
+    }
+    /** An agent configuration field was refused before anything was written. */
+    'resident-profile/invalid-agent': {
+      readonly field: 'name' | 'model' | 'systemPrompt' | 'pluginPermissions' | 'charter'
+      readonly pluginId?: string
+    }
+    /** The creation request id already identifies a different request. */
+    'resident-profile/request-conflict': {
+      readonly requestId: string
+    }
+    /** The requested role does not exist or already has a member. */
+    'resident-profile/role-unavailable': {
+      readonly roleId: string
+      readonly reason: 'not-found' | 'occupied'
+      /** Present when the creation already stored its agent, which stays refused until retried or archived. */
+      readonly residentId?: string
+    }
+    /** The agent's current lifecycle refuses this operation. */
+    'resident-profile/lifecycle-conflict': {
+      readonly residentId: string
+      readonly reason: AgentLifecycleRefusal
+    }
+    /** The deployment already has its maximum number of unarchived agents. */
+    'resident-profile/agent-limit': {
+      readonly limit: number
     }
     /** The charter draft conflicted with the current applied revision. */
     'resident-profile/revision-conflict': {

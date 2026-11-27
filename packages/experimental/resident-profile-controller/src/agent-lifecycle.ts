@@ -1,0 +1,536 @@
+/**
+ * Direct creation, configuration, archive, and restore of agents. Every multi-step operation records its progress
+ * first and holds the resident's durable admission fence while the agent is incomplete, so a failure or a crash
+ * leaves it refused until the operation is repeated.
+ * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-lifecycle
+ */
+
+import { createHash, randomUUID } from 'node:crypto'
+import type { Context } from '@moonweaveai/cordis'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget'
+import type {} from '@moonweaveai/dsh-experimental-duty'
+import type {} from '@moonweaveai/dsh-experimental-agent-bus'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type { RoleId } from '@moonweaveai/dsh-experimental-org'
+import {
+  CharterInvalid, CharterRevisionConflict, CharterVerificationFailed, MCP_PLUGIN_PREFIX, PLUGIN_PERMISSIONS,
+  ResidentId, ResidentInputInvalid, ResidentLimitReached, ResidentOffboardingFenceConflict, resolvePluginPermissions,
+  type AgentCapabilityConfig, type ApprovalRef, type CharterDraft, type OffboardingFenceOwner, type PageRef,
+  type ResidentView,
+} from '@moonweaveai/dsh-experimental-resident'
+import type { ApprovalRecord } from '@moonweaveai/dsh-experimental-resident/types'
+import type {} from '@moonweaveai/dsh-experimental-workforce'
+import type {} from '@moonweaveai/dsh-llm'
+import type {} from '@moonweaveai/dsh-space'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { KeyedSerializer } from './keyed-serializer.ts'
+import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
+import type { agentJournalDomainSpec, AgentLifecycleRecord } from './agent-journal.ts'
+import type { AgentDefaults } from './config.ts'
+import {
+  agentLimit, agentUnavailable, forbidden, invalidAgent, lifecycleConflict, requestConflict, revisionConflict,
+  roleUnavailable,
+} from './errors.ts'
+import { readPluginCatalog } from './plugin-catalog.ts'
+import type {
+  AgentCapabilityName, AgentPluginPermission, AgentStatus, ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult,
+  UpdateAgentRequest, UpdateAgentResult,
+} from './types.ts'
+
+/** The authorized human an operation runs for. */
+export interface AgentActor {
+  readonly principal: string
+  readonly spaceId: string
+  /** Authenticate the calling peer again and require its management authority; throws the Remote refusal. */
+  recheck(): void
+  /** Require the actor's current management authority from inside a storage transaction; throws the Remote refusal. */
+  standing(): void
+}
+
+/** The progress of agent operations over the `resident_agent_journal` domain. */
+export class AgentLifecycle {
+  private readonly queue = new KeyedSerializer()
+
+  /**
+   * @param ctx - Host context; optional services are read when an operation needs them.
+   * @param defaults - deployment charter defaults of directly created agents.
+   * @param journal - open journal domain, closed by the caller after {@link AgentLifecycle.close}.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly defaults: AgentDefaults,
+    private readonly journal: Domain<typeof agentJournalDomainSpec>,
+  ) {}
+
+  /** Refuse further operations and wait for admitted ones, while their services and the journal remain open. */
+  async close(): Promise<void> {
+    await this.queue.close()
+  }
+
+  /** Wait for admitted operations without refusing new ones. */
+  async drain(): Promise<void> {
+    await this.queue.drain()
+  }
+
+  /**
+   * Read the status people see for a stored agent.
+   * @param resident - stored resident.
+   * @returns the unfinished operation, or the resident's own archived or active state.
+   */
+  status(resident: ResidentView): AgentStatus {
+    const row = this.journal.table('lifecycles').get(resident.id)
+    if (row?.phase === 'archiving' || row?.phase === 'restoring') return row.phase
+    if (resident.state === 'archived') return 'archived'
+    return this.pendingCreation(resident.id) === undefined ? 'active' : 'creating'
+  }
+
+  /**
+   * Find the persona page a live operation's approval is bound to.
+   * @param operation - approved operation.
+   * @param residentId - approved agent.
+   * @returns the page, or undefined when no unfinished operation of that kind exists.
+   */
+  approvedPage(operation: AgentOperation, residentId: ResidentId): PageRef | undefined {
+    if (operation === 'create') return this.pendingCreation(residentId)?.[1].personaPage
+    const phase = operation === 'archive' ? 'archiving' : 'restoring'
+    if (this.journal.table('lifecycles').get(residentId)?.phase !== phase) return undefined
+    return this.ctx.residents.get(residentId)?.charter.personaPage
+  }
+
+  /**
+   * Create an agent, or resume the creation this request id started.
+   * @param actor - authorized human.
+   * @param request - validated request.
+   * @returns the created agent.
+   */
+  create(actor: AgentActor, request: CreateAgentRequest): Promise<CreateAgentResult> {
+    const fingerprint = createHash('sha256').update(JSON.stringify([
+      actor.spaceId, actor.principal, request.name, request.roleId ?? null, request.model, request.systemPrompt,
+      Object.entries(request.pluginPermissions).sort(([left], [right]) => left.localeCompare(right)),
+    ])).digest('hex')
+    this.queue.assertOpen()
+    return this.queue.run(`request:${request.requestId}`, async () => {
+      const stored = this.journal.table('creations').get(request.requestId)
+      if (stored !== undefined && stored.fingerprint !== fingerprint) throw requestConflict(request.requestId)
+      const id = stored?.residentId ?? ResidentId(randomUUID())
+      return await this.queue.run(`resident:${id}`, async () => {
+        const row = this.journal.table('creations').get(request.requestId)
+          ?? { fingerprint, residentId: id, state: 'pending' as const }
+        const existing = this.ctx.residents.get(id)
+        if (row.state === 'abandoned') throw lifecycleConflict(id, 'archived')
+        if (row.state === 'complete' && existing !== undefined && row.personaPage !== undefined) {
+          return { residentId: id, personaPageId: row.personaPage.pageId, revision: existing.charterRevision }
+        }
+        if (this.journal.table('lifecycles').get(id) !== undefined) throw lifecycleConflict(id, 'archive-incomplete')
+        mounted(this.ctx.get('humanInbox'), 'approval')
+        if (request.roleId !== undefined) this.requireVacancy(actor, request.roleId, id, existing !== undefined)
+        let draft: Omit<CharterDraft, 'personaPage'> | undefined
+        if (existing === undefined) {
+          await this.requireGrantable(request.pluginPermissions, undefined)
+          this.requireModel(request.model)
+          draft = this.newCharter(actor, request)
+          await this.translate(id, () => this.ctx.residents.validateCharter(draft as Omit<CharterDraft, 'personaPage'>))
+          actor.recheck()
+        }
+        await this.journal.table('creations').put(request.requestId, row)
+        const personaPage = row.personaPage ?? await this.createPersonaPage(actor, request)
+        const prepared = { ...row, personaPage }
+        await this.journal.table('creations').put(request.requestId, prepared)
+        actor.recheck()
+        const fence = creationFence(request.requestId)
+        let resident = existing
+        if (resident === undefined) {
+          const charter = { ...draft as Omit<CharterDraft, 'personaPage'>, personaPage }
+          const approval = await this.approve(actor, agentApprovalTrigger('create', id), request.name)
+          actor.recheck()
+          resident = await this.translate(id, () => this.ctx.residents.provision(
+            { id, fence, name: request.name, charter }, approval))
+        }
+        await this.ensureBudget(resident)
+        actor.recheck()
+        if (request.roleId !== undefined) await this.assignRole(request.roleId, id)
+        actor.recheck()
+        await this.controls().releaseOffboardingFence(id, fence)
+        await this.journal.table('creations').put(request.requestId, { ...prepared, state: 'complete' })
+        return { residentId: id, personaPageId: personaPage.pageId, revision: resident.charterRevision }
+      })
+    })
+  }
+
+  /**
+   * Change an agent's name and configuration in one revision.
+   * @param actor - authorized human.
+   * @param residentId - agent in the actor's Space.
+   * @param request - validated request.
+   * @returns the committed revision.
+   */
+  update(actor: AgentActor, residentId: ResidentId, request: UpdateAgentRequest): Promise<UpdateAgentResult> {
+    this.queue.assertOpen()
+    return this.queue.run(`resident:${residentId}`, async () => {
+      const resident = this.requireResident(residentId)
+      const status = this.status(resident)
+      if (status !== 'active') throw lifecycleConflict(residentId, refusalOf(status))
+      if (resident.charterRevision !== request.expectedRevision) {
+        throw revisionConflict(residentId, request.expectedRevision, resident.charterRevision)
+      }
+      const current = resident.charter.capabilities
+      if (request.pluginPermissions !== undefined) await this.requireGrantable(request.pluginPermissions, current)
+      if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
+      const capabilities = this.nextCapabilities(current, request)
+      actor.recheck()
+      const approval = await this.approve(actor,
+        agentApprovalTrigger('update', residentId, request.expectedRevision), resident.name)
+      actor.recheck()
+      const updated = await this.translate(residentId, () => this.ctx.residents.rename(residentId,
+        request.name ?? resident.name, request.expectedRevision, approval,
+        capabilities === undefined ? {} : { capabilities }))
+      return { residentId, revision: updated.charterRevision }
+    })
+  }
+
+  /**
+   * Archive an agent and remove its access. Repeating the call resumes an unfinished archive under a new approval.
+   * @param actor - authorized human.
+   * @param residentId - agent in the actor's Space.
+   * @returns the archived agent.
+   */
+  archive(actor: AgentActor, residentId: ResidentId): Promise<ArchiveAgentResult> {
+    this.queue.assertOpen()
+    return this.queue.run(`resident:${residentId}`, async () => {
+      const result = { residentId, status: 'archived' as const }
+      const resident = this.requireResident(residentId)
+      const row = this.journal.table('lifecycles').get(residentId)
+      if (resident.state === 'archived' && (row === undefined || row.phase === 'archived')) return result
+      if (this.ctx.get('workforce')?.record(residentId)?.state === 'offboarding') {
+        throw lifecycleConflict(residentId, 'offboarding')
+      }
+      this.revocation()
+      const creation = this.pendingCreation(residentId)
+      const fence = row?.fence ?? (creation === undefined
+        ? brandString<OffboardingFenceOwner>(`resident-archive:${residentId}:${randomUUID()}`)
+        : creationFence(creation[0]))
+      const approval = await this.approve(actor, agentApprovalTrigger('archive', residentId), resident.name)
+      actor.recheck()
+      const started: AgentLifecycleRecord = { phase: 'archiving', fence, archive: storedApproval(approval) }
+      await this.journal.table('lifecycles').put(residentId, started)
+      await this.finishArchive(residentId, started, approval)
+      return result
+    })
+  }
+
+  /**
+   * Finish every archive an earlier process started, under its stored approval. A failure is logged and leaves
+   * that agent fenced; repeating `archive` retries it.
+   */
+  async resumeArchives(): Promise<void> {
+    const unfinished = [...this.journal.table('lifecycles').entries()].filter(([, row]) => row.phase === 'archiving')
+    await Promise.all(unfinished.map(async ([key]) => {
+      const residentId = ResidentId(key)
+      try {
+        await this.queue.run(`resident:${residentId}`, async () => {
+          const row = this.journal.table('lifecycles').get(residentId)
+          if (row?.phase !== 'archiving' || row.archive === undefined) return
+          await this.finishArchive(residentId, row, { ...row.archive, at: new Date(row.archive.at) })
+        })
+      } catch (error: unknown) {
+        this.ctx.logger.error(`resident profile: the archive of agent '${residentId}' is unfinished and the agent stays `
+          + `refused. Repeat the archive after repairing the cause: ${String(error)}`)
+      }
+    }))
+  }
+
+  /**
+   * Restore an archived agent. No credential grant, scope, or role comes back with it.
+   * @param actor - authorized human.
+   * @param residentId - agent in the actor's Space.
+   * @returns the restored agent.
+   */
+  restore(actor: AgentActor, residentId: ResidentId): Promise<RestoreAgentResult> {
+    this.queue.assertOpen()
+    return this.queue.run(`resident:${residentId}`, async () => {
+      const resident = this.requireResident(residentId)
+      const row = this.journal.table('lifecycles').get(residentId)
+      if (row?.phase === 'archiving') throw lifecycleConflict(residentId, 'archive-incomplete')
+      if (resident.state !== 'archived' && row?.phase !== 'restoring') {
+        if (this.pendingCreation(residentId) !== undefined) throw lifecycleConflict(residentId, 'creation-incomplete')
+        return { residentId, status: 'active', revision: resident.charterRevision }
+      }
+      const revocation = this.revocation()
+      const bus = mounted(this.ctx.get('agentBus'), 'revocation')
+      const duties = mounted(this.ctx.get('duties'), 'revocation')
+      this.requireWorkforceEligibility(residentId)
+      const fence = row?.fence ?? brandString<OffboardingFenceOwner>(`resident-restore:${residentId}:${randomUUID()}`)
+      const approval = await this.approve(actor, agentApprovalTrigger('restore', residentId), resident.name)
+      actor.recheck()
+      await this.journal.table('lifecycles').put(residentId, {
+        phase: 'restoring', fence, archive: row?.archive, restore: storedApproval(approval),
+      })
+      await this.translate(residentId, () => this.controls().fenceOffboarding(residentId, fence))
+      if (this.requireResident(residentId).state === 'archived') {
+        await this.translate(residentId, () => this.ctx.residents.reactivate(residentId,
+          { approvedBy: approval, reason: 'Restored by the organization owner' }))
+      }
+      // An agent archived without revocation could still hold grants; remove them before it is admitted again.
+      await revocation.revoke(residentId, () => approval, () => { actor.recheck() })
+      const restored = this.requireResident(residentId)
+      await this.ensureBudget(restored)
+      await bus.restoreResident(residentId)
+      await duties.resume(residentId, { kind: 'human', principal: actor.principal })
+      this.requireWorkforceEligibility(residentId)
+      actor.recheck()
+      await this.controls().releaseOffboardingFence(residentId, fence)
+      await this.journal.table('lifecycles').delete(residentId)
+      return { residentId, status: 'active', revision: this.requireResident(residentId).charterRevision }
+    })
+  }
+
+  private async finishArchive(residentId: ResidentId, row: AgentLifecycleRecord, approval: ApprovalRef): Promise<void> {
+    const revocation = this.revocation()
+    const duties = mounted(this.ctx.get('duties'), 'revocation')
+    // The durable fence comes first: from here the agent is refused however the remaining steps end.
+    await this.translate(residentId, () => revocation.freezeAndDrain(residentId, row.fence))
+    await duties.pause(residentId, 'The agent was archived', { kind: 'human', principal: approval.principal })
+    if (this.requireResident(residentId).state !== 'archived') await revocation.revoke(residentId, () => approval)
+    const ledger = this.ctx.get('budget')
+    const account = ledger?.accountFor({ kind: 'resident', ref: residentId })
+    if (ledger !== undefined && account !== undefined && account.closed !== true) await ledger.closeAccount(account.id)
+    await this.endAssignments(residentId)
+    if (this.requireResident(residentId).state !== 'archived') await this.ctx.residents.archive(residentId, approval)
+    const creation = this.pendingCreation(residentId)
+    if (creation !== undefined) {
+      await this.journal.table('creations').put(creation[0], { ...creation[1], state: 'abandoned' })
+    }
+    await this.journal.table('lifecycles').put(residentId, { ...row, phase: 'archived' })
+  }
+
+  private async endAssignments(residentId: ResidentId): Promise<void> {
+    const org = mounted(this.ctx.get('org'), 'organization')
+    const holds = (roleId: RoleId): boolean => org.assignments(roleId).some(assignment => assignment.until === undefined
+      && assignment.member.kind === 'agent' && assignment.member.resident === residentId)
+    for (const circle of org.circles(true)) {
+      for (const role of org.roles(circle.id)) {
+        if (!holds(role.id)) continue
+        await org.endAssignment(role.id, () => {
+          if (!holds(role.id)) throw new Error(`role '${role.id}' changed members while its agent was being archived`)
+        })
+      }
+    }
+  }
+
+  private requireWorkforceEligibility(residentId: ResidentId): void {
+    const admission = mounted(this.ctx.get('workforceAdmission'), 'revocation')
+    const state = this.ctx.get('workforce')?.record(residentId)?.state
+    if (state === 'archived' || state === 'offboarding'
+      || admission.refusal(residentId, 'thread') !== undefined) throw lifecycleConflict(residentId, 'workforce-refused')
+  }
+
+  private pendingCreation(residentId: ResidentId) {
+    return [...this.journal.table('creations').entries()]
+      .find(([, row]) => row.residentId === residentId && row.state === 'pending')
+  }
+
+  private requireResident(residentId: ResidentId): ResidentView {
+    return mounted(this.ctx.residents.get(residentId), 'journal')
+  }
+
+  private revocation() {
+    return mounted(this.ctx.get('residentRevocation'), 'revocation')
+  }
+
+  private controls() {
+    return mounted(this.ctx.get('residentControls'), 'revocation')
+  }
+
+  /** Record the actor's own decision as the Inbox approval the charter resolvers verify. */
+  private async approve(actor: AgentActor, trigger: string, title: string): Promise<ApprovalRef> {
+    const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
+    const human = { kind: 'human' as const, principal: actor.principal }
+    actor.recheck()
+    const item = await inbox.post({
+      kind: 'draft', from: human, to: [actor.principal], title, body: trigger,
+      section: AGENT_APPROVAL_SECTION, basis: { trigger },
+    })
+    await inbox.decide(item.id, 'approved', human, undefined, () => {
+      actor.standing()
+      return true
+    })
+    const decision = mounted(inbox.audit(item.id).find(entry => entry.action === 'approved'), 'approval')
+    return { ...human, at: new Date(decision.at), requestId: item.id }
+  }
+
+  private requireVacancy(actor: AgentActor, roleId: string, residentId: ResidentId, stored: boolean): void {
+    const org = mounted(this.ctx.get('org'), 'organization')
+    // Assigning a role is an organization change, which only the organization owner makes.
+    if (!org.isOwner(actor.principal)) throw forbidden('only the organization owner can assign a role')
+    const held = stored ? residentId : undefined
+    const role = org.role(brandString<RoleId>(roleId))
+    if (role === undefined || org.circle(role.circleId) === undefined) throw roleUnavailable(roleId, 'not-found', held)
+    const open = org.assignments(role.id).find(assignment => assignment.until === undefined)
+    if (open !== undefined && !(open.member.kind === 'agent' && open.member.resident === residentId)) {
+      throw roleUnavailable(roleId, 'occupied', held)
+    }
+  }
+
+  private async assignRole(roleId: string, residentId: ResidentId): Promise<void> {
+    const org = mounted(this.ctx.get('org'), 'organization')
+    const id = brandString<RoleId>(roleId)
+    const open = () => org.assignments(id).find(assignment => assignment.until === undefined)
+    if (open() === undefined) {
+      try {
+        await org.assignVacant(id, { kind: 'agent', resident: residentId })
+      } catch (error: unknown) {
+        if (open() === undefined) throw error
+      }
+    }
+    const holder = open()?.member
+    if (holder?.kind !== 'agent' || holder.resident !== residentId) throw roleUnavailable(roleId, 'occupied', residentId)
+  }
+
+  /**
+   * A permission is accepted when the catalog offers it for that plugin, or when the agent already holds the plugin
+   * at that level or higher, so saving other fields keeps a disconnected plugin without raising it.
+   */
+  private async requireGrantable(
+    requested: Readonly<Record<string, AgentPluginPermission>>, current: AgentCapabilityConfig | undefined,
+  ): Promise<void> {
+    const entries = Object.entries(requested)
+    if (entries.length === 0) return
+    const catalog = await readPluginCatalog(this.ctx, this.defaults.presetId, this.defaults.supportPlugins)
+    const offered = new Map(catalog.plugins.map(plugin => [plugin.id, plugin.permissions]))
+    const held = current === undefined ? {} : resolvePluginPermissions(current)
+    const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
+    for (const [id, permission] of entries) {
+      if (offered.get(id)?.includes(permission) === true) continue
+      const kept = Object.hasOwn(held, id) ? held[id] : undefined
+      if (kept !== undefined && level(permission) <= level(kept)) continue
+      throw invalidAgent('pluginPermissions', `'${id}' cannot be granted '${permission}' on this Host`, id)
+    }
+  }
+
+  private requireModel(model: string): void {
+    const llm = mounted(this.ctx.get('llm'), 'model')
+    const split = model.indexOf('/')
+    const provider = model.slice(0, split)
+    if (split <= 0 || split === model.length - 1 || !llm.listProviders().some(entry => entry.id === provider)) {
+      throw invalidAgent('model', 'Select a model as provider/model from a provider this Host has configured')
+    }
+  }
+
+  private nextCapabilities(
+    current: AgentCapabilityConfig | undefined, request: UpdateAgentRequest,
+  ): AgentCapabilityConfig | undefined {
+    const { model, systemPrompt, pluginPermissions } = request
+    if (model === undefined && systemPrompt === undefined && pluginPermissions === undefined) return undefined
+    if (current === undefined) {
+      if (model === undefined || systemPrompt === undefined || pluginPermissions === undefined) {
+        throw invalidAgent('model', 'This agent has no stored configuration; save its model, system prompt, and plugins together')
+      }
+      return this.capabilities(model, systemPrompt, pluginPermissions)
+    }
+    const edited = { ...current, ...model === undefined ? {} : { model }, ...systemPrompt === undefined ? {} : { systemPrompt } }
+    return pluginPermissions === undefined ? edited
+      : this.capabilities(edited.model, edited.systemPrompt, pluginPermissions)
+  }
+
+  /** Plugin permissions are the whole selection; an empty skill list then admits every skill the skill plugin sees. */
+  private capabilities(
+    model: string, systemPrompt: string, pluginPermissions: Readonly<Record<string, AgentPluginPermission>>,
+  ): AgentCapabilityConfig {
+    const ids = Object.keys(pluginPermissions).sort()
+    return {
+      model,
+      systemPrompt,
+      skills: [],
+      mcpServers: ids.filter(id => id.startsWith(MCP_PLUGIN_PREFIX)).map(id => id.slice(MCP_PLUGIN_PREFIX.length)),
+      plugins: [...new Set([
+        ...this.defaults.supportPlugins, ...ids.filter(id => !id.startsWith(MCP_PLUGIN_PREFIX)),
+      ])],
+      pluginPermissions: { ...pluginPermissions },
+    }
+  }
+
+  /** A new agent gets deployment limits only: no scope, duty, credential, or role comes from the request. */
+  private newCharter(actor: AgentActor, request: CreateAgentRequest): Omit<CharterDraft, 'personaPage'> {
+    return {
+      capabilities: this.capabilities(request.model, request.systemPrompt, request.pluginPermissions),
+      purpose: '',
+      domains: [],
+      accountabilities: [],
+      duties: [],
+      autonomy: { ...this.defaults.autonomy },
+      budget: { dailyCostLimitUsd: this.defaults.dailyCostLimitUsd },
+      scopes: [],
+      escalation: [{ kind: 'human', principal: actor.principal }],
+      quietHours: [],
+      presetId: this.defaults.presetId,
+      kpis: [],
+    }
+  }
+
+  private async createPersonaPage(actor: AgentActor, request: CreateAgentRequest): Promise<PageRef> {
+    const { page } = await this.ctx.spaceRegistry.createPage({
+      requestId: `agent-persona:${request.requestId}`, actorId: actor.principal, spaceId: actor.spaceId,
+      title: request.name, kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+    }, () => { actor.standing() })
+    return { spaceId: actor.spaceId, pageId: page.id }
+  }
+
+  private async ensureBudget(resident: ResidentView): Promise<void> {
+    const ledger = this.ctx.get('budget')
+    if (ledger === undefined) return
+    let account = ledger.accountFor({ kind: 'resident', ref: resident.id })
+    if (account === undefined) {
+      const { limitsFromDaily } = await import('@moonweaveai/dsh-experimental-budget')
+      const limits = limitsFromDaily(resident.charter.budget.dailyCostLimitUsd ?? this.defaults.dailyCostLimitUsd,
+        this.defaults)
+      if (limits === undefined) throw invalidAgent('charter', 'The configured agent budget is too large to record')
+      account = await ledger.createAccount({
+        id: brandString<BudgetAccountId>(`budget-${resident.id}`), owner: { kind: 'resident', ref: resident.id }, ...limits,
+      })
+    }
+    if (account.closed === true) await ledger.reopenAccount(account.id)
+  }
+
+  /** Turn the resident registry's expected refusals into Remote refusals; anything else stays an internal failure. */
+  private async translate<T>(residentId: ResidentId, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error: unknown) {
+      const cause = error instanceof Error && error.cause instanceof ResidentLimitReached ? error.cause : error
+      if (cause instanceof ResidentLimitReached) throw agentLimit(cause.limit)
+      if (cause instanceof CharterRevisionConflict) throw revisionConflict(residentId, cause.expected, cause.current)
+      if (cause instanceof ResidentOffboardingFenceConflict) throw lifecycleConflict(residentId, 'offboarding')
+      if (cause instanceof CharterInvalid || cause instanceof ResidentInputInvalid) throw invalidAgent('charter', cause.message)
+      if (cause instanceof CharterVerificationFailed) throw agentUnavailable('approval')
+      throw error
+    }
+  }
+}
+
+/**
+ * Require a value another Host plugin provides.
+ * @returns the value.
+ * @throws RemoteError `resident-profile/agent-unavailable` when it is absent.
+ */
+function mounted<T>(value: T | undefined, capability: AgentCapabilityName): T {
+  if (value === undefined) throw agentUnavailable(capability)
+  return value
+}
+
+function creationFence(requestId: string): OffboardingFenceOwner {
+  return brandString<OffboardingFenceOwner>(`resident-create:${requestId}`)
+}
+
+function storedApproval(approval: ApprovalRef): ApprovalRecord {
+  return { kind: 'human', principal: approval.principal, at: approval.at.getTime(), requestId: approval.requestId }
+}
+
+function refusalOf(status: Exclude<AgentStatus, 'active'>) {
+  switch (status) {
+    case 'creating': return 'creation-incomplete' as const
+    case 'archiving': return 'archive-incomplete' as const
+    case 'restoring': return 'restore-incomplete' as const
+    case 'archived': return 'archived' as const
+  }
+}

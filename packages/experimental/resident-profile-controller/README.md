@@ -1,5 +1,5 @@
 ---
-description: "Host controller for resident profiles, memory corrections, and charter draft proposals authorized by Space peer bindings."
+description: "Host controller for agent management, the member roster, resident profiles, memory corrections, and charter drafts, authorized by Space peer bindings."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Host controller exposing remote RPC endpoints under the `residentProfile` namespace. It authenticates human callers through Space member peer bindings, verifies persona page grants, returns resident profiles and current facts, enables human-attributed fact corrections, and stages draft charter revisions.
+Host controller exposing remote RPC endpoints under the `residentProfile` namespace. It authenticates human callers through Space member peer bindings, verifies persona page grants, returns resident profiles and current facts, enables human-attributed fact corrections, and stages draft charter revisions. The organization owner also creates, configures, archives, and restores agents through it.
 
 ## Table of Contents
 
@@ -33,6 +33,50 @@ Mount it in a Host profile that includes Space registry, resident runtime, memor
 
 Call the endpoints through Typert Remote RPC using a client connection bound to an active Space member peer.
 
+### Manage agents
+
+| Method | Request | Result |
+| --- | --- | --- |
+| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason |
+| `listRoster` | none | `humans` and `agents`, each with zero or more `roles`, and `canManage` |
+| `createAgent` | `requestId`, `name`, `roleId?`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `personaPageId`, `revision` |
+| `updateAgent` | `residentId`, `expectedRevision`, and at least one of `name`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `revision` |
+| `archiveAgent` | `residentId` | `residentId`, `status: 'archived'` |
+| `restoreAgent` | `residentId` | `residentId`, `status: 'active'`, `revision` |
+
+`pluginPermissions` maps the plugin ids of `pluginCatalog` to `read`, `ask`, or `write`. A plugin that is not listed is unavailable to the agent, and an update replaces the whole map. A plugin that only reads offers `read`; a plugin that only writes offers `ask` and `write`. An update can keep or lower a level the agent already holds even when the catalog no longer offers that plugin.
+
+The last four methods require the Space owner who also matches the bound local organization owner, which is the authority charter approvals require. Assigning `roleId` also requires the organization owner. No request carries a budget or an autonomy level; new agents take both from the deployment configuration.
+
+A failed call can have stored part of its work, and the agent stays refused until the work finishes. Repeat `createAgent` with the same `requestId` and identical fields, or repeat `archiveAgent` or `restoreAgent`. An unfinished archive also resumes when the Host starts. `listRoster` reports `creating`, `archiving`, and `restoring`; a creation that failed before the agent was stored does not appear there.
+
+| Error code | Meaning |
+| --- | --- |
+| `gateway/bad-request` | A field is missing, unknown, or out of bounds |
+| `resident-profile/unauthenticated`, `resident-profile/forbidden`, `resident-profile/not-found` | The caller or the target is not accepted |
+| `resident-profile/agent-unavailable` | A required service (`capability`) is not mounted |
+| `resident-profile/invalid-agent` | `field`, and `pluginId` where it applies, was refused before anything was written |
+| `resident-profile/request-conflict` | `requestId` already identifies a different creation |
+| `resident-profile/role-unavailable` | The role is `not-found` or `occupied`; `residentId` names a stored, still refused agent |
+| `resident-profile/lifecycle-conflict` | `reason` is `creation-incomplete`, `archive-incomplete`, `restore-incomplete`, `archived`, `offboarding`, or `workforce-refused` |
+| `resident-profile/agent-limit` | The deployment already has `limit` unarchived agents |
+| `resident-profile/revision-conflict` | The charter changed after the editor read `expectedRevision` |
+
+Archiving requires the Human Inbox and Workforce's revocation service; restoring also requires agent messaging and Duty. Restore returns no credential grant, scope, or role. Workforce still refuses an agent whose probation failed or whose enrollment ended.
+
+### Agent defaults
+
+Every field of `agentDefaults` is optional.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `presetId` | `resident` | Preset of new agents and of the plugin catalog |
+| `autonomy` | 4 for `read`, `write-domain`, and `task`; 2 for `message-agent`, `message-human`, `external-send`, and `merge-deploy`; 0 for `spend` and `workforce` | Autonomy of new agents, within the resident package's per-class caps |
+| `dailyCostLimitUsd` | `5` | Daily model cost limit of new agents |
+| `monthlyDays` | `30` | Monthly ledger limit as a multiple of the daily limit |
+| `breakerDailyFraction` | `0.5` | Breaker window limit as a fraction of the daily limit |
+| `supportPlugins` | `['@moonweaveai/dsh-skill-filesystem']` | Preset modules every selection mounts without offering them |
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -50,6 +94,12 @@ Memory corrections enforce resident ownership and active intervals in SQLite, re
 The controller verifies charter references against live Space pages, human memberships, available Agent presets, and registered skills. It verifies Workforce provisioning against the approved requisition revision, the assembled persona page, and the active owner’s Inbox audit entry. Offboarding and rehire approvals also require the matching lifecycle transition. The capability catalog combines Host skills with model-invocable skills visible in the resident preset when that preset is available.
 
 </details>
+
+`getProfile` also reports the agent's lifecycle `status`, its `roles`, `canManage`, and, for an agent with stored capabilities, `config`. A viewer other than the organization owner sees roles only of circles in which that viewer holds a role.
+
+[Agent lifecycle](src/agent-lifecycle.ts) fences a new resident in the transaction that stores it, and releases the fence after its budget account and role exist. Archive takes a fence first, then drains work, pauses duties, revokes access through `ctx.residentRevocation`, closes the budget account, ends role assignments, and archives the resident. The [journal](src/agent-journal.ts), storage domain `resident_agent_journal`, records progress. Each operation records a Human Inbox approval from the calling human to that human. The [resolver](src/charter-access.ts) accepts it only while the journal shows that operation unfinished, or, for an update, while the charter is at the approved revision. Disposal waits for admitted operations before it removes the resolvers or closes the journal.
+
+The [plugin catalog](src/plugin-catalog.ts) reads the tools visible to the configured preset and groups them by the plugin id their provider attests, which is the id resident tool policy checks. It leaves out intrinsic tools, which need no selection.
 
 When Duty is mounted, `getProfile` includes the effective pause. `setPaused` requires an active human Space owner and a readable, unarchived resident in the same Space. Resuming clears the resident pause and reports any deployment-wide pause that remains.
 
@@ -73,6 +123,12 @@ The model request prefix stays unchanged until a resident turn recalls a correct
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- The `write` permission of a plugin runs without a prompt only where the agent's autonomy limit for the tool's action class allows it. External sends and merges are capped at level 2, so they still ask.
+- Saving plugin permissions clears the agent's stored skill list. Selecting the skill tool plugin admits every skill.
+- A role assigned through the organization appears in the agent's model identity only if a package registers role titles.
+- `applyCharterProposal` still lets a non-owner editor of the persona page change capabilities and budget through an approved charter draft.
+- Restoring an agent clears its duty pause, including a pause set before the archive. If its persona page is in the trash, archive and restore cannot record an approval.
+- A direct archive leaves an existing Workforce enrollment record unchanged.
 - Fact correction is currently limited to marking facts invalid; superseding fact creation is handled by subsequent resident memory turns.
 - Charter approval uses a Human Inbox item bound to the draft and resident. A stale base leaves the current charter in effect.
 - The persona-page grant is checked once at the start of each call. A revocation that races a `draftCharter` write is not caught, and the draft is stored.

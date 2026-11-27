@@ -7,18 +7,26 @@
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-experimental-duty'
-import { Context } from '@moonweaveai/cordis'
+import { Context, Service } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import { InboxItemId, InboxItemNotOpen } from '@moonweaveai/dsh-experimental-human-inbox'
 import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import {
-  CharterProposalId, CharterRevisionConflict, MAIN_TOPIC_KEY, ResidentId, type CharterPatch, type ResidentView,
+  CharterProposalId, CharterRevisionConflict, MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, resolvePluginPermissions,
+  type CharterPatch, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-space'
+import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { CHARTER_APPROVAL_SECTION, charterApprovalTrigger, registerCharterAccess } from './charter-access.ts'
+import { agentJournalDomainSpec } from './agent-journal.ts'
+import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
+import { Config, type ConfigInput } from './config.ts'
+import { configuredMcpServers, readPluginCatalog } from './plugin-catalog.ts'
+import { dailySpend, modelUsage, visibleRoles } from './roster.ts'
 import {
+  agentUnavailable,
   factNotFound,
   forbidden,
   residentNotFound,
@@ -26,6 +34,18 @@ import {
   unauthenticated,
 } from './errors.ts'
 import type {
+  AgentPluginPermission,
+  AgentRoster,
+  ArchiveAgentRequest,
+  ArchiveAgentResult,
+  CreateAgentRequest,
+  CreateAgentResult,
+  PluginCatalog,
+  RestoreAgentRequest,
+  RestoreAgentResult,
+  RosterAgent,
+  UpdateAgentRequest,
+  UpdateAgentResult,
   ApplyCharterProposalRequest,
   ApplyCharterProposalResult,
   CapabilityInventory,
@@ -48,25 +68,245 @@ import type {
 
 export * from './types.ts'
 export * from './errors.ts'
+export * from './config.ts'
+export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 
 /** The services required by {@link ResidentProfileController}. */
-export const inject = ['spaceRegistry', 'residents', 'memory', 'residentCharters']
+export const inject = ['spaceRegistry', 'residents', 'memory', 'residentCharters', 'storageDomain']
 
 /**
- * Controller exposing Typert Remote RPC endpoints for resident profile, memory facts,
- * and charter revision drafts under the `residentProfile` namespace.
+ * Controller exposing Typert Remote RPC endpoints for agent management, the member roster, resident profiles,
+ * memory facts, and charter revision drafts under the `residentProfile` namespace.
  */
 export class ResidentProfileController extends TypertRemoteService {
   static readonly inject = inject
+  static readonly Config = Config
+
+  private readonly config: Config
+  private lifecycle: AgentLifecycle | undefined
 
   /**
    * Initialize the resident profile controller.
    * @param ctx - Host context containing the required services.
+   * @param config - agent defaults; omitted fields take their documented defaults.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: ConfigInput = {}) {
     super(ctx, 'residentProfile')
-    registerCharterAccess(ctx)
+    this.config = Config(config)
+    registerCharterAccess(ctx, {
+      approvedPage: (operation, residentId) => this.lifecycle?.approvedPage(operation, residentId),
+      drain: async () => { await this.lifecycle?.drain() },
+    })
   }
+
+  /** Open the lifecycle journal and resume unfinished archives once their enforcement services are mounted. */
+  protected async [Service.init](): Promise<void> {
+    const journal = await this.ctx.storageDomain.open(agentJournalDomainSpec)
+    const lifecycle = new AgentLifecycle(this.ctx, this.config.agentDefaults, journal)
+    this.ctx.effect(function* () {
+      yield () => journal.close()
+      // Reverse disposal drains admitted operations while the journal is still open.
+      yield () => lifecycle.close()
+    }, 'resident profile agent lifecycle')
+    this.lifecycle = lifecycle
+    this.ctx.inject(['residentRevocation', 'humanInbox'], () => { void lifecycle.resumeArchives() })
+  }
+
+  /**
+   * List the plugins that can be granted to an agent, from the Host's live tool registry.
+   * @param signal - optional cancellation signal.
+   * @returns grantable plugins and what cannot be granted.
+   */
+  @Remote
+  async pluginCatalog(signal?: AbortSignal): Promise<PluginCatalog> {
+    signal?.throwIfAborted()
+    const requester = this.authenticate()
+    this.assertHuman(requester)
+    const { presetId, supportPlugins } = this.config.agentDefaults
+    const catalog = await readPluginCatalog(this.ctx, presetId, supportPlugins)
+    signal?.throwIfAborted()
+    this.assertHuman(this.reauthenticate(requester))
+    return catalog
+  }
+
+  /**
+   * List the organization's humans and agents, each with zero or more roles. Archived agents are included.
+   * @param signal - optional cancellation signal.
+   * @returns the members the viewer may see.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async listRoster(signal?: AbortSignal): Promise<AgentRoster> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    this.assertHuman(member)
+    const lifecycle = this.agents()
+    const registry = this.ctx.spaceRegistry
+    const rolesOf = visibleRoles(this.ctx, member.principalId)
+    const humans = registry.listMembers(member.spaceId).flatMap((row) => {
+      const principal = registry.getPrincipal(row.principalId)
+      if (row.status !== 'active' || (principal?.kind !== 'local-user' && principal?.kind !== 'account')) return []
+      return [{
+        principalId: row.principalId, name: principal.displayName, spaceRole: row.role,
+        roles: rolesOf({ kind: 'human', principal: row.principalId }),
+      }]
+    })
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const duties = this.ctx.get('duties')
+    const workforce = this.ctx.get('workforce')
+    const agents = this.ctx.residents.list().flatMap((resident): RosterAgent[] => {
+      if (resident.charter.personaPage.spaceId !== member.spaceId || !this.canReadPersona(member, resident)) return []
+      const model = resident.charter.capabilities?.model
+      const record = workforce?.record(resident.id)
+      return [{
+        residentId: resident.id,
+        name: resident.name,
+        status: lifecycle.status(resident),
+        frozen: this.ctx.get('residentControls')?.isResidentFrozen(resident.id) === true,
+        revision: resident.charterRevision,
+        personaPageId: resident.charter.personaPage.pageId,
+        ...model === undefined ? {} : { model },
+        ...duties === undefined ? {} : { paused: duties.isPaused(resident.id) },
+        ...record === undefined ? {} : { workforceState: record.state },
+        roles: rolesOf({ kind: 'agent', resident: resident.id }),
+        ...dailySpend(this.ctx, resident, today.getTime()),
+      }]
+    })
+    return { humans, agents, canManage: this.canManage(member) }
+  }
+
+  /**
+   * Create an agent with its configuration and, optionally, one vacant role. Repeat a failed call with the same
+   * request id and fields to resume it; until it succeeds the agent is refused every use.
+   * @param request - creation request.
+   * @param signal - cancels before the operation starts.
+   * @returns the created agent.
+   */
+  @Remote
+  async createAgent(request: CreateAgentRequest, signal?: AbortSignal): Promise<CreateAgentResult> {
+    signal?.throwIfAborted()
+    const actor = this.manager()
+    assertKeys(request, ['requestId', 'name', 'roleId', 'model', 'systemPrompt', 'pluginPermissions'])
+    assertBounded(request.requestId, 'requestId', MAX_ID_LENGTH)
+    assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
+    if (request.roleId !== undefined) assertBounded(request.roleId, 'roleId', MAX_ID_LENGTH)
+    assertBounded(request.model, 'model', MAX_ID_LENGTH)
+    assertPrompt(request.systemPrompt)
+    assertPermissions(request.pluginPermissions)
+    return await this.agents().create(actor, { ...request, name: request.name.trim() })
+  }
+
+  /**
+   * Change an agent's name, model, system prompt, or plugin permissions at the revision the editor read.
+   * @param request - changed fields.
+   * @param signal - cancels before the operation starts.
+   * @returns the committed revision.
+   */
+  @Remote
+  async updateAgent(request: UpdateAgentRequest, signal?: AbortSignal): Promise<UpdateAgentResult> {
+    signal?.throwIfAborted()
+    const actor = this.manager()
+    assertKeys(request, ['residentId', 'expectedRevision', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
+    if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1) {
+      throw badRequest('expectedRevision must be a positive safe integer')
+    }
+    if (request.name !== undefined) assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
+    if (request.model !== undefined) assertBounded(request.model, 'model', MAX_ID_LENGTH)
+    if (request.systemPrompt !== undefined) assertPrompt(request.systemPrompt)
+    if (request.pluginPermissions !== undefined) assertPermissions(request.pluginPermissions)
+    if (request.name === undefined && request.model === undefined && request.systemPrompt === undefined
+      && request.pluginPermissions === undefined) throw badRequest('no change was requested')
+    const resident = this.managed(request.residentId)
+    return await this.agents().update(actor, resident.id,
+      request.name === undefined ? request : { ...request, name: request.name.trim() })
+  }
+
+  /**
+   * Archive an agent: refuse it durably, then revoke its credential grants, messaging, approvals, scopes, Space
+   * access, budget account, and roles. Repeat a failed call to finish it.
+   * @param request - agent to archive.
+   * @param signal - cancels before the operation starts.
+   * @returns the archived agent.
+   */
+  @Remote
+  async archiveAgent(request: ArchiveAgentRequest, signal?: AbortSignal): Promise<ArchiveAgentResult> {
+    signal?.throwIfAborted()
+    const actor = this.manager()
+    assertKeys(request, ['residentId'])
+    return await this.agents().archive(actor, this.managed(request.residentId).id)
+  }
+
+  /**
+   * Restore an archived agent without its former credential grants, scopes, or roles. An agent whose Workforce
+   * probation failed or whose enrollment ended stays refused.
+   * @param request - agent to restore.
+   * @param signal - cancels before the operation starts.
+   * @returns the restored agent.
+   */
+  @Remote
+  async restoreAgent(request: RestoreAgentRequest, signal?: AbortSignal): Promise<RestoreAgentResult> {
+    signal?.throwIfAborted()
+    const actor = this.manager()
+    assertKeys(request, ['residentId'])
+    return await this.agents().restore(actor, this.managed(request.residentId).id)
+  }
+
+  private agents(): AgentLifecycle {
+    if (this.lifecycle === undefined) throw agentUnavailable('journal')
+    return this.lifecycle
+  }
+
+  /** Authenticate a caller who may create, configure, archive, and restore agents. */
+  private manager(): AgentActor {
+    const member = this.authenticate()
+    const standing = (): void => {
+      this.assertHuman(member)
+      if (!this.canManage(member)) throw forbidden('only the organization owner can manage agents')
+    }
+    standing()
+    return {
+      principal: member.principalId,
+      spaceId: member.spaceId,
+      standing,
+      recheck: () => {
+        this.reauthenticate(member)
+        standing()
+      },
+    }
+  }
+
+  /** Resolve an agent of the caller's Space whose persona page the caller can write. */
+  private managed(residentId: string): ResidentView {
+    return this.resolve(this.authenticate(), residentId, 'write')
+  }
+
+  /** The same authority charter approvals require: the Space owner, matching the bound local organization. */
+  private canManage(member: VerifiedSpaceMember): boolean {
+    if (!this.isOwner(member)) return false
+    const binding = this.ctx.get('localOrganizationSpace')
+    const owner = binding?.readOwner()
+    return binding === undefined || (owner?.spaceId === member.spaceId && owner.principalId === member.principalId)
+  }
+
+  private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
+    try {
+      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
+      return true
+    } catch (error: unknown) {
+      if (error instanceof SpaceStateError) return false
+      throw error
+    }
+  }
+
+  private reauthenticate(requester: VerifiedSpaceMember): VerifiedSpaceMember {
+    const current = this.authenticate()
+    if (current.principalId !== requester.principalId || current.spaceId !== requester.spaceId) {
+      throw unauthenticated('authenticated Space member peer changed')
+    }
+    return current
+  }
+
 
   /**
    * Retrieve a resident's profile including charter, current threads, spend, and authorized task execution history.
@@ -91,10 +331,20 @@ export class ResidentProfileController extends TypertRemoteService {
     const spend = this.spend(resident.id, since, today, now)
     const sessions = new Set<string>(threads.map(thread => thread.sessionId))
     const recentRuns = sessions.size === 0 ? [] : this.recentRuns(member, sessions, since.getTime(), now.getTime())
+    const capabilities = resident.charter.capabilities
     return {
       residentId: resident.id,
       name: resident.name,
       state: resident.state,
+      status: this.agents().status(resident),
+      roles: visibleRoles(this.ctx, member.principalId)({ kind: 'agent', resident: resident.id }),
+      ...capabilities === undefined ? {} : {
+        config: {
+          model: capabilities.model, systemPrompt: capabilities.systemPrompt,
+          pluginPermissions: resolvePluginPermissions(capabilities),
+        },
+      },
+      canManage: this.canManage(member),
       ...(duties === undefined ? {} : {
         paused: duties.isPaused(resident.id),
         canSetPaused: resident.state !== 'archived' && this.isOwner(member),
@@ -123,8 +373,7 @@ export class ResidentProfileController extends TypertRemoteService {
       daily.set(localCalendarDate(calendarDayBefore(today, offset)), 0)
     }
     let totalMicros = 0
-    for (const entry of ledger.entries(account.id)) {
-      if (entry.reason !== 'model-usage' || entry.at < since.getTime() || entry.at > now.getTime()) continue
+    for (const entry of modelUsage(ledger.entries(account.id), since.getTime(), now.getTime())) {
       const key = localCalendarDate(new Date(entry.at))
       daily.set(key, (daily.get(key) ?? 0) + entry.costMicros)
       totalMicros += entry.costMicros
@@ -201,22 +450,9 @@ export class ResidentProfileController extends TypertRemoteService {
         if (skill.invocation.modelInvocable) names.add(skill.name)
       }
     }
-    const servers = new Set<string>()
-    const loader = this.ctx.get('loader')
-    if (loader !== undefined) {
-      for (const entry of loader.entries()) {
-        if (entry.disabled || entry.options.name !== '@moonweaveai/dsh-mcp-client') continue
-        const config: unknown = entry.options.config
-        if (typeof config === 'object' && config !== null && 'serverName' in config
-          && typeof config.serverName === 'string' && config.serverName !== '') servers.add(config.serverName)
-      }
-    }
+    const servers = configuredMcpServers(this.ctx)
     signal?.throwIfAborted()
-    const current = this.authenticate()
-    if (current.principalId !== requester.principalId || current.spaceId !== requester.spaceId) {
-      throw unauthenticated('authenticated Space member peer changed')
-    }
-    this.assertHuman(current)
+    this.assertHuman(this.reauthenticate(requester))
     return {
       skills: [...names].map(name => ({ id: name, label: name })),
       mcpServers: [...servers].map(server => ({ id: server, label: server })),
@@ -505,6 +741,17 @@ function localCalendarDate(date: Date): string {
     String(date.getDate()).padStart(2, '0')].join('-')
 }
 
+/** Longest accepted agent name, in UTF-16 code units. */
+export const MAX_AGENT_NAME_LENGTH = 200
+
+/** Longest accepted agent system prompt, in UTF-16 code units. */
+export const MAX_SYSTEM_PROMPT_LENGTH = 100_000
+
+/** Most plugins one agent configuration may select. */
+export const MAX_AGENT_PLUGINS = 200
+
+const MAX_ID_LENGTH = 200
+
 /** Page size used when a `listFacts` request omits `limit`. */
 export const DEFAULT_FACT_PAGE_SIZE = 20
 
@@ -526,6 +773,27 @@ function assertReason(value: unknown): asserts value is string {
   assertString(value, 'reason')
   if (value.trim() === '' || value.length > MAX_REASON_LENGTH) {
     throw badRequest(`reason must be non-empty and at most ${MAX_REASON_LENGTH} characters`)
+  }
+}
+
+function assertBounded(value: unknown, name: string, limit: number): asserts value is string {
+  assertString(value, name)
+  if (value.trim() === '' || value.length > limit) throw badRequest(`${name} must be non-empty and at most ${limit} characters`)
+}
+
+function assertPrompt(value: unknown): asserts value is string {
+  assertString(value, 'systemPrompt')
+  if (value.length > MAX_SYSTEM_PROMPT_LENGTH) throw badRequest(`systemPrompt must be at most ${MAX_SYSTEM_PROMPT_LENGTH} characters`)
+}
+
+function assertPermissions(value: unknown): asserts value is Readonly<Record<string, AgentPluginPermission>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw badRequest('pluginPermissions must be an object')
+  const entries: [string, unknown][] = Object.entries(value)
+  if (entries.length > MAX_AGENT_PLUGINS) throw badRequest(`pluginPermissions may name at most ${MAX_AGENT_PLUGINS} plugins`)
+  for (const [id, permission] of entries) {
+    if (id === '' || !PLUGIN_PERMISSIONS.some(level => level === permission)) {
+      throw badRequest(`pluginPermissions values must be one of ${PLUGIN_PERMISSIONS.join(', ')}`)
+    }
   }
 }
 

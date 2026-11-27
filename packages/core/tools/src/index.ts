@@ -1182,6 +1182,24 @@ export class ToolRuntime extends Service {
   }
 
   /**
+   * Describe the live attestation of a definition without judging a call, for listing which plugin provides it.
+   * Authorize calls with {@link effectLease}, never with this description.
+   * @param definition - the exact definition the runtime resolved.
+   * @returns the providing plugin, whether it is intrinsic, and its effect, `varies` when the arguments decide it;
+   * `undefined` without an attestation or after its `execute` function changed.
+   */
+  attestedEffect(definition: Readonly<ToolDefinition>): {
+    readonly plugin: string
+    readonly effect: 'read' | 'write' | 'varies'
+    readonly intrinsic: boolean
+  } | undefined {
+    const entry = this.effects.get(definition)
+    if (entry === undefined || ownExecute(definition) !== entry.execute) return undefined
+    const { plugin, effect, intrinsic } = entry.attestation
+    return { plugin, effect: typeof effect === 'function' ? 'varies' : effect, intrinsic: intrinsic === true }
+  }
+
+  /**
    * Resolve the live attestation of a definition for one call.
    * @param definition - the exact definition the runtime resolved.
    * @param args - the parsed arguments of the call.

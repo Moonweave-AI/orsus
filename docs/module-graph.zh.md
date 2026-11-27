@@ -1768,15 +1768,20 @@ flowchart TD
   pkg_experimental_client_ui_org --> pkg_typert_protocol
   pkg_experimental_resident_profile_controller --> pkg_agent_preset_registry
   pkg_experimental_resident_profile_controller --> pkg_brand
+  pkg_experimental_resident_profile_controller --> pkg_experimental_agent_bus
   pkg_experimental_resident_profile_controller --> pkg_experimental_budget
   pkg_experimental_resident_profile_controller --> pkg_experimental_duty
   pkg_experimental_resident_profile_controller --> pkg_experimental_human_inbox
   pkg_experimental_resident_profile_controller --> pkg_experimental_memory
+  pkg_experimental_resident_profile_controller --> pkg_experimental_org
   pkg_experimental_resident_profile_controller --> pkg_experimental_resident
   pkg_experimental_resident_profile_controller --> pkg_experimental_space_peer_auth
   pkg_experimental_resident_profile_controller --> pkg_experimental_workforce
+  pkg_experimental_resident_profile_controller --> pkg_llm
   pkg_experimental_resident_profile_controller --> pkg_skill
   pkg_experimental_resident_profile_controller --> pkg_space
+  pkg_experimental_resident_profile_controller --> pkg_storage_domain
+  pkg_experimental_resident_profile_controller --> pkg_tools
   pkg_experimental_resident_profile_controller --> pkg_typert_protocol
   pkg_experimental_tool_workforce --> pkg_agent
   pkg_experimental_tool_workforce --> pkg_experimental_autonomy
@@ -2179,6 +2184,6 @@ flowchart TD
 | [`experimental-a2a`](../packages/experimental/a2a) | `experimental` | [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-budget`](../packages/experimental/budget), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-client-ui-knowledge`](../packages/experimental/client-ui-knowledge) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workforce`](../packages/experimental/workforce), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | `experimental` | [`agent`](../packages/core/agent), [`api-remote-access`](../packages/api/remote-access), [`api-session-controller`](../packages/api/session-controller), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-budget`](../packages/experimental/budget), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-watchdog`](../packages/experimental/watchdog), [`experimental-workforce`](../packages/experimental/workforce), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
-| [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | `experimental` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`brand`](../packages/util/brand), [`experimental-budget`](../packages/experimental/budget), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workforce`](../packages/experimental/workforce), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
+| [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | `experimental` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`brand`](../packages/util/brand), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-budget`](../packages/experimental/budget), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-memory`](../packages/experimental/memory), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workforce`](../packages/experimental/workforce), [`llm`](../packages/llm/llm), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`tools`](../packages/core/tools) |
 <!-- END GENERATED module-graph:packages -->

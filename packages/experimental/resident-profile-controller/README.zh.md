@@ -1,5 +1,5 @@
 ---
-description: "通过 Space peer 绑定进行鉴权的常驻成员档案、记忆更正与章程草案 Host 控制器。"
+description: "通过 Space peer 绑定进行鉴权的智能体管理、成员名册、常驻成员档案、记忆更正与章程草案 Host 控制器。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在 `residentProfile` 命名空间下公开 Remote RPC 端点的 Host 控制器。它通过 Space 成员 peer 绑定认证人类调用者，校验身份页权限，返回常驻成员档案与当前记忆事实，支持归属人类主体的记忆事实更正，并暂存章程修订草案。
+在 `residentProfile` 命名空间下公开 Remote RPC 端点的 Host 控制器。它通过 Space 成员 peer 绑定认证人类调用者，校验身份页权限，返回常驻成员档案与当前记忆事实，支持归属人类主体的记忆事实更正，并暂存章程修订草案。组织所有者还通过它创建、配置、归档和恢复智能体。
 
 ## 目录
 
@@ -33,6 +33,50 @@ kind: "package-reference"
 
 通过绑定到有效 Space 成员 peer 的 Client 连接，使用 Typert Remote RPC 调用各个端点。
 
+### 管理智能体
+
+| 方法 | 请求 | 结果 |
+| --- | --- | --- |
+| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件 |
+| `listRoster` | 无 | `humans` 与 `agents`（各带零个或多个 `roles`）以及 `canManage` |
+| `createAgent` | `requestId`、`name`、`roleId?`、`model`、`systemPrompt`、`pluginPermissions` | `residentId`、`personaPageId`、`revision` |
+| `updateAgent` | `residentId`、`expectedRevision`，以及 `name`、`model`、`systemPrompt`、`pluginPermissions` 中至少一项 | `residentId`、`revision` |
+| `archiveAgent` | `residentId` | `residentId`、`status: 'archived'` |
+| `restoreAgent` | `residentId` | `residentId`、`status: 'active'`、`revision` |
+
+`pluginPermissions` 将 `pluginCatalog` 中的插件 id 映射到 `read`、`ask` 或 `write`。未列出的插件对该智能体不可用，更新会替换整个映射。只读插件只提供 `read`；只写插件提供 `ask` 与 `write`。即使目录不再提供某个插件，更新仍可保留或降低智能体已有的级别。
+
+后四个方法要求调用者是 Space 所有者，且与已绑定的本地组织所有者一致，即章程审批所要求的权限。分配 `roleId` 还要求调用者是组织所有者。任何请求都不携带预算或自主级别；新智能体的这两项取自部署配置。
+
+失败的调用可能已保存部分工作，在工作完成之前该智能体一直被拒绝。用相同的 `requestId` 和完全一致的字段重试 `createAgent`，或重试 `archiveAgent`、`restoreAgent`。未完成的归档还会在 Host 启动时继续执行。`listRoster` 报告 `creating`、`archiving` 与 `restoring`；在智能体保存之前就失败的创建不会出现在其中。
+
+| 错误码 | 含义 |
+| --- | --- |
+| `gateway/bad-request` | 字段缺失、未知或超出范围 |
+| `resident-profile/unauthenticated`、`resident-profile/forbidden`、`resident-profile/not-found` | 调用者或目标不被接受 |
+| `resident-profile/agent-unavailable` | 所需服务（`capability`）未挂载 |
+| `resident-profile/invalid-agent` | `field`（适用时还有 `pluginId`）在任何写入之前被拒绝 |
+| `resident-profile/request-conflict` | `requestId` 已对应另一项创建 |
+| `resident-profile/role-unavailable` | 角色为 `not-found` 或 `occupied`；`residentId` 指向已保存但仍被拒绝的智能体 |
+| `resident-profile/lifecycle-conflict` | `reason` 为 `creation-incomplete`、`archive-incomplete`、`restore-incomplete`、`archived`、`offboarding` 或 `workforce-refused` |
+| `resident-profile/agent-limit` | 部署中未归档的智能体已达 `limit` 个 |
+| `resident-profile/revision-conflict` | 章程在编辑者读取 `expectedRevision` 之后已变更 |
+
+归档需要人类收件箱和 Workforce 的撤销服务；恢复还需要智能体消息和 Duty。恢复不会带回任何凭据授权、范围或角色。对于试用未通过或编制已结束的智能体，Workforce 仍然拒绝。
+
+### 智能体默认值
+
+`agentDefaults` 的所有字段均可省略。
+
+| 字段 | 默认值 | 含义 |
+| --- | --- | --- |
+| `presetId` | `resident` | 新智能体和插件目录使用的预设 |
+| `autonomy` | `read`、`write-domain`、`task` 为 4；`message-agent`、`message-human`、`external-send`、`merge-deploy` 为 2；`spend`、`workforce` 为 0 | 新智能体的自主级别，受 resident 包各类别上限约束 |
+| `dailyCostLimitUsd` | `5` | 新智能体的每日模型费用上限 |
+| `monthlyDays` | `30` | 账本月度上限相当于每日上限的倍数 |
+| `breakerDailyFraction` | `0.5` | 熔断窗口上限相当于每日上限的比例 |
+| `supportPlugins` | `['@moonweaveai/dsh-skill-filesystem']` | 每种选择都会挂载、但不作为插件提供的预设模块 |
+
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
@@ -50,6 +94,12 @@ Host 使用 TypeScript 已编译的 JavaScript 打包，使 Node 能在 profile 
 控制器会核对章程引用，验证当前空间页面、人类成员、可用的智能体预设和已注册的技能。编制装配还须核对已批准的需求单版本、装配所用的角色主页和有效所有者的收件箱审计条目。下线和重新聘用审批还须匹配相应的生命周期变更。有可用的常驻智能体预设时，能力目录会合并 Host 技能和预设中模型可调用的技能。
 
 </details>
+
+`getProfile` 还报告智能体的生命周期 `status`、`roles`、`canManage`，以及（对保存了能力配置的智能体）`config`。组织所有者以外的查看者只能看到自己担任角色的圈子中的角色。
+
+[智能体生命周期](src/agent-lifecycle.ts)在保存新常驻成员的同一事务中为其设置准入屏障，在其预算账户和角色就绪后解除。归档先设置屏障，再排空工作、暂停职责、通过 `ctx.residentRevocation` 撤销访问、关闭预算账户、结束角色任职并归档常驻成员。[日志](src/agent-journal.ts)（存储域 `resident_agent_journal`）记录进度。每项操作都记录一条由调用者发给其本人的人类收件箱审批。[解析器](src/charter-access.ts)仅在日志显示该操作尚未完成时接受它；对于更新，则仅在章程仍处于所审批的版本时接受。销毁时先等待已受理的操作结束，再移除解析器和关闭日志。
+
+[插件目录](src/plugin-catalog.ts)读取所配置预设可见的工具，按提供方认证的插件 id 分组，该 id 即常驻成员工具策略检查的 id。无需选择的内在工具不列入目录。
 
 启用 Duty 时，`getProfile` 返回职责接收的实际暂停状态。`setPaused` 要求调用者是当前 Space 在籍的人类所有者，目标是其可读取且未归档的同 Space 常驻成员。恢复操作解除该常驻成员的单独暂停，并返回全局暂停是否仍然生效。
 
@@ -73,6 +123,12 @@ Host 使用 TypeScript 已编译的 JavaScript 打包，使 Node 能在 profile 
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- 插件的 `write` 权限仅在智能体对该工具动作类别的自主级别允许时才无需确认。对外发送和合并部署上限为 2 级，因此仍会询问。
+- 保存插件权限会清空智能体保存的技能列表。选择技能工具插件即允许全部技能。
+- 通过组织分配的角色只有在某个包注册了角色名称时才会出现在智能体的模型身份中。
+- `applyCharterProposal` 仍允许身份页的非所有者编辑者通过已审批的章程草案修改能力与预算。
+- 恢复智能体会解除其职责暂停，包括归档之前设置的暂停。若其身份页在回收站中，归档和恢复无法记录审批。
+- 直接归档不会改动已有的 Workforce 编制记录。
 - 事实更正目前仅标记事实为无效；替代新事实的生成由后续常驻成员记忆轮次处理。
 - 章程审批使用绑定到草稿和常驻智能体的收件箱条目。基准版本过期时，当前章程继续生效。
 - 身份页授权只在每次调用开始时检查一次。与 `draftCharter` 写入并发的授权撤销不会被发现，草案仍会被保存。
