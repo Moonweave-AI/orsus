@@ -89,6 +89,8 @@ Recorded tool details cover goal and schedule tools, Cordis inspection, workflow
 
 Expanded status dots and labels use static semantic colors. Receipt and job-output headers keep neutral text and omit the status while expanded. An interruption receipt confirms only that interruption was requested.
 
+A terminal card whose logged result metadata carries `secretReadProtection: 'absent'` shows a localized notice that stays visible while collapsed. Command output cannot set it.
+
 Terminal prompt labels use recorded result `cwd`. Older successful root shell calls fall back to their original workspace and authored workdir; running calls show a directory only when their workdir is absolute. Terminal sends do not infer a process directory from the Session.
 
 The terminal model uses `hasSpillNotice` from the browser-safe `@moonweaveai/dsh-spill-policy/notice` entry, not an independent UI pattern. The [spill-policy README](../../spill/spill-policy/README.md#shared-notice-ownership) owns notice formatting and recognition. This check conservatively selects generic output; matching text cannot authenticate its source, and replay leaves recorded result bytes untouched.

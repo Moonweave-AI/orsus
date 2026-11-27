@@ -73,13 +73,17 @@ This section explains policy resolution, the per-session store, and the model-vi
 
 `restrictReads` lets one owner name the paths a Session must not read; a second registration throws. `resolve` then attaches the canonical `readDeny` in every mode, and `readDenyOf` returns the same value to in-process readers.
 
+Every other Session gets Host-secret protection as `hostSecretProtection`: the Harness homes and the files `ctx.credentials.secretPaths()` and `replacedSecretPaths()` name. `dsh-runtimes`, `skills`, `AGENTS.md`, `attachments`, `cache/attachments`, and a workspace strictly inside a home stay readable. In-process file readers use `fileReadDenyOf`, which returns the restriction or else this protection, on every OS. Seatbelt and bubblewrap apply it to shells; every other route runs without it, and `shellProtectionOf` reports `absent`. A restricted Session never receives it, so its refusals are unchanged.
+
+Every other Session gets Host-secret protection as `hostSecretProtection`: the Harness homes and the files `ctx.credentials.secretPaths()` and `replacedSecretPaths()` name. `dsh-runtimes`, `skills`, `AGENTS.md`, `attachments`, `cache/attachments`, and a workspace strictly inside a home stay readable. In-process file readers use `fileReadDenyOf`, which returns the restriction or else this protection, on every OS. Seatbelt and bubblewrap apply it to shells; every other route runs without it, and `shellProtectionOf` reports `absent`. A restricted Session never receives it, so its refusals are unchanged.
+
 ### The per-session store
 
 A runtime switch is one log-only `sandbox/mode` event on the session it applies to — the switch IS its event, and nothing mutates mode state out of band. `effective = explicit grant ?? fold(events) ?? deployment default`, so an override survives restart by replay and two sessions never see each other's state. Workspace identity needs no event: the immutable `SessionHeader.cwd` recorded at creation is the root for every call in that session. The event stays log-only; before each request, the owner contributes the current fact to the full runtime-context snapshot, and the agent loop logs that snapshot as a sourced `user/message`.
 
 ### Model-visible text
 
-The `sandbox:policy` contribution states the mode's capability-neutral file-effect contract and the recorded session workspace under `workspace-write`. It does not enumerate mounted capabilities; tool plugins retain operation-specific denial and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section.
+The `sandbox:policy` contribution states the mode's capability-neutral file-effect contract and the recorded session workspace under `workspace-write`. It does not enumerate mounted capabilities; tool plugins retain operation-specific denial and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section. When `shellProtectionOf` reports `absent`, one more sentence says so.
 
 ### Source map
 
@@ -128,6 +132,14 @@ Current DSH file policy: workspace-write. Any available operation enforced by th
 
 ```markdown
 Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.
+```
+
+##### Absent Host-secret protection
+
+Appended as a second line whenever shell commands of an unrestricted Session run without the protection, which includes every `danger-full-access` Session.
+
+```markdown
+Harness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.
 ```
 
 #### Token effect

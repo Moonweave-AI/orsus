@@ -20,7 +20,7 @@ import type { ToolExecution } from '@moonweaveai/dsh-tools'
  */
 export function assertSessionMayAccess(ctx: Context, exec: ToolExecution, target: FsTarget): void {
   if (exec.agent === undefined) return
-  const deny = ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session)
+  const deny = ctx.get('sandboxPolicy')?.fileReadDenyOf(exec.agent.session)
   if (deny !== undefined && isReadDenied(ctx.fs.processPath(target), deny)) {
     throw new FsError(
       `cannot access "${target.displayPath}": this Session may not access Harness secret or state files`,

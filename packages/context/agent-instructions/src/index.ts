@@ -136,7 +136,7 @@ export function apply(ctx: Context, config: Config): void {
     }
     const mounted = ctx.get('fs')
     if (mounted === undefined) return undefined
-    const deny = ctx.get('sandboxPolicy')?.readDenyOf(agent.session)
+    const deny = ctx.get('sandboxPolicy')?.fileReadDenyOf(agent.session)
     const fileSystem = deny === undefined ? mounted : readableOnly(mounted, deny)
     const content: UserMessage['content'][number][] = []
     const changes: AgentInstructionChange[] = []

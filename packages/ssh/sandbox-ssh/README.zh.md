@@ -29,6 +29,8 @@ kind: "package-reference"
 
 传入完整的 `read-only` 或 `workspace-write` 策略。工作区路径在远端主机解释并规范化。消费方在 `danger-full-access` 模式下绕过 `confine()`；连接不额外引入本地／远端策略标记。
 
+策略中的 `hostSecretProtection` 不会发送给采用严格模式的远端辅助进程：命令照常运行，结果将该保护报告为 `absent`。带 `readDeny` 的策略仍被拒绝。
+
 携带 `network: 'deny'` 的请求会在联系远端辅助程序前以 `SANDBOX_UNAVAILABLE` 失败。SSH 协议没有协商该要求的支持能力，因此旧辅助程序不能静默忽略它。
 
 -----

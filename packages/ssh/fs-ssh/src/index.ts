@@ -16,6 +16,15 @@ const errorCodes: Record<FsErrorCode, true> = {
   FS_STALE_VERSION: true, FS_NOT_OBSERVED: true, FS_AMBIGUOUS_EDIT: true, FS_EDIT_NOT_FOUND: true, FS_ABORTED: true,
 }
 
+/**
+ * The helper's policy schema is strict. `hostSecretProtection` names Host paths
+ * and is not sent; a `readDeny` is sent unchanged, so the helper refuses it.
+ */
+function remotePolicy(policy: SandboxExecutionPolicy): SandboxExecutionPolicy {
+  const { hostSecretProtection: _hostOnly, ...sent } = policy
+  return sent
+}
+
 /** Remote filesystem paired with the SSH subprocess and sandbox providers. */
 export class SshFileSystem extends FileSystem {
   static inject = ['ssh', 'sandboxPolicy']
@@ -83,7 +92,7 @@ export class SshFileSystem extends FileSystem {
     target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy,
   ): Promise<FsWriteOutcome> {
     const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
-    return await this.call('fs.write', { target, content, expected, policy }, writeResultSchema, signal) as FsWriteOutcome
+    return await this.call('fs.write', { target, content, expected, policy: remotePolicy(policy) }, writeResultSchema, signal) as FsWriteOutcome
   }
 
   override async editText(
@@ -91,7 +100,7 @@ export class SshFileSystem extends FileSystem {
     signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy,
   ): Promise<FsEditOutcome> {
     const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
-    return await this.call('fs.edit', { target, edit, expected, policy }, editResultSchema, signal) as FsEditOutcome
+    return await this.call('fs.edit', { target, edit, expected, policy: remotePolicy(policy) }, editResultSchema, signal) as FsEditOutcome
   }
 
   private async call<T>(method: string, params: unknown, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {

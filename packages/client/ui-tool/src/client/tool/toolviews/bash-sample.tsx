@@ -121,6 +121,9 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
           {exitLabel !== null && <ExitCodeBadge label={exitLabel} />}
         </TextShimmer>
       </div>
+      {terminalModel?.secretReadUnprotected === true && (
+        <div className={css.notice} role="note">{t('terminal.secretReadUnprotected')}</div>
+      )}
       {open && (
         <div className={css.bodyWrap}>
           {terminal !== null

@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -157,13 +157,55 @@ describe('resident read isolation', () => {
     }
   })
 
-  it('keeps the workspace and skills readable and leaves other Sessions unrestricted', async () => {
+  it('keeps the workspace and skills readable and protects Host secrets from ordinary Sessions too', async () => {
     const resident = await agent(RESIDENT_SESSION)
     expect((await call(resident, 'read', { file_path: join(work, 'own.txt') })).text).toContain('own-body')
     expect((await call(resident, 'read', { file_path: join(home, 'skills', 'SKILL.md') })).text).toContain('skill-body')
     expect((await call(resident, 'grep', { pattern: 'own-body', path: work })).text).toContain('own.txt')
     const human = await agent(SessionId('human-session'))
-    expect((await call(human, 'read', { file_path: join(home, 'sessions', 'log.jsonl') })).text).toContain(MARKER)
+    for (const [tool, args] of attacks()) {
+      const result = await call(human, tool, args)
+      expect(result.isError, `${tool} ${JSON.stringify(args)}`).toBe(true)
+      expect(result.text).not.toContain('note')
+    }
+  })
+
+  it('keeps attachment files readable for ordinary Sessions only', async () => {
+    const stored = join(home, 'attachments', 'v1', 'file.txt')
+    const normalized = join(home, 'cache', 'attachments', 'copy.txt')
+    for (const path of [stored, normalized]) {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, 'attached-body\n')
+    }
+    const human = await agent(SessionId('human-session'))
+    const resident = await agent(RESIDENT_SESSION)
+    for (const path of [stored, normalized]) {
+      expect((await call(human, 'read', { file_path: path })).text).toContain('attached-body')
+      expect((await call(resident, 'read', { file_path: path })).isError).toBe(true)
+    }
+  })
+
+  it.each([['the resident Session', false], ['a descendant Session', true]])(
+    'never gives %s the fallback that runs without protection', async (_name, descendant) => {
+      const resident = await agent(RESIDENT_SESSION)
+      const owner = descendant ? await agent(SessionId('child'), RESIDENT_SESSION) : resident
+      expect(ctx.sandboxPolicy.protectionOf(owner.session)).toBeUndefined()
+      for (const mode of ['read-only', 'workspace-write', 'danger-full-access'] as const) {
+        const policy = ctx.sandboxPolicy.resolve({ session: owner.session, mode })
+        expect(policy.readDeny).toBeDefined()
+        expect(policy.hostSecretProtection).toBeUndefined()
+        expect(ctx.sandboxPolicy.shellProtectionOf(policy)).toBeUndefined()
+      }
+    })
+
+  it('runs an ordinary full-access command and reports the protection as absent', async () => {
+    const human = await agent(SessionId('human-session'))
+    await ctx.plugin(SandboxBashExecutor, { cwd: work, timeoutMs: 30_000 })
+    const policy = ctx.sandboxPolicy.resolve({ session: human.session, mode: 'danger-full-access' })
+    expect(policy.readDeny).toBeUndefined()
+    expect(ctx.sandboxPolicy.shellProtectionOf(policy)).toBe('absent')
+    const result = await (await ctx.shell.execute(ctx.shell.resolve({ command: 'cat own.txt', sandboxPolicy: policy }))).result()
+    expect(result.exitCode).toBe(0)
   })
 
   it('attaches the denial in every sandbox mode, and the shell refuses an unconfined escalation', async () => {
@@ -178,6 +220,18 @@ describe('resident read isolation', () => {
 
   const seatbeltUsable = process.platform === 'darwin' && spawnSync('sandbox-exec',
     [...seatbeltProfileArgs({ mode: 'read-only', workspaceRoot: '/' }), '--', 'true'], { timeout: 5_000 }).status === 0
+
+  it.skipIf(!seatbeltUsable)('refuses the credential store to the real sandboxed shell of an ordinary Session', async () => {
+    const human = await agent(SessionId('human-session'))
+    await ctx.plugin(SandboxBashExecutor, { cwd: work, timeoutMs: 30_000 })
+    const run = async (command: string) => (await ctx.shell.execute(ctx.shell.resolve({
+      command, sandboxPolicy: ctx.sandboxPolicy.resolve({ session: human.session }),
+    }))).result()
+    const refused = await run(`cat '${join(home, 'credentials.json')}'`)
+    expect(refused.exitCode).not.toBe(0)
+    expect(JSON.stringify(refused)).not.toContain(MARKER)
+    expect((await run('cat own.txt && echo made > made.txt')).exitCode).toBe(0)
+  })
 
   it.skipIf(!seatbeltUsable)('refuses the credential store to the real sandboxed shell', async () => {
     const owner = await agent(RESIDENT_SESSION)

@@ -26,10 +26,13 @@ import { z as zod } from 'zod'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-agent'
 import { resolveReadDeny } from '@moonweaveai/dsh-sandbox'
-import type { SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest } from '@moonweaveai/dsh-sandbox'
+import type {
+  HostSecretProtectionStatus, SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest,
+} from '@moonweaveai/dsh-sandbox'
 import type { Session } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-system-prompt'
+import { hostSecretReadDeny } from './host-secrets.ts'
 
 export { SANDBOX_MODES, setSandboxMode } from './session-mode.ts'
 
@@ -55,6 +58,9 @@ function renderPolicyContext(policy: SandboxExecutionPolicy): string {
     }
   }
 }
+
+/** Told to the model while the Session's shell commands run without Host-secret read protection. */
+const UNPROTECTED_SHELL_CONTEXT = 'Harness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -150,9 +156,11 @@ export class SandboxPolicyService extends Service {
         order: scope.systemPrompt.getContextOrder('SANDBOX_POLICY'),
         text: (context) => {
           const session = context.agent?.session
-          return session === undefined
-            ? ''
-            : renderPolicyContext(this.resolve({ session }))
+          if (session === undefined) return ''
+          const policy = this.resolve({ session })
+          return this.shellProtectionOf(policy) === 'absent'
+            ? `${renderPolicyContext(policy)}\n${UNPROTECTED_SHELL_CONTEXT}`
+            : renderPolicyContext(policy)
         },
       })
     })
@@ -170,8 +178,13 @@ export class SandboxPolicyService extends Service {
   resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy {
     const { session } = request
     const readDeny = session === undefined ? undefined : this.readDenyOf(session)
+    // One evaluation of the restriction decides which of the two fields the policy carries.
+    const hostSecretProtection = session === undefined || readDeny !== undefined
+      ? undefined
+      : resolveReadDeny(hostSecretReadDeny(this.ctx, session))
     return {
       ...readDeny === undefined ? {} : { readDeny },
+      ...hostSecretProtection === undefined ? {} : { hostSecretProtection },
       mode: request.mode ?? (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode,
       workspaceRoot: resolveWorkspaceRoot(session?.header.cwd ?? this.workspaceRoot),
       ...session === undefined ? {} : { sessionId: session.id },
@@ -204,6 +217,42 @@ export class SandboxPolicyService extends Service {
   readDenyOf(session: Session): SandboxReadDeny | undefined {
     const request = this.readRestriction?.(session)
     return request === undefined ? undefined : resolveReadDeny(request)
+  }
+
+  /**
+   * Resolve the Host-secret read protection of a Session that no read
+   * restriction covers. A restricted Session never receives it, so it cannot
+   * reach a route that runs without the protection.
+   * @param session - the calling Session.
+   * @returns the canonical protection, or undefined when the Session is restricted.
+   */
+  protectionOf(session: Session): SandboxReadDeny | undefined {
+    if (this.readRestriction?.(session) !== undefined) return undefined
+    return resolveReadDeny(hostSecretReadDeny(this.ctx, session))
+  }
+
+  /**
+   * Resolve the Host paths in-process file readers must refuse for one Session:
+   * its read restriction, otherwise its Host-secret protection.
+   * @param session - the calling Session.
+   * @returns the canonical denial to check with `isReadDenied`.
+   */
+  fileReadDenyOf(session: Session): SandboxReadDeny {
+    return this.readDenyOf(session) ?? resolveReadDeny(hostSecretReadDeny(this.ctx, session))
+  }
+
+  /**
+   * Report whether a shell command under this policy gets the Host-secret read
+   * protection from the mounted sandbox provider. An executor that never calls
+   * the provider is outside this report.
+   * @param policy - a policy from {@link resolve}.
+   * @returns the status, or undefined when the policy carries no protection.
+   */
+  shellProtectionOf(policy: SandboxExecutionPolicy): HostSecretProtectionStatus | undefined {
+    if (policy.hostSecretProtection === undefined) return undefined
+    const { mode } = policy
+    if (mode === 'danger-full-access') return 'absent'
+    return this.ctx.get('sandbox')?.hostSecretProtectionStatus({ ...policy, mode }) ?? 'absent'
   }
 
   /**

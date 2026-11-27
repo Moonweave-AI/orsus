@@ -117,6 +117,15 @@ describe('SSH filesystem provider', () => {
     expect(dispatch).toHaveBeenLastCalledWith('fs.edit', { target, edit, expected: { version: 'v2' }, policy }, signal)
   })
 
+  it('does not send Host-secret protection to the strict helper schema', async () => {
+    const { fs, dispatch } = await setup()
+    dispatch.mockResolvedValueOnce({ operation: 'create', version: 'v1', before: null, after: 'new' })
+    const policy: SandboxExecutionPolicy = { mode: 'workspace-write', workspaceRoot: '/remote/work' }
+    await fs.writeText(target, 'new', { kind: 'createIfAbsent' }, undefined,
+      { ...policy, hostSecretProtection: { roots: ['/host/.dsh'], files: [], allow: [] } })
+    expect(dispatch).toHaveBeenLastCalledWith('fs.write', { target, content: 'new', expected: { kind: 'createIfAbsent' }, policy }, undefined)
+  })
+
   it('resolves deployment policy for mutations without an explicit policy', async () => {
     const { fs, dispatch } = await setup()
     dispatch.mockResolvedValueOnce({ operation: 'create', version: 'v1', before: null, after: 'new' })

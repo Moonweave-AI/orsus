@@ -219,3 +219,52 @@ describe('bubblewrap process state and replaced files', () => {
     expect(() => build(join(base, 'absent', 'store.yaml'))).toThrow(/temporary siblings of a secret file/)
   })
 })
+
+describe('best-effort Host-secret protection of ordinary Sessions', () => {
+  const ordinary = (mode: SandboxPolicy['mode'] = 'workspace-write'): SandboxPolicy =>
+    ({ mode, workspaceRoot: work, hostSecretProtection: deny() })
+
+  it('applies the protection through bubblewrap and reports it', async () => {
+    const sandbox = await provider({}, { chain: ['bwrap'] })
+    const confined = await sandbox.confine(['true'], ordinary())
+    expect(confined.hostSecretProtection).toBe('enforced')
+    expect(confined.argv.join(' ')).toContain(`--tmpfs ${home}`)
+  })
+
+  it.each(['landlock', 'windows-acl'] as const)('runs without it on %s while a read denial is still refused', async (runner) => {
+    const sandbox = await provider({}, { chain: [runner], platform: runner === 'windows-acl' ? 'win32' : 'linux' })
+    expect(sandbox.hostSecretProtectionStatus(ordinary('read-only'))).toBe('absent')
+    const confined = await sandbox.confine(['true'], ordinary('read-only'))
+    expect(confined.hostSecretProtection).toBe('absent')
+    await expect(sandbox.confine(['true'], policy('read-only'))).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+    await expect(sandbox.confine(['true'], { ...policy('read-only'), hostSecretProtection: deny() }))
+      .rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+  })
+
+  it('gives a configured runner the arguments it receives today and still refuses a read denial', async () => {
+    const sandbox = await provider({ runnerCommand: ['custom-runner'] }, {})
+    const confined = await sandbox.confine(['true'], ordinary())
+    expect(confined.hostSecretProtection).toBe('absent')
+    expect(confined.argv).toEqual(['custom-runner', ...bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: work }), '--', 'true'])
+    await expect(sandbox.confine(['true'], policy())).rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+  })
+
+  it('leaves it absent when bubblewrap cannot cover a replaced file, but refuses the same read denial', async () => {
+    const sandbox = await provider({}, { chain: ['bwrap'] })
+    const uncoverable = resolveReadDeny({ roots: [home], files: [], allow: [work], replaced: [join(base, 'store.yaml')] })
+    const confined = await sandbox.confine(['true'], { mode: 'workspace-write', workspaceRoot: work, hostSecretProtection: uncoverable })
+    expect(confined.hostSecretProtection).toBe('absent')
+    expect(confined.argv.join(' ')).not.toContain(`--tmpfs ${home}`)
+    await expect(sandbox.confine(['true'], { mode: 'workspace-write', workspaceRoot: work, readDeny: uncoverable }))
+      .rejects.toMatchObject({ code: 'SANDBOX_UNAVAILABLE' })
+  })
+
+  it.skipIf(!seatbeltUsable)('refuses an ordinary Seatbelt command the credential store', async () => {
+    const sandbox = await provider({}, { probeBwrap: () => false, probeLandlock: () => 'unusable' })
+    const confined = await sandbox.confine(['/bin/bash', '-c', `cat '${join(home, 'credentials.json')}'`], ordinary())
+    expect(confined.hostSecretProtection).toBe('enforced')
+    const result = spawnSync(confined.argv[0] as string, confined.argv.slice(1), { timeout: 30_000, encoding: 'utf8', cwd: work })
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).not.toContain(MARKER)
+  })
+})

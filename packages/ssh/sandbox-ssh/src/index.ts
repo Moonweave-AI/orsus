@@ -17,10 +17,13 @@ export class SshSandboxProvider extends SandboxProvider {
       throw new SandboxUnavailableError(policy.mode, 'SSH confinement does not negotiate network-denial support')
     }
     try {
-      const confined = await this.ctx.ssh.request('sandbox', { argv, policy }, factsSchema, signal)
+      // The helper's policy schema is strict, and Host paths mean nothing on the remote machine.
+      const { hostSecretProtection, ...sent } = policy
+      const confined = await this.ctx.ssh.request('sandbox', { argv, policy: sent }, factsSchema, signal)
       signal?.throwIfAborted()
       return {
         ...confined,
+        ...(hostSecretProtection === undefined ? {} : { hostSecretProtection: 'absent' as const }),
         runnerFailureRules: confined.runnerFailureRules.map(rule => ({
           fatalSignatures: rule.fatalSignatures,
           ...(rule.allowedExitCodes === undefined ? {} : { allowedExitCodes: rule.allowedExitCodes }),

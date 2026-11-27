@@ -104,7 +104,7 @@ async function resolveTarget(
 /** Whether the calling Session must not access this target. */
 function sessionDenied(ctx: Context, target: FsTarget, exec: ToolRunContext): boolean {
   if (exec.agent === undefined) return false
-  const deny = ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session)
+  const deny = ctx.get('sandboxPolicy')?.fileReadDenyOf(exec.agent.session)
   return deny !== undefined && isReadDenied(ctx.fs.processPath(target), deny)
 }
 

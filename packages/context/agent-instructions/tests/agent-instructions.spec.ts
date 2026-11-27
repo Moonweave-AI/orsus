@@ -5919,7 +5919,7 @@ describe('workspace context inbox synchronization', () => {
       provideWorkingDirectoryFixture(ctx)
       pinHarnessHome(join(root, 'absent-home'))
       ctx.provide('sandboxPolicy', {
-        readDenyOf: () => resolveReadDeny({ roots: [home], files: [], allow: [] }),
+        fileReadDenyOf: () => resolveReadDeny({ roots: [home], files: [], allow: [] }),
       } as never)
       await mountAgentInstructions(ctx, { maxBytes: 65536 })
       const agent = await stubAgent(join(root, 'pkg'))
