@@ -16,10 +16,8 @@ export const residentProfileEndpoints = [
   'residentProfile/openThread',
   'residentProfile/getProfile',
   'residentProfile/setPaused',
-  'residentProfile/applyCharterProposal',
   'residentProfile/listFacts',
   'residentProfile/correctFact',
-  'residentProfile/draftCharter',
 ] as const
 
 /** Unary search over pages available to the current verified Space member. */

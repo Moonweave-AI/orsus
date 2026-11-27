@@ -115,7 +115,7 @@ async function boot(web = false, media = new MemoryMediaPool()) {
     async *ownerStream() { yield 'owner stream' }
 
     @Remote
-    async draftCharter() {
+    async updateAgent() {
       reading.resolve(undefined)
       await releaseRead.promise
       return 'private completed result'
@@ -700,7 +700,7 @@ describe('Space peer authentication', () => {
       const proof = await exchange(fetch, login.token)
       const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
       if (original === undefined) throw new Error('fixture has no valid Space login')
-      const endpoint = 'residentProfile/draftCharter'
+      const endpoint = 'residentProfile/updateAgent'
       const control = new AbortController()
       const req = new Request(`http://worker.test/api/${endpoint}`, {
         method: 'POST',

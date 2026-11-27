@@ -1,13 +1,17 @@
-/** Shared fixtures and a scripted Remote port for the resident profile specs. */
+/** Shared fixtures and a scripted Remote port for the agent page specs. */
 import { vi } from 'vitest'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type {
-  ResidentFactView,
-  ResidentProfileView,
-} from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
-import type { ResidentProfilePort } from '../src/client/port.ts'
+import type { PluginCatalog, ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
+import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../src/client/port.ts'
 
 export const RESIDENT = 'res-1'
+
+const AUTONOMY: ResidentProfileView['autonomy'] = {
+  'read': 3, 'write-domain': 2, 'task': 2, 'message-agent': 2, 'message-human': 1,
+  'external-send': 2, 'merge-deploy': 0, 'spend': 0, 'workforce': 0,
+}
+
+export const CONFIG = { model: 'provider/model', systemPrompt: 'Summarize metrics.', pluginPermissions: { files: 'ask' as const } }
 
 export function profile(patch: Partial<ResidentProfileView> = {}): ResidentProfileView {
   return {
@@ -16,20 +20,16 @@ export function profile(patch: Partial<ResidentProfileView> = {}): ResidentProfi
     state: 'active',
     status: 'active',
     roles: [],
-    canManage: false,
+    canManage: true,
     revision: 3,
+    config: CONFIG,
     charter: {
       residentId: RESIDENT, revision: 3, role: { title: 'Data analyst' }, purpose: 'Summarize weekly metrics',
-      domains: [], accountabilities: ['Weekly report', 'Metric alerts'],
-      duties: [], autonomy: autonomy(), budget: {}, scopes: [], escalation: [], quietHours: [],
+      domains: [], accountabilities: [], duties: [], autonomy: AUTONOMY, budget: {}, scopes: [], escalation: [], quietHours: [],
       presetId: 'default', personaPage: { spaceId: 's', pageId: 'p' }, kpis: [],
     },
-    duties: [{
-      id: 'duty-daily', kind: 'routine', triggers: [{ kind: 'schedule', config: { cron: '0 9 * * *' } }],
-      procedure: 'Daily analysis', output: 'report-page', autonomy: 1, topicKey: { template: 'daily' },
-      cooldownMs: 0, maxActivationsPerDay: 2,
-    }],
-    autonomy: autonomy(),
+    duties: [],
+    autonomy: AUTONOMY,
     threads: [{
       residentId: RESIDENT, topicKey: 'main', sessionId: 'sess-1', kind: 'main', state: 'open', lastActivityAt: 1_700_000_000_000,
     }],
@@ -37,19 +37,21 @@ export function profile(patch: Partial<ResidentProfileView> = {}): ResidentProfi
   }
 }
 
-export function autonomy(): ResidentProfileView['autonomy'] {
-  return {
-    'read': 3, 'write-domain': 2, 'task': 2, 'message-agent': 2, 'message-human': 1,
-    'external-send': 2, 'merge-deploy': 0, 'spend': 0, 'workforce': 0,
-  }
+export const CATALOG: PluginCatalog = {
+  presetId: 'default',
+  plugins: [
+    { id: 'files', kind: 'preset', label: 'files', readTools: ['read_file'], writeTools: ['write_file'], permissions: ['read', 'ask'] },
+    { id: 'search', kind: 'host', label: 'search', readTools: ['search'], writeTools: [], permissions: ['read'] },
+  ],
+  unavailable: [{ id: 'mcp:docs', kind: 'mcp', reason: 'mcp-not-connected' }],
 }
 
-export function fact(id: string, patch: Partial<ResidentFactView> = {}): ResidentFactView {
-  return {
-    id, statement: `Statement ${id}`, entities: ['Acme'], validFrom: 1_700_000_000_000,
-    source: { session: 'sess-1', seq: 1 }, trust: 'verified', ...patch,
-  }
+export const MODELS: ModelChoices = {
+  default: 'provider/model',
+  options: [{ id: 'provider/model', label: 'Provider · Model A' }, { id: 'provider/other', label: 'Provider · Model B' }],
 }
+
+export const loadModels = (): Promise<ModelChoices> => Promise.resolve(MODELS)
 
 export function ok<T>(value: T): RemoteResult<T> {
   return { ok: true, value }
@@ -59,19 +61,36 @@ export function fail(error: RemoteFailure): RemoteResult<never> {
   return { ok: false, error }
 }
 
-export const forbidden = (): RemoteResult<never> => fail(new RemoteError('resident-profile/forbidden', 'denied', { reason: 'no write' }))
-export const notFound = (): RemoteResult<never> => fail(new RemoteError('resident-profile/not-found', 'missing', { residentId: RESIDENT }))
-export const factGone = (): RemoteResult<never> => fail(new RemoteError('resident-profile/fact-not-found', 'gone', { residentId: RESIDENT, factId: 'f1' }))
-export const conflict = (): RemoteResult<never> => fail(new RemoteError('resident-profile/revision-conflict', 'stale', { residentId: RESIDENT, expectedRevision: 3, currentRevision: 4 }))
-export const badRequest = (): RemoteResult<never> => fail(new RemoteError('gateway/bad-request', 'reason too long', {}))
-export const internal = (): RemoteResult<never> => fail(new RemoteError('gateway/internal', 'boom', {}))
+export const conflict = (): RemoteResult<never> => fail(new RemoteError(
+  'resident-profile/revision-conflict', 'stale', { residentId: RESIDENT, expectedRevision: 3, currentRevision: 4 },
+))
 
 /** A port whose methods are spies; an override replaces the default answer and stays a spy. */
 export function port(patch: Partial<ResidentProfilePort> = {}) {
+  const method = <K extends keyof Required<ResidentProfilePort>>(name: K, fallback: Required<ResidentProfilePort>[K]) =>
+    vi.fn<Required<ResidentProfilePort>[K]>(patch[name] ?? fallback)
   return {
-    getProfile: vi.fn<ResidentProfilePort['getProfile']>(patch.getProfile ?? (() => Promise.resolve(ok(profile())))),
-    listFacts: vi.fn<ResidentProfilePort['listFacts']>(patch.listFacts ?? (() => Promise.resolve(ok({ items: [] as ResidentFactView[] })))),
-    correctFact: vi.fn<ResidentProfilePort['correctFact']>(patch.correctFact ?? (() => Promise.resolve(ok({ ok: true as const })))),
-    draftCharter: vi.fn<ResidentProfilePort['draftCharter']>(patch.draftCharter ?? (() => Promise.resolve(ok({ proposalId: 'prop-1', state: 'draft' as const })))),
+    getProfile: method('getProfile', () => Promise.resolve(ok(profile()))),
+    pluginCatalog: method('pluginCatalog', () => Promise.resolve(ok(CATALOG))),
+    listRoster: method('listRoster', () => Promise.resolve(ok({ humans: [], agents: [], canManage: true }))),
+    createAgent: method('createAgent', () => Promise.resolve(ok({ residentId: 'res-new', personaPageId: 'p', revision: 1 }))),
+    updateAgent: method('updateAgent', () => Promise.resolve(ok({ residentId: RESIDENT, revision: 4 }))),
+    archiveAgent: method('archiveAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'archived' as const }))),
+    restoreAgent: method('restoreAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'active' as const, revision: 3 }))),
+    setPaused: method('setPaused', () => Promise.resolve(ok({ paused: true }))),
+    openThread: method('openThread', () => Promise.resolve(ok({ sessionId: 'sess-1' }))),
+  }
+}
+
+/** A chart with one vacant and one held role. */
+export function rolePort() {
+  return {
+    getChart: vi.fn<ResidentRolePort['getChart']>(() => Promise.resolve(ok({
+      circles: [{ name: 'Growth', roles: [
+        { id: 'role-free', name: 'Analyst', filled: false }, { id: 'role-held', name: 'Lead', filled: true },
+      ] }],
+    }))),
+    assign: vi.fn<ResidentRolePort['assign']>(() => Promise.resolve(ok({}))),
+    endAssignment: vi.fn<ResidentRolePort['endAssignment']>(() => Promise.resolve(ok({}))),
   }
 }

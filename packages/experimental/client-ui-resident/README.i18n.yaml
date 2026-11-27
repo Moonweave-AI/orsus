@@ -3,47 +3,47 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-resident/README.md
 /:
-  en: e9d0d8c6104fd36c
-  zh: a678a80e133a36f6
+  en: c8b0f81057ec53cb
+  zh: d23c0b53a8269db7
 /moonweaveai-dsh-experimental-client-ui-resident:
   en: 94fadc372412c02e
   zh: f82f38cbca0d6730
 /moonweaveai-dsh-experimental-client-ui-resident/summary:
-  en: 26f0c79e3d89fd60
-  zh: eb3d101d4b80e917
+  en: 856413224c3b3629
+  zh: 2858758497db5545
 /moonweaveai-dsh-experimental-client-ui-resident/table-of-contents:
-  en: d152484eb41ac6b4
-  zh: 09388d293f9be9cb
+  en: 29b7b0234ed63542
+  zh: 834b2a13c7ff30b9
 /moonweaveai-dsh-experimental-client-ui-resident/use-this-package:
-  en: 5abf7f2729f317d8
-  zh: ce0ef49d1fe3928e
-/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/show-a-profile:
-  en: c900f28cf6de99a6
-  zh: 859fa3aff2d617dd
-/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/mark-a-fact-wrong:
-  en: 4ab2e6722903b2f7
-  zh: e5654342822d7222
-/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/submit-a-charter-draft:
-  en: a625da08a6453650
-  zh: 3aafaf9bdf1cfd55
-/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/accessibility-and-responsive-behavior:
-  en: 5fb8b0a0399c1e9b
-  zh: 351706d245cc5775
+  en: 0defce83b494d2a8
+  zh: b46432daa47f1747
+/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/profile:
+  en: cf0a2d08b0b31e7f
+  zh: a222bbdb5cc22b46
+/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/edit-and-save:
+  en: 5d0d5d2ef64644af
+  zh: 6df008b6d31cba3f
+/moonweaveai-dsh-experimental-client-ui-resident/use-this-package/create-an-agent:
+  en: 5c3e9102f3654596
+  zh: b8f7c5e2f3e61b18
+/moonweaveai-dsh-experimental-client-ui-resident/reuse-from-another-page:
+  en: 1efa24050ff1490f
+  zh: 63163d018c184874
 /moonweaveai-dsh-experimental-client-ui-resident/understand-the-implementation:
-  en: 7873e1ca6e0c628e
-  zh: 3cd43f36778d5adf
+  en: 5b80629eb3282bec
+  zh: 4b50897e169574ef
 /moonweaveai-dsh-experimental-client-ui-resident/further-exploration:
-  en: 8d52e8ed4117509d
-  zh: 0c921e5d4c9e6fc0
+  en: e13f980f65199c1a
+  zh: 896950cb9c48ed12
 /moonweaveai-dsh-experimental-client-ui-resident/model-experience:
-  en: c7b98fd4f93a5fa3
-  zh: 89c09ebfd79704e0
+  en: 0fc996f3909d1eea
+  zh: 4e2765dc15828f3b
 /moonweaveai-dsh-experimental-client-ui-resident/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
-  zh: 4f8a6ec170ebbfb6
+  zh: 173d6d7020e6aae1
 /moonweaveai-dsh-experimental-client-ui-resident/known-limitations-and-deferred-work:
-  en: b55aff9550872099
-  zh: 93938af36a4cfae5
+  en: b594ea79637ac9c5
+  zh: 41bf0cf4f0c82f1f
 /moonweaveai-dsh-experimental-client-ui-resident/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
-  zh: 3bb0c20c93f16f98
+  zh: d700b37d34ab21b5

@@ -1,5 +1,5 @@
 ---
-description: "Host controller for agent management, the member roster, resident profiles, memory corrections, and charter drafts, authorized by Space peer bindings."
+description: "Host controller for agent management, the member roster, resident profiles, and memory corrections, authorized by Space peer bindings."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Host controller exposing remote RPC endpoints under the `residentProfile` namespace. It authenticates human callers through Space member peer bindings, verifies persona page grants, returns resident profiles and current facts, enables human-attributed fact corrections, and stages draft charter revisions. The organization owner also creates, configures, archives, and restores agents through it.
+Host controller exposing remote RPC endpoints under the `residentProfile` namespace. It authenticates human callers through Space member peer bindings, verifies persona page grants, returns resident profiles and current facts, and enables human-attributed fact corrections. The organization owner also creates, configures, archives, and restores agents through it.
 
 ## Table of Contents
 
@@ -85,19 +85,19 @@ The Host bundle reads the JavaScript emitted by TypeScript so Node can load the 
 <details>
 <summary>Implementation internals</summary>
 
-The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMember(invocation.peer)` from `@moonweaveai/dsh-experimental-space-peer-auth`; on a Host that accepts only loopback authorities that call answers with the Space's single human owner member, and a remote Host requires the explicit Space sign-in. Each method accepts an exact set of request fields; any other field, including `actor` or `principal` equal to the caller, is rejected with `gateway/bad-request` after authentication and before the resident lookup. An unknown resident and a resident whose persona page is in another Space return the same `resident-profile/not-found` error. `listFacts` takes `limit` from 1 to 100 (default 20) and rejects other values; `reason` must be non-empty and at most 500 characters. The controller verifies that the resident's persona page belongs to the caller's Space, that the caller is an active human Space member, and that the member holds the required page action (`'read'` for profile and facts; `'write'` for fact correction and charter drafting).
+The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMember(invocation.peer)` from `@moonweaveai/dsh-experimental-space-peer-auth`; on a Host that accepts only loopback authorities that call answers with the Space's single human owner member, and a remote Host requires the explicit Space sign-in. Each method accepts an exact set of request fields; any other field, including `actor` or `principal` equal to the caller, is rejected with `gateway/bad-request` after authentication and before the resident lookup. An unknown resident and a resident whose persona page is in another Space return the same `resident-profile/not-found` error. `listFacts` takes `limit` from 1 to 100 (default 20) and rejects other values; `reason` must be non-empty and at most 500 characters. The controller verifies that the resident's persona page belongs to the caller's Space, that the caller is an active human Space member, and that the member holds the required page action (`'read'` for profile and facts; `'write'` for fact correction).
 
 `getProfile` reports the resident’s recorded payer account charges for today and the last 30 calendar days. The daily series identifies the Host time zone and uses zero on days with no recorded charge. Spend is absent without an account. Recent task activity covers the same period and lists up to 100 executions whose task and resident thread Session are visible to the caller.
 
-Memory corrections enforce resident ownership and active intervals in SQLite, rejecting foreign or invalid facts with a uniform `resident-profile/fact-not-found` error. A charter draft stages a revision record. When the Host provides Human Inbox, drafting also creates an approval addressed to the requesting editor. Applying checks the approved Inbox audit entry, the proposal’s resident, and the current charter revision.
+Memory corrections enforce resident ownership and active intervals in SQLite, rejecting foreign or invalid facts with a uniform `resident-profile/fact-not-found` error. No endpoint drafts or applies charter proposals. `updateAgent` is the only change to capabilities, and it requires the organization owner.
 
-The controller verifies charter references against live Space pages, human memberships, available Agent presets, and registered skills. It verifies Workforce provisioning against the approved requisition revision, the assembled persona page, and the active owner’s Inbox audit entry. Offboarding and rehire approvals also require the matching lifecycle transition. The capability catalog combines Host skills with model-invocable skills visible in the resident preset when that preset is available.
+The controller verifies charter references against live Space pages, human memberships, available Agent presets, and registered skills. It verifies Workforce provisioning against the approved requisition revision, the assembled persona page, and the active owner’s Inbox audit entry. Offboarding and rehire approvals also require the matching lifecycle transition. `capabilityInventory` combines Host skills with model-invocable skills visible in the resident preset when that preset is available.
 
 </details>
 
 `getProfile` also reports the agent's lifecycle `status`, its `roles`, `canManage`, and, for an agent with stored capabilities, `config`. A viewer other than the organization owner sees roles only of circles in which that viewer holds a role.
 
-[Agent lifecycle](src/agent-lifecycle.ts) fences a new resident in the transaction that stores it, and releases the fence after its budget account and role exist. Archive takes a fence first, then drains work, pauses duties, revokes access through `ctx.residentRevocation`, closes the budget account, ends role assignments, and archives the resident. The [journal](src/agent-journal.ts), storage domain `resident_agent_journal`, records progress. Each operation records a Human Inbox approval from the calling human to that human. The [resolver](src/charter-access.ts) accepts it only while the journal shows that operation unfinished, or, for an update, while the charter is at the approved revision. Disposal waits for admitted operations before it removes the resolvers or closes the journal.
+[Agent lifecycle](src/agent-lifecycle.ts) fences a new resident in the transaction that stores it, and releases the fence after its budget account and role exist. Archive takes a fence first, then drains work, pauses duties, revokes access through `ctx.residentRevocation`, closes the budget account, ends role assignments, and archives the resident. The [journal](src/agent-journal.ts), storage domain `resident_agent_journal`, records progress. Each operation records a Human Inbox approval from the calling human to that human. The [resolver](src/charter-access.ts) accepts it only while the journal shows that operation unfinished, or, for an update, while the charter is at the approved revision. For an agent charter or a requisition or lifecycle change, the resolver accepts only a decision of the organization owner, and it resolves no proposal-level charter approval. Disposal waits for admitted operations before it removes the resolvers or closes the journal.
 
 The [plugin catalog](src/plugin-catalog.ts) reads the tools visible to the configured preset and groups them by the plugin id their provider attests, which is the id resident tool policy checks. It leaves out intrinsic tools, which need no selection.
 
@@ -126,12 +126,9 @@ The model request prefix stays unchanged until a resident turn recalls a correct
 - The `write` permission of a plugin runs without a prompt only where the agent's autonomy limit for the tool's action class allows it. External sends and merges are capped at level 2, so they still ask.
 - Saving plugin permissions clears the agent's stored skill list. Selecting the skill tool plugin admits every skill.
 - A role assigned through the organization appears in the agent's model identity only if a package registers role titles.
-- `applyCharterProposal` still lets a non-owner editor of the persona page change capabilities and budget through an approved charter draft.
 - Restoring an agent clears its duty pause, including a pause set before the archive. If its persona page is in the trash, archive and restore cannot record an approval.
 - A direct archive leaves an existing Workforce enrollment record unchanged.
 - Fact correction is currently limited to marking facts invalid; superseding fact creation is handled by subsequent resident memory turns.
-- Charter approval uses a Human Inbox item bound to the draft and resident. A stale base leaves the current charter in effect.
-- The persona-page grant is checked once at the start of each call. A revocation that races a `draftCharter` write is not caught, and the draft is stored.
 
 <a id="dev-note"></a>
 ### Dev Note

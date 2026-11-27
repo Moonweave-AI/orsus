@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Resident Profile",
-    "description": "Show a resident agent's charter, duties, autonomy matrix, threads, and memory facts, and submit corrections and charter drafts."
+    "title": "Agent Profile",
+    "description": "Create, configure, archive, and restore agents: model, system prompt, and plugin permissions, with their roles and work sessions."
   }
 }

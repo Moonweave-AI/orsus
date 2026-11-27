@@ -49,8 +49,8 @@ export function factNotFound(residentId: ResidentId, factId: FactId): RemoteErro
 }
 
 /**
- * Build a revision conflict remote error when staging a charter draft over a stale revision.
- * @param residentId - resident whose charter was proposed.
+ * Build a revision conflict remote error for an update over a stale charter revision.
+ * @param residentId - resident whose charter was edited.
  * @param expectedRevision - base revision supplied by the caller.
  * @param currentRevision - stored applied revision.
  * @returns a typed remote error with stable code.

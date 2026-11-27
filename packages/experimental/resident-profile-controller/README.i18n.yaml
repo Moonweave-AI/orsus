@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/resident-profile-controller/README.md
 /:
-  en: 5f3d7205ad2c407d
-  zh: 56afcd79766143dc
+  en: 702706af6eca9192
+  zh: cf66e582c2e6ba84
 /moonweaveai-dsh-experimental-resident-profile-controller:
   en: 27e3c43c9b58d5aa
   zh: eee18525cdbd7b12
 /moonweaveai-dsh-experimental-resident-profile-controller/summary:
-  en: f98d37707e340e54
-  zh: f56b62129a4c9c1c
+  en: a18e3bbb3524a326
+  zh: f8aa943a3b9d48f4
 /moonweaveai-dsh-experimental-resident-profile-controller/table-of-contents:
   en: 23386452a66b2fbd
   zh: 71f91fdbc8b50adf
@@ -27,8 +27,8 @@
   en: 60f8df349e43125c
   zh: 70e2d83f6ce6c0fd
 /moonweaveai-dsh-experimental-resident-profile-controller/understand-the-implementation:
-  en: 993455ff147eee02
-  zh: 960717c410b6c93d
+  en: b367ac3f8e286970
+  zh: b5ea23a199687e68
 /moonweaveai-dsh-experimental-resident-profile-controller/further-exploration:
   en: b6c78e6ebbc98940
   zh: 1bffed5c11217d21
@@ -39,8 +39,8 @@
   en: 8f10b499ffa72fc5
   zh: 39ee7b9d0148e567
 /moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work:
-  en: 302ccb2f50051889
-  zh: 8401a39214ef17d2
+  en: bab41c3dad3923d7
+  zh: 6de1e35251e80b5b
 /moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work/dev-note:
   en: b836f01bd0bceb4a
   zh: 8b999d990ef7ce29

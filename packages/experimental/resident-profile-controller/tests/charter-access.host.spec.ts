@@ -147,6 +147,15 @@ describe('resident charter verification', () => {
 })
 
 describe('direct agent management verification', () => {
+  it('grants nothing for a persona editor\u2019s charter draft approval', async () => {
+    const { mount, values, verify } = setup()
+    await mount()
+    values.item = {
+      ...values.item, kind: 'draft', section: 'resident-charter', basis: { trigger: 'charter:agent-1:proposal-1' },
+    }
+    expect(verify()).toBeUndefined()
+  })
+
   it.each(['resident:create:agent-1', 'resident:rehire:agent-1'])(
     'refuses %s while no such operation is in progress', async (trigger) => {
       const { mount, values, verify } = setup()
