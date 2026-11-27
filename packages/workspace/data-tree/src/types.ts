@@ -25,6 +25,10 @@ export interface DataAccess {
   readonly workSetId?: string | undefined
   /** Trusted synchronous policy check for a provider's queued commit callback; throws on denial. */
   readonly authorizeSync?: ((target: DataTarget, action: 'read' | 'write') => void) | undefined
+  /** Trusted synchronous statement by another Host owner, such as a page grant, that actorId may act on this source
+   * target without the source's own role admission; throws on denial. Every other source check still applies.
+   * Never populated from wire or model JSON. */
+  readonly assertDelegatedGrant?: ((target: DataTarget, action: 'read' | 'write') => void) | undefined
   /** Trusted source-version selection, including explicitly reviewed input baselines; absence uses the source work set. */
   readonly selectVersion?: ((target: DataTarget, preferredVersionId?: string) => string | undefined) | undefined
   /** Fresh Host policy intersection; this callback is never accepted from JSON or persisted. */

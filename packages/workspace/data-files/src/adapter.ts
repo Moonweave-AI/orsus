@@ -357,7 +357,10 @@ export class FilesAdapter implements DataAdapter {
     if (this.closed) throw new FileSourceError('source_unavailable', 'The project adapter is closing.')
     if (target.sourceKind !== this.sourceKind || !access.scopes.some(scope => scope.sourceKind === this.sourceKind && scope.scopeId === target.scopeId)) throw new FileSourceError('forbidden', 'The project mount is outside the granted scopes.')
     if (access.authorize !== undefined && !(await access.authorize(target, action))) throw new FileSourceError('forbidden', 'Current project authorization denied this operation.')
-    const mount = this.ctx.spaceRegistry.authorizeMount(target.scopeId, access.actorId)
+    access.assertDelegatedGrant?.(target, action)
+    // A delegated grant replaces only the actor's project role; the space and mount must still be active.
+    const mount = this.ctx.spaceRegistry.authorizeMount(target.scopeId,
+      access.assertDelegatedGrant === undefined ? access.actorId : 'owner')
     if (action === 'write') this.ctx.spaceRegistry.assertMountWriter(mount.id, hostname())
     const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(mount.directoryWorkspaceId))
     if (workspace === undefined) throw new FileSourceError('source_unavailable', 'The mounted project is unavailable on this host.')

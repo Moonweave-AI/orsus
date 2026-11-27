@@ -49,7 +49,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
-  resolveInside, writeProjectText, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
+  resolveInside, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
 import { recordProjectSave, type ProjectSaveRecord } from './project-save.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
@@ -202,6 +202,17 @@ export interface Config {
 }
 
 type ResolvedConfig = Required<Config>
+
+/** Where and how one unsuccessful file publication is reported. */
+interface ProjectSaveReport {
+  readonly absolute: string
+  readonly relativePath: string
+  /** Digest the write was conditional on; absent when the caller had none. */
+  readonly loadedDigest: string | undefined
+  readonly nextDigest: string
+  readonly conflict: (actualDigest: string) => Error
+  readonly forbidden: () => Error
+}
 
 /**
  * Remote namespace `space`.
@@ -1090,7 +1101,9 @@ export class SpaceController extends TypertRemoteService {
 
   /**
    * Write a mounted file on this host, then append a revision.
-   * A digest that no longer matches the file is a conflict and does not write.
+   * A digest that no longer matches the file is a conflict and does not write. The write is a Data
+   * Tree edit receipted under `actorId`, so the file keeps its identity and history;
+   * `space-project/save-failed` reports an `absent` or `unknown` outcome as in `saveProject`.
    * @param request - page, expected head, and text.
    * @returns the new revision.
    */
@@ -1108,16 +1121,15 @@ export class SpaceController extends TypertRemoteService {
       op: 'edit', payload: { text: request.text }, previewId: request.previewId ?? null })
     if (previewId !== null) return { revision: null, previewId }
     this.assertPageMountWriter(page.id)
-    const absolute = await this.writablePagePath(page.spaceId, page.id, page.mountRelativePath)
+    const relativePath = page.mountRelativePath
+    const absolute = await this.writablePagePath(page.spaceId, page.id, relativePath)
     const revision = await this.registry.appendRevision(page.id, request.expectedHeadId, { text: request.text }, {
       mountId: this.pageMount(page.id), authorPrincipalId: request.actorId,
-      writeMountedFile: () => this.withProjectWrite(absolute, async () => {
-        this.assertPageMountWriter(page.id)
+      writeMountedFile: () => this.withProjectWrite(absolute, () => {
         const head = this.registry.listRevisions(page.id).find(item => item.id === request.expectedHeadId)
-        if (head?.digest != null && await digestProjectFile(absolute) !== head.digest) {
-          throw new SpaceRevisionConflictError(page.id, request.expectedHeadId, page.headRevisionId)
-        }
-        return { digest: await writeProjectText(absolute, request.text), byteSize: Buffer.byteLength(request.text) }
+        return this.writePageFile({ pageId: page.id, actorId: request.actorId, relativePath, absolute,
+          headDigest: head?.digest ?? null, text: request.text,
+          conflict: () => new SpaceRevisionConflictError(page.id, request.expectedHeadId, page.headRevisionId) })
       }),
     })
     return { revision, previewId: null }
@@ -1575,8 +1587,7 @@ export class SpaceController extends TypertRemoteService {
       // The identity is observed before the digest check, so a later disk change fails the conditional edit.
       const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
       const access = this.projectSaveAccess(request, root, mount.id)
-      const located = await this.ctx.dataTree.locate(access, { sourceKind: 'files', scopeId: mount.id, objectId: 'root' },
-        relative(await realpath(root), absolute).split(sep).join('/'))
+      const located = await this.locateProjectFile(access, mount.id, root, absolute)
       const read = await readProjectSnapshot(absolute, mediaTypeFor(request.relativePath), this.config.maxInlineBytes)
       if (read.digest !== request.expectedDigest) throw new RemoteError('space-project/conflict', 'The project file changed after it was loaded.',
         { relativePath: request.relativePath, expectedDigest: request.expectedDigest, actualDigest: read.digest })
@@ -1590,12 +1601,12 @@ export class SpaceController extends TypertRemoteService {
       if (byteSize > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large', 'The text exceeds the project editing limit.',
         { relativePath: request.relativePath, limit: this.config.maxInlineBytes })
       const digest = createHash('sha256').update(request.text).digest('hex')
-      const record: ProjectSaveRecord = located.status === 'resolved'
-        // JSON escaping expands one text byte to at most six; the second term admits the other request fields.
-        ? await recordProjectSave(this.ctx.dataTree, access, located.value, request.text,
-          { maxRequestBytes: this.config.maxInlineBytes * 6 + 4096 })
-        : { status: 'refused', failure: located }
-      if (record.status !== 'saved') throw await this.projectSaveFailure(record, absolute, request, digest)
+      await this.publishProjectFile(access, located, request.text, { absolute, relativePath: request.relativePath,
+        loadedDigest: request.expectedDigest, nextDigest: digest,
+        conflict: actualDigest => new RemoteError('space-project/conflict', 'The project file changed after it was loaded.',
+          { relativePath: request.relativePath, expectedDigest: request.expectedDigest, actualDigest }),
+        forbidden: () => new RemoteError('space-project/forbidden', 'The linked project is not authorized on this host.',
+          { spaceId: request.spaceId, mountId: request.mountId }) })
       return { digest, byteSize }
     })
   }
@@ -1620,33 +1631,78 @@ export class SpaceController extends TypertRemoteService {
       } }
   }
 
-  /** Describe an unsuccessful save from the recorded outcome and the bytes currently on disk. */
-  private async projectSaveFailure(record: Exclude<ProjectSaveRecord, { readonly status: 'saved' }>, absolute: string,
-    request: SpaceProjectSaveRequest, nextDigest: string): Promise<Error> {
-    const details = { relativePath: request.relativePath }
+  private async locateProjectFile(access: DataAccess, mountId: string, root: string,
+    absolute: string): Promise<DataResult<DataObject>> {
+    return this.ctx.dataTree.locate(access, { sourceKind: 'files', scopeId: mountId, objectId: 'root' },
+      relative(await realpath(root), absolute).split(sep).join('/'))
+  }
+
+  /** Publish text over a located file, reporting any other outcome from the record and the bytes on disk. */
+  private async publishProjectFile(access: DataAccess, located: DataResult<DataObject>, text: string,
+    report: ProjectSaveReport): Promise<void> {
+    const record: ProjectSaveRecord = located.status === 'resolved'
+      ? await recordProjectSave(this.ctx.dataTree, access, located.value, text)
+      : { status: 'refused', failure: located }
+    if (record.status === 'saved') return
+    const details = { relativePath: report.relativePath }
     let actual: string | undefined
-    try { actual = await digestProjectFile(absolute) }
+    try { actual = await digestProjectFile(report.absolute) }
     // An unreadable source leaves the disk comparison unavailable; the recorded outcome still decides the report.
     catch (error) { void error }
-    const holdsText = actual === nextDigest && nextDigest !== request.expectedDigest
+    const holdsText = actual === report.nextDigest && report.nextDigest !== report.loadedDigest
     if (record.status === 'unconfirmed' || holdsText) {
-      this.ctx.logger.error(`space could not confirm the save of '${request.relativePath}'; inspect the file and its history`,
+      this.ctx.logger.error(`space could not confirm the save of '${report.relativePath}'; inspect the file and its history`,
         record.status === 'unconfirmed' ? record.cause : record.failure)
-      return new RemoteError('space-project/save-failed', holdsText
+      throw new RemoteError('space-project/save-failed', holdsText
         ? 'The file holds your text, but its history entry was not confirmed. Reload the file and check its history before saving again.'
         : 'The save was not confirmed; the file or its history may have changed. Reload the file and check its history before saving again.',
       { ...details, outcome: 'unknown' })
     }
-    if (actual !== undefined && actual !== request.expectedDigest) {
-      return new RemoteError('space-project/conflict', 'The project file changed after it was loaded.',
-        { ...details, expectedDigest: request.expectedDigest, actualDigest: actual })
-    }
-    if (record.failure.status === 'forbidden') {
-      return new RemoteError('space-project/forbidden', 'The linked project is not authorized on this host.',
-        { spaceId: request.spaceId, mountId: request.mountId })
-    }
-    return new RemoteError('space-project/save-failed', `Your text was not saved. ${record.failure.message}`,
+    if (actual !== undefined && report.loadedDigest !== undefined && actual !== report.loadedDigest) throw report.conflict(actual)
+    if (record.failure.status === 'forbidden') throw report.forbidden()
+    throw new RemoteError('space-project/save-failed', `Your text was not saved. ${record.failure.message}`,
       { ...details, outcome: 'absent' })
+  }
+
+  /** Replace a mounted page's file under its page grant, called inside the path's write queue. */
+  private async writePageFile(write: {
+    readonly pageId: string
+    readonly actorId: string
+    readonly relativePath: string
+    readonly absolute: string
+    readonly headDigest: string | null
+    readonly text: string
+    readonly conflict: () => Error
+  }): Promise<{ digest: string; byteSize: number }> {
+    const { pageId, actorId, relativePath, absolute } = write
+    const mountId = this.assertPageMountWriter(pageId)
+    const spaceId = this.requirePage(pageId).spaceId
+    const root = this.projectRoot(spaceId, this.pageMount(pageId))
+    if (await this.writablePagePath(spaceId, pageId, relativePath) !== absolute) {
+      throw new RemoteError('space-project/invalid-path', 'The project path changed while saving.', { relativePath })
+    }
+    let fileId: string | undefined
+    const access: DataAccess = { actorId, scopes: [{ sourceKind: 'files', scopeId: mountId }],
+      assertDelegatedGrant: (target, action) => {
+        this.registry.assertPageAction(pageId, actorId, 'write')
+        if (this.assertPageMountWriter(pageId) !== mountId || this.projectRoot(spaceId, this.pageMount(pageId)) !== root
+          || action === 'write' && target.objectId !== fileId) {
+          throw new SpaceStateError('page/forbidden', 'the page grant does not cover this file write')
+        }
+      } }
+    // The identity is observed before the digest check, so a later disk change fails the conditional edit.
+    const located = await this.locateProjectFile(access, mountId, root, absolute)
+    if (located.status === 'resolved') fileId = located.value.target.objectId
+    let loadedDigest: string | undefined
+    if (write.headDigest !== null) {
+      loadedDigest = await digestProjectFile(absolute)
+      if (loadedDigest !== write.headDigest) throw write.conflict()
+    }
+    const digest = createHash('sha256').update(write.text).digest('hex')
+    await this.publishProjectFile(access, located, write.text, { absolute, relativePath, loadedDigest, nextDigest: digest,
+      conflict: write.conflict,
+      forbidden: () => new SpaceStateError('page/forbidden', 'the page grant does not allow this file write') })
+    return { digest, byteSize: Buffer.byteLength(write.text) }
   }
 
   /**
@@ -2063,7 +2119,8 @@ export class SpaceController extends TypertRemoteService {
   }
 
   /**
-   * Copy an older revision forward.
+   * Copy an older revision forward. A mounted page also writes the retained text to its file through
+   * the same Data Tree edit and failure reports as `saveMount`.
    * @param request - page and revision.
    * @returns the new head.
    */
@@ -2078,17 +2135,14 @@ export class SpaceController extends TypertRemoteService {
     const source = this.registry.listRevisions(page.id).find(revision => revision.id === request.revisionId)
     if (source === undefined || source.text === null
       || page.mountRelativePath === null) throw new Error('this mounted revision has no retained text to restore')
-    const text = source.text
+    const text = source.text, relativePath = page.mountRelativePath
     const head = this.registry.listRevisions(page.id).find(revision => revision.id === page.headRevisionId)
-    const absolute = await this.writablePagePath(page.spaceId, page.id, page.mountRelativePath)
+    const absolute = await this.writablePagePath(page.spaceId, page.id, relativePath)
     return { revision: await this.registry.restoreRevision(page.id, source.id, {
       mountId: this.pageMount(page.id), expectedHeadId: request.expectedHeadId,
-      writeMountedFile: () => this.withProjectWrite(absolute, async () => {
-        this.assertPageMountWriter(page.id)
-        if (head?.digest != null && await digestProjectFile(absolute) !== head.digest) throw new SpaceRevisionConflictError(page.id,
-          page.headRevisionId, this.requirePage(page.id).headRevisionId)
-        return { digest: await writeProjectText(absolute, text), byteSize: Buffer.byteLength(text) }
-      }),
+      writeMountedFile: () => this.withProjectWrite(absolute, () => this.writePageFile({ pageId: page.id,
+        actorId: request.actorId, relativePath, absolute, headDigest: head?.digest ?? null, text,
+        conflict: () => new SpaceRevisionConflictError(page.id, page.headRevisionId, this.requirePage(page.id).headRevisionId) })),
     }), previewId: null }
   }
 
@@ -4202,13 +4256,14 @@ export class SpaceController extends TypertRemoteService {
     return workspace.path
   }
 
-  private assertPageMountWriter(pageId: string): void {
+  private assertPageMountWriter(pageId: string): string {
     const page = this.requirePage(pageId)
     const explicit = this.pageMount(pageId)
     const mount = explicit === null ? this.registry.snapshot(page.spaceId).mounts.find(item => item.status === 'active'
       && item.directoryWorkspaceId === this.registry.getSpace(page.spaceId)?.mountWorkspaceId)?.id : explicit
     if (mount === undefined) throw new Error('the mounted page has no active writer')
     this.registry.assertMountWriter(mount, hostname())
+    return mount
   }
 
   private pageMount(pageId: string): string | null {

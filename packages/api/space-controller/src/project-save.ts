@@ -1,11 +1,11 @@
 /**
- * Publication of one linked-project save through the Data Tree, so the file keeps its identity and
+ * Publication of one linked-file replacement through the Data Tree, so the file keeps its identity and
  * history and the save is receipted under its actor.
  * @module @moonweaveai/dsh-api-space-controller/src/project-save
  */
 
 import { randomUUID } from 'node:crypto'
-import type { DataAccess, DataChangeLimits, DataChangeRequest, DataFailure, DataObject } from '@moonweaveai/dsh-data-tree'
+import type { DataAccess, DataChangeRequest, DataFailure, DataObject } from '@moonweaveai/dsh-data-tree'
 import type DataTree from '@moonweaveai/dsh-data-tree'
 
 /**
@@ -24,12 +24,13 @@ export type ProjectSaveRecord =
  * @param dataTree - change coordinator owning the receipt.
  * @param access - fresh permissions carrying the actor recorded on the receipt.
  * @param file - identity and observed version the edit is conditional on.
- * @param text - complete replacement text, already bounded by the caller.
- * @param limits - request budget covering that bounded text.
+ * @param text - complete replacement text; the caller and the file source bound its size.
  * @returns whether the revision was recorded, refused without publication, or left unconfirmed.
  */
-export async function recordProjectSave(dataTree: DataTree, access: DataAccess, file: DataObject, text: string,
-  limits: DataChangeLimits): Promise<ProjectSaveRecord> {
+export async function recordProjectSave(dataTree: DataTree, access: DataAccess, file: DataObject,
+  text: string): Promise<ProjectSaveRecord> {
+  // JSON escaping expands one text byte to at most six; the second term admits the other request fields.
+  const limits = { maxRequestBytes: Buffer.byteLength(text) * 6 + 4096 }
   const request: DataChangeRequest = { requestId: `space-project-save:${randomUUID()}`, operations: [{ operationId: 'save',
     type: 'edit', target: file.target, expectedVersion: file.version.versionId, content: text, encoding: 'utf8' }] }
   try {
