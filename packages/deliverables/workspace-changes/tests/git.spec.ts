@@ -87,13 +87,17 @@ describe('snapshots and diffs', () => {
     const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
     expect(await locateGitWorkspace(runnerGit, cwd, store, signal)).toBeNull()
     const broken = { root: cwd, gitDir: join(cwd, 'missing'), scratch: cwd, env: {}, excludes: [] }
-    await expect(snapshotTree(runnerGit, broken, signal)).rejects.toThrow('git add in')
+    // The scan for configured programs runs before `git add` and refuses an unlistable index.
+    await expect(snapshotTree(runnerGit, broken, signal)).rejects.toThrow('git ls-files failed: fatal: not a git repository')
     await expect(ignoredPaths(runnerGit, broken, ['x'], signal)).rejects.toThrow('git check-ignore failed')
     expect(await ignoredPaths(runnerGit, broken, [], signal)).toEqual(new Set())
     git(cwd, 'init', '-q')
     const workspace = (await locateGitWorkspace(runnerGit, cwd, store, signal))!
     await expect(diffTrees(runnerGit, workspace, 'a'.repeat(40), 'b'.repeat(40), signal)).rejects.toThrow('git diff-tree failed')
     await writeFile(join(cwd, 'many.txt'), Array.from({ length: 50 }, (_, index) => `line ${index}`).join('\n'))
+    // A pathspec outside the repository passes the program scan and fails `git add` itself.
+    await expect(snapshotTree(runnerGit, { ...workspace, excludes: ['../outside'] }, signal))
+      .rejects.toThrow(`git add in ${workspace.root} failed`)
     const before = await snapshotTree(runnerGit, workspace, signal)
     await writeFile(join(cwd, 'many.txt'), 'gone')
     for (let index = 0; index < 20; index += 1) await writeFile(join(cwd, `file-${index}.txt`), 'x\n')

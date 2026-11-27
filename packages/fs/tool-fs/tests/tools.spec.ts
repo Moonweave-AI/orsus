@@ -4,7 +4,8 @@
  */
 
 import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
-import { describe, expect, it, vi } from 'vitest'
+import { join, resolve } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
 import { createScope, type Scope } from '@moonweaveai/dsh-scope'
@@ -950,23 +951,46 @@ describe('sandbox escalation API (write/edit)', () => {
     }
   })
 
+  /** Pin both Harness homes to fixture paths that do not exist, so the stamped protection is machine-independent. */
+  function fixtureHarnessHomes(): SandboxExecutionPolicy['hostSecretProtection'] {
+    const userHome = resolve('/dsh-fixture-user')
+    const configured = resolve('/dsh-fixture-harness-home')
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    vi.stubEnv('HOME', userHome)
+    vi.stubEnv('USERPROFILE', userHome)
+    vi.stubEnv('DSH_HOME', configured)
+    const homes = [configured, join(userHome, '.dsh')]
+    // The Session's `/session-project` workspace lies outside both homes, so it re-opens nothing.
+    return {
+      roots: homes,
+      files: [],
+      replaced: [],
+      allow: homes.flatMap(home => ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachments', join('cache', 'attachments')]
+        .map(entry => join(home, entry))),
+    }
+  }
+
   it('a plain write stamps the default mode with the calling session root', async () => {
+    const hostSecretProtection = fixtureHarnessHomes()
     const { ctx, fs } = await setupConfining()
     await call(ctx, 'write', { file_path: 'a.txt', content: 'x' }, escalationAgent())
     expect(fs.stamped).toEqual([{
       mode: 'workspace-write',
       workspaceRoot: '/session-project',
       sessionId: SessionId('sess-fs-esc'),
+      hostSecretProtection,
     }])
   })
 
   it('a standing session override folds onto the stamp', async () => {
+    const hostSecretProtection = fixtureHarnessHomes()
     const { ctx, fs } = await setupConfining()
     await call(ctx, 'write', { file_path: 'a.txt', content: 'x' }, escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]))
     expect(fs.stamped).toEqual([{
       mode: 'read-only',
       workspaceRoot: '/session-project',
       sessionId: SessionId('sess-fs-esc'),
+      hostSecretProtection,
     }])
   })
 
@@ -989,6 +1013,7 @@ describe('sandbox escalation API (write/edit)', () => {
   })
 
   it('an approved escalation stamps the granted mode onto that write', async () => {
+    const hostSecretProtection = fixtureHarnessHomes()
     const { ctx, fs } = await setupConfining({ approval: true })
     ctx.on('approval/request', () => Promise.resolve('allowed-once' as const))
     // Pass a signal so the escalation ask forwards it to the approval request
@@ -1004,17 +1029,19 @@ describe('sandbox escalation API (write/edit)', () => {
       mode: 'danger-full-access',
       workspaceRoot: '/session-project',
       sessionId: SessionId('sess-fs-esc'),
+      hostSecretProtection,
     }])
   })
 
   it.each(['workspace-write', 'danger-full-access'] as const)('writes under repeated %s without approval', async (mode) => {
+    const hostSecretProtection = fixtureHarnessHomes()
     const { ctx, fs } = await setupConfining()
     const result = await call(ctx, 'write', {
       file_path: 'a.txt', content: 'x', sandbox_permissions: mode, justification: 'use the current permissions',
     }, escalationAgent([{ type: 'sandbox/mode', data: { mode } }]))
     expect(result.isError).toBe(false)
     expect(fs.stamped).toEqual([{
-      mode, workspaceRoot: '/session-project', sessionId: SessionId('sess-fs-esc'),
+      mode, workspaceRoot: '/session-project', sessionId: SessionId('sess-fs-esc'), hostSecretProtection,
     }])
   })
 

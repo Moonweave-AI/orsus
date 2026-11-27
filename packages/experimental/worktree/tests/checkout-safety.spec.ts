@@ -121,9 +121,24 @@ describe('worktree checkout Git configuration', () => {
     expect(await git(root, 'branch', '--list', 'invalid')).toContain('invalid')
   })
 
-  it('refuses truncated destination filter configuration before materializing files', async () => {
+  it('refuses truncated repository filter configuration before creating a checkout', async () => {
     const root = await repo()
     await git(root, 'config', `filter.${'long-driver-'.repeat(100)}.smudge`, 'unavailable-filter')
+    ctx = await harness(root, { maxOutputBytes: 256 })
+    const agent = testAgent(ctx, root)
+
+    await expect(ctx.worktrees.create(agent, { name: 'bounded' })).rejects.toThrow('output exceeds maxOutputBytes')
+
+    expect(ctx.workingDirectory.get(agent.session)).toBe(root)
+    await expect(access(join(root, '.agents/worktrees/bounded/.git'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await git(root, 'branch', '--list', 'bounded')).toBe('')
+  })
+
+  it('refuses truncated destination filter configuration before materializing files', async () => {
+    const root = await repo()
+    const included = join(root, 'bounded-config')
+    await git(root, 'config', '--file', included, `filter.${'long-driver-'.repeat(100)}.smudge`, 'unavailable-filter')
+    await git(root, 'config', 'includeIf.onbranch:bounded.path', included)
     ctx = await harness(root, { maxOutputBytes: 256 })
     const agent = testAgent(ctx, root)
 

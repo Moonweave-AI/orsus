@@ -242,7 +242,7 @@ describe('best-effort Host-secret protection of ordinary Sessions', () => {
   })
 
   it('gives a configured runner the arguments it receives today and still refuses a read denial', async () => {
-    const sandbox = await provider({ runnerCommand: ['custom-runner'] }, {})
+    const sandbox = await provider({ runnerCommand: ['custom-runner'], runnerFailureSignatures: ['custom-runner:'] }, {})
     const confined = await sandbox.confine(['true'], ordinary())
     expect(confined.hostSecretProtection).toBe('absent')
     expect(confined.argv).toEqual(['custom-runner', ...bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: work }), '--', 'true'])
