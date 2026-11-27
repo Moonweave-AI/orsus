@@ -37,7 +37,7 @@
       "path": "../../core/session"
     },
     {
-      "path": "../space-peer-auth/tsconfig.host.json"
+      "path": "../../util/brand"
     },
     {
       "path": "../client-ui-command-palette"

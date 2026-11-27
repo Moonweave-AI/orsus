@@ -31,8 +31,7 @@
       "default": "./lib/typert.remote-client.js"
     },
     "./types": {
-      "types": "./lib/types/types.d.ts",
-      "default": "./lib/types/types.js"
+      "types": "./lib/types/types.d.ts"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -62,7 +61,6 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-util-crypto": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
@@ -81,7 +79,8 @@
     "@moonweaveai/dsh-session-query": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-chat": "workspace:*"
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
@@ -133,14 +132,14 @@
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-chat": "workspace:*"
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
+    "@moonweaveai/dsh-util-time": "workspace:*"
   },
   "files": [
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",

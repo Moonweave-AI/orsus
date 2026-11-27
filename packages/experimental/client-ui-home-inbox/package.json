@@ -23,8 +23,7 @@
       "default": "./lib/client.js"
     },
     "./types": {
-      "types": "./lib/types/home/types.d.ts",
-      "default": "./lib/types/home/types.js"
+      "types": "./lib/types/home/types.d.ts"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -110,7 +109,6 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/home/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
@@ -118,9 +116,6 @@
   ],
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-budget": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-tools": {
       "optional": true
     }
   }

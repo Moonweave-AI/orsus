@@ -27,7 +27,7 @@ function screenOf(patch: Partial<SpaceScreen> = {}, role = 'owner'): SpaceScreen
       principals: [], creatableParentPageIds: ['row'], propertyValues: [], agents: [], triggers: [],
     },
     ...patch,
-  } as unknown as SpaceScreen
+  } as SpaceScreen
 }
 
 describe('Space card peek', () => {
@@ -42,7 +42,7 @@ describe('Space card peek', () => {
       expect(spaceCard(screenOf(patch), target)).toBeUndefined()
     }
     const base = screenOf().snapshot!
-    const withPages = (pages: object[]) => screenOf({ snapshot: { ...base, pages } as unknown as SpaceScreen['snapshot'] })
+    const withPages = (pages: object[]) => screenOf({ snapshot: { ...base, pages } as SpaceScreen['snapshot'] })
     expect(spaceCard(withPages([record('db', null, { organizationRole: 'database' })]), target)).toBeUndefined()
     expect(spaceCard(withPages([record('db', null), record('row', 'db')]), target)).toBeUndefined()
     expect(spaceCard(withPages([record('db', null, { organizationRole: 'database' }),
@@ -76,7 +76,7 @@ describe('Space card peek', () => {
     const useSpace = <T,>(select: (value: SpaceScreen) => T): T => select(state)
     const element = () => <SidePeekContext.Provider value={{ body: null, guard: (ask) => { guards.push(ask); return () => {} } }}>
       <SpaceCardPeek id={spaceCardPeekId(target)} useSpace={useSpace as never}
-        actions={actions as unknown as SpaceActions} t={key => zh[key]} openPage={() => {}} closePeek={closePeek} />
+        actions={actions as SpaceActions} t={key => zh[key]} openPage={() => {}} closePeek={closePeek} />
     </SidePeekContext.Provider>
     const view = render(element())
     const show = (next: SpaceScreen) => { state = next; source.set(next); view.rerender(element()) }
@@ -142,7 +142,7 @@ describe('Space card peek', () => {
   const withNote = (patch: Partial<SpaceScreen> = {}) => {
     const base = screenOf()
     return screenOf({ ...patch, snapshot: { ...base.snapshot, databases: [{ pageId: 'db', revision: 1,
-      properties: [{ id: 'note', name: 'Note', type: 'text' }] }] } as unknown as SpaceScreen['snapshot'] })
+      properties: [{ id: 'note', name: 'Note', type: 'text' }] }] } as SpaceScreen['snapshot'] })
   }
   const note = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Note' })
 

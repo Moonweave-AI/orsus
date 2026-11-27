@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/dsh-tools'
 import type { PlannerBlockDomain } from './block-storage.ts'
 import { canonicalInstant } from './schedule.ts'
 import { PlannerBlockId } from './types.ts'
@@ -40,10 +40,8 @@ function sameAudience(left: Audience, right: Audience): boolean {
  * Expose the proposal tool only in live scopes with an authorized Space Agent. A proposal never changes the linked task.
  * @param ctx - Host context with native Space authority, live Agents, and the tool runtime.
  * @param blocks - member-scoped calendar storage.
- * @returns after the scoped tool registration is active.
  */
-export async function registerPlannerProposalTool(ctx: Context, blocks: PlannerBlockDomain): Promise<void> {
-  const { defineTool } = await import('@moonweaveai/dsh-tools')
+export function registerPlannerProposalTool(ctx: Context, blocks: PlannerBlockDomain): void {
   const registry = ctx.spaceRegistry
   const installed = new Map<Agent, () => void>()
   const remove = (agent: Agent): void => {

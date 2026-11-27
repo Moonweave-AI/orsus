@@ -35,7 +35,7 @@ it('offers native proposals only in the authorized Agent scope and ties writes t
   calling.provide('tools', { register } as never)
   await mountMemoryStorageDomain(ctx)
   const domain = await ctx.storageDomain.open(plannerBlockDomain)
-  await registerPlannerProposalTool(ctx, domain)
+  registerPlannerProposalTool(ctx, domain)
   expect(register).toHaveBeenCalledOnce()
   const tool = installed[0]
   if (tool === undefined) throw new Error('proposal tool did not register')

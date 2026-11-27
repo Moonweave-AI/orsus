@@ -876,7 +876,7 @@ describe('Conversation header controls', () => {
     const props = {
       ...standard, t, sessionId, useShortcuts: hook([]),
       usePinned: hook(idSet()), useArchived: hook(idSet()),
-    } as unknown as Parameters<typeof ConversationSessionMenu>[0] & ConversationSessionMenuInjected
+    } as Parameters<typeof ConversationSessionMenu>[0] & ConversationSessionMenuInjected
     render(<ConversationSessionMenu {...props} />)
     const anchor = screen.getByRole('button', { name: `会话“${name}”的操作` })
     fireEvent.click(anchor)

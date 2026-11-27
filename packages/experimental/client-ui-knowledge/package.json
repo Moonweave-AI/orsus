@@ -55,6 +55,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
@@ -91,23 +92,23 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-json": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-workforce": { "optional": true }
+    "@moonweaveai/dsh-experimental-workforce": {
+      "optional": true
+    }
   },
   "files": [
     "locale/*.json",
     "lib/index.js",
+    "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
-    "lib/typert.remote-client.d.ts",
-    "lib/client.js"
+    "lib/typert.remote-client.d.ts"
   ]
 }

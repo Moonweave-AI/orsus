@@ -1,5 +1,6 @@
 /** Question answers and the log-only record of authorized retrieval. */
 
+import type { Branded } from '@moonweaveai/dsh-brand'
 import type { KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -43,7 +44,7 @@ export interface KnowledgeTaskRequest extends KnowledgeThreadRequest {
 /** Extractive answer for one question. */
 export interface KnowledgeAnswer {
   /** Space containing the verified asker and cited evidence. */
-  readonly spaceId: import('@moonweaveai/dsh-experimental-space-peer-auth').VerifiedSpaceMember['spaceId']
+  readonly spaceId: Branded<'SpaceId'>
   readonly threadId: string
   readonly question: string
   readonly answer: string

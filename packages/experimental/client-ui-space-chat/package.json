@@ -23,8 +23,7 @@
       "default": "./lib/client.js"
     },
     "./types": {
-      "types": "./lib/types/chat/types.d.ts",
-      "default": "./lib/types/chat/types.js"
+      "types": "./lib/types/chat/types.d.ts"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -107,7 +106,6 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/chat/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",

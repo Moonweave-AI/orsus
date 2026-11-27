@@ -20,7 +20,7 @@
     },
     "./monitor": {
       "types": "./lib/types/monitor.d.ts",
-      "default": "./lib/monitor.js"
+      "default": "./lib/types/monitor.js"
     },
     "./types": {
       "types": "./lib/types/types.d.ts",
@@ -30,7 +30,6 @@
   },
   "files": [
     "lib/index.js",
-    "lib/monitor.js",
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
