@@ -98,7 +98,7 @@ export function WorkBoard({ tasks, allTasks, snapshot, avatars, t, canCreate, ca
           setDropLane(current => current === column.id ? null : current)
         }}
         onDrop={(event) => {
-          if (!canDrop || dragging === undefined) return
+          if (!canDrop) return
           event.preventDefault()
           void move(dragging, column.id)
           setDraggingId(null)

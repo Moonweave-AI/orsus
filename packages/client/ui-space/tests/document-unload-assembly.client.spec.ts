@@ -5,6 +5,7 @@ import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import { api } from './space-api.ts'
+import { getHookSnapshot, injectedActions } from './space-injection.client.ts'
 
 const SPACE_CLIENT = '@moonweaveai/dsh-client-ui-space'
 const test = createClientTest({ roster: webApp.closure([SPACE_CLIENT]) })
@@ -33,16 +34,8 @@ test('protects a pending and refused document save until the Space plugin unload
   } })
   const client = await start()
   const panel = client.ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
-  const { hooks, actions } = panel ?? {}
-  if (typeof hooks !== 'object' || hooks === null || !('space' in hooks)
-    || typeof actions !== 'object' || actions === null || !('saveDocument' in actions)
-    || typeof actions.saveDocument !== 'function') throw new Error('Space panel did not inject document editing')
-  const source = hooks.space
-  if (typeof source !== 'object' || source === null || !('getSnapshot' in source) || typeof source.getSnapshot !== 'function') {
-    throw new Error('Space panel did not inject observable document state')
-  }
-  const getSnapshot = source.getSnapshot
-  const state = (): unknown => getSnapshot()
+  const actions = injectedActions(panel, 'saveDocument')
+  const state = getHookSnapshot(panel?.hooks, 'space')
   await expect.poll(state, { timeout: 5000 }).toMatchObject({ status: 'ready', pageId: document.page.id })
   expect(beforeUnload()).toBe(false)
 

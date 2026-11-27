@@ -11,6 +11,8 @@ import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
 import { projectScope, projectTabKey } from '../src/client/project.ts'
 import { api } from './space-api.ts'
+import type { SpaceInjected } from '../src/client/index.ts'
+import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
@@ -23,17 +25,9 @@ function ok<T>(value: T) { return { ok: true as const, value } }
 
 function graphPanel({ ctx }: TestClient) {
   const panel = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
-  const open = panel?.openGraphDataReference
-  const hooks = panel?.hooks
-  if (typeof open !== 'function' || typeof hooks !== 'object' || hooks === null || !('space' in hooks)) {
-    throw new Error('Space panel did not inject graph navigation and screen state')
-  }
-  const screen = hooks.space
-  if (typeof screen !== 'object' || screen === null || !('getSnapshot' in screen) || typeof screen.getSnapshot !== 'function') {
-    throw new Error('Space panel did not inject observable screen state')
-  }
-  const getSnapshot = screen.getSnapshot
-  return { open: (reference: DataReference): Promise<void> => open(reference), screen: (): unknown => getSnapshot() }
+  const open = injectedFunction<SpaceInjected, 'openGraphDataReference'>(panel, 'openGraphDataReference')
+  const screen = getHookSnapshot(panel?.hooks, 'space')
+  return { open: (reference: DataReference): Promise<void> => open(reference), screen }
 }
 
 test('refuses graph targets without a selected Space, a mounted file source, or a current version', async ({ start, mock }) => {

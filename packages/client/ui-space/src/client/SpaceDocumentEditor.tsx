@@ -748,7 +748,7 @@ export function SpaceDocumentEditor(props: SpaceDocumentEditorProps) {
   const [reset, setReset] = useState(0)
   const [discardFailed, setDiscardFailed] = useState(false)
   const failed = props.draft?.status === 'error'
-  const changed = failed && props.draft?.baseRevisionId !== props.revisionId
+  const changed = failed && props.draft.baseRevisionId !== props.revisionId
   const discard = (): void => {
     setDiscardFailed(false)
     void props.onDiscard().then(() => {
@@ -762,10 +762,10 @@ export function SpaceDocumentEditor(props: SpaceDocumentEditorProps) {
         {props.draft?.status === 'saving' ? props.t('editor.saving') : null}
         {props.draft?.status === 'confirmation' ? props.t('editor.confirmation') : null}
         {changed ? <ConflictNotice title={props.t('space.documentConflict')}
-          body={props.draft?.error ?? props.t('space.actionError')}
+          body={props.draft.error ?? props.t('space.actionError')}
           reloadLabel={props.t('editor.restoreServer')} keepLabel={props.t('editor.retry')}
           onReload={discard} onKeepMine={props.onRetry} /> : failed ? <>
-          <span>{props.draft?.error ?? props.t('space.actionError')}</span>
+          <span>{props.draft.error ?? props.t('space.actionError')}</span>
           <Button size="sm" variant="ghost" onClick={props.onRetry}>{props.t('editor.retry')}</Button>
           <Button size="sm" variant="ghost" onClick={discard}>{props.t('editor.restoreServer')}</Button>
         </> : null}

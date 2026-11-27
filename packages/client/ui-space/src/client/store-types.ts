@@ -35,27 +35,28 @@ export type AgentSave = (Pick<AgentSettings, 'name' | 'duty' | 'instructions' | 
 
 /** Host methods this page calls. */
 export interface SpaceApi {
-  renameSpace(request: { spaceId: string; title: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  setArchived(request: { spaceId: string; archived: boolean }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  deleteSpace(request: { spaceId: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  restoreDeletedSpace(request: { spaceId: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  deletePage(request: { pageId: string; trashOnly?: boolean }): Promise<RemoteResult<{ deleted: boolean }>>
-  dataRead?(request: { reference: DataReference; offset: number; maxBytes: number }): Promise<RemoteResult<DataResult<DataContent>>>
-  dataQuery?(request: { target: DataTarget; limit: number; cursor?: string }): Promise<RemoteResult<DataResult<DataPage<DataObject>>>>
-  dataHistory?(request: { target: DataTarget; limit: number; cursor?: string }): Promise<RemoteResult<DataResult<DataPage<DataVersion>>>>
-  dataResolve?(request: { reference: DataReference }): Promise<RemoteResult<DataResult<DataObject>>>
-  dataSnapshot?(request: DataSnapshotRequest & { spaceId: string }): Promise<RemoteResult<DataResult<DataSnapshot>>>
-  applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<RemoteResult<{ project: ProjectOverview }>>
-  applyStructuredPlan(request: Omit<PlanApplyRequest, 'actorId'>): Promise<RemoteResult<{ plan: StructuredPlanState }>>
-  relateTask(request: Omit<TaskRelationsRequest, 'actorId'>): Promise<RemoteResult<{ relations: TaskRelations }>>
-  listSpaces(request: { actorId: string | null; includeArchived?: boolean }): Promise<RemoteResult<SpaceListValue>>
-  createSpace(request: {
+  renameSpace: (request: { spaceId: string; title: string }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  setArchived: (request: { spaceId: string; archived: boolean }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  deleteSpace: (request: { spaceId: string }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  restoreDeletedSpace: (request: { spaceId: string }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  deletePage: (request: { pageId: string; trashOnly?: boolean }) => Promise<RemoteResult<{ deleted: boolean }>>
+  dataRead?: (request: { reference: DataReference; offset: number; maxBytes: number }) => Promise<RemoteResult<DataResult<DataContent>>>
+  dataQuery?: (request: { target: DataTarget; limit: number; cursor?: string }) => Promise<RemoteResult<DataResult<DataPage<DataObject>>>>
+  dataHistory?: (request: { target: DataTarget; limit: number; cursor?: string }) =>
+  Promise<RemoteResult<DataResult<DataPage<DataVersion>>>>
+  dataResolve?: (request: { reference: DataReference }) => Promise<RemoteResult<DataResult<DataObject>>>
+  dataSnapshot?: (request: DataSnapshotRequest & { spaceId: string }) => Promise<RemoteResult<DataResult<DataSnapshot>>>
+  applyProject: (request: Omit<ProjectApplyRequest, 'actorId'>) => Promise<RemoteResult<{ project: ProjectOverview }>>
+  applyStructuredPlan: (request: Omit<PlanApplyRequest, 'actorId'>) => Promise<RemoteResult<{ plan: StructuredPlanState }>>
+  relateTask: (request: Omit<TaskRelationsRequest, 'actorId'>) => Promise<RemoteResult<{ relations: TaskRelations }>>
+  listSpaces: (request: { actorId: string | null; includeArchived?: boolean }) => Promise<RemoteResult<SpaceListValue>>
+  createSpace: (request: {
     title: string
     mountWorkspaceId?: string | null
-  }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  snapshot(request: { spaceId: string; actorId?: string | null }): Promise<RemoteResult<SpaceSnapshot>>
-  createPage(request: SpacePageCreateRequest): Promise<RemoteResult<SpacePageValue>>
-  updatePage(request: {
+  }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  snapshot: (request: { spaceId: string; actorId?: string | null }) => Promise<RemoteResult<SpaceSnapshot>>
+  createPage: (request: SpacePageCreateRequest) => Promise<RemoteResult<SpacePageValue>>
+  updatePage: (request: {
     actorId: string
     expectedHeadId: string
     expectedTitle?: string
@@ -74,35 +75,35 @@ export interface SpaceApi {
     fullWidth?: boolean
     smallText?: boolean
     beforePageId?: string | null
-  }): Promise<RemoteResult<{ page: (PageRecord & { id: string }) | null; previewId: string | null }>>
-  saveMount(request: {
+  }) => Promise<RemoteResult<{ page: (PageRecord & { id: string }) | null; previewId: string | null }>>
+  saveMount: (request: {
     actorId: string
     previewId?: string | null
     pageId: string
     expectedHeadId: string
     text: string
-  }): Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
-  saveText(request: {
+  }) => Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
+  saveText: (request: {
     actorId: string
     previewId?: string | null
     pageId: string
     expectedHeadId: string
     text: string
-  }): Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
-  visitPage(request: { pageId: string; principalId: string }): Promise<RemoteResult<{ pageId: string }>>
-  readBody(request: { pageId: string; revisionId?: string }): Promise<RemoteResult<SpaceBodyValue>>
-  pageRevisions(request: { pageId: string; actorId: string; beforeSequence?: number | null }): Promise<RemoteResult<PageRevisionsPage>>
-  pageRevision(request: { pageId: string; revisionId: string; actorId: string }):
+  }) => Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
+  visitPage: (request: { pageId: string; principalId: string }) => Promise<RemoteResult<{ pageId: string }>>
+  readBody: (request: { pageId: string; revisionId?: string }) => Promise<RemoteResult<SpaceBodyValue>>
+  pageRevisions: (request: { pageId: string; actorId: string; beforeSequence?: number | null }) => Promise<RemoteResult<PageRevisionsPage>>
+  pageRevision: (request: { pageId: string; revisionId: string; actorId: string }) =>
   Promise<RemoteResult<{ revision: RevisionRecord & { id: string } }>>
-  readCommentAttachment(request: { pageId: string; revisionId: string; actorId: string }): Promise<RemoteResult<SpaceBodyValue>>
-  uploadCommentAttachment(request: {
+  readCommentAttachment: (request: { pageId: string; revisionId: string; actorId: string }) => Promise<RemoteResult<SpaceBodyValue>>
+  uploadCommentAttachment: (request: {
     pageId: string
     actorId: string
     fileName: string
     mediaType: string
     data: string
-  }): Promise<RemoteResult<{ pageId: string; revisionId: string; title: string; mediaType: string }>>
-  addComment(request: {
+  }) => Promise<RemoteResult<{ pageId: string; revisionId: string; title: string; mediaType: string }>>
+  addComment: (request: {
     pageId: string
     revisionId: string
     anchor: string
@@ -113,9 +114,9 @@ export interface SpaceApi {
     attachments?: readonly { pageId: string; revisionId: string }[]
     mentionedPrincipalIds?: readonly string[]
     selection?: SpaceCommentSubmission['selection']
-  }): Promise<RemoteResult<SpaceCommentValue>>
-  openAgentConversation(request: { agentId: string; actorId: string }): Promise<RemoteResult<{ sessionId: string }>>
-  upsertAgent(request: {
+  }) => Promise<RemoteResult<SpaceCommentValue>>
+  openAgentConversation: (request: { agentId: string; actorId: string }) => Promise<RemoteResult<{ sessionId: string }>>
+  upsertAgent: (request: {
     spaceId: string
     actorId: string
     agentId?: string
@@ -132,96 +133,96 @@ export interface SpaceApi {
     readableScope?: AgentRecord['readableScope']
     writableScope?: AgentRecord['writableScope']
     collaboratorIds?: readonly string[]
-  }): Promise<RemoteResult<{ agent: AgentRecord & { id: string } }>>
-  transitionTask(request: {
+  }) => Promise<RemoteResult<{ agent: AgentRecord & { id: string } }>>
+  transitionTask: (request: {
     pageId: string
     status: TaskStatus
     actorId: string
-  }): Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
-  putBlob(request: { mediaType: string; data: string }): Promise<RemoteResult<{ blobId: string }>>
-  bindings(request: { actorId: string }): Promise<RemoteResult<SpaceBindingsValue>>
-  project(request: { spaceId: string; actorId: string }): Promise<RemoteResult<SpaceProjectValue>>
-  browseProject(request: {
+  }) => Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
+  putBlob: (request: { mediaType: string; data: string }) => Promise<RemoteResult<{ blobId: string }>>
+  bindings: (request: { actorId: string }) => Promise<RemoteResult<SpaceBindingsValue>>
+  project: (request: { spaceId: string; actorId: string }) => Promise<RemoteResult<SpaceProjectValue>>
+  browseProject: (request: {
     spaceId: string
     mountId: string | null
     relativePath: string
     actorId: string
-  }): Promise<RemoteResult<{ relativePath: string; entries: readonly ProjectEntry[]; truncated: boolean }>>
-  readProject(request: {
+  }) => Promise<RemoteResult<{ relativePath: string; entries: readonly ProjectEntry[]; truncated: boolean }>>
+  readProject: (request: {
     spaceId: string
     mountId: string | null
     relativePath: string
     actorId: string
-  }): Promise<RemoteResult<SpaceProjectFileValue>>
-  openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<RemoteResult<SpaceProjectOpenValue>>
-  downloadProject?(request: {
+  }) => Promise<RemoteResult<SpaceProjectFileValue>>
+  openProjectPath: (request: SpaceProjectOpenRequest, signal: AbortSignal) => Promise<RemoteResult<SpaceProjectOpenValue>>
+  downloadProject?: (request: {
     spaceId: string
     mountId: string | null
     relativePath: string
     actorId: string
     expectedDigest: string
-  }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>
-  createProjectFile(request: SpaceProjectCreateRequest): Promise<RemoteResult<SpaceProjectSavedValue>>
-  saveProject(request: {
+  }, signal: AbortSignal) => AsyncIterable<SpaceProjectDownloadFrame>
+  createProjectFile: (request: SpaceProjectCreateRequest) => Promise<RemoteResult<SpaceProjectSavedValue>>
+  saveProject: (request: {
     spaceId: string
     mountId: string | null
     relativePath: string
     actorId: string
     expectedDigest: string
     text: string
-  }): Promise<RemoteResult<{ digest: string; byteSize: number }>>
-  adopt(request: {
+  }) => Promise<RemoteResult<{ digest: string; byteSize: number }>>
+  adopt: (request: {
     actorId: string
     spaceId: string
     relativePath: string
     title: string
-  }): Promise<RemoteResult<SpacePageValue>>
-  blob(request: { blobId: string }): Promise<RemoteResult<{ mediaType: string; data: string } | null>>
-  trashPage(request: { pageId: string }): Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
-  untrashPage(request: { pageId: string }): Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
-  duplicatePage(request: { pageId: string }): Promise<RemoteResult<SpacePageValue>>
-  search(request: {
+  }) => Promise<RemoteResult<SpacePageValue>>
+  blob: (request: { blobId: string }) => Promise<RemoteResult<{ mediaType: string; data: string } | null>>
+  trashPage: (request: { pageId: string }) => Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
+  untrashPage: (request: { pageId: string }) => Promise<RemoteResult<{ page: PageRecord & { id: string } }>>
+  duplicatePage: (request: { pageId: string }) => Promise<RemoteResult<SpacePageValue>>
+  search: (request: {
     spaceId: string
     query: string
     actorId?: string | null
     createdBy?: string | null
     parentId?: string | null
     since?: string | null
-  }): Promise<
+  }) => Promise<
     RemoteResult<{ hits: { readonly pageId: string; readonly title: string; readonly inTitle: boolean }[] }>
   >
-  restore(request: {
+  restore: (request: {
     pageId: string
     revisionId: string
     actorId: string
     expectedHeadId: string
     previewId?: string | null
-  }): Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
-  grant(request: {
+  }) => Promise<RemoteResult<{ revision: { id: string } | null; previewId: string | null }>>
+  grant: (request: {
     pageId: string
     agentId: string
     level: 'view' | 'edit'
-  }): Promise<RemoteResult<{ granted: true }>>
-  revoke(request: { pageId: string; agentId: string }): Promise<RemoteResult<{ revoked: boolean }>>
-  inviteMember(request: {
+  }) => Promise<RemoteResult<{ granted: true }>>
+  revoke: (request: { pageId: string; agentId: string }) => Promise<RemoteResult<{ revoked: boolean }>>
+  inviteMember: (request: {
     spaceId: string
     actorId: string | null
     name: string
     role: 'owner' | 'admin' | 'member' | 'guest'
     password: string
     email?: string
-  }): Promise<
+  }) => Promise<
     RemoteResult<{
       member: { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest' }
     }>
   >
-  verifyInvitation(request: { spaceId: string; email: string; password: string }): Promise<RemoteResult<{ verified: true }>>
-  login(request: {
+  verifyInvitation: (request: { spaceId: string; email: string; password: string }) => Promise<RemoteResult<{ verified: true }>>
+  login: (request: {
     spaceId: string
     name: string
     password: string
     replacement?: string
-  }): Promise<
+  }) => Promise<
     RemoteResult<{
       token: string
       principalId: string
@@ -229,15 +230,15 @@ export interface SpaceApi {
       name: string
     }>
   >
-  whoami(request: {
+  whoami: (request: {
     token: string
-  }): Promise<
+  }) => Promise<
     RemoteResult<{
       member: { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest' } | null
     }>
   >
-  taskSessions(request: { agentId: string; actorId: string; forExecution?: boolean }): Promise<RemoteResult<SpaceTaskSessionsValue>>
-  prepareRecordRun(request: {
+  taskSessions: (request: { agentId: string; actorId: string; forExecution?: boolean }) => Promise<RemoteResult<SpaceTaskSessionsValue>>
+  prepareRecordRun: (request: {
     executionRootPageId?: string | null
     instruction: string
     inputPageIds: readonly string[]
@@ -255,8 +256,8 @@ export interface SpaceApi {
       blockId?: string
       expectedRevisionId?: string
     }[]
-  }): Promise<RemoteResult<{ previewId: string | null; review: SpaceExecutionReview }>>
-  startRun(request: {
+  }) => Promise<RemoteResult<{ previewId: string | null; review: SpaceExecutionReview }>>
+  startRun: (request: {
     taskPageId: string
     ownerPrincipalId: string
     readablePageIds: readonly string[]
@@ -269,33 +270,33 @@ export interface SpaceApi {
       blockId?: string
       expectedRevisionId?: string
     }[]
-  }): Promise<RemoteResult<{ run: { id: string; phase: string } }>>
-  submitRun(request: { runId: string }): Promise<RemoteResult<{ run: { id: string; phase: string } }>>
-  acceptRun(request: {
+  }) => Promise<RemoteResult<{ run: { id: string; phase: string } }>>
+  submitRun: (request: { runId: string }) => Promise<RemoteResult<{ run: { id: string; phase: string } }>>
+  acceptRun: (request: {
     runId: string
     acceptedBy: string
     basis: string
-  }): Promise<RemoteResult<{ acceptance: { basis: string } }>>
-  defineDatabase(request: {
+  }) => Promise<RemoteResult<{ acceptance: { basis: string } }>>
+  defineDatabase: (request: {
     actorId: string
     pageId: string
     properties: readonly {
       name: string
       type: 'text' | 'number' | 'select' | 'date' | 'person' | 'checkbox'
     }[]
-  }): Promise<
+  }) => Promise<
     RemoteResult<{
       database: { properties: readonly { id: string; name: string; type: string }[] }
       view: { id: string }
     }>
   >
-  submitForm(request: {
+  submitForm: (request: {
     databasePageId: string
     title: string
     values: readonly { propertyId: string; text: string }[]
     actorId: string | null
-  }): Promise<RemoteResult<{ page: { id: string } }>>
-  cite(request: {
+  }) => Promise<RemoteResult<{ page: { id: string } }>>
+  cite: (request: {
     spaceId: string
     sessionId: string | null
     command?: { mountId: string; command: string }
@@ -305,33 +306,33 @@ export interface SpaceApi {
     purpose: 'read' | 'search-hit' | 'input' | 'output-check'
     includedInPrompt: boolean
     range?: { start: number; end: number; unit: string } | null
-  }): Promise<RemoteResult<{ citation: { id: string } }>>
-  resolveConflict(request: {
+  }) => Promise<RemoteResult<{ citation: { id: string } }>>
+  resolveConflict: (request: {
     conflictId: string
     choice: 'keep' | 'append' | 'copy'
     authorId: string
-  }): Promise<RemoteResult<{ pageId: string | null }>>
-  setProperty(request: {
+  }) => Promise<RemoteResult<{ pageId: string | null }>>
+  setProperty: (request: {
     previewId?: string | null
     actorId: string
     expectedText: string | null
     pageId: string
     propertyId: string
     text: string
-  }): Promise<RemoteResult<{ stored: boolean; previewId: string | null }>>
-  executePropertyButton(request: {
+  }) => Promise<RemoteResult<{ stored: boolean; previewId: string | null }>>
+  executePropertyButton: (request: {
     pageId: string
     propertyId: string
     actorId: string
-  }): Promise<RemoteResult<{ queued: true }>>
-  assignTask(request: {
+  }) => Promise<RemoteResult<{ queued: true }>>
+  assignTask: (request: {
     pageId: string
     assigneePrincipalId: string | null
     expectedRevision: number
     expectedHeadId: string
     previewId?: string | null
-  }): Promise<RemoteResult<{ revision: number | null; previewId: string | null }>>
-  saveTask(request: {
+  }) => Promise<RemoteResult<{ revision: number | null; previewId: string | null }>>
+  saveTask: (request: {
     pageId: string
     expectedRevision: number
     objective?: string
@@ -343,22 +344,22 @@ export interface SpaceApi {
     cancelReason?: string | null
     reopenReason?: string | null
     failedChecks?: readonly { code: string; message: string }[]
-  }): Promise<RemoteResult<{ objective: string; revision: number }>>
-  editBlocks(request: {
+  }) => Promise<RemoteResult<{ objective: string; revision: number }>>
+  editBlocks: (request: {
     previewId?: string | null
     pageId: string
     expectedHeadId: string
     blocks: readonly SpaceBlock[]
     authorId: string
-  }): Promise<RemoteResult<{ revisionId: string | null; previewId: string | null }>>
-  sweepTrash(request: { spaceId: string; now: string; all?: boolean }): Promise<RemoteResult<{ purged: number }>>
-  attachMount(request: {
+  }) => Promise<RemoteResult<{ revisionId: string | null; previewId: string | null }>>
+  sweepTrash: (request: { spaceId: string; now: string; all?: boolean }) => Promise<RemoteResult<{ purged: number }>>
+  attachMount: (request: {
     spaceId: string
     directoryWorkspaceId: string
     label: string | null
-  }): Promise<RemoteResult<{ mount: { id: string; writerHost: string } }>>
-  detachMount(request: { mountId: string }): Promise<RemoteResult<{ mountId: string }>>
-  updateSettings(request: {
+  }) => Promise<RemoteResult<{ mount: { id: string; writerHost: string } }>>
+  detachMount: (request: { mountId: string }) => Promise<RemoteResult<{ mountId: string }>>
+  updateSettings: (request: {
     spaceId: string
     expectedRevision: number
     icon?: string | null
@@ -382,33 +383,33 @@ export interface SpaceApi {
       move: 'auto' | 'confirm'
       restore: 'auto' | 'confirm'
     }
-  }): Promise<RemoteResult<{ revision: number }>>
-  removeMember(request: {
+  }) => Promise<RemoteResult<{ revision: number }>>
+  removeMember: (request: {
     spaceId: string
     actorId: string
     principalId: string
-  }): Promise<RemoteResult<{ principalId: string }>>
-  setRole(request: {
+  }) => Promise<RemoteResult<{ principalId: string }>>
+  setRole: (request: {
     spaceId: string
     actorId: string
     principalId: string
     role: 'owner' | 'admin' | 'member' | 'guest'
-  }): Promise<RemoteResult<{ principalId: string }>>
-  setCursor(request: {
+  }) => Promise<RemoteResult<{ principalId: string }>>
+  setCursor: (request: {
     spaceId: string
     principalId: string
     pageId: string
     unit: string
     anchor: string
-  }): Promise<RemoteResult<{ stored: true }>>
-  addTrigger(request: {
+  }) => Promise<RemoteResult<{ stored: true }>>
+  addTrigger: (request: {
     authorizedBy: string
     spaceId: string
     databasePageId: string
     propertyId: string
     agentId: string
-  }): Promise<RemoteResult<{ triggerId: string }>>
-  savePropertyDefinition(request: {
+  }) => Promise<RemoteResult<{ triggerId: string }>>
+  savePropertyDefinition: (request: {
     previewId?: string | null
     pageId: string
     scope: 'page' | 'database'
@@ -418,21 +419,21 @@ export interface SpaceApi {
     type: SpacePropertyType
     actorId: string
     expectedRevision: number
-  }): Promise<RemoteResult<{ propertyId: string | null; revision: number | null; previewId: string | null }>>
-  removePropertyDefinition(request: {
+  }) => Promise<RemoteResult<{ propertyId: string | null; revision: number | null; previewId: string | null }>>
+  removePropertyDefinition: (request: {
     previewId?: string | null
     pageId: string
     scope: 'page' | 'database'
     propertyId: string
     actorId: string
     expectedRevision: number
-  }): Promise<RemoteResult<{ revision: number | null; previewId: string | null }>>
-  watchMount(request: { spaceId: string }): Promise<RemoteResult<{ changed: number }>>
-  syncExternal(request: {
+  }) => Promise<RemoteResult<{ revision: number | null; previewId: string | null }>>
+  watchMount: (request: { spaceId: string }) => Promise<RemoteResult<{ changed: number }>>
+  syncExternal: (request: {
     pageId: string
     expectedHeadId: string
-  }): Promise<RemoteResult<{ revisionId: string | null }>>
-  savePlan(request: {
+  }) => Promise<RemoteResult<{ revisionId: string | null }>>
+  savePlan: (request: {
     taskPageId: string
     items: readonly {
       title: string
@@ -442,49 +443,49 @@ export interface SpaceApi {
       orderKey: string
     }[]
     dependsOn: readonly string[]
-  }): Promise<RemoteResult<{ planRevision: number }>>
-  acceptPlanItem(request: { itemId: string; acceptedBy: string }): Promise<RemoteResult<{ itemId: string }>>
-  dropPlanItem(request: { itemId: string }): Promise<RemoteResult<{ itemId: string }>>
-  cancelTask(request: {
+  }) => Promise<RemoteResult<{ planRevision: number }>>
+  acceptPlanItem: (request: { itemId: string; acceptedBy: string }) => Promise<RemoteResult<{ itemId: string }>>
+  dropPlanItem: (request: { itemId: string }) => Promise<RemoteResult<{ itemId: string }>>
+  cancelTask: (request: {
     pageId: string
     reason: string
     actorId: string
-  }): Promise<RemoteResult<{ pageId: string }>>
-  reopenTask(request: { pageId: string; reason: string }): Promise<RemoteResult<{ pageId: string }>>
-  setAudience(request: {
+  }) => Promise<RemoteResult<{ pageId: string }>>
+  reopenTask: (request: { pageId: string; reason: string }) => Promise<RemoteResult<{ pageId: string }>>
+  setAudience: (request: {
     pageId: string
     audience: 'space' | 'private' | 'team'
     actorId: string | null
-  }): Promise<RemoteResult<{ stored: true }>>
-  editComment(request: {
+  }) => Promise<RemoteResult<{ stored: true }>>
+  editComment: (request: {
     commentId: string
     body: string
     actorId: string
     expectedBody: string
-  }): Promise<RemoteResult<{ commentId: string }>>
-  resolveComment(request: { commentId: string; resolved: boolean; actorId: string }): Promise<RemoteResult<{ commentId: string }>>
-  deleteComment(request: { commentId: string; actorId: string }): Promise<RemoteResult<{ commentId: string }>>
-  setBlockColor(request: {
+  }) => Promise<RemoteResult<{ commentId: string }>>
+  resolveComment: (request: { commentId: string; resolved: boolean; actorId: string }) => Promise<RemoteResult<{ commentId: string }>>
+  deleteComment: (request: { commentId: string; actorId: string }) => Promise<RemoteResult<{ commentId: string }>>
+  setBlockColor: (request: {
     pageId: string
     blockId: string
     color: string
     backgroundColor?: string
-  }): Promise<RemoteResult<{ stored: true }>>
-  markNotices(request: { spaceId: string; archived: boolean; actorId: string }): Promise<RemoteResult<{ count: number }>>
-  setDisplayName(request: {
+  }) => Promise<RemoteResult<{ stored: true }>>
+  markNotices: (request: { spaceId: string; archived: boolean; actorId: string }) => Promise<RemoteResult<{ count: number }>>
+  setDisplayName: (request: {
     spaceId: string
     principalId: string
     displayName: string
-  }): Promise<RemoteResult<{ stored: true }>>
-  resetPassword(request: {
+  }) => Promise<RemoteResult<{ stored: true }>>
+  resetPassword: (request: {
     spaceId: string
     actorId: string
     principalId: string
     password: string
-  }): Promise<RemoteResult<{ stored: true }>>
-  acquireLease(request: { spaceId: string }): Promise<RemoteResult<{ expiresAt: string }>>
-  setDirty(request: { pageId: string; dirty: boolean }): Promise<RemoteResult<{ dirty: boolean }>>
-  saveView(request: {
+  }) => Promise<RemoteResult<{ stored: true }>>
+  acquireLease: (request: { spaceId: string }) => Promise<RemoteResult<{ expiresAt: string }>>
+  setDirty: (request: { pageId: string; dirty: boolean }) => Promise<RemoteResult<{ dirty: boolean }>>
+  saveView: (request: {
     actorId: string
     viewId?: string
     spaceId: string
@@ -501,14 +502,14 @@ export interface SpaceApi {
     titleIcon?: string | null
     chartType?: 'bar' | 'line' | 'donut'
     chartPropertyId?: string | null
-  }): Promise<RemoteResult<{ view: { id: string } }>>
-  deleteView(request: { databasePageId: string; viewId: string; actorId: string }): Promise<RemoteResult<{ deleted: boolean }>>
-  rejectPreview(request: {
+  }) => Promise<RemoteResult<{ view: { id: string } }>>
+  deleteView: (request: { databasePageId: string; viewId: string; actorId: string }) => Promise<RemoteResult<{ deleted: boolean }>>
+  rejectPreview: (request: {
     spaceId: string
     previewId: string
     actorId: string
-  }): Promise<RemoteResult<{ previewId: string }>>
-  sharePage(request: {
+  }) => Promise<RemoteResult<{ previewId: string }>>
+  sharePage: (request: {
     pageId: string
     granteePrincipalId: string
     level: 'interact' | 'edit' | 'full'
@@ -516,36 +517,36 @@ export interface SpaceApi {
     pinRevisionId: string | null
     actorId: string
     previewId: string | null
-  }): Promise<RemoteResult<{ previewId: string | null }>>
-  uploadPage(request: {
+  }) => Promise<RemoteResult<{ previewId: string | null }>>
+  uploadPage: (request: {
     spaceId: string
     parentId: string | null
     fileName: string
     mediaType: string
     data: string
     actorId: string | null
-  }): Promise<RemoteResult<{ pageId: string }>>
-  convertPage(request: {
+  }) => Promise<RemoteResult<{ pageId: string }>>
+  convertPage: (request: {
     previewId?: string | null
     pageId: string
     expectedHeadId: string
     mediaType: string
     actorId: string
-  }): Promise<RemoteResult<{ revisionId: string | null; previewId: string | null }>>
-  uncite(request: { referenceId: string; actorId: string }): Promise<RemoteResult<{ removed: boolean }>>
-  crossSpaceCopy(request: {
+  }) => Promise<RemoteResult<{ revisionId: string | null; previewId: string | null }>>
+  uncite: (request: { referenceId: string; actorId: string }) => Promise<RemoteResult<{ removed: boolean }>>
+  crossSpaceCopy: (request: {
     pageId: string
     targetSpaceId: string
     parentId: string | null
     actorId: string
     previewId: string | null
-  }): Promise<RemoteResult<{ previewId: string | null; pageId: string | null }>>
-  deleteOriginal(request: {
+  }) => Promise<RemoteResult<{ previewId: string | null; pageId: string | null }>>
+  deleteOriginal: (request: {
     pageId: string
     actorId: string
     previewId: string | null
-  }): Promise<RemoteResult<{ previewId: string | null }>>
-  bindWorkSet(request: {
+  }) => Promise<RemoteResult<{ previewId: string | null }>>
+  bindWorkSet: (request: {
     executionRootPageId?: string | null
     actorId: string
     spaceId: string
@@ -558,8 +559,8 @@ export interface SpaceApi {
     toolPreset: string
     maxTokens: number | null
     instruction: string | null
-  }): Promise<RemoteResult<{ workSetId: string }>>
-  batch(request: {
+  }) => Promise<RemoteResult<{ workSetId: string }>>
+  batch: (request: {
     spaceId: string
     actorId: string
     ops: readonly {
@@ -568,23 +569,23 @@ export interface SpaceApi {
       referenceId?: string
       mediaType?: string
     }[]
-  }): Promise<
+  }) => Promise<
     RemoteResult<{
       status: 'succeeded' | 'partial' | 'failed'
       items: { targetId: string; status: 'succeeded' | 'failed'; message: string }[]
     }>
   >
-  spawnAgent(request: {
+  spawnAgent: (request: {
     parentAgentId: string
     name: string
     duty: string
-  }): Promise<RemoteResult<{ agentId: string }>>
-  sendAgentMessage(request: {
+  }) => Promise<RemoteResult<{ agentId: string }>>
+  sendAgentMessage: (request: {
     fromAgentId: string
     toAgentId: string
     text: string
-  }): Promise<RemoteResult<{ delivered: boolean }>>
-  syncDirectory(request: { spaceId: string }): Promise<RemoteResult<{ count: number }>>
+  }) => Promise<RemoteResult<{ delivered: boolean }>>
+  syncDirectory: (request: { spaceId: string }) => Promise<RemoteResult<{ count: number }>>
 }
 
 /** One prose block the page editor can store. */

@@ -16,6 +16,10 @@ export interface SpaceTreeStore {
 
 const EXPANDED: SpaceTreeState = { open: true, closedBranches: [] }
 
+function isTreeState(stored: Partial<SpaceTreeState> | null): boolean {
+  return typeof stored?.open === 'boolean' && Array.isArray(stored.closedBranches)
+}
+
 /**
  * Create the tree folding store. A stored value of another shape reads as fully expanded.
  * @returns the observable folding and its two commands.
@@ -23,7 +27,7 @@ const EXPANDED: SpaceTreeState = { open: true, closedBranches: [] }
 export function createSpaceTreeStore(): SpaceTreeStore {
   const source = createSnapshotStore<SpaceTreeState>(EXPANDED, { persist: { name: 'dsh.ui-space.tree.v1' } })
   const stored: Partial<SpaceTreeState> | null = source.getSnapshot()
-  if (typeof stored?.open !== 'boolean' || !Array.isArray(stored.closedBranches)) source.set(EXPANDED)
+  if (!isTreeState(stored)) source.set(EXPANDED)
   return {
     source,
     setOpen: (open: boolean): void => { source.set({ ...source.getSnapshot(), open }) },

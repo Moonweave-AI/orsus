@@ -124,6 +124,11 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
+/** Run a synchronous command now and report its result or thrown failure through a Promise. */
+function settle<T>(command: () => T): Promise<T> {
+  return new Promise((resolve) => { resolve(command()) })
+}
+
 const NS = 'space'
 const PANEL_ID = 'spaces' as MainPanelId
 
@@ -226,7 +231,7 @@ export function apply(ctx: ClientContext): void {
     creationLaunch = { id, returnPanel: ctx.layout.panelInfo.getSnapshot().activePanelId }
     return id
   }
-  ctx.effect(() => ctx.provide('uiSpaceNewTask', async (title?: string) => {
+  ctx.effect(() => ctx.provide('uiSpaceNewTask', (title?: string) => settle(() => {
     const { spaceId, snapshot } = store.getSnapshot()
     if (spaceId === null || snapshot?.space.id !== spaceId || (!snapshot.canCreateRoot && snapshot.creatableParentPageIds.length === 0)) {
       return false
@@ -235,8 +240,8 @@ export function apply(ctx: ClientContext): void {
     store.setTeamSelection({ taskCreationRequest: { id, title: title?.trim() ?? '' } })
     ctx.layout.selectPanel(workPanelId)
     return true
-  }), 'ui-space: open Work task form')
-  ctx.effect(() => ctx.provide('uiSpaceNewProject', async () => {
+  })), 'ui-space: open Work task form')
+  ctx.effect(() => ctx.provide('uiSpaceNewProject', () => settle(() => {
     const { spaceId, actorId, snapshot } = store.getSnapshot()
     if (spaceId === null || snapshot?.space.id !== spaceId || !snapshot.canCreateRoot) return false
     const member = store.memberPeerSignal()
@@ -246,7 +251,7 @@ export function apply(ctx: ClientContext): void {
     store.setTeamSelection({ projectCreationRequest: beginCreationLaunch() })
     ctx.layout.selectPanel(workPanelId)
     return true
-  }), 'ui-space: open Work project form')
+  })), 'ui-space: open Work project form')
   ctx.effect(() => ctx.provide('uiSpaceNavigateSetup', (destination) => {
     if (destination === 'project') {
       store.setTeamSelection({ mode: 'projects', projectCreationRequest: ++creationSerial })
@@ -280,11 +285,11 @@ export function apply(ctx: ClientContext): void {
     const screen = { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) }
     return ctx.sidePeek.register(SPACE_CARD_PEEK, {
       crumbs: id => spaceCardCrumbs(screen, id),
-      expand: async (id) => {
+      expand: id => settle(() => {
         const target = readSpaceCardPeekId(id)
         if (spaceCard(store.getSnapshot(), target) === undefined) throw new Error(t('space.cardUnavailable'))
         openPage(target.pageId)
-      },
+      }),
     })
   }, 'ui-space: card side peek')
   ctx.effect(() => {

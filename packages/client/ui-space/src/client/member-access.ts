@@ -13,7 +13,7 @@ import type { SpaceScreenStore } from './store.ts'
 export function createSpaceMemberAccess(
   store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'memberPeerSignal' | 'memberPeerLeaseSignal'>,
   localOwner?: SpaceLocalOwnerBinding,
-): UiSpaceMemberAccess & { dispose(): void } {
+): UiSpaceMemberAccess & { dispose: () => void } {
   const initial = store.getSnapshot()
   let accessVersion = initial.memberAccessVersion
   let spaceId = initial.spaceId
@@ -70,9 +70,9 @@ export function createSpaceMemberAccess(
   }
   const stops = [store.subscribe(refresh), ...localOwner === undefined ? [] : [localOwner.subscribe(refresh)]]
   return {
-    getSnapshot: access.getSnapshot,
+    getSnapshot: () => access.getSnapshot(),
     getIdentity: () => identity,
-    subscribe: access.subscribe,
+    subscribe: listener => access.subscribe(listener),
     dispose: () => {
       for (const stop of stops) stop()
       authorization.abort()

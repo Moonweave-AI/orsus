@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, vi } from 'vitest'
-import { act, fireEvent, within } from '@testing-library/react'
+import { act, fireEvent, within, type BoundFunctions, type queries } from '@testing-library/react'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
@@ -26,12 +26,15 @@ import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
 import type { TeamCollaborationContext } from '../src/client/team-collaboration.ts'
 import { api } from './space-api.ts'
+import type { SpaceInjected } from '../src/client/index.ts'
+import type { SpaceTeamContextInjected } from '../src/client/SpaceTeamContext.tsx'
+import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
 const test = createClientTest({ roster: webApp }, { mount: true })
 
-async function openSpaceTree(web: ReturnType<typeof within>): Promise<HTMLElement> {
+async function openSpaceTree(web: BoundFunctions<typeof queries>): Promise<HTMLElement> {
   const sidebar = await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 })
   const section = sidebar.querySelector(':scope > section[aria-label]')
   if (!(section instanceof HTMLElement)) throw new Error('The Space section did not mount')
@@ -42,7 +45,7 @@ async function openSpaceTree(web: ReturnType<typeof within>): Promise<HTMLElemen
   return sidebar
 }
 
-type Queries = ReturnType<typeof within>
+type Queries = BoundFunctions<typeof queries>
 
 async function openLanding(sidebar: Queries, web: Queries): Promise<Queries> {
   fireEvent.click(sidebar.getByRole('button', { name: en['space.overview'] }))
@@ -430,7 +433,7 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     const hold = accepted.getByRole('button', { name: en['space.trashSweep'] })
     fireEvent.keyDown(hold, { key: ' ' })
     await expect.poll(() => copyPage()?.lifecycle, { timeout: 5000 }).toBe('purged')
-    expect(sweep).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, now: expect.any(String), all: true })
+    expect(sweep).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, now: expect.any(String) as string, all: true })
     expect(await sweep.mock.results[0]?.value).toMatchObject({ ok: true, value: { purged: 1 } })
     expect(host.space.listRevisions(copy.id).find(item => item.id === copy.headRevisionId)).toMatchObject({ text: null, blocks: [] })
     expect(host.space.getPage(original.id)).toMatchObject({ lifecycle: 'active', headRevisionId: revision.id })
@@ -528,7 +531,7 @@ test('cancels a private page share preview and confirms the retained edit grant'
     expect(snapshot().grants).toContainEqual(expect.objectContaining({ pageId: page.id, granteePrincipalId: guest.principalId,
       actions: ['read', 'comment', 'write'], pinRevisionId: null, expiresAt: request.expiresAt, revokedAt: null }))
     expect(readable()?.id).toBe(current.id)
-    expect(() => host.space.assertPageAction(page.id, guest.principalId, 'write')).not.toThrow()
+    expect(() => { host.space.assertPageAction(page.id, guest.principalId, 'write') }).not.toThrow()
   } finally {
     await host.dispose()
   }
@@ -896,21 +899,17 @@ test('selects the implicit Table for a database page without saved views', async
     const web = within(container)
     const sidebar = within(await openSpaceTree(web))
     const hooks = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.().hooks
-    if (typeof hooks !== 'object' || hooks === null || !('space' in hooks)) throw new Error('The Space snapshot hook was unavailable')
-    const state = hooks.space
-    if (typeof state !== 'object' || state === null || !('getSnapshot' in state) || typeof state.getSnapshot !== 'function') {
-      throw new Error('The Space slot did not expose a snapshot')
-    }
+    const screenState = getHookSnapshot(hooks, 'space')
     fireEvent.click(await sidebar.findByRole('button', { name: database.title }, { timeout: 5000 }))
     fireEvent.click(await web.findByRole('tab', { name: view.name }, { timeout: 5000 }))
-    expect(state.getSnapshot()).toMatchObject({ pageId: database.id, selectedViewId: view.id })
+    expect(screenState()).toMatchObject({ pageId: database.id, selectedViewId: view.id })
     fireEvent.click(await sidebar.findByRole('button', { name: withoutViews.title }, { timeout: 5000 }))
     const table = within(await web.findByRole('region', { name: en['database.title'] }, { timeout: 5000 }))
     const implicit = { name: en['view.table'], selected: true }
     const tab = await table.findByRole('tab', implicit, { timeout: 5000 })
-    expect(state.getSnapshot()).toMatchObject({ pageId: withoutViews.id, selectedViewId: view.id })
+    expect(screenState()).toMatchObject({ pageId: withoutViews.id, selectedViewId: view.id })
     fireEvent.click(tab)
-    expect(state.getSnapshot()).toMatchObject({ pageId: withoutViews.id, selectedViewId: null })
+    expect(screenState()).toMatchObject({ pageId: withoutViews.id, selectedViewId: null })
     expect(table.getByRole('tab', implicit)).toBeDefined()
     expect(table.getAllByRole('tab')).toHaveLength(1)
     expect(save).not.toHaveBeenCalled()
@@ -1311,8 +1310,7 @@ test('opens a new Workspace conversation through the Space panel action', async 
   expect(create).not.toHaveBeenCalled()
 
   const panel = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
-  const startChat = panel?.startChat
-  if (typeof startChat !== 'function') throw new Error('The Space panel did not inject its new-conversation action')
+  const startChat = injectedFunction<SpaceInjected, 'startChat'>(panel, 'startChat')
   await act(async () => { startChat() })
   await expect.poll(() => ctx.layout.panelInfo.getSnapshot().activePanelId, { timeout: 5000 }).toBeNull()
   await expect.poll(() => ctx.sessions.list.getSnapshot().byId[sessionId], { timeout: 5000 })
@@ -1464,8 +1462,7 @@ test('adds context once and reopens the retained assistant from Teams', async ({
 
   const entry = client.ctx.slots.entries('conversation.input.dock').find(item => item.options.id === 'team-context')
   const inject = entry?.inject as ((id: SessionId) => Record<string, unknown>) | undefined
-  const addContext = inject?.(sessionId).addContext
-  if (typeof addContext !== 'function') throw new Error('The team dock did not inject draft insertion')
+  const addContext = injectedFunction<SpaceTeamContextInjected, 'addContext'>(inject?.(sessionId), 'addContext')
   const stale: TeamCollaborationContext = { spaceId: space.id, actorId: 'owner', pageId: project.projectId,
     title: 'Measurement audit', type: 'project', mode: 'follow' }
   const released = vi.spyOn(client.ctx.sessions, 'binding').mockReturnValueOnce(undefined)

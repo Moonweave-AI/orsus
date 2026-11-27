@@ -60,7 +60,8 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
       loadDirectories={missing('directory catalog')}
       pickDirectory={missing('folder picker')}
       loadPermissionPresets={host.loadPermissionPresets}
-      useViewRendererKinds={selector => selector(useSyncExternalStore(renderers.subscribe, renderers.getSnapshot))}
+      useViewRendererKinds={selector => selector(useSyncExternalStore(
+        listener => renderers.subscribe(listener), () => renderers.getSnapshot()))}
       renderSlot={(name: string, owner: unknown, options?: { fallback?: ReactNode }): ReactNode => {
         if (name !== 'space.database.view' || !isOwner(owner)) throw new Error(`Unexpected slot ${name}`)
         return renderView(owner, options?.fallback, useResource)

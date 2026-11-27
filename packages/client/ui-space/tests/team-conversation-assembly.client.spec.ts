@@ -13,6 +13,8 @@ import type { TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/dsh-sp
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
+import type { SpaceInjected } from '../src/client/index.ts'
+import { getHookSnapshot, injectedActions, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
@@ -44,14 +46,7 @@ async function readyTeam(start: ClientTestFixtures['start'], spaceId: string | n
   const client = await start()
   const panel = client.ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
   if (panel === undefined) throw new Error('Space panel injection missing')
-  const hooks = panel.hooks
-  if (typeof hooks !== 'object' || hooks === null || !('space' in hooks)) throw new Error('Space screen hook missing')
-  const store = hooks.space
-  if (typeof store !== 'object' || store === null || !('getSnapshot' in store) || typeof store.getSnapshot !== 'function') {
-    throw new Error('Space screen snapshot missing')
-  }
-  const read = store.getSnapshot
-  const snapshot = (): unknown => read()
+  const snapshot = getHookSnapshot(panel.hooks, 'space')
   await expect.poll(snapshot).toMatchObject({ status: 'ready', bindingsReady: true, spaceId })
   return { client, panel, snapshot }
 }
@@ -132,7 +127,7 @@ test('routes member Sends, reuses the request ID on retry, and refreshes the new
   await expect.poll(snapshot).toMatchObject({
     snapshot: { pages: expect.arrayContaining([
       expect.objectContaining({ title: request.text, kind: 'task', status: 'queued' }),
-    ]) },
+    ]) as object[] },
   })
   expect(serializeAttachments).toHaveBeenCalledTimes(2)
 }, 60_000)
@@ -149,11 +144,8 @@ test('publishes authorized human task changes', async ({ mock, start }) => {
   })
   mock.load({ unary: { 'teams/humanTask': advance, 'space/login': host.api.login } })
   const { panel, snapshot } = await readyTeam(start, space.id)
-  const { humanTask, actions } = panel
-  if (typeof humanTask !== 'function'
-    || typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function') {
-    throw new Error('Space panel did not inject Teams commands')
-  }
+  const humanTask = injectedFunction<SpaceInjected, 'humanTask'>(panel, 'humanTask')
+  const actions = injectedActions(panel, 'login')
 
   await actions.login(reader.name, 'fixture-ada')
   const signedIn = snapshots.mock.calls.length
@@ -165,14 +157,14 @@ test('publishes authorized human task changes', async ({ mock, start }) => {
   expect(advance).toHaveBeenLastCalledWith({ pageId: taskId, actorId: reader.principalId, action: 'start' })
   expect(snapshot()).toMatchObject({ snapshot: { pages: expect.arrayContaining([
     expect.objectContaining({ id: taskId, status: 'running' }),
-  ]) } })
+  ]) as object[] } })
   await humanTask(taskId, 'submit', 'Measurements verified')
   expect(advance).toHaveBeenLastCalledWith({
     pageId: taskId, actorId: reader.principalId, action: 'submit', note: 'Measurements verified',
   })
   expect(snapshot()).toMatchObject({ snapshot: { pages: expect.arrayContaining([
     expect.objectContaining({ id: taskId, status: 'review' }),
-  ]) } })
+  ]) as object[] } })
 }, 60_000)
 
 test('preserves native command identities and navigates to the selected Space page', async ({ mock, start }) => {
@@ -190,16 +182,15 @@ test('preserves native command identities and navigates to the selected Space pa
     'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
   } })
   const { client, panel, snapshot } = await readyTeam(start, space.id)
-  const { requestNativeReview, controlNativeProject, openPage, navigate } = panel
-  if (typeof requestNativeReview !== 'function' || typeof controlNativeProject !== 'function'
-    || typeof openPage !== 'function' || typeof navigate !== 'function') {
-    throw new Error('Space navigation and native commands missing')
-  }
+  const requestNativeReview = injectedFunction<SpaceInjected, 'requestNativeReview'>(panel, 'requestNativeReview')
+  const controlNativeProject = injectedFunction<SpaceInjected, 'controlNativeProject'>(panel, 'controlNativeProject')
+  const openPage = injectedFunction<SpaceInjected, 'openPage'>(panel, 'openPage')
+  const navigate = injectedFunction<SpaceInjected, 'navigate'>(panel, 'navigate')
 
   const reviewRequest = { taskId: task.page.id, reviewerAgentId: 'independent-reviewer', requestId: 'review-confirm',
-    evidence: 'selected', expectedCandidateId: 'selected-evidence' }
+    evidence: 'selected', expectedCandidateId: 'selected-evidence' } satisfies Parameters<NonNullable<SpaceInjected['requestNativeReview']>>[0]
   const pauseRequest = { projectId: 'project', projectRunId: 'running-project', expectedRevision: 7,
-    requestId: 'pause-confirm', action: 'pause' }
+    requestId: 'pause-confirm', action: 'pause' } satisfies Parameters<NonNullable<SpaceInjected['controlNativeProject']>>[0]
   const settled = snapshots.mock.calls.length
   review.mockResolvedValueOnce(refusal('Review evidence changed'))
   control.mockResolvedValueOnce(refusal('Project execution changed'))

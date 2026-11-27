@@ -540,7 +540,7 @@ it('counts and sums only populated values on explicitly linked records', async (
   expect(output('Total')).toBe('6')
   expect(output('Populated readings')).toBe('1')
   expect(snapshot().propertyValues.filter(item => item.pageId === summary.id)).toEqual(expect.arrayContaining(
-    values.map(value => expect.objectContaining({ ...value, pageId: summary.id })),
+    values.map(value => expect.objectContaining({ ...value, pageId: summary.id }) as object),
   ))
 })
 
@@ -1622,7 +1622,7 @@ it('keeps an open column editor unsaved when the host withdraws schema editing b
   host.withdrawSchemaEditor()
   fireEvent.submit(screen.getByRole('textbox', columnName).closest('form')!)
   await host.settled()
-  expect((screen.getByRole('textbox', columnName) as HTMLInputElement).value).toBe('Renamed reading')
+  expect(screen.getByRole<HTMLInputElement>('textbox', columnName).value).toBe('Renamed reading')
   const schema = host.ctx.spaceRegistry.snapshot(host.space.id).databases.find(item => item.pageId === host.page.id)
   expect(schema?.properties.map(item => item.name)).toEqual(['Reading', 'Checked'])
 })

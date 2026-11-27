@@ -40,7 +40,7 @@ it('lists documents with one child level, saves folding, and creates a child fro
   const visited: string[] = []
   function Sidebar() {
     const state = useSyncExternalStore(store.subscribe.bind(store), store.getSnapshot.bind(store))
-    const folding = useSyncExternalStore(tree.source.subscribe, tree.source.getSnapshot)
+    const folding = useSyncExternalStore(listener => tree.source.subscribe(listener), () => tree.source.getSnapshot())
     return <SpaceSidebar wide t={t} actions={createSpaceActions(store)} useSpace={selector => selector(state)}
       useSpaceTree={selector => selector(folding)} setSpaceTreeOpen={tree.setOpen} setSpaceBranchOpen={tree.setBranchOpen}
       navigate={(destination) => { visited.push(destination) }} openPage={(id) => { opened.push(id) }} />

@@ -94,7 +94,7 @@ it('authorizes inherited and page-owned buttons and refuses a revoked authorizer
     const comments = registry.snapshot(space.id).comments
     expect(comments).toEqual([expect.objectContaining({
       pageId: row.id, revisionId: row.headRevisionId, anchor: own.propertyId, anchorUnit: 'cell', authorId: admin.principalId,
-      body: expect.stringContaining('@Analyst Execute button "Verify specimen"'),
+      body: expect.stringContaining('@Analyst Execute button "Verify specimen"') as string,
     })])
 
     await registry.removeMember(space.id, 'owner', admin.principalId)

@@ -75,7 +75,7 @@ describe('Space card peek', () => {
     let state = initial
     const useSpace = <T,>(select: (value: SpaceScreen) => T): T => select(state)
     const element = () => <SidePeekContext.Provider value={{ body: null, guard: (ask) => { guards.push(ask); return () => {} } }}>
-      <SpaceCardPeek id={spaceCardPeekId(target)} useSpace={useSpace as never}
+      <SpaceCardPeek id={spaceCardPeekId(target)} useSpace={useSpace}
         actions={actions as unknown as SpaceActions} t={key => zh[key]} openPage={() => {}} closePeek={closePeek} />
     </SidePeekContext.Provider>
     const view = render(element())

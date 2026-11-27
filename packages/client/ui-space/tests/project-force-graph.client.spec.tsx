@@ -44,6 +44,9 @@ class TestMutationObserver {
   readonly takeRecords = vi.fn(() => [])
   constructor(readonly callback: MutationCallback) { themes.push(this) }
 }
+/** Fields of the ECharts option that these tests read. */
+interface ChartOption { readonly series: readonly [{ readonly force?: unknown; readonly data: readonly [unknown, ...unknown[]] }] }
+
 function chartFixture() {
   const events = new Map<string, (event: ECElementEvent) => void>()
   const points: Record<string, number[]> = { a: [10, 20] }
@@ -53,7 +56,8 @@ function chartFixture() {
   const flush = vi.fn()
   const dragEvents = new Map<string, (event?: { offsetX: number; offsetY: number }) => void>()
   const on = vi.fn((name: string, listener: (event?: { offsetX: number; offsetY: number }) => void) => { dragEvents.set(name, listener) })
-  return { setOption: vi.fn(), dispatchAction: vi.fn(), resize: vi.fn(), dispose: vi.fn(),
+  return { setOption: vi.fn<(option: ChartOption) => void>(),
+    dispatchAction: vi.fn<(action: { type: string }) => void>(), resize: vi.fn(), dispose: vi.fn(),
     on: vi.fn((name: string, callback: (event: ECElementEvent) => void) => { events.set(name, callback) }),
     getWidth: () => 800, getHeight: () => 440, getOption: () => ({ series: [{ id: 'project-force', type: 'graph', zoom: 1 }] }),
     convertFromPixel: (_finder: unknown, point: number[]) => point,

@@ -279,7 +279,7 @@ it('withdraws the prior member and proof before an already signed-in member trie
   const initialProof = bind.mock.calls[0]?.[1]
   expect(initialProof?.aborted).toBe(false)
   expect(store.getSnapshot()).toMatchObject({ actorId: member.principalId, memberName: 'Local member' })
-  const observed = vi.fn()
+  const observed = vi.fn<(state: { actorId: string | null; proofRevoked: boolean | undefined }) => void>()
   const unsubscribe = store.subscribe(() => {
     observed({ actorId: store.getSnapshot().actorId, proofRevoked: initialProof?.aborted })
   })

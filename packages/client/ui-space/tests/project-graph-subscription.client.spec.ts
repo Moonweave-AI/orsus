@@ -93,7 +93,7 @@ test('refreshes a held graph on commit and reconnect, and clears it on Space plu
   await emitSpaceCommit()
   client.connection.reconnect()
   await mock.streams.opened(EVENTS, 3)
-  await expect.poll(client.connection.generation.getSnapshot).toMatchObject({ id: 3 })
+  await expect.poll(() => client.connection.generation.getSnapshot()).toMatchObject({ id: 3 })
   await client.flush()
   expect(overview).toHaveBeenCalledTimes(4)
   expect(snapshot).toHaveBeenCalledTimes(snapshotsAtUnload)
@@ -108,7 +108,7 @@ test('keeps graph neighborhood continuation on the expansion route', async ({ mo
   const address = projectGraphAddress('space', 'owner', 'project', { focus: 'page:task', cursor: 'next-neighborhood' })
   const source = client.ctx.resources.source(address)
   onTestFinished(source.subscribe(() => {}))
-  await expect.poll(source.getSnapshot, { timeout: 5000 }).toMatchObject({
+  await expect.poll(() => source.getSnapshot(), { timeout: 5000 }).toMatchObject({
     status: 'live', value: { graphRevision: 'neighborhood' },
   })
   expect(expand).toHaveBeenCalledExactlyOnceWith({
