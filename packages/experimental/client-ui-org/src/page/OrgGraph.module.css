@@ -1,0 +1,147 @@
+/* Force graph: legend row, canvas, node marks. */
+
+.graph {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.canvas {
+  width: 100%;
+  height: clamp(360px, 62vh, 680px);
+  border-block: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.edge {
+  stroke: var(--dsw-alias-border-l2);
+  stroke-width: 1;
+}
+
+.edge[data-edge='HOLDS_ROLE'] {
+  stroke: var(--dsw-alias-label-tertiary);
+}
+
+.edge[data-edge='UNASSIGNED_AGENT'],
+.edge[data-edge='UNASSIGNED_MEMBER'] {
+  stroke-dasharray: 3 4;
+}
+
+.edge[data-dim],
+.node[data-dim] {
+  opacity: 0.25;
+}
+
+.node[role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+
+.node:focus-visible .mark {
+  stroke: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  stroke-width: 3;
+}
+
+.mark {
+  fill: var(--dsw-alias-bg-base);
+  stroke: var(--dsw-alias-label-secondary);
+  stroke-width: 1.5;
+}
+
+.mark[data-kind='space'] {
+  fill: var(--dsw-alias-label-primary);
+  stroke: var(--dsw-alias-label-primary);
+}
+
+.mark[data-kind='team'] {
+  stroke: var(--dsw-alias-label-primary);
+  stroke-width: 2.5;
+}
+
+.mark[data-kind='role'] {
+  fill: var(--dsw-alias-label-tertiary);
+}
+
+.mark[data-kind='vacant'] {
+  stroke: var(--dsw-static-amber-500);
+  stroke-dasharray: 3 2;
+  stroke-width: 2;
+}
+
+.mark[data-kind='agent'] {
+  fill: var(--dsw-alias-brand-accent);
+  stroke: var(--dsw-alias-brand-accent);
+}
+
+.mark[data-kind='agentUnassigned'] {
+  stroke: var(--dsx-cat-fuchsia);
+  stroke-dasharray: 3 2;
+  stroke-width: 2;
+}
+
+.mark[data-kind='member'] {
+  fill: var(--dsw-alias-state-success-primary);
+  stroke: var(--dsw-alias-state-success-primary);
+}
+
+.mark[data-kind='memberUnassigned'] {
+  stroke: var(--dsx-cat-slate);
+  stroke-dasharray: 3 2;
+  stroke-width: 2;
+}
+
+.label {
+  fill: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--dsw-alias-bg-base);
+  stroke-width: 3px;
+  text-anchor: middle;
+}
+
+.hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}

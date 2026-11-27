@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-org",
-  "description": "Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire",
+  "description": "Web organization page: team, role, agent and member graph, role list, roster, drawers, and organization safety controls",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -26,17 +26,9 @@
       "types": "./lib/types/chart/types.d.ts",
       "default": "./lib/types/chart/types.js"
     },
-    "./workforce-types": {
-      "types": "./lib/types/workforce/types.d.ts",
-      "default": "./lib/types/workforce/types.js"
-    },
     "./governance-types": {
       "types": "./lib/types/governance/types.d.ts",
       "default": "./lib/types/governance/types.js"
-    },
-    "./templates-types": {
-      "types": "./lib/types/team-templates/types.d.ts",
-      "default": "./lib/types/team-templates/types.js"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -59,8 +51,7 @@
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-sidebar",
-        "@moonweaveai/dsh-client-ui-space",
-        "@moonweaveai/dsh-client-ui-approval"
+        "@moonweaveai/dsh-client-ui-space"
       ],
       "platform": "web"
     }
@@ -72,30 +63,25 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "yaml": "^2.9.0"
+    "d3-force": "^3.0.0"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
@@ -109,24 +95,23 @@
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-client-ui-approval": "workspace:*",
-    "@moonweaveai/dsh-client-ui-conversation": "workspace:*"
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
+    "@types/d3-force": "^3.0.10"
   },
   "files": [
     "locale/*.json",
@@ -134,9 +119,7 @@
     "lib/client.js",
     "lib/types/**/*.d.ts",
     "lib/types/chart/types.js",
-    "lib/types/workforce/types.js",
     "lib/types/governance/types.js",
-    "lib/types/team-templates/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
@@ -150,15 +133,6 @@
       "optional": true
     },
     "@moonweaveai/dsh-experimental-watchdog": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-budget": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-api-session-controller": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-session-persistence": {
       "optional": true
     }
   }

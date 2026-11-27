@@ -4,195 +4,113 @@
  * @module @moonweaveai/dsh-experimental-client-ui-org/types
  */
 
-/** Running is a live Agent. Warning is paused admission or a daily budget that is exhausted or near the limit. */
-export type OrgHeartbeat = 'running' | 'idle' | 'warning'
-
-/** Why a resident is in the `warning` heartbeat state. */
-export type OrgHeartbeatWarning = 'paused' | 'budget-exceeded' | 'budget-near'
-
-/** L0 observe through L4 autonomous. */
-export type OrgAutonomyLevel = 0 | 1 | 2 | 3 | 4
-
-/** One role stored on a circle. */
-export interface OrgRoleView {
-  /** Role id. */
-  readonly id: string
-  /** Role name. */
-  readonly name: string
-  /** Role purpose. */
-  readonly purpose: string
-  /** Accountabilities shown in the role detail and editor. */
-  readonly accountabilities?: readonly string[]
-  /** Whether a member currently fills the role. */
-  readonly filled: boolean
-}
-
-/** One open assignment shown as a member row. */
-export interface OrgMemberView {
-  /** `agent` opens the resident profile. `human` has no profile on this page. */
+/** One open assignment of a role. */
+export interface OrgRoleHolder {
+  /** `agent` is a resident; `human` is a Space principal. */
   readonly kind: 'agent' | 'human'
   /** Resident id or human principal id. */
   readonly id: string
   /** Display name when the Host can resolve it; otherwise the id. */
   readonly name: string
-  /** Role this assignment fills. */
-  readonly role: string
+}
+
+/** One role stored on a team. */
+export interface OrgRoleView {
   /** Role id. */
-  readonly roleId: string
-  /** Whether this assignment fills the circle's coordinator role. */
-  readonly coordinator: boolean
-  /** Present for residents the viewer may read. */
-  readonly heartbeat?: OrgHeartbeat
-  /** Present exactly when `heartbeat` is `warning`. */
-  readonly warning?: OrgHeartbeatWarning
-  /** Epoch milliseconds of the most recent thread activity. */
-  readonly lastActivityAt?: number
-  /** Model spend recorded on the resident’s payer account for the current Host-local day. */
-  readonly dailySpendUsd?: number
-  /** The resident’s daily budget in USD, when configured. */
-  readonly dailyBudgetUsd?: number
-  /** Highest charter autonomy level across action categories. */
-  readonly autonomyLevel?: OrgAutonomyLevel
-}
-
-/** One circle with its current members and roles. */
-export interface OrgCircleView {
-  /** Circle id. */
   readonly id: string
-  /** Monotonic circle version used to detect concurrent edits. */
-  readonly revision?: number
-  /** Epoch milliseconds when the circle was archived. */
-  readonly archivedAt?: number
-  /** Circle name. */
+  /** Role name. */
   readonly name: string
-  /** Circle purpose. */
-  readonly purpose: string
-  /** Responsibility labels. */
-  readonly domains: readonly string[]
-  /** Stable id of the parent in the visible chart. */
-  readonly parentId?: string
-  /** Parent circle name when the circle has a parent. */
-  readonly parentName?: string
-  /** Roles of the circle in insertion order. */
-  readonly roles: readonly OrgRoleView[]
-  /** Open assignments the viewer may see. */
-  readonly members: readonly OrgMemberView[]
-  /** Worst heartbeat among visible resident members; `idle` when none. */
-  readonly heartbeat: OrgHeartbeat
-  /** Highest autonomy among visible resident members. */
-  readonly autonomyLevel?: OrgAutonomyLevel
+  /** What the role answers for. */
+  readonly responsibility: string
+  /** Whether a member currently holds the role. */
+  readonly filled: boolean
+  /** Absent for a vacant role and for a holder the viewer may not read. */
+  readonly holder?: OrgRoleHolder
 }
 
-/** Everything the organization chart shows for the signed-in member. */
+/** One team with its roles. */
+export interface OrgCircleView {
+  /** Team id. */
+  readonly id: string
+  /** Monotonic version used to detect concurrent edits. */
+  readonly revision: number
+  /** Epoch milliseconds when the team was archived. */
+  readonly archivedAt?: number
+  /** Team name. */
+  readonly name: string
+  /** What the team answers for. */
+  readonly responsibility: string
+  /** Parent team id, absent for a top-level team. */
+  readonly parentId?: string
+  /** Roles of the team in insertion order. */
+  readonly roles: readonly OrgRoleView[]
+}
+
+/** The organization structure visible to the signed-in owner. */
 export interface OrgChartView {
-  /** Epoch milliseconds when the Host assembled the view. */
-  readonly generatedAt: number
-  /** Circles in registry insertion order. */
+  /** Teams in registry insertion order, archived teams included. */
   readonly circles: readonly OrgCircleView[]
 }
 
-/** The fields an owner may submit to create a circle. */
+/** The fields an owner submits to create a team. */
 export interface CreateOrgCircleRequest {
-  /** Name shown in the chart. */
+  /** Team name. */
   readonly name: string
-  /** The circle's purpose. */
-  readonly purpose: string
-  /** Distinct responsibility labels. */
-  readonly domains: readonly string[]
-  /** Parent's current circle id, absent for a root. */
+  /** What the team answers for. */
+  readonly responsibility: string
+  /** Parent team id, absent for a top-level team. */
   readonly parentId?: string
 }
 
-/** Identity of the stored circle. */
+/** Identity of the stored team. */
 export interface CreatedOrgCircle {
-  /** Newly assigned id. */
+  /** Team id. */
   readonly id: string
-  /** Current revision on Hosts with persisted circle history. */
+  /** Current revision on Hosts with persisted team history. */
   readonly revision?: number
 }
 
-/** The fields an owner may submit to update an existing circle. */
+/** The fields an owner submits to update a team. */
 export interface UpdateOrgCircleRequest {
-  /** Circle id to update. */
+  /** Team to update. */
   readonly circleId: string
-  /** Revision displayed by the caller, when available. */
+  /** Revision displayed by the caller. */
   readonly expectedRevision?: number
-  /** Updated circle name. */
+  /** Replacement name. */
   readonly name?: string
-  /** Updated circle purpose. */
-  readonly purpose?: string
-  /** Updated distinct responsibility labels. */
-  readonly domains?: readonly string[]
-  /** Updated parent circle id, or `null` to make it a root circle. */
+  /** Replacement responsibility. */
+  readonly responsibility?: string
+  /** Replacement parent id, or `null` for a top-level team. */
   readonly parentId?: string | null
 }
 
-/** Lifecycle mutation with a required revision guard. */
+/** Archive or restore request with a required revision guard. */
 export interface OrgCircleMutationRequest {
+  /** Team to change. */
   readonly circleId: string
+  /** Revision displayed by the caller. */
   readonly expectedRevision: number
 }
 
-/** Restore the editable fields of one retained version to the current circle. */
-export interface RestoreOrgCircleRevisionRequest extends OrgCircleMutationRequest {
-  readonly revision: number
-}
-
-/** Page request for recorded circle changes. */
-export interface OrgCircleHistoryRequest {
-  readonly circleId: string
-  readonly beforeRevision?: number
-}
-
-/** Exact circle fields recorded for one revision. */
-export interface OrgCircleRevisionView {
-  readonly revision: number
-  readonly name: string
-  readonly purpose: string
-  readonly domains: readonly string[]
-  readonly parentId?: string
-  readonly archivedAt?: number
-}
-
-/** One committed circle mutation. */
-export interface OrgCircleHistoryEntry {
-  readonly revision: number
-  readonly action: 'created' | 'updated' | 'archived' | 'restored' | 'restored-revision'
-  readonly at: number
-  readonly actorName?: string
-  readonly before?: OrgCircleRevisionView
-  readonly after: OrgCircleRevisionView
-}
-
-/** Recorded mutations in reverse revision order with an exclusive cursor. */
-export interface OrgCircleHistoryPage {
-  readonly entries: readonly OrgCircleHistoryEntry[]
-  readonly nextBeforeRevision?: number
-}
-
-/** The fields an owner may submit to create a role in a circle. */
+/** The fields an owner submits to create a role in a team. */
 export interface CreateOrgRoleRequest {
-  /** Circle that owns the role. */
+  /** Team that owns the role. */
   readonly circleId: string
-  /** Role display name. */
+  /** Role name. */
   readonly name: string
-  /** Role purpose statement. */
-  readonly purpose: string
-  /** Distinct accountability statements. */
-  readonly accountabilities: readonly string[]
-  /** Optional workforce template reference. */
-  readonly templateRef?: string
+  /** What the role answers for. */
+  readonly responsibility: string
 }
 
 /** Fields of an existing role edited by the organization owner. */
-export interface UpdateOrgRoleRequest extends Omit<CreateOrgRoleRequest, 'circleId' | 'templateRef'> {
+export interface UpdateOrgRoleRequest extends Omit<CreateOrgRoleRequest, 'circleId'> {
   /** Role to update. */
   readonly roleId: string
 }
 
 /** Identity of the stored role. */
 export interface CreatedOrgRole {
-  /** Newly assigned role id. */
+  /** Role id. */
   readonly id: string
 }
 

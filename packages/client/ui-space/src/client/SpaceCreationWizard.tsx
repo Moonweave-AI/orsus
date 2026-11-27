@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Button, Input, Modal, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconFolderOpenOutlineRegular, IconAgentPresetOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
+  IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions } from './store.ts'
@@ -10,7 +10,7 @@ import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx
 import css from './SpaceCreationWizard.module.css'
 
 /** Existing workspace destinations available after space creation. */
-export type SpaceCreationDestination = 'home' | 'members-invite' | 'agent' | 'settings-folders' | 'settings'
+export type SpaceCreationDestination = 'home' | 'settings-folders' | 'settings'
 
 interface WizardProps {
   readonly t: SpaceTranslate
@@ -71,9 +71,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
   }
 
   const setup = [
-    { destination: 'members-invite', icon: <IconUsersOutlineRegular size={16} />, title: 'create.wizard.members', detail: 'space.wizardInviteDetail' },
     { destination: 'settings-folders', icon: <IconFolderOpenOutlineRegular size={16} />, title: 'create.wizard.link', detail: 'space.wizardFolderDetail' },
-    { destination: 'agent', icon: <IconAgentPresetOutlineRegular size={16} />, title: 'create.wizard.agent', detail: 'space.wizardAgentDetail' },
     { destination: 'settings', icon: <IconSettingsOutlineRegular size={16} />, title: 'settings.heading', detail: 'space.wizardSettingsDetail' },
   ] as const
   return <form className={css.wizard} onSubmit={(event) => { event.preventDefault(); void advance() }} aria-labelledby={`${id}-heading`}>

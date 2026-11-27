@@ -1123,14 +1123,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Checks organization ownership and resource access for Bus activity, Watchdog alerts, resident handoffs, and freezing or resuming threads.',
   },
   {
-    key: 'orgTeamTemplates',
-    pkg: 'experimental-client-ui-org',
-    title: 'Portable team template Remote controller',
-    mode: 'service',
-    consumers: ['experimental-client-ui-org'],
-    note: 'Checks organization ownership before exporting names and role titles, previewing portable Markdown, and drafting Workforce requisitions from a confirmed import.',
-  },
-  {
     key: 'workforce',
     pkg: 'experimental-workforce',
     title: 'Resident lifecycle',

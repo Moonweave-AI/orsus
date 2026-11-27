@@ -190,34 +190,6 @@ async function bootHarness() {
 }
 
 describe('ResidentProfileController', () => {
-  it('unions the resident preset’s model-invocable skill catalog with the Host catalog', async () => {
-    const { ctx, bindAlice, invokeRpc } = await bootHarness()
-    const key = Symbol('resident skill scope')
-    const release = vi.fn()
-    const skill = (name: string, modelInvocable: boolean) => ({ name, invocation: { modelInvocable } })
-    const list = vi.fn(({ scope }: { readonly scope?: symbol }) => Promise.resolve(scope === key
-      ? [skill('resident-skill', true), skill('shared', true), skill('user-only', false)]
-      : [skill('host-skill', true), skill('shared', true)]))
-    ctx.provide('skills', { list } as never)
-    const presets = vi.fn(() => Promise.resolve([{ id: 'resident' }]))
-    const acquireScope = vi.fn(async () => ({ key, [Symbol.asyncDispose]: release }))
-    ctx.provide('agentPresets', { list: presets, acquireScope } as never)
-    const proof = await bindAlice()
-    const { body } = await invokeRpc(proof, 'capabilityInventory')
-    expect(body.result).toEqual({ ok: true, value: {
-      skills: [{ id: 'host-skill', label: 'host-skill' }, { id: 'shared', label: 'shared' },
-        { id: 'resident-skill', label: 'resident-skill' }],
-      mcpServers: [],
-    } })
-    expect(acquireScope).toHaveBeenCalledExactlyOnceWith('resident')
-    expect(release).toHaveBeenCalledOnce()
-    presets.mockResolvedValueOnce([])
-    expect((await invokeRpc(proof, 'capabilityInventory')).body.result).toMatchObject({ ok: true, value: {
-      skills: [{ id: 'host-skill' }, { id: 'shared' }],
-    } })
-    expect(acquireScope).toHaveBeenCalledOnce()
-  })
-
   describe('authentication & peer binding', () => {
     it('rejects an unauthenticated call without proof', async () => {
       const { invokeRpc, ada } = await bootHarness()

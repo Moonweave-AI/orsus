@@ -126,7 +126,6 @@ None.
 - **Role assignment** — assigning ends the role's open assignment. The form offers vacant roles and rereads the chart before writing, so a concurrent assignment between those two calls is still replaced.
 - **Direct messages** — the profile has no Message action, and the form has no create-and-message action, because no seam opens a specific direct channel.
 - **Memory** — the profile shows no memory facts. The controller's `listFacts` and `correctFact` have no browser caller.
-- **Requisition options** — `ResidentProfilePort.capabilityInventory` remains for the organization requisition editor.
 
 <a id="dev-note"></a>
 ### Dev Note

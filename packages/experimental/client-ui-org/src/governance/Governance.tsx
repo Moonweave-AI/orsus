@@ -1,4 +1,5 @@
 /** Organization map dispatcher, Agent Bus topology, and operator alert panel. */
+import type {} from '@moonweaveai/dsh-api-remote-access/types'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, IconRefreshOutlineRegular, IconWarningOutlineRegular, Sheet, StateDot, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'

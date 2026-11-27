@@ -91,7 +91,7 @@ The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMemb
 
 Memory corrections enforce resident ownership and active intervals in SQLite, rejecting foreign or invalid facts with a uniform `resident-profile/fact-not-found` error. No endpoint drafts or applies charter proposals. `updateAgent` is the only change to capabilities, and it requires the organization owner.
 
-The controller verifies charter references against live Space pages, human memberships, available Agent presets, and registered skills. It verifies Workforce provisioning against the approved requisition revision, the assembled persona page, and the active owner’s Inbox audit entry. Offboarding and rehire approvals also require the matching lifecycle transition. `capabilityInventory` combines Host skills with model-invocable skills visible in the resident preset when that preset is available.
+The controller verifies charter references against live Space pages, human memberships, available Agent presets, and registered skills. It verifies Workforce provisioning against the approved requisition revision, the assembled persona page, and the active owner’s Inbox audit entry. Offboarding and rehire approvals also require the matching lifecycle transition.
 
 </details>
 

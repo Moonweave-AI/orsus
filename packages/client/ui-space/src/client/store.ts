@@ -101,6 +101,7 @@ interface MemberSignIn {
  */
 export class SpaceScreenStore {
   private screen: SpaceScreen = EMPTY
+  private memberPage: (() => void) | undefined
   private revisionHistoryGeneration = 0
   private revisionDetailGeneration = 0
   private readonly revisionDetails = new Map<string, number>()
@@ -398,6 +399,7 @@ export class SpaceScreenStore {
    * @param destination - named view or project management dialog.
    */
   navigate(destination: NonNullable<SpaceScreen['contentNavigation']>['destination']): void {
+    if ((destination === 'members' || destination === 'members-invite') && this.openAdoptedMemberPage()) return
     const serial = ++this.contentNavigationGeneration
     this.replace({ ...this.screen, contentNavigation: { serial, destination },
       ...destination === 'search' || destination === 'project-management' ? {} : { surface: destination } })
@@ -409,7 +411,34 @@ export class SpaceScreenStore {
    * @param surface - main-area surface.
    */
   show(surface: NonNullable<SpaceScreen['surface']>): void {
+    if ((surface === 'members' || surface === 'members-invite') && this.openAdoptedMemberPage()) return
     this.replace({ ...this.screen, surface })
+  }
+
+  /**
+   * Let another surface manage members in place of the Space member page.
+   * @param open - shows that surface.
+   * @returns restores the Space member page.
+   */
+  adoptMemberPage(open: () => void): () => void {
+    this.memberPage = open
+    this.replace(this.screen.surface === 'members' || this.screen.surface === 'members-invite'
+      ? { ...this.screen, surface: 'home' } : { ...this.screen })
+    return () => {
+      if (this.memberPage !== open) return
+      this.memberPage = undefined
+      this.replace({ ...this.screen })
+    }
+  }
+
+  /**
+   * Open the surface that adopted member management.
+   * @returns false when the Space member page is still in use.
+   */
+  openAdoptedMemberPage(): boolean {
+    if (this.memberPage === undefined) return false
+    this.memberPage()
+    return true
   }
 
   /** Cancel pending reference destinations when the user chooses a different workspace surface. */
@@ -2640,10 +2669,11 @@ export class SpaceScreenStore {
    * Change a space member’s role.
    * @param principalId - member.
    * @param role - next role.
+   * @returns whether the Host committed the change.
    */
-  async setRole(principalId: string, role: 'owner' | 'admin' | 'member' | 'guest'): Promise<void> {
+  async setRole(principalId: string, role: 'owner' | 'admin' | 'member' | 'guest'): Promise<boolean> {
     const spaceId = this.screen.spaceId
-    if (spaceId === null) return
+    if (spaceId === null) return false
     const saved = await this.api.setRole({
       spaceId,
       actorId: this.screen.actorId ?? 'owner',
@@ -2652,9 +2682,10 @@ export class SpaceScreenStore {
     })
     if (!saved.ok) {
       this.fail(saved.error.message)
-      return
+      return false
     }
     await this.refresh()
+    return true
   }
 
   /**
@@ -3556,13 +3587,14 @@ export class SpaceScreenStore {
   }
 
   private replace(screen: SpaceScreen, beforeNotify?: () => void): void {
-    this.screen = screen
+    const { membersRelocated: _previous, ...next } = screen
+    this.screen = this.memberPage === undefined ? next : { ...next, membersRelocated: true }
     beforeNotify?.()
     for (const listener of this.listeners) listener()
   }
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'adoptMemberPage' | 'openAdoptedMemberPage' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
   | 'memberPeerSignal' | 'memberPeerLeaseSignal' | 'completeSso' | 'updateTaskLifecycle' | 'projects'>
 & Omit<ProjectStore, 'showDirectory' | 'showFile'>

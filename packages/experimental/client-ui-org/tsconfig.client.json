@@ -9,20 +9,22 @@
     "src/client",
     "src/chart",
     "src/governance",
-    "src/team-templates",
-    "src/workforce",
+    "src/page",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/chart/controller.ts",
-    "src/governance/controller.ts",
-    "src/team-templates/controller.ts",
-    "src/team-templates/markdown.ts",
-    "src/workforce/controller.ts"
+    "src/governance/controller.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/crypto" },
+    { "path": "../../util/values" },
+    { "path": "../../client/store" },
+    { "path": "../resident-profile-controller" },
     { "path": "../../api/gateway/tsconfig.client.json" },
+    { "path": "../../api/remote-access/tsconfig.client.json" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/ui-layout" },
@@ -32,8 +34,6 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
     { "path": "../client-ui-resident" },
-    { "path": "../../typert/protocol" },
-    { "path": "../../client/ui-approval" },
-    { "path": "../../client/ui-conversation/tsconfig.client.json" }
+    { "path": "../../typert/protocol" }
   ]
 }

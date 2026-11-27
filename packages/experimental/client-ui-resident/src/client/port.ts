@@ -8,7 +8,6 @@ import type {
   AgentRoster,
   ArchiveAgentRequest,
   ArchiveAgentResult,
-  CapabilityInventory,
   CreateAgentRequest,
   CreateAgentResult,
   GetProfileRequest,
@@ -88,12 +87,6 @@ export interface ResidentProfilePort {
    * @returns the native Session id or the controller's refusal.
    */
   openThread(request: OpenResidentThreadRequest, signal?: AbortSignal): Promise<RemoteResult<OpenResidentThreadResult>>
-  /**
-   * Read the Host's skills and MCP servers. The organization requisition editor calls it; these pages do not.
-   * @param signal - cancels the call.
-   * @returns selectable skills and MCP servers.
-   */
-  capabilityInventory?(signal?: AbortSignal): Promise<RemoteResult<CapabilityInventory>>
 }
 
 /** One role of the organization chart, as far as the role binding needs it. */

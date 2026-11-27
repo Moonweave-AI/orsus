@@ -14,19 +14,15 @@ import OrgChartControllerDefault from '../src/chart/controller.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
 
-const NOW = new Date('2026-11-12T15:00:00.000Z')
 const SPACE = 'space-1'
 const ME = 'principal-me'
 const roots: Context[] = []
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW)
   vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
 })
 
 afterEach(async () => {
-  vi.useRealTimers()
   await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
   vi.mocked(peerAuth.verifiedSpaceMember).mockReset()
 })
@@ -68,10 +64,6 @@ interface Options {
   readonly assignments?: Readonly<Record<string, readonly { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string }; until?: number }[]>>
   readonly residents?: readonly ResidentView[]
   readonly config?: OrgChartControllerConfigInput
-  readonly paused?: readonly string[]
-  readonly running?: readonly string[]
-  readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
-  readonly ledger?: Record<string, readonly { cost?: number; decision: string }[]>
   readonly invocation?: object | undefined
   readonly deniedPersona?: readonly string[]
   readonly missingPersona?: readonly string[]
@@ -120,6 +112,7 @@ function fixture(options: Options = {}) {
     circles: () => circles,
     isOwner: (principal: string) => options.anyOwner === true || principal === (options.owner ?? ME),
     circle: (id: string) => circles.find(row => row.id === id),
+    role: (id: string) => roles.find(row => row.id === id),
     roles: (circleId: string) => roles.filter(row => row.circleId === circleId),
     assignments: (roleId: string) => (options.assignments?.[roleId] ?? []).map(row => ({
       roleId, member: row.member, since: 1, ...row.until === undefined ? {} : { until: row.until },
@@ -129,19 +122,6 @@ function fixture(options: Options = {}) {
   ctx.provide('residents', {
     get: (id: string) => residents.find(candidate => candidate.id === id),
     list: () => residents,
-    threads: (id: string) => (options.threads?.[id] ?? []).map(thread => ({ residentId: id, ...thread })),
-  } as never)
-  const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
-    (options.ledger?.[id] ?? []).map(record => ({
-      cost: record.cost, decision: { decision: record.decision },
-    })),
-  ))
-  ctx.provide('duties', {
-    ledger,
-    isPaused: (id: string) => options.paused?.includes(id) ?? false,
-  } as never)
-  ctx.provide('agents', {
-    get: (sessionId: string) => ({ status: options.running?.includes(sessionId) === true ? 'running' : 'idle' }),
   } as never)
   const assertPageAction = vi.fn((pageId: string) => {
     if (options.brokenPersona === true) throw new Error('registry offline')
@@ -157,24 +137,24 @@ function fixture(options: Options = {}) {
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const controller = new OrgChartController(ctx, Config({ spaceId: SPACE, ...options.config }))
-  return { controller, ctx, assertPageAction, ledger, createCircle }
+  return { controller, ctx, assertPageAction, createCircle }
 }
 
 const signal = () => new AbortController().signal
 
 describe('circle creation authority', () => {
-  const draft = { name: ' Support ', purpose: ' Help customers ', domains: [' onboarding '], parentId: 'product' }
+  const draft = { name: ' Support ', responsibility: ' Help customers ', parentId: 'product' }
 
   it('normalizes an owner draft and returns the stored identity', async () => {
     const { controller, createCircle } = fixture()
     await expect(controller.createCircle(draft, signal())).resolves.toEqual({ id: 'created-circle' })
-    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Help customers', domains: ['onboarding'], parent: 'product' },
+    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Help customers', domains: [], parent: 'product' },
       expect.any(Function), { actorId: ME })
   })
 
-  it('refuses invalid domains, unauthorized members, and the wrong Space', async () => {
+  it('refuses a blank responsibility, unauthorized members, and the wrong Space', async () => {
     const bound = fixture()
-    await expect(bound.controller.createCircle({ ...draft, domains: ['same ', 'same'] }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    await expect(bound.controller.createCircle({ ...draft, responsibility: ' ' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
     const nonOwner = fixture({ owner: 'someone-else' })
     await expect(nonOwner.controller.createCircle(draft, signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
     const otherSpace = fixture({ config: { spaceId: 'another-space' } })
@@ -225,293 +205,79 @@ describe('authorization', () => {
     }
   })
 
-  it('stops for an aborted request before and after reading residents', async () => {
+  it('stops for an aborted request', async () => {
     const { controller } = fixture()
     const aborted = new AbortController()
     aborted.abort()
     await expect(controller.getChart(aborted.signal)).rejects.toBeDefined()
-    const late = new AbortController()
-    const { controller: second, ledger } = fixture({
-      circles: [circle('a'), circle('b')],
-      roles: [role('coord-a', 'a'), role('coord-b', 'b')],
-      assignments: {
-        'coord-a': [{ member: { kind: 'agent', resident: 'r1' } }],
-        'coord-b': [{ member: { kind: 'agent', resident: 'r2' } }],
-      },
-      residents: [resident('r1'), resident('r2')],
-    })
-    ledger.mockImplementation((id: string) => {
-      if (id === 'r1') late.abort()
-      return Promise.resolve([])
-    })
-    await expect(second.getChart(late.signal)).rejects.toBeDefined()
-    const after = new AbortController()
-    const { controller: third, ledger: thirdLedger } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r3' } }] },
-      residents: [resident('r3')],
-    })
-    thirdLedger.mockImplementation(() => { after.abort(); return Promise.resolve([]) })
-    await expect(third.getChart(after.signal)).rejects.toBeDefined()
   })
 })
 
-describe('circles', () => {
-  it('returns an empty chart when the registry has no circles', async () => {
+describe('organization structure', () => {
+  it('returns no teams when the registry is empty', async () => {
     const { controller } = fixture()
-    expect(await controller.getChart(signal())).toEqual({ generatedAt: NOW.getTime(), circles: [] })
+    expect(await controller.getChart(signal())).toEqual({ circles: [] })
   })
 
-  it('assembles members, vacant roles, parent name, heartbeat, and autonomy', async () => {
-    const parent = circle('root', { name: 'Root', parent: undefined })
-    const child = circle('child', { name: 'Child', parent: CircleId('root'), domains: ['eng'] })
+  it('returns teams with responsibility, parent, vacant roles, and readable holders', async () => {
     const { controller } = fixture({
-      circles: [parent, child],
-      roles: [
-        role('coord-root', 'root', 'Owner'),
-        role('coord-child', 'child', 'Lead'),
-        role('empty', 'child', 'Vacant'),
-      ],
+      circles: [circle('root'), circle('child', { parent: CircleId('root'), archivedAt: 5 })],
+      roles: [role('lead', 'root', 'Lead'), role('bot', 'child', 'Bot'), role('empty', 'child', 'Open')],
       assignments: {
-        'coord-root': [{ member: { kind: 'human', principal: 'ada' } }],
-        'coord-child': [{ member: { kind: 'agent', resident: 'r1' } }],
+        lead: [{ member: { kind: 'human', principal: 'acct' } }],
+        bot: [{ member: { kind: 'agent', resident: 'r1' } }],
         empty: [{ member: { kind: 'agent', resident: 'r1' }, until: 10 }],
       },
-      residents: [resident('r1', { autonomy: { read: 1, task: 4 } as ResidentView['charter']['autonomy'] })],
-      principals: { ada: 'Ada' },
-      threads: { r1: [
-        { sessionId: 's0', lastActivityAt: 10 },
-        { sessionId: 's1', lastActivityAt: 99 },
-        { sessionId: 's2', lastActivityAt: 50 },
+      residents: [resident('r1', { name: 'Analyst' })],
+      principals: { acct: 'Account' },
+      accountPrincipals: ['acct'],
+    })
+    expect(await controller.getChart(signal())).toEqual({ circles: [
+      { id: 'root', revision: 1, name: 'Circle root', responsibility: 'Purpose root', roles: [
+        { id: 'lead', name: 'Lead', responsibility: 'Purpose lead', filled: true,
+          holder: { kind: 'human', id: 'acct', name: 'Account' } },
       ] },
-      running: ['s1'],
-    })
-    const chart = await controller.getChart(signal())
-    expect(chart.circles[0]).toMatchObject({
-      id: 'root', name: 'Root', heartbeat: 'idle', members: [{ kind: 'human', id: 'ada', name: 'Ada', coordinator: true }],
-    })
-    expect(chart.circles[0]?.autonomyLevel).toBeUndefined()
-    expect(chart.circles[1]).toMatchObject({
-      name: 'Child', parentName: 'Root', heartbeat: 'running', autonomyLevel: 4,
-    })
-    expect(chart.circles[1]?.roles.map(row => [row.name, row.filled])).toEqual([['Lead', true], ['Vacant', false]])
-    expect(chart.circles[1]?.members[0]).toMatchObject({
-      kind: 'agent', id: 'r1', coordinator: true, heartbeat: 'running', lastActivityAt: 99, autonomyLevel: 4,
-    })
+      { id: 'child', revision: 1, name: 'Circle child', responsibility: 'Purpose child', parentId: 'root', archivedAt: 5, roles: [
+        { id: 'bot', name: 'Bot', responsibility: 'Purpose bot', filled: true,
+          holder: { kind: 'agent', id: 'r1', name: 'Analyst' } },
+        { id: 'empty', name: 'Open', responsibility: 'Purpose empty', filled: false },
+      ] },
+    ] })
   })
 
-  it('hides archived, missing, other-space, and unreadable residents, and uses the principal id without a display name', async () => {
+  it.each([
+    { reason: 'archived', options: { residents: [resident('r1', { state: 'archived' })] } },
+    { reason: 'missing', options: {} },
+    { reason: 'in another Space', options: { residents: [resident('r1', { spaceId: 'other' })] } },
+    { reason: 'unreadable', options: { residents: [resident('r1')], deniedPersona: ['r1'] } },
+  ] satisfies { reason: string; options: Options }[])('keeps a role filled and withholds a $reason holder', async ({ options }) => {
     const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B'), role('d', 'c', 'D'), role('e', 'c', 'E')],
-      assignments: {
-        'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
-        a: [{ member: { kind: 'agent', resident: 'gone' } }],
-        b: [{ member: { kind: 'agent', resident: 'archived' } }],
-        d: [{ member: { kind: 'agent', resident: 'other' } }],
-        e: [{ member: { kind: 'agent', resident: 'denied' } }],
-      },
-      residents: [
-        resident('archived', { state: 'archived' }),
-        resident('other', { spaceId: 'other-space' }),
-        resident('denied'),
-      ],
-      deniedPersona: ['denied'],
+      circles: [circle('c')], roles: [role('a', 'c')],
+      assignments: { a: [{ member: { kind: 'agent', resident: 'r1' } }] }, ...options,
     })
     const [row] = (await controller.getChart(signal())).circles
-    expect(row?.members).toEqual([expect.objectContaining({ kind: 'human', id: 'ghost', name: 'ghost' })])
-  })
-
-  it('hides a missing persona the same way as a denied one', async () => {
-    const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
-      residents: [resident('r1')],
-      missingPersona: ['r1'],
-    })
-    expect((await controller.getChart(signal())).circles[0]?.members).toEqual([])
-  })
-
-  it('removes a previously visible persona from the response when its ledger was already pending', async () => {
-    const { controller, ledger, assertPageAction } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
-      residents: [resident('r1')],
-    })
-    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
-    ledger.mockReturnValueOnce(read.promise)
-    const pending = controller.getChart(signal())
-    expect(ledger).toHaveBeenCalledTimes(1)
-    assertPageAction.mockImplementation(() => { throw new SpaceStateError('page/forbidden', 'withdrawn') })
-    read.resolve([])
-    const [current] = (await pending).circles
-    expect(current).toMatchObject({ members: [], heartbeat: 'idle' })
-    expect(current?.autonomyLevel).toBeUndefined()
+    expect(row?.roles[0]?.filled).toBe(true)
+    expect(row?.roles[0]?.holder).toBeUndefined()
   })
 
   it('rethrows a registry failure that is not a Space state error', async () => {
     const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
-      residents: [resident('r1')],
-      brokenPersona: true,
+      circles: [circle('c')], roles: [role('a', 'c')],
+      assignments: { a: [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1')], brokenPersona: true,
     })
     await expect(controller.getChart(signal())).rejects.toThrow('registry offline')
   })
 })
 
-describe('access changes during assembly', () => {
-  const humanAndAgent = {
-    circles: [circle('c')],
-    roles: [role('coord-c', 'c'), role('a', 'c', 'A')],
-    assignments: {
-      'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
-      a: [{ member: { kind: 'agent', resident: 'r1' } }],
-    },
-    residents: [resident('r1')],
-  } satisfies Options
-
-  it('refuses a response when the authenticated peer changed while the chart was assembled', async () => {
-    const { controller, ledger } = fixture({ ...humanAndAgent, anyOwner: true })
-    const first = { kind: 'space-member', spaceId: SPACE, principalId: ME } as never
-    const second = { kind: 'space-member', spaceId: SPACE, principalId: 'ghost' } as never
-    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValueOnce(first).mockReturnValueOnce(second)
-    await expect(controller.getChart(signal())).rejects.toMatchObject({
-      code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer changed' },
-    })
-    expect(ledger).toHaveBeenCalled()
-  })
-
-  it('drops members reassigned while a ledger read was pending', async () => {
-    const assignments: Record<string, { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string } }[]> = {
-      'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
-      a: [{ member: { kind: 'agent', resident: 'r1' } }],
-      b: [{ member: { kind: 'agent', resident: 'r1' } }],
-    }
-    const circles = [circle('c')]
-    const { controller, ledger } = fixture({
-      circles, roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B')], assignments, residents: [resident('r1')],
-    })
-    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
-    ledger.mockReturnValue(read.promise)
-    const pending = controller.getChart(signal())
-    await vi.waitFor(() => { expect(ledger).toHaveBeenCalled() })
-    assignments['coord-c'] = [{ member: { kind: 'agent', resident: 'r1' } }]
-    assignments['a'] = [{ member: { kind: 'human', principal: 'ghost' } }]
-    assignments['b'] = [{ member: { kind: 'agent', resident: 'other' } }]
-    read.resolve([])
-    const rows = (await pending).circles
-    expect(rows.map(row => row.id)).toEqual(['c'])
-    expect(rows[0]?.members.map(row => row.kind)).toEqual([])
-  })
-
-  it('drops a circle removed while a ledger read was pending', async () => {
-    const circles = [circle('c')]
-    const { controller, ledger } = fixture({ ...humanAndAgent, circles })
-    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
-    ledger.mockReturnValue(read.promise)
-    const pending = controller.getChart(signal())
-    await vi.waitFor(() => { expect(ledger).toHaveBeenCalled() })
-    circles.splice(0)
-    read.resolve([])
-    expect((await pending).circles).toEqual([])
-  })
-
-  it('accepts an account principal and omits a human whose principal is not a Space member', async () => {
-    const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c'), role('a', 'c', 'A')],
-      assignments: {
-        'coord-c': [{ member: { kind: 'human', principal: 'acct' } }],
-        a: [{ member: { kind: 'human', principal: 'stranger' } }],
-      },
-      principals: { acct: 'Account' },
-      accountPrincipals: ['acct'],
-    })
-    const [row] = (await controller.getChart(signal())).circles
-    expect(row?.members).toEqual([expect.objectContaining({ kind: 'human', id: 'acct', name: 'Account' })])
-  })
-})
-
-describe('heartbeat warnings', () => {
-  it('marks paused, over budget, near budget, and idle residents', async () => {
-    const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B'), role('d', 'c', 'D')],
-      assignments: {
-        'coord-c': [{ member: { kind: 'agent', resident: 'paused' } }],
-        a: [{ member: { kind: 'agent', resident: 'over' } }],
-        b: [{ member: { kind: 'agent', resident: 'near' } }],
-        d: [{ member: { kind: 'agent', resident: 'idle' } }],
-      },
-      residents: [
-        resident('paused', { autonomy: {} as ResidentView['charter']['autonomy'] }),
-        resident('over', { budget: { dailyCostLimitUsd: 5 } }),
-        resident('near', { budget: { dailyCostLimitUsd: 10 } }),
-        resident('idle', { budget: { dailyCostLimitUsd: 0 } }),
-      ],
-      paused: ['paused'],
-      ledger: {
-        over: [{ cost: 9, decision: 'activated' }],
-        near: [{ cost: 9, decision: 'activated' }],
-      },
-    })
-    const members = (await controller.getChart(signal())).circles[0]?.members ?? []
-    expect(members.map(row => [row.id, row.heartbeat, row.warning])).toEqual([
-      ['paused', 'warning', 'paused'],
-      ['over', 'warning', 'budget-exceeded'],
-      ['near', 'warning', 'budget-near'],
-      ['idle', 'idle', undefined],
-    ])
-    expect((await controller.getChart(signal())).circles[0]?.heartbeat).toBe('warning')
-  })
-
-  it('treats a ledger record without a cost as zero', async () => {
-    const { controller } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
-      residents: [resident('r1', { budget: { dailyCostLimitUsd: 10 } })],
-      ledger: { r1: [{ decision: 'activated' }] },
-    })
-    expect((await controller.getChart(signal())).circles[0]?.members[0]?.warning).toBeUndefined()
-  })
-
-  it('applies the configured near-budget percent and ledger page size', async () => {
-    const { controller, ledger } = fixture({
-      circles: [circle('c')],
-      roles: [role('coord-c', 'c')],
-      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
-      residents: [resident('r1', { budget: { dailyCostLimitUsd: 10 } })],
-      ledger: { r1: [{ cost: 5, decision: 'activated' }] },
-      config: { orgChart: { budgetNearPercent: 50, ledgerReadLimit: 7 } },
-    })
-    expect((await controller.getChart(signal())).circles[0]?.members[0]?.warning).toBe('budget-near')
-    expect(ledger.mock.calls[0]?.[1]).toMatchObject({ limit: 7 })
-  })
-})
-
 describe('plugin export', () => {
-  it('mounts the controller and applies defaults', async () => {
+  it('mounts the controller', async () => {
     const { ctx } = fixture()
     await ctx.plugin(plugin, plugin.Config({}))
     expect(OrgChartControllerDefault).toBe(OrgChartController)
     expect(plugin.name).toBe('client-ui-org')
-    expect(plugin.inject).toEqual(['org', 'residents', 'duties', 'agents', 'verifiedSpaceMember', 'spaceRegistry'])
+    expect(plugin.inject).toEqual(['org', 'residents', 'verifiedSpaceMember', 'spaceRegistry'])
     expect(ctx.get('orgChart')).toBeInstanceOf(OrgChartController)
-    const resolved = plugin.Config({})
-    expect(resolved.orgChart.ledgerReadLimit).toBe(1000)
-    expect(resolved.orgChart.budgetNearPercent).toBe(90)
-  })
-
-  it('rejects a near-budget percentage outside 1 to 100', () => {
-    expect(() => Config({ orgChart: { budgetNearPercent: 101 } })).toThrow()
-    expect(() => Config({ orgChart: { budgetNearPercent: 0 } })).toThrow()
-    expect(() => Config({ orgChart: { ledgerReadLimit: 0 } })).toThrow()
   })
 })
 
@@ -535,7 +301,7 @@ describe('local organization binding', () => {
 
 const roleWrites = [
   { name: 'createRole', run: (controller: OrgChartController) => controller.createRole(
-    { circleId: 'c1', name: 'QA', purpose: 'Own checks', accountabilities: [] }, signal()) },
+    { circleId: 'c1', name: 'QA', responsibility: 'Own checks' }, signal()) },
   { name: 'assign', run: (controller: OrgChartController) => controller.assign(
     { roleId: 'ro-1', member: { kind: 'human', id: ME } }, signal()) },
   { name: 'endAssignment', run: (controller: OrgChartController) => controller.endAssignment({ roleId: 'ro-1' }, signal()) },
@@ -557,7 +323,7 @@ describe('role write authority', () => {
 
   it('refuses to update a global role for an ordinary member', async () => {
     const { controller, ctx } = fixture({ owner: 'organization-owner' })
-    await expect(controller.updateRole({ roleId: 'ro-1', name: 'QA', purpose: 'Own checks', accountabilities: [] }, signal()))
+    await expect(controller.updateRole({ roleId: 'ro-1', name: 'QA', responsibility: 'Own checks' }, signal()))
       .rejects.toMatchObject({ code: 'org-chart/forbidden' })
     expect(ctx.org.updateRole).not.toHaveBeenCalled()
   })
@@ -591,23 +357,28 @@ describe('role write authority', () => {
 })
 
 describe('roles and assignments', () => {
-  it('creates a role and maps org validation failures', async () => {
+  it('creates a role from its responsibility and maps org validation failures', async () => {
     const { controller, ctx } = fixture({ circles: [circle('c1')] })
-    expect(await controller.createRole({
-      circleId: 'c1', name: 'QA Lead', purpose: 'Own release checks', accountabilities: ['Verify builds'], templateRef: 'tmpl-1',
-    }, signal())).toEqual({ id: 'created-role' })
-    await expect(controller.createRole({
-      circleId: 'c1', name: ' ', purpose: 'p', accountabilities: [],
-    }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    const draft = { circleId: 'c1', name: 'QA', responsibility: 'Own release checks' }
+    expect(await controller.createRole(draft, signal())).toEqual({ id: 'created-role' })
+    expect(ctx.org.createRole).toHaveBeenCalledWith(
+      { circleId: 'c1', name: 'QA', purpose: 'Own release checks', accountabilities: [] }, expect.any(Function))
+    await expect(controller.createRole({ ...draft, name: ' ' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
     vi.mocked(ctx.org.createRole).mockRejectedValueOnce(new OrgCircleNotFound(CircleId('c1')))
-    await expect(controller.createRole({
-      circleId: 'c1', name: 'QA', purpose: 'p', accountabilities: ['a'],
-    }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    await expect(controller.createRole(draft, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
     const boom = new Error('boom')
     vi.mocked(ctx.org.createRole).mockRejectedValueOnce(boom)
-    await expect(controller.createRole({
-      circleId: 'c1', name: 'QA', purpose: 'p', accountabilities: ['a'],
-    }, signal())).rejects.toBe(boom)
+    await expect(controller.createRole(draft, signal())).rejects.toBe(boom)
+  })
+
+  it('updates a role without dropping stored accountabilities', async () => {
+    const stored = { ...role('ro-1', 'c1'), accountabilities: ['Verify builds'] }
+    const { controller, ctx } = fixture({ circles: [circle('c1')], roles: [stored] })
+    await controller.updateRole({ roleId: 'ro-1', name: ' QA ', responsibility: ' Releases ' }, signal())
+    expect(ctx.org.updateRole).toHaveBeenCalledWith(
+      'ro-1', { name: 'QA', purpose: 'Releases', accountabilities: ['Verify builds'] }, expect.any(Function))
+    await expect(controller.updateRole({ roleId: 'absent', name: 'QA', responsibility: 'x' }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-role' })
   })
 
   it('assigns, hands off, and ends assignments with typed error mapping', async () => {
@@ -660,9 +431,9 @@ describe('roles and assignments', () => {
 
   it('updates a circle and maps validation errors', async () => {
     const { controller, ctx } = fixture({ circles: [circle('c1')] })
-    expect(await controller.updateCircle({ circleId: 'c1', name: 'Renamed', domains: ['eng'], parentId: null }, signal())).toEqual({ id: 'c1' })
+    expect(await controller.updateCircle({ circleId: 'c1', name: 'Renamed', responsibility: 'Care', parentId: null }, signal())).toEqual({ id: 'c1' })
     await expect(controller.updateCircle({ circleId: ' ', name: 'X' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
-    await expect(controller.updateCircle({ circleId: 'c1', domains: ['a', 'a'] }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    await expect(controller.updateCircle({ circleId: 'c1', responsibility: ' ' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
     vi.mocked(ctx.org.updateCircle).mockRejectedValueOnce(new OrgCircleNotFound(CircleId('c1')))
     await expect(controller.updateCircle({ circleId: 'c1', name: 'X' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
   })

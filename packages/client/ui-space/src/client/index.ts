@@ -37,6 +37,8 @@ import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversat
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
 import type { SaveMemberDescription } from './SpaceMembers.tsx'
+import { createSpaceMemberDirectory, type UiSpaceMembers } from './member-directory.ts'
+import { SpaceSignInOverlay } from './SpaceSignInOverlay.tsx'
 import type { PublicLinkActions } from './SpacePublicLink.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
@@ -63,6 +65,8 @@ import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
 
 export type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
+export type { SpaceInvitation, SpaceInvitationResult, SpaceMemberDirectory, SpaceMemberEntry, UiSpaceMembers } from './member-directory.ts'
+export type { SpaceMemberRights, SpaceMemberRole } from './member-rights.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -96,6 +100,8 @@ declare module '@moonweaveai/cordis' {
     uiSpaceNewProject: () => Promise<boolean>
     /** Open the owning setup page in the active Space. */
     uiSpaceNavigateSetup: (destination: 'members' | 'settings' | 'project' | 'mounts') => void
+    /** Members of the active Space and the membership commands offered to the viewer. */
+    uiSpaceMembers: UiSpaceMembers
     /** Current verified member access for protected Client content. */
     uiSpaceMemberAccess: UiSpaceMemberAccess
     /** Display name of the verified member of the current Space, when known. */
@@ -155,6 +161,7 @@ export function apply(ctx: ClientContext): void {
           return browserSso.finish(returned, attempt)
         }, t('space.loginSsoFailed'), signal)
         if (signal.aborted || store.getSnapshot().spaceId !== returned.spaceId) return
+        if (!accepted && store.openAdoptedMemberPage()) return
         store.navigate(accepted ? 'home' : 'members')
         ctx.layout.selectPanel(PANEL_ID)
       })().catch((error: unknown) => {
@@ -242,6 +249,7 @@ export function apply(ctx: ClientContext): void {
       ctx.layout.selectPanel('teams' as MainPanelId)
       return
     }
+    if (destination === 'members' && store.openAdoptedMemberPage()) return
     store.navigate(destination)
     ctx.layout.selectPanel(PANEL_ID)
   }), 'ui-space: setup destinations')
@@ -555,6 +563,17 @@ export function apply(ctx: ClientContext): void {
     await store.refresh()
     return { status: result.ok ? 'saved' : 'conflict' }
   }
+  const signInOpen = createSnapshotStore(false)
+  ctx.effect(() => ctx.provide('uiSpaceMembers', createSpaceMemberDirectory(store, {
+    saveDescription: saveMemberDescription, openSignIn: () => { signInOpen.set(true) },
+  })), 'ui-space: member directory')
+  const signInFace = {
+    t, actions: createSpaceActions(store), startSso, close: () => { signInOpen.set(false) },
+    hooks: { space: store, signInOpen },
+  }
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'space.member-sign-in', locale: NS, inject: () => signInFace,
+  }, SpaceSignInOverlay))
   const injection = {
     t,
     actions: createSpaceActions(store),
