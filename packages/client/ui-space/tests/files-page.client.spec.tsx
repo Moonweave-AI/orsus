@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import * as DataFiles from '@moonweaveai/dsh-data-files'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { SpaceFilesPage, type SpaceFilesPageProps } from '../src/client/SpaceFilesPage.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
@@ -34,6 +35,7 @@ async function fixture() {
   cleanups.push(() => host.dispose())
   await host.ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
   await host.ctx.plugin(WorkspaceRegistry)
+  await host.ctx.plugin(DataFiles, new DataFiles.Config())
   const workspace = await host.ctx.workspaceRegistry.create(directory, 'Linked source')
   const store = new SpaceScreenStore(host.api)
   await store.createSpace('Files')

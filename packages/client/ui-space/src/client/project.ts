@@ -36,6 +36,8 @@ export interface ProjectTab {
   readonly error: string | null
   /** Classified reason of the last failed save; absent when `error` comes from another operation. */
   readonly saveFailure?: ProjectSaveFailure | null
+  /** Editing limit in bytes stated by the latest save refusal. */
+  readonly saveLimit?: number | undefined
   /** View chosen for this file; absent uses the default for its type. */
   readonly mode?: ProjectViewMode
 }
@@ -43,7 +45,7 @@ export interface ProjectTab {
  * Why a save did not complete. `unconfirmed` means no Host answer arrived, so the file may or may not
  * have been written; every value retains the draft.
  */
-export type ProjectSaveFailure = 'conflict' | 'forbidden' | 'invalid-path' | 'repository-metadata' | 'too-large' | 'not-text' | 'unconfirmed' | 'failed'
+export type ProjectSaveFailure = 'conflict' | 'forbidden' | 'invalid-path' | 'repository-metadata' | 'not-saved' | 'too-large' | 'not-text' | 'unconfirmed' | 'failed'
 /** How an open file is displayed. */
 export type ProjectViewMode = 'edit' | 'preview' | 'live'
 /** One of the two editor panes. */

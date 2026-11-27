@@ -178,7 +178,11 @@ function CloseProjectFile({ tab, actions, t }: {
 }
 
 function failureText(tab: ProjectTab, t: SpaceTranslate): string {
-  return tab.saveFailure == null ? tab.error ?? '' : t(`files.save.${tab.saveFailure}`, { message: tab.error ?? '' })
+  if (tab.saveFailure == null) return tab.error ?? ''
+  if (tab.saveFailure === 'too-large' && tab.saveLimit !== undefined) {
+    return t('files.save.too-large-limit', { limit: tab.saveLimit.toLocaleString() })
+  }
+  return t(`files.save.${tab.saveFailure}`, { message: tab.error ?? '' })
 }
 
 /** A failed save, with the two explicit ways out of a conflict. */
