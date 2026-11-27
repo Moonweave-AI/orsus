@@ -93,7 +93,8 @@ describe('rule storage', () => {
       entered.resolve(undefined)
       await release.promise
     }
-    const held = h.ruleDomain.transaction(hold)
+    // The type requires a synchronous callback; an async one holds the write queue until released.
+    const held = h.ruleDomain.transaction(hold as never)
     await entered.promise
     const creating = createRule(h)
     const refused = expect(creating).rejects.toBeInstanceOf(AutomationForbidden)

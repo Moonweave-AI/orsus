@@ -67,8 +67,13 @@ describe('Space card peek', () => {
   function mount(initial: SpaceScreen) {
     const source = createSnapshotStore(initial)
     const actions = {
-      updateTitleDraft: vi.fn(), renamePage: vi.fn(async () => true), discardTitleDraft: vi.fn(), trash: vi.fn(async () => true),
-      updateCellDraft: vi.fn(), discardCellDraft: vi.fn(), setCell: vi.fn(async () => true),
+      updateTitleDraft: vi.fn<SpaceActions['updateTitleDraft']>(),
+      renamePage: vi.fn<SpaceActions['renamePage']>(async () => true),
+      discardTitleDraft: vi.fn<SpaceActions['discardTitleDraft']>(),
+      trash: vi.fn<SpaceActions['trash']>(async () => true),
+      updateCellDraft: vi.fn<SpaceActions['updateCellDraft']>(),
+      discardCellDraft: vi.fn<SpaceActions['discardCellDraft']>(),
+      setCell: vi.fn<SpaceActions['setCell']>(async () => true),
     }
     const closePeek = vi.fn()
     const guards: Array<() => boolean> = []
@@ -76,7 +81,8 @@ describe('Space card peek', () => {
     const useSpace = <T,>(select: (value: SpaceScreen) => T): T => select(state)
     const element = () => <SidePeekContext.Provider value={{ body: null, guard: (ask) => { guards.push(ask); return () => {} } }}>
       <SpaceCardPeek id={spaceCardPeekId(target)} useSpace={useSpace}
-        actions={actions as SpaceActions} t={key => zh[key]} openPage={() => {}} closePeek={closePeek} />
+        actions={actions as Pick<SpaceActions, keyof typeof actions> as SpaceActions}
+        t={key => zh[key]} openPage={() => {}} closePeek={closePeek} />
     </SidePeekContext.Provider>
     const view = render(element())
     const show = (next: SpaceScreen) => { state = next; source.set(next); view.rerender(element()) }

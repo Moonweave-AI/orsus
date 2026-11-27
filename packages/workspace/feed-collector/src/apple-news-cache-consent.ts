@@ -1,7 +1,7 @@
 /** Atomic purpose-specific local News cache consent shared by concrete channel and editorial consumers. */
 import { createHash, randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
-import { userInfo } from 'node:os'
+import { userInfo, type UserInfo } from 'node:os'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CredentialKey, CredentialRecord } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
@@ -205,7 +205,7 @@ export class AppleNewsCacheConsent<C extends AppleNewsCacheFailureConnection> {
  * @param signal - Ownership-check cancellation.
  * @returns The current user; an unsupported platform or a changed user or home identity throws.
  */
-export async function currentAppleNewsUser(signal: AbortSignal): Promise<ReturnType<typeof userInfo>> {
+export async function currentAppleNewsUser(signal: AbortSignal): Promise<UserInfo<string>> {
   signal.throwIfAborted()
   if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
   const user = userInfo()
