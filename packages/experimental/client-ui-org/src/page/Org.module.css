@@ -1,0 +1,357 @@
+/* Organization page and drawers: hairline sections, no nested boxes. */
+
+.page {
+  box-sizing: border-box;
+  container-type: inline-size;
+  width: min(1200px, 100%);
+  min-width: 0;
+  margin-inline: auto;
+  padding: 0 32px 80px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+:global([data-platform='darwin']) .page {
+  padding-inline-start: max(32px, var(--dsh-frame-leading-clearance, 0px));
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 48px;
+  padding-block: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tabs {
+  max-width: 320px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  margin-bottom: 12px;
+}
+
+.search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.select,
+.field select,
+.field textarea,
+.field input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 0;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-bottom-color: var(--dsw-alias-brand-accent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.chip:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: start;
+}
+
+.table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.link,
+.sublink {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.link:hover,
+.sublink:hover {
+  text-decoration: underline;
+}
+
+.sublink {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.subline {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.muted {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.spend {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.spend progress {
+  width: 100%;
+  max-width: 120px;
+  height: 4px;
+  border: 0;
+  appearance: none;
+  background: var(--dsw-alias-border-l1);
+}
+
+.spend progress::-webkit-progress-bar {
+  background: var(--dsw-alias-border-l1);
+}
+
+.spend progress::-webkit-progress-value {
+  background: var(--dsw-alias-brand-accent);
+}
+
+.spend progress[data-over]::-webkit-progress-value {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.archived {
+  margin-top: 16px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.archived ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.safety {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.drawer {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin-inline: auto;
+  padding: 16px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.drawer h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.section h3 {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.field select,
+.field textarea,
+.field input {
+  width: 100%;
+  font-size: 14px;
+}
+
+.error {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.danger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.credentials {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.credentials dt {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.credentials dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (width <= 640px) {
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .table tr {
+    padding-block: 8px;
+    border-bottom: 1px solid var(--dsw-alias-border-l1);
+  }
+
+  .table td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .table td[data-label]:not(:empty)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--dsw-alias-label-tertiary);
+    font-size: 11px;
+  }
+}
+
+@media (width <= 640px) {
+  .page {
+    padding-inline: 16px;
+  }
+}

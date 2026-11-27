@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
-/** Browser registration of the organization-chart main panel and its sidebar entry. */
+/** The organization page and its drawers, registered in the shell against scripted Remotes and member directory. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
-import { MemberChart } from '../src/chart/member-chart.ts'
-import { OrgChartIcon } from '../src/chart/OrgChartIcon.tsx'
-import { en } from '../src/chart/locales.ts'
-import { PANEL_ID } from '../src/chart/mount.ts'
-import { port } from './support.client.ts'
-import { PANEL_ID as WORKFORCE_PANEL_ID } from '../src/workforce/mount.ts'
-import { en as workforceCopy } from '../src/workforce/locales.ts'
-import { ok, port as workforcePort } from './workforce.support.client.ts'
+import type { SpaceMemberDirectory } from '@moonweaveai/dsh-client-ui-space/client'
+import { pagesInject, registerPages } from '../src/client/pages.ts'
+import { entityId } from '../src/page/entity.ts'
+import { en } from '../src/page/locales.ts'
+import { DETAIL_PANEL_ID, ORG_PEEK, PANEL_ID } from '../src/page/mount.ts'
+import { chart, members as memberRows, roster } from './org.fixture.client.ts'
+import { ok } from './support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -21,129 +20,151 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup(strictRemote = false) {
+async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
-  const scripted = port()
-  const workforce = workforcePort()
-  const modelCatalog = vi.fn(async () => ok({ groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model A' }] }] }))
-  const pluginInventory = vi.fn(async () => ok({ agentPresets: [{ id: 'reviewer', rows: [{ enabled: true, moduleName: 'review-tool' }] }] }))
-  const capabilityInventory = vi.fn(async () => ok({
-    skills: [{ id: 'review', label: 'Review skill' }], mcpServers: [{ id: 'docs', label: 'Docs server' }],
-  }))
-  const listRolePresets = vi.fn(async () => ok([{ role: 'Data analyst', presetId: 'reviewer' }]))
-  runtime.remote.provideNamespaces({
-    orgChart: scripted, workforcePage: { ...workforce, listRolePresets },
-    session: { modelCatalog }, pluginInventory: { list: pluginInventory }, residentProfile: { capabilityInventory },
-  })
-  const selectPanel = vi.fn((id: string) => {
-    if (!runtime.slots.entries('main').some(entry => 'key' in entry.options && entry.options.key === id)) {
-      throw new Error(`main panel ${id} is not registered`)
-    }
-  })
-  if (strictRemote) {
-    runtime.ctx.provide('layout', { selectPanel } as never)
-    const namespaces = new Set(['orgChart', 'workforcePage', 'session', 'pluginInventory', 'residentProfile'])
-    runtime.ctx.set('remote', new Proxy(runtime.remote, {
-      get(target, property, receiver) {
-        if (typeof property === 'string' && namespaces.has(property)) throw new Error(`Read remote.${property} as a mounted service`)
-        return Reflect.get(target, property, receiver)
-      },
-    }) as never)
+  const orgChart = {
+    getChart: vi.fn(async () => ok(chart)),
+    createCircle: vi.fn(async () => ok({ id: 'support' })),
+    assign: vi.fn(async () => ok({ roleId: 'reviewer', memberKind: 'human', memberId: 'new', since: 1 })),
+    listAssignmentCandidates: vi.fn(async () => ok([{ kind: 'agent', id: 'res-2', name: 'Drifter' }])),
   }
-  const locale = new LocaleRuntime(runtime.ctx)
-  const controller = new AbortController()
-  const listeners = new Set<() => void>()
-  let access: { readonly signal: AbortSignal | undefined; readonly revision: number } = { signal: controller.signal, revision: 0 }
-  const withdraw = (): void => {
-    controller.abort()
-    access = { signal: undefined, revision: 1 }
-    for (const listener of listeners) listener()
-  }
+  const listRoster = vi.fn(async () => ok(roster))
+  runtime.remote.provideNamespaces({ orgChart, residentProfile: { listRoster } })
+  let access = { signal: new AbortController().signal as AbortSignal | undefined, revision: 0 }
+  const accessListeners = new Set<() => void>()
   runtime.ctx.provide('uiSpaceMemberAccess', {
     getSnapshot: () => access,
     subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      accessListeners.add(listener)
+      return () => { accessListeners.delete(listener) }
     },
   })
+  const withdraw = (): void => {
+    access = { signal: undefined, revision: 1 }
+    for (const listener of accessListeners) listener()
+  }
+  const directory = createSnapshotStore<SpaceMemberDirectory>({
+    status: 'ready', spaceId: 'studio', spaceTitle: 'Studio', identity: 'studio:ada', signedInName: null,
+    members: [...memberRows], canInvite: true, invitableRoles: ['owner', 'admin', 'member', 'guest'], error: null,
+  })
+  const adopted: (() => void)[] = []
+  const spaceMembers = {
+    getSnapshot: directory.getSnapshot,
+    subscribe: directory.subscribe,
+    refresh: vi.fn(async () => {}),
+    invite: vi.fn(async () => ({ ok: true as const, principalId: 'new' })),
+    openSignIn: vi.fn(),
+    adoptPage: vi.fn((open: () => void) => {
+      adopted.push(open)
+      return () => { adopted.splice(adopted.indexOf(open), 1) }
+    }),
+  }
+  runtime.ctx.provide('uiSpaceMembers', spaceMembers as never)
+  const layout = { selectPanel: vi.fn() }
+  runtime.ctx.provide('layout', layout as never)
+  const sidePeek = { register: vi.fn(() => () => {}), open: vi.fn(() => true), back: vi.fn(() => true) }
+  runtime.ctx.provide('sidePeek', sidePeek as never)
+  runtime.ctx.provide('breadcrumbs', { register: vi.fn(() => () => {}) } as never)
+  const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
+    'shell.peek': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
-    'sidebar.panel.badge': { kind: 'list', scope: 'root' },
   })
-  const handle = await runtime.mount({ inject: [...inject], apply })
-  return {
-    runtime, handle, scripted, withdraw, selectPanel, workforce, modelCatalog, pluginInventory, capabilityInventory, listRolePresets,
+  const handle = await runtime.mount({ inject: [...pagesInject], apply: registerPages })
+  const agents = { open: vi.fn(() => true), create: vi.fn(() => true), subscribe: vi.fn(() => () => {}) }
+  const provideAgents = async (): Promise<void> => {
+    await act(async () => { runtime.ctx.provide('uiResidentAgents', agents) })
   }
+  const page = () => runtime.renderSlot('main', {}, { entryKey: PANEL_ID }).view
+  const drawer = (id: ReturnType<typeof entityId>) => runtime.renderSlot('shell.peek', { id }, { entryKey: ORG_PEEK }).view
+  return { runtime, handle, orgChart, listRoster, spaceMembers, adopted, layout, sidePeek, agents, provideAgents, page, drawer, withdraw }
 }
 
-describe('organization chart browser plugin', () => {
-  it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
-    const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.orgChart', 'remote.workforcePage'])
-    const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
-    expect(main).toHaveLength(1)
-    expect(main[0]).toMatchObject({
-      component: MemberChart,
-      locale: 'org-chart',
-      options: { key: PANEL_ID },
-    })
-    const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
-    expect(sidebar).toHaveLength(1)
-    expect(sidebar[0]).toMatchObject({ component: OrgChartIcon })
-    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 8 })
-    const entry = sidebar[0]
-    const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
-      ? (entry.options.label as () => string)()
-      : undefined
-    expect(label).toBe(en['nav'])
-    expect(runtime.ctx.locale.bind('org-chart')('nav')).toBe(en['nav'])
-    await handle.dispose()
-    expect(runtime.slots.entries('main')).toHaveLength(0)
-    expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+const tab = (view: Awaited<ReturnType<typeof setup>>['page'] extends () => infer V ? V : never, name: string) => {
+  fireEvent.click(view.getByRole('tab', { name }))
+}
+
+describe('organization page', () => {
+  it('registers its panels, takes over member management, and offers agent hiring once agent drawers load', async () => {
+    const shell = await setup()
+    expect(shell.runtime.slots.entries('main').map(entry => 'key' in entry.options ? entry.options.key : undefined))
+      .toEqual([DETAIL_PANEL_ID, PANEL_ID])
+    expect(shell.runtime.ctx.get('uiHireAgent')).toBeUndefined()
+    await shell.provideAgents()
+    await waitFor(() => { expect(shell.runtime.ctx.get('uiHireAgent')).toBeDefined() })
+    expect(shell.runtime.ctx.get('uiHireAgent')?.()).toBe(true)
+    expect(shell.agents.create).toHaveBeenCalledOnce()
+    shell.adopted[0]?.()
+    expect(shell.layout.selectPanel).toHaveBeenCalledWith(PANEL_ID)
+    await shell.handle.dispose()
+    expect(shell.adopted).toEqual([])
+    expect(shell.runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('renders the page through the main slot with the mounted port', async () => {
-    const { runtime, scripted } = await setup()
-    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await slot.view.findByRole('heading', { level: 1 })
-    expect(scripted.getChart).toHaveBeenCalledTimes(1)
+  it('opens a vacant role, a standalone agent, and a member without a role from each view', async () => {
+    const shell = await setup()
+    await shell.provideAgents()
+    const view = shell.page()
+    fireEvent.click(await view.findByRole('button', { name: 'Vacant role: Reviewer' }))
+    fireEvent.click(view.getByRole('button', { name: 'Unassigned agent: Drifter' }))
+    fireEvent.click(view.getByRole('button', { name: 'Unassigned member: Grace' }))
+    expect(shell.sidePeek.open.mock.calls).toEqual([
+      [{ kind: ORG_PEEK, id: 'role:reviewer' }], [{ kind: ORG_PEEK, id: 'member:grace' }],
+    ])
+    expect(shell.agents.open).toHaveBeenCalledWith('res-2')
+    tab(view, en['tab.roles'])
+    expect(view.getByRole('button', { name: en['roles.assign'] })).toBeTruthy()
+    tab(view, en['tab.roster'])
+    fireEvent.click(view.getByRole('button', { name: 'Drifter' }))
+    expect(shell.agents.open).toHaveBeenCalledTimes(2)
+    fireEvent.click(view.getByRole('button', { name: en['kind.archived'] }))
+    expect(view.getByRole('button', { name: 'Retired' })).toBeTruthy()
+    // A chip the next view cannot apply falls back to everything.
+    tab(view, en['tab.graph'])
+    expect(view.getByRole('button', { name: en['kind.all'] }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('withdraws already loaded chart details when the browser loses its member lease', async () => {
-    const { runtime, withdraw } = await setup()
-    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await slot.view.findByRole('heading', { level: 1 })
-    act(withdraw)
-    expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
-    await slot.view.findByText(en['error.unauthenticated'])
+  it('withdraws organization data when member access ends', async () => {
+    const shell = await setup()
+    const view = shell.page()
+    await view.findByRole('button', { name: 'Team: Product' })
+    await act(async () => { shell.withdraw() })
+    expect(view.queryByRole('button', { name: 'Team: Product' })).toBeNull()
+    expect(view.getByText(en['error.unauthenticated'])).toBeTruthy()
   })
 
-  it('loads hiring catalogs from mounted namespaces under the strict Remote façade', async () => {
-    const { runtime, modelCatalog, pluginInventory, capabilityInventory, listRolePresets } = await setup(true)
-    const page = runtime.renderSlot('main', {}, { entryKey: WORKFORCE_PANEL_ID })
-    fireEvent.click(await page.view.findByRole('button', { name: workforceCopy['requisition.new'] }))
-    fireEvent.change(screen.getByLabelText(workforceCopy['field.role']), { target: { value: 'Data analyst' } })
-    expect(await screen.findByRole('option', { name: 'Provider · Model A' })).toHaveProperty('value', 'provider/model')
-    for (const option of ['Review skill', 'Docs server', 'review-tool']) {
-      expect(screen.getByRole('checkbox', { name: option })).toBeTruthy()
-    }
-    expect(modelCatalog).toHaveBeenCalledOnce()
-    expect(pluginInventory).toHaveBeenCalledOnce()
-    expect(capabilityInventory).toHaveBeenCalledOnce()
-    expect(listRolePresets).toHaveBeenCalledOnce()
-    expect(screen.queryByText(workforceCopy['capabilities.unavailable'])).toBeNull()
-    fireEvent.change(screen.getByLabelText(workforceCopy['field.role']), { target: { value: 'Missing template' } })
-    expect(screen.getByText(workforceCopy['field.roleNeedsTemplate'])).toBeTruthy()
-    expect(screen.getByRole('button', { name: workforceCopy['form.submit'] })).toHaveProperty('disabled', true)
+  it('creates a team from its name and responsibility, then shows it', async () => {
+    const shell = await setup()
+    const view = shell.drawer(entityId({ type: 'new-team' }))
+    fireEvent.change(await view.findByLabelText(en['team.name']), { target: { value: 'Support' } })
+    const create = view.getByRole('button', { name: en['form.create'] })
+    expect(create).toHaveProperty('disabled', true)
+    fireEvent.change(view.getByLabelText(en['team.responsibility']), { target: { value: 'Help customers' } })
+    await act(async () => { fireEvent.click(create) })
+    expect(shell.orgChart.createCircle).toHaveBeenCalledWith(
+      { name: 'Support', responsibility: 'Help customers' }, expect.any(AbortSignal))
+    expect(shell.sidePeek.back).toHaveBeenCalledOnce()
+    expect(shell.sidePeek.open).toHaveBeenCalledWith({ kind: ORG_PEEK, id: 'team:support' })
   })
 
-  it('draws the sidebar glyph at the size the sidebar asks for', () => {
-    const { container } = render(<OrgChartIcon size={16} />)
-    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  it('invites a member, assigns the chosen vacant role, and keeps the sign-in details', async () => {
+    const shell = await setup()
+    const view = shell.drawer(entityId({ type: 'invite' }))
+    fireEvent.change(view.getByLabelText(en['invite.name']), { target: { value: 'New Person' } })
+    fireEvent.change(view.getByLabelText(en['invite.email']), { target: { value: 'new@example.test' } })
+    fireEvent.change(view.getByLabelText(en['invite.password']), { target: { value: 'temporary-password' } })
+    fireEvent.change(await view.findByLabelText(en['invite.orgRole']), { target: { value: 'reviewer' } })
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: en['invite.submit'] })) })
+    expect(shell.spaceMembers.invite).toHaveBeenCalledWith(
+      { name: 'New Person', email: 'new@example.test', password: 'temporary-password', role: 'member' })
+    expect(shell.orgChart.assign).toHaveBeenCalledWith(
+      { roleId: 'reviewer', member: { kind: 'human', id: 'new' } }, expect.any(AbortSignal))
+    const ready = await view.findByRole('heading', { name: en['invite.ready'] })
+    expect(within(ready.parentElement as HTMLElement).getByText('temporary-password')).toBeTruthy()
   })
 })

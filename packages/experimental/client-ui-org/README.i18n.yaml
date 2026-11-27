@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-org/README.md
 /:
-  en: 705e515b90b32d7d
-  zh: 21bf15d25bb010e3
+  en: fb020c96d381ea25
+  zh: 5a8cfee1b0f3e6ec
 /moonweaveai-dsh-experimental-client-ui-org:
   en: 31692eb772b4b0c6
   zh: 7e5c67da34e2b94a
 /moonweaveai-dsh-experimental-client-ui-org/summary:
-  en: 1ab165cfb6274b42
-  zh: cb694b5779908810
+  en: a8fab1415b1ff618
+  zh: 3d3c159da02a50f1
 /moonweaveai-dsh-experimental-client-ui-org/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package:
-  en: 30037ad3c54d0ce5
-  zh: 532f3ae2378327e6
+  en: 4e5e297c1b84ffce
+  zh: 4ce44f99c72ddb11
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package/configuration:
-  en: c55eca06062fc51f
-  zh: 525fc0546ad62535
+  en: 4446218ba87a9524
+  zh: cdf316b072612ee0
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package/what-the-page-shows:
-  en: 46eda15c9e1b245a
-  zh: f80f14984bae7956
-/moonweaveai-dsh-experimental-client-ui-org/use-this-package/what-the-workforce-page-shows:
-  en: 03ee2a45f095c7ef
-  zh: ca6baf5b3863481e
+  en: 18cbbb9c94f72db3
+  zh: 724dea0b5d34f7a3
+/moonweaveai-dsh-experimental-client-ui-org/use-this-package/access:
+  en: 5191cac5bb3163c6
+  zh: 2f2fa7a6917e8b9a
 /moonweaveai-dsh-experimental-client-ui-org/understand-the-implementation:
-  en: ff0328dd44778938
-  zh: dabd31d2070b1f86
+  en: 19dbb008f4499a79
+  zh: d98ea4133d7700d3
 /moonweaveai-dsh-experimental-client-ui-org/further-exploration:
-  en: 6aea666353d7c845
-  zh: a5c5ffdc04b150fb
+  en: 5d301b95e2870d58
+  zh: ecc90d4dafcad184
 /moonweaveai-dsh-experimental-client-ui-org/model-experience:
   en: 9e307e415af62ba9
   zh: 89c09ebfd79704e0
@@ -39,8 +39,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-org/known-limitations-and-deferred-work:
-  en: 3373a2bf87c2019c
-  zh: 530150f3d8355100
+  en: 7f8b652b0e256417
+  zh: ba473980b03f18a1
 /moonweaveai-dsh-experimental-client-ui-org/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

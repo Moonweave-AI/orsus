@@ -15,11 +15,11 @@ import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { ManagementField } from './SpaceTaskManagement.tsx'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'
 import landingCss from './SpaceLanding.module.css'
+import { canInviteMembers, invitableRoles, spaceMemberRights, spaceMemberRoles as roles, type SpaceMemberRole } from './member-rights.ts'
 import css from './SpacePage.module.css'
 import descriptionCss from './SpaceMemberRoleDescription.module.css'
 
-const roles = ['owner', 'admin', 'member', 'guest'] as const
-type Role = typeof roles[number]
+type Role = SpaceMemberRole
 type MemberAction = 'name' | 'password' | 'remove' | 'description'
 
 /**
@@ -90,12 +90,11 @@ export function SpaceMembers({
     && [member.name, member.email ?? ''].some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
   const selected = active.find(member => member.principalId === editor?.id)
   const hasOtherOwner = active.filter(member => member.role === 'owner').length > 1
-  const canInvite = viewerRole === 'owner' || viewerRole === 'admin'
-  const canRemove = (role: Role): boolean => viewerRole === 'owner' && (role !== 'owner' || hasOtherOwner)
-    || viewerRole === 'admin' && (role === 'member' || role === 'guest')
-  const canRename = (id: string, role: Role): boolean => viewerRole === 'owner' || id === viewerId || canRemove(role)
-  const canDescribe = (id: string): boolean => saveDescription !== undefined && (canInvite || viewerRole === 'member' && id === viewerId)
-  const canReset = (id: string): boolean => credentialIds.includes(id) && (id === viewerId || viewerRole === 'owner')
+  const viewer = { role: viewerRole, id: viewerId }
+  const canInvite = canInviteMembers(viewer)
+  const rights = (member: { principalId: string; role: Role; human: boolean }) => spaceMemberRights(viewer, member, {
+    hasOtherOwner, hasCredential: credentialIds.includes(member.principalId), canSaveDescription: saveDescription !== undefined,
+  })
   const edit = (id: string, kind: MemberAction, value = ''): void => {
     rowAnchors.current.get(id)?.focus()
     setEditor({ id, kind })
@@ -187,10 +186,11 @@ export function SpaceMembers({
           <th scope="col">{t('space.memberStatus')}</th><th scope="col" aria-label={t('page.actions')} /></tr></thead>
         <tbody>{visible.map((member) => {
           const actions: MenuEntry[] = []
-          if (canRename(member.principalId, member.role)) actions.push({ id: 'name', label: t('space.memberEditName') })
-          if (member.human && canDescribe(member.principalId)) actions.push({ id: 'description', label: t('space.memberDescriptionEdit') })
-          if (canReset(member.principalId)) actions.push({ id: 'password', label: t('space.memberResetPassword') })
-          if (canRemove(member.role)) actions.push({ id: 'remove', label: t('member.remove'), danger: true })
+          const can = rights(member)
+          if (can.rename) actions.push({ id: 'name', label: t('space.memberEditName') })
+          if (can.describe) actions.push({ id: 'description', label: t('space.memberDescriptionEdit') })
+          if (can.resetPassword) actions.push({ id: 'password', label: t('space.memberResetPassword') })
+          if (can.remove) actions.push({ id: 'remove', label: t('member.remove'), danger: true })
           return <tr key={member.principalId}>
             <td><span className={landingCss.person}>
               <span aria-hidden="true" className={landingCss.initial}>{Array.from(member.name)[0]}</span>
@@ -201,7 +201,7 @@ export function SpaceMembers({
                   : <span className={`${landingCss.muted} ${descriptionCss.description}`}>{member.roleDescription}</span>}
               </span>
             </span></td>
-            <td>{viewerRole !== 'owner' || member.role === 'owner' && !hasOtherOwner
+            <td>{!can.setRole
               ? <span className={landingCss.roleBadge}>{t(`role.${member.role}`)}</span>
               : <SpaceValuePicker label={t('member.role')} value={member.role} locked={busy} t={t}
                 options={roles.map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
@@ -244,7 +244,7 @@ export function SpaceMembers({
         </ManagementField>
         <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={15} />}>
           <SpaceValuePicker label={t('member.role')} value={role} locked={busy} t={t}
-            options={roles.filter(id => viewerRole === 'owner' || id === 'member' || id === 'guest').map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
+            options={invitableRoles(viewer).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
             onSelect={(next) => { if (next === 'owner' || next === 'admin' || next === 'member' || next === 'guest') setRole(next) }} />
         </ManagementField>
         <ManagementField label={t('space.inviteTemporary')} icon={<IconSettingsOutlineRegular size={15} />}>
@@ -275,7 +275,7 @@ export function SpaceMembers({
         closeForm()
         onBack()
       }} />}
-    {editor?.kind === 'description' && selected?.human && canDescribe(selected.principalId) && saveDescription !== undefined
+    {editor?.kind === 'description' && selected !== undefined && rights(selected).describe && saveDescription !== undefined
       ? <MemberDescriptionEditor key={`${viewerId}:${selected.principalId}`} description={selected.roleDescription}
         save={(draft, expected) => saveDescription(selected.principalId, draft, expected)} t={t}
         onClose={() => { setEditor(undefined) }} /> : null}

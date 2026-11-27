@@ -448,47 +448,6 @@ Organization owner operations over the Bus and recipient-scoped watchdog alerts.
 
 Source: [`packages/experimental/client-ui-org/src/governance/controller.ts`](../../packages/experimental/client-ui-org/src/governance/controller.ts)
 
-<a id="ctxorgteamtemplates--orgteamtemplatescontroller"></a>
-
-### `ctx.orgTeamTemplates` — `OrgTeamTemplatesController`
-
-Host controller for owner-only metadata exports and explicit, repeatable Workforce drafts.
-
-```ts cordis-catalog
-/**
- * List templates' selectable circles, residents, and local role names.
- * @param signal - cancels the read.
- * @returns directory entries in the bound organization.
- */
-@Remote directory(signal: AbortSignal): TemplateDirectory | null
-
-/**
- * Export a circle's current resident roster or one resident's identity and role.
- * @param request - exact source entry selected by the owner.
- * @param signal - cancels the read.
- * @returns portable Markdown containing only names and role titles.
- */
-@Remote exportTemplate(request: TemplateExportRequest, signal: AbortSignal): TemplateExport
-
-/**
- * Parse and normalize Markdown for review without drafting a requisition.
- * @param request - the source Markdown or catalog entry.
- * @param signal - cancels the read.
- * @returns fields the owner will review and the corresponding fingerprint.
- */
-@Remote previewTemplate(request: TemplatePreviewRequest, signal: AbortSignal): TemplatePreview
-
-/**
- * Confirm the reviewed roster as ordinary Workforce requisitions. Repeated requests return the same rows.
- * @param request - reviewed file, target circle, and selected local roles.
- * @param signal - prevents drafting another row after cancellation.
- * @returns committed entries and whether any row still needs to be retried.
- */
-@Remote async importTemplate(request: TemplateImportRequest, signal: AbortSignal): Promise<TemplateImportReceipt>
-```
-
-Source: [`packages/experimental/client-ui-org/src/team-templates/controller.ts`](../../packages/experimental/client-ui-org/src/team-templates/controller.ts)
-
 <a id="ctxrituals--ritualservice"></a>
 
 ### `ctx.rituals` — `RitualService`

@@ -9677,16 +9677,13 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      yaml:
-        specifier: ^2.9.0
-        version: 2.9.1
+      d3-force:
+        specifier: ^3.0.0
+        version: 3.0.0
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
-      '@moonweaveai/dsh-agent':
-        specifier: workspace:*
-        version: link:../../core/agent
       '@moonweaveai/dsh-api-gateway':
         specifier: workspace:*
         version: link:../../api/gateway
@@ -9696,21 +9693,18 @@ importers:
       '@moonweaveai/dsh-api-remotes':
         specifier: workspace:*
         version: link:../../api/remotes
-      '@moonweaveai/dsh-api-session-controller':
+      '@moonweaveai/dsh-brand':
         specifier: workspace:*
-        version: link:../../api/session-controller
+        version: link:../../util/brand
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
+      '@moonweaveai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
-      '@moonweaveai/dsh-client-ui-approval':
-        specifier: workspace:*
-        version: link:../../client/ui-approval
-      '@moonweaveai/dsh-client-ui-conversation':
-        specifier: workspace:*
-        version: link:../../client/ui-conversation
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
@@ -9732,9 +9726,6 @@ importers:
       '@moonweaveai/dsh-experimental-agent-bus':
         specifier: workspace:*
         version: link:../agent-bus
-      '@moonweaveai/dsh-experimental-budget':
-        specifier: workspace:*
-        version: link:../budget
       '@moonweaveai/dsh-experimental-client-ui-resident':
         specifier: workspace:*
         version: link:../client-ui-resident
@@ -9750,30 +9741,33 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-resident-profile-controller':
+        specifier: workspace:*
+        version: link:../resident-profile-controller
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
       '@moonweaveai/dsh-experimental-watchdog':
         specifier: workspace:*
         version: link:../watchdog
-      '@moonweaveai/dsh-experimental-workforce':
-        specifier: workspace:*
-        version: link:../workforce
-      '@moonweaveai/dsh-session':
-        specifier: workspace:*
-        version: link:../../core/session
-      '@moonweaveai/dsh-session-persistence':
-        specifier: workspace:*
-        version: link:../../session/session-persistence
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      '@moonweaveai/dsh-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@types/d3-force':
+        specifier: ^3.0.10
+        version: 3.0.10
       react:
         specifier: ^18.2.0
         version: 18.3.1

@@ -166,14 +166,6 @@ export interface CorrectFactResult {
   readonly ok: true
 }
 
-/** Host-registered capabilities selected by stable id. */
-export interface CapabilityInventory {
-  /** Skills available in the unscoped Host skill registry. */
-  readonly skills: readonly { readonly id: string; readonly label: string }[]
-  /** Configured MCP server names. */
-  readonly mcpServers: readonly { readonly id: string; readonly label: string }[]
-}
-
 /** Request to open the main thread of a resident. */
 export interface OpenResidentThreadRequest {
   /** Resident to contact. */

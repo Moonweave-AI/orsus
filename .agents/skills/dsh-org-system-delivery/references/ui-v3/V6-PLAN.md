@@ -89,3 +89,4 @@ Each item is open.
 - Files: no focused tests cover the sidebar tree, breadcrumbs or session wiring.
 - Files: `saveProject` now requires data-files and refuses backslash or reserved-trash names. A reported cap near 1 MiB did not reproduce (1.49 MB saved with default settings); check the limit over the wire.
 - Security review: the Host-only `DataAccess.assertDelegatedGrant` lets a page grant replace the files source role check (the adapter then authorizes the mount as `owner`); confirm no wire or model path can set it, that delegated reads stay internal, and that page saves now obey the files-source limits and no longer recreate a missing file.
+- Organization page: update `organization-chart.e2e.ts` and its overlay; pending workforce requests have no UI and the Inbox review link for them does nothing; dashboards still read `workforce`; `resident.profile*` slots are not rendered; team history UI is gone and its data stays; check 0px tab shift and 390px layout.

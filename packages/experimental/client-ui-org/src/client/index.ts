@@ -1,16 +1,12 @@
-/** Browser entry: the organization chart and the Workforce page. */
+/** Browser entry: the organization page and its safety controls. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import remote from '@moonweaveai/dsh-experimental-client-ui-org/remote'
 import { pagesInject, registerPages } from './pages.ts'
 
-export type { OrgChartKey } from '../chart/locales.ts'
+export type { OrgKey } from '../page/locales.ts'
 export type { OrgChartPort } from '../chart/port.ts'
-export { OrgChart, type OrgChartInjected, type OrgChartProps } from '../chart/OrgChart.tsx'
-export type { WorkforceKey } from '../workforce/locales.ts'
-export type { WorkforcePort } from '../workforce/port.ts'
-export { Workforce, type WorkforceInjected, type WorkforceProps, type WorkforceTab } from '../workforce/Workforce.tsx'
 
 /** Services used to mount the generated methods and register the pages. */
 export const inject = ['remote', 'slots', 'locale']

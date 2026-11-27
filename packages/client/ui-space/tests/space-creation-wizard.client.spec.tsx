@@ -29,8 +29,10 @@ it('validates the name, creates once, and opens the chosen setup screen', async 
   expect(createSpace).toHaveBeenCalledWith('Product studio')
   await act(async () => { pending.resolve({ id: 'studio' }); await pending.promise })
   expect(await screen.findByRole('heading', { name: t('space.wizardCreated', { name: 'Product studio' }) })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en['create.wizard.members'] }))
-  expect(onFinish).toHaveBeenCalledWith('members-invite')
+  expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
+    .toEqual([en['create.wizard.link'], en['settings.heading'], en['create.wizard.finish']])
+  fireEvent.click(screen.getByRole('button', { name: en['create.wizard.link'] }))
+  expect(onFinish).toHaveBeenCalledWith('settings-folders')
 })
 
 it('retries the identity save without creating another Space', async () => {

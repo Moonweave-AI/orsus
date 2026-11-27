@@ -3575,37 +3575,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'orgTeamTemplates',
-    summary: 'Host controller for owner-only metadata exports and explicit, repeatable Workforce drafts.',
-    description: 'Host controller for owner-only metadata exports and explicit, repeatable Workforce drafts.',
-    methods: [
-      {
-        signature: '@Remote directory(signal: AbortSignal): TemplateDirectory | null',
-        description: 'List templates\' selectable circles, residents, and local role names.',
-        parameters: [{ name: 'signal', description: 'cancels the read.' }],
-        returns: 'directory entries in the bound organization.',
-      },
-      {
-        signature: '@Remote exportTemplate(request: TemplateExportRequest, signal: AbortSignal): TemplateExport',
-        description: 'Export a circle\'s current resident roster or one resident\'s identity and role.',
-        parameters: [{ name: 'request', description: 'exact source entry selected by the owner.' }, { name: 'signal', description: 'cancels the read.' }],
-        returns: 'portable Markdown containing only names and role titles.',
-      },
-      {
-        signature: '@Remote previewTemplate(request: TemplatePreviewRequest, signal: AbortSignal): TemplatePreview',
-        description: 'Parse and normalize Markdown for review without drafting a requisition.',
-        parameters: [{ name: 'request', description: 'the source Markdown or catalog entry.' }, { name: 'signal', description: 'cancels the read.' }],
-        returns: 'fields the owner will review and the corresponding fingerprint.',
-      },
-      {
-        signature: '@Remote async importTemplate(request: TemplateImportRequest, signal: AbortSignal): Promise<TemplateImportReceipt>',
-        description: 'Confirm the reviewed roster as ordinary Workforce requisitions. Repeated requests return the same rows.',
-        parameters: [{ name: 'request', description: 'reviewed file, target circle, and selected local roles.' }, { name: 'signal', description: 'prevents drafting another row after cancellation.' }],
-        returns: 'committed entries and whether any row still needs to be retried.',
-      },
-    ],
-  },
-  {
     key: 'otel',
     summary: 'Shared transport provider.',
     description: 'Shared transport provider. Mounting creates no queue, identity, or network connection.',
@@ -14324,14 +14293,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PortableRequisitionImport {\n    readonly entryKey: string;\n    readonly residentName: string;\n}',
   },
   {
-    name: 'PortableTemplate',
-    declaration: 'export interface PortableTemplate {\n    readonly kind: \'team\' | \'bot\';\n    readonly name: string;\n    readonly members: readonly PortableTemplateMember[];\n    readonly pausedRoutines?: readonly string[];\n}',
-  },
-  {
-    name: 'PortableTemplateMember',
-    declaration: 'export interface PortableTemplateMember {\n    readonly name: string;\n    readonly role: string;\n    readonly purpose?: string;\n}',
-  },
-  {
     name: 'PostedChat',
     declaration: 'export interface PostedChat {\n    readonly message: ChatMessage;\n    readonly trigger: TriggerEvent;\n    readonly deliveries: readonly ChatDelivery[];\n}',
   },
@@ -17208,40 +17169,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
   },
   {
-    name: 'TemplateDirectory',
-    declaration: 'export interface TemplateDirectory {\n    readonly circles: readonly {\n        readonly id: CircleId;\n        readonly name: string;\n    }[];\n    readonly residents: readonly {\n        readonly id: ResidentId;\n        readonly name: string;\n    }[];\n    readonly roles: readonly string[];\n}',
-  },
-  {
-    name: 'TemplateExport',
-    declaration: 'export interface TemplateExport {\n    readonly markdown: string;\n    readonly filename: \'team.md\' | \'bot.md\';\n}',
-  },
-  {
-    name: 'TemplateExportRequest',
-    declaration: 'export type TemplateExportRequest = {\n    readonly kind: \'team\';\n    readonly circleId: CircleId;\n} | {\n    readonly kind: \'bot\';\n    readonly residentId: ResidentId;\n};',
-  },
-  {
-    name: 'TemplateImportEntry',
-    declaration: 'export interface TemplateImportEntry {\n    readonly id: RequisitionId;\n    readonly name: string;\n    readonly status: \'created\' | \'existing\';\n}',
-  },
-  {
-    name: 'TemplateImportReceipt',
-    declaration: 'export interface TemplateImportReceipt {\n    readonly entries: readonly TemplateImportEntry[];\n    readonly status: \'complete\' | \'partial\';\n}',
-  },
-  {
-    name: 'TemplateImportRequest',
-    declaration: 'export interface TemplateImportRequest extends TemplatePreviewRequest {\n    readonly fingerprint: string;\n    readonly circleId: CircleId;\n    readonly roles: readonly string[];\n}',
-  },
-  {
     name: 'TemplateOptions',
     declaration: 'export interface TemplateOptions {\n    readonly circleId?: CircleId | undefined;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly facilitator?: MemberRef | undefined;\n    readonly schedule?: RitualSchedule | undefined;\n    readonly pageTemplate?: string | undefined;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
-  },
-  {
-    name: 'TemplatePreview',
-    declaration: 'export interface TemplatePreview {\n    readonly template: PortableTemplate;\n    readonly fingerprint: string;\n}',
-  },
-  {
-    name: 'TemplatePreviewRequest',
-    declaration: 'export interface TemplatePreviewRequest {\n    readonly markdown: string;\n}',
   },
   {
     name: 'TerminalBackend',

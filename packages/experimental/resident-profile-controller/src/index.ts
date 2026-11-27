@@ -22,7 +22,7 @@ import { registerCharterAccess } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
 import { Config, type ConfigInput } from './config.ts'
-import { configuredMcpServers, readPluginCatalog } from './plugin-catalog.ts'
+import { readPluginCatalog } from './plugin-catalog.ts'
 import { dailySpend, modelUsage, visibleRoles } from './roster.ts'
 import {
   agentUnavailable,
@@ -44,7 +44,6 @@ import type {
   RosterAgent,
   UpdateAgentRequest,
   UpdateAgentResult,
-  CapabilityInventory,
   CorrectFactRequest,
   CorrectFactResult,
   GetProfileRequest,
@@ -419,35 +418,6 @@ export class ResidentProfileController extends TypertRemoteService {
     if (request.paused) await duties.pause(resident.id, 'Paused by the Space owner', actor)
     else await duties.resume(resident.id, actor)
     return { paused: duties.isPaused(resident.id) }
-  }
-
-  /**
-   * Read registered skills and configured MCP servers from the Host.
-   * @param signal - optional cancellation signal.
-   * @returns public identifiers and labels without connector configuration.
-   */
-  @Remote
-  async capabilityInventory(signal?: AbortSignal): Promise<CapabilityInventory> {
-    signal?.throwIfAborted()
-    const requester = this.authenticate()
-    this.assertHuman(requester)
-    const skills = this.ctx.get('skills')
-    const names = new Set((await skills?.list({ signal }) ?? []).map(skill => skill.name))
-    const presets = this.ctx.get('agentPresets')
-    if (skills !== undefined && presets !== undefined && (await presets.list()).some(preset =>
-      preset.id === 'resident' && preset.broken === undefined)) {
-      await using scope = await presets.acquireScope('resident')
-      for (const skill of await skills.list({ scope: scope.key, signal })) {
-        if (skill.invocation.modelInvocable) names.add(skill.name)
-      }
-    }
-    const servers = configuredMcpServers(this.ctx)
-    signal?.throwIfAborted()
-    this.assertHuman(this.reauthenticate(requester))
-    return {
-      skills: [...names].map(name => ({ id: name, label: name })),
-      mcpServers: [...servers].map(server => ({ id: server, label: server })),
-    }
   }
 
   /**

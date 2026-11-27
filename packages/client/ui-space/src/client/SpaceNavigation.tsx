@@ -321,7 +321,8 @@ export function SpaceNavigation({
           items={[
             ...screen.spaces.map(space => ({ id: space.id, label: space.title })),
             { type: 'separator', id: 'space-management' },
-            { id: '$members', label: t('nav.members'), icon: <IconUsersOutlineRegular size={16} /> },
+            ...screen.membersRelocated === true ? []
+              : [{ id: '$members', label: t('nav.members'), icon: <IconUsersOutlineRegular size={16} /> }],
             { id: '$mounts', label: t('mounts.heading'), icon: <IconFolderOpenOutlineRegular size={16} /> },
             { id: '$settings', label: t('settings.heading'), icon: <IconSettingsOutlineRegular size={16} /> },
             { type: 'separator', id: 'space-create' },
