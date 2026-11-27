@@ -165,7 +165,7 @@ export class SpaceChat implements SpaceChatService {
     const mentioned = mentionedResidents(content, known)
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
-    const direct = directRecipient(channel, author)?.resident
+    const direct = directRecipient(channel, author)
     const addressed = direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
     const targets = uniqueResidents([...addressed, ...covered].filter(notAuthor))
     const mentionedSet = new Set<ResidentId>(addressed)
@@ -492,8 +492,9 @@ export class SpaceChat implements SpaceChatService {
   }
 
   /**
-   * Deliver to one resident without throwing. One delivery path per resident: duty admission when
-   * mounted; without duties only direct mentions receive a `chat` message.
+   * Deliver to one resident without throwing. One delivery path per resident: when duties are mounted,
+   * the direct-message route for {@link directSender} and duty admission otherwise; without duties only
+   * direct mentions receive a `chat` message.
    */
   private async deliverResident(
     message: ChatMessage,
@@ -510,12 +511,12 @@ export class SpaceChat implements SpaceChatService {
     }
     let decision: AdmissionDecision | DirectMessageDecision
     try {
-      const direct = targetDutyId === undefined ? directRecipient(channel, message.author) : undefined
-      if (direct?.resident === resident) {
+      const sender = targetDutyId === undefined ? this.directSender(channel, message.author, resident, mentioned) : undefined
+      if (sender !== undefined) {
         decision = await duties.deliverDirectMessage({
           eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}`),
           residentId: resident,
-          sender: direct.sender,
+          sender,
           conversationId: channel.id,
           messageId: message.id,
           occurredAt: new Date(message.createdAt),
@@ -540,6 +541,19 @@ export class SpaceChat implements SpaceChatService {
       }
     }
     return { status: 'skipped', resident, reason: decision.reason, detail: decision.message }
+  }
+
+  /**
+   * The person whose message reaches this agent by the direct-message route: a post in their two-member
+   * direct message with it, or a mention of it in a channel that no `respond` duty of it covers.
+   * An agent author never gets one, so agents cannot start each other's turns through this route.
+   */
+  private directSender(
+    channel: ChatChannel, author: MemberRef, resident: ResidentId, mentioned: boolean,
+  ): Extract<MemberRef, { kind: 'human' }> | undefined {
+    if (author.kind !== 'human') return undefined
+    if (directRecipient(channel, author) === resident) return author
+    return mentioned && !respondResidents(this.residents, channel).includes(resident) ? author : undefined
   }
 
   private triggerForResident(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerEvent {
@@ -600,13 +614,12 @@ function isMember(channel: ChatChannel, member: MemberRef): boolean {
   return channel.members.some(item => memberKey(item) === memberKey(member))
 }
 
-/** The person and the agent when a person posts in their two-member direct message with that agent. */
-function directRecipient(channel: ChatChannel, author: MemberRef):
-  { readonly resident: ResidentId; readonly sender: Extract<MemberRef, { kind: 'human' }> } | undefined {
+/** The agent when a person posts in their two-member direct message with that agent. */
+function directRecipient(channel: ChatChannel, author: MemberRef): ResidentId | undefined {
   if (channel.scope.kind !== 'dm' || channel.projectionOf !== undefined || channel.members.length !== 2
     || author.kind !== 'human') return undefined
   const peer = channel.members.find(member => memberKey(member) !== memberKey(author))
-  return peer?.kind === 'agent' ? { resident: peer.resident, sender: author } : undefined
+  return peer?.kind === 'agent' ? peer.resident : undefined
 }
 
 /** The logged user message a resident thread receives for one chat message. */

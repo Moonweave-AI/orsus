@@ -305,6 +305,8 @@ describe('space-chat', () => {
       scope: { kind: 'group', ref: 'g-1' },
       members: [harness.human, harness.agentA, harness.agentB],
     })
+    harness.residents.set(harness.agentA.resident, view(harness.agentA.resident, 'Ada', [respondDuty('d-a', {})]))
+    harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-b', {})]))
     harness.admit.current = event => Promise.resolve(event.targets?.[0] === harness.agentA.resident
       ? {
         decision: 'activated', eventId: event.id, residentId: harness.agentA.resident, dutyId: DutyId('d'),
@@ -338,6 +340,8 @@ describe('space-chat', () => {
       scope: { kind: 'group', ref: 'g-1' },
       members: [harness.human, harness.agentA, harness.agentB],
     })
+    harness.residents.set(harness.agentA.resident, view(harness.agentA.resident, 'Ada', [respondDuty('d-a', {})]))
+    harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-b', {})]))
     harness.admit.current = event => Promise.resolve({
       decision: 'dropped',
       eventId: event.id,
@@ -365,6 +369,7 @@ describe('space-chat', () => {
       scope: { kind: 'group', ref: 'g-1' },
       members: [harness.human, harness.agentA],
     })
+    harness.residents.set(harness.agentA.resident, view(harness.agentA.resident, 'Ada', [respondDuty('d-a', {})]))
     harness.admit.current = event => Promise.resolve({
       decision: 'deferred', eventId: event.id, residentId: harness.agentA.resident, dutyId: DutyId('d'),
       until: new Date('2026-11-13T00:00:00.000Z'), reason: 'quiet-hours',
@@ -374,21 +379,17 @@ describe('space-chat', () => {
     expect(harness.followups).toEqual([])
   })
 
-  it('skips direct mentions when admission drops them for no route', async () => {
+  it("skips an agent's mention when admission drops it for no route", async () => {
     const harness = await setup({ duties: true })
     const channel = await harness.chat.createChannel({
       scope: { kind: 'group', ref: 'g-1' },
       members: [harness.human, harness.agentA, harness.agentB],
     })
-    harness.paused.add(harness.agentB.resident)
-    const posted = await harness.chat.postMessage(harness.human, {
-      channelId: channel.id,
-      content: '@agent:resident-a @agent:resident-b',
-    })
+    const posted = await harness.chat.postMessage(harness.agentA, { channelId: channel.id, content: '@agent:resident-b' })
     expect(posted.deliveries).toEqual([
-      { status: 'skipped', resident: harness.agentA.resident, reason: 'no-route', detail: undefined },
       { status: 'skipped', resident: harness.agentB.resident, reason: 'no-route', detail: undefined },
     ])
+    expect(harness.directMessages).toEqual([])
     expect(harness.followups).toHaveLength(0)
   })
 
@@ -434,6 +435,8 @@ describe('space-chat', () => {
       scope: { kind: 'group', ref: 'g-1' },
       members: [harness.human, harness.agentA, harness.agentB],
     })
+    harness.residents.set(harness.agentA.resident, view(harness.agentA.resident, 'Ada', [respondDuty('d-a', {})]))
+    harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-b', {})]))
     harness.admit.current = (event) => {
       if (event.targets?.[0] === harness.agentA.resident) return Promise.reject(new Error('duty store down'))
       return Promise.resolve({
@@ -496,6 +499,8 @@ describe('space-chat', () => {
     const channel = await chat.createChannel({
       scope: { kind: 'group', ref: 'g' }, members: [harness.human, harness.agentA, harness.agentB],
     })
+    harness.residents.set(harness.agentA.resident, view(harness.agentA.resident, 'Ada', [respondDuty('d-a', {})]))
+    harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-b', {})]))
     const posted = await chat.postMessage(harness.human, {
       channelId: channel.id, content: '@agent:resident-a @agent:resident-b',
     })

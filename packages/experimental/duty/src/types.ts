@@ -186,7 +186,7 @@ export interface DirectMessage {
   readonly residentId: ResidentId
   /** The person who wrote the message. The caller authenticates this person. */
   readonly sender: Extract<MemberRef, { readonly kind: 'human' }>
-  /** Direct conversation. Its work thread topic is `chat:<conversationId>`. */
+  /** Direct message, or channel that mentions the resident. Its work thread topic is `chat:<conversationId>`. */
   readonly conversationId: string
   /** Stable message id. One id reaches one resident once per process. */
   readonly messageId: string

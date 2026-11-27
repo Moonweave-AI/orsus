@@ -192,6 +192,33 @@ describe('a direct message to an agent', () => {
     expect(h.directMessages).toEqual([])
   })
 
+  it("sends a person's mention without a covering duty by the direct-message route, once per agent", async () => {
+    const h = await boot({ duties: true })
+    h.residents.set(h.agentA.resident, view(h.agentA.resident, 'Ada', [respondDuty('elsewhere', { channelId: 'other' })]))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', [respondDuty('here', {})]))
+    const channel = await h.chat.createChannel({
+      scope: { kind: 'group', ref: 'g' }, members: [h.human, h.agentA, h.agentB],
+    })
+    h.admitDirect.current = message => Promise.resolve({
+      decision: 'activated', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+      topicKey: TopicKey(`chat:${channel.id}`), sessionId: SessionId('mention-session'),
+    })
+    const posted = await h.chat.postMessage(h.human, {
+      channelId: channel.id,
+      content: `@agent:${h.agentA.resident} @agent:${h.agentA.resident} @agent:${h.agentB.resident} look`,
+    })
+    expect(h.directMessages).toEqual([expect.objectContaining({
+      eventId: `chat:${posted.message.id}:${h.agentA.resident}`, residentId: h.agentA.resident, sender: h.human,
+      conversationId: channel.id, messageId: posted.message.id,
+    })])
+    expect(h.directMessages[0]?.message.source).toMatchObject({ kind: 'chat', channelId: channel.id })
+    expect(h.dutyEvents.map(event => event.targets)).toEqual([[h.agentB.resident]])
+    expect(posted.deliveries[0]).toEqual({
+      status: 'delivered', resident: h.agentA.resident, mode: 'activated', via: 'duty', sessionId: 'mention-session',
+    })
+    expect(posted.message.runs).toEqual([{ resident: h.agentA.resident, sessionId: 'mention-session', via: 'duty' }])
+  })
+
   it('reports an archived agent as unavailable', async () => {
     const h = await boot()
     h.residents.set(h.agentA.resident, { ...view(h.agentA.resident, 'Ada', []), state: 'archived' })
