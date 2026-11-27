@@ -11,27 +11,6 @@ export type CalendarSourceView = SpaceViewOwnerProps['view']
 /** One database column definition. */
 export type CalendarProperty = SpaceViewOwnerProps['properties'][number]
 
-/** Ritual kinds a page may supply. The list mirrors the rituals package kinds; an unknown kind draws the generic label. */
-export const CALENDAR_RITUAL_KINDS = [
-  'standup', 'weekly-review', 'monthly-objectives', 'sprint-planning', 'sprint-review', 'incident', 'retro',
-] as const
-
-/** Ritual kind of an occurrence. */
-export type CalendarRitualKind = (typeof CALENDAR_RITUAL_KINDS)[number]
-
-/** One scheduled ritual occurrence the page supplies. */
-export interface CalendarOccurrence {
-  /** Stable id of the occurrence, such as the ritual run id. */
-  readonly id: string
-  readonly kind: CalendarRitualKind
-  /** Ritual name shown on the calendar. */
-  readonly title: string
-  /** Scheduled instant in epoch milliseconds. The view places it on the local day of the calendar time zone. */
-  readonly at: number
-  /** Circle the ritual belongs to, shown in the day list when present. */
-  readonly circleName?: string | undefined
-}
-
 /** Range one grid shows. */
 export type CalendarMode = 'month' | 'week'
 
@@ -43,11 +22,9 @@ export interface CalendarSettings {
   readonly end: string | null
   /** Property whose cell text is shown as a category label, or null. */
   readonly colorBy: string | null
-  /** Whether ritual occurrences supplied by the page are drawn. */
-  readonly includeRituals: boolean
 }
 
-/** Largest number of rows plus occurrences one calendar processes; the rest are reported in a notice. */
+/** Largest number of rows one calendar processes; the rest are reported in a notice. */
 export const CALENDAR_ITEM_CAP = 20_000
 /** Items listed for one day before the day list reports the rest as a count. */
 export const CALENDAR_DAY_LIST_CAP = 100
@@ -65,8 +42,6 @@ export interface CalendarZone {
   readonly name: string
   /** Day number of the local date of an instant, or null when the instant is outside the supported years. */
   readonly localDay: (epochMs: number) => number | null
-  /** Local `HH:mm` of an instant. Defined only for instants `localDay` accepts. */
-  readonly localTime: (epochMs: number) => string
 }
 
 /**
@@ -84,10 +59,8 @@ export function viewerZone(): string {
  */
 export function resolveZone(name: string): CalendarZone | null {
   let dateFormat: Intl.DateTimeFormat
-  let timeFormat: Intl.DateTimeFormat
   try {
     dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: name, year: 'numeric', month: 'numeric', day: 'numeric' })
-    timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: name, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   } catch (_error: unknown) {
     // An unknown zone name is reported to the caller as null; the view shows its own notice.
     return null
@@ -99,8 +72,7 @@ export function resolveZone(name: string): CalendarZone | null {
     const day = dayOf(Number(fields['year']), Number(fields['month']), Number(fields['day']))
     return day !== null && day >= CALENDAR_MIN_DAY && day <= CALENDAR_MAX_DAY ? day : null
   }
-  const localTime = (epochMs: number): string => timeFormat.format(epochMs)
-  return { name, localDay, localTime }
+  return { name, localDay }
 }
 
 function dayOf(year: number, month: number, date: number): number | null {
@@ -190,19 +162,15 @@ export function buildGrid(focus: number, mode: CalendarMode, weekStart: number):
   return { mode, first, last: first + count * 7 - 1, monthFirst, monthLast, columns, weeks }
 }
 
-/** One dated row or ritual occurrence placed on the calendar. */
+/** One dated row placed on the calendar. */
 export interface CalendarItem {
   readonly key: string
-  readonly kind: 'row' | 'ritual'
-  /** Page id of a row, or the occurrence id of a ritual. */
+  /** Page id of the row. */
   readonly id: string
   readonly title: string
   readonly startDay: number
   readonly endDay: number
-  /** Local `HH:mm` of a ritual occurrence, or the empty string for a row. */
-  readonly time: string
-  readonly ritualKind: CalendarRitualKind | null
-  /** Circle name of a ritual, or the `colorBy` cell text of a row. Null when empty. */
+  /** The `colorBy` cell text of the row. Null when empty. */
   readonly label: string | null
 }
 
@@ -219,22 +187,20 @@ export interface CalendarModel {
   readonly today: number
   /** Rows that have no usable date. */
   readonly undated: number
-  /** Ritual occurrences with an unusable instant. */
-  readonly skipped: number
   /** Items beyond {@link CALENDAR_ITEM_CAP}. Zero when nothing was dropped. */
   readonly dropped: number
-  /** Rows first, ordered by start day, title, then id, followed by occurrences by instant, title, then id. */
+  /** Rows ordered by start day, title, then id. */
   readonly items: readonly CalendarItem[]
 }
 
 function problemModel(problem: Exclude<CalendarProblem, null>, zone: CalendarZone | null, today: number): CalendarModel {
-  return { problem, missingEnd: false, zone, today, undated: 0, skipped: 0, dropped: 0, items: [] }
+  return { problem, missingEnd: false, zone, today, undated: 0, dropped: 0, items: [] }
 }
 
 /**
  * Read the calendar settings stored on a view.
  * @param view - saved view.
- * @returns the settings, or null when `date` or `includeRituals` is missing or malformed.
+ * @returns the settings, or null when `date` is missing or the configuration is malformed.
  */
 export function calendarSettings(view: CalendarSourceView): CalendarSettings | null {
   const config = view.config
@@ -243,11 +209,10 @@ export function calendarSettings(view: CalendarSourceView): CalendarSettings | n
   const refs = Array.isArray(date) ? date : [date]
   const [start, end = null] = refs
   const colorBy = config['colorBy']
-  const includeRituals = config['includeRituals']
   const text = (value: unknown): value is string => typeof value === 'string' && value !== ''
-  if (!text(start) || (end !== null && !text(end)) || refs.length > 2 || typeof includeRituals !== 'boolean') return null
+  if (!text(start) || (end !== null && !text(end)) || refs.length > 2) return null
   if (colorBy !== undefined && !text(colorBy)) return null
-  return { start, end, colorBy: colorBy ?? null, includeRituals }
+  return { start, end, colorBy: colorBy ?? null }
 }
 
 function rowDay(text: string, zone: CalendarZone): number | null {
@@ -284,7 +249,6 @@ export function buildCalendar(input: {
   readonly properties: readonly CalendarProperty[]
   readonly rows: readonly SpaceViewRow[]
   readonly values: SpaceViewOwnerProps['values']
-  readonly occurrences: readonly CalendarOccurrence[]
   readonly timeZone: string
   readonly weekStart: number
   readonly now: number
@@ -302,9 +266,7 @@ export function buildCalendar(input: {
   const colorProperty = settings.colorBy === null ? undefined : properties.find(property => property.id === settings.colorBy)
   const values = indexValues(input.values)
   const rows: CalendarItem[] = []
-  const rituals: CalendarItem[] = []
   let undated = 0
-  let skipped = 0
   let dropped = 0
   for (const row of input.rows) {
     const startDay = rowDay(cellText(row, startProperty, values), zone)
@@ -319,31 +281,13 @@ export function buildCalendar(input: {
     const endDay = endProperty === undefined ? null : rowDay(cellText(row, endProperty, values), zone)
     const label = colorProperty === undefined ? '' : cellText(row, colorProperty, values).trim()
     rows.push({
-      key: `row:${row.id}`, kind: 'row', id: row.id, title: row.title, startDay, endDay: endDay === null || endDay < startDay ? startDay : endDay,
-      time: '', ritualKind: null, label: label === '' ? null : label,
+      key: `row:${row.id}`, id: row.id, title: row.title, startDay, endDay: endDay === null || endDay < startDay ? startDay : endDay,
+      label: label === '' ? null : label,
     })
   }
-  if (settings.includeRituals) {
-    for (const occurrence of input.occurrences) {
-      const day = zone.localDay(occurrence.at)
-      if (day === null) {
-        skipped += 1
-        continue
-      }
-      if (rows.length + rituals.length >= CALENDAR_ITEM_CAP) {
-        dropped += 1
-        continue
-      }
-      rituals.push({
-        key: `ritual:${occurrence.id}`, kind: 'ritual', id: occurrence.id, title: occurrence.title, startDay: day, endDay: day,
-        time: zone.localTime(occurrence.at), ritualKind: occurrence.kind, label: occurrence.circleName ?? null,
-      })
-    }
-  }
   rows.sort((left, right) => left.startDay - right.startDay || ordered(left, right))
-  rituals.sort((left, right) => left.startDay - right.startDay || textOrder(left.time, right.time) || ordered(left, right))
   const missingEnd = settings.end !== null && endProperty === undefined
-  return { problem: null, missingEnd, zone, today, undated, skipped, dropped, items: [...rows, ...rituals] }
+  return { problem: null, missingEnd, zone, today, undated, dropped, items: rows }
 }
 
 /** One item on one day. `continued` is true for the days after the item's first day. */
@@ -352,11 +296,10 @@ export interface CalendarEntry {
   readonly continued: boolean
 }
 
-/** Items of one day. `entries` stops at {@link CALENDAR_DAY_LIST_CAP}; `rows` and `rituals` count every item. */
+/** Items of one day. `entries` stops at {@link CALENDAR_DAY_LIST_CAP}; `rows` counts every item. */
 export interface CalendarDay {
   readonly entries: readonly CalendarEntry[]
   readonly rows: number
-  readonly rituals: number
 }
 
 /** Items of a visible range, by day. */
@@ -364,37 +307,32 @@ export interface CalendarBuckets {
   readonly days: ReadonlyMap<number, CalendarDay>
   /** Distinct rows overlapping the range. */
   readonly rows: number
-  /** Distinct ritual occurrences inside the range. */
-  readonly rituals: number
 }
 
 /**
  * Place items on the days of a range. An item spanning a month boundary appears on every day it covers inside the range.
- * @param items - model items, rows before occurrences.
+ * @param items - model items.
  * @param first - first day of the range.
  * @param last - last day of the range.
- * @returns the days that hold items, and the distinct counts.
+ * @returns the days that hold items, and the distinct count.
  */
 export function bucketItems(items: readonly CalendarItem[], first: number, last: number): CalendarBuckets {
-  const days = new Map<number, { entries: CalendarEntry[]; rows: number; rituals: number }>()
+  const days = new Map<number, { entries: CalendarEntry[]; rows: number }>()
   let rows = 0
-  let rituals = 0
   for (const item of items) {
     if (item.endDay < first || item.startDay > last) continue
-    if (item.kind === 'row') rows += 1
-    else rituals += 1
+    rows += 1
     for (let day = Math.max(item.startDay, first); day <= Math.min(item.endDay, last); day += 1) {
       let bucket = days.get(day)
       if (bucket === undefined) {
-        bucket = { entries: [], rows: 0, rituals: 0 }
+        bucket = { entries: [], rows: 0 }
         days.set(day, bucket)
       }
-      if (item.kind === 'row') bucket.rows += 1
-      else bucket.rituals += 1
+      bucket.rows += 1
       if (bucket.entries.length < CALENDAR_DAY_LIST_CAP) bucket.entries.push({ item, continued: day > item.startDay })
     }
   }
-  return { days, rows, rituals }
+  return { days, rows }
 }
 
 /**

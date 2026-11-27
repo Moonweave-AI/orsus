@@ -22,7 +22,6 @@ interface ModalBaseProps {
   contentClassName?: string
   shortcutModal?: string
   onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
-  backdropBlur?: boolean
   placement?: 'center' | 'end' | 'palette'
 }
 
@@ -32,7 +31,7 @@ type ModalProps = ModalBaseProps & (
 )
 
 /**
- * Render a centered, body-portaled modal over a blurred page mask.
+ * Render a centered, body-portaled modal over an unblurred page scrim.
  *
  * `placement="end"` renders a trailing-edge sheet. Under a {@link RightPanelContext}
  * a top-level sheet holds the single right panel: it asks the current holder to
@@ -55,7 +54,6 @@ type ModalProps = ModalBaseProps & (
  * data-modal-autofocus instead of React autoFocus to preserve return focus.
  * @param props.footer - action row (Cancel / Create).
  * @param props.contentClassName - optional class for a scrollable content region.
- * @param props.backdropBlur - disable when the caller already blurs the page; defaults to true.
  * @param props.shortcutModal - command scope allowed by shortcut owners; unnamed
  * dialogs block application commands unless their owner allows the "other" scope.
  * @param props.headless - render children directly in the card (no default
@@ -65,7 +63,7 @@ type ModalProps = ModalBaseProps & (
  */
 export function Modal({
   open, onClose, title, closeLabel, description, children, footer, className, contentClassName,
-  onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, placement = 'center',
+  onKeyDownCapture, headless = false, shortcutModal, placement = 'center',
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
   const rightPanel = useContext(RightPanelContext)
@@ -164,7 +162,7 @@ export function Modal({
 
   const overlay = (
     <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
-      <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={onClose} />
+      <div className={css.mask} aria-hidden="true" onClick={onClose} />
       <div
         ref={dialog}
         tabIndex={-1}

@@ -20,7 +20,7 @@ export function OnboardingConfirmation({ kind, t, busy, canRecharge, onClose, on
   }) {
   const credit = kind !== 'skip'
   const title = t(credit ? 'onboardingNoCreditTitle' : 'onboardingSkipTitle')
-  return <Modal open headless backdropBlur={false} title={title} onClose={onClose}>
+  return <Modal open headless title={title} onClose={onClose}>
     <div className={css.confirmation}>
       <div className={css.confirmationHeading}><h2>{title}</h2>
         <button type="button" className={css.confirmationClose} aria-label={t('close')} onClick={onClose}><IconCloseOutlineRegular size={14} /></button>

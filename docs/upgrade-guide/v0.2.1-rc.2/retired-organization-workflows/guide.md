@@ -20,6 +20,7 @@ English | [中文](guide.zh.md)
 - Dashboards drop stored `workforce` cards when reading, and refuse writes that contain one.
 - `a2a-call` automation actions fail unless a deployment provides `ctx.a2aPeers`.
 - The `G M` and `G W` shortcuts are removed.
+- `CalendarView` no longer accepts `occurrences`, and `client-ui-space-views` no longer exports `CalendarOccurrence` or `CalendarRitualKind`. The calendar ignores `includeRituals`.
 - Knowledge answers require an active assistant that Workforce admits for assignment.
 - `agent-bus` registers the organization directory itself when `ctx.org` is mounted.
 

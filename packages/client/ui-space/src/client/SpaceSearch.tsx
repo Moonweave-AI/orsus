@@ -70,7 +70,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
   }
   const creators = snapshot?.principals.filter(principal => snapshot.pageMeta.some(meta => meta.createdBy === principal.id)) ?? []
   const filtered = creator !== '' || parent !== '' || after !== '' || before !== ''
-  return <Modal open headless title={t('search')} onClose={onClose} className={css.dialog ?? ''} backdropBlur={false}>
+  return <Modal open headless title={t('search')} onClose={onClose} className={css.dialog ?? ''}>
     <div className={css.searchBar}>
       <IconSearchOutlineRegular size={20} />
       <input data-modal-autofocus aria-label={t('search')} placeholder={t('search.placeholder')} value={query}

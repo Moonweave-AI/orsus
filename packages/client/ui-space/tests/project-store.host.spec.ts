@@ -686,6 +686,24 @@ describe('editing, saving, discarding and closing', () => {
     expect(reads).toEqual(['source', 'source'])
   })
 
+  it('keeps the conflict and the loaded digest when text is typed while a discard reloads', async () => {
+    const gate = deferred<unknown>()
+    const saveProject = vi.fn(async (_request: { expectedDigest: string }) => refused('Changed', 'space-project/conflict'))
+    const h = harness({ readProject: () => gate.promise, saveProject })
+    h.seed({ [key]: tab({ draft: 'mine', saveFailure: 'conflict', error: 'Changed' }) })
+    const loaded = h.project().tabs[key]!.digest
+    const running = h.store.discardProjectFile(key)
+    const live = h.project().tabs[key]!
+    h.seed({ [key]: { ...live, draft: 'typed meanwhile', editVersion: live.editVersion + 1 } })
+    gate.resolve(ok(file('src/a.txt', 'external', 'digest-external')))
+    await running
+    expect(h.project().tabs[key]).toMatchObject({
+      draft: 'typed meanwhile', digest: loaded, saveFailure: 'conflict', error: 'Changed', saving: false,
+    })
+    await h.store.saveProjectFile(key)
+    expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({ expectedDigest: loaded }))
+  })
+
   it('asks before closing unsaved text, and closes only the captured file after the decision holds', async () => {
     const gate = deferred<unknown>()
     let reply: () => Promise<unknown> = async () => refused('Conflict')

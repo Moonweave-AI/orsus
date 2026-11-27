@@ -675,15 +675,18 @@ export class ProjectStore {
     }
     const latest = this.projectState(scope), buffer = latest.tabs[key]
     if (buffer === undefined) return
-    const unchanged = buffer.editVersion === tab.editVersion
-    const currentText = buffer.draft ?? (buffer.body.kind === 'text' ? buffer.body.text : null)
-    const updated: ProjectTab = result.ok ? { ...buffer, body: result.value.body, digest: result.value.digest,
-      relativePath: result.value.relativePath,
-      ...(result.dataObject === undefined ? {} : { dataObject: result.dataObject }),
-      saveFailure: null,
-      writable: result.value.writable, desktopAvailable: result.value.desktopAvailable, draft: unchanged ? null : currentText,
-      reset: unchanged ? buffer.reset + 1 : buffer.reset, saving: false, error: null }
-      : { ...buffer, saving: false, error: result.error.message }
+    let updated: ProjectTab
+    if (!result.ok) updated = { ...buffer, saving: false, error: result.error.message }
+    else if (buffer.editVersion !== tab.editVersion) {
+      // The newer input was written against the loaded revision, so its digest and any conflict stay.
+      updated = { ...buffer, saving: false,
+        draft: buffer.draft ?? (buffer.body.kind === 'text' ? buffer.body.text : null) }
+    } else {
+      updated = { ...buffer, body: result.value.body, digest: result.value.digest, relativePath: result.value.relativePath,
+        ...(result.dataObject === undefined ? {} : { dataObject: result.dataObject }),
+        writable: result.value.writable, desktopAvailable: result.value.desktopAvailable, draft: null,
+        reset: buffer.reset + 1, saving: false, error: null, saveFailure: null }
+    }
     this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
   }
 

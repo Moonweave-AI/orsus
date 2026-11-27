@@ -10,7 +10,6 @@ import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-
 import { CalendarView, type CalendarViewProps } from '../src/calendar/CalendarView.tsx'
 import { en, zh } from '../src/calendar/locales.ts'
 import { CALENDAR_VIEW_KIND, registerCalendarView } from '../src/calendar/mount.ts'
-import type { CalendarOccurrence, CalendarRitualKind } from '../src/calendar/model.ts'
 import css from '../src/calendar/CalendarView.module.css'
 
 const runtimes: SlotTestRuntime[] = []
@@ -54,10 +53,6 @@ const properties: SpaceViewOwnerProps['properties'] = [
 const config = { date: ['start', 'end'], includeRituals: true }
 const NOW = Date.UTC(2026, 10, 13, 15, 0)
 
-function occurrence(id: string, at: number, title: string, kind: CalendarRitualKind = 'standup', circleName?: string): CalendarOccurrence {
-  return { id, kind, title, at, circleName }
-}
-
 function make(patch: Partial<CalendarViewProps> = {}): CalendarViewProps {
   return {
     view: makeView(config),
@@ -72,10 +67,6 @@ function make(patch: Partial<CalendarViewProps> = {}): CalendarViewProps {
       ...[1, 2, 3, 4, 5].map(index => cell(`m${String(index)}`, 'start', '2026-11-20')),
     ],
     onOpen: () => {},
-    occurrences: [
-      occurrence('s1', Date.UTC(2026, 10, 13, 9, 30), 'Daily stand-up'),
-      occurrence('w1', Date.UTC(2026, 10, 16, 10, 0), 'Product weekly', 'weekly-review', 'Product'),
-    ],
     timeZone: 'UTC',
     now: NOW,
     t: makeTranslate(en),
@@ -110,32 +101,15 @@ describe('CalendarView month grid', () => {
     expect(within(grid).getAllByRole('row')).toHaveLength(7)
     expect(within(grid).getAllByRole('gridcell')).toHaveLength(42)
     for (const row of within(grid).getAllByRole('row').slice(1)) expect(within(row).getAllByRole('gridcell')).toHaveLength(7)
-    const today = dayButton(/^Friday, November 13, 2026, today, rows: 1, rituals: 1$/)
+    const today = dayButton(/^Friday, November 13, 2026, today, rows: 1$/)
     expect(today.getAttribute('aria-current')).toBe('date')
     expect(today.getAttribute('tabindex')).toBe('0')
     expect(within(today).getByText('Today')).toBeTruthy()
     expect(grid.querySelectorAll('button[tabindex="0"]')).toHaveLength(1)
     expect(grid.querySelectorAll('button[tabindex="-1"]')).toHaveLength(41)
-    expect(screen.getByRole('status').textContent).toBe('November 2026: 7 rows, 2 ritual occurrences')
+    expect(screen.getByRole('status').textContent).toBe('November 2026: 7 rows')
     expect(screen.getByText('Time zone: UTC')).toBeTruthy()
     expect(screen.getByText('Week starts on Monday')).toBeTruthy()
-  })
-
-  it('distinguishes ritual occurrences from rows by text', () => {
-    render(<CalendarView {...make()} />)
-    const today = dayButton(/^Friday, November 13/)
-    expect(within(today).getByText('Ritual')).toBeTruthy()
-    expect(within(today).getByText('09:30 Daily stand-up')).toBeTruthy()
-    expect(within(today).getByText('Launch plan')).toBeTruthy()
-    expect(within(today).getAllByText('Ritual')).toHaveLength(1)
-    fireEvent.click(today)
-    const panel = screen.getByRole('region', { name: 'Friday, November 13, 2026' })
-    const items = within(panel).getAllByRole('listitem')
-    expect(items[0]?.textContent).toContain('Row')
-    expect(items[0]?.textContent).not.toContain('Ritual')
-    expect(items[1]?.textContent).toContain('Ritual')
-    expect(items[1]?.textContent).toContain('Stand-up')
-    expect(items[1]?.textContent).toContain('09:30 Daily stand-up')
   })
 
   it('shows a row that spans a month boundary on each day, marking the continuation', () => {
@@ -201,7 +175,7 @@ describe('CalendarView month grid', () => {
 
   it('reaches "+N more" and the full day list from the keyboard', () => {
     render(<CalendarView {...make()} />)
-    const busy = dayButton(/^Friday, November 20, 2026, rows: 5, rituals: 0$/)
+    const busy = dayButton(/^Friday, November 20, 2026, rows: 5$/)
     expect(within(busy).getAllByText(/^Item /)).toHaveLength(3)
     expect(within(busy).getByText('+2 more')).toBeTruthy()
     expect(busy.tagName).toBe('BUTTON')
@@ -278,7 +252,6 @@ describe('CalendarView week grid', () => {
     render(<CalendarView {...make({
       rows,
       values: rows.map(row => cell(row.id, 'start', '2026-11-13')),
-      occurrences: [],
     })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Week' }))
     const grid = screen.getByRole('grid', { name: 'Week of Nov 9, 2026 to Nov 15, 2026' })
@@ -290,7 +263,7 @@ describe('CalendarView week grid', () => {
     expect(dayCell(today).getAttribute('data-outside')).toBe('false')
     fireEvent.keyDown(today, { key: 'PageDown' })
     expect(screen.getByRole('grid', { name: 'Week of Nov 16, 2026 to Nov 22, 2026' })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('Week of Nov 16, 2026 to Nov 22, 2026: 0 rows, 0 ritual occurrences')
+    expect(screen.getByRole('status').textContent).toBe('Week of Nov 16, 2026 to Nov 22, 2026: 0 rows')
   })
 
   it('starts the week on Sunday when the page says so', () => {
@@ -306,54 +279,6 @@ describe('CalendarView week grid', () => {
 })
 
 describe('CalendarView time zones', () => {
-  it('places an occurrence on the local day of the calendar zone', () => {
-    const at = Date.UTC(2026, 10, 14, 3, 30)
-    const utc = render(<CalendarView {...make({ occurrences: [occurrence('late', at, 'Late sync')] })} />)
-    expect(within(dayButton(/^Saturday, November 14/)).getByText('03:30 Late sync')).toBeTruthy()
-    utc.unmount()
-    render(<CalendarView {...make({ timeZone: 'America/New_York', occurrences: [occurrence('late', at, 'Late sync')] })} />)
-    expect(within(dayButton(/^Friday, November 13/)).getByText('22:30 Late sync')).toBeTruthy()
-    expect(screen.getByText('Time zone: America/New_York')).toBeTruthy()
-  })
-
-  it('keeps ritual times correct across the spring-forward change', () => {
-    render(<CalendarView {...make({
-      timeZone: 'America/New_York',
-      now: Date.UTC(2026, 2, 8, 12, 0),
-      rows: [],
-      values: [],
-      occurrences: [
-        occurrence('before', Date.UTC(2026, 2, 8, 4, 59), 'Before midnight'),
-        occurrence('gap-a', Date.UTC(2026, 2, 8, 6, 59), 'Last EST'),
-        occurrence('gap-b', Date.UTC(2026, 2, 8, 7, 0), 'First EDT'),
-      ],
-    })} />)
-    expect(screen.getByRole('grid', { name: 'March 2026' })).toBeTruthy()
-    const change = dayButton(/^Sunday, March 8, 2026, today, rows: 0, rituals: 2$/)
-    expect(within(dayButton(/^Saturday, March 7, 2026/)).getByText('23:59 Before midnight')).toBeTruthy()
-    fireEvent.click(change)
-    const panel = screen.getByRole('region', { name: 'Sunday, March 8, 2026' })
-    expect(within(panel).getByText('01:59 Last EST')).toBeTruthy()
-    expect(within(panel).getByText('03:00 First EDT')).toBeTruthy()
-  })
-
-  it('keeps both repeated 01:30 times of the fall-back day on that day', () => {
-    render(<CalendarView {...make({
-      timeZone: 'America/New_York',
-      now: Date.UTC(2026, 10, 1, 12, 0),
-      rows: [],
-      values: [],
-      occurrences: [
-        occurrence('first', Date.UTC(2026, 10, 1, 5, 30), 'First pass'),
-        occurrence('second', Date.UTC(2026, 10, 1, 6, 30), 'Second pass'),
-      ],
-    })} />)
-    fireEvent.click(dayButton(/^Sunday, November 1, 2026/))
-    const panel = screen.getByRole('region', { name: 'Sunday, November 1, 2026' })
-    expect(within(panel).getByText('01:30 First pass')).toBeTruthy()
-    expect(within(panel).getByText('01:30 Second pass')).toBeTruthy()
-  })
-
   it('uses the browser zone and the mount time when the page passes neither', () => {
     vi.useFakeTimers()
     vi.setSystemTime(Date.UTC(2026, 5, 15, 12, 0))
@@ -381,56 +306,31 @@ describe('CalendarView data states', () => {
     expect(screen.queryByRole('grid')).toBeNull()
   })
 
-  it('names rows without a valid date, ritual occurrences with an invalid time, and a removed end property', () => {
+  it('names rows without a valid date and a removed end property', () => {
     render(<CalendarView {...make({
       view: makeView({ date: ['start', 'gone'], includeRituals: true }),
       rows: [makeRow('a', 'Dated'), makeRow('b', 'Undated'), makeRow('c', 'Feb 30')],
       values: [cell('a', 'start', '2026-11-13'), cell('c', 'start', '2026-02-30')],
-      occurrences: [occurrence('bad', Number.NaN, 'Broken')],
     })} />)
     expect(screen.getByText('2 rows have no valid date and are not shown.')).toBeTruthy()
-    expect(screen.getByText('1 ritual occurrences have an invalid time and are not shown.')).toBeTruthy()
     expect(screen.getByText('The end date property is unavailable. Rows show on their start date only.')).toBeTruthy()
-    expect(screen.queryByText('No dated rows or ritual occurrences.')).toBeNull()
+    expect(screen.queryByText('No dated rows.')).toBeNull()
   })
 
   it('shows an empty note while keeping the grid navigable', () => {
-    render(<CalendarView {...make({ rows: [], values: [], occurrences: [] })} />)
-    expect(screen.getByText('No dated rows or ritual occurrences.')).toBeTruthy()
+    render(<CalendarView {...make({ rows: [], values: [] })} />)
+    expect(screen.getByText('No dated rows.')).toBeTruthy()
     expect(screen.getByRole('grid', { name: 'November 2026' })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('November 2026: 0 rows, 0 ritual occurrences')
+    expect(screen.getByRole('status').textContent).toBe('November 2026: 0 rows')
   })
 
-  it('draws no occurrence when the view excludes rituals, and shows color and circle labels', () => {
-    const { rerender } = render(<CalendarView {...make({
+  it('shows the color label in the day list', () => {
+    render(<CalendarView {...make({
       view: makeView({ date: 'start', colorBy: 'kind', includeRituals: false }),
       values: [cell('a', 'start', '2026-11-13'), cell('a', 'kind', 'Launch')],
     })} />)
-    expect(screen.queryByText('09:30 Daily stand-up')).toBeNull()
     fireEvent.click(dayButton(/^Friday, November 13/))
     expect(within(screen.getByRole('region', { name: 'Friday, November 13, 2026' })).getByText('Launch')).toBeTruthy()
-    rerender(<CalendarView {...make({
-      occurrences: [occurrence('w2', Date.UTC(2026, 10, 13, 12, 0), 'Weekly', 'weekly-review', 'Product')],
-    })} />)
-    expect(within(screen.getByRole('region', { name: 'Friday, November 13, 2026' })).getByText('Product')).toBeTruthy()
-  })
-
-  it('names each ritual kind, with a generic label for an unknown kind', () => {
-    const kinds: CalendarRitualKind[] = ['standup', 'weekly-review', 'monthly-objectives', 'sprint-planning', 'sprint-review', 'incident', 'retro']
-    const labels = ['Stand-up', 'Weekly', 'Monthly', 'Sprint planning', 'Sprint review', 'War room', 'Retro']
-    render(<CalendarView {...make({
-      rows: [],
-      values: [],
-      occurrences: [
-        ...kinds.map((kind, index) => occurrence(kind, Date.UTC(2026, 10, 13, index, 0), `R${String(index)}`, kind)),
-        occurrence('odd', Date.UTC(2026, 10, 13, 12, 0), 'Odd', 'mystery' as CalendarRitualKind),
-      ],
-    })} />)
-    fireEvent.click(dayButton(/^Friday, November 13/))
-    const items = within(screen.getByRole('region', { name: 'Friday, November 13, 2026' })).getAllByRole('listitem')
-    expect(items).toHaveLength(8)
-    labels.forEach((label, index) => { expect(items[index]?.textContent).toContain(label) })
-    expect(items[7]?.textContent).toContain('RitualRitual')
   })
 
   it('shows loading, hiding stale items', () => {
@@ -466,7 +366,6 @@ describe('CalendarView data states', () => {
     render(<CalendarView {...make({
       rows,
       values: rows.map(row => cell(row.id, 'start', '2026-11-20')),
-      occurrences: [],
     })} />)
     expect(screen.getByText('Only the first 20000 of 20001 items are processed.')).toBeTruthy()
     const busy = dayButton(/^Friday, November 20, 2026, rows: 20000/)
@@ -478,7 +377,7 @@ describe('CalendarView data states', () => {
   })
 
   it('names an untitled row', () => {
-    render(<CalendarView {...make({ rows: [makeRow('a', '')], values: [cell('a', 'start', '2026-11-13')], occurrences: [] })} />)
+    render(<CalendarView {...make({ rows: [makeRow('a', '')], values: [cell('a', 'start', '2026-11-13')] })} />)
     expect(within(dayButton(/^Friday, November 13/)).getByText('Untitled')).toBeTruthy()
     fireEvent.click(dayButton(/^Friday, November 13/))
     expect(screen.getByRole('button', { name: 'Open Untitled' })).toBeTruthy()
@@ -499,7 +398,7 @@ describe('CalendarView data states', () => {
     expect(screen.getByRole('grid', { name: '2026年11月' })).toBeTruthy()
     expect(screen.getByText('时区：UTC')).toBeTruthy()
     expect(screen.getByText('每周从星期一开始')).toBeTruthy()
-    expect(within(dayButton(/^2026年11月13日星期五，今天/)).getByText('例会')).toBeTruthy()
+    expect(dayButton(/^2026年11月13日星期五，今天，行：1$/)).toBeTruthy()
   })
 })
 
@@ -527,10 +426,9 @@ describe('CalendarView agenda fallback', () => {
     expect(headings[0]).toBe('Sunday, November 1, 2026')
     expect(headings).toContain('Friday, November 13, 2026Today')
     expect(headings).toContain('Friday, November 20, 2026')
-    expect(within(agenda).getAllByText('Ritual').length).toBeGreaterThan(0)
     fireEvent.click(within(agenda).getAllByRole('button', { name: 'Open Item 1' })[0] as HTMLElement)
     expect(onOpen).toHaveBeenCalledWith('m1')
-    expect(screen.getByRole('status').textContent).toBe('November 2026: 7 rows, 2 ritual occurrences')
+    expect(screen.getByRole('status').textContent).toBe('November 2026: 7 rows')
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
     expect(screen.getByRole('heading', { name: 'December 2026' })).toBeTruthy()
     expect(screen.getByText('Nothing is scheduled in this period.')).toBeTruthy()
@@ -580,7 +478,6 @@ describe('calendar stylesheet', () => {
     expect(source).toContain('@media (hover: hover)')
     expect(source).toContain('repeat(7, minmax(0, 1fr))')
     expect(source).toMatch(/\.day:focus-visible/)
-    expect(source).toMatch(/\.entry\[data-kind='ritual'\] \{[\s\S]*border-style: dashed/)
     expect(source).not.toMatch(/font-weight\s*:/)
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}/)
     expect(css).toBeDefined()

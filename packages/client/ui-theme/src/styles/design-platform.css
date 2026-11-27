@@ -219,7 +219,7 @@ body {
   --dsx-neutral-soft: #f0f0ed;
   --dsx-neutral-ring: rgb(15 15 20 / 10%);
   --dsx-idle: #85858f;
-  --dsx-scrim: rgb(9 9 11 / 45%);
+  --dsx-scrim: rgb(15 23 42 / 16%);
   --dsx-toast-bg: #18181b;
   --dsx-toast-fg: #fafafa;
   --dsx-toast-fg-2: #d4d4d8;
@@ -428,7 +428,6 @@ body[data-ds-dark-theme] {
   --dsx-neutral-soft: rgb(255 255 255 / 6%);
   --dsx-neutral-ring: rgb(255 255 255 / 10%);
   --dsx-idle: #7a7a84;
-  --dsx-scrim: rgb(9 9 11 / 60%);
   --dsx-toast-bg: #1f1f23;
   --dsx-toast-fg: #f4f4f5;
   --dsx-toast-fg-2: #a1a1aa;

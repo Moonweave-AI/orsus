@@ -171,7 +171,7 @@ describe('bus tools', () => {
       inbox: () => undefined,
     }
     harness.ctx.provide('autonomy', autonomy)
-    harness.ctx.provide('tools', { register: () => undefined })
+    harness.ctx.provide('tools', { register: () => undefined, attestEffect: () => undefined })
     apply(harness.ctx)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(declared).toEqual(['bus_send', 'bus_thread_read', 'bus_list_threads'])

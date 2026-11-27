@@ -20,13 +20,16 @@ export const name = 'tool-agent-bus'
 export const inject = ['tools', 'agentBus', 'residentBindings']
 
 /**
- * Register the bus tools. When autonomy is mounted, sends to a human are
+ * Register the bus tools. Each is attested under this package's plugin id: `bus_send` writes, the other two read.
+ * When autonomy is mounted, sends to a human are
  * `message-human` and other sends are `message-agent`; reads are `read`.
  * @param ctx - tool registry, agent bus, and resident session bindings.
  */
 export function apply(ctx: Context): void {
+  const plugin = '@moonweaveai/dsh-experimental-tool-agent-bus'
   for (const tool of createBusTools({ bus: ctx.agentBus, bindings: ctx.residentBindings })) {
     ctx.tools.register(tool)
+    ctx.tools.attestEffect(tool, { plugin, effect: tool.name === 'bus_send' ? 'write' : 'read' })
   }
   ctx.inject(['autonomy'], (scope) => {
     const autonomy: AutonomyService = scope.autonomy

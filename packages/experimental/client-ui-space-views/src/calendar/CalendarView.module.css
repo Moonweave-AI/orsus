@@ -249,11 +249,6 @@
   background: var(--dsw-specific-bubble);
 }
 
-.entry[data-kind='ritual'] {
-  border-style: dashed;
-  border-color: var(--dsw-alias-brand-accent);
-}
-
 .entryText {
   min-width: 0;
   overflow: hidden;
@@ -262,7 +257,6 @@
 }
 
 .tag,
-.kind,
 .continued {
   flex: none;
   color: var(--dsw-alias-label-secondary);
@@ -328,16 +322,6 @@
   align-items: baseline;
   gap: 2px 8px;
   min-width: 0;
-}
-
-.item[data-kind='ritual'] {
-  padding-inline-start: 8px;
-  border-inline-start: 2px dashed var(--dsw-alias-brand-accent);
-}
-
-.itemTitle {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .agenda {

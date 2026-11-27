@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/modal-backdrop-blur/guide.md
+/:
+  en: 143d609e63a7e88f
+  zh: 056fb5b94044611b
+/removed-modal-backdrop-blur:
+  en: 77669f091b340fe9
+  zh: 32cf498fff1babe8
+/removed-modal-backdrop-blur/change:
+  en: 8f1581f5f50580a8
+  zh: e07aa59473e44c1a
+/removed-modal-backdrop-blur/migration:
+  en: 25e0811ba2fbf0b7
+  zh: 11e3cbe2b15091f3

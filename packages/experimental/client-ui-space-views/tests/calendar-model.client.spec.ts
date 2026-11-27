@@ -6,7 +6,7 @@ import {
   CALENDAR_DAY_LIST_CAP, CALENDAR_ITEM_CAP, CALENDAR_MAX_DAY, CALENDAR_MIN_DAY,
   bucketItems, buildCalendar, buildGrid, calendarSettings, clampDay, dayDate, navigationTarget, resolveZone,
   shiftMonth, validWeekStart, viewerZone, weekdayOf,
-  type CalendarOccurrence, type CalendarSettings,
+  type CalendarSettings,
 } from '../src/calendar/model.ts'
 
 afterEach(() => {
@@ -43,24 +43,20 @@ const properties: Property[] = [
   { id: 'made', name: 'Made', type: 'created-time' },
   { id: 'edited', name: 'Edited', type: 'last-edited' },
 ]
-const settings: CalendarSettings = { start: 'start', end: null, colorBy: null, includeRituals: true }
+const settings: CalendarSettings = { start: 'start', end: null, colorBy: null }
 const NOW = Date.UTC(2026, 10, 13, 15, 0)
 
 function build(patch: Partial<Parameters<typeof buildCalendar>[0]> = {}): ReturnType<typeof buildCalendar> {
   return buildCalendar({
-    settings, properties, rows: [], values: [], occurrences: [], timeZone: 'UTC', weekStart: 1, now: NOW, ...patch,
+    settings, properties, rows: [], values: [], timeZone: 'UTC', weekStart: 1, now: NOW, ...patch,
   })
-}
-
-function occurrence(id: string, at: number, title = id): CalendarOccurrence {
-  return { id, kind: 'standup', title, at }
 }
 
 describe('calendarSettings', () => {
   it('reads a single date, a date pair, and optional color', () => {
-    expect(calendarSettings(makeView({ date: 'due', includeRituals: true }))).toEqual({ start: 'due', end: null, colorBy: null, includeRituals: true })
+    expect(calendarSettings(makeView({ date: 'due', includeRituals: true }))).toEqual({ start: 'due', end: null, colorBy: null })
     expect(calendarSettings(makeView({ date: ['start', 'end'], colorBy: 'kind', includeRituals: false })))
-      .toEqual({ start: 'start', end: 'end', colorBy: 'kind', includeRituals: false })
+      .toEqual({ start: 'start', end: 'end', colorBy: 'kind' })
   })
 
   it('rejects unreadable configurations', () => {
@@ -69,8 +65,6 @@ describe('calendarSettings', () => {
     expect(calendarSettings(makeView({ date: '', includeRituals: true }))).toBeNull()
     expect(calendarSettings(makeView({ date: ['a', ''], includeRituals: true }))).toBeNull()
     expect(calendarSettings(makeView({ date: ['a', 'b', 'c'], includeRituals: true }))).toBeNull()
-    expect(calendarSettings(makeView({ date: 'a' }))).toBeNull()
-    expect(calendarSettings(makeView({ date: 'a', includeRituals: 'yes' }))).toBeNull()
     expect(calendarSettings(makeView({ date: 'a', colorBy: 3, includeRituals: true }))).toBeNull()
   })
 })
@@ -87,12 +81,7 @@ describe('time zones', () => {
   it('handles the spring-forward gap and the fall-back repeat in New York', () => {
     const zone = resolveZone('America/New_York')
     expect(zone?.localDay(Date.UTC(2026, 2, 8, 4, 59))).toBe(day('2026-03-07'))
-    expect(zone?.localTime(Date.UTC(2026, 2, 8, 4, 59))).toBe('23:59')
     expect(zone?.localDay(Date.UTC(2026, 2, 8, 6, 59))).toBe(day('2026-03-08'))
-    expect(zone?.localTime(Date.UTC(2026, 2, 8, 6, 59))).toBe('01:59')
-    expect(zone?.localTime(Date.UTC(2026, 2, 8, 7, 0))).toBe('03:00')
-    expect(zone?.localTime(Date.UTC(2026, 10, 1, 5, 30))).toBe('01:30')
-    expect(zone?.localTime(Date.UTC(2026, 10, 1, 6, 30))).toBe('01:30')
     expect(zone?.localDay(Date.UTC(2026, 10, 1, 6, 30))).toBe(day('2026-11-01'))
     expect(zone?.localDay(Date.UTC(2026, 10, 1, 3, 59))).toBe(day('2026-10-31'))
   })
@@ -220,7 +209,7 @@ describe('buildCalendar rows', () => {
     expect(model.problem).toBeNull()
     expect(model.items.map(item => item.id)).toEqual(['a', 'c', 'b', 'd'])
     expect(model.undated).toBe(5)
-    expect(model.items[0]).toMatchObject({ kind: 'row', startDay: day('2026-11-05'), endDay: day('2026-11-05'), time: '', ritualKind: null, label: null })
+    expect(model.items[0]).toMatchObject({ key: 'row:a', startDay: day('2026-11-05'), endDay: day('2026-11-05'), label: null })
   })
 
   it('spans start to end, and keeps a reversed or unreadable end on the start day', () => {
@@ -278,40 +267,6 @@ describe('buildCalendar rows', () => {
   })
 })
 
-describe('buildCalendar rituals', () => {
-  it('places occurrences on local days, orders them by time, and skips unusable instants', () => {
-    const model = build({
-      timeZone: 'America/New_York',
-      occurrences: [
-        occurrence('late', Date.UTC(2026, 10, 13, 20, 0), 'Late'),
-        { id: 'circle', kind: 'weekly-review', title: 'Weekly', at: Date.UTC(2026, 10, 13, 14, 0), circleName: 'Product' },
-        occurrence('b', Date.UTC(2026, 10, 13, 14, 0), 'Same'),
-        occurrence('a', Date.UTC(2026, 10, 13, 14, 0), 'Same'),
-        occurrence('night', Date.UTC(2026, 10, 14, 3, 30), 'Night'),
-        occurrence('broken', Number.NaN),
-        occurrence('huge', 1e17),
-      ],
-    })
-    expect(model.skipped).toBe(2)
-    expect(model.items.map(item => [item.id, item.time])).toEqual([
-      ['a', '09:00'], ['b', '09:00'], ['circle', '09:00'], ['late', '15:00'], ['night', '22:30'],
-    ])
-    expect(model.items.find(item => item.id === 'night')?.startDay).toBe(day('2026-11-13'))
-    expect(model.items.find(item => item.id === 'circle')).toMatchObject({ kind: 'ritual', ritualKind: 'weekly-review', label: 'Product', key: 'ritual:circle' })
-  })
-
-  it('draws no occurrence when the view excludes rituals', () => {
-    const model = build({ settings: { ...settings, includeRituals: false }, occurrences: [occurrence('a', NOW)] })
-    expect(model.items).toEqual([])
-    expect(model.skipped).toBe(0)
-  })
-
-  it('lists rows before occurrences', () => {
-    const model = build({ rows: [makeRow('r', 'Row')], values: [cell('r', 'start', '2026-11-14')], occurrences: [occurrence('o', NOW)] })
-    expect(model.items.map(item => item.kind)).toEqual(['row', 'ritual'])
-  })
-})
-
 describe('item cap', () => {
   it('drops rows beyond the cap and counts them', () => {
     const rows = Array.from({ length: CALENDAR_ITEM_CAP + 3 }, (_value, index) => makeRow(`r${String(index)}`, 'Row'))
@@ -321,22 +276,14 @@ describe('item cap', () => {
     expect(model.dropped).toBe(3)
   })
 
-  it('counts undated rows and unusable occurrences past the cap as such, not as dropped', () => {
+
+  it('counts undated rows past the cap as undated, not as dropped', () => {
     const rows = Array.from({ length: CALENDAR_ITEM_CAP + 2 }, (_value, index) => makeRow(`r${String(index)}`, 'Row'))
     const values = rows.slice(0, CALENDAR_ITEM_CAP).map(row => cell(row.id, 'start', '2026-11-05'))
-    const model = build({ rows, values, occurrences: [occurrence('bad', Number.NaN), occurrence('ok', NOW)] })
+    const model = build({ rows, values })
     expect(model.items).toHaveLength(CALENDAR_ITEM_CAP)
     expect(model.undated).toBe(2)
-    expect(model.skipped).toBe(1)
-    expect(model.dropped).toBe(1)
-  })
-
-  it('drops occurrences once rows and occurrences reach the cap', () => {
-    const rows = Array.from({ length: CALENDAR_ITEM_CAP - 1 }, (_value, index) => makeRow(`r${String(index)}`, 'Row'))
-    const values = rows.map(row => cell(row.id, 'start', '2026-11-05'))
-    const model = build({ rows, values, occurrences: [occurrence('a', NOW), occurrence('b', NOW), occurrence('c', NOW)] })
-    expect(model.items).toHaveLength(CALENDAR_ITEM_CAP)
-    expect(model.dropped).toBe(2)
+    expect(model.dropped).toBe(0)
   })
 })
 
@@ -349,20 +296,17 @@ describe('bucketItems', () => {
         cell('a', 'start', '2026-10-30'), cell('a', 'end', '2026-11-02'),
         cell('b', 'start', '2020-01-01'), cell('b', 'end', '2030-01-01'),
       ],
-      occurrences: [occurrence('o', Date.UTC(2026, 10, 1, 9, 0)), occurrence('out', Date.UTC(2027, 0, 1))],
     })
     const buckets = bucketItems(model.items, day('2026-11-01'), day('2026-11-30'))
     expect(buckets.rows).toBe(2)
-    expect(buckets.rituals).toBe(1)
     expect(buckets.days.size).toBe(30)
     expect(buckets.days.get(day('2026-11-01'))?.entries.map(entry => [entry.item.id, entry.continued])).toEqual([
-      ['b', true], ['a', true], ['o', false],
+      ['b', true], ['a', true],
     ])
     expect(buckets.days.get(day('2026-11-02'))?.rows).toBe(2)
     expect(buckets.days.get(day('2026-11-03'))?.rows).toBe(1)
     const october = bucketItems(model.items, day('2026-10-01'), day('2026-10-31'))
     expect(october.days.get(day('2026-10-30'))?.entries.find(entry => entry.item.id === 'a')).toMatchObject({ continued: false })
-    expect(october.rituals).toBe(0)
   })
 
   it('caps listed entries per day but counts every item', () => {

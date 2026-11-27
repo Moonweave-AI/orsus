@@ -56,7 +56,7 @@
 }
 
 /* Full-viewport layer (figma Mask 501:29946 #000@24%): mask tokens match the
-   Modal primitive (--dsw-alias-bg-mask-1 + --dsw-mask-blur). */
+   Modal primitive (--dsw-alias-bg-mask-1). */
 .overlay {
   position: fixed;
   inset: 0;
@@ -71,7 +71,6 @@
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
   background: var(--dsw-alias-bg-mask-1);
-  backdrop-filter: var(--dsw-mask-blur);
 }
 
 /* Settings uses a shared wide two-column panel; longer sections scroll

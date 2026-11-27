@@ -14,7 +14,6 @@
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  backdrop-filter: blur(2px);
 }
 
 .root[data-placement='end'] {
@@ -84,14 +83,6 @@
     max-height: 88dvh;
     border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) 0 0;
   }
-}
-
-.root[data-placement='end'] .mask {
-  backdrop-filter: none;
-}
-
-.root[data-placement='end'] .mask::after {
-  background: var(--dsw-alias-bg-mask-2);
 }
 
 /* A sheet inside a side peek covers the peek body in place. */
