@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-permission-presets'
 import type {} from '@moonweaveai/dsh-user-approval'
 import { channelAttachmentName, checkChannelAttachment } from './channel-attachment.ts'
 import { launchWebScaffold, readPersistedEvents, webSnapshotMode } from './scaffold.ts'
-import { signInSpaceMember } from './space-sign-in.ts'
+import { openSpaceMembers, signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
 const providerId = 'channel-duty-fixture'
@@ -36,9 +36,13 @@ class ChannelDutyModel extends LlmAdapter {
     return { provider, id: model, name: 'Channel duty script' }
   }
   override async *stream({ messages }: GenerateOptions): AsyncIterable<StreamChunk> {
-    const latest = messages.findLast(message => message.role === 'user')
-    const prompt = latest?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n') ?? ''
-    if (prompt.includes(approvalRequest) && !messages.some(message => message.role === 'tool')) {
+    // Runtime and time context are user messages too, so a turn's input is every user message since the last reply.
+    const prompt = messages.slice(messages.findLastIndex(message => message.role === 'assistant') + 1)
+      .filter(message => message.role === 'user')
+      .flatMap(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : [])).join('\n')
+    const triage = prompt.includes('Decide whether each candidate trigger')
+    // The triage prompt quotes the channel message, so only a work turn answers the request with a tool call.
+    if (!triage && prompt.includes(approvalRequest) && !messages.some(message => message.role === 'tool')) {
       const args = JSON.stringify({
         command: `printf '%s\\n' 'Release approved' > ${approvalFile}`,
         description: 'Write the release sign-off',
@@ -52,7 +56,7 @@ class ChannelDutyModel extends LlmAdapter {
       return
     }
     let text = workReply
-    if (prompt.includes('Decide whether each candidate trigger')) {
+    if (triage) {
       const line = prompt.split('\n').find(row => row.startsWith('[{"dutyId"')) ?? '[]'
       const summaries = JSON.parse(line) as { dutyId: string; event: { id: string } }[]
       text = JSON.stringify({ decisions: summaries.map(({ dutyId, event }) => {
@@ -132,11 +136,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   await page.goto(host.authenticatedUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 })
   const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' })
   await sidebar.waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Channel duty QA', exact: true }).click()
-  await sidebar.getByRole('button', { name: 'Channel duty QA', exact: true }).click()
-  await sidebar.getByRole('button', { name: 'Page menu', exact: true }).first().click()
-  await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
+  await openSpaceMembers(page, 'Channel duty QA')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const login = page.getByRole('dialog', { name: `Sign in to ${space.title}`, exact: true })
   await login.getByRole('textbox', { name: 'Email or member name', exact: true }).fill(name)
@@ -324,7 +324,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   const approvalPost = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chatPage/post')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   expect(await (await approvalPost).json()).toMatchObject({ result: { ok: true, value: {
-    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', via: 'duty' })]),
+    deliveries: expect.arrayContaining([expect.objectContaining({ status: 'delivered', mode: 'activated' })]),
   } } })
   const readApprovalEvents = () => readPersistedEvents(host, approvalAgent.id)
   const findRequest = async () => (await readApprovalEvents())

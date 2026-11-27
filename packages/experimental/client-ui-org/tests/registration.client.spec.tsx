@@ -10,7 +10,7 @@ import { OrgChartIcon } from '../src/chart/OrgChartIcon.tsx'
 import { en } from '../src/chart/locales.ts'
 import { PANEL_ID } from '../src/chart/mount.ts'
 import { port } from './support.client.ts'
-import { PANEL_ID as WORKFORCE_PANEL_ID, RESIDENTS_PANEL_ID } from '../src/workforce/mount.ts'
+import { PANEL_ID as WORKFORCE_PANEL_ID } from '../src/workforce/mount.ts'
 import { en as workforceCopy } from '../src/workforce/locales.ts'
 import { ok, port as workforcePort } from './workforce.support.client.ts'
 
@@ -74,7 +74,6 @@ async function setup(strictRemote = false) {
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
     'sidebar.panel.badge': { kind: 'list', scope: 'root' },
-    'space.sidebar.children': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
   return {
@@ -122,16 +121,6 @@ describe('organization chart browser plugin', () => {
     act(withdraw)
     expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
     await slot.view.findByText(en['error.unauthenticated'])
-  })
-
-  it('opens the registered Members & Agents panel from the Space tree under a strict Remote façade', async () => {
-    const { runtime, selectPanel, workforce } = await setup(true)
-    const sidebar = runtime.renderSlot('space.sidebar.children', { spaceId: 'space-1' })
-    fireEvent.click(await sidebar.view.findByRole('button', { name: en['sidebar.agents'] }))
-    expect(selectPanel).toHaveBeenCalledExactlyOnceWith(RESIDENTS_PANEL_ID)
-    const page = runtime.renderSlot('main', {}, { entryKey: RESIDENTS_PANEL_ID })
-    await page.view.findByRole('heading', { name: workforceCopy['nav.residents'] })
-    expect(workforce.listMembers).toHaveBeenCalledOnce()
   })
 
   it('loads hiring catalogs from mounted namespaces under the strict Remote façade', async () => {

@@ -34,3 +34,28 @@ export function ordinaryNavigationPages(snapshot: NavigationSnapshot | null | un
   }
   return snapshot.pages.filter(page => page.lifecycle === 'active' && !hidden.has(page.id))
 }
+
+/** A record listed by the Space tree and landing. */
+export type SpaceDirectoryPage = SpaceSnapshot['pages'][number]
+
+/** Ordinary pages split into the two kinds the Space tree and landing list. */
+export interface SpaceDirectory {
+  readonly pages: SpaceSnapshot['pages']
+  readonly documents: SpaceSnapshot['pages']
+  readonly databases: SpaceSnapshot['pages']
+}
+
+/**
+ * Split ordinary pages into documents and databases, most recently updated first.
+ * Database rows belong to their database and are not documents.
+ * @param snapshot - current permission-filtered snapshot.
+ * @returns all ordinary pages, the documents and the databases.
+ */
+export function spaceDirectory(snapshot: NavigationSnapshot | null | undefined): SpaceDirectory {
+  const pages = [...ordinaryNavigationPages(snapshot)].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  const databases = pages.filter(page => page.organizationRole === 'database')
+  const databaseIds = new Set(databases.map(page => page.id))
+  const documents = pages.filter(page => page.kind === 'content' && page.organizationRole !== 'database'
+    && (page.parentId === null || !databaseIds.has(page.parentId)))
+  return { pages, documents, databases }
+}

@@ -10,12 +10,9 @@ import { spacePeerBindRoute } from '../../../packages/experimental/space-peer-au
 export async function openSpaceMembers(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
   await page.getByRole('menuitem', { name: title, exact: true }).click()
-  const sidebar = page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
-  const tree = sidebar.getByRole('button', { name: title, exact: true })
-  await tree.waitFor()
-  if (await tree.getAttribute('aria-expanded') !== 'true') await tree.click()
-  await sidebar.getByRole('button', { name: 'Page menu', exact: true }).first().click()
-  await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
+  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Space settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Manage members', exact: true }).click()
 }
 
 /**

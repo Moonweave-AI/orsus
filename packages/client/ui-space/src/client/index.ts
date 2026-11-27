@@ -28,7 +28,11 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
-import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
+import { registerProjectFiles } from './project-registration.ts'
+import { spaceBreadcrumbs } from './breadcrumbs.ts'
+import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
+import { SpaceCardPeek } from './SpaceCardPeek.tsx'
+import { createSpaceTreeStore, type SpaceTreeState } from './tree-state.ts'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
@@ -42,7 +46,6 @@ import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAcces
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
-import { provideSpaceFiles } from './space-files.ts'
 import type { HostObservable, InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
 import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
@@ -105,10 +108,6 @@ declare module '@moonweaveai/cordis' {
 }
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
-  interface SlotMap {
-    /** Authorized feature-owned children of the expanded Space. */
-    'space.sidebar.children': { kind: 'list'; scope: 'root'; owner: { spaceId: string } }
-  }
   interface LocaleNamespaceMap {
     /** Space page copy. */
     space: SpaceKey
@@ -120,7 +119,7 @@ const PANEL_ID = 'spaces' as MainPanelId
 
 /** Services required to open the space page. */
 export const inject = ['slots', 'locale', 'remote', 'remote.space', 'remote.session', 'remote.permissionPresets',
-  'resources', 'remote.teams', 'layout', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'chatNavigation', 'sidebarRight']
+  'resources', 'remote.teams', 'layout', 'breadcrumbs', 'sidePeek', 'rightPanel', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'chatNavigation', 'sidebarRight']
 
 /**
  * Register the sidebar entry, the page, and the conversation badge.
@@ -246,12 +245,37 @@ export function apply(ctx: ClientContext): void {
     store.navigate(destination)
     ctx.layout.selectPanel(PANEL_ID)
   }), 'ui-space: setup destinations')
-  ctx.effect(() => provideSpaceFiles(ctx, store), 'ui-space: file browser')
   const openPage = (pageId: string): void => {
     store.navigate('page')
     void store.selectPage(pageId)
     ctx.layout.selectPanel(PANEL_ID)
   }
+  ctx.effect(() => {
+    const crumbs = spaceBreadcrumbs({
+      screen: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
+      t,
+      subscribeLocale: listener => ctx.locale.subscribe(listener),
+      open: (surface) => {
+        store.navigate(surface)
+        ctx.layout.selectPanel(PANEL_ID)
+      },
+      openPage,
+    })
+    const unregister = ctx.breadcrumbs.register(PANEL_ID, crumbs.source)
+    return () => { unregister(); crumbs.dispose() }
+  }, 'ui-space: breadcrumbs')
+  ctx.effect(() => {
+    const screen = { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) }
+    return ctx.sidePeek.register(SPACE_CARD_PEEK, {
+      crumbs: id => spaceCardCrumbs(screen, id),
+      expand: async (id) => {
+        const target = readSpaceCardPeekId(id)
+        if (spaceCard(store.getSnapshot(), target) === undefined) throw new Error(t('space.cardUnavailable'))
+        openPage(target.pageId)
+      },
+    })
+  }, 'ui-space: card side peek')
+  const tree = createSpaceTreeStore()
   ctx.effect(() => {
     const search = createSpacePaletteSearch(store, openPage)
     const unprovide = ctx.provide('uiSpaceSearch', search.source)
@@ -595,6 +619,15 @@ export function apply(ctx: ClientContext): void {
     }),
     hooks: {
       space: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
+      spaceTree: tree.source,
+    },
+    setSpaceTreeOpen: tree.setOpen,
+    setSpaceBranchOpen: tree.setBranchOpen,
+    closePeek: (): void => { ctx.sidePeek.close() },
+    claimDock: (requestClose: () => boolean): (() => void) | undefined => ctx.rightPanel.claim('dock', requestClose),
+    peekCard: (pageId: string): void => {
+      const { spaceId, actorId } = store.getSnapshot()
+      if (spaceId !== null) ctx.sidePeek.open({ kind: SPACE_CARD_PEEK, id: spaceCardPeekId({ spaceId, actorId, pageId }) })
     },
     loadDirectories: () => {
       const state = ctx.workspaces.list.getSnapshot()
@@ -654,9 +687,7 @@ export function apply(ctx: ClientContext): void {
       ctx.uiWorkspace.startSession()
     },
   }
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'space.project-file-notice', locale: NS, inject: () => injection,
-  }, ProjectFileOpenNotice))
+  registerProjectFiles(ctx, store, injection)
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {
@@ -692,10 +723,11 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.space.switcher', locale: NS, inject: () => injection,
   }, SpaceSwitcher))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
-    name: 'sidebar.navigation', id: 'spaces', order: 10, locale: NS,
-    children: { 'space.sidebar.children': { kind: 'list', scope: 'root' } },
-    inject: () => injection,
+    name: 'sidebar.navigation', id: 'spaces', order: 10, locale: NS, inject: () => injection,
   }, SpaceSidebar))
+  ctx.slots.inject('shell.peek', () => ctx.slots.register({
+    name: 'shell.peek', key: SPACE_CARD_PEEK, locale: NS, inject: () => injection,
+  }, SpaceCardPeek))
   ctx.slots.inject('conversation.session.header.utilities', () =>
     ctx.slots.register(
       {
@@ -757,7 +789,24 @@ export type SpaceInjected = InjectFace<{
   startSso?: ((spaceId: string) => Promise<void>) | undefined
   /** Save the displayed human member role description and refresh the member directory. */
   saveMemberDescription?: SaveMemberDescription
-  hooks: { space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] } }
+  hooks: {
+    space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] }
+    spaceTree: HostObservable<SpaceTreeState>
+  }
+  /** Fold or unfold the sidebar Space tree. */
+  setSpaceTreeOpen: (open: boolean) => void
+  /** Show or hide one document's child pages in the sidebar tree. */
+  setSpaceBranchOpen: (pageId: string, open: boolean) => void
+  /** Preview a database card in the shell side peek. */
+  peekCard: (pageId: string) => void
+  /** Close the shell side peek; unsaved sheets inside it may refuse. */
+  closePeek: () => void
+  /**
+   * Take the right side for an inline panel.
+   * @param requestClose - hides the panel and reports whether it did.
+   * @returns the release disposer, or undefined when the current occupant refuses to leave.
+   */
+  claimDock: (requestClose: () => boolean) => (() => void) | undefined
   navigationTrail?: Pick<import('@moonweaveai/dsh-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
   openWork?: (spaceId?: string) => Promise<void>
   finishWorkCreation?: (id: number, restore: boolean) => void

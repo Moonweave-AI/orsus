@@ -83,7 +83,7 @@ it('expands nested folders in the sidebar and keeps independent open buffers whe
   expect(state()?.tabs[guideKey]?.body).toMatchObject({ kind: 'text', text: '# Original guide' })
   expect(navigation.getAttribute('data-expanded')).toBe('false')
   expect(guide.getAttribute('aria-selected')).toBe('true')
-  act(() => { store.editProjectFile(guideKey, '# Retained local draft') })
+  act(() => { store.projects.editProjectFile(guideKey, '# Retained local draft') })
   fireEvent.click(screen.getByRole('treeitem', { name: 'src' }).firstElementChild!)
   fireEvent.click((await screen.findByRole('treeitem', { name: 'app.ts' })).firstElementChild!)
   const appKey = projectTabKey(mountId, 'src/app.ts')

@@ -25,8 +25,6 @@ Search organization circles, roles, and members in a chart or list. Open a role 
 <a id="use-this-package"></a>
 ## Use this package
 
-The expanded Space tree adds an **Agents** entry and, with the chat plugin registered, a **Channels** entry. They open the authorized Members & Agents directory and Chat page. An empty Space shows no sample members or channels.
-
 The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Org chart, Members & Agents, and Workforce to the Organization group of the sidebar navigation ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping). Members & Agents combines active Space members and visible residents. Filter by kind, circle, state, or name, then open a person’s Space role and visible organization assignments, or open a resident profile. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
 
 With the [Agent Bus](../agent-bus/README.md) enabled, the organization owner can filter recent handoffs by circle, dispatch an objective to an available resident, and freeze or resume future sends on a thread. Sentinel & governance shows open [watchdog](../watchdog/README.md) alerts delivered to the owner about residents in the selected view.

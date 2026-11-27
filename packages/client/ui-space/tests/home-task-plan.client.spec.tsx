@@ -58,7 +58,7 @@ it('revises a weighted task plan and retains its progress when the task reopens'
       reopen: (...args) => track(actions.reopen(...args)),
     }
     const unused = (): never => { throw new Error('The task plan unexpectedly requested an unrelated surface') }
-    view = render(<SpacePage
+    view = render(<SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
       useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
       requestNativeReview={unused} controlNativeProject={unused} openTeamCollaboration={unused}
       resolveContentReference={unused} loadContentReferences={unused} openGraphDataReference={unused} openContentReference={unused}

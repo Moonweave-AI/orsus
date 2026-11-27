@@ -23,8 +23,9 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
   const useSpace: Parameters<typeof SpacePage>[0]['useSpace'] = selector => selector(useSyncExternalStore(
     listener => store.subscribe(listener), () => store.getSnapshot()))
   const actions = createSpaceActions(store)
-  return <><SpaceSidebar wide renderSlot={() => null} useSpace={useSpace} actions={actions} t={t} navigate={actions.navigate}
-    openPage={(id) => { actions.navigate('page'); void actions.selectPage(id) }} /><SpacePage
+  return <><SpaceSidebar wide useSpace={useSpace} actions={actions} t={t} navigate={actions.navigate}
+    openPage={(id) => { actions.navigate('page'); void actions.selectPage(id) }}
+    useSpaceTree={selector => selector({ open: true, closedBranches: [] })} setSpaceTreeOpen={() => {}} setSpaceBranchOpen={() => {}} /><SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={() => { throw new Error('No card preview requested') }}
     useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
     requestNativeReview={async () => { throw new Error('No independent reviewer requested') }}
     controlNativeProject={async () => { throw new Error('No project execution requested') }}

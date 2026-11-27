@@ -138,11 +138,12 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
     expectedText: string | null,
   ) => Promise<boolean>
   readonly onDiscardCell?: ((pageId: string, propertyId: string) => void) | undefined
+  readonly onCellDraft?: ((pageId: string, propertyId: string, text: string, expectedText: string | null) => void) | undefined
   readonly onButton: (pageId: string, propertyId: string) => void
   readonly onOpen: (id: string) => void
   /** Inspect a row in its collection while leaving related-page navigation intact. */
   readonly onInspectRow?: ((id: string) => void) | undefined
-  readonly onTrashRow?: ((id: string) => Promise<void>) | undefined
+  readonly onTrashRow?: ((id: string) => Promise<unknown>) | undefined
   readonly canTrashRow?: ((id: string) => boolean) | undefined
   readonly onRename: (pageId: string, title: string, expectedTitle: string) => Promise<boolean>
   readonly titleDrafts: Readonly<Record<string, SpaceTitleDraft>>
@@ -651,6 +652,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       rawValue={values.find(value => value.pageId === row.id && value.propertyId === property.id)?.text ?? null}
       onCommit={(text, expectedText) => onCell(row.id, property.id, text, expectedText)}
       onDiscard={() => { props.onDiscardCell?.(row.id, property.id) }}
+      onDraft={(text, expectedText) => { props.onCellDraft?.(row.id, property.id, text, expectedText) }}
     />
   )
   const title = (row: Row) => (
@@ -748,6 +750,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
                 renderTrash={trash}
                 onCell={onCell}
                 onDiscardCell={props.onDiscardCell}
+                onCellDraft={props.onCellDraft}
                 onButton={onButton}
               />
             ))}
@@ -972,7 +975,7 @@ function DatabaseTimeline({ dates, first, label, renderTitle }: {
 function DatabaseRowTrash({ row, t, onTrash }: {
   row: Row
   t: Translate
-  onTrash: (id: string) => Promise<void>
+  onTrash: (id: string) => Promise<unknown>
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -1009,6 +1012,7 @@ function RowGroup({
   renderTrash,
   onCell,
   onDiscardCell,
+  onCellDraft,
   onButton,
   onRename,
   rowPaths,
@@ -1033,6 +1037,7 @@ function RowGroup({
   renderTrash: (row: Row) => ReactNode
   onCell: DatabaseProps['onCell']
   onDiscardCell?: DatabaseProps['onDiscardCell']
+  onCellDraft?: DatabaseProps['onCellDraft']
   onButton: DatabaseProps['onButton']
   onRename: DatabaseProps['onRename']
   rowPaths?: DatabaseProps['rowPaths']
@@ -1094,6 +1099,7 @@ function RowGroup({
                 }
                 onCommit={(text, expectedText) => onCell(row.id, property.id, text, expectedText)}
                 onDiscard={() => { onDiscardCell?.(row.id, property.id) }}
+                onDraft={(text, expectedText) => { onCellDraft?.(row.id, property.id, text, expectedText) }}
               />
             </td>
           ))}
@@ -1135,6 +1141,7 @@ function Cell({
   value,
   rawValue,
   retainedDraft,
+  onDraft,
   onCommit,
   onExecute,
   options,
@@ -1148,6 +1155,8 @@ function Cell({
   value: string
   rawValue: string | null
   retainedDraft?: { readonly text: string; readonly expectedText: string | null } | undefined
+  /** Keeps typed text outside this editor, which an access recheck can remove. */
+  onDraft?: ((text: string, expectedText: string | null) => void) | undefined
   onCommit: (text: string, expectedText: string | null) => boolean | Promise<boolean>
   onDiscard?: (() => void) | undefined
   onExecute?: () => void
@@ -1162,16 +1171,19 @@ function Cell({
     text: string
     base: string | null
     status: 'editing' | 'saving' | 'error'
+    /** Copied from a retained draft this editor has not changed; released with it. */
+    copied?: true
   } | null>(() => retainedDraft === undefined ? null
-    : { text: retainedDraft.text, base: retainedDraft.expectedText, status: 'error' })
+    : { text: retainedDraft.text, base: retainedDraft.expectedText, status: 'error', copied: true })
   const current = useRef(draft)
   const retain = (next: typeof draft): void => {
     current.current = next
     setDraft(next)
   }
   useEffect(() => {
-    if (retainedDraft === undefined || current.current !== null) return
-    const recovered = { text: retainedDraft.text, base: retainedDraft.expectedText, status: 'error' as const }
+    if (current.current !== null && current.current.copied !== true) return
+    const recovered = retainedDraft === undefined ? null
+      : { text: retainedDraft.text, base: retainedDraft.expectedText, status: 'error' as const, copied: true as const }
     current.current = recovered
     setDraft(recovered)
   }, [retainedDraft])
@@ -1396,11 +1408,9 @@ function Cell({
         onFocus={begin}
         onChange={(event) => {
           const previous = current.current
-          retain({
-            text: event.target.value,
-            base: previous === null ? rawValue : previous.base,
-            status: 'editing',
-          })
+          const base = previous === null ? rawValue : previous.base
+          retain({ text: event.target.value, base, status: 'editing' })
+          onDraft?.(event.target.value, base)
         }}
         onBlur={(event) => {
           save(event.target.value)
@@ -1562,6 +1572,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
   readonly t: Translate
   readonly onCell: DatabaseProps['onCell']
   readonly onDiscardCell?: DatabaseProps['onDiscardCell']
+  readonly onCellDraft?: DatabaseProps['onCellDraft']
   readonly onOpen: DatabaseProps['onOpen']
   readonly onButton: DatabaseProps['onButton']
   readonly schemaRevision: number
@@ -1630,6 +1641,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
                 t={t}
                 onCommit={(text, expectedText) => onCell(pageId, property.id, text, expectedText)}
                 onDiscard={() => { props.onDiscardCell?.(pageId, property.id) }}
+                onDraft={(text, expectedText) => { props.onCellDraft?.(pageId, property.id, text, expectedText) }}
                 onExecute={() => {
                   onButton(pageId, property.id)
                 }}

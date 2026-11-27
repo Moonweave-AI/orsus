@@ -1,6 +1,6 @@
 /** Recoverable and permanent page removal in the current Space. */
 import { useState } from 'react'
-import { Button, HoldToConfirm, IconChevronRightOutlineRegular, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'
@@ -37,18 +37,13 @@ export function SpaceTrash({ pages, actions, t, canPurge, onBack }: {
   }
   return <section className={landingCss.content}>
     <SpaceLandingHeading title={t('space.pageTrash')} subtitle={t('space.trashInfo')}
-      breadcrumb={<nav className={landingCss.crumb} aria-label={t('tree.label')}>
-        <button type="button" onClick={onBack}>{t('space.homePages')}</button>
-        <IconChevronRightOutlineRegular size={12} aria-hidden="true" />
-        <span aria-current="page">{t('space.pageTrash')}</span>
-      </nav>}
       actions={canPurge && <Button size="sm" variant="outline" className={css.trashSweep} disabled={busy || trashed.length === 0}
         icon={<IconTrashOutlineRegular size={15} />} onClick={() => { setSweep(true) }}>{t('space.trashSweep')}</Button>} />
     {trashed.length === 0 && <div className={css.trashEmpty}>
       <span className={css.trashEmptyIcon} aria-hidden="true"><IconTrashOutlineRegular size={22} /></span>
       <h2>{t('space.trashEmpty')}</h2>
       <p>{t('space.trashEmptyBody')}</p>
-      <Button size="sm" variant="ghost" onClick={onBack}>{t('space.returnPages')}</Button>
+      <Button size="sm" variant="ghost" onClick={onBack}>{t('space.returnHome')}</Button>
     </div>}
     {failed && !sweep && <p className={css.error} role="alert">{t('space.actionError')}</p>}
     {trashed.map(page => <div key={page.id} className={css.trashRow}>

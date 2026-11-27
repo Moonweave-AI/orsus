@@ -723,6 +723,10 @@ export interface SpaceScreen {
   readonly body: SpaceBodyValue | null
   readonly selectedViewId: string | null
   readonly view: SpaceView
+  /** Read access changed or was refused, and no snapshot has been loaded under it since. */
+  readonly accessStale?: boolean
+  /** Selected main-area surface; absent until a navigation, which reads as the open page. */
+  readonly surface?: import('./navigation.ts').SpaceSurface
   readonly project: SpaceProjectValue['paths']
   readonly bindings: SpaceBindingsValue['bindings']
   readonly managedSessionIds: readonly string[]

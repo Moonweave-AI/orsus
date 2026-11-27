@@ -221,7 +221,7 @@ it.skipIf(webSnapshotMode() === 'record')('opens the Space with the loopback Hos
     result: { ok: true, value: { owner: { spaceId: space.id, principalId: member.principalId } } },
   })
   await openSpaceMembers(page, title)
-  await page.getByRole('button', { name: 'Back to Space', exact: true }).click()
+  await page.getByRole('button', { name: title, exact: true }).click()
   await page.getByRole('heading', { name: title, exact: true }).waitFor()
   expect(await page.getByRole('dialog', { name: `Sign in to ${title}`, exact: true }).count()).toBe(0)
   expect(await page.getByRole('tablist', { name: 'Sign-in method', exact: true }).count()).toBe(0)

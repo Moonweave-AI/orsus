@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/dsh-api-space-controller'
+import type { spacePublicDocuments } from '@moonweaveai/dsh-space'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { REPO_ROOT, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
@@ -18,9 +19,15 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
     const text = 'Retained revision for the deletion test.'
     const { page: retainedPage } = await spaceController.createPage({ spaceId: space.id, actorId: 'owner', title: '交付记录',
       kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text })
-    const registryArtifact = new URL('../../../packages/workspace/space/lib/index.js', import.meta.url).href
-    const registryModule: typeof import('@moonweaveai/dsh-space') = await import(registryArtifact)
-    const links = spaceRegistry[registryModule.spacePublicDocuments]()
+    // The profile loads its own module instance of the registry, so its Host-only symbol is read from that instance.
+    let registryType: object | null = Object.getPrototypeOf(spaceRegistry)
+    let ledgerKey: symbol | undefined
+    while (registryType !== null && ledgerKey === undefined) {
+      ledgerKey = Object.getOwnPropertySymbols(registryType).find(key => key.description === 'spacePublicDocuments')
+      registryType = Object.getPrototypeOf(registryType)
+    }
+    if (ledgerKey === undefined) throw new Error('The Space registry exposes no publication ledger')
+    const links = spaceRegistry[ledgerKey as typeof spacePublicDocuments]()
     const publication = await links.publish(retainedPage.id, retainedPage.headRevisionId, retainedPage.title,
       { spaceId: space.id, principalId: owner.principalId }, () => {})
     expect(links.read(publication.token)?.text).toBe(text)
@@ -100,7 +107,8 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
       expect(memberCanList()).toBe(false)
       expect(spaceRegistry.getSpace(space.id)).toMatchObject({ archived: true, deleted: { wasArchived: false } })
       expect(links.read(publication.token)).toBeUndefined()
-      await capture('delete-undo')
+      // Disabling animations would finish the Undo toast's fade and withdraw its action.
+      await page.screenshot({ path: join(out, 'delete-undo.png') })
       await undo.click()
       await expect.poll(memberCanList).toBe(true)
       expect(spaceRegistry.getSpace(space.id)).toMatchObject({ archived: false, deleted: null })

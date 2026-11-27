@@ -25,7 +25,8 @@ it('stores a rename, checks the exact Space name before deletion, and restores i
     const exit = vi.fn<(undo: () => Promise<boolean>, message: string) => void>()
     function Settings() {
       const state = useSyncExternalStore(store.subscribe.bind(store), store.getSnapshot.bind(store))
-      return <SpaceSettings space={state.snapshot?.space} actions={actions} t={t} canManage folders={null} onExit={exit} />
+      return <SpaceSettings space={state.snapshot?.space} actions={actions} t={t} canManage folders={null} onExit={exit}
+        onOpenMembers={() => {}} onBrowseFiles={() => {}} />
     }
     render(<Settings />)
     fireEvent.change(screen.getByRole('textbox', { name: zh['space.name'] }), { target: { value: 'Observation notes' } })

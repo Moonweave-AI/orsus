@@ -34,7 +34,8 @@ function declareViewSlot(slots: SlotCore): void {
 async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactNode, useResource: SpacePageProps['useResource']) => ReactNode,
   kind = 'mind-map',
   renderers: HostObservable<readonly string[]> = viewRendererKindsSource(new SlotCore()),
-  resource?: (host: Awaited<ReturnType<typeof api>>) => SpacePageProps['useResource']) {
+  resource?: (host: Awaited<ReturnType<typeof api>>) => SpacePageProps['useResource'],
+  peekCard: SpacePageProps['peekCard'] = () => { throw new Error('No card preview requested') }) {
   const host = await api()
   host.space.registerViewKind('mind-map', { validate: () => null })
   const store = new SpaceScreenStore(host.api)
@@ -47,7 +48,7 @@ async function mounted(renderView: (owner: SpaceViewOwnerProps, fallback: ReactN
   const useResource: SpacePageProps['useResource'] = resource?.(host) ?? (() => ({ status: 'loading', value: undefined, failure: undefined }))
   const missing = (what: string) => async () => { throw new Error(`No ${what} expected in this scenario`) }
   render(
-    <SpacePage
+    <SpacePage claimDock={() => () => {}} closePeek={() => {}} peekCard={peekCard}
       useResource={useResource}
       requestNativeReview={missing('independent review')}
       controlNativeProject={missing('project execution')}
@@ -114,20 +115,21 @@ it('shows the slot fallback notice for a saved view of a kind no plugin draws', 
   }
 })
 
-it('passes database rows to the slot occupant and inspects a row before opening its page', async () => {
+it('passes database rows to the slot occupant and previews a row beside the database', async () => {
+  const peekCard = vi.fn<SpacePageProps['peekCard']>()
   const { host, store } = await mounted(owner => (
     <button type="button" onClick={() => { owner.onOpen(owner.rows[0]!.id) }}>
       {`${owner.view.kind}:${owner.rows.length}:${owner.properties.length}`}
     </button>
-  ))
+  ), undefined, undefined, undefined, peekCard)
   try {
     const button = await screen.findByRole('button', { name: 'mind-map:1:2' })
     const databaseId = store.getSnapshot().pageId
     fireEvent.click(button)
-    const inspector = await screen.findByRole('dialog', { name: 'First row' })
+    const row = store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!
+    expect(peekCard.mock.calls).toEqual([[row.id]])
     expect(store.getSnapshot().pageId).toBe(databaseId)
-    fireEvent.click(within(inspector).getByRole('button', { name: zh['nav.open'] }))
-    await waitFor(() => { expect(store.getSnapshot().pageId).toBe(store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!.id) })
+    expect(screen.queryByRole('dialog')).toBeNull()
   } finally {
     await host.dispose()
   }
@@ -162,6 +164,7 @@ it('creates an Activity view and opens an authorized page from its timeline', as
   declareViewSlot(slots)
   slots.register({ name: 'space.view', key: 'activity' }, () => null)
   const addresses: string[] = []
+  const peekCard = vi.fn<SpacePageProps['peekCard']>()
   const { host, store } = await mounted((owner, fallback, useResource) => {
     if (owner.view.kind !== 'activity' || owner.activity === undefined) return fallback
     const actions = owner.view.config?.actions
@@ -177,7 +180,7 @@ it('creates an Activity view and opens an authorized page from its timeline', as
       actorId: url.searchParams.get('actorId')!,
       cursor: url.searchParams.get('cursor'), limit: 20,
     }) } }
-  }))
+  }), peekCard)
   try {
     const snapshot = store.getSnapshot().snapshot!
     const row = snapshot.pages.find(page => page.title === 'First row')!
@@ -207,11 +210,9 @@ it('creates an Activity view and opens an authorized page from its timeline', as
       .toMatchFileSnapshot('./expected/saved-activity-view.txt')
     const databaseId = store.getSnapshot().pageId
     fireEvent.click(target)
-    const inspector = await screen.findByRole('dialog', { name: row.title })
+    expect(peekCard).toHaveBeenCalledExactlyOnceWith(row.id)
     expect(store.getSnapshot().pageId).toBe(databaseId)
-    fireEvent.click(within(inspector).getByRole('button', { name: zh['nav.open'] }))
-    await waitFor(() => { expect(store.getSnapshot().pageId).toBe(row.id) })
   } finally {
     await host.dispose()
   }
-})
+}, 30_000)

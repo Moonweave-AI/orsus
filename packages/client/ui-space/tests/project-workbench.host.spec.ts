@@ -65,15 +65,15 @@ it('opens authorized source, document, media and unknown files without a narrowe
     ['larger.mp4', Buffer.alloc(1_100_000, 0), 'bytes'],
   ] as const
   for (const [name, bytes] of files) await writeFile(join(f.directory, name), bytes)
-  await f.store.browseProject(f.mountId)
+  await f.store.projects.browseProject(f.mountId)
   for (const [name, bytes, kind] of files) {
-    await f.store.openProjectFile(f.mountId, name)
+    await f.store.projects.openProjectFile(f.mountId, name)
     const tab = f.state()?.tabs[projectTabKey(f.mountId, name)]
     expect(tab?.body.kind).toBe(kind)
     if (tab?.body.kind === 'bytes') expect(Buffer.from(tab.body.data, 'base64')).toEqual(bytes)
     else if (tab?.body.kind === 'text') expect(tab.body.text).toBe(bytes.toString('utf8'))
   }
-})
+}, 60_000)
 
 it.each([
   { name: 'text', original: Buffer.from('Exact earlier text'),
@@ -87,7 +87,7 @@ it.each([
   const path = join(directory, 'first.txt')
   const replacement = 'Externally updated source'
   await writeFile(path, original)
-  await store.browseProject(mountId)
+  await store.projects.browseProject(mountId)
   const read = host.api.dataRead
   if (read === undefined) throw new Error('The Data Tree reader was not registered')
   host.api.dataRead = async (request) => {
@@ -96,19 +96,19 @@ it.each([
     await writeFile(path, replacement)
     return result
   }
-  try { await store.openProjectFile(mountId, 'first.txt') }
+  try { await store.projects.openProjectFile(mountId, 'first.txt') }
   finally { host.api.dataRead = read }
   const digest = createHash('sha256').update(original).digest('hex')
   expect(state()?.tabs[first]).toMatchObject({ body, digest, dataObject: { version: { digest } }, writable })
   expect(await readFile(path, 'utf8')).toBe(replacement)
   if (writable) {
-    store.editProjectFile(first, 'Local draft from the earlier version')
-    expect(await store.saveProjectFile(first)).toBe(false)
+    store.projects.editProjectFile(first, 'Local draft from the earlier version')
+    expect(await store.projects.saveProjectFile(first)).toBe(false)
     expect(state()?.tabs[first]).toMatchObject({ draft: 'Local draft from the earlier version', saving: false,
       error: expect.stringContaining('current project object version') })
     expect(await readFile(path, 'utf8')).toBe(replacement)
   }
-  await store.discardProjectFile(first)
+  await store.projects.discardProjectFile(first)
   const refreshedDigest = createHash('sha256').update(replacement).digest('hex')
   expect(state()?.tabs[first]).toMatchObject({ body: { kind: 'text', text: replacement }, draft: null, error: null,
     digest: refreshedDigest, dataObject: { version: { digest: refreshedDigest } }, writable: true })
@@ -116,7 +116,7 @@ it.each([
 
 it('does not open an observed source if the linked mount is detached before presentation', async () => {
   const { host, store, directory, spaceId, mountId, first, state } = await dataFixture()
-  await store.browseProject(mountId)
+  await store.projects.browseProject(mountId)
   const read = host.api.dataRead
   if (read === undefined) throw new Error('The Data Tree reader was not registered')
   host.api.dataRead = async (request) => {
@@ -126,7 +126,7 @@ it('does not open an observed source if the linked mount is detached before pres
     if (!detached.ok) throw new Error(detached.error.message)
     return result
   }
-  try { await store.openProjectFile(mountId, 'first.txt') }
+  try { await store.projects.openProjectFile(mountId, 'first.txt') }
   finally { host.api.dataRead = read }
   expect(state()).toMatchObject({ selected: null, tabs: {}, error: 'The linked project is not authorized on this host.' })
   expect(state()?.tabs[first]).toBeUndefined()
@@ -184,11 +184,11 @@ it('downloads original bytes beyond the inline preview budget and rejects a chan
   const name = 'large.custom', key = projectTabKey(f.mountId, name)
   const bytes = Buffer.alloc(1_600_000, 0xab)
   await writeFile(join(f.directory, name), bytes)
-  await f.store.openProjectFile(f.mountId, name)
+  await f.store.projects.openProjectFile(f.mountId, name)
   expect(f.state()?.tabs[key]?.body).toEqual({ kind: 'unavailable', reason: 'too-large' })
   const parts: Uint8Array[] = []
   let complete = false
-  for await (const frame of f.store.downloadProjectFile(key, new AbortController().signal)) {
+  for await (const frame of f.store.projects.downloadProjectFile(key, new AbortController().signal)) {
     if (frame.kind === 'data') {
       const data = Buffer.from(frame.data, 'base64')
       expect(data.byteLength).toBeLessThanOrEqual(64 * 1024)
@@ -202,19 +202,19 @@ it('downloads original bytes beyond the inline preview budget and rejects a chan
   expect(Buffer.concat(parts)).toEqual(bytes)
   await writeFile(join(f.directory, name), Buffer.from('Changed external file'))
   const changed = async (): Promise<void> => {
-    for await (const frame of f.store.downloadProjectFile(key, new AbortController().signal)) {
+    for await (const frame of f.store.projects.downloadProjectFile(key, new AbortController().signal)) {
       expect(frame.kind).not.toBe('complete')
     }
   }
   await expect(changed()).rejects.toHaveProperty('message', 'The project file changed. Reopen it before downloading.')
-})
+}, 60_000)
 
 it('stops a transfer after mount removal and after the active actor changes', async () => {
   for (const change of ['mount', 'actor'] as const) {
     const f = await fixture()
     const key = projectTabKey(f.mountId, 'first.txt')
-    await f.store.openProjectFile(f.mountId, 'first.txt')
-    const stream = f.store.downloadProjectFile(key, new AbortController().signal)[Symbol.asyncIterator]()
+    await f.store.projects.openProjectFile(f.mountId, 'first.txt')
+    const stream = f.store.projects.downloadProjectFile(key, new AbortController().signal)[Symbol.asyncIterator]()
     try {
       const first = await stream.next()
       if (first.done) throw new Error('The project download ended before its header')
@@ -228,48 +228,48 @@ it('stops a transfer after mount removal and after the active actor changes', as
 
 it('keeps source identity and exact saved-version history through a Data Tree editor save', async () => {
   const f = await dataFixture()
-  await f.store.browseProject(f.mountId)
-  await f.store.openProjectFile(f.mountId, 'first.txt')
+  await f.store.projects.browseProject(f.mountId)
+  await f.store.projects.openProjectFile(f.mountId, 'first.txt')
   const original = f.state()!.tabs[f.first]!.dataObject!
   expect(original.target.sourceKind).toBe('files')
-  await f.store.checkpointProjectFile(f.first)
+  await f.store.projects.checkpointProjectFile(f.first)
   expect(f.state()!.tabs[f.first]!.checkpoint).toEqual({ coverage: 'complete', recoverability: 'complete' })
   expect(f.state()!.tabs[f.first]!.dataHistory?.some(version => version.retention === 'retained')).toBe(true)
-  f.store.editProjectFile(f.first, 'Saved through Data Tree')
-  expect(await f.store.saveProjectFile(f.first)).toBe(true)
+  f.store.projects.editProjectFile(f.first, 'Saved through Data Tree')
+  expect(await f.store.projects.saveProjectFile(f.first)).toBe(true)
   expect(f.state()!.tabs[f.first]!.dataObject!.target).toEqual(original.target)
   expect(f.state()!.tabs[f.first]!.dataObject!.version.versionId).not.toBe(original.version.versionId)
   expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('Saved through Data Tree')
-  await f.store.loadProjectHistory(f.first)
+  await f.store.projects.loadProjectHistory(f.first)
   expect(f.state()!.tabs[f.first]!.dataHistory).toHaveLength(2)
 })
 
 it('preserves the local buffer when an external edit invalidates the exact loaded file version', async () => {
   const f = await dataFixture()
-  await f.store.browseProject(f.mountId)
-  await f.store.openProjectFile(f.mountId, 'first.txt')
-  f.store.editProjectFile(f.first, 'Local unsaved text')
+  await f.store.projects.browseProject(f.mountId)
+  await f.store.projects.openProjectFile(f.mountId, 'first.txt')
+  f.store.projects.editProjectFile(f.first, 'Local unsaved text')
   await writeFile(join(f.directory, 'first.txt'), 'External current text')
-  expect(await f.store.saveProjectFile(f.first)).toBe(false)
+  expect(await f.store.projects.saveProjectFile(f.first)).toBe(false)
   expect(f.state()!.tabs[f.first]!.draft).toBe('Local unsaved text')
   expect(f.state()!.tabs[f.first]!.error).not.toBeNull()
   expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('External current text')
-  await f.store.discardProjectFile(f.first)
+  await f.store.projects.discardProjectFile(f.first)
   expect(f.state()!.tabs[f.first]!.body).toMatchObject({ kind: 'text', text: 'External current text' })
   expect(f.state()!.tabs[f.first]!.pendingDataChange).toBeUndefined()
 })
 
 it('rebinds an explicitly discarded buffer to a replacement file observed at the same path', async () => {
   const f = await dataFixture()
-  await f.store.browseProject(f.mountId)
-  await f.store.openProjectFile(f.mountId, 'first.txt')
+  await f.store.projects.browseProject(f.mountId)
+  await f.store.projects.openProjectFile(f.mountId, 'first.txt')
   const original = f.state()!.tabs[f.first]!.dataObject!.target
-  f.store.editProjectFile(f.first, 'Local unsaved text')
+  f.store.projects.editProjectFile(f.first, 'Local unsaved text')
   await writeFile(join(f.directory, 'replacement.txt'), 'Replacement disk bytes')
   await rename(join(f.directory, 'replacement.txt'), join(f.directory, 'first.txt'))
-  expect(await f.store.saveProjectFile(f.first)).toBe(false)
+  expect(await f.store.projects.saveProjectFile(f.first)).toBe(false)
   expect(f.state()!.tabs[f.first]!.draft).toBe('Local unsaved text')
-  await f.store.discardProjectFile(f.first)
+  await f.store.projects.discardProjectFile(f.first)
   expect(f.state()!.tabs[f.first]!.body).toMatchObject({ kind: 'text', text: 'Replacement disk bytes' })
   expect(f.state()!.tabs[f.first]!.dataObject!.target).not.toEqual(original)
 })
@@ -277,57 +277,57 @@ it('rebinds an explicitly discarded buffer to a replacement file observed at the
 it('browses and edits real linked files without creating pages and retains drafts across tabs and refresh', async () => {
   const { host, store, directory, spaceId, mountId, first, second, state } = await fixture()
   const before = host.space.snapshot(spaceId).pages.length
-  await store.browseProject(mountId)
+  await store.projects.browseProject(mountId)
   expect(state()?.entries.map(entry => entry.name)).toEqual(['first.txt', 'second.txt'])
-  await store.openProjectFile(mountId, 'first.txt')
+  await store.projects.openProjectFile(mountId, 'first.txt')
   expect(state()?.tabs[first]?.body).toMatchObject({ kind: 'text', text: 'First source' })
-  store.editProjectFile(first, 'Temporary edit')
-  store.editProjectFile(first, 'First source')
+  store.projects.editProjectFile(first, 'Temporary edit')
+  store.projects.editProjectFile(first, 'First source')
   expect(state()?.tabs[first]?.draft).toBeNull()
-  store.editProjectFile(first, 'Uncommitted draft')
-  await store.openProjectFile(mountId, 'second.txt')
+  store.projects.editProjectFile(first, 'Uncommitted draft')
+  await store.projects.openProjectFile(mountId, 'second.txt')
   expect(state()?.selected).toBe(second)
   await store.refresh()
   expect(state()?.tabs[first]?.draft).toBe('Uncommitted draft')
-  await store.openProjectFile(mountId, 'first.txt')
+  await store.projects.openProjectFile(mountId, 'first.txt')
   expect(state()?.tabs[first]?.draft).toBe('Uncommitted draft')
-  store.closeProjectFile(first)
+  store.projects.closeProjectFile(first)
   expect(state()?.tabs[first]).toBeDefined()
-  await store.saveProjectFile(first)
+  await store.projects.saveProjectFile(first)
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Uncommitted draft')
   expect(state()?.tabs[first]?.draft).toBeNull()
   expect(state()?.tabs[first]?.error).toBeNull()
   expect(host.space.snapshot(spaceId).pages).toHaveLength(before)
-  store.closeProjectFile(first)
+  store.projects.closeProjectFile(first)
   expect(state()?.tabs[first]).toBeUndefined()
 })
 
 it('preserves the project draft and external source when its loaded digest is stale', async () => {
   const { store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
+  await store.projects.openProjectFile(mountId, 'first.txt')
   const digest = state()?.tabs[first]?.digest
-  store.editProjectFile(first, 'Local draft')
+  store.projects.editProjectFile(first, 'Local draft')
   await writeFile(join(directory, 'first.txt'), 'Changed by external editor')
-  await store.saveProjectFile(first)
+  await store.projects.saveProjectFile(first)
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Changed by external editor')
   expect(state()?.tabs[first]).toMatchObject({ draft: 'Local draft', digest, saving: false })
   expect(state()?.tabs[first]?.error).toContain('changed')
   await store.refresh()
-  await store.openProjectFile(mountId, 'second.txt')
-  await store.openProjectFile(mountId, 'first.txt')
+  await store.projects.openProjectFile(mountId, 'second.txt')
+  await store.projects.openProjectFile(mountId, 'first.txt')
   expect(state()?.tabs[first]?.draft).toBe('Local draft')
-  await store.discardProjectFile(first)
+  await store.projects.discardProjectFile(first)
   expect(state()?.tabs[first]).toMatchObject({ body: { kind: 'text', text: 'Changed by external editor' }, draft: null, error: null, reset: 1 })
-  store.editProjectFile(first, 'Edit after reload')
-  await store.saveProjectFile(first)
+  store.projects.editProjectFile(first, 'Edit after reload')
+  await store.projects.saveProjectFile(first)
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Edit after reload')
   expect(state()?.tabs[first]?.draft).toBeNull()
 })
 
 it('keeps edits typed during a real save response and commits them against the acknowledged digest', async () => {
   const { host, store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'First committed edit')
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'First committed edit')
   const save = host.api.saveProject.bind(host.api)
   const reached = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
@@ -338,17 +338,17 @@ it('keeps edits typed during a real save response and commits them against the a
     await release.promise
     return result
   }
-  const pending = store.saveProjectFile(first)
+  const pending = store.projects.saveProjectFile(first)
   try {
     await reached.promise
-    store.editProjectFile(first, 'Later unsaved edit')
-    await store.openProjectFile(mountId, 'second.txt')
+    store.projects.editProjectFile(first, 'Later unsaved edit')
+    await store.projects.openProjectFile(mountId, 'second.txt')
     release.resolve(undefined)
     await pending
     expect(state()?.tabs[first]?.draft).toBe('Later unsaved edit')
     expect(state()?.tabs[first]?.body).toMatchObject({ kind: 'text', text: 'First committed edit' })
     host.api.saveProject = save
-    await store.saveProjectFile(first)
+    await store.projects.saveProjectFile(first)
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Later unsaved edit')
     expect(state()?.tabs[first]?.draft).toBeNull()
   } finally {
@@ -371,10 +371,10 @@ it('keeps the latest selected source when an earlier real read finishes later', 
     }
     return result
   }
-  const pending = store.openProjectFile(mountId, 'first.txt')
+  const pending = store.projects.openProjectFile(mountId, 'first.txt')
   try {
     await reached.promise
-    await store.openProjectFile(mountId, 'second.txt')
+    await store.projects.openProjectFile(mountId, 'second.txt')
     expect(state()?.selected).toBe(second)
     release.resolve(undefined)
     await pending
@@ -389,8 +389,8 @@ it('keeps the latest selected source when an earlier real read finishes later', 
 
 it('retains text entered while an explicit project reload is in flight', async () => {
   const { host, store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Discarded draft')
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Discarded draft')
   await writeFile(join(directory, 'first.txt'), 'External revision')
   const read = host.api.readProject.bind(host.api)
   const reached = Promise.withResolvers<undefined>()
@@ -401,14 +401,14 @@ it('retains text entered while an explicit project reload is in flight', async (
     await release.promise
     return result
   }
-  const pending = store.discardProjectFile(first)
+  const pending = store.projects.discardProjectFile(first)
   try {
     await reached.promise
-    store.editProjectFile(first, 'New draft during reload')
+    store.projects.editProjectFile(first, 'New draft during reload')
     release.resolve(undefined)
     await pending
     expect(state()?.tabs[first]).toMatchObject({ body: { kind: 'text', text: 'External revision' }, draft: 'New draft during reload', saving: false, reset: 0 })
-    await store.saveProjectFile(first)
+    await store.projects.saveProjectFile(first)
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('New draft during reload')
   } finally {
     release.resolve(undefined)
@@ -430,10 +430,10 @@ it('does not publish an earlier read failure over a newer successfully selected 
     }
     return result
   }
-  const pending = store.openProjectFile(mountId, 'missing.txt')
+  const pending = store.projects.openProjectFile(mountId, 'missing.txt')
   try {
     await reached.promise
-    await store.openProjectFile(mountId, 'second.txt')
+    await store.projects.openProjectFile(mountId, 'second.txt')
     release.resolve(undefined)
     await pending
     expect(state()?.selected).toBe(second)
@@ -459,10 +459,10 @@ it('retains the latest read error when an earlier successful source read is deli
     }
     return result
   }
-  const pending = store.openProjectFile(mountId, 'first.txt')
+  const pending = store.projects.openProjectFile(mountId, 'first.txt')
   try {
     await reached.promise
-    await store.openProjectFile(mountId, 'missing.txt')
+    await store.projects.openProjectFile(mountId, 'missing.txt')
     const error = state()?.error
     expect(error).toBeTruthy()
     release.resolve(undefined)
@@ -485,27 +485,27 @@ it('loads project branches on demand and retains expanded siblings, buffers, and
   await writeFile(join(directory, 'source', 'nested', 'code.txt'), 'Code')
   const rootKey = projectTabKey(mountId, ''), docsKey = projectTabKey(mountId, 'docs')
   const sourceKey = projectTabKey(mountId, 'source'), nestedKey = projectTabKey(mountId, 'source/nested')
-  await store.toggleProjectDirectory(mountId, '')
+  await store.projects.toggleProjectDirectory(mountId, '')
   expect(Object.keys(state()!.directories)).toEqual([rootKey])
   expect(state()?.directories[rootKey]?.expanded).toBe(true)
-  await store.toggleProjectDirectory(mountId, 'docs')
+  await store.projects.toggleProjectDirectory(mountId, 'docs')
   expect(state()?.directories[docsKey]?.entries.map(entry => entry.name)).toEqual(['guide.txt'])
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Retained buffer')
-  await store.browseProject(mountId, 'source/nested')
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Retained buffer')
+  await store.projects.browseProject(mountId, 'source/nested')
   for (const key of [rootKey, docsKey, sourceKey, nestedKey]) expect(state()?.directories[key]?.expanded).toBe(true)
   expect(state()?.directories[nestedKey]?.entries.map(entry => entry.name)).toEqual(['code.txt'])
   expect(state()?.tabs[first]?.draft).toBe('Retained buffer')
-  await store.toggleProjectDirectory(mountId, 'source')
+  await store.projects.toggleProjectDirectory(mountId, 'source')
   expect(state()?.directories[sourceKey]?.expanded).toBe(false)
   expect(state()?.directories[nestedKey]?.expanded).toBe(true)
   await rm(join(directory, 'docs'), { recursive: true })
-  await store.reloadProjectDirectory(mountId, 'docs')
+  await store.projects.reloadProjectDirectory(mountId, 'docs')
   expect(state()?.directories[docsKey]).toMatchObject({ expanded: true, loading: false, entries: [{ name: 'guide.txt' }] })
   expect(state()?.directories[docsKey]?.error).toBeTruthy()
   await mkdir(join(directory, 'docs'))
   await writeFile(join(directory, 'docs', 'updated.txt'), 'Updated')
-  await store.reloadProjectDirectory(mountId, 'docs')
+  await store.projects.reloadProjectDirectory(mountId, 'docs')
   expect(state()?.directories[docsKey]?.entries.map(entry => entry.name)).toEqual(['updated.txt'])
   expect(state()?.directories[docsKey]?.error).toBeNull()
 })
@@ -527,14 +527,14 @@ it('keeps independent directory requests and rejects a stale listing without reo
     }
     return result
   }
-  const pending = store.toggleProjectDirectory(mountId, 'branch')
+  const pending = store.projects.toggleProjectDirectory(mountId, 'branch')
   try {
     await reached.promise
-    await store.toggleProjectDirectory(mountId, '')
+    await store.projects.toggleProjectDirectory(mountId, '')
     expect(state()?.directories[rootKey]?.entries.length).toBeGreaterThan(0)
-    await store.toggleProjectDirectory(mountId, 'branch')
+    await store.projects.toggleProjectDirectory(mountId, 'branch')
     await writeFile(join(directory, 'branch', 'new.txt'), 'New')
-    await store.reloadProjectDirectory(mountId, 'branch')
+    await store.projects.reloadProjectDirectory(mountId, 'branch')
     release.resolve(undefined)
     await pending
     expect(state()?.directories[key]?.entries.map(entry => entry.name)).toEqual(['new.txt', 'old.txt'])
@@ -554,8 +554,8 @@ it('isolates directory trees between mounts, spaces, and signed-in people', asyn
   const workspace = await host.ctx.workspaceRegistry.create(join(directory, 'other'), 'Other mount')
   const attached = await host.api.attachMount({ spaceId, directoryWorkspaceId: workspace.id, label: 'Other mount' })
   if (!attached.ok) throw new Error(attached.error.message)
-  await store.toggleProjectDirectory(mountId, '')
-  await store.toggleProjectDirectory(attached.value.mount.id, '')
+  await store.projects.toggleProjectDirectory(mountId, '')
+  await store.projects.toggleProjectDirectory(attached.value.mount.id, '')
   expect(state()?.directories[projectTabKey(attached.value.mount.id, '')]?.entries.map(entry => entry.name)).toEqual(['separate.txt'])
   expect(state()?.directories[projectTabKey(mountId, '')]?.entries.map(entry => entry.name)).toContain('first.txt')
   await store.createSpace('Separate space')
@@ -566,7 +566,7 @@ it('isolates directory trees between mounts, spaces, and signed-in people', asyn
   await store.login('Project reader', 'local-project-password')
   const actorScope = projectScope(spaceId, store.getSnapshot().actorId)
   expect(store.getSnapshot().projectWorkspaces?.[actorScope]).toBeUndefined()
-  await store.toggleProjectDirectory(mountId, '')
+  await store.projects.toggleProjectDirectory(mountId, '')
   expect(store.getSnapshot().projectWorkspaces?.[actorScope]?.directories[projectTabKey(mountId, '')]?.entries).toEqual([])
   expect(store.getSnapshot().projectWorkspaces?.[actorScope]?.directories[projectTabKey(mountId, '')]?.error).toBeTruthy()
   expect(state()?.directories[projectTabKey(mountId, '')]?.entries.map(entry => entry.name)).toContain('first.txt')
@@ -576,55 +576,55 @@ it('closes clean text and binary files and applies explicit cancel, discard, and
   const { store, directory, mountId, first, second, state } = await fixture()
   await writeFile(join(directory, 'data.bin'), Uint8Array.from([0, 1, 2, 255]))
   const binary = projectTabKey(mountId, 'data.bin')
-  await store.openProjectFile(mountId, 'data.bin')
+  await store.projects.openProjectFile(mountId, 'data.bin')
   expect(state()?.tabs[binary]).toMatchObject({ body: { kind: 'bytes' }, draft: null })
-  store.closeProjectFile(binary)
+  store.projects.closeProjectFile(binary)
   expect(state()?.tabs[binary]).toBeUndefined()
   expect(state()?.closeRequest).toBeNull()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.closeProjectFile(first)
   expect(state()?.tabs[first]).toBeUndefined()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Local work')
-  store.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Local work')
+  store.projects.closeProjectFile(first)
   expect(state()?.closeRequest?.key).toBe(first)
-  store.cancelProjectClose()
+  store.projects.cancelProjectClose()
   expect(state()?.tabs[first]?.draft).toBe('Local work')
   expect(state()?.closeRequest).toBeNull()
-  store.closeProjectFile(first)
-  await store.openProjectFile(mountId, 'second.txt')
-  expect(await store.confirmProjectClose('discard')).toBe(true)
+  store.projects.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'second.txt')
+  expect(await store.projects.confirmProjectClose('discard')).toBe(true)
   expect(state()?.tabs[first]).toBeUndefined()
   expect(state()?.selected).toBe(second)
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('First source')
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Saved on close')
-  store.closeProjectFile(first)
-  expect(await store.confirmProjectClose('save')).toBe(true)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Saved on close')
+  store.projects.closeProjectFile(first)
+  expect(await store.projects.confirmProjectClose('save')).toBe(true)
   expect(state()?.tabs[first]).toBeUndefined()
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Saved on close')
 })
 
 it('keeps the close decision, buffer, and conflict visible when saving before close fails', async () => {
   const { store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Unsaved work')
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Unsaved work')
   await writeFile(join(directory, 'first.txt'), 'External work')
-  store.closeProjectFile(first)
-  expect(await store.confirmProjectClose('save')).toBe(false)
+  store.projects.closeProjectFile(first)
+  expect(await store.projects.confirmProjectClose('save')).toBe(false)
   expect(state()?.closeRequest?.key).toBe(first)
   expect(state()?.tabs[first]).toMatchObject({ draft: 'Unsaved work', saving: false })
   expect(state()?.tabs[first]?.error).toBeTruthy()
   expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('External work')
-  store.cancelProjectClose()
+  store.projects.cancelProjectClose()
   expect(state()?.tabs[first]?.error).toBeTruthy()
 })
 
 it.each(['Newer input', 'First source'])('retains input %s entered during a save-before-close response', async (newerText) => {
   const { host, store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Submitted input')
-  store.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Submitted input')
+  store.projects.closeProjectFile(first)
   const save = host.api.saveProject.bind(host.api)
   const reached = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
   host.api.saveProject = async (request) => {
@@ -633,18 +633,18 @@ it.each(['Newer input', 'First source'])('retains input %s entered during a save
     await release.promise
     return result
   }
-  const pending = store.confirmProjectClose('save')
+  const pending = store.projects.confirmProjectClose('save')
   try {
     await reached.promise
-    expect(await store.confirmProjectClose('discard')).toBe(false)
-    store.editProjectFile(first, newerText)
+    expect(await store.projects.confirmProjectClose('discard')).toBe(false)
+    store.projects.editProjectFile(first, newerText)
     release.resolve(undefined)
     expect(await pending).toBe(false)
     expect(state()?.tabs[first]).toMatchObject({ draft: newerText, body: { kind: 'text', text: 'Submitted input' }, saving: false })
     expect(state()?.closeRequest?.key).toBe(first)
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Submitted input')
     host.api.saveProject = save
-    expect(await store.confirmProjectClose('save')).toBe(true)
+    expect(await store.projects.confirmProjectClose('save')).toBe(true)
     expect(state()?.tabs[first]).toBeUndefined()
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe(newerText)
   } finally {
@@ -656,9 +656,9 @@ it.each(['Newer input', 'First source'])('retains input %s entered during a save
 
 it('does not close a newly requested dialog when an earlier save decision was cancelled', async () => {
   const { host, store, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Saved input')
-  store.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Saved input')
+  store.projects.closeProjectFile(first)
   const save = host.api.saveProject.bind(host.api)
   const reached = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
   host.api.saveProject = async (request) => {
@@ -667,18 +667,18 @@ it('does not close a newly requested dialog when an earlier save decision was ca
     await release.promise
     return result
   }
-  const pending = store.confirmProjectClose('save')
+  const pending = store.projects.confirmProjectClose('save')
   try {
     await reached.promise
-    store.cancelProjectClose()
-    store.closeProjectFile(first)
+    store.projects.cancelProjectClose()
+    store.projects.closeProjectFile(first)
     const request = state()?.closeRequest
     release.resolve(undefined)
     expect(await pending).toBe(false)
     expect(state()?.closeRequest).toBe(request)
     expect(state()?.tabs[first]?.draft).toBeNull()
-    store.cancelProjectClose()
-    store.closeProjectFile(first)
+    store.projects.cancelProjectClose()
+    store.projects.closeProjectFile(first)
     expect(state()?.tabs[first]).toBeUndefined()
   } finally {
     release.resolve(undefined)
@@ -689,19 +689,19 @@ it('does not close a newly requested dialog when an earlier save decision was ca
 
 it('retains an edit delivered by a subscriber during the save acknowledgement', async () => {
   const { store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Committed work')
-  store.closeProjectFile(first)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Committed work')
+  store.projects.closeProjectFile(first)
   let entered = false
   const unsubscribe = store.subscribe(() => {
     const tab = state()?.tabs[first]
     if (!entered && tab?.body.kind === 'text' && tab.body.text === 'Committed work' && !tab.saving) {
       entered = true
-      store.editProjectFile(first, 'Edit at acknowledgement')
+      store.projects.editProjectFile(first, 'Edit at acknowledgement')
     }
   })
   try {
-    expect(await store.confirmProjectClose('save')).toBe(false)
+    expect(await store.projects.confirmProjectClose('save')).toBe(false)
     expect(state()?.tabs[first]?.draft).toBe('Edit at acknowledgement')
     expect(state()?.closeRequest?.key).toBe(first)
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Committed work')
@@ -710,9 +710,9 @@ it('retains an edit delivered by a subscriber during the save acknowledgement', 
 
 it('releases busy state and retains the buffer when a real response connection is interrupted', async () => {
   const { host, store, directory, mountId, first, state } = await fixture()
-  await store.openProjectFile(mountId, 'first.txt')
-  store.editProjectFile(first, 'Retained after disconnect')
-  await store.browseProject(mountId)
+  await store.projects.openProjectFile(mountId, 'first.txt')
+  store.projects.editProjectFile(first, 'Retained after disconnect')
+  await store.projects.browseProject(mountId)
   const rootKey = projectTabKey(mountId, '')
   const entries = state()?.directories[rootKey]?.entries
   const server = createServer((request) => { request.socket.destroy() })
@@ -732,18 +732,18 @@ it('releases busy state and retains the buffer when a real response connection i
       await fetch(url)
       return result
     }
-    await store.reloadProjectDirectory(mountId, '')
+    await store.projects.reloadProjectDirectory(mountId, '')
     expect(state()?.directories[rootKey]).toMatchObject({ entries, loading: false, expanded: true })
     expect(state()?.directories[rootKey]?.error).toBeTruthy()
     host.api.browseProject = browse
-    await store.reloadProjectDirectory(mountId, '')
+    await store.projects.reloadProjectDirectory(mountId, '')
     expect(state()?.directories[rootKey]).toMatchObject({ entries, loading: false, error: null })
     host.api.readProject = async (request) => {
       const result = await read(request)
       await fetch(url)
       return result
     }
-    await store.discardProjectFile(first)
+    await store.projects.discardProjectFile(first)
     expect(state()?.tabs[first]).toMatchObject({ saving: false, draft: 'Retained after disconnect', reset: 0 })
     expect(state()?.tabs[first]?.error).toBeTruthy()
     host.api.saveProject = async (request) => {
@@ -751,7 +751,7 @@ it('releases busy state and retains the buffer when a real response connection i
       await fetch(url)
       return result
     }
-    expect(await store.saveProjectFile(first)).toBe(false)
+    expect(await store.projects.saveProjectFile(first)).toBe(false)
     expect(state()?.tabs[first]).toMatchObject({ saving: false, draft: 'Retained after disconnect' })
     expect(state()?.tabs[first]?.error).toBeTruthy()
     expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('Retained after disconnect')

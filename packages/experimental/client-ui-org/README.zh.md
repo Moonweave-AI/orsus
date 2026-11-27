@@ -25,8 +25,6 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-展开空间树可看到**智能体**入口，聊天插件注册后还会显示**频道**入口。它们分别打开获授权的成员与智能体目录和聊天页。空空间不会显示示例成员或频道。
-
 Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。人力页面还需要 [`workforce`](../workforce/README.zh.md) 和 [`human-inbox`](../human-inbox/README.zh.md)。启用本包会在侧边栏导航的「组织」分组中添加「组织架构」「成员与智能体」和「编制」（分组由 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md) 负责）。「成员与智能体」汇总当前空间成员和有权查看的常驻智能体。可以按类型、圈子、状态或姓名筛选，再查看成员的 Space 角色与可见组织岗位，或打开常驻智能体档案。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 和 `remote.workforcePage` 方法，卸载时撤回这些方法。
 
 启用[协作总线](../agent-bus/README.zh.md)后，组织所有者可以按圈子查看近期交接，向可用的常驻智能体派发任务目标，并冻结或恢复线程的后续发送。「看门狗与治理」显示已送达所有者收件箱、与当前视图中常驻智能体有关的未处理[看门狗](../watchdog/README.zh.md)告警。
