@@ -82,6 +82,7 @@
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",

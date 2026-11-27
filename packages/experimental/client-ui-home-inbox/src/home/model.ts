@@ -3,7 +3,12 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { HomeKey, NS } from './locales.ts'
-import type { HomeResidentBudget } from './types.ts'
+import { dueDay, isDateOnly } from '../planner/model.ts'
+import type { HomeDue, HomeResidentBudget } from './types.ts'
+
+const MS_PER_HOUR = 3_600_000
+/** Days after today that the weekly due count includes. */
+const WEEK_DAYS_AHEAD = 7
 
 /** Translate in the Home namespace. */
 export type HomeTranslate = TranslateNS<typeof NS>
@@ -103,4 +108,74 @@ export interface FailureMessage {
  */
 export function failureMessage(error: RemoteFailure): FailureMessage {
   return error.code === 'home/unauthenticated' ? { key: 'error.unauthenticated' } : { key: 'error.generic' }
+}
+
+/** One task that is overdue or due within the due window, placed in the viewer's time zone. */
+export interface HomeDueTask {
+  /** Task page id. */
+  readonly id: string
+  /** Task title. */
+  readonly title: string
+  /** Epoch milliseconds of the due time, or of the start of a date-only deadline's local day. */
+  readonly dueAt: number
+  /** Whether the deadline is a date without a time of day. */
+  readonly dateOnly: boolean
+  /** Whether the due time has passed; a date-only deadline passes when its day ends. */
+  readonly overdue: boolean
+}
+
+/** The viewer's due work for the Home page. */
+export interface HomeDueWork {
+  /** Overdue and soon due tasks, earliest due first, up to the configured limit. */
+  readonly tasks: readonly HomeDueTask[]
+  /** Overdue tasks and those due through the next seven days, with daily counts from today. */
+  readonly week: { readonly total: number; readonly counts: readonly number[] }
+}
+
+/** Local midnight `days` after the day of `epochMs`. */
+function localMidnight(epochMs: number, days: number): number {
+  const day = new Date(epochMs)
+  day.setHours(0, 0, 0, 0)
+  day.setDate(day.getDate() + days)
+  return day.getTime()
+}
+
+/**
+ * Place the viewer's dated tasks on local calendar days.
+ * @param due - candidates and limits from the Host.
+ * @param now - the page's generated instant.
+ * @returns the listed tasks and the weekly counts.
+ */
+export function dueWork(due: HomeDue, now: number): HomeDueWork {
+  const horizon = now + due.windowHours * MS_PER_HOUR
+  const dayEnds = Array.from({ length: WEEK_DAYS_AHEAD + 1 }, (_, index) => localMidnight(now, index + 1))
+  const weekLimit = localMidnight(now, WEEK_DAYS_AHEAD + 1)
+  const today = localMidnight(now, 0)
+  const counts = dayEnds.map(() => 0)
+  let total = 0
+  const tasks: HomeDueTask[] = []
+  for (const candidate of due.candidates) {
+    const dateOnly = isDateOnly(candidate.due)
+    const dueAt = dateOnly ? dueDay(candidate.due).getTime() : Date.parse(candidate.due)
+    if (dueAt < weekLimit) total += 1
+    if (dueAt >= today) {
+      const bin = dayEnds.findIndex(end => end > dueAt)
+      const count = counts[bin]
+      if (count !== undefined) counts[bin] = count + 1
+    }
+    if (dueAt > horizon) continue
+    const overdue = dateOnly ? now >= localMidnight(dueAt, 1) : dueAt < now
+    tasks.push({ id: candidate.id, title: candidate.title, dueAt, dateOnly, overdue })
+  }
+  return { tasks: tasks.toSorted((left, right) => left.dueAt - right.dueAt).slice(0, due.limit), week: { total, counts } }
+}
+
+/**
+ * Format the day of a date-only deadline.
+ * @param epochMs - start of its local day.
+ * @param locale - active UI locale when available.
+ * @returns month and day without a clock time.
+ */
+export function formatDueDay(epochMs: number, locale?: string): string {
+  return new Date(epochMs).toLocaleDateString(locale, { month: 'numeric', day: 'numeric' })
 }

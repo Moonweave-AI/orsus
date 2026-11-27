@@ -62,12 +62,61 @@ export interface PlannerLane {
   readonly concurrencyLimit?: number
 }
 
+/** One task the member may read, as a calendar shows or previews it. */
+export interface PlannerTaskSummary {
+  /** Task page id. */
+  readonly id: string
+  /** Space that holds the task page. */
+  readonly spaceId: string
+  /** Task title. */
+  readonly title: string
+  /** Stored task status. */
+  readonly status: string
+  /** Canonical ISO-8601 due instant. Absent when the task has no readable due date. */
+  readonly due?: string
+  /** Primary project's title. Absent for a task outside a project or captured to the Inbox project. */
+  readonly projectTitle?: string
+  /** Display name of the responsible person, when assigned. */
+  readonly ownerName?: string
+}
+
+/** A readable task with a due instant. */
+export interface PlannerDueTask extends PlannerTaskSummary {
+  readonly due: string
+}
+
+/** One project milestone that has a date. */
+export interface PlannerMilestone {
+  /** Milestone identity within its project's active plan. */
+  readonly id: string
+  /** Owning project. */
+  readonly projectId: string
+  /** Owning project's title. */
+  readonly projectTitle: string
+  /** Milestone title. */
+  readonly title: string
+  /** Canonical ISO-8601 instant the calendar shows it on. */
+  readonly date: string
+  /** `accepted` when `date` is the acceptance instant; `due` when it is the latest due date of its linked tasks. */
+  readonly basis: 'accepted' | 'due'
+  /** Linked tasks counted by the plan. */
+  readonly total: number
+  /** Linked tasks the plan counts as completed. */
+  readonly completed: number
+  /** Linked task pages the member may read. */
+  readonly tasks: readonly { readonly id: string; readonly title: string }[]
+}
+
 /** Tasks and capacity lanes for the signed-in member. */
 export interface PlannerView {
   /** Epoch milliseconds when the Host assembled the view. */
   readonly generatedAt: number
   /** The member's active tasks, title order. */
   readonly tasks: readonly PlannerTask[]
+  /** Every dated task the member may read, due-date then title order. */
+  readonly dueTasks: readonly PlannerDueTask[]
+  /** Dated milestones of the projects the member may read, date then title order. */
+  readonly milestones: readonly PlannerMilestone[]
   /** Residents in the member's Space whose persona page the member may read, in registry order. */
   readonly lanes: readonly PlannerLane[]
   /** Whether the two configured property ids are non-empty and distinct. */
@@ -166,6 +215,10 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     /** The place request failed the page's checks, so nothing was written. */
     'planner/invalid-request': {
       readonly reason: string
+    }
+    /** No readable task has the requested page id. */
+    'planner/not-found': {
+      readonly pageId: string
     }
     /** The Space registry refused the property write. `message` is that error's message. */
     'planner/place-failed': {

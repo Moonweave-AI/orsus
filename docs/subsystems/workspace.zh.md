@@ -4129,6 +4129,26 @@ async setBlockColor(pageId: string, blockId: string, color: string, backgroundCo
 async markNotices(spaceId: string, archived: boolean, actorId: string): Promise<number>
 
 /**
+ * List the notices addressed to one person on pages they can read now, newest first. Shared notices, which name no
+ * recipient, are not included.
+ * @param spaceId - containing space.
+ * @param principalId - recipient.
+ * @returns each notice with the current title and kind of its active page; archived notices stay listed.
+ */
+listAddressedNotices(spaceId: string, principalId: string): readonly (Stored<NoticeRecord> & { readonly pageTitle: string readonly pageKind: PageRecord['kind'] })[]
+
+/**
+ * Mark one addressed notice read and archive it.
+ * @param spaceId - containing space.
+ * @param noticeId - notice to resolve.
+ * @param actorId - the notice's recipient.
+ * @param authorize - optional current authority check made before the write.
+ * @returns `not-found` when the notice is absent, unreadable, or not addressed to the actor; `not-open` when it is already
+ * archived; otherwise `resolved`.
+ */
+async resolveNotice(spaceId: string, noticeId: string, actorId: string, authorize?: () => boolean): Promise<'resolved' | 'not-found' | 'not-open'>
+
+/**
  * Refresh derived search and lookup rows atomically from committed pages and references; equal rows write nothing.
  * A failure preserves the prior index without rolling back its authoritative page changes.
  * @param spaceId - space id.
@@ -4481,14 +4501,17 @@ async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: s
 async handoffTask(pageId: string, key: string, expectedRevision: number, from: string, to: string, authorize: () => void, pageRevision?: string): Promise<void>
 
 /**
- * Replace the task agreement. The task revision must match.
+ * Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice
+ * unless they are the actor, and any owner change archives the previous owner's open assignment notice. A notice that
+ * cannot be written is logged and does not fail the save.
  * @param pageId - task page.
  * @param expectedRevision - task revision the caller read.
  * @param patch - agreement fields.
  * @param authorize - optional current delegation checked inside the agreement writer.
+ * @param actorId - who asked, when the caller knows; assigning to oneself posts no notice.
  * @returns the stored agreement.
  */
-async saveTask(pageId: string, expectedRevision: number, patch: Partial<Pick<TaskMetaRecord, 'objective' | 'acceptanceCriteria' | 'expectedOutputs' | 'acceptanceRuleId' | 'ownerPrincipalId' | 'collaboratorIds' | 'priority' | 'budget' | 'outputPageId' | 'cancelReason' | 'reopenReason' | 'failedChecks'>>, authorize?: () => void): Promise<TaskMetaRecord>
+async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void, actorId?: string): Promise<TaskMetaRecord>
 
 /**
  * Reserve one control against the displayed attempt revision before an external runtime side effect.

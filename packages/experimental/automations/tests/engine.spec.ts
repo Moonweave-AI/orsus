@@ -1550,3 +1550,142 @@ describe('authority, cascade, and interrupted external attempts', () => {
     expect(run.receipts[0]?.detail).toContain('remote outcome is uncertain')
   })
 })
+
+describe('failed runs reach the authorizer\'s Inbox', () => {
+  const broken = { run: () => Promise.reject(new Error('remote refused')) }
+
+  it('posts one alert for a run that ends with a failed action', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', broken)
+    await createRule(h, { actions: [http], name: 'Notify the ledger' }, true)
+    await h.engine.ingest(event())
+    expect(h.inbox.alerts).toHaveLength(1)
+    expect(h.inbox.alerts[0]).toMatchObject({
+      source: 'automations', to: [ada], title: 'Notify the ledger', basis: { trigger: event().kind },
+    })
+    expect(h.inbox.alerts[0]?.body).toBe('http: remote refused')
+    await h.engine.close()
+  })
+
+  it('coalesces repeated failures of one rule inside the alert window and alerts again after it', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', broken)
+    await createRule(h, { actions: [http] }, true)
+    await h.engine.ingest(event())
+    await h.engine.ingest({ ...event(), id: 'second', pageId: undefined, scopePage: undefined })
+    await h.engine.ingest({ ...event(), id: 'third' })
+    expect(new Set(h.inbox.alerts.map(alert => alert.incidentId)).size).toBe(1)
+    await h.clock.advance(24 * 60 * 60 * 1000)
+    await h.engine.ingest({ ...event(), id: 'next-day' })
+    expect(new Set(h.inbox.alerts.map(alert => alert.incidentId)).size).toBe(2)
+    await h.engine.close()
+  })
+
+  it('raises a new alert for a failure after the member resolved the previous one', async () => {
+    const h = await bootEngine()
+    let message = 'remote refused'
+    h.engine.registerExecutor('http', { run: () => Promise.reject(new Error(message)) })
+    await createRule(h, { actions: [http] }, true)
+    await h.engine.ingest(event())
+    const open = (): string[] => [...h.inbox.items.values()].filter(item => item.state === 'open').map(item => item.body)
+    const first = [...h.inbox.items.keys()][0]!
+    h.inbox.settle(first, 'done')
+    message = 'certificate expired'
+    await h.engine.ingest({ ...event(), id: 'second', pageId: undefined, scopePage: undefined })
+    expect(open()).toEqual(['http: certificate expired'])
+    h.inbox.settle([...h.inbox.items.values()].find(item => item.state === 'open')!.id, 'done')
+    await h.engine.ingest({ ...event(), id: 'third', pageId: undefined, scopePage: undefined })
+    await h.engine.ingest({ ...event(), id: 'fourth', pageId: undefined, scopePage: undefined })
+    expect(open()).toEqual(['http: certificate expired'])
+    expect(h.inbox.items.size).toBe(3)
+    await h.engine.close()
+  })
+
+  it('keeps one open alert per cause and rule revision, ignoring request ids and times in the cause', async () => {
+    const h = await bootEngine()
+    let message = 'refused 401, request 7f3a9c1e-1111-4222-8333-944455556666 at 2026-01-02T03:04:05.006Z'
+    h.engine.registerExecutor('http', { run: () => Promise.reject(new Error(message)) })
+    const rule = await createRule(h, { actions: [http] }, true)
+    const fail = (id: string) => h.engine.ingest({ ...event(), id, pageId: undefined, scopePage: undefined })
+    await fail('one')
+    message = 'refused 401, request 0b1c2d3e-9999-4aaa-8bbb-ccccddddeeee at 2026-01-02T09:08:07Z'
+    await fail('two')
+    expect(h.inbox.items.size).toBe(1)
+    message = 'refused 500, request 123456789'
+    await fail('three')
+    expect(h.inbox.items.size).toBe(2)
+    await h.engine.update(rule.id, { name: 'Renamed rule' }, { principal: ada, approveExternal: true }, rule.revision)
+    await fail('four')
+    expect(h.inbox.items.size).toBe(3)
+    await h.engine.close()
+  })
+
+  it('posts an alert when an approved external action fails', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    h.engine.registerExecutor('http', broken)
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    expect(h.inbox.alerts).toEqual([])
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.inbox.alerts).toHaveLength(1) })
+    await h.engine.close()
+  })
+
+  it('posts nothing for a successful or denied run', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    h.inbox.settle('inbox-1', 'rejected')
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.outcome).toBe('denied') })
+    expect(h.inbox.alerts).toEqual([])
+    await h.engine.close()
+  })
+
+  it('alerts for a run a restart left failed, and reports an alert the Inbox refuses', async () => {
+    const h = await bootEngine()
+    await createRule(h)
+    await h.engine.ingest(event())
+    const run = h.engine.runs()[0]
+    if (run === undefined) throw new Error('no run')
+    await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [] })
+    await h.engine.recover()
+    expect(h.inbox.alerts.map(alert => alert.source)).toEqual(['automations'])
+
+    h.inbox.failAlert = new Error('inbox is full')
+    await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [] })
+    await h.engine.recover()
+    expect(h.reported).toEqual([h.inbox.failAlert])
+    expect(h.engine.runs()[0]?.outcome).toBe('failed')
+    await h.engine.close()
+  })
+})
+
+describe('a failed run whose rule was deleted', () => {
+  it('posts no alert', async () => {
+    const h = await bootEngine()
+    await createRule(h)
+    await h.engine.ingest(event())
+    const run = h.engine.runs()[0]
+    if (run === undefined) throw new Error('no run')
+    await h.runDomain.table('runs').put(run.id, { ...run, ruleId: 'deleted-rule' as typeof run.ruleId, outcome: 'running', receipts: [] })
+    await h.engine.recover()
+    expect(h.inbox.alerts).toEqual([])
+    await h.engine.close()
+  })
+
+  it('names a failed action that recorded no detail', async () => {
+    const h = await bootEngine()
+    await createRule(h)
+    await h.engine.ingest(event())
+    const run = h.engine.runs()[0]
+    if (run === undefined) throw new Error('no run')
+    await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [{ index: 0, kind: 'http', status: 'failed' }] })
+    await h.engine.recover()
+    expect(h.inbox.alerts[0]?.body).toContain('http')
+    expect(h.inbox.alerts[0]?.body).not.toContain('failed')
+    await h.engine.close()
+  })
+})

@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Inbox } from '../../packages/experimental/client-ui-home-inbox/src/inbox/Inbox.tsx'
 import { en as inboxEn } from '../../packages/experimental/client-ui-home-inbox/src/inbox/locales.ts'
+import { createPendingDecisions } from '../../packages/experimental/client-ui-home-inbox/src/inbox/pending-decisions.ts'
 import type { InboxPort } from '../../packages/experimental/client-ui-home-inbox/src/inbox/port.ts'
 import type { InboxRow } from '../../packages/experimental/client-ui-home-inbox/src/inbox/types.ts'
 import { OrgChart } from '../../packages/experimental/client-ui-org/src/chart/OrgChart.tsx'
@@ -39,7 +40,7 @@ function inboxPort(initial: readonly InboxRow[]): InboxPort {
   let decidedIds: readonly string[] = []
   return {
     list: () => {
-      const view = { generatedAt: GENERATED_AT, items: rows, truncated: false }
+      const view = { generatedAt: GENERATED_AT, viewer: { spaceId: 'bench-space', principalId: 'bench-member' }, items: rows, truncated: false }
       const started = decidedAt
       const ids = decidedIds
       decidedAt = undefined
@@ -57,6 +58,19 @@ function inboxPort(initial: readonly InboxRow[]): InboxPort {
       return Promise.resolve({ ok: true, value: { settled: request.ids, failed: [] } })
     },
   }
+}
+
+/** The Inbox page with the owner its registration gives it. */
+function inboxPage(): ReactNode {
+  const port = inboxPort(syntheticInbox())
+  const access = { signal: new AbortController().signal }
+  const pending = createPendingDecisions({
+    send: (request, signal) => port.decide(request, signal),
+    memberAccess: { getSnapshot: () => access, subscribe: () => () => {} },
+    onSettled: () => {},
+    page: window,
+  })
+  return <Inbox port={port} decisions={pending} t={translator(inboxEn)} />
 }
 
 function chartPort(): OrgChartPort {
@@ -77,7 +91,7 @@ export const harness = {
     root?.unmount()
     root = createRoot(document.getElementById('root') as HTMLElement)
     const page: ReactNode = kind === 'inbox'
-      ? <Inbox port={inboxPort(syntheticInbox())} t={translator(inboxEn)} />
+      ? inboxPage()
       : <OrgChart port={chartPort()} t={translator(chartEn)} renderSlot={() => null} />
     root.render(<div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>{page}</div>)
   },

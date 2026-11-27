@@ -432,7 +432,8 @@ export function createNativeWorkExecution(context: NativeWorkContext): WorkExecu
           if (current === undefined) throw new SpaceStateError('page/not-found', 'the task is unavailable')
           await registry.updatePage(taskId, { assigneeAgentId: agent?.id ?? null }, undefined, undefined,
             { expectedStateRevision: pageMutationRevision(current), authorize: () => { authorize(taskId, 'write') } })
-          await registry.saveTask(taskId, meta(taskId)?.revision ?? 1, { ownerPrincipalId: principalId }, () => { authorize(taskId, 'write') })
+          await registry.saveTask(taskId, meta(taskId)?.revision ?? 1, { ownerPrincipalId: principalId },
+            () => { authorize(taskId, 'write') }, actorId)
         }
         if (args.projectIds !== undefined || args.primaryProjectId !== undefined
           || args.relations?.dependencyTaskIds !== undefined || args.relations?.dependencies !== undefined) {

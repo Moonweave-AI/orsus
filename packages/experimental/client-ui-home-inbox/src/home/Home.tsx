@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  Avatar, AvatarStack, Button, EmptyState, PageFrame, Skeleton, StateDot, Toast, Tooltip,
+  Avatar, AvatarStack, Button, EmptyState, Illustration, Skeleton, StateDot, Toast, Tooltip,
   IconArchiveCheckOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconClockOutlineRegular, IconInfoOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular,
+  IconClockOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular,
   type StateDotState,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
@@ -12,11 +12,13 @@ import css from './Home.module.css'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import type { PlannerPort } from '../planner/port.ts'
 import type { PlannerBlock } from '../planner/types.ts'
-import type { HomeGoal, HomeGoalsPort } from './supplements.ts'
+import {
+  readAutomations, type HomeAutomationRow, type HomeAutomations, type HomeAutomationsPort, type HomeGoal, type HomeGoalsPort,
+} from './supplements.ts'
 import type { InboxPort } from '../inbox/port.ts'
-import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate } from './model.ts'
+import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate, dueWork, formatDueDay, type HomeDueTask } from './model.ts'
 import type { HomePort } from './port.ts'
-import type { HomeAwaitingItem, HomeCaptureResult, HomeDueTask, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
+import type { HomeAwaitingItem, HomeCaptureResult, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface HomeInjected {
@@ -34,15 +36,17 @@ export interface HomeInjected {
   readonly ask?: (() => void) | undefined
   /** Create and open a task draft in the active Space. */
   readonly newTask?: ((title?: string) => Promise<boolean>) | undefined
-  /** Find a current navigation action for a readable task. */
-  readonly taskLink?: ((id: string) => (() => void) | undefined) | undefined
-  /** Open the captured task against its owning Space through authorized navigation. */
-  readonly openTask?: ((spaceId: string, pageId: string, signal?: AbortSignal) => Promise<void>) | undefined
+  /** Preview a task in the side peek. */
+  readonly openTaskPeek?: ((pageId: string) => void) | undefined
   /** Open the corresponding registered workspace panel. */
-  readonly openPanel?: ((id: 'inbox' | 'planner' | 'goals' | 'workforce' | 'dashboards') => void) | undefined
+  readonly openPanel?: ((id: 'inbox' | 'planner' | 'goals' | 'workforce' | 'schedules' | 'dashboards') => void) | undefined
+  /** Read the mounted automation sources. */
+  readonly automations?: HomeAutomationsPort | undefined
+  /** Subscribe to Inbox changes made outside this page, such as a decision in the side peek. */
+  readonly watchInbox?: ((changed: () => void) => () => void) | undefined
   /** Start the corresponding Space setup action. */
   readonly setupActions?: Readonly<Partial<Record<Exclude<keyof HomeSetupProgress, 'task'>, () => void>>> | undefined
-  /** Open the specified item in Inbox. */
+  /** Preview the specified Inbox item in the side peek. */
   readonly openInboxItem?: ((id: string) => void) | undefined
   /** Refresh the sidebar Inbox count when a Home decision succeeds. */
   readonly onInboxChanged?: (() => void) | undefined
@@ -72,11 +76,12 @@ const DOT: Readonly<Record<ResidentHeartbeat, StateDotState>> = { running: 'done
  * @param props - the Remote port and the translator.
  * @returns the page, a loading skeleton, or a retryable first-load error.
  */
-export function Home({ port, planner, goals, t, formatLocale, accessSignal, ...actions }: HomeProps): ReactNode {
+export function Home({ port, planner, goals, automations, watchInbox, t, formatLocale, accessSignal, ...actions }: HomeProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [calendar, setCalendar] = useState<readonly PlannerBlock[]>()
   const [objectives, setObjectives] = useState<readonly HomeGoal[]>()
+  const [automated, setAutomated] = useState<HomeAutomations>()
   const [attempt, setAttempt] = useState(0)
   const [savingChecklist, setSavingChecklist] = useState(false)
   const [checklistFailed, setChecklistFailed] = useState(false)
@@ -104,6 +109,7 @@ export function Home({ port, planner, goals, t, formatLocale, accessSignal, ...a
         setChecklistFailed(false)
         setCalendar(undefined)
         setObjectives(undefined)
+        setAutomated(undefined)
         setLoad({ status: 'failed', message: key, refreshing: false })
         return
       }
@@ -129,10 +135,13 @@ export function Home({ port, planner, goals, t, formatLocale, accessSignal, ...a
     const reads = [
       planner?.listBlocks?.(signal).then((result) => { if (!signal.aborted && result.ok) setCalendar(result.value) }),
       goals?.getTree(signal).then((result) => { if (!signal.aborted && result.ok) setObjectives(result.value.roots) }),
+      automations === undefined ? undefined
+        : readAutomations(automations, signal).then((value) => { if (!signal.aborted) setAutomated(value) }),
     ]
     void Promise.allSettled(reads)
     return () => { controller.abort(); supplementalRead.current = undefined }
-  }, [planner, goals, attempt, accessSignal])
+  }, [planner, goals, automations, attempt, accessSignal])
+  useEffect(() => watchInbox?.(reload), [watchInbox, reload])
 
   useEffect(() => () => { checklistRequest.current?.abort() }, [])
   const submitChecklist = async (dismissed: boolean): Promise<void> => {
@@ -187,16 +196,17 @@ export function Home({ port, planner, goals, t, formatLocale, accessSignal, ...a
     )
   }
   return (
-    <Loaded load={load} calendar={calendar} objectives={objectives} locale={locale}
+    <Loaded load={load} calendar={calendar} objectives={objectives} automated={automated} locale={locale}
       t={t} reload={reload} captureTask={bindHomeCapture(port, t)} accessSignal={accessSignal}
       setChecklist={setChecklist} savingChecklist={savingChecklist} checklistFailed={checklistFailed} {...actions} />
   )
 }
 
 function Loaded({
-  load, calendar, objectives, locale, t, reload, accessSignal, newTask, captureTask, openPanel, openInboxItem, onInboxChanged,
-  taskLink, openTask, inbox, ask, setupActions, setChecklist, savingChecklist, checklistFailed,
-}: Omit<HomeInjected, 'port' | 'formatLocale'> & {
+  load, calendar, objectives, automated, locale, t, reload, accessSignal, newTask, captureTask, openPanel, openInboxItem, onInboxChanged,
+  openTaskPeek, inbox, ask, setupActions, setChecklist, savingChecklist, checklistFailed,
+}: Omit<HomeInjected, 'port' | 'formatLocale' | 'automations' | 'watchInbox'> & {
+  readonly automated: HomeAutomations | undefined
   readonly load: Ready
   readonly calendar: readonly PlannerBlock[] | undefined
   readonly locale: string | undefined
@@ -221,16 +231,10 @@ function Loaded({
     item.recordedSpendUsd === undefined ? [] : [{ at: item.dayStart, value: item.recordedSpendUsd }]) ?? []
   const brief = view.brief
   const capture = useRef<HTMLInputElement>(null)
-  const [beginWithSetup] = useState(() => view.setup?.project === false && view.setup.task === false)
-  const [showDashboard, setShowDashboard] = useState(false)
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
   const [captured, setCaptured] = useState<HomeCaptureResult & { title: string }>()
-  const [openCaptureFailed, setOpenCaptureFailed] = useState(false)
-  const captureLink = captured === undefined ? undefined : taskLink?.(captured.id)
-  const canOpenCapture = (captured?.spaceId !== undefined && openTask !== undefined) || captureLink !== undefined
   const captureRequest = useRef<AbortController>()
-  const captureNavigation = useRef<AbortController>()
   const captureAttempt = useRef<{ title: string; requestId: string }>()
   const canCapture = captureTask !== undefined || newTask !== undefined
   const [createFailed, setCreateFailed] = useState(false)
@@ -240,7 +244,8 @@ function Loaded({
   const decision = useRef<AbortController | undefined>(undefined)
   const [settled, setSettled] = useState<readonly string[]>([])
   const awaiting = view.awaiting.filter(item => !settled.includes(item.id))
-  const overdue = view.dueTasks.filter(task => task.overdue).length
+  const due = dueWork(view.due, view.generatedAt)
+  const overdue = due.tasks.filter(task => task.overdue).length
   const working = view.residents.filter(resident => resident.heartbeat === 'running')
   const activeAgents = working.length
   const calendarDate = new Date(view.generatedAt)
@@ -252,13 +257,12 @@ function Loaded({
   const upcoming = blocks.findIndex(block => Date.parse(block.end) >= view.generatedAt)
   const proposals = calendar?.filter(block => block.kind === 'proposal').length ?? 0
   const plannedTaskIds = new Set(blocks.flatMap(block => block.taskId === undefined ? [] : [block.taskId]))
-  const dueTasks = view.dueTasks.filter(task => !plannedTaskIds.has(task.id))
+  const dueTasks = due.tasks.filter(task => !plannedTaskIds.has(task.id))
   const setup = view.setup !== undefined && Object.values(view.setup).some(done => !done)
-  const firstUse = beginWithSetup && !showDashboard && setup && view.checklistDismissed !== true
   const remaining = Math.max(0, view.awaitingTotal - (view.awaiting.length - awaiting.length))
-  const dueCount = view.dueWeek?.total ?? view.dueTasks.length
+  const dueCount = due.week.total
   const populated = remaining > 0 || dueCount > 0 || view.residents.length > 0 || brief !== undefined
-    || blocks.length > 0 || proposals > 0 || (objectives?.length ?? 0) > 0
+    || blocks.length > 0 || proposals > 0 || (objectives?.length ?? 0) > 0 || (automated?.rows.length ?? 0) > 0
     || (view.setup !== undefined && Object.values(view.setup).some(Boolean))
   const observedNeeds = view.awaitingTotal === view.awaiting.length
     ? countsOnDays(awaiting.map(item => item.createdAt), calendarDate, -6, 7) : undefined
@@ -266,15 +270,11 @@ function Loaded({
   const addedToday = view.awaitingToday === undefined ? observedNeeds?.at(-1) : Math.max(0, view.awaitingToday
     - view.awaiting.filter(item => settled.includes(item.id)
       && item.createdAt >= hostDayStart && item.createdAt <= view.generatedAt).length)
-  const observedDue = view.dueWeek?.counts ?? countsOnDays(view.dueTasks.map(task => task.dueAt), calendarDate, -3, 7)
   const observedActivity = activity?.truncated ? undefined : activity?.days.map(day => day.activations)
+  const observedRuns = automated === undefined ? undefined : countsOnDays(automated.runs, calendarDate, -11, 12)
 
-  useEffect(() => () => { decision.current?.abort(); captureRequest.current?.abort(); captureNavigation.current?.abort() }, [])
-  const focusCapture = useCallback(() => {
-    if (firstUse) setShowDashboard(true)
-    else capture.current?.focus()
-  }, [firstUse])
-  useLayoutEffect(() => { if (showDashboard) capture.current?.focus() }, [showDashboard])
+  useEffect(() => () => { decision.current?.abort(); captureRequest.current?.abort() }, [])
+  const focusCapture = useCallback(() => { capture.current?.focus() }, [])
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent): void {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'j') return
@@ -291,10 +291,8 @@ function Loaded({
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     captureRequest.current = controller
-    captureNavigation.current?.abort()
     setCreating(true)
     setCaptured(undefined)
-    setOpenCaptureFailed(false)
     setCreateFailed(false)
     try {
       if (captureTask === undefined) {
@@ -317,27 +315,6 @@ function Loaded({
     } finally {
       if (captureRequest.current === controller) captureRequest.current = undefined
       if (!signal.aborted) setCreating(false)
-    }
-  }
-
-  async function openCapturedTask(): Promise<void> {
-    if (captured === undefined || captureNavigation.current !== undefined || accessSignal?.aborted === true) return
-    if (captured.spaceId === undefined || openTask === undefined) {
-      captureLink?.()
-      setCaptured(undefined)
-      return
-    }
-    const controller = new AbortController()
-    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
-    captureNavigation.current = controller
-    setOpenCaptureFailed(false)
-    try {
-      await openTask(captured.spaceId, captured.id, signal)
-      if (!signal.aborted) setCaptured(current => current?.id === captured.id ? undefined : current)
-    } catch {
-      if (!signal.aborted) setOpenCaptureFailed(true)
-    } finally {
-      if (captureNavigation.current === controller) captureNavigation.current = undefined
     }
   }
 
@@ -364,25 +341,13 @@ function Loaded({
   }
 
   const checklist = setup && view.checklistDismissed !== true && <FirstRunChecklist
-    t={t} space={space} standalone={firstUse} saving={savingChecklist}
+    t={t} space={space} saving={savingChecklist}
     onDismiss={setChecklist === undefined ? undefined : () => { void setChecklist(true) }}
     steps={(['invite', 'folder', 'project', 'agent', 'task'] as const).map(id => ({
       id,
       done: view.setup?.[id] === true,
       onSelect: id === 'task' ? canCapture ? focusCapture : undefined : setupActions?.[id],
     }))} />
-  if (firstUse) return <article className={css.page} aria-label={greeting}>
-    <PageFrame title={greeting} subtitle={t('firstRun.subtitle')} width="content">
-      {load.failure !== undefined && <div className={css.notice}>
-        <p className={css.failure} role="alert">{t(load.failure.key)}</p>
-        <Button variant="outline" size="sm" onClick={reload} disabled={readOnly || load.refreshing}>{t('page.retry')}</Button>
-      </div>}
-      {checklist}
-      {checklistFailed && <p className={css.failure} role="alert">{t('firstRun.saveFailed')}</p>}
-      <div className={css.setupNotice}><IconInfoOutlineRegular size={16} aria-hidden="true" /><span>{t('firstRun.notice')}</span></div>
-    </PageFrame>
-  </article>
-
   return (
     <article className={css.page} aria-labelledby="home-day">
       <div className={css.column}>
@@ -394,7 +359,6 @@ function Loaded({
               : t('today.summary', { decisions: remaining, running: activeAgents })}</p>
           </div>
           <div className={css.heroActions}>
-            {setup && beginWithSetup && showDashboard && view.checklistDismissed !== true && <Button variant="ghost" size="sm" onClick={() => setShowDashboard(false)}>{t('firstRun.show')}</Button>}
             {activeAgents > 0 && <div className={css.presence}>
               <AvatarStack people={working.map(({ name }) => ({ kind: 'agent', name }))} size={28} />
               <span className={css.live}><i />{t('agents.working', { count: activeAgents })}</span>
@@ -428,34 +392,38 @@ function Loaded({
           {emptyCapture && <p className={css.captureError} id="home-capture-error" role="alert">{t('capture.empty')}</p>}
         </form>}
         {setup && (view.checklistDismissed === true
-          ? setChecklist !== undefined && <Button className={css.checklistToggle} size="sm" disabled={savingChecklist} onClick={() => {
-            setShowDashboard(false)
-            void setChecklist(false)
-          }}>
+          ? setChecklist !== undefined && <Button className={css.checklistToggle} size="sm" disabled={savingChecklist}
+            onClick={() => { void setChecklist(false) }}>
             {t('firstRun.show')}
           </Button>
           : checklist
         )}
         {checklistFailed && <p className={css.failure} role="alert">{t('firstRun.saveFailed')}</p>}
         {captured && <Toast key={captured.id} tone="success" holdMs={8000} text={t('capture.confirmation', { title: captured.title })}
-          {...(!canOpenCapture ? {} : {
-            actions: [{ label: t('capture.open'), prefix: ' ', onClick: () => { void openCapturedTask() } }],
+          {...(openTaskPeek === undefined ? {} : {
+            actions: [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }],
           })} onDone={() => setCaptured(undefined)} />}
         {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
-        {openCaptureFailed && <p className={css.failure} role="alert">{t('capture.openFailed')}</p>}
         {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
         {overdue > 0 && openPanel && <div className={css.overdueNotice}>
           <IconClockOutlineRegular size={16} />
           <span>{t('today.overdueNotice', { count: overdue })}</span>
           <Button size="sm" variant="ghost" onClick={() => openPanel('planner')}>{t('today.replan')}</Button>
         </div>}
+        {!populated && <section className={css.firstCard} aria-labelledby="home-first">
+          <Illustration variant="tasks" size={120} />
+          <div><h2 id="home-first">{space === undefined ? t('first.titleBare') : t('first.title', { space })}</h2><p>{t('first.body')}</p></div>
+        </section>}
         <div className={css.bento}>
           {populated && <dl className={css.facts} aria-label={t('today.metrics')}>
             <Metric label={t('today.decisions')} icon={<IconCheckOutlineRegular size={14} />} value={remaining} subtitle={
               <>{addedToday !== undefined && addedToday > 0 && <strong className={css.metricDelta}>{t('today.newNeeds', { count: addedToday })}</strong>} {t('today.needsPeriod')}</>
             } trend={observedNeeds} onOpen={openPanel && (() => openPanel('inbox'))} />
-            <Metric label={t('today.tasks')} value={dueCount} subtitle={t(view.dueWeek === undefined ? 'today.duePeriod' : 'today.dueWeek')} trend={observedDue} onOpen={openPanel && (() => openPanel('planner'))} />
+            <Metric label={t('today.tasks')} value={dueCount} subtitle={t('today.dueWeek')} trend={due.week.counts} onOpen={openPanel && (() => { openPanel('planner') })} />
             <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('workforce'))} />
+            {automated !== undefined && <Metric label={t('automations.active')} value={automated.active}
+              subtitle={t('automations.total', { count: automated.rows.length })} trend={observedRuns}
+              onOpen={openPanel && (() => { openPanel('schedules') })} />}
           </dl>}
           <section className={css.block} data-span="2" aria-labelledby="home-decisions">
             <div className={css.sectionHead}>
@@ -492,7 +460,8 @@ function Loaded({
               <ol className={css.timeline}>
                 {blocks.map((block, index) => {
                   const start = Date.parse(block.start)
-                  const open = block.taskId === undefined ? undefined : taskLink?.(block.taskId)
+                  const taskId = block.taskId
+                  const open = taskId === undefined || openTaskPeek === undefined ? undefined : () => { openTaskPeek(taskId) }
                   return <li className={css.timelineItem} key={block.id} data-kind={block.kind}
                     data-past={Date.parse(block.end) < view.generatedAt || undefined}>
                     {index === upcoming && <span className={css.nowMark} role="separator" aria-label={t('today.now')}><i />{t('today.now')}</span>}
@@ -505,7 +474,7 @@ function Loaded({
                   </li>
                 })}
                 {dueTasks.map(task => <TaskRow key={task.id} task={task} day={view.generatedAt}
-                  locale={locale} t={t} open={taskLink?.(task.id)} />)}
+                  locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })} />)}
               </ol>}
             {proposals > 0 && openPanel && <Button variant="ghost" size="sm" className={css.proposals} onClick={() => openPanel('planner')}>
               <IconSparkleRegular size={14} />{t('today.proposals', { count: proposals })}
@@ -529,6 +498,18 @@ function Loaded({
             {objectives.length === 0 ? <EmptyState compact illustration="goals" title={t('goals.empty')} body={t('goals.emptyBody')} /> :
               <GoalSummary goals={objectives} t={t} />}
           </section>}
+          {automated !== undefined && <section className={css.block} aria-labelledby="home-automations">
+            <div className={css.sectionHead}><div><h2 id="home-automations">{t('automations.title')}</h2></div>
+              {openPanel && <Tooltip label={t('automations.open')}><Button variant="ghost" size="sm" aria-label={t('automations.open')} onClick={() => { openPanel('schedules') }}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>}
+            </div>
+            {automated.rows.length === 0
+              ? <EmptyState compact illustration="automations" title={t('automations.empty')} body={t('automations.emptyBody')} />
+              : <ul className={css.list}>{automated.rows.slice(0, 4).map(row =>
+                <li key={row.id} className={css.automation} data-active={row.active}>
+                  <span className={css.title} title={row.name}>{row.name}</span>
+                  <span className={css.sub}>{automationWhen(row, view.generatedAt, locale, t)}</span>
+                </li>)}</ul>}
+          </section>}
           {spend.some(day => day.value > 0) && <section className={css.cost} aria-labelledby="home-cost">
             <div className={css.sectionHead}>
               <div><h2 id="home-cost">{t('cost.title')}</h2><p>{t('cost.period')}</p></div>
@@ -547,6 +528,11 @@ function Loaded({
   )
 }
 
+function automationWhen(row: HomeAutomationRow, day: number, locale: string | undefined, t: HomeTranslate): string {
+  const time = row.at === undefined ? '' : formatTime(row.at, day, locale)
+  return t(`automations.when.${row.state}`, { time })
+}
+
 function TaskRow({ task, day, locale, t, open }: {
   readonly task: HomeDueTask
   readonly day: number
@@ -554,10 +540,11 @@ function TaskRow({ task, day, locale, t, open }: {
   readonly t: HomeTranslate
   readonly open?: (() => void) | undefined
 }): ReactNode {
-  const time = t('today.due', { time: formatTime(task.dueAt, day, locale) })
+  const when = task.dateOnly ? formatDueDay(task.dueAt, locale) : formatTime(task.dueAt, day, locale)
+  const time = t('today.due', { time: when })
   return (
     <li className={css.timelineItem} data-overdue={task.overdue || undefined}>
-      <time className={css.time} dateTime={new Date(task.dueAt).toISOString()}>{formatTime(task.dueAt, day, locale)}</time>
+      <time className={css.time} dateTime={new Date(task.dueAt).toISOString()}>{when}</time>
       <span className={css.rail} />
       <div className={css.rowContent}>
         {open ? <button className={css.taskTitle} type="button" onClick={open}>{task.title}</button>

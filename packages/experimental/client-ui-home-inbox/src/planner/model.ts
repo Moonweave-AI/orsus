@@ -4,7 +4,7 @@ import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { PlannerKey, NS } from './locales.ts'
 import { addDays, sameHour, startOfDay, startOfWeek, type WeekStart } from './schedule.ts'
-import type { PlannerTask } from './types.ts'
+import type { PlannerDueTask, PlannerMilestone, PlannerTask } from './types.ts'
 
 /** Translate in the Planner namespace. */
 export type PlannerTranslate = TranslateNS<typeof NS>
@@ -28,6 +28,20 @@ export function failureMessage(error: RemoteFailure): FailureMessage {
   if (error.code === 'planner/not-stored') return { key: 'error.confirm' }
   if (error.code === 'planner/place-failed') return { key: 'error.place', message: error.details.message }
   return { key: 'error.generic' }
+}
+
+const STATUS_KEYS = [
+  'status.draft', 'status.queued', 'status.running', 'status.waiting', 'status.paused', 'status.failed', 'status.rework',
+  'status.review', 'status.done', 'status.cancelled',
+] as const satisfies readonly PlannerKey[]
+
+/**
+ * Dictionary key of a task status.
+ * @param status - stored status.
+ * @returns the key, or undefined for a status the page has no name for.
+ */
+export function statusKey(status: string): typeof STATUS_KEYS[number] | undefined {
+  return STATUS_KEYS.find(key => key === `status.${status}`)
 }
 
 /**
@@ -130,25 +144,69 @@ export function hasBlock(tasks: readonly PlannerTask[], start: Date, end: Date):
   return tasks.some(task => isPlaced(task) && task.start >= start.getTime() && task.start < end.getTime())
 }
 
+/** Calendar span the page shows. */
+export type PlannerMode = 'month' | 'week' | 'day'
+
 /**
- * Move the visible anchor by one day, or by one week in week mode.
+ * Move the visible anchor by one day, week or month. A month step lands on the first of that month.
  * @param anchor - the current anchor.
  * @param mode - which view is showing.
  * @param direction - 1 moves forward and -1 moves backward.
  * @returns the next anchor.
  */
-export function shiftAnchor(anchor: Date, mode: 'day' | 'week', direction: -1 | 1): Date {
+export function shiftAnchor(anchor: Date, mode: PlannerMode, direction: -1 | 1): Date {
+  if (mode === 'month') {
+    const next = startOfDay(anchor)
+    next.setDate(1)
+    next.setMonth(next.getMonth() + direction)
+    return next
+  }
   return addDays(anchor, direction * (mode === 'week' ? 7 : 1))
+}
+
+/**
+ * The days of a month grid: whole weeks from the week containing the first of the month through its last day.
+ * @param anchor - any instant in the month.
+ * @param weekStart - which weekday starts the week.
+ * @returns 28, 35 or 42 local midnights in display order.
+ */
+export function monthDays(anchor: Date, weekStart: WeekStart = 'monday'): readonly Date[] {
+  const first = startOfDay(anchor)
+  first.setDate(1)
+  const month = first.getMonth()
+  const days: Date[] = []
+  let day = startOfWeek(first, weekStart)
+  do {
+    for (let index = 0; index < 7; index += 1) days.push(addDays(day, index))
+    day = addDays(day, 7)
+  } while (day.getMonth() === month)
+  return days
+}
+
+/**
+ * Format a month for the page title.
+ * @param anchor - any instant in the month.
+ * @param locale - active UI locale when available.
+ * @returns the month and year.
+ */
+export function formatMonthTitle(anchor: Date, locale?: string): string {
+  return anchor.toLocaleDateString(locale, { year: 'numeric', month: 'long' })
 }
 
 /**
  * Local range currently on screen.
  * @param anchor - the current anchor.
- * @param mode - day spans one local day and week spans seven.
+ * @param mode - day spans one local day, week spans seven, and month spans its whole grid.
  * @param weekStart - which weekday starts the week.
  * @returns the inclusive start and exclusive end.
  */
-export function visibleRange(anchor: Date, mode: 'day' | 'week', weekStart: WeekStart = 'monday'): { readonly start: Date; readonly end: Date } {
+export function visibleRange(anchor: Date, mode: PlannerMode, weekStart: WeekStart = 'monday'): { readonly start: Date; readonly end: Date } {
+  if (mode === 'month') {
+    const first = startOfDay(anchor)
+    first.setDate(1)
+    const start = startOfWeek(first, weekStart)
+    return { start, end: addDays(start, monthDays(anchor, weekStart).length) }
+  }
   if (mode === 'week') {
     const start = startOfWeek(anchor, weekStart)
     return { start, end: addDays(start, 7) }
@@ -156,6 +214,88 @@ export function visibleRange(anchor: Date, mode: 'day' | 'week', weekStart: Week
   const start = startOfDay(anchor)
   return { start, end: addDays(start, 1) }
 }
+
+/** Due dates and milestones that fall on one local day. */
+export interface DayMarkers {
+  readonly due: readonly PlannerDueTask[]
+  readonly milestones: readonly PlannerMilestone[]
+}
+
+const NO_MARKERS: DayMarkers = { due: [], milestones: [] }
+
+/** The form in which the task editor stores a deadline chosen as a date. */
+const DATE_ONLY_SUFFIX = 'T00:00:00.000Z'
+
+/**
+ * Whether a stored deadline names a calendar date without a time of day.
+ * @param instant - stored ISO-8601 instant.
+ * @returns true for midnight UTC.
+ */
+export function isDateOnly(instant: string): boolean {
+  return instant.endsWith(DATE_ONLY_SUFFIX)
+}
+
+/**
+ * Find the calendar day of a deadline or milestone date. A date-only value keeps its date in every time zone.
+ * @param instant - stored ISO-8601 instant.
+ * @returns a local time on that day.
+ */
+export function dueDay(instant: string): Date {
+  return new Date(isDateOnly(instant) ? instant.slice(0, -1) : instant)
+}
+
+/**
+ * Group due tasks and milestones by their calendar day.
+ * @param dueTasks - dated tasks.
+ * @param milestones - dated milestones.
+ * @returns a lookup by local day.
+ */
+export function markersByDay(
+  dueTasks: readonly PlannerDueTask[], milestones: readonly PlannerMilestone[],
+): (day: Date) => DayMarkers {
+  const days = new Map<string, { due: PlannerDueTask[]; milestones: PlannerMilestone[] }>()
+  const entry = (instant: string) => {
+    const key = dueDay(instant).toDateString()
+    let found = days.get(key)
+    if (found === undefined) {
+      found = { due: [], milestones: [] }
+      days.set(key, found)
+    }
+    return found
+  }
+  for (const task of dueTasks) entry(task.due).due.push(task)
+  for (const milestone of milestones) entry(milestone.date).milestones.push(milestone)
+  return day => days.get(day.toDateString()) ?? NO_MARKERS
+}
+
+/**
+ * Identify a milestone across projects; a milestone id is unique only within its project's plan.
+ * @param milestone - one listed milestone.
+ * @returns the combined identity.
+ */
+export function milestoneKey(milestone: Pick<PlannerMilestone, 'id' | 'projectId'>): string {
+  return JSON.stringify([milestone.projectId, milestone.id])
+}
+
+/**
+ * Start of a block dropped on a month day: the first working hour with a free hour, else 09:00.
+ * @param tasks - scheduled items to avoid.
+ * @param day - local midnight of the day.
+ * @param duration - block length in milliseconds.
+ * @returns epoch milliseconds of the start.
+ */
+export function firstFreeStart(tasks: readonly PlannerTask[], day: Date, duration: number): number {
+  const at = (hour: number): number => {
+    const value = new Date(day)
+    value.setHours(hour, 0, 0, 0)
+    return value.getTime()
+  }
+  const free = WORKING_HOURS.map(at).find(start =>
+    !tasks.some(task => isPlaced(task) && task.start < start + duration && task.end > start))
+  return free ?? at(WORKING_HOURS[0])
+}
+
+const WORKING_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17] as const
 
 /** Visible part of a task on one day, including its horizontal lane during overlaps. */
 export interface CalendarBlock<T extends PlannerTask = PlannerTask> {

@@ -16,16 +16,17 @@ export function registerPages(ctx: Context): void {
   let nextInboxItem: string | undefined
   const inboxChanges = new EventTarget()
   const layout = ctx.get('layout')
-  registerHome(ctx, layout === undefined ? undefined : (id) => {
+  const openInboxPage = layout === undefined ? undefined : (id: string) => {
     nextInboxItem = id
     try { layout.selectPanel(INBOX_PANEL) }
     catch (error) { nextInboxItem = undefined; throw error }
-  }, () => { inboxChanges.dispatchEvent(new Event('change')) })
+  }
+  registerHome(ctx, inboxChanges)
   registerInbox(ctx, () => {
     const selection = nextInboxItem
     nextInboxItem = undefined
     return selection
-  }, inboxChanges)
+  }, inboxChanges, openInboxPage)
   if (layout !== undefined) registerInboxNotifications(ctx, () => { layout.selectPanel(INBOX_PANEL) })
   registerPlanner(ctx)
 }

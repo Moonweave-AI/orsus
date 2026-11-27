@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-automations/service
  */
 
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
 import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
@@ -42,7 +43,7 @@ export interface AutomationsEngineOptions {
   readonly ids: () => string
   readonly space: AutomationSpacePort
   readonly duties: Pick<DutyService, 'deliver'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'onChange'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange'>
   readonly limits: RuleLimits
   /** Most stored rules. */
   readonly maxRules: number
@@ -66,6 +67,8 @@ export interface AutomationsEngineOptions {
   readonly externalTimeoutSeconds: number
   /** Hours before an approval request lapses. */
   readonly approvalExpiryHours: number
+  /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
+  readonly failureAlertWindowMinutes: number
   /**
    * Receives a failure that happens outside a caller's request, such as a timer tick.
    * @param error - the failure.
@@ -92,6 +95,14 @@ const eventSchema = z.object({
   trust: z.enum(['verified', 'internal', 'untrusted']),
   data: z.record(z.string().max(100), z.union([z.string().max(5000), z.number(), z.boolean(), z.undefined()])),
 }).strict()
+
+/** Parts of a diagnostic that differ between two occurrences of one cause: UUIDs, times, long hex ids and long numbers. */
+const VARIABLE_DIAGNOSTIC = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z?|\b[0-9a-f]{8,}\b|\d{6,}/gi
+
+/** Identify the cause of a failure by its diagnostics without their variable parts. */
+function alertCause(diagnostics: string): string {
+  return createHash('sha256').update(diagnostics.replace(VARIABLE_DIAGNOSTIC, '#')).digest('hex').slice(0, 16)
+}
 
 function describe(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 500)
@@ -150,12 +161,14 @@ export class AutomationsEngine implements AutomationsService {
     const now = this.now()
     for (const [, run] of [...this.runDomain.table('runs').entries()]) {
       if (run.outcome !== 'running') continue
-      await this.runDomain.table('runs').put(run.id, {
+      const repaired: AutomationRun = {
         ...run,
         outcome: run.receipts.length === 0 ? 'failed' : outcomeOf(run.receipts),
         ...(run.receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: now }),
         reason: 'interrupted by a restart before the run finished',
-      })
+      }
+      await this.runDomain.table('runs').put(run.id, repaired)
+      await this.alertFailure(repaired)
     }
     // Decisions made while interrupted runs were being repaired are visible to the scan.
     this.watchApprovals()
@@ -479,6 +492,35 @@ export class AutomationsEngine implements AutomationsService {
       } catch (error) {
         this.options.report(error)
       }
+    }
+    await this.alertFailure(run)
+  }
+
+  /**
+   * Tell the rule's authorizer about a run with a failed action. Failures share an alert only while it is open and
+   * they have the same rule revision, start window and cause. A failure after the member resolved that alert posts the
+   * next generation. The alert carries the rule name as its title and the first run's recorded diagnostics as its body;
+   * the run history keeps every later run. A refused alert is reported and leaves the stored run unchanged.
+   */
+  private async alertFailure(run: AutomationRun): Promise<void> {
+    const failed = run.receipts.filter(receipt => receipt.status === 'failed')
+    if (run.outcome === 'running' || (run.outcome !== 'failed' && failed.length === 0)) return
+    const rule = this.ruleDomain.table('rules').get(run.ruleId)
+    if (rule === undefined) return
+    const detail = [run.reason, ...failed.map(receipt => receipt.detail === undefined ? receipt.kind : `${receipt.kind}: ${receipt.detail}`)]
+      .filter(line => line !== undefined).join('\n')
+    const window = Math.floor(run.startedAt / (this.options.failureAlertWindowMinutes * MINUTE_MS))
+    const incident = `${rule.id}:${String(run.ruleRevision)}:${String(window)}:${alertCause(detail)}`
+    try {
+      for (let generation = 0; ; generation += 1) {
+        const { item, created } = await this.options.inbox.postSystemAlert({
+          source: 'automations', incidentId: `${incident}:${String(generation)}`, to: [rule.authorizer],
+          title: rule.name.slice(0, 200), body: detail, basis: { trigger: run.eventKind },
+        })
+        if (created || item.state === 'open') return
+      }
+    } catch (error) {
+      this.options.report(error)
     }
   }
 

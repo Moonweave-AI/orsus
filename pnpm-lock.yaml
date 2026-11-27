@@ -9484,6 +9484,9 @@ importers:
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
+      '@moonweaveai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime

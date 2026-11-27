@@ -3,14 +3,14 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { InboxKey, NS } from './locales.ts'
-import type { InboxItemStateName } from './types.ts'
+import type { InboxItemStateName, InboxRow } from './types.ts'
 
 /** Translate in the Inbox namespace. */
 export type InboxTranslate = TranslateNS<typeof NS>
 
 /** Inbox presentation order. Unknown types follow the named groups. */
 export const INBOX_KIND_KEYS = [
-  'kind.approval', 'kind.requisition', 'kind.proposal', 'kind.draft', 'kind.alert', 'kind.mention',
+  'kind.approval', 'kind.requisition', 'kind.proposal', 'kind.draft', 'kind.alert', 'kind.automationFailure', 'kind.mention',
   'kind.assignment', 'kind.reminder', 'kind.brief', 'kind.unknown',
 ] as const satisfies readonly InboxKey[]
 
@@ -42,6 +42,15 @@ export function failureMessage(error: RemoteFailure): FailureMessage {
  */
 export function kindKey(kind: string): InboxKindKey {
   return INBOX_KIND_KEYS.find(key => key === `kind.${kind}`) ?? 'kind.unknown'
+}
+
+/**
+ * Dictionary key for a row's type label and group: a failed automation run is named apart from other alerts.
+ * @param item - listed row.
+ * @returns a `kind.*` key.
+ */
+export function rowKindKey(item: Pick<InboxRow, 'kind' | 'alertSource'>): InboxKindKey {
+  return item.alertSource === 'automations' ? 'kind.automationFailure' : kindKey(item.kind)
 }
 
 /**

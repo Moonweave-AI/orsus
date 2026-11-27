@@ -89,6 +89,8 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
+  /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
+  failureAlertWindowMinutes: number
   /** Hostnames an `http` action may call. Empty denies every host. */
   httpAllowedHosts: string[]
   /** Seconds before an `http` action is aborted. */
@@ -120,6 +122,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxDueRecordsPerScan: z.number().step(1).min(1).max(100_000).default(500),
   externalTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   approvalExpiryHours: z.number().step(1).min(1).max(8760).default(72),
+  failureAlertWindowMinutes: z.number().step(1).min(1).max(525_600).default(1440),
   httpAllowedHosts: z.array(z.string().pattern(/^[A-Za-z0-9.-]+$/).min(1).max(253)).max(100).default([]),
   httpTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   httpMaxBodyBytes: z.number().step(1).min(1).max(10_000_000).default(1_000_000),
@@ -209,6 +212,7 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     maxDueRecordsPerScan: config.maxDueRecordsPerScan,
     externalTimeoutSeconds: config.externalTimeoutSeconds,
     approvalExpiryHours: config.approvalExpiryHours,
+    failureAlertWindowMinutes: config.failureAlertWindowMinutes,
     report: (error) => { ctx.logger.error(error) },
     autonomy: createAutomationAutonomy(() => optionalService(ctx, 'autonomy'), () => optionalService(ctx, 'residents')),
   })

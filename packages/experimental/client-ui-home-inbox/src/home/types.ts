@@ -16,16 +16,27 @@ export type HomeResidentState = 'probation' | 'active' | 'dormant'
 /** Item kinds that a human settles with an approve or reject decision. */
 export type HomeAwaitingKind = 'approval' | 'draft' | 'requisition' | 'proposal'
 
-/** One task of the viewer that is overdue or due within the Host's due window. */
-export interface HomeDueTask {
+/** One open dated task of the viewer. */
+export interface HomeDueCandidate {
   /** Task page id. */
   readonly id: string
   /** Task title. */
   readonly title: string
-  /** Epoch milliseconds of the due time. */
-  readonly dueAt: number
-  /** Whether the due time has passed. */
-  readonly overdue: boolean
+  /** Stored ISO-8601 deadline. Midnight UTC names a calendar date without a time of day. */
+  readonly due: string
+}
+
+/**
+ * The viewer's due work. The browser decides what is overdue, due soon and due this week, because a date without a
+ * time of day belongs to the viewer's local day.
+ */
+export interface HomeDue {
+  /** Overdue tasks and tasks that can fall in the due window or the next seven days in any time zone. */
+  readonly candidates: readonly HomeDueCandidate[]
+  /** `home.dueWindowHours`. */
+  readonly windowHours: number
+  /** `home.dueTaskLimit`. */
+  readonly limit: number
 }
 
 /** One open inbox item that waits for the viewer's decision. */
@@ -132,10 +143,8 @@ export interface HomeView {
   readonly viewerName?: string
   /** Recorded duty activity for the viewer's readable residents. */
   readonly activityTrend?: HomeActivityTrend
-  /** Overdue and soon due tasks of the viewer, earliest due first. */
-  readonly dueTasks: readonly HomeDueTask[]
-  /** Due-work count through the next seven calendar days and daily due counts from today. */
-  readonly dueWeek?: { readonly total: number; readonly counts: readonly number[] }
+  /** Dated tasks of the viewer and the limits the page applies to them. */
+  readonly due: HomeDue
   /** Open decision items, newest first, limited to the page size. */
   readonly awaiting: readonly HomeAwaitingItem[]
   /** Number of open decision items, including those beyond the listed ones. */

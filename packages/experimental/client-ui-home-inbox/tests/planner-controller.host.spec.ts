@@ -46,6 +46,7 @@ interface TaskInput {
   readonly verificationFor?: unknown
   readonly omitMeta?: boolean
   readonly parentId?: string | null
+  readonly dueAt?: string | null
   readonly values?: readonly { readonly propertyId: string; readonly text: string }[]
   readonly omitPageMeta?: boolean
   readonly bareMeta?: boolean
@@ -53,7 +54,12 @@ interface TaskInput {
 
 interface Options {
   readonly tasks?: readonly TaskInput[]
-  readonly projects?: readonly { readonly projectId: string; readonly purpose?: 'inbox' }[]
+  readonly projects?: readonly {
+    readonly projectId: string
+    readonly purpose?: 'inbox'
+    readonly title?: string
+    readonly milestones?: readonly object[]
+  }[]
   readonly properties?: readonly { readonly id: string; readonly type: string }[]
   readonly pageProperties?: Readonly<Record<string, readonly { readonly id: string; readonly type: string }[]>>
   readonly residents?: readonly ResidentView[]
@@ -63,7 +69,7 @@ interface Options {
   readonly brokenPersona?: boolean
   readonly ledger?: Record<string, readonly { readonly cost?: number }[]>
   readonly threads?: Record<string, readonly { readonly state: string; readonly kind: string }[]>
-  readonly principals?: readonly { readonly id: string; readonly kind: string }[]
+  readonly principals?: readonly { readonly id: string; readonly kind: string; readonly displayName?: string }[]
   readonly queuedWrite?: Promise<void>
   readonly setProperty?: (
     pageId: string,
@@ -96,14 +102,14 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
     pages: tasks.map(task => ({
       id: task.id, kind: task.kind ?? 'task', lifecycle: task.lifecycle ?? 'active', status: task.status === undefined ? 'queued' : task.status,
       title: task.title ?? task.id, parentId: task.parentId === undefined ? 'database-1' : task.parentId,
-      assigneeAgentId: task.assigneeAgentId ?? null,
+      assigneeAgentId: task.assigneeAgentId ?? null, dueAt: task.dueAt ?? null,
     })),
     taskMeta: tasks.filter(task => task.omitMeta !== true).map(task => ({
       pageId: task.id,
       ownerPrincipalId: task.owner === undefined ? ME : task.owner,
       ...(task.verificationFor === undefined ? {} : { verificationFor: task.verificationFor }),
     })),
-    projects: options.projects ?? [],
+    projects: (options.projects ?? []).map(project => ({ title: project.projectId, milestones: [], ...project })),
     taskRelations: tasks.map(task => ({ taskPageId: task.id, primaryProjectId: task.primaryProjectId ?? null })),
     principals: options.principals ?? [{
       id: ME,
@@ -420,7 +426,7 @@ describe('placing a block', () => {
     await expect(second.controller.place(request(), signal())).rejects.toMatchObject({ details: { previewId: 'preview-2' } })
     const offline = await fixture({ setProperty: () => Promise.reject(new Error('registry offline')) })
     await expect(offline.controller.place(request(), signal())).rejects.toThrow('registry offline')
-    const odd = await fixture({ setProperty: () => Promise.reject('boom') })
+    const odd = await fixture({ setProperty: vi.fn().mockRejectedValue('boom') })
     await expect(odd.controller.place(request(), signal())).rejects.toBe('boom')
   })
 
@@ -612,5 +618,94 @@ describe('plugin', () => {
     await vi.waitFor(() => {
       expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeController', 'InboxController', 'PlannerController']))
     })
+  })
+})
+
+describe('due dates and milestones', () => {
+  const DUE = '2026-11-20T12:00:00.000Z'
+  const LATER = '2026-11-25T12:00:00.000Z'
+  const counts = (total: number, completed: number) => ({
+    total, completed, needsAttention: 0, inProgress: 0, notStarted: total - completed, cancelled: 0,
+  })
+  const planned = {
+    tasks: [
+      { id: 'mine', title: 'Mine', dueAt: DUE, primaryProjectId: 'launch' },
+      { id: 'theirs', title: 'Theirs', dueAt: '2026-11-25T12:00:00Z', owner: 'peer', status: 'done', primaryProjectId: 'launch' },
+      { id: 'captured', title: 'Captured', dueAt: DUE, owner: null, primaryProjectId: 'inbox' },
+      { id: 'dropped', dueAt: DUE, status: 'cancelled' },
+      { id: 'draft', dueAt: DUE, status: 'draft' },
+      { id: 'blank', dueAt: DUE, status: null },
+      { id: 'trashed', dueAt: DUE, lifecycle: 'trashed' },
+      { id: 'verify', dueAt: DUE, verificationFor: { kind: 'milestone' } },
+      { id: 'garbled', dueAt: 'someday' },
+      { id: 'undated' },
+    ],
+    projects: [
+      { projectId: 'inbox', purpose: 'inbox' as const, title: 'Inbox', milestones: [] },
+      { projectId: 'launch', title: 'Launch', milestones: [
+        { id: 'beta', title: 'Beta', acceptedAt: null, taskIds: ['mine', 'theirs', 'unreadable'], taskCounts: counts(3, 1), state: 'in_progress' },
+        { id: 'alpha', title: 'Alpha', acceptedAt: '2026-11-10T08:00:00.000Z', taskIds: ['mine'], taskCounts: counts(1, 1), state: 'accepted' },
+        { id: 'open', title: 'Undated', acceptedAt: null, taskIds: ['undated', 'garbled'], taskCounts: counts(2, 0), state: 'not_started' },
+      ] },
+    ],
+    principals: [{ id: ME, kind: 'local-user', displayName: 'Morgan' }, { id: 'peer', kind: 'account', displayName: 'Peer' }],
+  }
+
+  it('lists every readable dated task with its project and owner', async () => {
+    const { controller } = await fixture(planned)
+    const view = await controller.getView(signal())
+    expect(view.dueTasks).toEqual([
+      { id: 'captured', title: 'Captured', due: DUE, status: 'queued', spaceId: SPACE },
+      { id: 'mine', title: 'Mine', due: DUE, status: 'queued', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Morgan' },
+      { id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Peer' },
+    ])
+  })
+
+  it('dates a milestone by acceptance, else by its latest linked due date, and omits an undated one', async () => {
+    const { controller } = await fixture(planned)
+    const view = await controller.getView(signal())
+    expect(view.milestones).toEqual([
+      { id: 'alpha', projectId: 'launch', projectTitle: 'Launch', title: 'Alpha', date: '2026-11-10T08:00:00.000Z', basis: 'accepted',
+        total: 1, completed: 1, tasks: [{ id: 'mine', title: 'Mine' }] },
+      { id: 'beta', projectId: 'launch', projectTitle: 'Launch', title: 'Beta', date: LATER, basis: 'due',
+        total: 3, completed: 1, tasks: [{ id: 'mine', title: 'Mine' }, { id: 'theirs', title: 'Theirs' }] },
+    ])
+  })
+
+  it('reads one task for a preview, including a finished one without a due date', async () => {
+    const { controller } = await fixture({ ...planned, tasks: [...planned.tasks, { id: 'old', title: 'Old', status: 'done' }] })
+    await expect(controller.getTask('theirs', signal())).resolves.toEqual({
+      id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Peer',
+    })
+    await expect(controller.getTask('old', signal())).resolves.toEqual({
+      id: 'old', title: 'Old', status: 'done', spaceId: SPACE, ownerName: 'Morgan',
+    })
+  })
+
+  it.each(['trashed', 'blank', 'missing'])('refuses a preview of the %s page', async (id) => {
+    const { controller } = await fixture(planned)
+    await expect(controller.getTask(id, signal())).rejects.toMatchObject({ code: 'planner/not-found' })
+  })
+
+  it('requires a signed-in member for a preview', async () => {
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    const { controller } = await fixture(planned)
+    await expect(controller.getTask('mine', signal())).rejects.toMatchObject({ code: 'planner/unauthenticated' })
+  })
+})
+
+describe('calendar ordering', () => {
+  const DUE = '2026-11-20T12:00:00.000Z'
+  const counted = { total: 1, completed: 0 }
+  const milestone = (id: string, title: string) => ({ id, title, acceptedAt: DUE, taskIds: [], taskCounts: counted })
+
+  it('orders same-instant due tasks and milestones by title, then id', async () => {
+    const { controller } = await fixture({
+      tasks: [{ id: 'z', title: 'Same', dueAt: DUE }, { id: 'a', title: 'Same', dueAt: DUE }, { id: 'm', title: 'Earlier title', dueAt: DUE }],
+      projects: [{ projectId: 'launch', milestones: [milestone('z', 'Same'), milestone('a', 'Same'), milestone('m', 'Earlier title')] }],
+    })
+    const view = await controller.getView(signal())
+    expect(view.dueTasks.map(task => task.id)).toEqual(['m', 'a', 'z'])
+    expect(view.milestones.map(row => row.id)).toEqual(['m', 'a', 'z'])
   })
 })

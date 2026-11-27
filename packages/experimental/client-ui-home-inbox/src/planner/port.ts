@@ -6,7 +6,7 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   PlannerBlock, PlannerBlockId, PlannerCreateBlockRequest, PlannerDeleteBlockRequest, PlannerPlaceRequest, PlannerPlacement,
-  PlannerUpdateBlockRequest, PlannerView,
+  PlannerTaskSummary, PlannerUpdateBlockRequest, PlannerView,
 } from './types.ts'
 
 /** Client-side view of the `planner` Remote namespace. */
@@ -17,6 +17,13 @@ export interface PlannerPort {
    * @returns the view, or the failure the controller reported.
    */
   getView(signal?: AbortSignal): Promise<RemoteResult<PlannerView>>
+  /**
+   * Read one readable task for the side peek. Absent where only the member's own calendar is read.
+   * @param pageId - task page id.
+   * @param signal - cancels the call when the preview closes.
+   * @returns the task, or the failure the controller reported.
+   */
+  getTask?(pageId: string, signal?: AbortSignal): Promise<RemoteResult<PlannerTaskSummary>>
   /**
    * Write a time block as the task's start and end date properties.
    * @param request - the task, the block, and the texts the page displayed.

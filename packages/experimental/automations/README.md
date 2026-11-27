@@ -58,6 +58,7 @@ The plugin needs `storageDomain`, `duties`, `humanInbox`, and `spaceRegistry`. E
 | `maxDueRecordsPerScan` | 500 | Most due records examined for one rule in one scan. |
 | `externalTimeoutSeconds` | 30 | Seconds an external executor may run before its call is aborted. |
 | `approvalExpiryHours` | 72 | Hours before an approval request for an external action lapses. |
+| `failureAlertWindowMinutes` | 1440 | Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. |
 | `httpAllowedHosts` | `[]` | Exact hostnames an `http` action may call. Empty denies every host. |
 | `httpTimeoutSeconds` | 30 | Seconds before an `http` action is aborted. |
 | `httpMaxBodyBytes` | 1000000 | Largest `http` request or response body, in bytes. |
@@ -107,7 +108,7 @@ Conditions are a tree. `all` passes when every child passes, an empty `all` pass
 
 ### Actions and dispatch
 
-Actions run in order and stop at the first `failed` or `denied` action; later actions get a `skipped` receipt. Runs of one scope page are serialized in arrival order.
+Actions run in order and stop at the first `failed` or `denied` action; later actions get a `skipped` receipt. Runs of one scope page are serialized in arrival order. A finished run with a `failed` action, including one a restart left failed, posts an inbox `alert` with source `automations` to the rule authorizer. Failed runs share an alert only while it is open and they have the same rule revision, the same `failureAlertWindowMinutes` start window, and the same diagnostics apart from UUIDs, times, long hex ids, and long numbers. A failure after the alert was resolved posts a new one. The alert's title is the rule name and its body is the diagnostics of the first run it reports; the reading client words the heading in its locale. The inbox cannot update a posted item, so the alert shows no count and no later diagnostics; the run history keeps every run. An alert the inbox refuses is reported without changing the run.
 
 | Action | What happens |
 |---|---|

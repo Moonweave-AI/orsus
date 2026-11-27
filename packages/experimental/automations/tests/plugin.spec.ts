@@ -66,6 +66,7 @@ describe('plugin wiring', () => {
       maxRules: 1000, maxRulesPerScope: 100, maxActionsPerRule: 10, maxConditionNodes: 50, maxConditionDepth: 4, maxTextChars: 8000,
       maxArgsChars: 8000, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60, maxFiresPerRecordInWindow: 5,
       scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
+      failureAlertWindowMinutes: 1440,
       httpAllowedHosts: [], httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '',
     })
     for (const bad of [

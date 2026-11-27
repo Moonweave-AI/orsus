@@ -69,6 +69,8 @@ const harness = await vi.hoisted(async () => {
   const menu = Object.assign(menuBuilder, { buildFromTemplate: menuBuilder, setApplicationMenu: vi.fn() })
   class FakeWindow extends EventEmitter {
     destroyed = false
+    /** The page's `beforeunload` handler cancels unloading, as unsaved work does. */
+    unsavedPage = false
     readonly urls: string[] = []
     readonly webContents = Object.assign(new EventEmitter(), {
       id: 42,
@@ -126,7 +128,14 @@ const harness = await vi.hoisted(async () => {
     close() {
       const event = { preventDefault: vi.fn() }
       this.emit('close', event)
-      if (event.preventDefault.mock.calls.length === 0) this.destroy()
+      if (event.preventDefault.mock.calls.length !== 0) return
+      if (this.unsavedPage) {
+        // Electron keeps the page when `beforeunload` cancels, unless the main process overrides it.
+        const unload = { preventDefault: vi.fn() }
+        this.webContents.emit('will-prevent-unload', unload)
+        if (unload.preventDefault.mock.calls.length === 0) return
+      }
+      this.destroy()
     }
   }
   class FakeHost {
@@ -215,7 +224,7 @@ const harness = await vi.hoisted(async () => {
     set prepareUpdate(value: () => Promise<boolean>) { prepareUpdate = value },
     get publishUpdate() { return publishUpdate! },
     set publishUpdate(value: (state: DesktopUpdateState) => DesktopUpdateState) { publishUpdate = value },
-    dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn() },
+    dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn() },
     openExternal: vi.fn(async () => {}),
     protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
     applyRelease: vi.fn(() => { preparing.resolve(); return prepared.promise }),
@@ -832,6 +841,47 @@ describe('desktop main startup', () => {
       harness.app.removeAllListeners('before-quit')
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+
+  it('quits when the page holds unsaved work instead of leaving a hidden window over a stopped Host', async () => {
+    const host = await readyForUpdate()
+    const window = harness.windows[0]!
+    window.unsavedPage = true
+    harness.closeWindowsOnQuit = true
+    host.exited.resolve()
+    harness.app.quit()
+    await harness.quitCompleted.promise
+    expect(host.stop).toHaveBeenCalled()
+    expect(window.destroyed).toBe(true)
+    expect(harness.dialog.showMessageBoxSync).not.toHaveBeenCalled()
+  })
+
+  it('asks before a reload or navigation discards unsaved work in the page', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    const unload = (): boolean => {
+      const event = { preventDefault: vi.fn() }
+      window.webContents.emit('will-prevent-unload', event)
+      return event.preventDefault.mock.calls.length === 1
+    }
+    harness.dialog.showMessageBoxSync.mockReturnValueOnce(1)
+    expect(unload()).toBe(false)
+    harness.dialog.showMessageBoxSync.mockReturnValueOnce(0)
+    expect(unload()).toBe(true)
+    expect(harness.dialog.showMessageBoxSync).toHaveBeenLastCalledWith(window, expect.objectContaining({
+      message: en.unsavedLeaveTitle, detail: en.unsavedLeaveDetail,
+      buttons: [en.unsavedLeave, en.unsavedStay], defaultId: 1, cancelId: 1,
+    }))
+  })
+
+  it('lets a session shutdown unload a page with unsaved work without a dialog', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    window.emit('session-end')
+    const event = { preventDefault: vi.fn() }
+    window.webContents.emit('will-prevent-unload', event)
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(harness.dialog.showMessageBoxSync).not.toHaveBeenCalled()
   })
 
   it('accepts product IPC only from the current application top frame in the owned main window', async () => {
@@ -1952,6 +2002,7 @@ describe('desktop main startup', () => {
     host.exited.resolve()
     await expect(preparing).resolves.toBe(true)
     harness.closeWindowsOnQuit = true
+    harness.windows[0]!.unsavedPage = true
     const disposal = harness.deferPlatformDispose()
     harness.app.quit()
     await harness.quitCompleted.promise

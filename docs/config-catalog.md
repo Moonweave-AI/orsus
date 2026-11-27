@@ -1266,6 +1266,8 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
+  /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
+  failureAlertWindowMinutes: number
   /** Hostnames an `http` action may call. Empty denies every host. */
   httpAllowedHosts: string[]
   /** Seconds before an `http` action is aborted. */
@@ -1584,7 +1586,10 @@ export interface HomeConfig {
   dueTaskLimit: number
   /** Most awaiting items returned; `awaitingTotal` still counts all. */
   awaitingLimit: number
-  /** Most inbox items read per scan of the viewer's inbox; older items are not considered. */
+  /**
+   * Most inbox items read when looking for the latest brief, and the room Inbox leaves for rows other than open
+   * decisions. Open items waiting for the viewer are never cut by it.
+   */
   inboxScanLimit: number
   /** Most duty ledger records used per resident across the seven-day activity view. */
   ledgerReadLimit: number

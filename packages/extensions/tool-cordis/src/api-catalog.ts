@@ -7779,6 +7779,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the number of notices updated.',
       },
       {
+        signature: 'listAddressedNotices(spaceId: string, principalId: string): readonly (Stored<NoticeRecord> & { readonly pageTitle: string readonly pageKind: PageRecord[\'kind\'] })[]',
+        description: 'List the notices addressed to one person on pages they can read now, newest first. Shared notices, which name no recipient, are not included.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'principalId', description: 'recipient.' }],
+        returns: 'each notice with the current title and kind of its active page; archived notices stay listed.',
+      },
+      {
+        signature: 'async resolveNotice(spaceId: string, noticeId: string, actorId: string, authorize?: () => boolean): Promise<\'resolved\' | \'not-found\' | \'not-open\'>',
+        description: 'Mark one addressed notice read and archive it.',
+        parameters: [{ name: 'spaceId', description: 'containing space.' }, { name: 'noticeId', description: 'notice to resolve.' }, { name: 'actorId', description: 'the notice\'s recipient.' }, { name: 'authorize', description: 'optional current authority check made before the write.' }],
+        returns: '`not-found` when the notice is absent, unreadable, or not addressed to the actor; `not-open` when it is already archived; otherwise `resolved`.',
+      },
+      {
         signature: 'async rebuildIndex(spaceId: string): Promise<void>',
         description: 'Refresh derived search and lookup rows atomically from committed pages and references; equal rows write nothing. A failure preserves the prior index without rolling back its authoritative page changes.',
         parameters: [{ name: 'spaceId', description: 'space id.' }],
@@ -8013,9 +8025,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'pageId', description: 'task whose agreement to update.' }, { name: 'key', description: 'durable operation identity.' }, { name: 'expectedRevision', description: 'original agreement revision.' }, { name: 'from', description: 'expected current owner.' }, { name: 'to', description: 'successor principal.' }, { name: 'authorize', description: 'current write authorization, rechecked inside the serialized writer.' }, { name: 'pageRevision', description: 'captured complete page revision; omitted compares only the agreement owner and revision.' }],
       },
       {
-        signature: 'async saveTask(pageId: string, expectedRevision: number, patch: Partial<Pick<TaskMetaRecord, \'objective\' | \'acceptanceCriteria\' | \'expectedOutputs\' | \'acceptanceRuleId\' | \'ownerPrincipalId\' | \'collaboratorIds\' | \'priority\' | \'budget\' | \'outputPageId\' | \'cancelReason\' | \'reopenReason\' | \'failedChecks\'>>, authorize?: () => void): Promise<TaskMetaRecord>',
-        description: 'Replace the task agreement. The task revision must match.',
-        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }],
+        signature: 'async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void, actorId?: string): Promise<TaskMetaRecord>',
+        description: 'Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice unless they are the actor, and any owner change archives the previous owner\'s open assignment notice. A notice that cannot be written is logged and does not fail the save.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }, { name: 'actorId', description: 'who asked, when the caller knows; assigning to oneself posts no notice.' }],
         returns: 'the stored agreement.',
       },
       {
@@ -13958,6 +13970,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
   {
+    name: 'NoticeRecord',
+    declaration: 'export type NoticeRecord = z.infer<typeof noticeRecord>;',
+  },
+  {
     name: 'NotifyParams',
     declaration: 'export interface NotifyParams {\n    readonly item: WatchdogNotificationItem;\n}',
   },
@@ -16980,6 +16996,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskAcceptanceReason',
     declaration: 'export type TaskAcceptanceReason = \'recheck_required\' | \'artifact_changed\' | \'evidence_missing\';',
+  },
+  {
+    name: 'TaskAgreementPatch',
+    declaration: 'export type TaskAgreementPatch = Partial<Pick<TaskMetaRecord, \'objective\' | \'acceptanceCriteria\' | \'expectedOutputs\' | \'acceptanceRuleId\' | \'ownerPrincipalId\' | \'collaboratorIds\' | \'priority\' | \'budget\' | \'outputPageId\' | \'cancelReason\' | \'reopenReason\' | \'failedChecks\'>>;',
   },
   {
     name: 'TaskBid',

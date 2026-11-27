@@ -98,7 +98,7 @@ export async function setTaskOwner(
         throw new ProjectGraphError('NOT_FOUND', 'The task is unavailable.')
       }
       registry.assertPageAction(taskPageId, access.actorId, 'write')
-    })
+    }, access.actorId)
     return stored.revision
   } catch (error) {
     if (error instanceof SpaceStateError && error.code === 'page/revision-conflict') {

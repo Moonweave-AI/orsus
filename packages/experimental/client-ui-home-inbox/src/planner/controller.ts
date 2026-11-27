@@ -18,7 +18,8 @@ import type { PlannerBlockDomain } from './block-storage.ts'
 import { PlannerBlockId } from './types.ts'
 import type {
   PlannerBlock, PlannerBlockKind, PlannerCreateBlockRequest, PlannerDeleteBlockRequest, PlannerLane,
-  PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerUpdateBlockRequest, PlannerView,
+  PlannerDueTask, PlannerMilestone, PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerTaskSummary,
+  PlannerUpdateBlockRequest, PlannerView,
 } from './types.ts'
 
 /** Host services the controller reads. The package inject already provides them. */
@@ -66,15 +67,27 @@ interface PageRow {
   readonly title: string
   readonly parentId: string | null
   readonly assigneeAgentId: string | null
+  readonly dueAt: string | null
 }
 
 interface SnapshotRows {
   readonly pages: readonly PageRow[]
   readonly agents?: readonly { readonly id: string; readonly name: string }[]
   readonly taskMeta: readonly { readonly pageId: string; readonly ownerPrincipalId?: string | null; readonly verificationFor?: unknown }[]
-  readonly projects: readonly { readonly projectId: string; readonly purpose?: 'inbox' | undefined }[]
+  readonly projects: readonly {
+    readonly projectId: string
+    readonly title: string
+    readonly purpose?: 'inbox' | undefined
+    readonly milestones: readonly {
+      readonly id: string
+      readonly title: string
+      readonly acceptedAt: string | null
+      readonly taskIds: readonly string[]
+      readonly taskCounts: { readonly total: number; readonly completed: number }
+    }[]
+  }[]
   readonly taskRelations: readonly { readonly taskPageId: string; readonly primaryProjectId: string | null }[]
-  readonly principals: readonly { readonly id: string; readonly kind: string }[]
+  readonly principals: readonly { readonly id: string; readonly kind: string; readonly displayName: string }[]
   readonly propertyValues: readonly { readonly pageId: string; readonly propertyId: string; readonly text: string }[]
   readonly pageMeta: readonly {
     readonly pageId: string
@@ -118,10 +131,30 @@ export class PlannerController extends TypertRemoteService {
     return {
       generatedAt: now.getTime(),
       tasks: this.tasks(current, snapshot),
+      dueTasks: dueTasks(current.spaceId, snapshot),
+      milestones: milestones(snapshot),
       lanes,
       propertiesConfigured: this.propertyIds() !== undefined,
       ...(this.usesPersonalTaskBlocks() ? { personalTaskBlocks: true } : {}),
     }
+  }
+
+  /**
+   * Read one task the member may read, for a preview.
+   * @param pageId - task page id.
+   * @param signal - cancels the call when the preview closes.
+   * @returns the task's status, due date, project and responsible person.
+   */
+  @Remote
+  async getTask(pageId: string, signal: AbortSignal): Promise<PlannerTaskSummary> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const snapshot = this.snapshot(member)
+    const page = snapshot.pages.find(row => row.id === pageId)
+    if (page === undefined || !readableTask(page)) {
+      throw new RemoteError('planner/not-found', 'No readable task has this id', { pageId })
+    }
+    return await Promise.resolve(taskSummary(member.spaceId, snapshot, page))
   }
 
   /**
@@ -454,6 +487,55 @@ function ownInboxCapture(page: PageRow, snapshot: SnapshotRows, principalId: str
   const inbox = snapshot.projects.find(project => project.purpose === 'inbox')
   return inbox !== undefined
     && snapshot.taskRelations.find(item => item.taskPageId === page.id)?.primaryProjectId === inbox.projectId
+}
+
+function readableTask(page: PageRow): page is PageRow & { readonly status: string } {
+  return page.kind === 'task' && page.lifecycle === 'active' && page.status !== null
+}
+
+/** Canonical form of a stored due date, which may hold any ISO-8601 text. */
+function dueInstant(value: string | null): string | undefined {
+  const epoch = value === null ? Number.NaN : Date.parse(value)
+  return Number.isNaN(epoch) ? undefined : new Date(epoch).toISOString()
+}
+
+function taskSummary(spaceId: string, snapshot: SnapshotRows, page: PageRow & { readonly status: string }): PlannerTaskSummary {
+  const projectId = snapshot.taskRelations.find(row => row.taskPageId === page.id)?.primaryProjectId
+  const project = snapshot.projects.find(row => row.projectId === projectId && row.purpose !== 'inbox')
+  const ownerId = snapshot.taskMeta.find(row => row.pageId === page.id)?.ownerPrincipalId
+  const owner = snapshot.principals.find(row => row.id === ownerId)
+  const due = dueInstant(page.dueAt)
+  return {
+    id: page.id, spaceId, title: page.title, status: page.status,
+    ...(due === undefined ? {} : { due }),
+    ...(project === undefined ? {} : { projectTitle: project.title }),
+    ...(owner === undefined ? {} : { ownerName: owner.displayName }),
+  }
+}
+
+function dueTasks(spaceId: string, snapshot: SnapshotRows): PlannerDueTask[] {
+  return snapshot.pages.flatMap((page) => {
+    if (!readableTask(page) || page.status === 'cancelled' || page.status === 'draft') return []
+    if (snapshot.taskMeta.find(row => row.pageId === page.id)?.verificationFor != null) return []
+    const { due, ...summary } = taskSummary(spaceId, snapshot, page)
+    return due === undefined ? [] : [{ ...summary, due }]
+  }).toSorted((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+}
+
+/** A plan stores no milestone due date: an open milestone takes the latest due date among its linked tasks. */
+function milestones(snapshot: SnapshotRows): PlannerMilestone[] {
+  return snapshot.projects.flatMap(project => project.milestones.flatMap((milestone) => {
+    const linked = milestone.taskIds.flatMap(id => snapshot.pages.filter(page => page.id === id && readableTask(page)))
+    const accepted = dueInstant(milestone.acceptedAt)
+    const date = accepted ?? linked.flatMap(page => dueInstant(page.dueAt) ?? []).toSorted().at(-1)
+    if (date === undefined) return []
+    return [{
+      id: milestone.id, projectId: project.projectId, projectTitle: project.title, title: milestone.title, date,
+      basis: accepted === undefined ? 'due' as const : 'accepted' as const,
+      total: milestone.taskCounts.total, completed: milestone.taskCounts.completed,
+      tasks: linked.map(page => ({ id: page.id, title: page.title })),
+    }]
+  })).toSorted((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
 }
 
 function activeTask(page: PageRow): boolean {

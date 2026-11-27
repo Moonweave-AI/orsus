@@ -6,13 +6,13 @@
 
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
-import { DECISION_KINDS, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { INBOX_DECISIONS, sectionOf, type InboxDecisionName } from './sections.ts'
+import { INBOX_DECISIONS, isDecisionKind, sectionOf, type InboxDecisionName } from './sections.ts'
 import type {
   InboxBasisView,
   InboxDecisionFailure,
@@ -28,6 +28,12 @@ import type {
 
 const PAGE_SIZE = 100
 const MAX_IDS = 100
+/** Prefix that keeps a Space notice id apart from stored inbox item ids in one list. */
+const NOTICE_PREFIX = 'space-notice:'
+/** Stored states that no longer wait for anyone. */
+const SETTLED_STATES = INBOX_ITEM_STATES.filter(state => state !== 'open')
+/** Shape of a system alert's stored id, `system-alert:<source>:<incidentId>`. */
+const SYSTEM_ALERT_ID = /^system-alert:([a-z][a-z0-9-]*):./u
 
 /** Host services the controller reads. Home's plugin inject already provides them. */
 export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember'] as const
@@ -70,23 +76,50 @@ export class InboxController extends TypertRemoteService {
   }
 
   /**
-   * List the calling member's inbox, newest first, each item placed in one visible section.
+   * List the calling member's inbox, newest first, each item placed in one visible section. Every open decision is
+   * returned. `home.inboxScanLimit` bounds the other rows: other open rows take the room left after the decisions,
+   * and cleared rows take the room left after those.
    * @param signal - cancels the call when the page unmounts.
-   * @returns the scanned items and whether the scan stopped early.
+   * @returns the viewer, the rows, and whether the limit left rows out.
    */
   @Remote
   async list(signal: AbortSignal): Promise<InboxView> {
     signal.throwIfAborted()
     const { member } = this.authorizePeer()
-    const read = this.readItems(member)
+    const limit = this.config.home.inboxScanLimit
+    const open = this.readItems(member, ['open'], Number.POSITIVE_INFINITY)
+    const settled = this.readItems(member, SETTLED_STATES, limit)
     signal.throwIfAborted()
     const recipients = new Set(this.ctx.spaceRegistry.listMembers(member.spaceId).map(row => row.principalId))
     const generatedAt = Date.now()
+    const rows = [
+      ...[...open.items, ...settled.items].map(item => this.row(item, member, recipients, generatedAt)),
+      ...this.noticeRows(member),
+    ]
+    const { items, dropped } = boundRows(rows, limit)
     return {
       generatedAt,
-      items: read.items.map(item => this.row(item, member, recipients, generatedAt)),
-      truncated: read.truncated,
+      viewer: { spaceId: member.spaceId, principalId: member.principalId },
+      items,
+      truncated: settled.truncated || dropped,
     }
+  }
+
+  /**
+   * Comment mentions and task assignments that exist only as Space notices addressed to the member. A notice the
+   * member has read or archived is cleared.
+   */
+  private noticeRows(member: VerifiedSpaceMember): InboxRow[] {
+    return this.ctx.spaceRegistry.listAddressedNotices(member.spaceId, member.principalId).flatMap((notice) => {
+      if (notice.kind !== 'mention' && notice.kind !== 'assignment') return []
+      const state = notice.archivedAt === null && notice.readAt === null ? 'open' as const : 'done' as const
+      return [{
+        id: `${NOTICE_PREFIX}${notice.id}`, kind: notice.kind, title: notice.summary, body: notice.pageTitle,
+        section: sectionOf({ kind: notice.kind, state, storedSection: notice.kind }), storedSection: notice.kind,
+        state, from: '', fromAgent: false, createdAt: Date.parse(notice.createdAt), basis: {},
+        notice: { spaceId: member.spaceId, pageId: notice.pageId, task: notice.pageKind === 'task' },
+      }]
+    })
   }
 
   /**
@@ -137,8 +170,14 @@ export class InboxController extends TypertRemoteService {
   @Remote
   async decide(request: InboxDecisionRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
     const parsed = parseDecision(request)
+    if (request.viewer !== undefined) {
+      const { member } = this.authorizePeer()
+      if (member.spaceId !== request.viewer.spaceId || member.principalId !== request.viewer.principalId) {
+        throw new RemoteError('inbox/identity-changed', 'The signed-in member changed. Nothing was decided.', {})
+      }
+    }
     return this.applyToItems(parsed.ids, signal, (id, actor, authorize) =>
-      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize))
+      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize), parsed.decision === 'done')
   }
 
   /**
@@ -202,6 +241,7 @@ export class InboxController extends TypertRemoteService {
     ids: readonly string[],
     signal: AbortSignal,
     apply: (id: InboxItemId, actor: MemberRef, authorize: () => boolean, member: VerifiedSpaceMember) => Promise<HumanInboxItem>,
+    resolvesNotices = false,
   ): Promise<InboxDecisionReport> {
     signal.throwIfAborted()
     const { member, peer } = this.authorizePeer()
@@ -215,6 +255,14 @@ export class InboxController extends TypertRemoteService {
     const failed: InboxDecisionFailure[] = []
     for (const id of ids) {
       signal.throwIfAborted()
+      if (id.startsWith(NOTICE_PREFIX)) {
+        const outcome = resolvesNotices
+          ? await this.ctx.spaceRegistry.resolveNotice(member.spaceId, id.slice(NOTICE_PREFIX.length), member.principalId, authorize)
+          : 'invalid' as const
+        if (outcome === 'resolved') settled.push(id)
+        else failed.push({ id, code: outcome })
+        continue
+      }
       try {
         await apply(brandString<InboxItemId>(id), actor, authorize, member)
         settled.push(id)
@@ -235,13 +283,17 @@ export class InboxController extends TypertRemoteService {
     return { member, peer: invocation.peer }
   }
 
-  private readItems(member: VerifiedSpaceMember): { readonly items: HumanInboxItem[]; readonly truncated: boolean } {
+  /** Read the member's newest items in `states`, page by page, up to `limit`. */
+  private readItems(
+    member: VerifiedSpaceMember,
+    states: readonly InboxItemState[],
+    limit: number,
+  ): { readonly items: HumanInboxItem[]; readonly truncated: boolean } {
     const inbox = this.ctx.humanInbox
-    const limit = this.config.home.inboxScanLimit
     const items: HumanInboxItem[] = []
     for (let offset = 0; offset < limit; offset += PAGE_SIZE) {
       const pageLimit = Math.min(PAGE_SIZE, limit - offset)
-      const page = inbox.list(member.principalId, undefined, { offset, limit: pageLimit })
+      const page = inbox.list(member.principalId, undefined, { offset, limit: pageLimit, states })
       items.push(...page.items)
       if (offset + page.items.length >= page.total) return { items, truncated: false }
     }
@@ -253,7 +305,9 @@ export class InboxController extends TypertRemoteService {
     const snoozedUntil = inboxSnoozedUntil(item, viewer.principalId, now)
     const completion = isPersonalAcknowledgement(item, viewer.principalId, now) ? item.completion : undefined
     const canReply = item.from.kind === 'human' && item.from.principal !== viewer.principalId && recipients.has(item.from.principal)
+    const alertSource = item.kind === 'alert' ? SYSTEM_ALERT_ID.exec(item.id)?.[1] : undefined
     const row: InboxRow = {
+      ...(alertSource === undefined ? {} : { alertSource }),
       id: item.id,
       kind: item.kind,
       title: item.title,
@@ -288,6 +342,21 @@ export class InboxController extends TypertRemoteService {
       throw error
     }
   }
+}
+
+/**
+ * Newest first. Open decisions are always kept. Other open rows fill the remaining room before cleared rows do, so
+ * newer history never displaces something that still needs the member.
+ */
+function boundRows(rows: readonly InboxRow[], limit: number): { readonly items: InboxRow[]; readonly dropped: boolean } {
+  const newest = rows.toSorted((left, right) => right.createdAt - left.createdAt)
+  const decisions = newest.filter(row => row.state === 'open' && isDecisionKind(row.kind))
+  const others = newest.filter(row => row.state === 'open' && !isDecisionKind(row.kind))
+    .slice(0, Math.max(0, limit - decisions.length))
+  const cleared = newest.filter(row => row.state !== 'open')
+    .slice(0, Math.max(0, limit - decisions.length - others.length))
+  const kept = new Set<InboxRow>([...decisions, ...others, ...cleared])
+  return { items: newest.filter(row => kept.has(row)), dropped: kept.size < newest.length }
 }
 
 function basisView(basis: InboxBasis): InboxBasisView {

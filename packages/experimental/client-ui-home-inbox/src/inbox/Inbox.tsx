@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Avatar, EmptyState, Illustration, Button, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Avatar, EmptyState, Illustration, Button, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
-import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
+import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
+import type { InboxDecisions, InboxDraft } from './pending-decisions.ts'
+import type { InboxKey } from './locales.ts'
+import type { ShowDetailCrumb } from '../client/paths.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import {
   INBOX_SECTIONS, accepts, actionsFor, applicableIds, moveFocus, readingKey, type InboxDecisionName, type InboxSection,
 } from './sections.ts'
-import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView } from './types.ts'
+import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView, InboxViewer } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface InboxInjected {
   /** The `inbox` Remote namespace. */
   readonly port: InboxPort
+  /** Owner of approvals and unsent text that outlive this view. */
+  readonly decisions: InboxDecisions
   /** Active UI locale for date and time formats. */
   readonly formatLocale?: FormatLocale | undefined
   /** Consume an item selected from another authorized panel. */
@@ -25,6 +30,14 @@ export interface InboxInjected {
   readonly openRequisitionReview?: ((id: string) => Promise<boolean>) | undefined
   /** Refresh the sidebar count after a successful change. */
   readonly onInboxChanged?: (() => void) | undefined
+  /** Name the open item in the page's header path. */
+  readonly showDetailCrumb?: ShowDetailCrumb | undefined
+  /** Preview the task a notice is about in the side peek. */
+  readonly openTaskPeek?: ((pageId: string) => void) | undefined
+  /** Open the page a notice is about; rejection is reported in the detail. */
+  readonly openPage?: ((spaceId: string, pageId: string) => Promise<void>) | undefined
+  /** Show the Automations page, where a failed run's rule is listed. */
+  readonly openAutomations?: (() => void) | undefined
 }
 
 /** Props of the Inbox page: the injected port and the translator. */
@@ -35,6 +48,10 @@ export interface InboxProps extends InboxInjected {
   readonly longListThreshold?: number
   /** Translate in the Inbox namespace. */
   readonly t: InboxTranslate
+  /** Show only this item's detail, as the body of a side peek. */
+  readonly detailItem?: string | undefined
+  /** Report the shown item's title to the side peek's heading. */
+  readonly onItemTitle?: ((title: string) => void) | undefined
 }
 
 type Ready = {
@@ -49,29 +66,16 @@ type Load =
   | { readonly status: 'failed'; readonly message: FailureMessage; readonly refreshing: boolean }
   | Ready
 
-const APPROVAL_UNDO_MS = 8000
-
-interface PendingApproval {
-  readonly count: number
-  readonly title: string | undefined
-}
-
 type Feedback = 'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened'
-  | 'decision.approved' | 'decision.approvalCancelled'
 
-function waitForApproval(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted()
-    const cancel = (): void => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel)
-      resolve()
-    }, APPROVAL_UNDO_MS)
-    signal.addEventListener('abort', cancel, { once: true })
-  })
+type InboxLinks = Pick<InboxInjected, 'openTaskPeek' | 'openPage' | 'openAutomations'>
+
+interface DetailNavigation {
+  readonly hasPrevious: boolean
+  readonly hasNext: boolean
+  readonly onPrevious: () => void
+  readonly onNext: () => void
+  readonly onBack: () => void
 }
 
 /**
@@ -82,6 +86,7 @@ function waitForApproval(signal: AbortSignal): Promise<void> {
  */
 export function Inbox({
   port, t, accessSignal, longListThreshold, takeInitialItem, formatLocale, openRequisitionReview, onInboxChanged,
+  showDetailCrumb, openTaskPeek, openPage, openAutomations, detailItem, onItemTitle, decisions,
 }: InboxProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
   const threshold = resolveLongListThreshold(longListThreshold)
@@ -92,18 +97,18 @@ export function Inbox({
   const [openedFromElsewhere, setOpenedFromElsewhere] = useState(false)
   const [focusId, setFocusId] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<readonly string[]>([])
-  const [note, setNote] = useState('')
-  const [reply, setReply] = useState('')
+  const [, setDraftRevision] = useState(0)
   const [completionUndo, setCompletionUndo] = useState<string>()
   const [laterUndo, setLaterUndo] = useState<readonly string[]>([])
   const [feedback, setFeedback] = useState<Feedback>()
-  const [pendingApproval, setPendingApproval] = useState<PendingApproval>()
+  const { pending, completed } = useSyncExternalStore(decisions.subscribe, decisions.getSnapshot)
+  const seenCompletion = useRef(completed.sequence)
   const [deciding, setDeciding] = useState(false)
   const noticeRef = useRef<FailureMessage | undefined>(undefined)
   const sectionRef = useRef(section)
   const focusRef = useRef(focusId)
-  const decideAbort = useRef<AbortController | undefined>(undefined)
-  const approvalPending = useRef(false)
+  const inFlight = useRef(false)
+  const mounted = useRef(true)
   sectionRef.current = section
   focusRef.current = focusId
 
@@ -112,7 +117,16 @@ export function Inbox({
     setAttempt(value => value + 1)
   }, [])
 
-  useEffect(() => () => { decideAbort.current?.abort() }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => {
+    if (seenCompletion.current === completed.sequence) return
+    seenCompletion.current = completed.sequence
+    setSelected(current => current.filter(id => !completed.settled.includes(id)))
+    setAttempt(value => value + 1)
+  }, [completed])
   const nextWake = load.status === 'ready' ? load.view.items.reduce<number | undefined>((soonest, item) =>
     item.snoozedUntil === undefined ? soonest : Math.min(soonest ?? Infinity, item.snoozedUntil), undefined) : undefined
   const viewTime = load.status === 'ready' ? load.view.generatedAt : undefined
@@ -123,7 +137,7 @@ export function Inbox({
   }, [nextWake, reload, viewTime])
 
   useEffect(() => {
-    requestedItem.current ??= takeInitialItem?.()
+    requestedItem.current ??= detailItem ?? takeInitialItem?.()
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     if (signal.aborted) return
@@ -154,7 +168,6 @@ export function Inbox({
       }
       const ids = view.items.filter(item => belongsToSection(item, sectionRef.current)).map(item => item.id)
       const nextFocus = requested?.id ?? (focusRef.current !== undefined && ids.includes(focusRef.current) ? focusRef.current : ids[0])
-      if (nextFocus !== focusRef.current) { setNote(''); setReply('') }
       setFocusId(nextFocus)
       setSelected(current => current.filter(id => view.items.some(item => item.id === id)))
       const failure = noticeRef.current
@@ -165,73 +178,92 @@ export function Inbox({
       fail({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt, accessSignal, takeInitialItem])
+  }, [port, attempt, accessSignal, takeInitialItem, detailItem])
 
-  const focusOn = (id: string | undefined): void => {
-    if (id !== focusId) { setNote(''); setReply('') }
-    setFocusId(id)
+  const peekTitle = load.status === 'ready' ? wordAlerts(load.view, t).items.find(item => item.id === detailItem)?.title : undefined
+  useEffect(() => { if (peekTitle !== undefined) onItemTitle?.(peekTitle) }, [peekTitle, onItemTitle])
+
+  const viewer = load.status === 'ready' ? load.view.viewer : undefined
+  const shownId = detailItem ?? focusId
+  const draft = viewer === undefined || shownId === undefined ? undefined : decisions.draft(viewer, shownId)
+  const writeDraft = (author: InboxViewer, id: string, patch: Partial<InboxDraft>): void => {
+    decisions.writeDraft(author, id, patch)
+    setDraftRevision(value => value + 1)
   }
 
+  /**
+   * Send one change. The call is not tied to this view: closing it or a new access revision does not cancel it, and
+   * a failure that arrives afterwards is reported by the shell overlay.
+   */
   function mutate(
     call: (signal: AbortSignal) => Promise<RemoteResult<InboxDecisionReport>>,
     complete?: (ids: readonly string[], hasFailures: boolean) => void,
   ): void {
-    if (decideAbort.current !== undefined || load.status !== 'ready' || load.refreshing) return
-    const controller = new AbortController()
-    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
-    if (signal.aborted) return
+    if (inFlight.current || load.status !== 'ready' || load.refreshing) return
+    if (accessSignal?.aborted === true) return
+    inFlight.current = true
     setDeciding(true)
     setFeedback(undefined)
     setLaterUndo([])
     setCompletionUndo(undefined)
-    decideAbort.current = controller
-    void call(signal).then((result) => {
-      if (signal.aborted) return
+    const gone = (): boolean => !mounted.current || accessSignal?.aborted === true
+    void call(new AbortController().signal).then((result) => {
+      const settled = result.ok ? result.value.settled : []
+      if (settled.length > 0) onInboxChanged?.()
+      if (gone()) {
+        decisions.report(!result.ok
+          ? { kind: 'change-unknown' }
+          : result.value.failed.length === 0 ? undefined : { kind: 'change-refused', count: result.value.failed.length }, settled)
+        if (result.ok) complete?.(settled, result.value.failed.length !== 0)
+        return
+      }
       if (result.ok) {
         noticeRef.current = result.value.failed.length === 0
           ? undefined
           : { key: 'error.decide', count: result.value.failed.length }
-        setSelected(current => current.filter(id => !result.value.settled.includes(id)))
-        complete?.(result.value.settled, result.value.failed.length !== 0)
-        if (result.value.settled.length > 0) onInboxChanged?.()
+        setSelected(current => current.filter(id => !settled.includes(id)))
+        complete?.(settled, result.value.failed.length !== 0)
       } else {
         noticeRef.current = failureMessage(result.error)
       }
       setAttempt(value => value + 1)
     }, () => {
-      if (signal.aborted) return
+      if (gone()) {
+        decisions.report({ kind: 'change-unknown' }, [])
+        return
+      }
       noticeRef.current = { key: 'error.generic' }
       setAttempt(value => value + 1)
     }).finally(() => {
-      decideAbort.current = undefined
-      if (!signal.aborted) setDeciding(false)
+      inFlight.current = false
+      if (mounted.current) setDeciding(false)
     })
   }
 
-  function submit(ids: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
-    if (ids.length === 0) return
-    const trimmed = note.trim()
-    const request: InboxDecisionRequest = {
-      ids, decision, ...(withNote && trimmed !== '' ? { note: trimmed } : {}),
+  /** Drop items whose approval is still unanswered; they cannot be changed again until it is. */
+  function unheld(ids: readonly string[]): readonly string[] {
+    const held = new Set(decisions.getSnapshot().pending.flatMap(approval => approval.ids))
+    return ids.filter(id => !held.has(id))
+  }
+
+  function submit(requested: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
+    const ids = unheld(requested)
+    if (ids.length === 0 || load.status !== 'ready') return
+    const author = load.view.viewer
+    const only = ids.length === 1 ? ids[0] : undefined
+    const trimmed = withNote && only !== undefined ? decisions.draft(author, only).note.trim() : ''
+    const request: InboxDecisionRequest = { ids, decision, ...(trimmed === '' ? {} : { note: trimmed }) }
+    if (decision === 'approved') {
+      if (deciding || load.refreshing || accessSignal?.aborted === true) return
+      setFeedback(undefined)
+      setLaterUndo([])
+      setCompletionUndo(undefined)
+      decisions.approve({ ...request, viewer: author },
+        only === undefined ? undefined : load.view.items.find(item => item.id === only)?.title)
+      return
     }
-    const title = load.status === 'ready' && ids.length === 1 ? load.view.items.find(item => item.id === ids[0])?.title : undefined
-    mutate(async (signal) => {
-      if (decision === 'approved') {
-        approvalPending.current = true
-        setPendingApproval({ count: ids.length, title })
-        try { await waitForApproval(signal) }
-        finally {
-          approvalPending.current = false
-          if (!signal.aborted || decideAbort.current?.signal.aborted === false) setPendingApproval(undefined)
-        }
-        signal.throwIfAborted()
-      }
-      return await port.decide(request, signal)
-    }, (settled, hasFailures) => {
-      if (settled.length === ids.length) {
-        setNote('')
-        if (decision === 'approved' && !hasFailures) setFeedback('decision.approved')
-      }
+    mutate(signal => port.decide(request, signal), (settled) => {
+      if (settled.length === ids.length) for (const id of settled) writeDraft(author, id, { note: '' })
       if (decision === 'done' && ids.length === 1 && settled[0] !== undefined && port.reopen !== undefined) {
         setCompletionUndo(settled[0])
         setFeedback('decision.done')
@@ -239,16 +271,8 @@ export function Inbox({
     })
   }
 
-  function undoApproval(): void {
-    if (!approvalPending.current) return
-    approvalPending.current = false
-    decideAbort.current?.abort()
-    setPendingApproval(undefined)
-    setDeciding(false)
-    setFeedback('decision.approvalCancelled')
-  }
-
-  function moveLater(ids: readonly string[], later: boolean): void {
+  function moveLater(requested: readonly string[], later: boolean): void {
+    const ids = unheld(requested)
     if (port.setLater === undefined || ids.length === 0) return
     const setLater = port.setLater.bind(port)
     mutate(signal => setLater({ ids, later }, signal), (settled) => {
@@ -258,7 +282,8 @@ export function Inbox({
     })
   }
 
-  function snooze(ids: readonly string[], until: number): void {
+  function snooze(requested: readonly string[], until: number): void {
+    const ids = unheld(requested)
     if (port.snooze === undefined || ids.length === 0) return
     const snoozeItems = port.snooze.bind(port)
     mutate(signal => snoozeItems({ ids, until }, signal), (settled) => {
@@ -277,13 +302,13 @@ export function Inbox({
     })
   }
 
-  function sendReply(id: string): void {
-    const body = reply.trim()
+  function sendReply(author: InboxViewer, id: string): void {
+    const body = decisions.draft(author, id).reply.trim()
     if (port.reply === undefined || body === '' || body.length > 4000) return
     const send = port.reply.bind(port)
     mutate(signal => send({ id, body }, signal), (settled) => {
       if (settled.length === 0) return
-      setReply('')
+      writeDraft(author, id, { reply: '' })
       setFeedback('reply.sent')
     })
   }
@@ -314,25 +339,29 @@ export function Inbox({
   }
   return (
     <Loaded
-      load={load}
+      load={{ ...load, view: wordAlerts(load.view, t) }}
       locale={locale}
+      detailItem={detailItem}
+      showDetailCrumb={showDetailCrumb}
+      links={{ openTaskPeek, openPage, openAutomations }}
       t={t}
       section={section}
       openedFromElsewhere={openedFromElsewhere}
       focusId={focusId}
       selected={selected}
-      note={note}
-      reply={reply}
+      note={draft?.note ?? ''}
+      reply={draft?.reply ?? ''}
       feedback={feedback}
-      pendingApproval={pendingApproval}
-      onUndoApproval={undoApproval}
+      cancellable={pending.findLast(approval => approval.phase === 'window')?.key}
+      held={pending.flatMap(approval => approval.ids)}
+      onUndoApproval={() => { decisions.undo() }}
       laterUndo={laterUndo}
       onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
       completionUndo={load.view.items.find(item => item.id === completionUndo && item.completion !== undefined)}
       onReopen={port.reopen ? reopen : undefined}
       openRequisitionReview={openRequisitionReview}
       onSnooze={port.snooze ? snooze : undefined}
-      onReplyChange={setReply}
+      onReplyChange={(author, id, text) => { writeDraft(author, id, { reply: text }) }}
       onReply={port.reply ? sendReply : undefined}
       onLater={port.setLater ? moveLater : undefined}
       deciding={deciding}
@@ -342,17 +371,27 @@ export function Inbox({
         setSection(next)
         setSelected([])
         const ids = load.view.items.filter(item => belongsToSection(item, next)).map(item => item.id)
-        focusOn(ids[0])
+        setFocusId(ids[0])
       }}
       onToggle={(id) => {
         setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
       }}
       onSelectVisible={(ids) => { setSelected(ids) }}
-      onFocus={focusOn}
-      onNote={setNote}
+      onFocus={setFocusId}
+      onNote={(author, id, text) => { writeDraft(author, id, { note: text }) }}
       onDecide={submit}
     />
   )
+}
+
+/** A failed-automation alert carries the rule name as its title; the heading is worded here, in the reader's locale. */
+function wordAlerts(view: InboxView, t: InboxTranslate): InboxView {
+  return {
+    ...view,
+    items: view.items.map(item => item.alertSource === 'automations'
+      ? { ...item, title: t('alert.automation.title', { rule: item.title }) }
+      : item),
+  }
 }
 
 function belongsToSection(item: InboxRow, section: InboxSection): boolean {
@@ -361,9 +400,13 @@ function belongsToSection(item: InboxRow, section: InboxSection): boolean {
 
 function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
-  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview, pendingApproval, onUndoApproval,
-  deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
+  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview, cancellable, onUndoApproval,
+  held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
+  detailItem, showDetailCrumb, links,
 }: {
+  readonly detailItem: string | undefined
+  readonly showDetailCrumb: ShowDetailCrumb | undefined
+  readonly links: InboxLinks
   readonly load: Ready
   readonly t: InboxTranslate
   readonly locale: string | undefined
@@ -374,16 +417,19 @@ function Loaded({
   readonly note: string
   readonly reply: string
   readonly feedback: Feedback | undefined
-  readonly pendingApproval: PendingApproval | undefined
+  /** Key of the newest approval that can still be undone. */
+  readonly cancellable: number | undefined
   readonly onUndoApproval: () => void
+  /** Items with an unanswered approval; their own actions are disabled. */
+  readonly held: readonly string[]
   readonly onFeedbackDone: () => void
   readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterUndo: readonly string[]
   readonly completionUndo: InboxRow | undefined
   readonly onReopen: ((item: InboxRow) => void) | undefined
   readonly onSnooze: ((ids: readonly string[], until: number) => void) | undefined
-  readonly onReplyChange: (text: string) => void
-  readonly onReply: ((id: string) => void) | undefined
+  readonly onReplyChange: (author: InboxViewer, id: string, text: string) => void
+  readonly onReply: ((author: InboxViewer, id: string) => void) | undefined
   readonly onLater: ((ids: readonly string[], later: boolean) => void) | undefined
   readonly deciding: boolean
   readonly reload: () => void
@@ -392,7 +438,7 @@ function Loaded({
   readonly onToggle: (id: string) => void
   readonly onSelectVisible: (ids: readonly string[]) => void
   readonly onFocus: (id: string | undefined) => void
-  readonly onNote: (note: string) => void
+  readonly onNote: (author: InboxViewer, id: string, note: string) => void
   readonly onDecide: (ids: readonly string[], decision: InboxDecisionName, withNote: boolean) => void
 }): ReactNode {
   const { view } = load
@@ -402,16 +448,16 @@ function Loaded({
   const [laterMenuOpen, setLaterMenuOpen] = useState(false)
   const columnRef = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (pendingApproval === undefined) return
+    if (cancellable === undefined) return
     const focused = document.activeElement
     if (!columnRef.current?.contains(focused) || (focused instanceof HTMLButtonElement && focused.disabled)) columnRef.current?.focus()
-  }, [pendingApproval])
+  }, [cancellable])
   const query = search.trim().toLocaleLowerCase(locale)
   const grouped = new Map<ReturnType<typeof kindKey>, InboxRow[]>()
   for (const item of view.items) {
     if (!belongsToSection(item, section)) continue
     if (query !== '' && ![item.title, item.body, item.from].some(field => field.toLocaleLowerCase(locale).includes(query))) continue
-    const kind = kindKey(item.kind)
+    const kind = rowKindKey(item)
     const group = grouped.get(kind)
     if (group) group.push(item)
     else grouped.set(kind, [item])
@@ -425,16 +471,25 @@ function Loaded({
   const selectedVisible = selected.filter(id => visibleIds.includes(id))
   const all = visible.length > 0 && visible.every(item => selectedVisible.includes(item.id))
   const some = selectedVisible.length > 0
-  const focused = visible.find(item => item.id === focusId)
+  const peeked = detailItem === undefined ? undefined : view.items.find(item => item.id === detailItem)
+  const focused = detailItem === undefined ? visible.find(item => item.id === focusId) : peeked
   const laterSelection = visible.filter(item => selectedVisible.includes(item.id) && item.state === 'open'
     && (section !== 'later' || item.deferred)).map(item => item.id)
   const counts = new Map(INBOX_SECTIONS.map(id => [id, view.items.filter(item => belongsToSection(item, id)).length]))
+  const waiting = view.items.filter(item => belongsToSection(item, 'important')).length
 
-  const [showDetail, setShowDetail] = useState(openedFromElsewhere)
+  const [showDetail, setShowDetail] = useState(openedFromElsewhere || detailItem !== undefined)
   const [showHelp, setShowHelp] = useState(false)
   const helpButton = useRef<HTMLButtonElement>(null)
   const focusIndex = visibleIds.indexOf(focusId ?? '')
+  const crumbId = detailItem === undefined && showDetail ? focused?.id : undefined
+  const crumbTitle = focused?.title
+  useEffect(() => {
+    if (crumbId === undefined || crumbTitle === undefined) return
+    return showDetailCrumb?.({ id: crumbId, label: crumbTitle, close: () => { setShowDetail(false) } })
+  }, [crumbId, crumbTitle, showDetailCrumb])
   const move = (direction: -1 | 1): void => {
+    if (detailItem !== undefined) return
     const id = showDetail ? moveFocus(visibleIds, focusId, direction) : visibleIds[direction === 1 ? 0 : visibleIds.length - 1]
     onFocus(id)
     if (id !== undefined) setShowDetail(true)
@@ -469,7 +524,7 @@ function Loaded({
     }
     if (event.repeat) return
     if (event.target instanceof HTMLTextAreaElement || ownsEscape(event.target)) return
-    if (event.key.toLowerCase() === 'z' && pendingApproval !== undefined) {
+    if (event.key.toLowerCase() === 'z' && cancellable !== undefined) {
       event.preventDefault()
       onUndoApproval()
       return
@@ -544,38 +599,81 @@ function Loaded({
     document.getElementById(`inbox-tab-${id}`)?.focus()
   }
 
+  const failureNotice = (
+    <div className={css.notice}>
+      <p className={css.failure} role="alert">{t(load.failure?.key ?? 'error.generic', { count: load.failure?.count ?? 0 })}</p>
+      <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('page.retry')}</Button>
+    </div>
+  )
+  const toasts = feedback && <Toast
+    key={feedback} text={t(feedback)} tone="success" holdMs={8000} onDone={onFeedbackDone}
+    {...(!busy && laterUndo.length > 0 && onLater ? {
+      actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => { onLater(laterUndo, false) } }],
+    } : !busy && completionUndo && onReopen ? {
+      actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => { onReopen(completionUndo) } }],
+    } : {})} />
+  const renderDetail = (item: InboxRow): ReactNode => (
+    <Detail
+      key={item.id}
+      item={item}
+      links={links}
+      onLeave={detailItem === undefined ? () => { setShowDetail(false) } : undefined}
+      openRequisitionReview={item.kind === 'requisition' ? openRequisitionReview : undefined}
+      day={view.generatedAt} locale={locale}
+      t={t}
+      note={note}
+      reply={reply}
+      onReplyChange={(text) => { onReplyChange(view.viewer, item.id, text) }}
+      onReply={item.canReply && onReply ? () => { onReply(view.viewer, item.id) } : undefined}
+      onLater={onLater && item.notice === undefined && item.state === 'open' && (section !== 'later' || item.deferred)
+        ? () => { onLater([item.id], section !== 'later') } : undefined}
+      onSnooze={onSnooze && item.notice === undefined && item.state === 'open' && section !== 'later'
+        ? (until) => { onSnooze([item.id], until) } : undefined}
+      onReopen={onReopen && item.completion !== undefined ? () => { onReopen(item) } : undefined}
+      laterMenuOpen={laterMenuOpen}
+      setLaterMenuOpen={setLaterMenuOpen}
+      laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
+      disabled={busy || held.includes(item.id)}
+      onNote={(text) => { onNote(view.viewer, item.id, text) }}
+      navigation={detailItem !== undefined ? undefined : {
+        hasPrevious: focusIndex > 0,
+        hasNext: focusIndex < visible.length - 1,
+        onPrevious: () => { move(-1) },
+        onNext: () => { move(1) },
+        onBack: () => {
+          setShowDetail(false)
+          requestAnimationFrame(() => rowButtons.current.get(item.id)?.focus())
+        },
+      }}
+      onDecide={(decision) => { onDecide([item.id], decision, true) }}
+    />
+  )
+
+  if (detailItem !== undefined) {
+    return (
+      <article ref={columnRef} className={css.peek} tabIndex={0} onKeyDown={onKeyDown}>
+        {load.failure === undefined ? null : failureNotice}
+        {toasts}
+        {focused === undefined
+          ? <EmptyState compact icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('peek.gone')} body={t('peek.goneBody')} />
+          : renderDetail(focused)}
+      </article>
+    )
+  }
+
   return (
     <article ref={columnRef} className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
       <header className={css.appBar}>
         <div>
           <h1 className={css.pageTitle}>{t('page.title')}</h1>
-          <p>{(counts.get('important') ?? 0) > 0 ? t('page.waiting', { count: counts.get('important') ?? 0 }) : t('page.caughtUp')}</p>
+          <p>{waiting > 0 ? t('page.waiting', { count: waiting }) : t('page.caughtUp')}</p>
         </div>
         <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
           <IconRefreshOutlineRegular size={16} />
         </Button>
       </header>
-      {load.failure === undefined ? null : (
-        <div className={css.notice}>
-          <p className={css.failure} role="alert">{t(load.failure.key, { count: load.failure.count ?? 0 })}</p>
-          <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('page.retry')}</Button>
-        </div>
-      )}
-      {pendingApproval && <Toast
-        text={pendingApproval.title === undefined
-          ? t('decision.approvalPending', { count: pendingApproval.count })
-          : t('decision.approvalPendingNamed', { title: pendingApproval.title })}
-        holdMs={APPROVAL_UNDO_MS} onDone={onUndoApproval}
-        actions={[{ label: t('later.undo'), prefix: ' ', onClick: onUndoApproval }]}
-      />}
-      {feedback && <Toast
-        key={feedback} text={t(feedback)} {...feedback === 'decision.approvalCancelled' ? {} : { tone: 'success' as const }}
-        holdMs={8000} onDone={onFeedbackDone}
-        {...(!busy && laterUndo.length > 0 && onLater ? {
-          actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => onLater(laterUndo, false) }],
-        } : !busy && completionUndo && onReopen ? {
-          actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => onReopen(completionUndo) }],
-        } : {})} />}
+      {load.failure === undefined ? null : failureNotice}
+      {toasts}
       <div className={css.queueBar}>
         <div className={css.tabs} role="tablist" aria-label={t('page.title')} onKeyDown={onTabsKeyDown}>
           {INBOX_SECTIONS.map(id => (
@@ -678,37 +776,7 @@ function Loaded({
           </div>
           {focused === undefined || !showDetail ? <div className={css.prompt}>
             <EmptyState compact icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('detail.select')} body={t('detail.choose')} />
-          </div> : (
-            <Detail
-              key={focused.id}
-              item={focused}
-              openRequisitionReview={focused.kind === 'requisition' ? openRequisitionReview : undefined}
-              day={view.generatedAt} locale={locale}
-              t={t}
-              note={note}
-              reply={reply}
-              onReplyChange={onReplyChange}
-              onReply={focused.canReply && onReply ? () => onReply(focused.id) : undefined}
-              onLater={onLater && focused.state === 'open' && (section !== 'later' || focused.deferred)
-                ? () => onLater([focused.id], section !== 'later') : undefined}
-              onSnooze={onSnooze && focused.state === 'open' && section !== 'later' ? until => onSnooze([focused.id], until) : undefined}
-              onReopen={onReopen && focused.completion !== undefined ? () => onReopen(focused) : undefined}
-              laterMenuOpen={laterMenuOpen}
-              setLaterMenuOpen={setLaterMenuOpen}
-              laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
-              disabled={busy}
-              onNote={onNote}
-              hasPrevious={focusIndex > 0}
-              hasNext={focusIndex < visible.length - 1}
-              onPrevious={() => move(-1)}
-              onNext={() => move(1)}
-              onBack={() => {
-                setShowDetail(false)
-                requestAnimationFrame(() => rowButtons.current.get(focused.id)?.focus())
-              }}
-              onDecide={(decision) => { onDecide([focused.id], decision, true) }}
-            />
-          )}
+          </div> : renderDetail(focused)}
         </div>}
       {view.items.length === 0 && view.truncated && <p className={css.truncated}>{t('truncated')}</p>}
     </article>
@@ -794,7 +862,7 @@ function Row({
         ref={(node) => { if (node === null) buttons.delete(item.id); else buttons.set(item.id, node) }}
         data-current={current ? 'true' : undefined}
         aria-current={current ? 'true' : undefined}
-        aria-label={t('list.open', { title: item.title, from: item.from })}
+        aria-label={item.from === '' ? t('list.openUnsigned', { title: item.title }) : t('list.open', { title: item.title, from: item.from })}
         onClick={onFocus}
       >
         {!selectable && <span className={css.kindTile} data-kind={item.kind}><KindIcon kind={item.kind} size={16} /></span>}
@@ -806,9 +874,11 @@ function Row({
           </span>
           <span className={css.summary}>{item.body.trim() === '' ? t('list.summaryEmpty') : item.body}</span>
           <span className={css.meta}>
-            <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={20} />
-            <span>{item.from}</span>
-            <span className={css.kindPill} data-kind={item.kind}>{t(kindKey(item.kind))}</span>
+            {item.from !== '' && <>
+              <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={20} />
+              <span>{item.from}</span>
+            </>}
+            <span className={css.kindPill} data-kind={item.kind}>{t(rowKindKey(item))}</span>
             {state === undefined ? null : <span>{t(state)}</span>}
           </span>
         </span>
@@ -824,12 +894,15 @@ function KindIcon({ kind, size }: { readonly kind: string; readonly size: number
     case 'proposal': return <IconPlanOutlineRegular size={size} />
     case 'draft': return <IconSparkleRegular size={size} />
     case 'reminder': return <IconClockOutlineRegular size={size} />
+    case 'alert': return <IconWarningTriangleOutlineRegular size={size} />
+    case 'mention': return <IconLinkOutlineRegular size={size} />
+    case 'assignment': return <IconUserOutlineRegular size={size} />
     default: return <IconArchiveCheckOutlineRegular size={size} />
   }
 }
 
 function Detail({
-  item, day, locale, t, note, disabled, onNote, onDecide, hasPrevious, hasNext, onPrevious, onNext, onBack,
+  item, day, locale, t, note, disabled, onNote, onDecide, navigation, links, onLeave,
   reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel, openRequisitionReview,
 }: {
   readonly item: InboxRow
@@ -849,11 +922,10 @@ function Detail({
   readonly laterMenuOpen: boolean
   readonly setLaterMenuOpen: (open: boolean) => void
   readonly laterLabel: string
-  readonly hasPrevious: boolean
-  readonly hasNext: boolean
-  readonly onPrevious: () => void
-  readonly onNext: () => void
-  readonly onBack: () => void
+  readonly navigation: DetailNavigation | undefined
+  readonly links: InboxLinks
+  /** Close the page's own detail before another surface opens over it; absent inside the side peek. */
+  readonly onLeave: (() => void) | undefined
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
   const actions = actionsFor(item)
@@ -869,27 +941,29 @@ function Detail({
   return (
     <section className={css.detail} aria-labelledby="inbox-detail-title">
       <div className={css.detailBar}>
-        <Button variant="ghost" size="sm" className={css.backButton} title={t('detail.back')} aria-label={t('detail.back')} onClick={onBack}>
+        {navigation && <Button variant="ghost" size="sm" className={css.backButton} title={t('detail.back')}
+          aria-label={t('detail.back')} onClick={navigation.onBack}>
           <IconChevronLeftOutlineRegular size={16} />
-        </Button>
-        <span className={css.detailKind}>{t(kindKey(item.kind))}</span>
+        </Button>}
+        <span className={css.detailKind}>{t(rowKindKey(item))}</span>
         <div className={css.sender}>
-          <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'} aria-hidden="true">{avatarLetter(item.from)}</span>
+          {item.from !== '' && <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'}
+            aria-hidden="true">{avatarLetter(item.from)}</span>}
           <p className={css.metaLine}>
-            <span>{t('detail.from', { from: item.from })}</span>
+            {item.from !== '' && <span>{t('detail.from', { from: item.from })}</span>}
             <span>{formatTime(item.createdAt, day, locale)}</span>
           </p>
         </div>
-        <div className={css.detailNavigation}>
+        {navigation && <div className={css.detailNavigation}>
           <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.previous')}
-            aria-label={t('detail.previous')} disabled={!hasPrevious} onClick={onPrevious}>
+            aria-label={t('detail.previous')} disabled={!navigation.hasPrevious} onClick={navigation.onPrevious}>
             <IconChevronUpOutlineRegular size={16} />
           </Button>
           <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.next')}
-            aria-label={t('detail.next')} disabled={!hasNext} onClick={onNext}>
+            aria-label={t('detail.next')} disabled={!navigation.hasNext} onClick={navigation.onNext}>
             <IconChevronDownOutlineRegular size={16} />
           </Button>
-        </div>
+        </div>}
       </div>
       <div className={css.detailScroll}>
         <div className={css.detailContent}>
@@ -933,6 +1007,7 @@ function Detail({
             </Button>
             {review === 'failed' && <p className={css.failure} role="alert">{t('review.failed')}</p>}
           </div>}
+          <SourceLink item={item} links={links} disabled={disabled} onLeave={onLeave} t={t} />
           <section className={css.timeline} aria-labelledby="inbox-timeline-title">
             <h3 id="inbox-timeline-title" className={css.basisTitle}>{t('detail.timeline')}</h3>
             <div className={css.timelineRow}>
@@ -977,6 +1052,48 @@ function Detail({
           icon={<IconClockOutlineRegular size={14} />}>{laterLabel}<kbd aria-hidden="true">H</kbd></Button>}
       </div>}
     </section>
+  )
+}
+
+/** Open the record behind an item, in the side peek or on its owning page. */
+function SourceLink({ item, links, disabled, onLeave, t }: {
+  readonly item: InboxRow
+  readonly links: InboxLinks
+  readonly disabled: boolean
+  readonly onLeave: (() => void) | undefined
+  readonly t: InboxTranslate
+}): ReactNode {
+  const [state, setState] = useState<'idle' | 'opening' | 'failed'>('idle')
+  const { openTaskPeek, openPage, openAutomations } = links
+  const notice = item.notice
+  let target: { readonly label: InboxKey; readonly open: () => Promise<void> | void } | undefined
+  if (notice?.task === true && openTaskPeek !== undefined) {
+    // One right-hand surface: the page's detail closes before the peek opens over it.
+    target = { label: 'link.task', open: () => { onLeave?.(); queueMicrotask(() => { openTaskPeek(notice.pageId) }) } }
+  } else if (notice !== undefined && openPage !== undefined) {
+    target = { label: 'link.page', open: () => openPage(notice.spaceId, notice.pageId) }
+  } else if (item.alertSource === 'automations' && openAutomations !== undefined) {
+    target = { label: 'link.automations', open: openAutomations }
+  }
+  if (target === undefined) return null
+  const { label, open } = target
+  const follow = async (): Promise<void> => {
+    setState('opening')
+    try {
+      await open()
+      setState('idle')
+    } catch (_error: unknown) {
+      // The owning page refused or failed to open the record; the item stays shown and says so.
+      setState('failed')
+    }
+  }
+  return (
+    <div className={css.reviewLink}>
+      <Button variant="ghost" size="sm" disabled={disabled || state === 'opening'} onClick={() => { void follow() }}>
+        {t(label)}
+      </Button>
+      {state === 'failed' && <p className={css.failure} role="alert">{t('link.failed')}</p>}
+    </div>
   )
 }
 
