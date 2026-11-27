@@ -251,10 +251,12 @@ describe('work sessions', () => {
     fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
     expect(scripted.workContext).toHaveBeenCalledExactlyOnceWith({ channelId: 'chan-1' }, expect.any(AbortSignal))
     pending.resolve(ok({ prompt: 'whole conversation' }))
-    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith('whole conversation') })
+    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith({ prompt: 'whole conversation',
+      label: en['work.contextConversation'].replace('{name}', 'Product engineering') }) })
     await waitFor(() => { expect(header.disabled).toBe(false) })
     fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
-    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith('from message') })
+    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith({ prompt: 'from message',
+      label: en['work.contextMessage'].replace('{name}', 'Product engineering') }) })
     expect(scripted.workContext).toHaveBeenLastCalledWith({ channelId: 'chan-1', messageId: 'msg-1' }, expect.any(AbortSignal))
   })
 

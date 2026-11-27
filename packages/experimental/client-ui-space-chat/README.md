@@ -44,7 +44,7 @@ Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md)
 | `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The Host controller verifies the requested creation scope and resolves invitees within the caller’s Space. |
 | `agent-bus` and `org` | Envelopes and threads behind cards, and circle names for channel and card target names. |
 | `resident` and the Space registry | Resident and principal display names. |
-| Browser | `remote.chatPage`, `slots`, and `locale`; the optional `uiWorkspace` service adds the work Session actions. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
+| Browser | `remote.chatPage`, `slots`, and `locale`; the optional `uiWorkspace` and `inputTriggers` services together add the work Session actions. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
 
 Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller with `space-chat/unauthenticated`, and the page tells the member to sign in.
 
@@ -87,7 +87,7 @@ For a Duty delivery, the channel shows completed assistant Markdown from the res
 
 The channel rail contains the creation and refresh actions and has two sections. Channels lists every conversation of kind `channel`. Direct messages lists every contact, residents first with an Agent tag and each with its unread count; choosing a contact without a conversation creates one, and older duplicate conversations stay listed below the contacts. Create channel opens a side sheet with a channel name, topic, and a picker for active Space members. The selected thread groups messages by local date and has an independently scrolling timeline and a fixed composer below it. Select the avatars in the header to open the channel roster. A direct message composer has no mention picker, because a person's message reaches the agent without one.
 
-Where the Client mounts Workspace navigation, the thread header and each message offer Start work session. The page reads the quotation through `chatPage/workContext`, then opens a fresh native Session whose unsent draft holds it. Nothing reaches a model until the member reviews and sends the draft, which the Session log then records as their message with the source channel and message ids.
+Where the Client mounts Workspace navigation, the thread header and each message offer Start work session. The page reads the quotation through `chatPage/workContext`, then opens a fresh native Session whose unsent draft shows it as one composer reference chip. Nothing reaches a model until the member sends the draft; sending replaces the chip with the quoted-untrusted-content frame, and the Session log records that full text as their message with the source channel and message ids.
 
 | Part | Behavior |
 |---|---|

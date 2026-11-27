@@ -9822,6 +9822,9 @@ importers:
       '@moonweaveai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../../client/ui-conversation
+      '@moonweaveai/dsh-client-ui-input-trigger':
+        specifier: workspace:*
+        version: link:../../client/ui-input-trigger
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout

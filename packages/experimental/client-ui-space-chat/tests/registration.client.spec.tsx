@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import type { InputTriggerSource } from '@moonweaveai/dsh-client-ui-input-trigger/client'
 import * as clientEntry from '../src/client/index.ts'
 import { SpaceChat, type SpaceChatInjected } from '../src/chat/SpaceChat.tsx'
 import { SpaceChatIcon } from '../src/chat/SpaceChatIcon.tsx'
 import { en, zh } from '../src/chat/locales.ts'
-import { inject, PANEL_ID, registerSpaceChat as apply } from '../src/chat/mount.ts'
+import { CONTEXT_SOURCE, inject, PANEL_ID, registerSpaceChat as apply } from '../src/chat/mount.ts'
 import { port } from './support.client.ts'
 import generated from './remote-contribution.client.ts'
 
@@ -87,8 +88,17 @@ describe('chat browser plugin', () => {
     expect(injected().startWorkSession).toBeUndefined()
     const startSession = vi.fn()
     runtime.ctx.provide('uiWorkspace', { startSession } as never)
-    injected().startWorkSession?.('quoted draft')
-    expect(startSession).toHaveBeenCalledExactlyOnceWith(undefined, { prompt: 'quoted draft', clearPreviousDraft: true, fresh: true })
+    expect(injected().startWorkSession).toBeUndefined()
+    const registerSource = vi.fn((_source: InputTriggerSource) => () => {})
+    runtime.ctx.provide('inputTriggers', { registerSource } as never)
+    await vi.waitFor(() => { expect(registerSource).toHaveBeenCalledOnce() })
+    injected().startWorkSession?.({ prompt: 'quoted frame\n\n', label: 'Chat from Analyst' })
+    expect(startSession).toHaveBeenCalledExactlyOnceWith(undefined, { clearPreviousDraft: true, fresh: true, prompt: {
+      text: 'Chat from Analyst', references: [{ source: CONTEXT_SOURCE, ref: 'quoted frame\n\n', label: 'Chat from Analyst',
+        clipboardText: 'Chat from Analyst', offset: 0, length: 'Chat from Analyst'.length }],
+    } })
+    const codec = registerSource.mock.calls[0]?.[0].codec
+    await expect(codec?.serialize('quoted frame\n\n', new AbortController().signal)).resolves.toBe('\nquoted frame\n\n')
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

@@ -14,6 +14,14 @@ import type {
 } from './types.ts'
 import css from './SpaceChat.module.css'
 
+/** A quoted conversation for a work Session draft. */
+export interface ChatWorkReference {
+  /** The Host's model-facing frame, sent unchanged. */
+  readonly prompt: string
+  /** Localized text of the composer chip that stands for the frame. */
+  readonly label: string
+}
+
 /** Port supplied by the registration owner. */
 export interface SpaceChatInjected {
   /** The `chatPage` Remote namespace. */
@@ -24,8 +32,8 @@ export interface SpaceChatInjected {
   readonly openReference?: Context['uiSpaceOpenReference'] | undefined
   /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
   readonly onRead?: (() => void) | undefined
-  /** Open a new work Session with this unsent draft. Absent where the Client has no Workspace navigation. */
-  readonly startWorkSession?: ((prompt: string) => void) | undefined
+  /** Open a new work Session whose unsent draft holds this quotation. Absent where the Client cannot open one. */
+  readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */

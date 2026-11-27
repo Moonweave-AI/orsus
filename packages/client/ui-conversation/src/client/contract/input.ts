@@ -11,7 +11,7 @@ import type { SessionBinding } from '@moonweaveai/dsh-api-session-controller/cli
 import type { InboxState } from '@moonweaveai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ArbitrateKey, ArbitrateOutcome, DraftReference, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
+import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftReference, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 
 /** Attachment payload passed to a claimed command submission. */
@@ -236,9 +236,10 @@ export interface SessionInputResolver {
   requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult
 }
 
-/** Initial text for a target Session; attachments remain under their existing owner. */
+/** Initial draft for a target Session; attachments remain under their existing owner. */
 export interface DraftInitializationOptions {
-  readonly prompt?: string
+  /** Plain text, or a document whose reference chips their registered input-trigger sources serialize on send. */
+  readonly prompt?: DraftInput
   readonly clearPreviousDraft?: boolean
 }
 

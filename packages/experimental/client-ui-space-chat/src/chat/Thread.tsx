@@ -9,6 +9,7 @@ import { ChannelRun, Message } from './Message.tsx'
 import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
+import type { ChatWorkReference } from './SpaceChat.tsx'
 import type { ChatChannelView, ChatDeliveryView, ChatMessageView, ChatTimeline } from './types.ts'
 import css from './SpaceChat.module.css'
 
@@ -39,7 +40,7 @@ export interface ThreadProps {
   /** Navigate a retained reference using the viewer's current authorization. */
   readonly openReference?: ((url: string, signal?: AbortSignal) => Promise<void>) | undefined
   /** Open a new work Session with an unsent draft quoting this conversation. */
-  readonly startWorkSession?: ((prompt: string) => void) | undefined
+  readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
   /** Message selected for a reply in this channel. */
   readonly replyTo: ChatMessageView | undefined
   /** Apply a reply selection to the channel. */
@@ -203,7 +204,12 @@ export function Thread({
     setWorkProblem(undefined)
     void port.workContext({ channelId: channel.id, ...(messageId === undefined ? {} : { messageId }) }, signal).then((result) => {
       if (signal.aborted) return
-      if (result.ok) startWorkSession(result.value.prompt)
+      if (result.ok) {
+        startWorkSession({
+          prompt: result.value.prompt,
+          label: t(messageId === undefined ? 'work.contextConversation' : 'work.contextMessage', { name: channel.name }),
+        })
+      }
       else setWorkProblem(failureNotice(result.error))
     }, () => {
       if (!signal.aborted) setWorkProblem({ key: 'error.generic' })
