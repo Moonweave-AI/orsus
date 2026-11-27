@@ -9,7 +9,6 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
 import { SidebarRightTabRegistry } from '@moonweaveai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { FILES_ID, FILES_KIND } from '../src/client/definition.tsx'
@@ -18,8 +17,6 @@ import { apply as hostApply } from '../src/index.ts'
 import { FilesBody } from '../src/client/FilesBody.tsx'
 import { FilesTitle } from '../src/client/FilesTitle.tsx'
 import { en, zh } from '../src/client/locales.ts'
-import { SpaceFiles, SpaceFilesSidebar } from '../src/client/SpaceFiles.tsx'
-import type { SpaceFilesScope, SpaceFilesSource } from '../src/client/space-files-source.ts'
 
 interface Recorded {
   name: string
@@ -31,7 +28,7 @@ interface Recorded {
   component: unknown
 }
 
-async function boot(withSpace = false) {
+async function boot() {
   const ctx = new Context()
   const tabs = new SidebarRightTabRegistry(ctx)
   const registered: Recorded[] = []
@@ -65,13 +62,6 @@ async function boot(withSpace = false) {
   ctx.provide('locale', locale as never)
   ctx.provide('remote', { workspaceFiles } as never)
   ctx.provide('remote.workspaceFiles', workspaceFiles as never)
-  if (withSpace) {
-    const scope = createSnapshotStore<SpaceFilesScope>({ kind: 'pending' })
-    const source: SpaceFilesSource = { ...scope, browse: vi.fn(), read: vi.fn() }
-    ctx.provide('spaceFiles', source)
-    ctx.provide('layout', { selectPanel: vi.fn() } as never)
-    ctx.provide('navigationTrail', { clear: vi.fn(), visit: vi.fn() } as never)
-  }
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   return { tabs, registered, dictionaries, fiber, sidebar, commands }
@@ -122,16 +112,5 @@ describe('ui-sidebar-files apply', () => {
     expect(tabs.get(FILES_KIND)).toBeUndefined()
     expect(registered).toEqual([])
     expect(dictionaries.size).toBe(0)
-  })
-
-  it('registers the Space Files panel and its sidebar section when the Space source exists', async () => {
-    const { registered, fiber } = await boot(true)
-    try {
-      expect(registered).toContainEqual(expect.objectContaining({ name: 'main', key: 'space-files', component: SpaceFiles }))
-      expect(registered).toContainEqual(expect.objectContaining({ name: 'sidebar.navigation', id: 'space-files', component: SpaceFilesSidebar }))
-    } finally {
-      await fiber.dispose()
-    }
-    expect(registered).toEqual([])
   })
 })

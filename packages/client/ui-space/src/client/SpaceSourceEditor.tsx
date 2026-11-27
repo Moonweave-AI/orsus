@@ -4,7 +4,8 @@ import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/d
 import { CopyContentReference } from './SpaceContentReference.tsx'
 /** Source editing preserves raw text while Lexical owns selection, composition, and undo history. */
 import { useCallback, useEffect, useState } from 'react'
-import { $createTextNode, $getRoot, ParagraphNode } from 'lexical'
+import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, ParagraphNode,
+  COMMAND_PRIORITY_LOW, KEY_DOWN_COMMAND, KEY_TAB_COMMAND } from 'lexical'
 import type { LexicalEditor, LexicalNode } from 'lexical'
 import { diffArrays } from 'diff'
 import { CodeNode, CodeHighlightNode, $createCodeNode } from '@lexical/code'
@@ -195,6 +196,7 @@ function SourceSession(props: SourceSessionProps) {
       {props.loadContentReferences === undefined || props.locked ? null
         : <SpaceSourceReferences load={props.loadContentReferences} t={props.t} />}
       <SourceSync {...props} loaded={loaded} history={history} />
+      {props.presentation !== 'workbench' || props.locked ? null : <TabIndent />}
       <SourceSurface title={props.title} loaded={loaded} onSelect={props.onSelect} onClearSelection={props.onClearSelection}
         selectionUnit={props.selectionUnit} />
       <HistoryPlugin externalHistoryState={history} />
@@ -217,9 +219,35 @@ function SourceSession(props: SourceSessionProps) {
           })
         }}
       />
+      {props.presentation !== 'workbench' || props.locked ? null : <p className={css.keyHint}>{props.t('files.tabKeyHint')}</p>}
       {error === null ? null : <p role="alert">{error}</p>}
     </LexicalComposer>
   )
+}
+
+/** Tab inserts two spaces; Escape releases the next Tab so the keyboard can leave the editor. */
+function TabIndent() {
+  const [editor] = useLexicalComposerContext()
+  useEffect(() => {
+    let released = false
+    const stopKeys = editor.registerCommand(KEY_DOWN_COMMAND, (event) => {
+      if (event.key === 'Escape') released = true
+      else if (event.key !== 'Tab' && event.key !== 'Shift') released = false
+      return false
+    }, COMMAND_PRIORITY_LOW)
+    const stopTab = editor.registerCommand(KEY_TAB_COMMAND, (event) => {
+      const selection = $getSelection()
+      if (released || event.shiftKey || !$isRangeSelection(selection)) {
+        released = false
+        return false
+      }
+      event.preventDefault()
+      selection.insertText('  ')
+      return true
+    }, COMMAND_PRIORITY_LOW)
+    return () => { stopKeys(); stopTab() }
+  }, [editor])
+  return null
 }
 
 /** Apply clean remote revisions without replacing an editor that owns unsaved content. */

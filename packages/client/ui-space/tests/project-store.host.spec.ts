@@ -4,7 +4,7 @@ import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
-import { projectScope, projectTabKey, type ProjectEntry, type ProjectTab } from '../src/client/project.ts'
+import { projectPanes, projectScope, projectTabKey, type ProjectEntry, type ProjectTab } from '../src/client/project.ts'
 import { ProjectStore } from '../src/client/project-store.ts'
 import type { SpaceApi, SpaceScreen } from '../src/client/store-types.ts'
 
@@ -548,31 +548,55 @@ describe('editing, saving, discarding and closing', () => {
     }
   })
 
-  it('applies a Data Tree edit once per request identity until its receipt settles', async () => {
-    const requests: Request<'dataApply'>[] = []
-    const replies: unknown[] = [
-      refused('Apply refused'), unresolved('Apply conflict'),
-      resolved({ status: 'failed', operations: [{ failure: { message: 'Source rejected it' } }] }),
-      resolved({ status: 'unknown_outcome', operations: [] }),
-      resolved({ status: 'complete', operations: [{}] }),
-      resolved({ status: 'complete', operations: [{ object: source }] }),
-    ]
-    const h = harness({ dataApply: async (request: Request<'dataApply'>) => { requests.push(request); return replies.shift() } })
-    h.seed({ [key]: tab({ dataObject: source, draft: 'edited' }) })
-    for (const message of ['Apply refused', 'Apply conflict', 'Source rejected it', 'unknown_outcome', 'complete']) {
-      expect(await h.store.saveProjectFile(key)).toBe(false)
-      expect(h.project().tabs[key]!.error).toBe(message)
-    }
-    expect(await h.store.saveProjectFile(key)).toBe(true)
-    expect(new Set(requests.map(request => request.requestId)).size).toBe(1)
-    expect(h.project().tabs[key]).toMatchObject({ draft: null, pendingDataChange: undefined,
-      digest: bytesDigest(new TextEncoder().encode('edited')), body: { text: 'edited' } })
+  it.each([
+    ['space-project/conflict', 'conflict'], ['space-project/forbidden', 'forbidden'],
+    ['space-project/invalid-path', 'invalid-path'], ['space-project/too-large', 'too-large'],
+    ['space-project/not-text', 'not-text'], ['gateway/disconnected', 'unconfirmed'], ['space/forbidden', 'failed'],
+  ])('classifies a %s save refusal as %s and keeps the draft', async (code, expected) => {
+    const h = harness({ saveProject: async () => refused('Refused', code) })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ draft: 'mine', digest: 'digest-1', saveFailure: expected })
+  })
 
-    const versioned = object('source', { version: { ...source.version, digest: 'receipt-digest', byteLength: 6 } })
-    replies.push(resolved({ status: 'complete', operations: [{ object: versioned }] }))
-    h.seed({ [key]: tab({ dataObject: source, draft: 'edited', body: { kind: 'bytes', data: '', mediaType: 'application/x' } }) })
-    expect(await h.store.saveProjectFile(key)).toBe(true)
-    expect(h.project().tabs[key]).toMatchObject({ digest: 'receipt-digest', body: { mediaType: 'text/plain' } })
+  it('names a Git metadata save refusal and keeps the draft', async () => {
+    const h = harness({ saveProject: async () => ({ ok: false, error: new RemoteError('space-project/invalid-path' as 'space/forbidden',
+      'No', { relativePath: 'src/a.txt', reason: 'repository-metadata' }) }) })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ draft: 'mine', saveFailure: 'repository-metadata' })
+  })
+
+  it('keeps a conflict visible while typing, and overwrites only against the digest read for that decision', async () => {
+    const saves: Request<'saveProject'>[] = []
+    const h = harness({
+      saveProject: async (request: Request<'saveProject'>) => {
+        saves.push(request)
+        return request.expectedDigest === 'disk-digest' ? ok({ digest: 'saved-digest', byteSize: 5 })
+          : refused('Changed', 'space-project/conflict')
+      },
+      readProject: async () => ok(file('src/a.txt', 'theirs', 'disk-digest')),
+    })
+    h.seed({ [key]: tab({ draft: 'mine' }) })
+    expect(await h.store.saveProjectFile(key)).toBe(false)
+    h.store.editProjectFile(key, 'mine too')
+    expect(h.project().tabs[key]).toMatchObject({ draft: 'mine too', saveFailure: 'conflict' })
+    expect(await h.store.overwriteProjectFile(key)).toBe(true)
+    expect(saves.map(request => [request.expectedDigest, request.text]))
+      .toEqual([['digest-1', 'mine'], ['disk-digest', 'mine too']])
+    expect(h.project().tabs[key]).toMatchObject({ draft: null, saveFailure: null, digest: 'saved-digest' })
+  })
+
+  it('rebinds a saved tab to the Data Tree version of the saved bytes only', async () => {
+    const digest = bytesDigest(new TextEncoder().encode('edited'))
+    for (const observed of [digest, 'someone-else']) {
+      const next = object('source', { path: 'src/a.txt', version: { ...source.version, versionId: 'v2', digest: observed } })
+      const h = harness({ saveProject: async () => ok({ digest, byteSize: 6 }),
+        browseProject: async () => ok({ entries: [entry('src/a.txt', next)], truncated: false }) })
+      h.seed({ [key]: tab({ dataObject: source, draft: 'edited' }) })
+      expect(await h.store.saveProjectFile(key)).toBe(true)
+      expect(h.project().tabs[key]!.dataObject).toEqual(observed === digest ? next : source)
+    }
   })
 
   it('ignores a save, read or failure that lands after the tab closed', async () => {
@@ -690,5 +714,91 @@ describe('editing, saving, discarding and closing', () => {
     queueMicrotask(() => { h.store.editProjectFile(key, 'typed after saving') })
     expect(await deciding).toBe(false)
     expect(h.project().tabs[key]!.draft).toBe('typed after saving')
+  })
+})
+
+describe('new files', () => {
+  const create = (reply: () => Promise<unknown>, listed = false) => {
+    const browse = vi.fn(async () => ok({ entries: [], truncated: false }))
+    const h = harness({ createProjectFile: reply, browseProject: browse, readProject: async () => ok(file('docs/new.md', '# new', 'd')) })
+    h.seed({}, listed ? [entry('x')] : [])
+    return { h, browse }
+  }
+
+  it('opens a created file', async () => {
+    const { h } = create(async () => ok({ digest: 'd', byteSize: 5 }))
+    expect(await h.store.createProjectFile('mount', 'docs/new.md', '# new')).toEqual({ status: 'created' })
+    expect(h.project().selected).toBe(projectTabKey('mount', 'docs/new.md'))
+  })
+
+  it.each([
+    ['forbidden'], ['invalid-path'], ['exists'], ['missing-parent'], ['too-large'], ['not-text'],
+  ])('reports the %s refusal without opening a tab', async (reason) => {
+    const { h } = create(async () => refused('No', `space-project/${reason}`))
+    expect(await h.store.createProjectFile('mount', 'docs/new.md', '')).toEqual({ status: reason })
+    expect(h.project().tabs).toEqual({})
+  })
+
+  it.each(['.git/config', 'nested/.GIT/hooks/new'])('reports creating %s as a Git metadata refusal', async (path) => {
+    const { h } = create(async () => refused('No', 'space-project/invalid-path'))
+    expect(await h.store.createProjectFile('mount', path, '')).toEqual({ status: 'repository-metadata' })
+    expect(h.project().tabs).toEqual({})
+  })
+
+  it.each([
+    ['an absent outcome', async () => ({ ok: false, error: new RemoteError('space-project/create-failed' as 'space/forbidden', 'x',
+      { outcome: 'absent' }) }), 'absent'],
+    ['an unknown outcome', async () => ({ ok: false, error: new RemoteError('space-project/create-failed' as 'space/forbidden', 'x',
+      { outcome: 'unknown' }) }), 'unknown'],
+    ['a lost connection', async () => refused('Gone', 'gateway/disconnected'), 'unknown'],
+    ['a thrown carrier error', async (): Promise<unknown> => { throw new Error('offline') }, 'unknown'],
+  ])('reports %s as %s', async (_name, reply, status) => {
+    const { h, browse } = create(reply, true)
+    expect(await h.store.createProjectFile('mount', 'new.md', '')).toEqual({ status })
+    expect(browse.mock.calls.length).toBe(status === 'unknown' ? 1 : 0)
+  })
+})
+
+describe('split panes', () => {
+  const second = projectTabKey('mount', 'src/b.txt')
+  const open = () => {
+    const h = harness()
+    h.seed({ [key]: tab({ draft: 'kept' }), [second]: tab({ relativePath: 'src/b.txt' }) })
+    return h
+  }
+  const panes = (h: ReturnType<typeof harness>) => projectPanes(h.project()).map(pane => [pane.id, pane.keys, pane.selected, pane.focused])
+
+  it('splits, focuses, moves and merges without changing buffers', () => {
+    const h = open()
+    h.store.toggleProjectSplit()
+    expect(panes(h)).toEqual([['start', [key], key, true], ['end', [second], second, false]])
+    h.store.focusProjectPane('end')
+    expect(h.project().selected).toBe(second)
+    h.store.selectProjectTab(key)
+    expect(panes(h)).toEqual([['start', [key], key, true], ['end', [second], second, false]])
+    h.store.moveProjectTab(key)
+    expect(panes(h)).toEqual([['start', [], null, false], ['end', [second, key], key, true]])
+    h.store.toggleProjectSplit()
+    expect(panes(h)).toEqual([['start', [key, second], key, true]])
+    expect(h.project().tabs[key]!.draft).toBe('kept')
+  })
+
+  it('splits when a file is moved from a single pane and keeps panes consistent after a close', () => {
+    const h = open()
+    h.store.moveProjectTab(second)
+    expect(panes(h)).toEqual([['start', [key], key, false], ['end', [second], second, true]])
+    h.store.closeProjectFile(second)
+    expect(panes(h)).toEqual([['start', [key], key, false], ['end', [], null, true]])
+    h.store.setProjectViewMode(key, 'preview')
+    expect(h.project().tabs[key]).toMatchObject({ mode: 'preview', draft: 'kept' })
+  })
+
+  it('keeps another reader from seeing a draft and returns it to the same reader', () => {
+    const h = open()
+    h.set({ actorId: 'reader' })
+    h.store.selectProjectTab(key)
+    expect(h.screen().projectWorkspaces![projectScope('space', 'reader')]).toBeUndefined()
+    h.set({ actorId: null })
+    expect(h.project().tabs[key]!.draft).toBe('kept')
   })
 })

@@ -95,6 +95,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
       openProjectPath: (request, signal) => call(() => controller.openProjectPath(request, signal)),
       downloadProject: (request, signal) => controller.downloadProject(request, signal),
       saveProject: request => call(() => controller.saveProject(request)),
+      createProjectFile: request => call(() => controller.createProjectFile(request)),
       adopt: request => call(() => controller.adopt(request)),
       blob: request => call(() => controller.blob(request)),
       trashPage: request => call(() => controller.trashPage(request)),

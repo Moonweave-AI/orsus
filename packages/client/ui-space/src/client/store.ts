@@ -250,7 +250,8 @@ export class SpaceScreenStore {
       if (spaceId === null) {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
           spaces: listed.value.spaces, bindings: this.screen.bindings, bindingsReady: this.screen.bindingsReady,
-          bindingsError: this.screen.bindingsError, managedSessionIds: this.screen.managedSessionIds })
+          bindingsError: this.screen.bindingsError, managedSessionIds: this.screen.managedSessionIds,
+          projectWorkspaces: this.screen.projectWorkspaces ?? {} })
         return
       }
       await this.api.watchMount({ spaceId })
@@ -400,7 +401,7 @@ export class SpaceScreenStore {
   navigate(destination: NonNullable<SpaceScreen['contentNavigation']>['destination']): void {
     const serial = ++this.contentNavigationGeneration
     this.replace({ ...this.screen, contentNavigation: { serial, destination },
-      ...destination === 'search' || destination === 'project-management' ? {} : { surface: destination } })
+      ...destination === 'search' || destination === 'project-management' || destination === 'mounts' ? {} : { surface: destination } })
     if (destination === 'home' || destination === 'tasks') void this.refresh()
   }
 
@@ -463,7 +464,7 @@ export class SpaceScreenStore {
     }
     if (token !== this.contentNavigationGeneration || identity !== this.identityGeneration) return
     this.replace({ ...this.screen, contentReference: resolved, contentNavigation: { serial: token, destination },
-      surface: destination })
+      ...destination === 'mounts' ? {} : { surface: destination } })
   }
 
   /**

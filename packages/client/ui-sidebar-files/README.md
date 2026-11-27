@@ -49,8 +49,6 @@ State lives in the type's own store, bucketed by tab id: `root`, `levels` (loadi
 
 Each open `DirectoryNode` owns its target watch for the Tab lifetime; collapse closes that node and its hidden descendants. Expansion changes during ancestor restoration update the store and pending nodes, so restored descendants follow the latest expansion preferences. Automatic refresh defaults to enabled; its separate toggle is hidden while state, labels, styles, and toggle logic remain. Changes received during a directory read or its completion remain pending for another refresh.
 
-When the active Space provides authorized file access, Files appears between Space and Sessions in the sidebar. Choose a mount, expand folders to load their direct children, or filter loaded files by relative path. The first root-level file opens as the initial preview. Narrow views place the scrollable explorer above the preview. Choosing Files or a mount from the responsive drawer closes the drawer. The contextual trail restores the exact mount and file selection when you return from another screen. Space or actor changes retire pending reads, and a changed access version discards the mounted tree and preview.
-
 <a id="model-experience"></a>
 ## Model Experience
 
