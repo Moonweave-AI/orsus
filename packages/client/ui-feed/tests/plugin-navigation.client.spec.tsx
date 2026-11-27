@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
@@ -59,14 +59,17 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
   const card = await main.view.findByRole('button', { name: 'View Feed' })
   expect(main.container.textContent).toMatchSnapshot('Feed card in Plugins')
   fireEvent.click(card)
-  expect(await main.view.findByText('Private source')).toBeTruthy()
-  fireEvent.click(main.view.getByRole('button', { name: /Private source/ }))
-  fireEvent.click(main.view.getByRole('button', { name: /F2/ }))
-  fireEvent.click(await main.view.findByRole('button', { name: 'Sign in with browser' }))
+  // The detail opens in a right-side sheet outside the main panel's container.
+  const dialog = await screen.findByRole('dialog', { name: 'Feed' })
+  const sheet = within(dialog)
+  expect(await sheet.findByText('Private source')).toBeTruthy()
+  fireEvent.click(sheet.getByRole('button', { name: /Private source/ }))
+  fireEvent.click(sheet.getByRole('button', { name: /F2/ }))
+  fireEvent.click(await sheet.findByRole('button', { name: 'Sign in with browser' }))
   await waitFor(() => { expect(open).toHaveBeenCalledExactlyOnceWith(source, undefined, undefined, 'F2') })
-  fireEvent.click(await main.view.findByRole('button', { name: 'Read' }))
-  expect(await main.view.findByText('Verified account update')).toBeTruthy()
-  expect(main.container.querySelector('[data-plugin-config]')?.textContent).toMatchSnapshot('Feed controls within Plugins')
+  fireEvent.click(await sheet.findByRole('button', { name: 'Read' }))
+  expect(await sheet.findByText('Verified account update')).toBeTruthy()
+  expect(dialog.querySelector('[data-plugin-config]')?.textContent).toMatchSnapshot('Feed controls within Plugins')
 
   main.update({}, { entryKey: 'feed' })
   expect(await main.view.findByText('Private source')).toBeTruthy()
@@ -75,12 +78,16 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
   await feed.dispose()
   expect(runtime.slots.entries('main').map(entry => entry.options.key)).not.toContain('feed')
   expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
-  expect(await main.view.findByText('No plugins are installed yet.')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(await main.view.findByText('No plugins installed yet')).toBeTruthy()
   feed = await runtime.mount({ apply, inject })
-  expect(await main.view.findByText('Private source')).toBeTruthy()
-  fireEvent.click(main.view.getByRole('button', { name: 'Back to plugins' }))
+  const reopened = within(await screen.findByRole('dialog', { name: 'Feed' }))
+  expect(await reopened.findByText('Private source')).toBeTruthy()
+  // The sheet's header and footer each close it.
+  fireEvent.click(reopened.getAllByRole('button', { name: 'Close' })[0]!)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   fireEvent.click(await main.view.findByRole('button', { name: 'View Feed' }))
-  expect(await main.view.findByText('Private source')).toBeTruthy()
+  expect(await within(await screen.findByRole('dialog', { name: 'Feed' })).findByText('Private source')).toBeTruthy()
   expect(runtime.slots.entries('plugins.item')).toHaveLength(1)
   await act(async () => { await feed.dispose() })
 })

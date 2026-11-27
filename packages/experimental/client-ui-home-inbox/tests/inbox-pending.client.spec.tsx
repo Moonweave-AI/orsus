@@ -124,7 +124,7 @@ describe('an approval after its view is gone', () => {
     approve()
     expect(unload()).toBe(true)
     await flush(8000)
-    expect(banner()).toBe('Sending 1 approvals…')
+    expect(banner()).toBe('Sending 1 approval…')
     expect(screen.queryByRole('button', { name: en['later.undo'] })).toBeNull()
     decisions.undo()
     expect(unload()).toBe(true)
@@ -280,11 +280,11 @@ describe('other items while an approval is unanswered', () => {
     act(() => { decisions.approve({ ids: ['a1'], decision: 'approved', viewer: VIEWER }, undefined) })
     act(() => { access.set(new AbortController().signal) })
     act(() => { decisions.approve({ ids: ['a2'], decision: 'approved', viewer: VIEWER }, undefined) })
-    expect(banner()).toContain('Approval for 1 items')
+    expect(banner()).toContain('Approval for 1 item ')
     await flush(APPROVAL_UNDO_MS)
     expect(banner()).toContain(en['approval.notSent'])
     fireEvent.click(screen.getByRole('button', { name: en['approval.dismiss'] }))
-    expect(banner()).toBe('Sending 1 approvals…')
+    expect(banner()).toBe('Sending 1 approval…')
   })
 })
 
@@ -292,7 +292,7 @@ describe('an approval that did not succeed', () => {
   it.each<readonly [string, () => Promise<Answer>, string]>([
     ['another member signed in', () => Promise.resolve(fail(new RemoteError('inbox/identity-changed', 'changed', {}))), en['approval.identityChanged']],
     ['no verified member', () => Promise.resolve(fail(new RemoteError('inbox/unauthenticated', 'sign in', { reason: 'x' }))), en['approval.notSent']],
-    ['the Host refused the item', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'not-open' }] })), 'Could not approve 1 items.'],
+    ['the Host refused the item', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'not-open' }] })), 'Could not approve 1 item.'],
     ['the transport failed', () => Promise.resolve(fail(new RemoteError('gateway/internal', 'boom', {}))), en['approval.unknown']],
     ['the call threw', () => Promise.reject(new Error('down')), en['approval.unknown']],
   ])('keeps saying so until dismissed when %s, and keeps the note', async (_name, answer, text) => {
@@ -359,7 +359,7 @@ describe('other changes and unsent text', () => {
 
   it.each<readonly [string, () => Promise<Answer>, string | undefined]>([
     ['succeeds', () => Promise.resolve(settled()), undefined],
-    ['is refused', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'not-open' }] })), '1 Inbox changes did not take effect.'],
+    ['is refused', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'not-open' }] })), '1 Inbox change did not take effect.'],
     ['gets no answer', () => Promise.resolve(fail(new RemoteError('gateway/internal', 'boom', {}))), en['change.unknown']],
     ['throws', () => Promise.reject(new Error('down')), en['change.unknown']],
   ])('does not cancel a rejection when the view closes before it %s', async (_name, answer, text) => {

@@ -344,7 +344,7 @@ describe('decisions', () => {
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
     await advanceApproval()
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not approve 1 items.')
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not approve 1 item.')
     expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', viewer: VIEWER }, expect.any(AbortSignal))
   })
 

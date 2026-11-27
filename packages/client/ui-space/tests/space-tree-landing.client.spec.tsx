@@ -238,7 +238,7 @@ it('opens member management from settings with and without loaded Space data', a
       onExit={() => {}} onOpenMembers={openMembers} onBrowseFiles={browse} />
   const view = render(settings(store.getSnapshot().snapshot!.space))
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
-  fireEvent.click(screen.getByRole('tab', { name: zh['space.folders'] }))
+  fireEvent.click(screen.getByRole('tab', { name: t('space.folderCount', { count: 1 }) }))
   fireEvent.click(screen.getByRole('button', { name: zh['space.browseFiles'] }))
   view.rerender(settings(undefined))
   expect(screen.getByText(zh['space.empty'])).toBeTruthy()
