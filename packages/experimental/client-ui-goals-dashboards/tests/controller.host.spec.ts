@@ -42,6 +42,8 @@ class Ledger {
 
   readonly members: { spaceId: string; principalId: string; status: string }[] = []
   readonly principals = new Map<string, { kind: string; displayName?: string }>()
+  /** Agent-directory entries; the real registry lists only those whose anchor page the viewer can read. */
+  readonly agentDirectory: { spaceId: string; id: string; name: string; pageId: string }[] = []
   readonly denial = new Map<string, unknown>()
   readonly passes = new Map<string, number>()
   createError: unknown
@@ -81,6 +83,11 @@ class Ledger {
 
   getPrincipal(id: string) {
     return this.principals.get(id)
+  }
+
+  directoryAgents(spaceId: string, viewerPrincipalId: string) {
+    return this.agentDirectory.filter(agent => agent.spaceId === spaceId
+      && !this.denial.has(`${agent.pageId}:read`) && this.members.some(member => member.principalId === viewerPrincipalId))
   }
 
   assertPageAction(pageId: string, _actorId: string, action: 'read' | 'write' | 'share'): void {
@@ -225,6 +232,29 @@ describe('dashboard Host adapter', () => {
     ledger.add({ title: 'Foreign', spaceId: 'other', mediaType: DASHBOARD_MEDIA_TYPE })
     const rows = await controller.list(signal())
     expect(rows).toEqual([{ id: visible.id, title: 'Visible', headRevisionId: visible.headRevisionId, shared: true, cardKinds: [] }])
+  })
+
+  it('names a directory-agent assignee only for a reader of its anchor page', async () => {
+    const { controller, ledger } = fixture()
+    const anchor = ledger.add({ title: 'Anchor', kind: 'content' })
+    const secret = ledger.add({ title: 'Secret', kind: 'content' })
+    ledger.denial.set(`${secret.id}:read`, named('SpaceStateError', 'page/not-found'))
+    ledger.agentDirectory.push(
+      { spaceId: 'space', id: 'resident', name: 'Scout', pageId: anchor.id },
+      { spaceId: 'space', id: 'hidden-resident', name: 'Hidden', pageId: secret.id },
+    )
+    ledger.add({ title: 'Listed', kind: 'task', status: 'queued', assigneeAgentId: 'resident' })
+    ledger.add({ title: 'Unlisted', kind: 'task', status: 'queued', assigneeAgentId: 'hidden-resident' })
+    const page = board(ledger, [{ kind: 'workload', id: 'load', title: 'Load' }])
+    const view = await controller.get({ pageId: page.id }, signal())
+    expect(view.cards[0]).toMatchObject({
+      lanes: [
+        { id: 'human', name: 'Ada', open: 0 },
+        { id: 'resident', name: 'Scout', open: 1 },
+        { id: 'hidden-resident', name: 'hidden-resident', open: 1 },
+      ],
+    })
+    expect(JSON.stringify(view)).not.toContain('"Hidden"')
   })
 
   it('projects cards the caller can read and drops hidden titles', async () => {
