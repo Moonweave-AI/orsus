@@ -82,7 +82,10 @@ async function setup() {
   }
   const page = () => runtime.renderSlot('main', {}, { entryKey: PANEL_ID }).view
   const drawer = (id: ReturnType<typeof entityId>) => runtime.renderSlot('shell.peek', { id }, { entryKey: ORG_PEEK }).view
-  return { runtime, handle, orgChart, listRoster, spaceMembers, adopted, layout, sidePeek, agents, provideAgents, page, drawer, withdraw }
+  return {
+    runtime, handle, directory, orgChart, listRoster, spaceMembers, adopted, layout, sidePeek, agents,
+    provideAgents, page, drawer, withdraw,
+  }
 }
 
 const tab = (view: Awaited<ReturnType<typeof setup>>['page'] extends () => infer V ? V : never, name: string) => {
@@ -136,6 +139,33 @@ describe('organization page', () => {
     await act(async () => { shell.withdraw() })
     expect(view.queryByRole('button', { name: 'Team: Product' })).toBeNull()
     expect(view.getByText(en['error.unauthenticated'])).toBeTruthy()
+  })
+
+  it('offers sign-in only without member access, and a switch only when someone else can sign in', async () => {
+    const shell = await setup()
+    const view = shell.page()
+    await view.findByRole('button', { name: 'Team: Product' })
+    expect(view.queryByRole('button', { name: en['page.signIn'] })).toBeNull()
+    await act(async () => {
+      shell.directory.set({ ...shell.directory.getSnapshot(), members: [] })
+    })
+    expect(view.queryByRole('button', { name: en['page.switchMember'] })).toBeNull()
+    await act(async () => { shell.withdraw() })
+    fireEvent.click(view.getByRole('button', { name: en['page.signIn'] }))
+    expect(shell.spaceMembers.openSignIn).toHaveBeenCalledOnce()
+  })
+
+  it('leads to creating or choosing a Space before one exists', async () => {
+    const shell = await setup()
+    const navigate = vi.fn()
+    shell.runtime.ctx.provide('uiSpaceNavigateSetup', navigate)
+    const view = shell.page()
+    await act(async () => {
+      shell.directory.set({ ...shell.directory.getSnapshot(), status: 'unavailable', spaceId: null, members: [] })
+    })
+    expect(view.getByText(en['page.noSpace'])).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['page.setupSpace'] }))
+    expect(navigate).toHaveBeenCalledWith('home')
   })
 
   it('creates a team from its name and responsibility, then shows it', async () => {

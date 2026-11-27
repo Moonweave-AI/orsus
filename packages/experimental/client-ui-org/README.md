@@ -51,6 +51,8 @@ With the [Agent Bus](../agent-bus/README.md) enabled, **Safety controls** shows 
 
 The search field, team filter, and kind filter apply across the views; kinds that a view cannot show are disabled.
 
+Before any Space exists, the page says so and offers Create or choose a Space, which opens the Space home. The header offers Sign in while the viewer holds no member access. A signed-in viewer sees Switch member only in an explicit member sign-in or when another person in the Space has a sign-in.
+
 A team has a name, a responsibility, and an optional parent. A role has a name, a responsibility, a team, and an optional holder. Agents and members exist without a role, and a role can stay vacant. Selecting an item opens one right-side drawer; the expand command shows it in the main region. Agents open in the agent drawer of `client-ui-resident`.
 
 ### Access

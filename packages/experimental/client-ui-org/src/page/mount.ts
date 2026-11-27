@@ -191,10 +191,13 @@ export function registerOrgPage(ctx: Context): void {
     },
     setView: (patch: Partial<OrgViewState>) => { view.set({ ...view.getSnapshot(), ...patch }) },
     signIn: () => { members.openSignIn() },
+    setupSpace: () => { ctx.get('uiSpaceNavigateSetup')?.('home') },
     show,
     openAgent: (residentId: string) => { openPerson({ kind: 'agent', id: residentId }) },
     createAgent: () => { createAgent() },
-    hooks: { orgData: data.state, orgDirectory: members, orgView: view, orgAgents: agentSeam },
+    hooks: {
+      orgAccess: ctx.uiSpaceMemberAccess, orgData: data.state, orgDirectory: members, orgView: view, orgAgents: agentSeam,
+    },
   } satisfies Record<Exclude<keyof OrgPageInjected, `use${string}`> | 'hooks', unknown>
 
   ctx.slots.inject('shell.peek', () => ctx.slots.register({
