@@ -250,10 +250,9 @@ describe('roster visibility', () => {
     await host.ctx.spaceRegistry.removeMember(host.identity.spaceId, host.identity.owner.principalId, host.identity.member.principalId)
     // A membership row without a human principal is not a person on the roster.
     await host.ctx.spaceRegistry.setMember(host.identity.spaceId, 'no-such-principal', 'member')
-    vi.spyOn(host.ctx.workforce, 'record').mockReturnValue({ state: 'active' } as never)
     const roster = await host.must<AgentRoster>('listRoster')
     expect(roster.humans.map(human => human.name)).toEqual(['Olive'])
-    expect(roster.agents[0]).toMatchObject({ residentId, workforceState: 'active', paused: false })
+    expect(roster.agents[0]).toMatchObject({ residentId, paused: false })
     const read = vi.spyOn(host.ctx.spaceRegistry, 'assertPageAction').mockImplementation(() => {
       throw new SpaceStateError('page/forbidden', 'read denied')
     })

@@ -165,7 +165,6 @@ function fixture(options: {
   ledger.principals.set(options.member?.principalId ?? 'human', { kind: options.kind ?? 'local-user', displayName: 'Ada' })
   const services = {
     tree: vi.fn(() => [] as { objective: { id: string; title: string }; progress: number; children: never[] }[]),
-    records: vi.fn(() => [] as { residentId: string; state: string }[]),
     get: vi.fn((_id: string) => undefined as { charter: { personaPage: { spaceId: string; pageId: string } } } | undefined),
     member: vi.fn(() => options.member === null ? undefined : options.member ?? { spaceId: 'space', principalId: 'human' }),
   }
@@ -173,7 +172,6 @@ function fixture(options: {
   ctx.provide('spaceRegistry', ledger as never)
   ctx.provide('verifiedSpaceMember', services.member as never)
   ctx.provide('objectives', { tree: services.tree } as never)
-  ctx.provide('workforce', { records: services.records } as never)
   ctx.provide('residents', { get: services.get, list: () => [] } as never)
   const controller = new DashboardsController(ctx, {
     ...Config(options.config ?? {}),
@@ -236,7 +234,6 @@ describe('dashboard Host adapter', () => {
     const other = ledger.add({ title: 'Other', kind: 'content', spaceId: 'other' })
     const trashed = ledger.add({ title: 'Trashed', kind: 'content', lifecycle: 'trashed' })
     ledger.denial.set(`${secret.id}:read`, named('SpaceStateError', 'page/not-found'))
-    const persona = ledger.add({ title: 'Persona', kind: 'content' })
     const blockedPersona = ledger.add({ title: 'Blocked persona', kind: 'content' })
     ledger.denial.set(`${blockedPersona.id}:read`, named('SpaceStateError', 'forbidden'))
     ledger.add({ title: 'Run', kind: 'task', status: 'running', assigneeAgentId: 'human' })
@@ -254,19 +251,6 @@ describe('dashboard Host adapter', () => {
         objective: { id: 'child', title: 'Child' }, progress: 0.5, children: [],
       }],
     }] as never)
-    services.records.mockReturnValue([
-      { residentId: 'kept', state: 'active' },
-      { residentId: 'kept', state: 'probation' },
-      { residentId: 'foreign', state: 'active' },
-      { residentId: 'gone', state: 'active' },
-      { residentId: 'blocked', state: 'dormant' },
-    ])
-    services.get.mockImplementation((id) => {
-      if (id === 'kept') return { charter: { personaPage: { spaceId: 'space', pageId: persona.id } } }
-      if (id === 'foreign') return { charter: { personaPage: { spaceId: 'other', pageId: persona.id } } }
-      if (id === 'blocked') return { charter: { personaPage: { spaceId: 'space', pageId: blockedPersona.id } } }
-      return undefined
-    })
     const page = board(ledger, [
       { kind: 'metric', id: 'running', title: 'Running', source: { kind: 'tasks', status: 'running' } },
       { kind: 'metric', id: 'child', title: 'Child metric', source: { kind: 'objective', objectiveId: 'child' } },
@@ -276,7 +260,6 @@ describe('dashboard Host adapter', () => {
       { kind: 'task-list', id: 'tasks', title: 'Tasks' },
       { kind: 'burndown', id: 'burn', title: 'Burn' },
       { kind: 'workload', id: 'load', title: 'Load' },
-      { kind: 'workforce', id: 'staff', title: 'Staff' },
       {
         kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'Body', authorId: 'old', generatedAt: at,
         sources: [shown.id, secret.id, other.id, trashed.id, 'absent'],
@@ -308,9 +291,6 @@ describe('dashboard Host adapter', () => {
         { id: '', open: 1, unassigned: true },
       ],
     })
-    expect(view.cards.find(card => card.id === 'staff')).toMatchObject({
-      counts: [{ state: 'active', count: 1 }, { state: 'probation', count: 1 }], status: 'ok',
-    })
     const summary = view.cards.find(card => card.id === 'sum')
     if (summary?.kind !== 'agent-summary') throw new Error('summary missing')
     expect(summary.sources).toEqual([
@@ -337,23 +317,21 @@ describe('dashboard Host adapter', () => {
     expect(services.tree).not.toHaveBeenCalled()
   })
 
-  it('turns objective and workforce failures into unavailable cards', async () => {
+  it('turns objective failures into unavailable cards', async () => {
     const { controller, ledger, services } = fixture()
     services.tree.mockImplementation(() => { throw new Error('objectives down') })
-    services.records.mockImplementation(() => { throw new Error('workforce down') })
     const page = board(ledger, [
       { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
       { kind: 'pie', id: 'pie', title: 'Pie', source: 'objectives' },
-      { kind: 'workforce', id: 'staff', title: 'Staff' },
     ])
     const view = await controller.get({ pageId: page.id }, signal())
     const statusOf = (card: DashboardCardView): string => (
-      card.kind === 'metric' || card.kind === 'pie' || card.kind === 'workforce'
+      card.kind === 'metric' || card.kind === 'pie'
         ? card.status
         : ''
     )
     expect(view.cards.map(statusOf)).toEqual([
-      'unavailable', 'unavailable', 'unavailable',
+      'unavailable', 'unavailable',
     ])
   })
 
@@ -631,8 +609,6 @@ describe('dashboard Host adapter', () => {
       return [{ objective: { id: 'root', title: 'Root' }, progress: 1, children: [] }]
     })
     await expect(controller.get({ pageId: page.id }, again.signal)).rejects.toMatchObject({ name: 'AbortError' })
-    services.records.mockImplementation(() => { throw named('AbortError') })
-    await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('aborts after a write and before the follow-up read', async () => {
@@ -665,7 +641,6 @@ describe('dashboard Host adapter', () => {
     ctx.provide('spaceRegistry', new Ledger() as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
     ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
-    ctx.provide('workforce', { records: () => [] } as never)
     ctx.provide('residents', { get: () => undefined } as never)
     const objectives = ctx.objectives
     const automations = { list: () => [], get: () => undefined, runs: () => [] }

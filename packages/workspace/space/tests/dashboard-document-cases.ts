@@ -47,7 +47,6 @@ export function exerciseDashboardDocument(api: DashboardParserModule): void {
     { kind: 'task-list', id: 't', title: 'T' },
     { kind: 'burndown', id: 'u', title: 'U' },
     { kind: 'workload', id: 'w', title: 'W' },
-    { kind: 'workforce', id: 'f', title: 'F' },
     summary,
     { kind: 'embedded-page', id: 'e', title: 'E', pageId: 'page' },
   ]
@@ -66,6 +65,9 @@ export function exerciseDashboardDocument(api: DashboardParserModule): void {
   expect(reason(catchError(() => api.serializeDashboardDocument({ cards: [radar] })))).toBe('schema')
   expect(reason(catchError(() => api.parseDashboardDocument(document([{ ...radar, extra: true }]))))).toBe('schema')
   expect(reason(catchError(() => api.parseDashboardDocument(document([{ ...radar, id: summary.id }, summary]))))).toBe('duplicate')
+  const staff = { kind: 'workforce', id: 'f', title: 'F' }
+  expect(api.parseDashboardDocument(document([staff, summary])).cards).toEqual([summary])
+  expect(reason(catchError(() => api.serializeDashboardDocument({ cards: [staff] })))).toBe('schema')
   expect(api.parseDashboardDocument(document([{ kind: 'metric', id: 'm', title: 'M', source: { kind: 'tasks' } }])).cards[0])
     .toEqual({ kind: 'metric', id: 'm', title: 'M', source: { kind: 'tasks' } })
 

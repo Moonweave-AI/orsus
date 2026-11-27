@@ -9,9 +9,6 @@
   ],
   "references": [
     {
-      "path": "../space-peer-auth/tsconfig.host.json"
-    },
-    {
       "path": "../resident"
     },
     {
@@ -25,12 +22,6 @@
     },
     {
       "path": "../human-inbox"
-    },
-    {
-      "path": "../task-market"
-    },
-    {
-      "path": "../budget"
     },
     {
       "path": "../../workspace/space"
@@ -48,40 +39,19 @@
       "path": "../../util/brand"
     },
     {
-      "path": "../../util/time"
-    },
-    {
       "path": "../../storage/storage-domain"
     },
     {
       "path": "../../core/session"
     },
     {
-      "path": "../../session/session-format"
-    },
-    {
-      "path": "../budget"
-    },
-    {
       "path": "../duty"
-    },
-    {
-      "path": "../memory"
     },
     {
       "path": "../agent-bus"
     },
     {
-      "path": "../../workspace/space"
-    },
-    {
-      "path": "../../util/values"
-    },
-    {
       "path": "../../session/session-persistence"
-    },
-    {
-      "path": "../../skill/skill"
     }
   ]
 }

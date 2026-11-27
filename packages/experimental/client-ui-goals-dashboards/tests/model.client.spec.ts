@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import { en, zh } from '../src/dashboards/locales.ts'
-import { barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel } from '../src/dashboards/model.ts'
+import { barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage } from '../src/dashboards/model.ts'
 import type { DashboardTranslate } from '../src/dashboards/model.ts'
 
 const t: DashboardTranslate = makeTranslate(en)
@@ -52,7 +52,5 @@ describe('dashboard presentation model', () => {
     expect(linePoints([{ label: 'A', value: 0 }, { label: 'B', value: 4 }])).toBe('0,36 100,4')
     expect(taskStatusLabel('running', t)).toBe('Running')
     expect(taskStatusLabel('custom', t)).toBe('custom')
-    expect(workforceStateLabel('active', t)).toBe('Active')
-    expect(workforceStateLabel('custom', t)).toBe('custom')
   })
 })

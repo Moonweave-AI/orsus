@@ -174,8 +174,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 <a id="known-limitations-and-deferred-work"></a>
 
 - `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 统计装上上限之后常驻成员助手消息报告的词元；用完后 `ctx.autonomy` 不再允许任何动作，但已在进行的模型响应仍会完成。
-- `ctx.a2aPeers` 仍对作为 `actor` 传入的常驻成员应用自己的 1 级上限。
-- `ctx.a2aPeers` 不存在时 `a2a-call` 失败。`ctx.tools` 没有 `execute` 时 `mcp-call` 失败。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
+- 没有随附包提供 `ctx.a2aPeers`，因此除非部署方自行提供，`a2a-call` 会失败。`ctx.tools` 没有 `execute` 时 `mcp-call` 失败。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。
 - `notify` 动作发送收件箱提醒，而不是 Space 页面通知。
 - 不支持动作取值的文本模板；`set-property` 和 `notify` 按存储的文本原样使用。

@@ -44,7 +44,7 @@ The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-w
 | `human-inbox` | [`human-inbox`](../human-inbox/README.md) | Durable human approval queue and audit for resident Agents. |
 | `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.md) | `ctx.memory` provider with valid-time facts and nightly consolidation. Settings: `consolidationCron` (`0 3 * * *`) and `untrustedRecallWeight` (0.3). |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.md) | Resident memory tools for the model. |
-| `tool-resident` | [`tool-resident`](../tool-resident/README.md) | Charter read and propose tools. |
+| `tool-resident` | [`tool-resident`](../tool-resident/README.md) | The charter read tool. |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.md) | Binds profile calls to a human Space sign-in. |
 | `resident-profile-controller` | [`resident-profile-controller`](../resident-profile-controller/README.md) | `residentProfile` Remote RPC for profiles, facts, corrections, and charter drafts. |
 | `command-palette` | [`command-palette`](../client-ui-command-palette/README.md) | Global command palette. |

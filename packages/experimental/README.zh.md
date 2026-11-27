@@ -67,7 +67,7 @@ kind: "package-group"
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.zh.md) | 常驻 agent、长期记忆、章程与记忆工具及档案控制器组合包 | — |
-| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力、职责、目标、任务市场、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
+| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
 | [`watchdog`](watchdog/README.zh.md) | 针对存活、卡住的轮次、重复调用与花费的独立监视器及受限 Host 控制接口 | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
@@ -91,13 +91,9 @@ kind: "package-group"
 | [`human-inbox`](human-inbox/README.zh.md) | 常驻 agent 的人类收件箱队列、决定审计与审批桥接 | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
-| [`task-market`](task-market/README.zh.md) | 项目图任务上的征集、投标，以及比较并交换授标 | `ctx.taskMarket` |
-| [`workforce`](workforce/README.zh.md) | 常驻成员生命周期状态机、需求单与所有者审批防护 | `ctx.workforce` |
-| [`tool-workforce`](tool-workforce/README.zh.md) | 供模型起草需求单、提议离职并读取劳动力状态的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.workforce` |
-| [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
+| [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权，以及访问撤销 | `ctx.workforce` |
 | [`objectives`](objectives/README.zh.md) | 目标树：带参与者的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
-| [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

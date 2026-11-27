@@ -38,7 +38,7 @@ describe('dashboard reading', () => {
     expect(screen.getAllByText(dictionary.denied).length).toBeGreaterThan(1)
     expect(screen.getAllByText(dictionary.missing).length).toBeGreaterThan(1)
     expect(screen.getByText('Shown page')).toBeDefined()
-    expect(screen.getAllByText('custom').length).toBeGreaterThan(1)
+    expect(screen.getAllByText('custom').length).toBeGreaterThan(0)
     expect(screen.queryByText('private stack')).toBeNull()
     expect(screen.queryByText('Secret')).toBeNull()
   })

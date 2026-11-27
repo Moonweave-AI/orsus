@@ -3,35 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/workforce.md
 /workforce:
-  en: a374278a6a113740
-  zh: 56a6766ab704d545
+  en: f0d0734430f6116c
+  zh: 334a43e3ca4c9f95
 /workforce/identities:
-  en: f3c62e01135f7ba3
-  zh: 7f06cf97aa126826
+  en: 321eeda9627a0f7a
+  zh: 07beee1c4d2a28e5
 /workforce/states:
-  en: e4877ca1ed28db0a
-  zh: fb49b8d90935f8b0
-/workforce/requisitions:
-  en: 0d2a1a0cd60dd148
-  zh: 6a0ad53f7b8be12b
-/workforce/approval:
-  en: cf441494e1acb1d4
-  zh: 08088a4da8418a67
-/workforce/guards:
-  en: 01c2a83fa2a8fcb4
-  zh: cae85339fe35bc58
-/workforce/signals:
-  en: bc36c3fad12fcf43
-  zh: 5edff59cb42ef1bc
-/workforce/scorecards:
-  en: d41832c57589c99b
-  zh: c55136a94847d6c7
-/workforce/skill-promotion:
-  en: a9db76c00c0321df
-  zh: dbbfee1479bd4289
-/workforce/role-templates-and-assembly:
-  en: b9f4238c2596d369
-  zh: 123ba11395678a39
-/workforce/provider-seams:
-  en: 947dbb7a4adcddab
-  zh: a1cfafb37e219c3d
+  en: f5dfd4c818665eba
+  zh: e25c09d083e1ba94

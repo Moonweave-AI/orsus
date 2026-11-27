@@ -1,4 +1,4 @@
-/** Exercise charter tools and resident storage across two real headless processes. */
+/** Exercise the charter read tool and resident storage across two real headless processes. */
 
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,9 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import { ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident'
-import {
-  appliedCharterRevisionSchema, charterRevisionKey, draftCharterRevisionSchema, residentDomainSpec,
-} from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
+import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
 import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
@@ -76,28 +74,15 @@ async function seedResident(cwd: string): Promise<void> {
   })
 }
 
-async function draftsAfterRun(cwd: string) {
+async function expectCharterUnchanged(cwd: string): Promise<void> {
   const { tables } = await residentStorage(cwd, unit => unit.loadAll())
   expect(tables['residents']?.[resident]).toMatchObject({ state: 'active', charterRevision: 1 })
-  expect(tables['charter_revisions']?.[revisionKey]).toEqual(original)
-  const drafts = Object.entries(tables['charter_revisions'] ?? {})
-    .filter(([key]) => key !== revisionKey)
-    .map(([key, record]) => {
-      const draft = draftCharterRevisionSchema.parse(record)
-      expect(key).toBe(`draft:${draft.id}`)
-      expect(draft).toMatchObject({
-        residentId: resident, baseRevision: 1, reason: 'Reduce daily spending.',
-        charter: { residentId: resident, revision: 2, budget: { dailyTokenLimit: 500 } },
-        proposer: { kind: 'agent', residentId: resident, sessionId: session },
-      })
-      return draft
-    })
-  return drafts
+  expect(tables['charter_revisions']).toEqual({ [revisionKey]: original })
 }
 
-async function runCharterTurn(cwd: string, configPath: string, task: string): Promise<string> {
+async function runCharterTurn(cwd: string, configPath: string, task: string): Promise<void> {
   const { stdout } = await runLoaderSmoke({
-    label: 'resident charter tools through the headless profile',
+    label: 'resident charter read tool through the headless profile',
     cwd, binScript, configPath, tsconfigPath, sourceImport: 'tsx/esm',
     binArgs: ['--profile', 'headless', '--patch', configPath, '--json', '--session-id', session, task],
     env: {
@@ -114,22 +99,14 @@ async function runCharterTurn(cwd: string, configPath: string, task: string): Pr
   expect(events[0]).toMatchObject({ type: 'session', sessionId: session })
   expect(events.filter(event => event.type === 'tool_call')).toEqual([
     expect.objectContaining({ tool: 'resident_charter_read' }),
-    expect.objectContaining({ tool: 'resident_charter_propose' }),
     expect.objectContaining({ tool: 'resident_charter_read' }),
   ])
   const results = events.filter(event => event.type === 'tool_result')
-  expect(results.map(event => event.status)).toEqual(['completed', 'completed', 'completed'])
-  expect(results[0]?.result).toBe(JSON.stringify(original.charter))
-  expect(results[2]?.result).toBe(JSON.stringify(original.charter))
-  const receipt: unknown = JSON.parse(results[1]?.result ?? 'null')
-  expect(receipt).toMatchObject({ baseRevision: 1, state: 'draft' })
-  if (typeof receipt !== 'object' || receipt === null || !('proposalId' in receipt) || typeof receipt.proposalId !== 'string') {
-    throw new Error('The tool did not return the durable proposal id.')
-  }
-  return receipt.proposalId
+  expect(results.map(event => event.status)).toEqual(['completed', 'completed'])
+  expect(results.map(event => event.result)).toEqual([JSON.stringify(original.charter), JSON.stringify(original.charter)])
 }
 
-it('keeps durable drafts separate from the applied charter across a cold headless reopen', async () => {
+it('reads the stored applied charter before and after a cold headless reopen', async () => {
   const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-resident-charter-smoke-')))
   try {
     const patchDirectory = join(cwd, '.patches')
@@ -138,15 +115,10 @@ it('keeps durable drafts separate from the applied charter across a cold headles
     await seedSession(cwd)
     await seedResident(cwd)
 
-    const first = await runCharterTurn(cwd, configPath, 'Read the active charter and propose a lower budget.')
-    const beforeRestart = await draftsAfterRun(cwd)
-    expect(beforeRestart.map(draft => draft.id)).toEqual([first])
-
-    const second = await runCharterTurn(cwd, configPath, 'Read the active charter again and file an independent proposal.')
-    const afterRestart = await draftsAfterRun(cwd)
-    expect(second).not.toBe(first)
-    expect(afterRestart.map(draft => draft.id).sort()).toEqual([first, second].sort())
-    expect(afterRestart).toEqual(expect.arrayContaining(beforeRestart))
+    await runCharterTurn(cwd, configPath, 'Read the active charter twice.')
+    await expectCharterUnchanged(cwd)
+    await runCharterTurn(cwd, configPath, 'Read the active charter again.')
+    await expectCharterUnchanged(cwd)
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }

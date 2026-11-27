@@ -1,4 +1,0 @@
-- id: offboarding-host
-  name: cordis:test-offboarding-host
-  config:
-    factPageSize: 2

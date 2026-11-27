@@ -75,7 +75,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`revokeResident` 原子地使离职常驻成员发起的全部未决审批过期，保留审计条目，并将等待中的审批结果置为拒绝。重复调用不会改变已决审批和无关报告。
+`revokeResident` 原子地使离职常驻成员发起的全部未决审批过期，保留审计条目，并将等待中的审批结果置为拒绝。重复调用不会改变已决审批和无关报告。`expireRetiredRequests(triggerPrefix, reason)` 让触发标识以给定非空前缀开头的未结决策过期，用于所属流程已移除的请求，并将其审批等待结果置为拒绝。
 
 ### 存储
 

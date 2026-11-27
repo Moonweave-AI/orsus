@@ -20,10 +20,9 @@ interface GroupSpec {
 
 /**
  * Grouped navigation order; only registered panels appear.
- * `org-residents` and `workforce` stay listed while the organization page does not contain their content.
  */
 export const NAVIGATION_LAYOUT: readonly (string | GroupSpec)[] = [
-  { group: 'personal', members: ['home', 'inbox', 'space-chat', 'org-chart', 'org-residents', 'workforce'] },
+  { group: 'personal', members: ['home', 'inbox', 'space-chat', 'org-chart'] },
   { group: 'work', members: ['teams', 'planner', 'goals', 'schedules', 'dashboards'] },
   'plugins',
 ]

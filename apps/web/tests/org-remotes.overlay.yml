@@ -18,7 +18,6 @@
       name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
     - id: org-test-workforce
       name: '@moonweaveai/dsh-experimental-workforce'
-      config: { ownerPrincipal: owner }
     - id: org-test-objectives
       name: '@moonweaveai/dsh-experimental-objectives'
     - id: org-test-automations

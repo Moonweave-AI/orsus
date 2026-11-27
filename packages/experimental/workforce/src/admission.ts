@@ -1,7 +1,7 @@
 /**
- * Workforce eligibility, shared by resident thread opens, duty delivery, A2A exposure, and offboarding successors.
- * Reconciliation refuses every resident. Offboarding and archived records are refused every use; residents still being
- * hired may open threads but not take outside work.
+ * Workforce eligibility, shared by resident thread opens, duty delivery, and agent restore. Reconciliation refuses
+ * every resident. Offboarding and archived records are refused every use; a record that never finished hiring or
+ * probation allows the resident's own threads but no outside work.
  * @module @moonweaveai/dsh-experimental-workforce/admission
  */
 

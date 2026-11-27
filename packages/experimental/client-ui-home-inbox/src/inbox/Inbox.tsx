@@ -27,8 +27,6 @@ export interface InboxInjected {
   readonly formatLocale?: FormatLocale | undefined
   /** Consume an item selected from another authorized panel. */
   readonly takeInitialItem?: (() => string | undefined) | undefined
-  /** Open an authorized requisition's review conversation while preserving Inbox. */
-  readonly openRequisitionReview?: ((id: string) => Promise<boolean>) | undefined
   /** Refresh the sidebar count after a successful change. */
   readonly onInboxChanged?: (() => void) | undefined
   /** Name the open item in the page's header path. */
@@ -86,7 +84,7 @@ interface DetailNavigation {
  * @returns the inbox, a loading skeleton, or a retryable first-load error.
  */
 export function Inbox({
-  port, t, accessSignal, longListThreshold, takeInitialItem, formatLocale, openRequisitionReview, onInboxChanged,
+  port, t, accessSignal, longListThreshold, takeInitialItem, formatLocale, onInboxChanged,
   showDetailCrumb, openTaskPeek, openPage, openAutomations, detailItem, onItemTitle, decisions,
 }: InboxProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
@@ -360,7 +358,6 @@ export function Inbox({
       onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
       completionUndo={load.view.items.find(item => item.id === completionUndo && item.completion !== undefined)}
       onReopen={port.reopen ? reopen : undefined}
-      openRequisitionReview={openRequisitionReview}
       onSnooze={port.snooze ? snooze : undefined}
       onReplyChange={(author, id, text) => { writeDraft(author, id, { reply: text }) }}
       onReply={port.reply ? sendReply : undefined}
@@ -401,7 +398,7 @@ function belongsToSection(item: InboxRow, section: InboxSection): boolean {
 
 function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
-  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview, cancellable, onUndoApproval,
+  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, cancellable, onUndoApproval,
   held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
   detailItem, showDetailCrumb, links,
 }: {
@@ -424,7 +421,6 @@ function Loaded({
   /** Items with an unanswered approval; their own actions are disabled. */
   readonly held: readonly string[]
   readonly onFeedbackDone: () => void
-  readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterUndo: readonly string[]
   readonly completionUndo: InboxRow | undefined
   readonly onReopen: ((item: InboxRow) => void) | undefined
@@ -619,7 +615,6 @@ function Loaded({
       item={item}
       links={links}
       onLeave={detailItem === undefined ? () => { setShowDetail(false) } : undefined}
-      openRequisitionReview={item.kind === 'requisition' ? openRequisitionReview : undefined}
       day={view.generatedAt} locale={locale}
       t={t}
       note={note}
@@ -911,7 +906,7 @@ function KindIcon({ kind, size }: { readonly kind: string; readonly size: number
 
 function Detail({
   item, day, locale, t, note, disabled, onNote, onDecide, navigation, links, onLeave,
-  reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel, openRequisitionReview,
+  reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel,
 }: {
   readonly item: InboxRow
   readonly day: number
@@ -926,7 +921,6 @@ function Detail({
   readonly onLater: (() => void) | undefined
   readonly onSnooze: ((until: number) => void) | undefined
   readonly onReopen: (() => void) | undefined
-  readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterMenuOpen: boolean
   readonly setLaterMenuOpen: (open: boolean) => void
   readonly laterLabel: string
@@ -937,13 +931,6 @@ function Detail({
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
   const actions = actionsFor(item)
-  const [review, setReview] = useState<'idle' | 'opening' | 'failed'>('idle')
-  const openReview = async () => {
-    if (openRequisitionReview === undefined || review === 'opening') return
-    setReview('opening')
-    try { setReview(await openRequisitionReview(item.id) ? 'idle' : 'failed') }
-    catch { setReview('failed') }
-  }
   const facts = item.basis.facts ?? []
   const state = settledLabel(item.state)
   return (
@@ -1010,12 +997,6 @@ function Detail({
                 </>
               )}
           </div>
-          {openRequisitionReview && <div className={css.reviewLink}>
-            <Button variant="ghost" size="sm" disabled={disabled || review === 'opening'} onClick={() => { void openReview() }}>
-              {t('review.open')}
-            </Button>
-            {review === 'failed' && <p className={css.failure} role="alert">{t('review.failed')}</p>}
-          </div>}
           <SourceLink item={item} links={links} disabled={disabled} onLeave={onLeave} t={t} />
           <section className={css.timeline} aria-labelledby="inbox-timeline-title">
             <h3 id="inbox-timeline-title" className={css.basisTitle}>{t('detail.timeline')}</h3>

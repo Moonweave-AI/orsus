@@ -44,7 +44,7 @@ profile 必须已包含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`�
 | `human-inbox` | [`human-inbox`](../human-inbox/README.zh.md) | 为常驻 agent 保存人类审批队列与审计记录。 |
 | `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.zh.md) | 提供带有效时间事实和夜间整合的 `ctx.memory`。设置：`consolidationCron`（`0 3 * * *`）和 `untrustedRecallWeight`（0.3）。 |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.zh.md) | 面向模型的常驻记忆工具。 |
-| `tool-resident` | [`tool-resident`](../tool-resident/README.zh.md) | 章程读取与提议工具。 |
+| `tool-resident` | [`tool-resident`](../tool-resident/README.zh.md) | 章程读取工具。 |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.zh.md) | 把档案调用绑定到人类 Space 登录。 |
 | `resident-profile-controller` | [`resident-profile-controller`](../resident-profile-controller/README.zh.md) | 提供档案、事实、修正和章程草稿的 `residentProfile` Remote RPC。 |
 | `command-palette` | [`command-palette`](../client-ui-command-palette/README.zh.md) | 全局命令面板。 |

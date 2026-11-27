@@ -70,13 +70,9 @@ export function registerInbox(
   const injected = () => {
     const layout = ctx.get('layout')
     const openPage = ctx.get('uiSpaceOpenPage')
-    const review = ctx.get('uiWorkforceRequisitionReview') as {
-      openInboxItem(inboxItemId: string): Promise<boolean>
-    } | undefined
     return {
       formatLocale, decisions, takeInitialItem, port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
       showDetailCrumb,
-      openRequisitionReview: review?.openInboxItem.bind(review),
       openTaskPeek: (pageId: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(pageId) }) },
       openPage,
       openAutomations: layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === AUTOMATIONS_PANEL)

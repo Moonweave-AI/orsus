@@ -43,7 +43,7 @@ A page that registers a breadcrumb path shows its hierarchy. Opening a different
 
 ### Grouped navigation
 
-The shell arranges registered panels in two groups, followed by Plugins: **Workspace** (`home`, `inbox`, `space-chat`, `org-chart`, `org-residents`, `workforce`) and **Team features** (`teams`, `planner`, `goals`, `schedules`, `dashboards`). A group appears when it has at least one registered panel, and a group with one panel has a fixed header. Other registered panels follow in registration order. Groups start expanded; the browser remembers folded groups across reloads, and the group holding the selected panel stays open. The 56px Web rail shows all member icons.
+The shell arranges registered panels in two groups, followed by Plugins: **Workspace** (`home`, `inbox`, `space-chat`, `org-chart`) and **Team features** (`teams`, `planner`, `goals`, `schedules`, `dashboards`). A group appears when it has at least one registered panel, and a group with one panel has a fixed header. Other registered panels follow in registration order. Groups start expanded; the browser remembers folded groups across reloads, and the group holding the selected panel stays open. The 56px Web rail shows all member icons.
 
 Narrow windows show a navigation drawer. Use the header button below 1024px and More in the tab bar at 760px or narrower. Escape closes the drawer and restores focus to the opener. The opener retains focus when it moves between the header and tab bar.
 

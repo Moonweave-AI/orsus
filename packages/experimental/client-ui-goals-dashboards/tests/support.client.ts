@@ -55,11 +55,6 @@ export function cards(): readonly DashboardCardView[] {
       lanes: [{ id: 'ada', name: 'Ada', open: 1 }],
     },
     {
-      id: 'staff', title: 'Staff', kind: 'workforce', status: 'ok',
-      counts: [{ state: 'active', count: 2 }, { state: 'custom', count: 1 }],
-    },
-    { id: 'staff-down', title: 'Staff down', kind: 'workforce', status: 'unavailable', counts: [] },
-    {
       id: 'sum', title: 'Summary', kind: 'agent-summary', body: 'Shipped the work.', authorId: 'ada', authorName: 'Ada', generatedAt: at,
       sources: [
         { id: 'shown', access: 'visible', title: 'Shown' },

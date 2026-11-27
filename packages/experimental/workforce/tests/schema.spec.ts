@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import {
-  loadDayKey, requisitionSchema, workforceProposalSchema, workforceRecordSchema, workforceSignalSchema,
+  requisitionSchema, workforceProposalSchema, workforceRecordSchema, workforceSignalSchema,
 } from '../src/index.ts'
 
 const base = {
@@ -72,7 +71,4 @@ describe('stored schemas', () => {
       .toEqual({ ...probation, safetyPassed: true })
   })
 
-  it('keys load days so that one circle\'s days sort in order', () => {
-    expect(loadDayKey(CircleId('c'), 7)).toBe('c:00000007')
-  })
 })

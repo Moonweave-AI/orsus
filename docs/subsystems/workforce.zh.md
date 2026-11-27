@@ -2,70 +2,15 @@
 
 [English](workforce.md) | 中文
 
-劳动力子系统管理常驻智能体的生命周期：需求单申请新的常驻成员，所有者经人工收件箱批准，之后该成员依次经历试用期、正常工作、改进、休眠、离职和归档，重新招募则是回头的路径。`ctx.workforce` 是这项服务。[包参考](../../packages/experimental/workforce/README.zh.md)记录配置、防护与限制，[tool-workforce](../../packages/experimental/tool-workforce/README.zh.md) 向常驻成员开放起草和读取。需求单与起草信号存放在域 `requisition`；常驻成员记录与提案存放在域 `workforce_record`；评分卡存放在域 `scorecard`。
+劳动力子系统执行已存常驻成员生命周期记录所允许的用途。`ctx.workforce` 读取记录，`ctx.workforceAdmission` 拒绝线程和外部指派用途，`ctx.workforceCredentialGrants` 控制受管凭据，`ctx.residentRevocation` 撤销常驻成员的访问权限。[包参考](../../packages/experimental/workforce/README.zh.md)列出准入表、撤销顺序、存储域和限制。
 
 ## 标识
 
-`RequisitionId` 与 `WorkforceProposalId` 是字符串[品牌类型](core.zh.md#branded-ids)。常驻成员由[常驻子系统](resident.zh.md)的 `ResidentId` 标识，圈子由[组织注册表](org.zh.md)的 `CircleId` 标识。
+`RequisitionId` 和 `WorkforceProposalId` 是已存行上的字符串[品牌类型](core.zh.md#branded-ids)。常驻成员由[常驻成员子系统](resident.zh.md)的 `ResidentId` 标识，圈子由[组织注册表](org.zh.md)的 `CircleId` 标识。
 
 ## 状态
 
-`WorkforceState` 为 `requisition`、`rejected`、`assembly`、`probation`、`active`、`improvement`、`dormant`、`offboarding` 或 `archived`。`WORKFORCE_TRANSITIONS` 列出常驻成员转换和需求单的初始决定；`canTransition` 读取它。到期取消还会将尚未开始组装的需求单从 `assembly` 移至 `rejected`，但不允许成员记录这样转换。非法转换会抛出 `IllegalWorkforceTransition` 且不改变任何内容。
-
-| 起点 | 终点 |
-|---|---|
-| `requisition` | `rejected`、`assembly` |
-| `assembly` | `probation` |
-| `probation` | `active`、`archived`（试用失败） |
-| `active` | `improvement`、`dormant`、`offboarding` |
-| `improvement` | `active`、`offboarding` |
-| `dormant` | `active`、`offboarding` |
-| `offboarding` | `archived` |
-| `archived` | `assembly`（重新招募） |
-
-需求单使用前三行。`WorkforceRecord` 从 `assembly` 开始，并保存 `history`：每次转换一条记录，含 `from`、`to`、时间、操作者以及授权它的收件箱条目，其间穿插 `review` 条目。可选的 `roleId` 标识组装时匹配的注册表角色；`role-removed` 要求注册表中已无该 ID，无 ID 的记录不能证明移除。
-
-## 需求单
-
-`Requisition` 保存角色、圈子、目的、职责、技能、工具、范围、KPI、预算、理由和 `kind`。`temporary` 需求单还保存 `expiresAt`，且只能申请读取范围。`draftRequisition` 投递一个 `requisition` 收件箱条目；`reviseRequisition` 提高 `revision` 并再投递一个。`request` 指向当前修订的条目，决定后 `approval` 记录处理结果。可选 `cancellation` 保存组装开始前到期取消的时间和原因，保留原批准并释放预留编制名额。
-
-## 审批
-
-`standing` 需求单由所有者决定。`temporary` 需求单若不超过 `temporaryMaxDays`、范围只读且每日成本上限在 `temporaryMaxDailyCostUsd` 之内，也可由圈子协调者决定。`decide` 携带决定者所审阅的修订；当前修订不同则抛出 `StaleApproval`。真人的决定通过收件箱条目完成，同一个人已在其中记录的决定会被采纳。
-
-离职与重新招募使用 `WorkforceProposal` 和 `ApprovalRef`，后者的 `requestId` 是提案的收件箱条目。收件箱必须记录它已由所有者批准。提案只执行一次（`ApprovalReplayed`），并且只在提案之后记录未发生变化时有效（`StaleApproval`）。
-
-## 防护
-
-- 起草人不能批准自己的需求单（`SelfApproval`），但所有者可以批准自己起草的需求单。
-- 代理不能申请超出自身章程的范围（`WorkforceAuthorityWidened`）。
-- 常驻成员不能提议让评审自己的成员离职（`ReviewerProtected`）。
-- 代理从不决定常任需求单，也从不批准离职或重新招募。
-- `maxHiresPerWeek` 和 `maxHeadcountPerCircle` 会拒绝批准和组装（`HireLimitReached`）。
-
-## 信号
-
-`WorkforceSignal` 要么是来自[任务市场](workspace.zh.md)的 `capability-gap`，要么是来自 `recordLoad` 的 `overload`。带 `signalId` 起草的需求单会把信号标记为 `drafted`。
-
-## 评分卡
-
-`ctx.scorecards` 是劳动力插件的第二个服务。每隔 `scorecardPeriodDays` 天，它按七项指标给每名 `active` 或 `improvement` 的常驻成员评分：首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。各所属包为每项指标注册一个 `MetricSource`；没有来源的指标为 `no-source`。评分卡保存在域 `scorecard` 中，每名成员每个周期一张。应用评分卡会记录一个 `review` 周期；`active` 成员连续两张 `below` 评分卡时，会以每个未达标指标一个目标调用 `startImprovement`。成员在 `scorecardImprovementPeriods` 个周期后仍低于目标，会被标记为 `exhausted`，它为所有者的决定提供信息，但从不提议离职。评分与恢复规则见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。
-
-## 技能晋升
-
-`ctx.skillPromotions` 把 SKILL.md 草稿存放在域 `skill_promotion` 中。一个名称只有在 `ProbationRunner` 以 live 模式评测模板评测集中标签匹配的子集、没有强制评分器失败、每个任务都在预算内完成、平均分不低于上次晋升分数，并且所有者在人工收件箱中批准之后，才会共享。晋升、撤销和降级各自追加一条变更记录，并注册下一个角色模板版本。候选、被拒绝、已降级、已撤销和进行中的记录都列在 `withheld` 中。评测运行不可变的候选，其 SHA-256 随评测保存、写入审批请求，并在结算和加载时再次核对；`createSkillLoaderPlugin()` 注册一个 `ctx.skills` 门控，使 withheld 名称不会通过任何提供者解析，共享名称只解析为已批准的字节。见[包参考](../../packages/experimental/workforce/README.zh.md#skill-promotion)。
-
-## 角色模板与组装
-
-`ctx.roleTemplates`（`RoleTemplateService`）把带版本的 `RoleTemplate` 记录存放在域 `role_template` 中：预设、人设文本、技能、默认职责、自主度与预算，以及评测集。章程字段由常驻成员章程 schema 校验。新版本需要更高的 `version`，一个角色名（`normalizeRoleName`）只属于一个模板 id。启动时注册八个种子模板。
-
-`RoleAssembler` 是可选 `assembly` 配置块所注册的 `WorkforceAssembler`。它把模板版本固定在 `assembly_progress` 中，然后确保注册表角色存在、创建人设页面、以 `probation` 状态开通常驻成员、指派角色席位并开通预算账户。每一步都会查找自己早先的产出，因此 `AssemblyStepFailed` 之后的重试从停下的步骤继续。
-
-`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。
-
-## 提供者接口
-
-`registerAssembler` 接受 `WorkforceAssembler`，它在组装意图提交后为获批需求单创建常驻成员。复聘先提交 `assembly` 并消耗批准，再重新组装。两个回调都必须容忍失败或重启后的重复调用；记录仍为归档状态时，重新组装不得恢复权限。恢复方式见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
+`WorkforceState` 取值为 `requisition`、`rejected`、`assembly`、`probation`、`active`、`improvement`、`dormant`、`offboarding` 或 `archived`。该联合类型是封闭的。没有任何代码改变已存状态。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

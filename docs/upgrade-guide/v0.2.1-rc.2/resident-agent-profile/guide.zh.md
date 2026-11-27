@@ -10,7 +10,7 @@ description: "residentProfile 的章程草稿 Remote 已移除，智能体档案
 ## 变更
 
 - Remote `residentProfile/draftCharter` 与 `residentProfile/applyCharterProposal`、它们的请求和结果类型以及 `PendingCharterDraft` 已移除。`getProfile` 不再返回 `pendingCharter`。
-- 控制器不再注入 `residentCharters`，也不解析任何 `resident-charter` 审批分区。收件箱中待处理的章程审批无法应用。由 `resident_charter_propose` 工具提出的章程没有应用端点或页面。
+- 控制器不再注入 `residentCharters`，也不解析任何 `resident-charter` 审批分区。收件箱中待处理的章程审批无法应用。`resident_charter_propose` 工具[已移除](../retired-organization-workflows/guide.zh.md)。
 - 能力只能通过 `updateAgent` 修改，且要求组织所有者。身份页的非所有者编辑者不能再修改能力或预算。
 - 智能体档案有两个标签页：提示词与插件权限，以及角色与工作会话。浏览器中移除了章程编辑器、职责、自主权矩阵、活动摘要和记忆事实列表。`listFacts` 与 `correctFact` 仍作为 Remote 提供。
 - `resident.charter.creator` 插槽没有占用者，档案忽略所有者属性 `circleName`、`initialTab`、`openDraft`、`openOffboarding`、`lifecycle` 和 `loadActivation`。Client 导出 `LoadCapabilityOptions` 已移除。

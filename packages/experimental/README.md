@@ -67,7 +67,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`space-peer-auth`](space-peer-auth/README.md) | Space sign-in binding for resident profile RPCs | — |
 | [`resident-profile-controller`](resident-profile-controller/README.md) | Space-authenticated Host controller for resident profiles, memory corrections, and charter drafts | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.md) | Resident agents, long-term memory, charter and memory tools, and the profile controller bundle | — |
-| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce, duties, objectives, task market, rituals, automations, budgets, Space chat, and the Web pages that activate today | — |
+| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the Web pages that activate today | — |
 | [`watchdog`](watchdog/README.md) | Independent monitor and restricted Host control interface for liveness, stuck turns, repeated calls, and spend | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
@@ -91,13 +91,9 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`human-inbox`](human-inbox/README.md) | Human inbox queue, decision audit, and approval bridge for resident agents | `ctx.humanInbox` |
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
-| [`task-market`](task-market/README.md) | Calls for proposals, bids, and compare-and-set awards on project-graph tasks | `ctx.taskMarket` |
-| [`workforce`](workforce/README.md) | Resident lifecycle state machine, requisitions, and owner approval guards | `ctx.workforce` |
-| [`tool-workforce`](tool-workforce/README.md) | Model tools to draft requisitions, propose offboarding, and read workforce state | registers tools on `ctx.tools`; consumes `ctx.workforce` |
-| [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
+| [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, and access revocation | `ctx.workforce` |
 | [`objectives`](objectives/README.md) | Objective tree: objectives with participants, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
-| [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

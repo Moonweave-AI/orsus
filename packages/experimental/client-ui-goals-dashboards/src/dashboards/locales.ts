@@ -111,7 +111,6 @@ export const zh = {
   'kind.task-list': '任务',
   'kind.burndown': '燃尽',
   'kind.workload': '负荷',
-  'kind.workforce': '编制',
   'kind.agent-summary': 'Agent 摘要',
   'kind.embedded-page': '页面',
   'status.draft': '草稿',
@@ -124,13 +123,6 @@ export const zh = {
   'status.review': '复核',
   'status.done': '完成',
   'status.cancelled': '已取消',
-  'workforce.assembly': '组建',
-  'workforce.probation': '试用',
-  'workforce.active': '在职',
-  'workforce.improvement': '改进',
-  'workforce.dormant': '休眠',
-  'workforce.offboarding': '离职办理',
-  'workforce.archived': '已归档',
 } satisfies Record<string, string>
 
 /** Dashboard dictionary keys. */
@@ -244,7 +236,6 @@ export const en = {
   'kind.task-list': 'Tasks',
   'kind.burndown': 'Burndown',
   'kind.workload': 'Workload',
-  'kind.workforce': 'Workforce',
   'kind.agent-summary': 'Agent summary',
   'kind.embedded-page': 'Page',
   'status.draft': 'Draft',
@@ -257,11 +248,4 @@ export const en = {
   'status.review': 'Review',
   'status.done': 'Done',
   'status.cancelled': 'Cancelled',
-  'workforce.assembly': 'Assembly',
-  'workforce.probation': 'Probation',
-  'workforce.active': 'Active',
-  'workforce.improvement': 'Improvement',
-  'workforce.dormant': 'Dormant',
-  'workforce.offboarding': 'Offboarding',
-  'workforce.archived': 'Archived',
 } satisfies Record<DashboardKey, string>

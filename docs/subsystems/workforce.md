@@ -2,70 +2,15 @@
 
 English | [中文](workforce.zh.md)
 
-The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`; scorecards live in domain `scorecard`.
+The workforce subsystem enforces what stored resident lifecycle records allow. `ctx.workforce` reads the records, `ctx.workforceAdmission` refuses thread and assignment uses, `ctx.workforceCredentialGrants` gates managed credentials, and `ctx.residentRevocation` removes a resident's access. The [package reference](../../packages/experimental/workforce/README.md) lists the admission table, revocation order, stored domains, and limits.
 
 ## Identities
 
-`RequisitionId` and `WorkforceProposalId` are string [brands](core.md#branded-ids). A resident is identified by its `ResidentId` from the [resident subsystem](resident.md), and a circle by its `CircleId` from the [organization registry](org.md).
+`RequisitionId` and `WorkforceProposalId` are string [brands](core.md#branded-ids) on stored rows. A resident is identified by its `ResidentId` from the [resident subsystem](resident.md), and a circle by its `CircleId` from the [organization registry](org.md).
 
 ## States
 
-`WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. `WORKFORCE_TRANSITIONS` lists resident transitions and initial requisition decisions; `canTransition` reads it. Expiry cancellation also moves an unstarted requisition from `assembly` to `rejected`, without allowing that move for resident records. An illegal move throws `IllegalWorkforceTransition` and changes nothing.
-
-| From | To |
-|---|---|
-| `requisition` | `rejected`, `assembly` |
-| `assembly` | `probation` |
-| `probation` | `active`, `archived` (failed probation) |
-| `active` | `improvement`, `dormant`, `offboarding` |
-| `improvement` | `active`, `offboarding` |
-| `dormant` | `active`, `offboarding` |
-| `offboarding` | `archived` |
-| `archived` | `assembly` (rehire) |
-
-A requisition uses the first three rows. A `WorkforceRecord` starts at `assembly` and keeps `history`: one entry per transition with `from`, `to`, time, actor, and the inbox item that authorized it, plus `review` entries between them. Optional `roleId` identifies the registry role matched at assembly; `role-removed` requires that ID to be absent from the registry, and records without an ID cannot establish removal.
-
-## Requisitions
-
-A `Requisition` holds the role, circle, purpose, accountabilities, skills, tools, scopes, KPIs, budget, justification, and `kind`. A `temporary` requisition also holds `expiresAt` and may ask only for read scopes. `draftRequisition` posts one `requisition` inbox item; `reviseRequisition` raises `revision` and posts another. `request` names the item for the current revision and `approval` records the settlement once decided. Optional `cancellation` stores the time and reason of expiry before assembly starts, preserves the original approval, and releases the headcount reservation.
-
-## Approval
-
-A `standing` requisition is decided by the owner. A `temporary` requisition within `temporaryMaxDays`, with read-only scopes and a daily cost limit within `temporaryMaxDailyCostUsd`, may also be decided by the circle coordinator. `decide` carries the revision the decider reviewed; a different current revision raises `StaleApproval`. A human decision goes through the inbox item, and a decision the same human already recorded there is adopted.
-
-Offboarding and rehire use a `WorkforceProposal` and an `ApprovalRef` whose `requestId` is the proposal's inbox item. The inbox must hold it as approved by the owner. A proposal executes once (`ApprovalReplayed`) and only while the record has not changed since the proposal (`StaleApproval`).
-
-## Guards
-
-- The drafter cannot approve its own requisition (`SelfApproval`), except that the owner may approve one the owner drafted.
-- An agent cannot request scopes beyond its own charter (`WorkforceAuthorityWidened`).
-- A resident cannot propose offboarding the resident that reviews it (`ReviewerProtected`).
-- Agents never decide a standing requisition and never approve an offboarding or rehire.
-- `maxHiresPerWeek` and `maxHeadcountPerCircle` refuse an approval and an assembly (`HireLimitReached`).
-
-## Signals
-
-A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) or an `overload` from `recordLoad`. A requisition drafted with `signalId` marks the signal `drafted`.
-
-## Scorecards
-
-`ctx.scorecards` is a second service of the workforce plugin. Every `scorecardPeriodDays` days it scores each `active` or `improvement` resident on seven metrics: first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Owning packages register one `MetricSource` per metric; a metric without a source is `no-source`. Cards live in domain `scorecard`, one per resident and period. Applying a card records a `review` period; two consecutive `below` cards on an `active` resident call `startImprovement` with one target per missed metric. A resident still below after `scorecardImprovementPeriods` periods is marked `exhausted`, which informs the owner's decision but never proposes offboarding. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for scoring and recovery rules.
-
-## Skill promotion
-
-`ctx.skillPromotions` stores SKILL.md drafts in domain `skill_promotion`. A name is shared only after `ProbationRunner` grades the tag-matched subset of the template's evaluation set in live mode, no mandatory grader fails, every task finishes inside its budget, the mean score is at least the last promoted score, and the owner approves in the human inbox. Promotion, revocation, and demotion each append a changelog row and register the next role-template version. Candidates, rejected, demoted, revoked, and in-flight lines are withheld. Evaluation runs an immutable candidate whose SHA-256 is stored with the evaluation, named in the approval request, and checked again at settlement and at load; `createSkillLoaderPlugin()` registers a `ctx.skills` gate so withheld names resolve through no provider and a shared name resolves only to the approved bytes. See the [package reference](../../packages/experimental/workforce/README.md#skill-promotion).
-
-## Role templates and assembly
-
-`ctx.roleTemplates` (`RoleTemplateService`) stores versioned `RoleTemplate` records in domain `role_template`: preset, persona text, skills, default duties, autonomy and budget, and an evaluation set. Charter fields are judged by the resident charter schema. A new version needs a higher `version`, and a role name (`normalizeRoleName`) belongs to one template id. Eight seed templates register at start.
-
-`RoleAssembler` is the `WorkforceAssembler` that the optional `assembly` config block registers. It pins the template version in `assembly_progress`, then ensures the registry role, creates the persona page, provisions the resident in `probation`, assigns the role seat, and opens the budget account. Each step finds its own earlier output, so a retry after `AssemblyStepFailed` resumes where it stopped.
-
-`ResidentService.provision` needs a human approval. An owner decision recorded in the inbox is used as is. When an agent coordinator approved a temporary requisition, assembly posts one approval item to the owner, keyed by requisition id and revision, and throws `ProvisioningApprovalPending` until the owner decides. A rejection throws `AssemblyRefused`: the requisition becomes terminal `rejected`, its headcount slot is released, and the reason is stored in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. `RoleAssembler.reassemble` calls `workforceOffboarding.reassemble` when that provider is installed, and throws `ReassemblyUnavailable` when it is not.
-
-## Provider seams
-
-`registerAssembler` takes a `WorkforceAssembler` that provisions approved requisitions after an assembly intent commits. Rehire commits `assembly` and consumes approval before reassembly. Both callbacks tolerate repetition after failure or restart; reassembly must never restore access while the record is archived. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for recovery. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
+`WorkforceState` is `requisition`, `rejected`, `assembly`, `probation`, `active`, `improvement`, `dormant`, `offboarding`, or `archived`. The union is closed. No code changes a stored state.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

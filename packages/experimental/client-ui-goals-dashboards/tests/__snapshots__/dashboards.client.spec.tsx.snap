@@ -716,61 +716,6 @@ exports[`dashboard reading > records the card layout 1`] = `
           </ul>
         </section>
         <section
-          aria-labelledby="dashboard-card-staff"
-          class="card"
-          data-kind="workforce"
-        >
-          <h2
-            id="dashboard-card-staff"
-          >
-            Staff
-          </h2>
-          <p
-            class="cardKind"
-          >
-            Workforce
-          </p>
-          <ul
-            class="series"
-          >
-            <li>
-              <span>
-                Active
-              </span>
-              <span>
-                2
-              </span>
-            </li>
-            <li>
-              <span>
-                custom
-              </span>
-              <span>
-                1
-              </span>
-            </li>
-          </ul>
-        </section>
-        <section
-          aria-labelledby="dashboard-card-staff-down"
-          class="card"
-          data-kind="workforce"
-        >
-          <h2
-            id="dashboard-card-staff-down"
-          >
-            Staff down
-          </h2>
-          <p
-            class="cardKind"
-          >
-            Workforce
-          </p>
-          <p>
-            Unavailable
-          </p>
-        </section>
-        <section
           aria-labelledby="dashboard-card-sum"
           class="card"
           data-kind="agent-summary"

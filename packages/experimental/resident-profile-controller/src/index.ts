@@ -146,11 +146,9 @@ export class ResidentProfileController extends TypertRemoteService {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     const duties = this.ctx.get('duties')
-    const workforce = this.ctx.get('workforce')
     const agents = this.ctx.residents.list().flatMap((resident): RosterAgent[] => {
       if (resident.charter.personaPage.spaceId !== member.spaceId || !this.canReadPersona(member, resident)) return []
       const model = resident.charter.capabilities?.model
-      const record = workforce?.record(resident.id)
       return [{
         residentId: resident.id,
         name: resident.name,
@@ -160,7 +158,6 @@ export class ResidentProfileController extends TypertRemoteService {
         personaPageId: resident.charter.personaPage.pageId,
         ...model === undefined ? {} : { model },
         ...duties === undefined ? {} : { paused: duties.isPaused(resident.id) },
-        ...record === undefined ? {} : { workforceState: record.state },
         roles: rolesOf({ kind: 'agent', resident: resident.id }),
         ...dailySpend(this.ctx, resident, today.getTime()),
       }]

@@ -176,10 +176,9 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   private assistant(spaceId: string): ResidentView {
-    const workforce = this.ctx.get('workforce')
+    const admission = this.ctx.get('workforceAdmission')
     const [match, another] = this.ctx.residents.list().filter((resident) => {
-      if (!safeAssistant(resident, spaceId)) return false
-      return (workforce?.record(resident.id)?.state ?? resident.state) === 'active'
+      return safeAssistant(resident, spaceId) && admission?.refusal(resident.id, 'assignment') === undefined
     })
     if (match === undefined || another !== undefined) throw unavailable('assistant')
     return match
@@ -331,7 +330,7 @@ export class KnowledgeController extends TypertRemoteService {
 }
 
 function safeAssistant(resident: ResidentView, spaceId: string): boolean {
-  if (resident.state !== 'active' && resident.state !== 'probation') return false
+  if (resident.state !== 'active') return false
   const role = resident.charter.role?.title.trim().toLowerCase()
   if (role !== 'knowledge-assistant' && role !== 'knowledge assistant') return false
   if (resident.charter.personaPage.spaceId !== spaceId) return false

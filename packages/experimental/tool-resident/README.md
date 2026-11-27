@@ -1,5 +1,5 @@
 ---
-description: "Tools that let a resident read its current charter and draft changes for human review."
+description: "A tool that lets a resident read its current applied charter."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give a resident two tools to read its current charter and propose changes for human review. Calls require a live resident binding for the calling Session. Proposals are stored separately from applied revisions.
+Give a resident a tool to read its current charter. A call requires a live resident binding for the calling Session. The tool changes nothing.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ Give a resident two tools to read its current charter and propose changes for hu
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the tool package alongside the [resident registry](../resident/README.md) and the tool registry. The tools use `ctx.residentCharters`. The package accepts no configuration.
+Mount the tool package alongside the [resident registry](../resident/README.md) and the tool registry. The tool uses `ctx.residentCharters`. The package accepts no configuration.
 
 ```yaml
 - id: tool-resident
@@ -33,7 +33,7 @@ Mount the tool package alongside the [resident registry](../resident/README.md) 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The tool arguments carry no resident id. The registry uses the calling Agent's Session id to look up the durable resident thread and refuses unbound Sessions and archived residents. The tools return compact JSON in the logged result.
+The tool arguments carry no resident id. The registry uses the calling Agent's Session id to look up the durable resident thread and refuses unbound Sessions and archived residents. The tool returns compact JSON in the logged result.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -57,28 +57,13 @@ The current charter is returned in full. Its size depends on the charter fields.
 
 The result appends to the Session and leaves existing messages intact.
 
-### Propose a charter change
-
-#### What the model sees
-
-`resident_charter_propose { patch, reason }` replaces the specified fields in a candidate charter. The result gives a proposal id, the base revision, and the state `draft`. The applied charter keeps its current revision.
-
-#### Token effect
-
-The result is a compact receipt. It omits the candidate charter.
-
-#### KV Cache effect
-
-The result appends to the Session and leaves existing messages intact.
-
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Applying a draft requires human approval.** A Host workflow supplies the approval. Inbox routing is deferred.
-- **Cancellation ends at transaction staging.** A cancelled call stops before staging the draft write. A staged transaction may finish.
+- **No proposal tool.** A resident cannot ask for a charter change through a tool. An owner edits the agent through the resident profile controller.
 
 <a id="dev-note"></a>
 ### Dev Note
 
-The registry owns charter validation and the transition from proposal to applied revision.
+The registry owns charter validation and stored revisions. The read tool holds the effect attestation that lets autonomy classify it as a read.

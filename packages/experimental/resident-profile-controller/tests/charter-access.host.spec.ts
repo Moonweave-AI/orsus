@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { InboxItemId, type HumanInboxItem, type InboxAuditEntry } from '@moonweaveai/dsh-experimental-human-inbox'
-import { ResidentId, type ApprovalRef, type CharterResolver, type ScopeGrant } from '@moonweaveai/dsh-experimental-resident'
-import { RequisitionId, type Requisition } from '@moonweaveai/dsh-experimental-workforce'
+import { ResidentId, type ApprovalRef, type CharterResolver } from '@moonweaveai/dsh-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { registerCharterAccess } from '../src/charter-access.ts'
 
@@ -20,25 +19,17 @@ function setup(bound = true) {
   const owner = { kind: 'human', principal: 'real-owner' } as const
   const persona = { spaceId: 'org-space', pageId: 'analyst-persona' }
   const item: HumanInboxItem = {
-    id: InboxItemId('approval-1'), kind: 'requisition', state: 'approved', section: 'requisition',
-    to: [owner.principal], from: owner, title: 'Hire an Analyst', body: 'Analyze organization signals', createdAt: 10,
-    basis: { trigger: 'workforce:requisition:req-1:2' },
+    id: InboxItemId('approval-1'), kind: 'draft', state: 'approved', section: 'resident-lifecycle',
+    to: [owner.principal], from: owner, title: 'Analyst', body: 'resident:update:agent-1:2', createdAt: 10,
+    basis: { trigger: 'resident:update:agent-1:2' },
   }
   const request: ApprovalRef = { ...owner, requestId: item.id, at: new Date(20) }
   const audit: InboxAuditEntry = { seq: 2, itemId: item.id, actor: owner, action: 'approved', at: 20 }
-  const requisition: Requisition = {
-    id: RequisitionId('req-1'), state: 'assembly', revision: 2, request: { revision: 2, inboxItemId: item.id },
-    approval: { decision: 'approved', revision: 2, by: owner, at: 22, inboxItemId: item.id },
-    draftedBy: owner, createdAt: 10, role: 'Analyst', circleId: brandString<Requisition['circleId']>('operations'),
-    purpose: 'Analyze organization signals', accountabilities: ['Read new sources'], skills: [], tools: [],
-    scopes: [], kpis: [], budget: {}, justification: 'The circle needs a dedicated analyst', kind: 'standing',
-  }
-  const grants: ScopeGrant[] = []
-  const values = {
-    item, audit, role: 'owner', active: true, canWrite: true, persona, deniedScope: '', assembled: false, grants, requisition,
-  }
+  const values = { item, audit, role: 'owner', active: true, canWrite: true, persona, revision: 2 }
   const resolvers: CharterResolver[] = []
   ctx.provide('residents', {
+    get: (id: string) => id === 'agent-1'
+      ? { charterRevision: values.revision, charter: { personaPage: values.persona } } : undefined,
     registerCharterResolver: (resolver: CharterResolver) => {
       resolvers.push(resolver)
       return () => { resolvers.splice(resolvers.indexOf(resolver), 1) }
@@ -49,11 +40,6 @@ function setup(bound = true) {
     get: (id: string) => id === item.id ? values.item : undefined,
     audit: (id: string) => id === item.id ? [values.audit] : [],
   } as never)
-  ctx.provide('workforce', {
-    requisition: (id: string) => id === values.requisition.id ? { ...values.requisition, scopes: values.grants } : undefined,
-    records: () => values.assembled ? [{ requisitionId: values.requisition.id }] : [],
-  } as never)
-  ctx.provide('roleTemplates', { personaForAssembly: () => values.persona } as never)
   ctx.provide('spaceRegistry', {
     getPrincipal: (id: string) => id === owner.principal ? { id, kind: 'local-user' } : undefined,
     getPage: (id: string) => ({
@@ -65,8 +51,8 @@ function setup(bound = true) {
     listMembers: (id: string) => id === persona.spaceId ? [{
       principalId: owner.principal, role: values.role, status: values.active ? 'active' : 'removed',
     }] : [],
-    assertPageAction: (id: string, principal: string, action: 'read' | 'write') => {
-      if (!values.canWrite || values.deniedScope === id && action === 'write' || principal !== owner.principal) {
+    assertPageAction: (_id: string, principal: string) => {
+      if (!values.canWrite || principal !== owner.principal) {
         throw new SpaceStateError('page/forbidden', 'write denied')
       }
     },
@@ -82,18 +68,25 @@ function setup(bound = true) {
 }
 
 describe('resident charter verification', () => {
-  it('accepts the current owner Inbox decision for the exact provisioned persona and approved revision', async () => {
+  it('accepts the owner decision for the exact persona and the revision it replaces', async () => {
     const fixture = setup()
     await fixture.mount()
     expect(fixture.verify()).toBe('accepted')
-    fixture.values.assembled = true
+    fixture.values.revision = 3
     expect(fixture.verify()).toBe('request-not-granted')
-    fixture.values.assembled = false
+    fixture.values.revision = 2
     fixture.values.persona = { ...fixture.persona, pageId: 'another-persona' }
     expect(fixture.verify()).toBe('request-not-granted')
-    fixture.values.persona = fixture.persona
-    fixture.values.item = { ...fixture.values.item, basis: { trigger: 'workforce:requisition:req-1:1' } }
-    expect(fixture.verify()).toBe('request-not-granted')
+  })
+
+  it.each([
+    'workforce:requisition:req-1:2', 'workforce:assembly-approval:req-1:2',
+    'workforce:offboarding:proposal-1', 'workforce:rehire:proposal-1',
+  ])('answers nothing for a stored %s decision', async (trigger) => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.item = { ...fixture.values.item, kind: 'approval', section: 'approval', basis: { trigger } }
+    expect(fixture.verify()).toBeUndefined()
   })
 
   it('refuses reused, foreign and non-owner decisions before granting approval', async () => {
@@ -126,23 +119,6 @@ describe('resident charter verification', () => {
     const presets = resolvers.find(resolver => resolver.hasPreset !== undefined)
     expect(await presets?.hasPreset?.('resident')).toBe(true)
     expect(await presets?.hasPreset?.('unusable')).toBe(false)
-  })
-
-  it('refuses foreign, unavailable or unauthorized grants in an explicitly named deployment', async () => {
-    const { mount, values, persona, verify } = setup(false)
-    await mount()
-    values.grants = [{ scope: { kind: 'project-object', id: 'task-1' }, access: 'write' }]
-    expect(verify()).toBe('accepted')
-    values.deniedScope = 'task-1'
-    expect(verify()).toBe('request-not-granted')
-    values.grants = [{ scope: { kind: 'project-object', id: 'task-1' }, access: 'read' }]
-    expect(verify()).toBe('accepted')
-    values.grants = [{ scope: { kind: 'space-page', id: 'foreign' }, access: 'read' }]
-    expect(verify()).toBe('request-not-granted')
-    values.grants = [{ scope: { kind: 'space-page', id: 'archived' }, access: 'read' }]
-    expect(verify()).toBe('request-not-granted')
-    values.grants = [{ scope: { kind: 'project-object', id: persona.pageId }, access: 'read' }]
-    expect(verify()).toBe('request-not-granted')
   })
 })
 

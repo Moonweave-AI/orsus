@@ -15,11 +15,11 @@ function outline(panels: readonly SidebarPanelMetadata[]): string[] {
 
 describe('arrangeNavigation', () => {
   it('collapses the flat registrations into a small grouped list', () => {
-    const ids = ['plugins', 'home', 'inbox', 'planner', 'org-chart', 'workforce', 'space-chat', 'goals', 'schedules',
-      'dashboards', 'teams', 'org-residents']
+    const ids = ['plugins', 'home', 'inbox', 'planner', 'org-chart', 'space-chat', 'goals', 'schedules',
+      'dashboards', 'teams']
     const entries = outline(ids.map((id, order) => panel(id, order)))
     expect(entries).toEqual([
-      'personal[home,inbox,space-chat,org-chart,org-residents,workforce]',
+      'personal[home,inbox,space-chat,org-chart]',
       'work[teams,planner,goals,schedules,dashboards]',
       'plugins',
     ])
@@ -27,7 +27,7 @@ describe('arrangeNavigation', () => {
   })
 
   it('keeps the member order of the layout, not the registration order', () => {
-    expect(outline([panel('workforce', 1), panel('org-chart', 9)])).toEqual(['personal[org-chart,workforce]'])
+    expect(outline([panel('space-chat', 9), panel('org-chart', 1)])).toEqual(['personal[space-chat,org-chart]'])
   })
 
   it('omits unregistered panels and groups without registered members', () => {

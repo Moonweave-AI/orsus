@@ -1,7 +1,7 @@
-/** Deterministic charter and draft receipt for Session replay of the two model tools. */
+/** Deterministic charter for Session replay of the charter read tool. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { CharterProposalId, ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 
 const charter: Charter = {
   residentId: ResidentId('resident-research'),
@@ -25,7 +25,7 @@ const charter: Charter = {
 }
 
 function unavailable(): never {
-  throw new Error('This fixture only reads and proposes charter revisions.')
+  throw new Error('This fixture only reads the charter.')
 }
 
 /**
@@ -36,9 +36,6 @@ export function apply(ctx: Context): void {
   ctx.provide('residentCharters', {
     applyCharterProposal: unavailable,
     charterForSession: () => charter,
-    proposeCharter: (_session, request) => {
-      if (request.baseRevision !== charter.revision || request.patch.budget?.dailyTokenLimit !== 500) unavailable()
-      return Promise.resolve(CharterProposalId('proposal-1'))
-    },
+    proposeCharter: unavailable,
   } satisfies ResidentCharterService)
 }

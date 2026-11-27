@@ -11,7 +11,6 @@ import type { ApprovalRef, CharterResolver } from '@moonweaveai/dsh-experimental
 import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
 import { knowledgeAssistantCharter } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type { WorkforceState } from '@moonweaveai/dsh-experimental-workforce'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { SessionQueryError, type SessionSearchHit } from '@moonweaveai/dsh-session-query'
 import Space, { SpaceStateError } from '@moonweaveai/dsh-space'
@@ -186,18 +185,17 @@ describe('knowledge questions', () => {
     expect((await f.ask({ question: 'absent' })).citations).toEqual([])
   })
 
-  it('uses the committed workforce lifecycle for an assembled resident', async () => {
+  it('excludes an assistant that is not active or that Workforce refuses for outside work', async () => {
     const f = await fixture()
-    const assembled = { ...f.resident, state: 'probation' as const }
-    vi.spyOn(f.ctx.residents, 'list').mockReturnValue([assembled])
-    let state: WorkforceState = 'probation'
-    const record = vi.fn(() => ({ state }))
-    f.ctx.provide('workforce', { record } as never)
+    const list = vi.spyOn(f.ctx.residents, 'list')
+    let refused: string | undefined = 'Resident workforce state is probation.'
+    const refusal = vi.fn(() => refused)
+    f.ctx.provide('workforceAdmission', { refusal } as never)
     await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    state = 'active'
+    expect(refusal).toHaveBeenCalledWith(f.resident.id, 'assignment')
+    refused = undefined
     expect((await f.ask()).citations.map(citation => citation.kind)).toEqual(['page'])
-    expect(record).toHaveBeenCalledWith(assembled.id)
-    state = 'offboarding'
+    list.mockReturnValue([{ ...f.resident, state: 'dormant' }])
     await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable' })
   })
 

@@ -100,7 +100,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
         folder: setup(() => navigateSetup('settings')),
         ...(hasPanel('teams') ? { project: setup(() => navigateSetup('project')) } : {}),
         agent: setup(() => {
-          if (hasPanel('workforce')) layout.selectPanel('workforce' as MainPanelId)
+          if (hasPanel('org-chart')) layout.selectPanel('org-chart' as MainPanelId)
           else navigateSetup('members')
         }),
       },

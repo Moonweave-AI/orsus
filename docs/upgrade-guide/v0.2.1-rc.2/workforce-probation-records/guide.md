@@ -1,6 +1,6 @@
 ---
 kind: upgrade-guide
-description: "Workforce updates its requisition and resident record stores for probation scheduling and owner decisions."
+description: Workforce upgrades its resident record store, and no longer opens the requisition or review Session stores.
 ---
 
 # Workforce probation records
@@ -9,10 +9,10 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-The Host opens the `requisition` and `workforce_record` storage domains at version 2 when Workforce is enabled. Existing rows carry over without a rewrite. New rows can record the requested probation period, changes to the decision deadline, and improvement during probation. Native requisition review links live in a new `workforce_review_sessions` domain.
+The Host opens the `workforce_record` storage domain at version 2 when Workforce is enabled. Existing rows carry over without a rewrite. Workforce does not open the `requisition` or `workforce_review_sessions` domains, so their stored data is left as it is.
 
 ## Migration
 
 1. Stop the Host and back up its configured storage backend before upgrading.
-2. Start the updated Host with the same profile and storage backend. The Workforce plugin advances both domain versions when it opens them.
-3. Open Workforce and confirm that a previous requisition and probation record can still be read. Add a probation period on a new requisition to schedule its decision. Keep the pre-upgrade backup if you may need to reopen the data with the previous Host.
+2. Start the updated Host with the same profile and storage backend. The Workforce plugin advances the domain version when it opens it.
+3. Confirm that `ctx.workforce.records()` returns the previous records. Keep the backup if you may need to reopen the data with the previous Host.

@@ -174,8 +174,7 @@ The trigger text is appended as a new user message and does not change an alread
 <a id="known-limitations-and-deferred-work"></a>
 
 - An `ask-resident` action whose ceiling cannot be installed, because `ctx.autonomy` is absent, is dropped. A positive `budgetCap` counts the tokens the resident's assistant messages report after the ceiling is installed; once spent, `ctx.autonomy` allows no further action, but a model response already in progress still completes.
-- `ctx.a2aPeers` still applies its own level-1 cap to the resident passed as `actor`.
-- `a2a-call` fails when `ctx.a2aPeers` is absent. `mcp-call` fails when `ctx.tools` has no `execute`. `http` fails closed when the credential reference is set and the secret cannot be resolved.
+- No shipped package provides `ctx.a2aPeers`, so `a2a-call` fails unless a deployment supplies it. `mcp-call` fails when `ctx.tools` has no `execute`. `http` fails closed when the credential reference is set and the secret cannot be resolved.
 - Space property automations and buttons are listed but cannot be edited through this service.
 - A `notify` action sends an inbox reminder, not a Space page notice.
 - Text templating of action values is not supported; `set-property` and `notify` use the stored text as written.

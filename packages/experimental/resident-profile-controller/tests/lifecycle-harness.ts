@@ -14,7 +14,7 @@ import { ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident'
 import * as SpacePeerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/dsh-experimental-space-peer-auth/src/protocol.ts'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
-import { Config as WorkforceConfig, createWorkforcePlugin } from '@moonweaveai/dsh-experimental-workforce'
+import * as workforcePlugin from '@moonweaveai/dsh-experimental-workforce'
 import Space from '@moonweaveai/dsh-space'
 import TokenMeter from '@moonweaveai/dsh-token-meter'
 import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
@@ -105,8 +105,7 @@ export async function boot(disk: Disk, options: BootOptions = {}) {
   await ctx.plugin(TokenMeter)
   if (budget) await ctx.plugin(createBudgetPlugin({ clock }), BudgetConfig({}))
   const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret' })
-  const workforce = await ctx.plugin(createWorkforcePlugin({ clock }),
-    WorkforceConfig({ ownerPrincipal: identity.owner.principalId }))
+  const workforce = await ctx.plugin(workforcePlugin, {})
   await vi.waitFor(() => { expect(ctx.get('residentRevocation')).toBeDefined() })
   await ctx.plugin(ToolMemory, ToolMemory.Config({}))
   await ctx.plugin(ToolTodo, ToolTodo.Config({ allowParallelInProgress: false }))

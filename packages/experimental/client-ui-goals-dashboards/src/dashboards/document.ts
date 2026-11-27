@@ -47,7 +47,9 @@ export class DashboardDocumentError extends Error {
   }
 }
 
-const PLAIN_KINDS = ['task-list', 'burndown', 'workload', 'workforce'] as const
+const PLAIN_KINDS = ['task-list', 'burndown', 'workload'] as const
+
+const RETIRED_KINDS = ['signal-radar', 'workforce'] as const
 
 /**
  * Card of a removed kind that stored revisions may still hold. Reads drop it and writes refuse it;
@@ -55,7 +57,7 @@ const PLAIN_KINDS = ['task-list', 'burndown', 'workload', 'workforce'] as const
  */
 function retiredCardSchema(limits: DashboardLimits) {
   const name = z.string().min(1).max(limits.maxTitleLength)
-  return z.strictObject({ id: name, title: name, kind: z.literal('signal-radar') })
+  return z.strictObject({ id: name, title: name, kind: z.enum(RETIRED_KINDS) })
 }
 
 function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
@@ -90,7 +92,7 @@ function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
 
 /**
  * Parse a revision body into a dashboard document.
- * A stored `signal-radar` card is validated, then left out of the result.
+ * A stored `signal-radar` or `workforce` card is validated, then left out of the result.
  * @param text - revision text.
  * @param limits - size bounds. Omitted bounds use {@link DEFAULT_DASHBOARD_LIMITS}.
  * @returns the document without retired cards. Unknown fields are rejected.
@@ -98,7 +100,7 @@ function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
  */
 export function parseDashboardDocument(text: string, limits: DashboardLimits = DEFAULT_DASHBOARD_LIMITS): DashboardDocument {
   const cards = readCards(text, z.union([cardSchema(limits), retiredCardSchema(limits)]), limits)
-  return { cards: cards.filter(card => card.kind !== 'signal-radar') }
+  return { cards: cards.filter((card): card is DashboardCard => card.kind !== 'signal-radar' && card.kind !== 'workforce') }
 }
 
 /**

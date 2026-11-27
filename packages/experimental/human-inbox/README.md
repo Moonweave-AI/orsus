@@ -75,7 +75,7 @@ When a human's access may be revoked during a queued decision, the Host controll
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`revokeResident` atomically expires all open decisions authored by the departing resident, retains audit entries, and settles pending approval waiters as rejected. Repetition leaves settled decisions and unrelated reports unchanged.
+`revokeResident` atomically expires all open decisions authored by the departing resident, retains audit entries, and settles pending approval waiters as rejected. Repetition leaves settled decisions and unrelated reports unchanged. `expireRetiredRequests(triggerPrefix, reason)` expires open decisions whose trigger starts with a non-empty prefix, for requests whose owning process was removed, and settles their approval waiters as rejected.
 
 ### Storage
 
