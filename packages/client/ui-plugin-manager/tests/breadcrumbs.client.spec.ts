@@ -20,12 +20,11 @@ function setup() {
   const path = pluginBreadcrumbs({
     navigation, manager, ledger,
     resolveText: text => typeof text === 'string' ? text : text.en,
-    labels: () => ({ panel, more: 'More plugins' }),
+    panel: () => panel,
     subscribeLocale: (listener) => {
       locale.add(listener)
       return () => { locale.delete(listener) }
     },
-    installedTab: 'installed',
   })
   const labels = () => path.source.getSnapshot().map(crumb => crumb.label)
   const rename = (next: string) => {
@@ -42,8 +41,6 @@ describe('Plugins path', () => {
   it('names each level from the page to a bundle row and opens ancestors', async () => {
     const h = setup()
     expect(h.labels()).toEqual(['Plugins'])
-    h.view({ kind: 'more' })
-    expect(h.labels()).toEqual(['Plugins', 'More plugins'])
     h.view({ kind: 'package', name: bundle.name })
     expect(h.labels()).toEqual(['Plugins'])
     h.list([bundle])
@@ -52,12 +49,6 @@ describe('Plugins path', () => {
     expect(h.labels()).toEqual(['Plugins', bundle.name, row.moduleName])
     await h.open(1)
     expect(h.navigation.getSnapshot().view).toEqual({ kind: 'package', name: bundle.name })
-    h.view({ kind: 'row', name: bundle.name, rowId: row.rowId, from: 'more' })
-    expect(h.labels()).toEqual(['Plugins', 'More plugins', bundle.name, row.moduleName])
-    await h.open(2)
-    expect(h.navigation.getSnapshot().view).toEqual({ kind: 'package', name: bundle.name, from: 'more' })
-    await h.open(1)
-    expect(h.navigation.getSnapshot().view).toEqual({ kind: 'more' })
     await h.open(0)
     expect(h.navigation.getSnapshot().view).toEqual({ kind: 'list' })
     h.view({ kind: 'row', name: bundle.name, rowId: 'removed' })
@@ -85,7 +76,7 @@ describe('Plugins path', () => {
     expect(h.labels()).toEqual(['插件'])
     h.path.dispose()
     expect(h.locale.size).toBe(0)
-    h.view({ kind: 'more' })
+    h.view({ kind: 'item', id: 'search' })
     expect(h.labels()).toEqual(['插件'])
   })
 })

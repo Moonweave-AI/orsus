@@ -208,8 +208,17 @@ function renderTab(
   }
 }
 
+/** Close the open detail sheet through its footer command. */
+const closeSheet = (): void => { fireEvent.click(screen.getAllByRole('button', { name: en.close }).at(-1)!) }
+
+/** The add-plugin trigger; the header precedes the empty installed group's same-named command. */
+const addButton = (): HTMLElement => screen.getAllByRole('button', { name: en.installFromSource })[0]!
+
+/** The open detail sheet's content, apart from the cards behind it. */
+const inSheet = () => within(screen.getByTestId('plugin-detail-sheet'))
+
 describe('PluginManagerPage', () => {
-  it('shows no tabs without contributions, and switches between Installed and a contributed tab', () => {
+  it('shows Installed first with its count, and switches to a contributed tab', () => {
     const { actions, navigation, setTabs, set } = renderTab({ packages: [pkg()] }, {}, {
       'plugins.tab:discover': (_view, owner) => {
         const tab = owner as PluginTabProps
@@ -221,11 +230,10 @@ describe('PluginManagerPage', () => {
         )
       },
     })
-    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([`${en.installedTab}1`])
     setTabs([{ id: 'discover', label: 'Discover' }])
-    expect(screen.getByRole('tab', { name: 'Discover' }).getAttribute('aria-selected')).toBe('true')
-    expect(document.querySelector('[data-plugin-group="bundles"]')).toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: en.installedTab }))
+    expect(screen.getByRole('tab', { name: en.installedTab }).getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
     expect(navigation.getSnapshot().tab).toBe('discover')
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: 'Discover' }).id)
@@ -236,8 +244,7 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
     expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-better-sidebar' } })
     expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).not.toBeNull()
-    // A detail page hides the tabs; a contributed tab that leaves the ledger falls back to Installed.
-    expect(screen.queryByRole('tablist')).toBeNull()
+    // A contributed tab that leaves the ledger falls back to Installed.
     act(() => { navigation.actions.setView({ kind: 'list' }); navigation.actions.setTab('discover') })
     setTabs([])
     expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
@@ -251,28 +258,54 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('tabpanel', { name: en.installedTab })).toBeTruthy()
   })
 
-  it('keeps the Installed tab panel through loading and the More list out of the tabs', () => {
-    const worktree = '@moonweaveai/dsh-experimental-tool-worktree'
-    const { navigation, set } = renderTab({ status: 'loading', packages: [] }, {}, {
-      'plugins.tab:discover': (_view, owner) => (
-        <button type="button" onClick={() => { (owner as PluginTabProps).openPackage(worktree) }}>Discover open</button>
-      ),
-    }, {}, [{ id: 'discover', label: 'Discover' }])
+  it('keeps the Installed tab panel through loading and drops the count until the read succeeds', () => {
+    const { set } = renderTab({ status: 'loading' })
     const installed = screen.getByRole('tab', { name: en.installedTab })
-    fireEvent.click(installed)
+    expect(installed.textContent).toBe(en.installedTab)
     expect(document.getElementById(installed.getAttribute('aria-controls') as string)?.getAttribute('role')).toBe('tabpanel')
     set({ status: 'ready', packages: [] })
-    expect(screen.getByRole('tabpanel', { name: en.installedTab }).textContent).toBe(en.empty)
-    set({ packages: [pkg({ name: worktree, official: true, optional: true, installed: false, enabled: false })] })
-    act(() => { navigation.actions.setView({ kind: 'more' }) })
-    expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.queryByRole('tabpanel')).toBeNull()
-    act(() => { navigation.actions.setView({ kind: 'list' }) })
-    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
-    expect(document.querySelector(`[data-plugin-detail="${worktree}"]`)).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
-    expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
+    expect(installed.textContent).toBe(`${en.installedTab}0`)
+    expect(screen.getByText(en.installedEmpty)).toBeTruthy()
+  })
+
+  it('filters every installed group by the typed search and offers to clear an unmatched one', () => {
+    const { set } = renderTab(
+      { packages: [pkg({ name: 'dsh-alpha' }), pkg({ name: 'dsh-official-beta', official: true })] },
+      { items: [{ id: 'bash', label: 'Shell' }] },
+    )
+    const search = screen.getByRole('searchbox', { name: en.search })
+    const cards = () => screen.queryAllByRole('listitem').map(card => card.getAttribute('data-plugin-package') ?? card.getAttribute('data-plugin-item'))
+    expect(cards()).toEqual(['bash', 'dsh-official-beta', 'dsh-alpha'])
+    fireEvent.change(search, { target: { value: ' SHELL ' } })
+    expect(cards()).toEqual(['bash'])
+    expect(screen.queryByText(en.installedEmpty)).toBeNull()
+    fireEvent.change(search, { target: { value: 'nothing' } })
+    expect(cards()).toEqual([])
+    expect(screen.getByRole('status').textContent).toBe(en.searchEmpty)
+    fireEvent.click(screen.getByRole('button', { name: en.searchClear }))
+    expect(cards()).toHaveLength(3)
+    // A newly enabled bundle must not stay filtered out.
+    fireEvent.change(search, { target: { value: 'shell' } })
+    set({ highlight: 'dsh-alpha' })
+    expect(cards()).toHaveLength(3)
+  })
+
+  it('leads the empty installed group to the market when a tab offers it, else to the install dialog', () => {
+    const { actions, navigation, setTabs } = renderTab()
+    const group = () => document.querySelector('[data-plugin-group="bundles"]') as HTMLElement
+    fireEvent.click(within(group()).getByRole('button', { name: en.installFromSource }))
+    expect(actions.openInstall).toHaveBeenCalledOnce()
+    setTabs([{ id: 'discover', label: 'Discover' }])
+    fireEvent.click(within(group()).getByRole('button', { name: en.browseMarket }))
+    expect(navigation.getSnapshot().tab).toBe('discover')
+  })
+
+  it('offers the market in the add menu while a tab contributes it', () => {
+    const { navigation } = renderTab({ packages: [pkg()] }, {}, {}, {}, [{ id: 'discover', label: 'Discover' }])
+    fireEvent.click(addButton())
+    fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(en.browseMarket) }))
+    expect(navigation.getSnapshot().tab).toBe('discover')
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('shows a confirmed version by name above its spec, as a check and a refusal with retry, without the spec form or another registry', () => {
@@ -336,7 +369,7 @@ describe('PluginManagerPage', () => {
       'plugins.add.actions:': (_view, owner) => <MenuItemButton
         onSelect={() => { (owner as PluginAddActionsProps).onDismiss() }}>Create a plugin</MenuItemButton>,
     })
-    const add = screen.getByRole('button', { name: en.chooseAddMethod })
+    const add = addButton()
     add.focus()
     expect(fireEvent.keyDown(add, { key: 'Tab' })).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
@@ -358,7 +391,7 @@ describe('PluginManagerPage', () => {
     b.actions.openInstall.mockImplementation(() => {
       b.set({ install: { ...IDLE_INSTALL, open: true } })
     })
-    const add = screen.getByRole('button', { name: en.chooseAddMethod })
+    const add = addButton()
     add.focus()
     fireEvent.click(add)
     expect(b.actions.openInstall).not.toHaveBeenCalled()
@@ -368,49 +401,6 @@ describe('PluginManagerPage', () => {
     expect(b.actions.openInstall).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en.installSpecLabel }))
-  })
-
-  it('keeps primary installation and mouse-selected creation on separate buttons', () => {
-    const createPlugin = vi.fn()
-    const { actions } = renderTab({}, {}, {
-      'plugins.add.actions:': (_view, owner) => <MenuItemButton onSelect={() => {
-        (owner as PluginAddActionsProps).onDismiss()
-        createPlugin()
-      }}><span>Create a plugin</span><span>Describe it to the agent</span></MenuItemButton>,
-    })
-    const add = screen.getByRole('button', { name: en.installFromSource })
-    const more = screen.getByRole('button', { name: en.chooseAddMethod })
-    expect(add.getAttribute('aria-haspopup')).toBeNull()
-    expect(more.getAttribute('aria-haspopup')).toBe('menu')
-    fireEvent.pointerDown(add, { pointerType: 'mouse', button: 0 })
-    fireEvent.pointerUp(add, { pointerType: 'mouse', button: 0 })
-    fireEvent.click(add)
-    expect(actions.openInstall).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('menu')).toBeNull()
-    actions.openInstall.mockClear()
-    for (const label of ['Create a plugin', 'Describe it to the agent']) {
-      fireEvent.pointerDown(more, { pointerType: 'mouse', button: 0 })
-      fireEvent.pointerUp(more, { pointerType: 'mouse', button: 0 })
-      fireEvent.click(more)
-      expect(more.getAttribute('aria-expanded')).toBe('true')
-      expect(actions.openInstall).not.toHaveBeenCalled()
-      const target = screen.getByText(label)
-      fireEvent.pointerDown(target, { pointerType: 'mouse', button: 0 })
-      fireEvent.pointerUp(target, { pointerType: 'mouse', button: 0 })
-      fireEvent.click(target)
-      expect(screen.queryByRole('menu')).toBeNull()
-      expect(more.getAttribute('aria-expanded')).toBe('false')
-      expect(actions.openInstall).not.toHaveBeenCalled()
-    }
-    expect(createPlugin).toHaveBeenCalledTimes(2)
-    fireEvent.click(more)
-    const install = screen.getByText(en.installExisting)
-    fireEvent.pointerDown(install, { pointerType: 'mouse', button: 0 })
-    fireEvent.pointerUp(install, { pointerType: 'mouse', button: 0 })
-    fireEvent.click(install)
-    expect(actions.openInstall).toHaveBeenCalledOnce()
-    expect(createPlugin).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('opens the requested bundle after its inventory arrives and falls back when it is absent', () => {
@@ -462,8 +452,7 @@ describe('PluginManagerPage', () => {
     expect(loading.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true')
     expect(loading.querySelector('button, input, [data-state="ongoing"]')).toBeNull()
     expect(document.querySelector('[data-plugin-panel]')?.getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByRole('button', { name: en.installFromSource })).toHaveProperty('disabled', true)
-    expect(screen.getByRole('button', { name: en.chooseAddMethod })).toHaveProperty('disabled', true)
+    expect(addButton()).toHaveProperty('disabled', true)
     set({ status: 'unavailable' })
     expect(screen.queryByRole('status', { name: en.loading })).toBeNull()
     expect(screen.getByRole('status').querySelector('[data-state="idle"]')).not.toBeNull()
@@ -474,8 +463,8 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: en.refresh }))
     expect(actions.refresh).toHaveBeenCalledTimes(2)
     set({ status: 'ready' })
-    expect(screen.getByText(en.empty)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.installFromSource }))
+    expect(screen.getByText(en.installedEmpty)).toBeTruthy()
+    fireEvent.click(addButton().closest('section')!.querySelector('[data-plugin-group="bundles"] button') as HTMLElement)
     expect(actions.openInstall).toHaveBeenCalledTimes(1)
   })
 
@@ -555,7 +544,8 @@ describe('PluginManagerPage', () => {
       set({ status: 'error', refreshStatus: 'failed' })
       const alert = screen.getByRole('alert')
       expect(alert.textContent).toBe(dict.refreshError)
-      expect(document.querySelector('[data-plugin-panel]')?.contains(alert)).toBe(true)
+      const owner = view === 'list' ? document.querySelector('[data-plugin-panel]') : screen.getByTestId('plugin-detail-sheet')
+      expect(owner?.contains(alert)).toBe(true)
       fireEvent.click(screen.getByRole('button', { name: dict.retry }))
       set({ refreshStatus: 'refreshing' })
       expect(screen.queryByRole('alert')).toBeNull()
@@ -639,7 +629,7 @@ describe('PluginManagerPage', () => {
       '@moonweaveai/dsh-experimental-agent-team-profile', 'dsh-better-sidebar', 'dsh-broken', 'dsh-protected', '@acme/dsh-tool', 'dsh-selected',
     ])
     expect(cards.map(card => card.getAttribute('data-plugin-status'))).toEqual(['disabled', 'running', 'problem', 'running', 'disabled', 'problem'])
-    // Group titles have no counts; the official bundle retains its experimental marker.
+    // The official bundle retains its experimental marker.
     expect(screen.getByRole('heading', { name: en.bundlesTitle })).toBeTruthy()
     expect(screen.getByRole('heading', { name: en.extensionsTitle })).toBeTruthy()
     expect(document.querySelector('[data-plugin-count]')).toBeNull()
@@ -684,7 +674,7 @@ describe('PluginManagerPage', () => {
         name, installed, error: { code: 'operation-error', diagnostic: 'Unreadable bundle' },
       })),
     })
-    expect(screen.getByText(en.empty)).toBeTruthy()
+    expect(screen.getByText(en.installedEmpty)).toBeTruthy()
     expect(screen.queryAllByRole('listitem')).toHaveLength(0)
     expect(document.querySelectorAll('[data-plugin-count]')).toHaveLength(0)
   })
@@ -695,7 +685,8 @@ describe('PluginManagerPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'dsh-retired') }))
     const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
-    fireEvent.click(within(detail).getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-retired') }))
+    expect(detail).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-retired') }))
     expect(actions.uninstall).toHaveBeenCalledExactlyOnceWith('dsh-retired')
   })
 
@@ -742,10 +733,10 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: zh.openDetail.replace('{name}', title(zh)) }))
     for (const dict of [zh, en]) {
       setLanguage(dict)
-      expect(screen.getByRole('heading', { level: 3 }).textContent).toBe(title(dict))
-      expect(screen.getByText(description(dict))).toBeTruthy()
+      expect(inSheet().getByRole('heading', { level: 3 }).textContent).toBe(title(dict))
+      expect(inSheet().getByText(description(dict))).toBeTruthy()
       expect(document.querySelector('[data-plugin-name]')?.textContent).toBe(name)
-      expect(screen.getByRole('switch', { name: dict.enableToggle.replace('{name}', title(dict)) })).toBeTruthy()
+      expect(inSheet().getByRole('switch', { name: dict.enableToggle.replace('{name}', title(dict)) })).toBeTruthy()
       expect(screen.getByRole('button', { name: dict.uninstallLabel.replace('{name}', title(dict)) })).toBeTruthy()
     }
     fireEvent.click(screen.getByRole('button', { name: en.uninstallLabel.replace('{name}', title(en)) }))
@@ -802,7 +793,7 @@ describe('PluginManagerPage', () => {
     fireEvent.error(chinese)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByRole('status').textContent).toBe(zh.previewUnavailable)
-    fireEvent.click(screen.getByRole('switch', { name: zh.enableToggle.replace('{name}', name) }))
+    fireEvent.click(inSheet().getByRole('switch', { name: zh.enableToggle.replace('{name}', name) }))
     expect(actions.setEnabled).toHaveBeenCalledWith(name, true)
     setLanguage(en)
     expect(screen.getByRole('img').getAttribute('src')).toBe(english)
@@ -822,7 +813,7 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: `View ${name}` }))
     const image = screen.getByRole('img')
     expect(image.getAttribute('src')).toMatch(/voice-input-preview\.svg$/u)
-    expect(screen.getByText(description).compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(inSheet().getByText(description).compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(image.compareDocumentPosition(screen.getByRole('heading', { name: en.partsLabel })) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy()
     setLanguage(zh)
@@ -842,17 +833,17 @@ describe('PluginManagerPage', () => {
     fireEvent.click(enable)
     expect(actions.setEnabled).toHaveBeenCalledExactlyOnceWith('dsh-better-sidebar', true)
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'dsh-better-sidebar') }))
-    expect(screen.getByText(en.metadataError.replace('{error}', error))).toBeTruthy()
+    expect(inSheet().getByText(en.metadataError.replace('{error}', error))).toBeTruthy()
     const uninstall = screen.getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-better-sidebar') })
     expect(uninstall).toHaveProperty('disabled', false)
     fireEvent.click(uninstall)
     expect(actions.uninstall).toHaveBeenCalledExactlyOnceWith('dsh-better-sidebar')
 
     setLanguage(zh)
-    expect(screen.getByText(zh.metadataError.replace('{error}', error))).toBeTruthy()
+    expect(inSheet().getByText(zh.metadataError.replace('{error}', error))).toBeTruthy()
     set({ packages: [pkg({ meta: { title: 'Literal title', description: { en: 'English fallback.' } } })] })
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Literal title')
-    expect(screen.getByText('English fallback.')).toBeTruthy()
+    expect(inSheet().getByRole('heading', { level: 3 }).textContent).toBe('Literal title')
+    expect(inSheet().getByText('English fallback.')).toBeTruthy()
     expect(document.querySelector('[data-package-meta-error]')).toBeNull()
   })
 
@@ -897,12 +888,12 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', englishTitle) }))
     for (const { dict, title, description } of languages) {
       setLanguage(dict)
-      expect(screen.getByRole('heading', { level: 3 }).textContent).toBe(title)
+      expect(inSheet().getByRole('heading', { level: 3 }).textContent).toBe(title)
       if (description === undefined) {
-        expect(screen.queryByText(chineseDescription)).toBeNull()
-        expect(screen.queryByText(dict === zh ? '暂无描述。' : 'No description.')).toBeNull()
+        expect(inSheet().queryByText(chineseDescription)).toBeNull()
+        expect(inSheet().queryByText(dict === zh ? '暂无描述。' : 'No description.')).toBeNull()
       } else {
-        expect(screen.getByText(description)).toBeTruthy()
+        expect(inSheet().getByText(description)).toBeTruthy()
       }
     }
   })
@@ -1055,12 +1046,12 @@ describe('PluginManagerPage', () => {
       'plugins.row.config:dsh-better-sidebar#sidebar': view => view === 'summary' ? 'The sidebar row.' : <form aria-label="row form" />,
     }
 
-    it('keeps configuration and installed plugins on the main list and shows all official plugins on the secondary page', () => {
+    it('groups built-in entries, every official bundle, and installed packages, opening each in one sheet', () => {
       const team = '@moonweaveai/dsh-experimental-agent-team-profile'
-      renderTab(
+      const b = renderTab(
         { packages: [
           pkg({ name: '@moonweaveai/dsh-experimental-badge-skill-bundle', official: true, enabled: false }),
-          pkg({ name: '@moonweaveai/dsh-experimental-agent-team-profile', installed: false, optional: true, removable: false, enabled: false }),
+          pkg({ name: team, installed: false, optional: true, removable: false, enabled: false }),
           pkg({ name: '@moonweaveai/dsh-subagent-claude-code', official: true, availability: 'missing', installed: false, enabled: false }),
           pkg({ name: '@moonweaveai/dsh-subagent-codex', official: true, enabled: false }),
           pkg({ name: '@moonweaveai/dsh-experimental-tool-worktree', official: true, enabled: false }),
@@ -1070,120 +1061,45 @@ describe('PluginManagerPage', () => {
         { items: [{ id: 'bash', label: 'Shell' }] },
         bodies,
       )
-      const basic = document.querySelector('[data-plugin-group="basic"]') as HTMLElement
-      const extensions = document.querySelector('[data-plugin-group="extensions"]') as HTMLElement
-      expect(document.querySelector('[data-plugin-group="more"]')).toBeNull()
-      expect([...document.querySelectorAll('[data-plugin-group]')].map(group => group.getAttribute('data-plugin-group')))
+      const group = (id: string) => document.querySelector(`[data-plugin-group="${id}"]`) as HTMLElement
+      expect([...document.querySelectorAll('[data-plugin-group]')].map(node => node.getAttribute('data-plugin-group')))
         .toEqual(['basic', 'extensions', 'bundles'])
-      expect(within(basic).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['bash'])
-      expect(within(extensions).getByRole('heading', { name: en.extensionsTitle })).toBeTruthy()
-      expect(within(extensions).getByRole('button', { name: en.moreAction }).textContent).toBe(en.moreAction)
-      expect(within(extensions).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package')))
-        .toEqual(['@moonweaveai/dsh-experimental-agent-team-profile', '@acme/new-official'])
-      expect(document.querySelector('[data-plugin-count]')).toBeNull()
-      expect(within(basic).getByText('Limits every command.')).toBeTruthy()
-      expect(within(basic).queryByRole('switch', { name: en.enableToggle.replace('{name}', 'Shell') })).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', team) }))
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-      expect(screen.getByRole('heading', { name: en.title, level: 1 })).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      expect(screen.queryByRole('heading', { name: en.moreTitle, level: 3 })).toBeNull()
-      expect([...document.querySelectorAll('[data-plugin-group]')].map(group => group.getAttribute('data-plugin-group')))
-        .toEqual(['more'])
-      const more = document.querySelector('[data-plugin-group="more"]') as HTMLElement
-      expect(within(more).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package')))
+      expect(within(group('basic')).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-item'))).toEqual(['bash'])
+      expect(within(group('basic')).getByText(en.statusBuiltIn)).toBeTruthy()
+      expect(within(group('basic')).queryByRole('switch')).toBeNull()
+      expect(within(group('extensions')).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package')))
         .toEqual([team, '@acme/new-official', '@moonweaveai/dsh-experimental-tool-worktree', '@moonweaveai/dsh-experimental-badge-skill-bundle', '@moonweaveai/dsh-subagent-codex', '@moonweaveai/dsh-subagent-claude-code'])
-      expect(document.querySelector('[data-plugin-package="dsh-better-sidebar"]')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', team) }))
-      fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-      expect(document.querySelector('[data-plugin-group="more"]')).toBeNull()
-      expect(document.querySelector('[data-plugin-package="dsh-better-sidebar"]')).not.toBeNull()
+      expect(screen.getByRole('tab', { name: en.installedTab }).textContent).toBe(`${en.installedTab}8`)
       fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') }))
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
       const detail = document.querySelector('[data-plugin-item-detail="bash"]') as HTMLElement
       expect(within(detail).getByRole('heading', { level: 3 }).textContent).toBe('Shell')
       expect(within(detail).getByText('Limits every command.')).toBeTruthy()
       expect(within(detail).getByRole('form', { name: 'bash form' })).toBeTruthy()
-      fireEvent.click(within(detail).getByRole('button', { name: en.backToList }))
-      expect(document.querySelector('[data-plugin-item-detail]')).toBeNull()
-      expect(screen.getByRole('heading', { name: en.basicTitle })).toBeTruthy()
-    })
-
-    it('returns from package details to the secondary page and retains it across React remounts', () => {
-      const name = '@moonweaveai/dsh-experimental-terminal-bundle'
-      const b = renderTab({ packages: [pkg({ name, official: true, enabled: false })] })
-      fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', name) }))
-      fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      b.hidePage()
-      b.showPage()
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).not.toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-    })
-
-    it('pins a bundle the profile picks onto the main list, in its full-list place', () => {
-      const team = '@moonweaveai/dsh-experimental-agent-team-profile'
-      const first = '@moonweaveai/dsh-experimental-tool-worktree'
-      const second = '@moonweaveai/dsh-experimental-cot-translation-bundle'
-      const entry = (name: string, enabled: boolean): PackageView => pkg({ name, official: true, enabled })
-      const b = renderTab({ packages: [entry(second, true), entry(team, true), entry(first, false)] })
-      const cards = (group: 'extensions' | 'more'): (string | null)[] => {
-        const list = document.querySelector(`[data-plugin-group="${group}"]`) as HTMLElement
-        return within(list).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package'))
-      }
-      expect(cards('extensions')).toEqual([team, second])
-      fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-      expect(cards('more')).toEqual([team, first, second])
-      fireEvent.click(screen.getByRole('switch', { name: en.enableToggle.replace('{name}', first) }))
-      expect(b.actions.setEnabled).toHaveBeenCalledWith(first, true)
-      b.set({ packages: [entry(second, true), entry(team, true), entry(first, true)] })
-      expect(cards('more')).toEqual([team, first, second])
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-      expect(cards('extensions')).toEqual([team, first, second])
-      fireEvent.click(screen.getByRole('switch', { name: en.enableToggle.replace('{name}', first) }))
-      expect(b.actions.setEnabled).toHaveBeenCalledWith(first, false)
-      b.set({ packages: [entry(second, true), entry(team, true), entry(first, false)] })
-      expect(cards('extensions')).toEqual([team, second])
-      fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-      expect(cards('more')).toEqual([team, first, second])
-    })
-
-    it('returns a held-back bundle opened outside the lists to the list that shows it', () => {
-      const name = '@moonweaveai/dsh-experimental-terminal-bundle'
-      const b = renderTab({ packages: [pkg({ name, official: true, enabled: false })] })
-      act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
-      expect(document.querySelector(`[data-plugin-detail="${name}"]`)).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      b.set({ packages: [pkg({ name, official: true, enabled: true })] })
-      act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+      // The page and its cards stay behind the sheet.
       expect(screen.getByRole('heading', { name: en.title, level: 1 })).toBeTruthy()
+      expect(group('basic')).toBeTruthy()
+      closeSheet()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(b.navigation.getSnapshot().view).toEqual({ kind: 'list' })
     })
 
-    it('starts on the main list when the navigation store is recreated', () => {
+    it('starts on the installed list when the navigation store is recreated', () => {
       const first = createNavigationStore().create()
-      first.actions.setView({ kind: 'more' })
-      expect(createNavigationStore().create().getSnapshot()).toEqual({ tab: null, view: { kind: 'list' } })
+      first.actions.setView({ kind: 'item', id: 'bash' })
+      expect(createNavigationStore().create().getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
     })
 
-    it('counts an official plugin as content: the empty line waits for a page with nothing at all', () => {
+    it('renders a built-in entry\'s summary and form', () => {
       const errors = vi.spyOn(console, 'error')
       onTestFinished(() => { errors.mockRestore() })
       renderTab({ packages: [] }, { items: [{ id: 'bash', label: 'Shell' }] }, {
         ...bodies,
         'plugins.item:bash': view => view === 'summary' ? <div>Limits every command.</div> : <form aria-label="bash form" />,
       })
-      expect(screen.queryByText(en.empty)).toBeNull()
       expect(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') })).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') }))
-      expect(screen.getByText('Limits every command.')).toBeTruthy()
+      expect(inSheet().getByText('Limits every command.')).toBeTruthy()
       expect(screen.getByRole('form', { name: 'bash form' })).toBeTruthy()
       expect(errors).not.toHaveBeenCalled()
     })
@@ -1220,10 +1136,9 @@ describe('PluginManagerPage', () => {
       expect(within(detail).queryByRole('button', { name: en.configureRow.replace('{name}', 'dsh-better-sidebar') })).toBeNull()
     })
 
-    it.each([false, true])('opens row configuration and returns to the bundle and originating list, from secondary page: %s', (fromMore) => {
+    it.each([false, true])('opens row configuration in the bundle sheet and returns to the bundle, official: %s', (official) => {
       const theme = row({ rowId: 'theme', moduleName: 'dsh-better-sidebar/theme', entryId: 'include:theme' as PluginEntryId })
-      renderTab({ packages: [pkg({ official: fromMore, rows: [row(), theme] })] }, { rows: new Set(['dsh-better-sidebar#sidebar']) }, bodies)
-      if (fromMore) fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
+      renderTab({ packages: [pkg({ official, rows: [row(), theme] })] }, { rows: new Set(['dsh-better-sidebar#sidebar']) }, bodies)
       fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'dsh-better-sidebar') }))
       expect(screen.queryByRole('button', { name: en.configureRow.replace('{name}', 'dsh-better-sidebar/theme') })).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: en.configureRow.replace('{name}', 'dsh-better-sidebar') }))
@@ -1236,8 +1151,9 @@ describe('PluginManagerPage', () => {
       fireEvent.click(within(page).getByRole('button', { name: en.backToPackage.replace('{name}', 'dsh-better-sidebar') }))
       expect(document.querySelector('[data-plugin-row-detail]')).toBeNull()
       expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: fromMore ? en.backToPackage.replace('{name}', en.moreTitle) : en.backToList }))
-      expect(screen.getByRole('heading', { name: fromMore ? en.moreTitle : en.title, level: 1 })).toBeTruthy()
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      closeSheet()
+      expect(screen.queryByRole('dialog')).toBeNull()
     })
   })
 
@@ -1291,7 +1207,7 @@ describe('PluginManagerPage', () => {
       expect(within(page).getByRole('region', { name: 'section row dsh-better-sidebar#sidebar' })).toBeTruthy()
       expect(subjects.at(-1)).toMatchObject({ kind: 'row', row: { rowId: 'sidebar', moduleName: 'dsh-better-sidebar', enabled: true } })
       fireEvent.click(within(page).getByRole('button', { name: en.backToPackage.replace('{name}', 'dsh-better-sidebar') }))
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+      closeSheet()
 
       fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Shell') }))
       const item = document.querySelector('[data-plugin-item-detail="bash"]') as HTMLElement
@@ -1314,8 +1230,8 @@ describe('PluginManagerPage', () => {
     const { setLanguage } = renderTab({ packages: [pkg({ name, meta: { description: { en: 'Third-party description.' } } })] })
     setLanguage(zh)
     fireEvent.click(screen.getByRole('button', { name: zh.openDetail.replace('{name}', name) }))
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe(name)
-    expect(screen.getByText('Third-party description.')).toBeTruthy()
+    expect(inSheet().getByRole('heading', { level: 3 }).textContent).toBe(name)
+    expect(inSheet().getByText('Third-party description.')).toBeTruthy()
     expect(document.querySelector('[data-plugin-name]')?.textContent).toBe(name)
   })
 
@@ -1417,7 +1333,7 @@ describe('PluginManagerPage', () => {
     // The version sits beside the name as a tag; the crumb only leads back.
     expect(within(detail).getByText('v0.16.0')).toBeTruthy()
     expect(document.querySelector('[data-plugin-name]')?.textContent).toBe('dsh-better-sidebar')
-    expect(within(detail).getByRole('button', { name: en.backToList }).textContent).toBe(en.crumbRoot)
+    expect(screen.getAllByRole('button', { name: en.close }).length).toBeGreaterThan(0)
     expect(within(detail).getByText('A sidebar.')).toBeTruthy()
     // The rows, in order, with their state and their module.
     const rows = within(detail).getAllByRole('listitem').filter(item => item.hasAttribute('data-plugin-row'))
@@ -1427,7 +1343,7 @@ describe('PluginManagerPage', () => {
     expect(within(detail).getByRole('switch', { name: en.partToggle.replace('{name}', 'dsh-better-sidebar/theme') })).toBeTruthy()
     expect(within(detail).getByText(en.rowPhaseActive)).toBeTruthy()
     expect(within(detail).getByText(en.partOff)).toBeTruthy()
-    fireEvent.click(within(detail).getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-better-sidebar') }))
+    fireEvent.click(screen.getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-better-sidebar') }))
     expect(actions.uninstall).toHaveBeenCalledWith('dsh-better-sidebar')
     fireEvent.click(within(detail).getByRole('switch', { name: en.enableToggle.replace('{name}', 'dsh-better-sidebar') }))
     expect(actions.setEnabled).toHaveBeenCalledWith('dsh-better-sidebar', false)
@@ -1435,7 +1351,7 @@ describe('PluginManagerPage', () => {
     set({ packages: [pkg({ error: { code: 'operation-error', diagnostic: 'unreadable' }, readOnlyReason: 'management-required' })] })
     expect(within(detail).getByText(`${en.reasonLabel}: unreadable`)).toBeTruthy()
     expect(within(detail).getByText(en.reasonManagementRequired)).toBeTruthy()
-    expect(within(detail).getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-better-sidebar') })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: en.uninstallLabel.replace('{name}', 'dsh-better-sidebar') })).toHaveProperty('disabled', true)
     expect(within(detail).getByText(en.partsEmpty)).toBeTruthy()
     set({ packages: [pkg({ error: { code: 'not-bundle' } })] })
     expect(within(detail).getByText(`${en.reasonLabel}: ${en.reasonNotBundle}`)).toBeTruthy()
@@ -1446,7 +1362,7 @@ describe('PluginManagerPage', () => {
     expect(within(detail).getByText(`${en.reasonLabel}: ${incompatibleText()} ${incompatibleText('other')} ${en.reasonIncompatibleInstalled}`)).toBeTruthy()
     set({ packages: [pkg({ error: { code: 'incompatible-version' } })] })
     expect(within(detail).getByText(`${en.reasonLabel}: ${en.reasonIncompatibleVersionUnnamed} ${en.reasonIncompatibleInstalled}`)).toBeTruthy()
-    fireEvent.click(within(detail).getByRole('button', { name: en.backToList }))
+    closeSheet()
     expect(document.querySelector('[data-plugin-detail]')).toBeNull()
     // A bundle that leaves the list drops back to the cards.
     const { version: _version, ...unversioned } = pkg()
@@ -1456,7 +1372,7 @@ describe('PluginManagerPage', () => {
     expect(screen.queryByText(en.versionTag.replace('{version}', '0.16.0'))).toBeNull()
     set({ packages: [] })
     expect(document.querySelector('[data-plugin-detail]')).toBeNull()
-    expect(screen.getByText(en.empty)).toBeTruthy()
+    expect(screen.getByText(en.installedEmpty)).toBeTruthy()
   })
 
   it('switches the rows of a bundle that is on, filters a long list, and locks what the Host will not address', () => {
@@ -2188,44 +2104,6 @@ describe('PluginManagerPage', () => {
     }
   })
 
-  it('highlights only the visible list and does not extend the mark when navigating or refreshing', () => {
-    vi.useFakeTimers()
-    const name = '@moonweaveai/dsh-experimental-terminal-bundle'
-    const scrollIntoView = vi.fn()
-    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
-    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
-    try {
-      const { actions, set } = renderTab({ packages: [
-        pkg({ name, official: true, enabled: false }),
-        pkg({ name: '@moonweaveai/dsh-subagent-codex', official: true, enabled: false }),
-      ] })
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-      set({ highlight: name })
-      expect(screen.getByRole('heading', { name: en.title, level: 1 })).toBeTruthy()
-      expect(scrollIntoView).not.toHaveBeenCalled()
-      set({ highlight: null })
-      fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
-      set({ highlight: name })
-      expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)?.hasAttribute('data-plugin-highlight')).toBe(true)
-      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center', behavior: 'smooth' })
-      act(() => { vi.advanceTimersByTime(1_600) })
-      fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-      expect(screen.getByRole('heading', { name: en.title, level: 1 })).toBeTruthy()
-      expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-      expect(scrollIntoView).toHaveBeenCalledTimes(1)
-      set({ packages: [pkg({ name, official: true, enabled: false })] })
-      act(() => { vi.advanceTimersByTime(799) })
-      expect(actions.clearHighlight).not.toHaveBeenCalled()
-      act(() => { vi.advanceTimersByTime(1) })
-      expect(actions.clearHighlight).toHaveBeenCalledTimes(1)
-    } finally {
-      if (descriptor === undefined) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
-      else Object.defineProperty(Element.prototype, 'scrollIntoView', descriptor)
-      vi.useRealTimers()
-    }
-  })
-
   it('keeps edited configuration open and preserves explicit detail navigation after remounting with a highlight', () => {
     const b = renderTab({ packages: [pkg()] }, { items: [{ id: 'bash', label: 'Shell' }] }, {
       'plugins.item:bash': view => view === 'page' ? <input aria-label="Draft setting" defaultValue="original" /> : null,
@@ -2349,7 +2227,7 @@ describe('PluginManagerPage', () => {
       ...IDLE_INSTALL, open: true, phase: 'unconfirmed', requestId: 'pending-install' as PluginInstallRequestId,
       failure: { reason: 'offline', uncertainty: 'cancellation' },
     } })
-    expect(screen.queryByRole('button', { name: en.chooseAddMethod })).toBeNull()
+    expect(document.querySelector('button[aria-haspopup="menu"]')).toBeNull()
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.installViewTask }))
     expect(actions.openInstall).toHaveBeenCalledOnce()
@@ -2361,14 +2239,13 @@ describe('PluginManagerPage', () => {
   })
 })
 
-it.each([false, true])('opens activation guidance details and returns to the originating list (experimental: %s)', (fromMore) => {
-  const name = fromMore ? '@moonweaveai/dsh-experimental-terminal-bundle' : 'dsh-better-sidebar'
-  const bundle = pkg({ name, official: fromMore })
+it.each([false, true])('opens activation guidance details and closes back to the list (official: %s)', (official) => {
+  const name = official ? '@moonweaveai/dsh-experimental-terminal-bundle' : 'dsh-better-sidebar'
+  const bundle = pkg({ name, official })
   const { set, actions } = renderTab({ packages: [{ ...bundle, enabled: false }] }, { bundles: new Set([name]) }, {
     [`plugins.bundle.activation:${name}`]: (_view, owner) => <button onClick={(owner as PluginActivationOwnerProps).onOpenDetails}>Go to setup</button>,
     [`plugins.bundle.config:${name}`]: () => <div>Bundle setup</div>,
   })
-  if (fromMore) fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
   expect(screen.queryByText('Go to setup')).toBeNull()
   set({ packages: [bundle] })
   expect(screen.queryByText('Go to setup')).toBeNull()
@@ -2382,8 +2259,8 @@ it.each([false, true])('opens activation guidance details and returns to the ori
   fireEvent.click(screen.getByText('Go to setup'))
   expect(screen.getByText('Bundle setup')).toBeTruthy()
   expect(screen.queryByText('Go to setup')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: fromMore ? en.backToPackage.replace('{name}', en.moreTitle) : en.backToList }))
-  expect(screen.getByRole('heading', { name: fromMore ? en.moreTitle : en.title, level: 1 })).toBeTruthy()
+  closeSheet()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('dismisses activation guidance until the user enables the bundle again', () => {
@@ -2426,15 +2303,13 @@ describe('on-demand Official bundles', () => {
     installTarget: { spec: `${name}@2.0.0`, version: '2.0.0' },
   })
 
-  it('keeps one card on the secondary page before installation, after installation, and after removal', () => {
+  it('keeps one card in the official group before installation, after installation, and after removal', () => {
     const entry = catalog()
     const { actions, set } = renderTab({ packages: [entry] })
-    expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     const assertOfficial = () => {
       expect(document.querySelectorAll(`[data-plugin-package="${name}"]`)).toHaveLength(1)
-      expect(document.querySelector('[data-plugin-group="more"]')?.contains(document.querySelector(`[data-plugin-package="${name}"]`))).toBe(true)
-      expect(document.querySelector('[data-plugin-group="bundles"]')).toBeNull()
+      expect(document.querySelector('[data-plugin-group="extensions"]')?.contains(document.querySelector(`[data-plugin-package="${name}"]`))).toBe(true)
+      expect(document.querySelector('[data-plugin-group="bundles"] [data-plugin-package]')).toBeNull()
     }
     assertOfficial()
     expect(screen.getByText(en.statusNotInstalled)).toBeTruthy()
@@ -2452,33 +2327,30 @@ describe('on-demand Official bundles', () => {
       status: 'accepted', kind: 'registry', name, version: '2.0.0', spec: `${name}@2.0.0`, registry: null,
       bundle: true, selection: true, saveExact: true,
     } } })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     expect(screen.getByRole('switch', { name: en.enableToggle.replace('{name}', title) }).hasAttribute('disabled')).toBe(true)
   })
 
   it('offers an explicit update and displays installed and target versions', () => {
     const entry = { ...catalog(), installed: true, availability: 'profile' as const, removable: true, version: '1.0.0' }
     const { actions } = renderTab({ packages: [entry] })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     expect(screen.getByText(en.statusUpdateAvailable)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', title) }))
     const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
     expect(within(detail).getByText('1.0.0')).toBeTruthy()
     expect(within(detail).getByText('2.0.0')).toBeTruthy()
-    fireEvent.click(within(detail).getByRole('button', { name: en.updateLabel.replace('{name}', title) }))
+    fireEvent.click(screen.getByRole('button', { name: en.updateLabel.replace('{name}', title) }))
     expect(actions.update).toHaveBeenCalledWith(name)
   })
 
   it.each([undefined, `${name}@1.0.0`])('retains dependency source=%s beside unavailable status and the update action', (source) => {
     renderTab({ packages: [{ ...catalog(), ...source === undefined ? {} : { source }, installed: true, removable: true, error: { code: 'operation-error', diagnostic: 'Unreadable package files' } }] })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     expect(screen.getByText(en.statusMissingFiles)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', title) }))
     const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
     expect(within(detail).queryByText(en.statusNotInstalled)).toBeNull()
     if (source !== undefined) expect(within(detail).getByText(source).tagName).toBe('CODE')
     expect(within(detail).queryAllByText(en.statusMissingFiles)).not.toEqual([])
-    expect(within(detail).getByRole('button', { name: en.updateLabel.replace('{name}', title) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.updateLabel.replace('{name}', title) })).toBeTruthy()
   })
 
   it.each([
@@ -2492,20 +2364,18 @@ describe('on-demand Official bundles', () => {
     const entry: PackageView = { ...catalog(), installed: true, availability: 'profile', removable: true, version: '2.0.0',
       installTarget: { spec, version: '2.0.0' }, ...source === undefined ? {} : { source } }
     renderTab({ packages: [entry] })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     expect(screen.queryByText(en.statusUpdateAvailable) !== null).toBe(expected)
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', title) }))
     const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
     expect(within(detail).getByText(en.sourceTargetSpec)).toBeTruthy()
     expect(within(detail).getAllByText(spec).every(element => element.tagName === 'CODE')).toBe(true)
-    expect(within(detail).queryByRole('button', { name: en.updateLabel.replace('{name}', title) }) !== null).toBe(expected)
+    expect(screen.queryByRole('button', { name: en.updateLabel.replace('{name}', title) }) !== null).toBe(expected)
   })
 
   it('allows Off while an enabled source bundle has no usable installation target', () => {
     const { installTarget: _target, ...entry } = catalog()
     const { actions, set } = renderTab({ packages: [{ ...entry, enabled: true,
       error: { code: 'operation-error', diagnostic: 'Source package is not built' } }] })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     const toggle = screen.getByRole('switch', { name: en.enableToggle.replace('{name}', title) })
     expect(toggle.hasAttribute('disabled')).toBe(false)
     fireEvent.click(toggle)
@@ -2516,11 +2386,10 @@ describe('on-demand Official bundles', () => {
 
   it('does not present an absent catalog package as built in or as an empty loaded component list', () => {
     renderTab({ packages: [catalog()] })
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', title) }))
     const detail = document.querySelector('[data-plugin-detail]') as HTMLElement
     expect(within(detail).queryByText(en.sourceBuiltIn)).toBeNull()
-    expect(within(detail).queryByRole('button', { name: en.uninstallLabel.replace('{name}', title) })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.uninstallLabel.replace('{name}', title) })).toBeNull()
     expect(detail.querySelector('[data-plugin-rows]')).toBeNull()
   })
 })

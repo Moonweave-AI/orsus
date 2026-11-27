@@ -109,6 +109,9 @@ const card = (name: string) => within(document.querySelector(`[data-market-entry
 const openMenu = (name: RegExp | string): void => { fireEvent.click(screen.getByRole('button', { name })) }
 const pick = (name: string): void => { fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(name) })) }
 
+/** Close the open entry sheet through its footer command. */
+const closeSheet = (): void => { fireEvent.click(screen.getAllByRole('button', { name: en.close }).at(-1)!) }
+
 describe('DiscoverSection', () => {
   it('shows the list skeleton until the sources are read, and a retry when they cannot be', () => {
     const { actions, set } = renderTab({ status: 'loading' })
@@ -130,10 +133,9 @@ describe('DiscoverSection', () => {
   it('lists entries with one action each: install after confirmation, or open the installed bundle', () => {
     const { install, openPackage } = renderTab()
     expect(names()).toEqual(['dsh-a', 'dsh-b', 'dsh-c', 'dsh-f', 'dsh-g', 'dsh-h'])
-    expect(card('dsh-a').getByText('Official')).toBeTruthy()
+    expect(card('dsh-a').getByText('Tools')).toBeTruthy()
     expect(card('dsh-a').getByText('Does A')).toBeTruthy()
-    expect(card('dsh-a').getByText(/^1\.0\.0 · Jane · /)).toBeTruthy()
-    expect(card('dsh-c').getByText(/^1\.0\.0 · Sep/)).toBeTruthy()
+    expect(card('dsh-a').getByText('1.0.0')).toBeTruthy()
     fireEvent.click(card('dsh-a').getByRole('button', { name: 'Install Alpha' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Install "Alpha"?' }))
     expect(dialog.getByText('dsh-a@1.0.0')).toBeTruthy()
@@ -297,17 +299,17 @@ describe('DiscoverSection', () => {
     fireEvent.click(detail.getByRole('button', { name: 'Install Alpha' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.install }))
     expect(install).toHaveBeenCalledOnce()
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Alpha' })).getByRole('button', { name: en.backToList }))
+    closeSheet()
     fireEvent.click(card('dsh-b').getByRole('button', { name: 'View dsh-b' }))
     const git = within(document.querySelector('[data-market-detail="dsh-b"]') as HTMLElement)
     expect(git.queryByRole('link')).toBeNull()
     for (const value of ['https://github.com/o/r', COMMIT, 'packages/b', 'Themes']) expect(git.getByText(value)).toBeTruthy()
     fireEvent.click(git.getByRole('button', { name: 'View dsh-b in Installed' }))
     expect(openPackage).toHaveBeenCalledWith('dsh-b')
-    fireEvent.click(git.getByRole('button', { name: en.backToList }))
+    closeSheet()
     fireEvent.click(card('dsh-g').getByRole('button', { name: 'View dsh-g' }))
     expect(screen.getAllByText('This version is not compatible with the running DSH 0.2.0; it requires DSH 0.1.0.')).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+    closeSheet()
     fireEvent.click(card('dsh-h').getByRole('button', { name: 'View dsh-h' }))
     expect(screen.getAllByText(en.exempted)).toHaveLength(2)
   })
@@ -332,7 +334,7 @@ describe('DiscoverSection', () => {
       metadata: { keywords: [], labels: [], sortKeys: {} },
     }
     const { install } = renderTab({ listing: { url: A, query: INITIAL_QUERY, status: 'ready', value: { ...LISTING, entries: [multi] }, answered: INITIAL_QUERY, failure: null } })
-    expect(card(name).getByText(/^1\.1\.0 · /)).toBeTruthy()
+    expect(card(name).getByText('1.1.0')).toBeTruthy()
     fireEvent.click(card(name).getByRole('button', { name: `View ${name}` }))
     const list = within(screen.getByRole('list', { name: `Versions of ${name}` }))
     const row = (version: string) => within(document.querySelector(`[data-market-version="${version}"]`) as HTMLElement)
@@ -365,7 +367,7 @@ describe('DiscoverSection', () => {
     expect(row.getByText(en.versionExempted)).toBeTruthy()
     expect(row.getAllByText(en.exempted).length).toBeGreaterThan(0)
     expect(row.getByRole('button', { name: `Install ${name} 2.0.0` })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.backToList }))
+    closeSheet()
     fireEvent.click(card('dsh-p').getByRole('button', { name: 'View dsh-p' }))
     expect(within(document.querySelector('[data-market-version="1.0.0"]') as HTMLElement).queryByRole('button')).toBeNull()
   })
@@ -453,7 +455,8 @@ describe('DiscoverSection', () => {
     renderTab({}, zh)
     expect(screen.getByRole('button', { name: '切换插件市场，当前为 甲市场' })).toBeTruthy()
     expect(card('dsh-a').getByText('甲')).toBeTruthy()
-    expect(card('dsh-a').getByText(/^1\.0\.0 · Jane · 2026年9月/)).toBeTruthy()
     expect(card('dsh-b').getByText(zh.statusInstalled)).toBeTruthy()
+    fireEvent.click(card('dsh-a').getByRole('button', { name: zh.openEntry.replace('{name}', '甲') }))
+    expect(screen.getAllByText(/^2026年9月/).length).toBeGreaterThan(0)
   })
 })

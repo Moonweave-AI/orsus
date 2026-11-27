@@ -1,25 +1,27 @@
-/** Device-level bundle details displayed using the shared side sheet. */
+/** The one right-side sheet that shows a plugin's details over the page. */
 import { useId, type ReactNode } from 'react'
-import { Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PluginManagerLocaleKey } from './locales.ts'
 import type { PackageRow } from './manager-store.ts'
 import css from './PluginManagerPage.module.css'
 
 /**
- * Present a bundle’s configuration and its declared Host service dependencies.
- * @param props - display name, plugin rows, detail contents, translator and dismissal.
+ * Present one plugin's detail with, for a bundle, its declared Host service dependencies.
+ * @param props - display name, a bundle's rows, footer commands before Close, detail contents, translator and dismissal.
  * @returns the mounted detail sheet.
  */
-export function PluginDetailSheet({ name, rows, children, t, onClose }: {
+export function PluginDetailSheet({ name, rows, actions, children, t, onClose }: {
   readonly name: string
-  readonly rows: readonly PackageRow[]
+  /** Rows of the shown bundle; absent for a detail that is not a whole bundle. */
+  readonly rows?: readonly PackageRow[] | undefined
+  readonly actions?: ReactNode
   readonly children: ReactNode
   readonly t: (key: PluginManagerLocaleKey) => string
   readonly onClose: () => void
 }) {
   const heading = useId()
   const modules = new Map<string, Set<string> | undefined>()
-  for (const row of rows) {
+  for (const row of rows ?? []) {
     if (row.serviceAccess === undefined) {
       if (!modules.has(row.moduleName)) modules.set(row.moduleName, undefined)
       continue
@@ -28,9 +30,10 @@ export function PluginDetailSheet({ name, rows, children, t, onClose }: {
     for (const service of row.serviceAccess) services.add(service)
     modules.set(row.moduleName, services)
   }
-  return <Sheet open className={css.detailSheet ?? ''} title={name} closeLabel={t('detailClose')} onClose={onClose}>
+  return <Sheet open className={css.detailSheet ?? ''} title={name} closeLabel={t('detailClose')} onClose={onClose}
+    footer={<>{actions}<Button variant="outline" size="sm" onClick={onClose}>{t('close')}</Button></>}>
     <div data-testid="plugin-detail-sheet">{children}</div>
-    <section className={css.sheetPermissions} aria-labelledby={heading}>
+    {rows === undefined ? null : <section className={css.sheetPermissions} aria-labelledby={heading}>
       <h4 id={heading}>{t('detailPermissions')}</h4>
       <p>{t('detailHostPermissions')}</p>
       {modules.size === 0 ? <p>{t('detailNoServiceAccess')}</p> : <dl>
@@ -40,6 +43,6 @@ export function PluginDetailSheet({ name, rows, children, t, onClose }: {
             <ul>{[...services].sort().map(service => <li key={service}><code>{service}</code></li>)}</ul>}</dd>
         </div>)}
       </dl>}
-    </section>
+    </section>}
   </Sheet>
 }
