@@ -5,7 +5,7 @@ import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-c
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ConfigLedger } from './config-ledger.ts'
 import type { PluginManagerFace, PluginManagerState } from './manager-store.ts'
-import type { createNavigationStore } from './navigation-store.ts'
+import { INSTALLED_TAB, type createNavigationStore } from './navigation-store.ts'
 import { packageText, rowText } from './presentation.ts'
 
 type Navigation = ReturnType<ReturnType<typeof createNavigationStore>['create']>
@@ -16,12 +16,10 @@ export interface PluginBreadcrumbInputs {
   readonly manager: HostObservable<PluginManagerState>
   readonly ledger: HostObservable<ConfigLedger>
   readonly resolveText: PluginManagerFace['resolveText']
-  /** Read the localized page and additional-list names. */
-  readonly labels: () => { readonly panel: string; readonly more: string }
+  /** Read the localized page name. */
+  readonly panel: () => string
   /** Observe locale changes. */
   readonly subscribeLocale: (listener: () => void) => () => void
-  /** Show the Installed tab, which every deeper level belongs to. */
-  readonly installedTab: string
 }
 
 /**
@@ -34,33 +32,27 @@ export function pluginBreadcrumbs(inputs: PluginBreadcrumbInputs): {
   readonly source: ObservableSnapshot<readonly Crumb[]>
   readonly dispose: () => void
 } {
-  const { navigation, manager, ledger, resolveText, labels } = inputs
+  const { navigation, manager, ledger, resolveText, panel } = inputs
   const derive = (): readonly Crumb[] => {
     const { view, tab } = navigation.getSnapshot()
-    const copy = labels()
-    const root: Crumb = { id: 'plugins', label: copy.panel, select: () => { navigation.actions.setView({ kind: 'list' }) } }
-    if (view.kind === 'list' || (tab !== null && tab !== inputs.installedTab)) return [root]
-    const more: Crumb = { id: 'plugins:more', label: copy.more, select: () => { navigation.actions.setView({ kind: 'more' }) } }
-    if (view.kind === 'more') return [root, more]
+    const root: Crumb = { id: 'plugins', label: panel(), select: () => { navigation.actions.setView({ kind: 'list' }) } }
+    if (view.kind === 'list' || tab !== INSTALLED_TAB) return [root]
     if (view.kind === 'item') {
       const item = ledger.getSnapshot().items.find(entry => entry.id === view.id)
       return item === undefined ? [root] : [root, { id: `plugins:item:${item.id}`, label: item.label }]
     }
-    const base = view.from === 'more' ? [root, more] : [root]
     const pkg = manager.getSnapshot().packages.find(entry => entry.name === view.name)
-    if (pkg === undefined) return base
+    if (pkg === undefined) return [root]
     const bundle: Crumb = {
       id: `plugins:package:${pkg.name}`,
       label: packageText(pkg, resolveText).title,
-      select: () => {
-        navigation.actions.setView({ kind: 'package', name: pkg.name, ...view.from === undefined ? {} : { from: view.from } })
-      },
+      select: () => { navigation.actions.setView({ kind: 'package', name: pkg.name }) },
     }
-    if (view.kind === 'package') return [...base, bundle]
+    if (view.kind === 'package') return [root, bundle]
     const row = pkg.rows.find(entry => entry.rowId === view.rowId)
     return row === undefined
-      ? [...base, bundle]
-      : [...base, bundle, { id: `plugins:row:${view.rowId}`, label: rowText(row, resolveText).title }]
+      ? [root, bundle]
+      : [root, bundle, { id: `plugins:row:${view.rowId}`, label: rowText(row, resolveText).title }]
   }
   const store = createSnapshotStore<readonly Crumb[]>(derive())
   let shown = signature(store.getSnapshot())

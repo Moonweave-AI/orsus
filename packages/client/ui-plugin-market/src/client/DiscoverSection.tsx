@@ -3,13 +3,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, Menu, Modal, Pill,
-  IconSparkleRegular, PluginArtworkDefault, Sheet, StateDot, Switch, Tag, Tooltip,
+  PluginArtworkDefault, Sheet, StateDot, Switch, Tag, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { MarketCompatibility, MarketListingEntry, MarketListingVersion, MarketSearchResult, MarketSort } from '@moonweaveai/dsh-api-remotes/client'
 import type { DiscoverFace, DiscoverState, ListingFailure, ListingState, SourceFailure } from './market-store.ts'
 import {
-  displayDeclarations, indexLabel, presentedVersion, sourceFacts, withText, type DiscoverQuery, type DisplayDeclaration, type SourceFact,
+  displayDeclarations, indexLabel, presentedVersion, sourceFacts, withText, type DiscoverQuery, type SourceFact,
 } from './presentation.ts'
 import css from './DiscoverSection.module.css'
 
@@ -23,8 +23,8 @@ type DiscoverActions = Omit<DiscoverFace, 'hooks'>
 
 /** Typing pause before the query text is sent. */
 const TEXT_DELAY_MS = 250
-/** Artwork size inside the 48px icon frame, as on the Installed tab. */
-const ICON = 36
+/** Artwork size inside the 42px icon frame, as on the Installed tab. */
+const ICON = 30
 
 const FAILURE_KEYS = {
   fetch: 'readFailed',
@@ -108,12 +108,12 @@ function EntryAction({ entry, title, t, onInstall, onOpenInstalled, prominent = 
   return <Button variant={prominent ? 'primary' : 'outline'} size={prominent ? 'md' : 'sm'} aria-label={t('installTitle', { name: title })} onClick={() => { onInstall(version) }}>{t('install')}</Button>
 }
 
-function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpenInstalled, control }: {
+/** One market plugin as a compact row: the whole row opens its detail, and the end holds its one control. */
+function EntryCard({ entry, t, face, category, onOpen, onInstall, onOpenInstalled, control }: {
   readonly entry: MarketListingEntry
   readonly t: Translate
   readonly face: DiscoverActions
-  readonly language: string
-  readonly labels: readonly DisplayDeclaration<unknown>[]
+  readonly category: string | undefined
   readonly onOpen: () => void
   readonly onInstall: (version: MarketListingVersion) => void
   readonly onOpenInstalled: () => void
@@ -121,31 +121,20 @@ function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpen
 }): ReactNode {
   const title = entryTitle(entry, face)
   const version = presentedVersion(entry)
-  const date = formatDate(version.publishTimestamp, language, 'medium')
   return (
     <li className={css.card} data-market-entry={entry.name}>
-      <div className={css.cardHead}>
-        <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
-        <div className={css.main}>
-          <strong className={css.cardName}>{title}</strong>
-          <span className={css.meta}>
-            {entry.author === undefined
-              ? t('entryMeta', { version: version.version, date })
-              : t('entryMetaAuthor', { version: version.version, author: entry.author, date })}
-          </span>
+      <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
+      <div className={css.main}>
+        <div className={css.titleRow}>
+          <button type="button" className={css.cardOpen} aria-label={t('openEntry', { name: title })} onClick={onOpen}>{title}</button>
+          <Tag tone="neutral">{version.version}</Tag>
+          {category === undefined ? null : <Tag tone="neutral">{category}</Tag>}
         </div>
-      </div>
-      {entry.description === undefined ? null : <span className={css.description}>{face.resolveText(entry.description)}</span>}
-      <div className={css.titleRow}>
-        {labels.filter(label => entry.metadata.labels.includes(label.id)).map(label => <Tag key={label.id}>{label.title}</Tag>)}
+        {entry.description === undefined ? null : <span className={css.description}>{face.resolveText(entry.description)}</span>}
       </div>
       <div className={css.cardEnd}>
-        {control === undefined ? <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} /> :
-          <div className={css.enable}>
-            <span>{t(control.enabled ? 'enabled' : 'disabled')}</span>
-            <Switch checked={control.enabled} disabled={control.disabled} title={control.title} onChange={control.setEnabled} label={t('enable', { name: title })} />
-          </div>}
-        <Button className={css.cardOpen} variant="ghost" size="sm" aria-label={t('openEntry', { name: title })} onClick={onOpen}>{t('detail')}</Button>
+        {control === undefined ? <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
+          : <Switch checked={control.enabled} disabled={control.disabled} title={control.title} onChange={control.setEnabled} label={t('enable', { name: title })} />}
       </div>
     </li>
   )
@@ -211,12 +200,9 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
     .filter(label => entry.metadata.labels.includes(label.id))
   const { compatibility } = version
   return (
-    <Sheet open title={title} closeLabel={t('close')} onClose={onBack}>
+    <Sheet open title={title} closeLabel={t('close')} onClose={onBack}
+      footer={<Button variant="outline" size="sm" onClick={onBack}>{t('close')}</Button>}>
       <div className={css.detail} data-market-detail={entry.name}>
-        <button type="button" className={css.crumb} onClick={onBack}>
-          <IconChevronDownOutlineRegular className={css.crumbIcon} aria-hidden="true" />
-          <span>{t('backToList')}</span>
-        </button>
         <div className={css.detailHead}>
           <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
           <div className={css.main}>
@@ -226,8 +212,6 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
             </div>
             {title === entry.name ? null : <span className={css.meta}>{entry.name}</span>}
           </div>
-        </div>
-        <div className={css.detailAction}>
           <EntryAction entry={entry} title={title} t={t} prominent onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
         </div>
         {entry.description === undefined ? null : <section className={css.detailSection}>
@@ -398,7 +382,7 @@ function unfiltered(query: DiscoverQuery): boolean {
   return query.text.trim() === '' && query.category === null && query.labels.length === 0
 }
 
-function Browser({ state, listing, t, face, language, onInstall, openPackage, installedCount, installedBundle, choosing }: {
+function Browser({ state, listing, t, face, language, onInstall, openPackage, installedBundle, choosing }: {
   readonly state: DiscoverState
   readonly listing: ListingState
   readonly t: Translate
@@ -406,7 +390,6 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage, in
   readonly language: string
   readonly onInstall: (choice: InstallChoice) => void
   readonly openPackage: (name: string) => void
-  readonly installedCount: number | undefined
   readonly installedBundle: DiscoverSectionProps['installedBundle']
   readonly choosing: boolean
 }): ReactNode {
@@ -467,17 +450,6 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage, in
   return (
     <>
       <div className={css.browserContent} aria-hidden={openEntry !== undefined || choosing || undefined}>
-        <div className={css.hero}>
-          <div className={css.heroText}>
-            <h2>{t('heroTitle')}</h2>
-            <p>{t('heroDescription')}</p>
-            <div className={css.heroStats}>
-              {value !== null && listing.answered !== null && unfiltered(listing.answered) && <span><b>{value.total}</b>{t('availableCount')}</span>}
-              {installedCount !== undefined && <span><b>{installedCount}</b>{t('installedCount')}</span>}
-            </div>
-          </div>
-          <span className={css.heroArt} aria-hidden="true"><IconSparkleRegular size={30} /></span>
-        </div>
         <div className={css.toolbar}>
           <Menu open={menu === 'market'} onClose={() => { setMenu(null) }} portal autoFocus selectedId={listing.url}
             items={state.indexes.map(index => ({ id: index.url, label: indexLabel(index, face.resolveText) }))}
@@ -558,7 +530,8 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage, in
               <>
                 <ul className={css.cards} aria-busy={busy}>
                   {value.entries.map(entry => (
-                    <EntryCard key={entry.name} entry={entry} t={t} face={face} language={language} labels={declarations.labels}
+                    <EntryCard key={entry.name} entry={entry} t={t} face={face}
+                      category={declarations.categories.find(item => item.id === entry.metadata.category)?.title}
                       onOpen={() => { setOpened(entry) }} onInstall={(version) => { onInstall({ entry, version }) }}
                       control={entry.installation.status === 'not-installed' ? undefined : installedBundle?.(entry.name)}
                       onOpenInstalled={() => { openPackage(entry.name) }} />
@@ -611,7 +584,7 @@ export function DiscoverSection(props: DiscoverSectionProps): ReactNode {
   } else {
     body = (
       <Browser key={state.listing.url} state={state} listing={state.listing} t={t} face={face} language={language}
-        onInstall={(choice) => { setConfirming(choice) }} openPackage={openPackage} installedCount={props.installedCount}
+        onInstall={(choice) => { setConfirming(choice) }} openPackage={openPackage}
         installedBundle={props.installedBundle} choosing={confirming !== null} />
     )
   }

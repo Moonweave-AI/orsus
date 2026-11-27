@@ -9,7 +9,7 @@
   height: 100%;
   overflow: auto;
   /* Inline and bottom insets only: the 28px top inset belongs to the head row
-     (`.pageHead`, `.detailTop`). macOS window dragging is owned by a row's own box,
+     (`.pageHead`). macOS window dragging is owned by a row's own box,
      so an inset above that box leaves a top strip no drag region covers. */
   padding: 0 clamp(16px, 2vw, 28px) 48px;
   color: var(--dsw-alias-label-primary);
@@ -138,55 +138,24 @@
 
 .groupHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
 }
 
 .groupTitle {
-  flex: 1;
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.groupMore {
-  flex: none;
-  gap: 4px;
-  padding-inline-end: 0;
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 400;
-  color: color-mix(in srgb, var(--dsw-alias-label-secondary) 60%, var(--dsw-alias-label-tertiary));
-}
-
-.groupMore:hover,
-.groupMore:focus-visible {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.moreHead {
-  align-items: center;
-  gap: 8px;
-}
-
-.moreBack {
-  width: 28px;
-  padding: 0;
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* The group's explanation, folded behind a hover/focus tooltip. */
-.groupInfo {
-  display: inline-flex;
-  align-items: center;
-  align-self: center;
-  color: var(--dsw-alias-label-caption);
-}
-
-.groupInfo:hover,
-.groupInfo:focus-visible {
-  color: var(--dsw-alias-label-secondary);
+.groupCount {
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* Center the status label geometrically: beside larger titles the capsule's line-box offset shows. */
@@ -226,23 +195,22 @@
 }
 
 .cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.cards {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+@media (max-width: 900px) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 .card {
   min-width: 0;
-  /* The hover surface reaches 8px past the content on both sides while the
-     row's content stays aligned with the page header. */
-  margin: 0 -8px;
-  border-radius: var(--dsw-radius-xl);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg);
   /* The page itself scrolls on the base surface. Anything that scrolls inside
      a card draws the l2 thumb (ui-theme styles/scrollbar.css rebinding contract). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
@@ -252,8 +220,8 @@
 .cardHead {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 8px;
+  gap: 12px;
+  padding: 12px 14px;
 }
 
 .cardIcon {
@@ -261,8 +229,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   /* The same hairline frame as the component rows below. */
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-lg);
@@ -330,7 +298,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-lg);
 }
 
 .cardOpen:focus-visible {
@@ -426,33 +394,12 @@
 }
 
 /* The toolbar's Add plugin action, one step up from the 28px sm capsule. */
-.addButton,
-.addPrimary,
-.addMore {
+.addButton {
   height: 32px;
   font-size: 13px;
   line-height: 20px;
   padding: 0 12px;
   border-radius: var(--dsw-radius-md);
-}
-
-.addGroup {
-  display: inline-flex;
-  flex: none;
-  align-items: stretch;
-}
-
-.addPrimary {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.addMore {
-  width: 32px;
-  padding: 0;
-  border-left: 0.5px solid color-mix(in srgb, var(--dsw-alias-label-primary-foreground) 30%, transparent);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
 }
 
 .iconWrap {
@@ -518,7 +465,6 @@
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
-
 
 .reason {
   margin: 0;
@@ -1225,33 +1171,12 @@ label.registryOption {
 .detail {
   display: flex;
   flex-direction: column;
-}
-
-/* The head row every detail view shares: the crumb over the icon/actions row.
-   It carries the same top clearance as .pageHead — the crumb is the detail
-   views' leading content and otherwise lands under the traffic lights — and the
-   same drag ownership: it marks itself `data-window-drag`, so this row's own box
-   is the window's draggable geometry. The detail container below stays
-   content: marking it would drag the window over its text and form labels. */
-.detailTop,
-.moreHead {
-  display: flex;
-  /* The same 28px top inset `.pageHead` carries, so the row starts at the window's
-     top edge and the strip above the detail content drags the window. */
-  padding-top: 28px;
-}
-
-.detailTop {
-  flex-direction: column;
-}
-
-:global([data-platform='darwin']) .detailTop,
-:global([data-platform='darwin']) .moreHead {
-  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+  gap: 12px;
 }
 
 .crumb {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: 6px;
   border: 0;
@@ -1276,14 +1201,16 @@ label.registryOption {
   transform: rotate(90deg);
 }
 
-/* Head row: the pack's icon at one edge, its actions at the other; the name
-   block sits under the icon (figma detail handoff). */
 .detailHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
-  margin: 32px 0 0;
+}
+
+.detailHeadMain {
+  flex: 1;
+  min-width: 0;
 }
 
 .detailSheet { --ds-sheet-w: 480px; overflow-wrap: anywhere; }
@@ -1294,22 +1221,10 @@ label.registryOption {
 .sheetPermissions dl { display: grid; gap: 8px; margin-block: 12px 0; }
 .sheetPermissions dd { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); }
 .sheetPermissions ul { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; list-style: none; }
-.detail[data-plugin-detail] .detailTop { padding-top: 0; }
-.detail[data-plugin-detail] .detailHead { margin-top: 12px; }
-.detail[data-plugin-detail] .detailActions { flex-wrap: wrap; }
-
-.detailMain {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 20px;
-}
-
 .detailTitle {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 500;
 }
 
@@ -1541,8 +1456,6 @@ label.registryOption {
   color: var(--dsw-alias-state-error-primary);
 }
 
-
-
 .rowFailure {
   margin: 4px 0 0 56px;
   font-size: 12px;
@@ -1555,8 +1468,7 @@ label.registryOption {
   display: none;
 }
 
-/* Installed and contributed tabs under the page header, aligned with the title; the negative margin halves
-   the page's 32px row gap, so the tabs read as part of the header. */
+/* Installed and contributed tabs under the page header, aligned with the title. */
 .pageTabs {
   display: flex;
 }
@@ -1565,17 +1477,36 @@ label.registryOption {
   width: fit-content;
 }
 
-/* The Installed groups keep the page's row gap inside their tab panel. */
 .installedPanel {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
 }
 
 .tabPanel {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
+}
+
+.search {
+  max-width: 320px;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
 }
 
 .tabCount {

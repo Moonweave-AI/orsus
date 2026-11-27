@@ -27,7 +27,7 @@ import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
 import { en, zh, type PluginManagerLocaleKey } from './locales.ts'
-import { createNavigationStore } from './navigation-store.ts'
+import { createNavigationStore, INSTALLED_TAB } from './navigation-store.ts'
 import { pluginBreadcrumbs } from './breadcrumbs.ts'
 import type {} from './slot-contract.ts'
 
@@ -137,9 +137,8 @@ export function apply(ctx: ClientContext): void {
       manager: face.hooks.pluginManager,
       ledger: configLedger,
       resolveText: face.resolveText,
-      labels: () => ({ panel: t('panel'), more: t('moreTitle') }),
+      panel: () => t('panel'),
       subscribeLocale: listener => ctx.locale.subscribe(listener),
-      installedTab: 'installed',
     })
     yield crumbs.dispose
     yield ctx.breadcrumbs.register(PANEL_ID, crumbs.source)
@@ -149,7 +148,7 @@ export function apply(ctx: ClientContext): void {
     const disposeNavigation = ctx.reflect.provide('pluginNavigation', {
       openBundle: (packageName: string) => {
         ctx.layout.selectPanel(PANEL_ID)
-        instance.actions.setTab('installed')
+        instance.actions.setTab(INSTALLED_TAB)
         instance.actions.setView({ kind: 'package', name: packageName })
       },
     })
