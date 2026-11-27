@@ -219,6 +219,7 @@ test('preserves native command identities and navigates to the selected Space pa
   expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
   navigate('mounts')
   expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'mounts' } })
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('space-files')
   openPage(page.page.id)
   await expect.poll(snapshot).toMatchObject({ view: 'page', pageId: page.page.id,
     body: { kind: 'text', text: 'Evidence from the selected page' },

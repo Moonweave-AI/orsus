@@ -12,23 +12,36 @@ import css from './SpaceProjectTree.module.css'
  * @param props - workspace state, real directory actions, and navigation callbacks.
  * @returns the sidebar project section; browsing does not create workspace pages.
  */
-export function SpaceProjectTree({ screen, actions, t, active, onOpen, onManage }: {
+export function SpaceProjectTree({ screen, actions, t, active, onOpen, onManage, onOpenWorkbench, title, open, onOpenChange }: {
   readonly screen: SpaceScreen
   readonly actions: SpaceActions
   readonly t: SpaceTranslate
   readonly active: boolean
   readonly onOpen: () => void
   readonly onManage: () => void
+  /** Adds a header button that shows the Files workbench. */
+  readonly onOpenWorkbench?: () => void
+  /** Section heading; absent uses the linked-projects heading. */
+  readonly title?: string
+  /** Owner-retained folding; absent keeps it in this instance. */
+  readonly open?: boolean
+  readonly onOpenChange?: (open: boolean) => void
 }) {
-  const [expanded, setExpanded] = useState(true)
+  const [localOpen, setLocalOpen] = useState(true)
+  const expanded = open ?? localOpen
+  const toggle = (): void => { setLocalOpen(!expanded); onOpenChange?.(!expanded) }
   const mounts = screen.snapshot?.mounts.filter(mount => mount.status === 'active') ?? []
   const state = screen.projectWorkspaces?.[projectScope(screen.spaceId, screen.actorId)]
-  return <section className={css.section} aria-label={t('project.section')}>
+  const heading = title ?? t('project.section')
+  return <section className={css.section} aria-label={heading}>
     <header className={css.header}>
-      <button type="button" className={css.heading} aria-expanded={expanded} onClick={() => { setExpanded(value => !value) }}>
-        <span>{t('project.section')}</span>
+      <button type="button" className={css.heading} aria-expanded={expanded} onClick={toggle}>
+        <span>{heading}</span>
         {expanded ? <IconChevronDownOutlineRegular size={12} /> : <IconChevronRightOutlineRegular size={12} />}
       </button>
+      {onOpenWorkbench === undefined ? null : <Tooltip portal label={t('files.openWorkbench')}><button type="button"
+        className={css.iconButton} aria-label={t('files.openWorkbench')} onClick={onOpenWorkbench}>
+        <IconFolderOpenOutlineRegular size={14} /></button></Tooltip>}
       <Tooltip portal label={t('project.attach')}><button type="button" className={css.iconButton}
         aria-label={t('project.attach')} onClick={onManage}><IconPlusOutlineRegular size={14} /></button></Tooltip>
     </header>
@@ -55,6 +68,7 @@ function ProjectNode({ mountId, path, name, kind, state, actions, t, active, onO
   const directory = state?.directories[key]
   const expanded = kind === 'directory' && directory?.expanded === true
   const selected = kind === 'file' && active && state?.selected === key
+  const dirty = kind === 'file' && state?.tabs[key] !== undefined && state.tabs[key].draft !== null
   const activate = (): void => {
     if (kind === 'directory') void actions.toggleProjectDirectory(mountId, path)
     else if (kind === 'file') { onOpen(); void actions.openProjectFile(mountId, path) }
@@ -81,7 +95,7 @@ function ProjectNode({ mountId, path, name, kind, state, actions, t, active, onO
       : event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1) : undefined
     if (target !== undefined) { event.preventDefault(); target.focus() }
   }
-  return <li role="treeitem" aria-label={name} aria-expanded={kind === 'directory' ? expanded : undefined}
+  return <li role="treeitem" aria-label={dirty ? `${name} · ${t('project.unsaved')}` : name} aria-expanded={kind === 'directory' ? expanded : undefined}
     aria-selected={kind === 'file' ? selected : undefined} aria-disabled={kind === 'other' || undefined}
     aria-busy={directory?.loading || undefined} tabIndex={kind === 'other' ? -1 : 0}
     className={css.item} onKeyDown={keydown} onClick={(event) => {
@@ -95,6 +109,7 @@ function ProjectNode({ mountId, path, name, kind, state, actions, t, active, onO
         ? expanded ? <IconChevronDownOutlineRegular size={13} /> : <IconChevronRightOutlineRegular size={13} /> : null}</span>
       {kind === 'directory' ? <IconFolderOpenOutlineRegular size={16} /> : <FileTypeIcon path={name} size={16} />}
       <span className={css.name}>{name}</span>
+      {dirty ? <span className={css.dirty} aria-hidden="true" /> : null}
       {directory?.loading ? <span className={css.loading} role="status" aria-label={t('project.loading')}>
         <IconRefreshOutlineRegular size={13} /></span> : kind === 'directory'
         ? <Tooltip portal label={t('project.reloadNamed', { name })}><button type="button" className={css.refresh}

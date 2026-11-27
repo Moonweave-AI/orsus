@@ -8,15 +8,62 @@
 import type { SpaceBodyValue, SpaceProjectDownloadFrame } from '@moonweaveai/dsh-api-space-controller/types'
 import type { DataObject, DataResult } from '@moonweaveai/dsh-data-tree/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectTab, type ProjectWorkbenchState } from './project.ts'
+import { projectPanes, projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectPaneId,
+  type ProjectSaveFailure, type ProjectTab, type ProjectViewMode, type ProjectWorkbenchState } from './project.ts'
 import type { SpaceApi, SpaceScreen } from './store-types.ts'
 
 /** Fold a refused Remote call into the unresolved Data Tree outcome, so both carry the text to display. */
 function dataOutcome<T>(result: RemoteResult<DataResult<T>>): DataResult<T> | { readonly status: 'refused'; readonly message: string } {
   return result.ok ? result.value : { status: 'refused', message: result.error.message }
+}
+
+/** Refusals after which the Host has written nothing for a new file. */
+const CREATE_REFUSALS = ['forbidden', 'invalid-path', 'exists', 'missing-parent', 'too-large', 'not-text'] as const
+
+/** Result of a new-file request. `unknown` means the file may exist, so the project must be inspected. */
+export type ProjectCreateOutcome =
+  | { readonly status: 'created' }
+  | { readonly status: typeof CREATE_REFUSALS[number] | 'repository-metadata' | 'absent' | 'unknown' }
+
+/** Whether a refusal names Git metadata as its reason. */
+function namesRepositoryMetadata(error: { readonly code: string; readonly details?: unknown }): boolean {
+  const details = error.details
+  return error.code === 'space-project/invalid-path' && typeof details === 'object' && details !== null
+    && 'reason' in details && details.reason === 'repository-metadata'
+}
+
+/**
+ * Whether a save refusal names a known project failure.
+ * @param error - Remote refusal.
+ * @returns the classified failure.
+ */
+function saveFailure(error: { readonly code: string; readonly details?: unknown }): ProjectSaveFailure {
+  if (namesRepositoryMetadata(error)) return 'repository-metadata'
+  const { code } = error
+  switch (code) {
+    case 'space-project/conflict': return 'conflict'
+    case 'space-project/forbidden': return 'forbidden'
+    case 'space-project/invalid-path': return 'invalid-path'
+    case 'space-project/too-large': return 'too-large'
+    case 'space-project/not-text': return 'not-text'
+    default: return code.startsWith('gateway/') ? 'unconfirmed' : 'failed'
+  }
+}
+
+/** Last file of a pane other than the excluded one. */
+function paneFallback(state: Pick<ProjectWorkbenchState, 'tabs' | 'selected' | 'split'>, pane: ProjectPaneId, without: string): string | null {
+  return projectPanes(state).find(item => item.id === pane)?.keys.filter(key => key !== without).at(-1) ?? null
+}
+
+/** Select an open file and focus its pane. */
+function selectTab(state: ProjectWorkbenchState, key: string): ProjectWorkbenchState {
+  const split = state.split
+  if (split == null) return { ...state, selected: key }
+  const pane: ProjectPaneId = split.endKeys.includes(key) ? 'end' : 'start'
+  return pane === split.focus ? { ...state, selected: key }
+    : { ...state, selected: key, split: { ...split, focus: pane, other: state.selected } }
 }
 
 /** The screen that owns project state; its owner publishes every change to its subscribers. */
@@ -46,6 +93,17 @@ export class ProjectStore {
   private projectState(scope: string): ProjectWorkbenchState {
     return this.host.screen().projectWorkspaces?.[scope] ?? { mountId: null, relativePath: '', entries: [], truncated: false,
       loading: false, error: null, selected: null, tabs: {}, directories: {}, closeRequest: null }
+  }
+
+  private currentScope(): string {
+    return projectScope(this.host.screen().spaceId, this.host.screen().actorId)
+  }
+
+  /** Entries already listed for one linked project; equal paths in other projects are different files. */
+  private listedEntries(scope: string, mountId: string | null): readonly ProjectEntry[] {
+    return Object.entries(this.projectState(scope).directories)
+      .filter(([key]) => (JSON.parse(key) as [string | null, string])[0] === mountId)
+      .flatMap(([, directory]) => directory.entries)
   }
 
   private publishProject(scope: string, state: ProjectWorkbenchState): void {
@@ -106,9 +164,9 @@ export class ProjectStore {
     const mount = this.host.screen().snapshot?.mounts.find(item => item.id === mountId
       || (mountId === null && item.directoryWorkspaceId === this.host.screen().snapshot?.space.mountWorkspaceId))
     const target = relativePath === '' && mount !== undefined ? { sourceKind: 'files', scopeId: mount.id, objectId: 'root' }
-      : Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-        .find(item => item.relativePath === relativePath)?.dataObject?.target
-    if (this.host.api.dataQuery !== undefined && target !== undefined) {
+      : this.listedEntries(scope, mountId).find(item => item.relativePath === relativePath)?.dataObject?.target
+    // The Data Tree answers with local-owner access, so a signed-in member lists through the mount-authorized Remote.
+    if (actorId === 'owner' && this.host.api.dataQuery !== undefined && target !== undefined) {
       try {
         const queried = await this.host.api.dataQuery({ target, limit: 100 })
         if (this.projectDirectoryReads.get(requestKey) !== token) return false
@@ -259,8 +317,7 @@ export class ProjectStore {
     const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
     if (spaceId === null) return
     const scope = projectScope(spaceId, actorId)
-    const selectedObject = Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-      .find(item => item.relativePath === relativePath)?.dataObject
+    const selectedObject = this.listedEntries(scope, mountId).find(item => item.relativePath === relativePath)?.dataObject
     const existing = Object.entries(this.projectState(scope).tabs).find(([, item]) => item.mountId === mountId
       && (item.relativePath === relativePath || (selectedObject !== undefined
         && item.dataObject?.target.objectId === selectedObject.target.objectId
@@ -270,10 +327,11 @@ export class ProjectStore {
     this.projectOpens.set(scope, token)
     const current = this.projectState(scope)
     if (current.tabs[key] !== undefined) {
-      this.publishProject(scope, { ...current, selected: key, error: null, tabs: { ...current.tabs,
+      this.publishProject(scope, { ...selectTab(current, key), error: null, tabs: { ...current.tabs,
         [key]: { ...current.tabs[key], relativePath } } })
       return
     }
+    const pane = current.split?.focus
     let result: Awaited<ReturnType<SpaceApi['readProject']>> & { readonly dataObject?: DataObject }
     try { result = await this.readProjectSource(spaceId, actorId, mountId, relativePath) }
     catch (error) {
@@ -292,16 +350,17 @@ export class ProjectStore {
       ...(dataObject === undefined ? {} : { dataObject }),
       writable: result.value.writable, desktopAvailable: result.value.desktopAvailable,
       reset: 0, editVersion: 0, draft: null, saving: false, error: null }
-    this.publishProject(scope, { ...latest, selected: this.projectOpens.get(scope) === token ? key : latest.selected,
-      error: this.projectOpens.get(scope) === token ? null : latest.error,
-      tabs: { ...latest.tabs, [key]: tab } })
+    const split = latest.split
+    const placed: ProjectWorkbenchState = { ...latest, tabs: { ...latest.tabs, [key]: tab },
+      ...(split != null && (pane ?? split.focus) === 'end' && !split.endKeys.includes(key)
+        ? { split: { ...split, endKeys: [...split.endKeys, key] } } : {}) }
+    this.publishProject(scope, this.projectOpens.get(scope) === token ? { ...selectTab(placed, key), error: null } : placed)
   }
 
   private async readProjectSource(spaceId: string, actorId: string, mountId: string | null, relativePath: string,
     known?: DataObject): Promise<Awaited<ReturnType<SpaceApi['readProject']>> & { readonly dataObject?: DataObject }> {
     const scope = projectScope(spaceId, actorId)
-    const object = known ?? Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-      .find(item => item.relativePath === relativePath)?.dataObject
+    const object = known ?? this.listedEntries(scope, mountId).find(item => item.relativePath === relativePath)?.dataObject
     if (object === undefined || this.host.api.dataRead === undefined) {
       return this.host.api.readProject({ spaceId, actorId, mountId, relativePath })
     }
@@ -395,11 +454,13 @@ export class ProjectStore {
     if (tab === undefined || !tab.writable) return
     if (tab.body.kind !== 'text' || (tab.draft ?? tab.body.text) === text) return
     this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab,
-      draft: tab.body.text === text ? null : text, editVersion: tab.editVersion + 1, error: null } } })
+      draft: tab.body.text === text ? null : text, editVersion: tab.editVersion + 1,
+      // A conflict stays visible until the user decides between the draft and the disk version.
+      ...(tab.saveFailure === 'conflict' ? {} : { error: null, saveFailure: null }) } } })
   }
 
   /**
-   * Save against the loaded disk digest; conflicts retain the buffer.
+   * Save against the loaded disk digest; conflicts and unconfirmed writes retain the buffer.
    * @param key - source tab.
    * @returns true only when the current buffer is saved; false retains pending input or an error.
    */
@@ -410,43 +471,193 @@ export class ProjectStore {
     if (tab === undefined || tab.saving) return false
     if (tab.draft === null) return true
     if (!tab.writable) return false
-    const pendingDataChange = tab.dataObject === undefined || this.host.api.dataApply === undefined ? undefined : tab.pendingDataChange
-      ?? { requestId: randomUUID(), operations: [{ operationId: 'save', type: 'edit' as const, target: tab.dataObject.target,
-        expectedVersion: tab.dataObject.version.versionId, content: tab.draft, encoding: 'utf8' as const }] }
-    const text = pendingDataChange?.operations[0]?.content ?? tab.draft
-    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, pendingDataChange, saving: true, error: null } } })
+    const text = tab.draft
+    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, saving: true, error: null, saveFailure: null } } })
     let result: Awaited<ReturnType<SpaceApi['saveProject']>>
-    let savedObject: DataObject | undefined
     try {
-      if (pendingDataChange !== undefined && this.host.api.dataApply !== undefined) {
-        const applied = await this.host.api.dataApply({ spaceId, ...pendingDataChange })
-        if (!applied.ok) throw applied.error
-        if (applied.value.status !== 'resolved') throw new Error(applied.value.message)
-        const receipt = applied.value.value.operations[0]
-        if (applied.value.value.status !== 'complete' || receipt?.object === undefined) throw new Error(receipt?.failure?.message ?? applied.value.value.status)
-        savedObject = receipt.object
-        result = { ok: true, value: { digest: savedObject.version.digest ?? bytesToHex(sha256(new TextEncoder().encode(text))),
-          byteSize: savedObject.version.byteLength ?? new TextEncoder().encode(text).length } }
-      } else result = await this.host.api.saveProject({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath,
+      result = await this.host.api.saveProject({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath,
         expectedDigest: tab.digest, text })
     } catch (error) {
       const latest = this.projectState(scope), buffer = latest.tabs[key]
       if (buffer !== undefined) this.publishProject(scope, { ...latest, tabs: { ...latest.tabs,
-        [key]: { ...buffer, saving: false, error: error instanceof Error ? error.message : String(error) } } })
+        [key]: { ...buffer, saving: false, error: error instanceof Error ? error.message : String(error),
+          saveFailure: 'unconfirmed' } } })
       return false
     }
     const latest = this.projectState(scope), buffer = latest.tabs[key]
     if (buffer === undefined) return false
     const currentText = buffer.draft ?? (buffer.body.kind === 'text' ? buffer.body.text : '')
     const updated: ProjectTab = result.ok ? { ...buffer,
-      ...(savedObject === undefined ? {} : { dataObject: savedObject }),
-      pendingDataChange: undefined,
       body: { kind: 'text', text, mediaType: tab.body.kind === 'text' ? tab.body.mediaType : 'text/plain' },
       digest: result.value.digest, draft: currentText === text ? null : currentText,
-      saving: false, error: null }
-      : { ...buffer, saving: false, error: result.error.message }
+      saving: false, error: null, saveFailure: null }
+      : { ...buffer, saving: false, error: result.error.message, saveFailure: saveFailure(result.error) }
     this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
+    if (result.ok && tab.dataObject !== undefined && this.currentScope() === scope) {
+      await this.observeSavedVersion(spaceId, actorId, key, result.value.digest)
+    }
     return result.ok && this.projectState(scope).tabs[key]?.draft === null
+  }
+
+  /** Rebind a tab to the Data Tree version of the bytes it just saved, so history and checkpoints address them. */
+  private async observeSavedVersion(spaceId: string, actorId: string, key: string, digest: string): Promise<void> {
+    const scope = projectScope(spaceId, actorId), tab = this.projectState(scope).tabs[key]
+    if (tab === undefined) return
+    await this.loadProjectDirectory(spaceId, actorId, tab.mountId, tab.relativePath.split('/').slice(0, -1).join('/'))
+    let object = this.listedEntries(scope, tab.mountId).find(item => item.relativePath === tab.relativePath)?.dataObject
+    // A listing omits the content digest until the version has been read.
+    if (object !== undefined && object.version.digest === undefined && this.host.api.dataRead !== undefined) {
+      try {
+        const read = await this.host.api.dataRead({ reference: { target: object.target, selection: { mode: 'current' } },
+          offset: 0, maxBytes: 1024 * 1024 })
+        if (read.ok && read.value.status === 'resolved') object = read.value.value.object
+      } catch (error) {
+        // The save is already confirmed; without this read the tab keeps its earlier version identity.
+        void error
+      }
+    }
+    const state = this.projectState(scope), latest = state.tabs[key]
+    if (latest === undefined || latest.digest !== digest || object?.version.digest !== digest) return
+    // The Host publishes a save as a replacement file, so listed history and checkpoint belong to the earlier version.
+    const { dataHistory: _history, checkpoint: _checkpoint, ...kept } = latest
+    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...kept, dataObject: object, dataHistoryPartial: false } } })
+  }
+
+  /**
+   * Replace the disk version with the retained draft after an explicit decision about a conflict.
+   * The file is read again and the save uses that digest, so a later change conflicts again.
+   * @param key - source tab holding a draft.
+   * @returns whether the draft is now the saved content.
+   */
+  async overwriteProjectFile(key: string): Promise<boolean> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return false
+    const scope = projectScope(spaceId, actorId), state = this.projectState(scope), tab = state.tabs[key]
+    if (tab === undefined || tab.saving || tab.draft === null) return false
+    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, saving: true } } })
+    const settle = (change: Partial<ProjectTab>): boolean => {
+      const latest = this.projectState(scope), buffer = latest.tabs[key]
+      if (buffer === undefined) return false
+      this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: { ...buffer, ...change, saving: false } } })
+      return true
+    }
+    let result: Awaited<ReturnType<SpaceApi['readProject']>>
+    try {
+      result = await this.host.api.readProject({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath })
+    } catch (error) {
+      settle({ error: error instanceof Error ? error.message : String(error), saveFailure: 'failed' })
+      return false
+    }
+    if (!result.ok) {
+      settle({ error: result.error.message, saveFailure: saveFailure(result.error) })
+      return false
+    }
+    if (result.value.body.kind !== 'text' || !result.value.writable) {
+      settle({ error: null, saveFailure: 'not-text' })
+      return false
+    }
+    // Saving addresses the current reader, so a changed identity must not continue with this buffer.
+    if (!settle({ body: result.value.body, digest: result.value.digest, error: null, saveFailure: null })
+      || this.currentScope() !== scope) return false
+    return this.saveProjectFile(key)
+  }
+
+  /**
+   * Create one new text file and open it. The linked folder must already contain the parent directory.
+   * @param mountId - linked project.
+   * @param relativePath - new file relative to that project.
+   * @param text - initial content.
+   * @returns whether the file was created; every other outcome except `unknown` wrote nothing.
+   */
+  async createProjectFile(mountId: string | null, relativePath: string, text: string): Promise<ProjectCreateOutcome> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return { status: 'forbidden' }
+    const scope = projectScope(spaceId, actorId)
+    let outcome: ProjectCreateOutcome
+    try {
+      const result = await this.host.api.createProjectFile({ spaceId, actorId, mountId, relativePath, text })
+      if (result.ok) outcome = { status: 'created' }
+      else if (result.error.code === 'space-project/create-failed') {
+        outcome = { status: (result.error.details as { readonly outcome: 'absent' | 'unknown' }).outcome }
+      } else {
+        // Any other error, such as a lost connection, says nothing about whether the file was published.
+        const refusal = CREATE_REFUSALS.find(reason => result.error.code === `space-project/${reason}`) ?? 'unknown'
+        // Creation refuses a `.git` path as an invalid path, with or without naming that reason.
+        outcome = { status: refusal === 'invalid-path' && (namesRepositoryMetadata(result.error)
+          || relativePath.split(/[\\/]/u).some(segment => segment.toLowerCase() === '.git')) ? 'repository-metadata' : refusal }
+      }
+    } catch (error) {
+      // A carrier failure leaves the same uncertainty.
+      void error
+      outcome = { status: 'unknown' }
+    }
+    const status = outcome.status
+    if ((status === 'created' || status === 'unknown' || status === 'exists') && this.currentScope() === scope) {
+      const parent = relativePath.split('/').slice(0, -1).join('/')
+      if (this.projectState(scope).directories[projectTabKey(mountId, parent)] !== undefined) {
+        await this.loadProjectDirectory(spaceId, actorId, mountId, parent)
+      }
+      if (status === 'created' && this.currentScope() === scope) await this.openProjectFile(mountId, relativePath)
+    }
+    return outcome
+  }
+
+  /**
+   * Select an open file and focus its pane without reading it again.
+   * @param key - open tab.
+   */
+  selectProjectTab(key: string): void {
+    const scope = this.currentScope(), state = this.projectState(scope)
+    if (state.tabs[key] !== undefined) this.publishProject(scope, selectTab(state, key))
+  }
+
+  /**
+   * Direct opened files and the save shortcut to one pane.
+   * @param pane - pane of a split workbench.
+   */
+  focusProjectPane(pane: ProjectPaneId): void {
+    const scope = this.currentScope(), state = this.projectState(scope), split = state.split
+    if (split == null || split.focus === pane) return
+    this.publishProject(scope, { ...state, selected: split.other, split: { ...split, focus: pane, other: state.selected } })
+  }
+
+  /** Show two panes, moving another open file to the second one, or merge both into one. */
+  toggleProjectSplit(): void {
+    const scope = this.currentScope(), state = this.projectState(scope)
+    if (state.split != null) {
+      this.publishProject(scope, { ...state, split: null, selected: state.selected ?? state.split.other })
+      return
+    }
+    const second = Object.keys(state.tabs).filter(key => key !== state.selected).at(-1)
+    this.publishProject(scope, second === undefined
+      ? { ...state, selected: null, split: { endKeys: [], focus: 'end', other: state.selected } }
+      : { ...state, split: { endKeys: [second], focus: 'start', other: second } })
+  }
+
+  /**
+   * Move a file to the other pane, splitting first when needed; its buffer is unchanged.
+   * @param key - open tab.
+   */
+  moveProjectTab(key: string): void {
+    const scope = this.currentScope(), current = this.projectState(scope)
+    if (current.tabs[key] === undefined) return
+    const state = selectTab(current.split == null
+      ? { ...current, split: { endKeys: [], focus: 'start', other: null } } : current, key)
+    const split = state.split
+    if (split == null) return
+    const to: ProjectPaneId = split.focus === 'end' ? 'start' : 'end'
+    this.publishProject(scope, { ...state, selected: key, split: { focus: to, other: paneFallback(state, split.focus, key),
+      endKeys: to === 'end' ? [...split.endKeys, key] : split.endKeys.filter(item => item !== key) } })
+  }
+
+  /**
+   * Choose how a file is displayed.
+   * @param key - open tab.
+   * @param mode - view.
+   */
+  setProjectViewMode(key: string, mode: ProjectViewMode): void {
+    const scope = this.currentScope(), state = this.projectState(scope), tab = state.tabs[key]
+    if (tab !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, mode } } })
   }
 
   /**
@@ -464,8 +675,8 @@ export class ProjectStore {
       let dataObject = tab.dataObject
       if (dataObject !== undefined && this.host.api.dataQuery !== undefined) {
         await this.loadProjectDirectory(spaceId, actorId, tab.mountId, tab.relativePath.split('/').slice(0, -1).join('/'))
-        dataObject = Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-          .find(item => item.relativePath === tab.relativePath)?.dataObject ?? dataObject
+        dataObject = this.listedEntries(scope, tab.mountId).find(item => item.relativePath === tab.relativePath)?.dataObject
+          ?? dataObject
       }
       result = await this.readProjectSource(spaceId, actorId, tab.mountId, tab.relativePath, dataObject)
     } catch (error) {
@@ -481,7 +692,7 @@ export class ProjectStore {
     const updated: ProjectTab = result.ok ? { ...buffer, body: result.value.body, digest: result.value.digest,
       relativePath: result.value.relativePath,
       ...(result.dataObject === undefined ? {} : { dataObject: result.dataObject }),
-      pendingDataChange: undefined,
+      saveFailure: null,
       writable: result.value.writable, desktopAvailable: result.value.desktopAvailable, draft: unchanged ? null : currentText,
       reset: unchanged ? buffer.reset + 1 : buffer.reset, saving: false, error: null }
       : { ...buffer, saving: false, error: result.error.message }
@@ -504,10 +715,12 @@ export class ProjectStore {
   }
 
   private removeProjectTab(scope: string, key: string): void {
-    const state = this.projectState(scope)
+    const state = this.projectState(scope), split = state.split
     const tabs = Object.fromEntries(Object.entries(state.tabs).filter(([entryKey]) => entryKey !== key))
     this.publishProject(scope, { ...state, tabs, closeRequest: state.closeRequest?.key === key ? null : state.closeRequest,
-      selected: state.selected === key ? Object.keys(tabs).at(-1) ?? null : state.selected })
+      selected: state.selected === key ? paneFallback(state, split?.focus ?? 'start', key) : state.selected,
+      ...(split == null ? {} : { split: { ...split, endKeys: split.endKeys.filter(item => item !== key),
+        other: split.other === key ? paneFallback(state, split.focus === 'end' ? 'start' : 'end', key) : split.other } }) })
   }
 
   /** Cancel the active file-close decision without changing its buffer or pending save. */

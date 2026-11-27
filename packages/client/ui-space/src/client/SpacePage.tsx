@@ -58,7 +58,6 @@ import { documentMarkdown } from './document-markdown.ts'
 import { SpaceComments, type SpaceCommentContext } from './SpaceComments.tsx'
 import type { SpaceCommentSelection } from './SpaceCommentAnchors.tsx'
 import { SpaceSourceEditor, type SpaceSourceEditorProps } from './SpaceSourceEditor.tsx'
-import { SpaceProjectWorkbench } from './SpaceProjectWorkbench.tsx'
 import { SpaceSearch } from './SpaceSearch.tsx'
 import { SpaceAgentWorkspace } from './SpaceAgentWorkspace.tsx'
 import { SpaceIconPicker, SpaceIconValue } from './SpaceIconPicker.tsx'
@@ -105,6 +104,7 @@ export function SpacePage({
   useSpace,
   t,
   openSession,
+  openFiles,
   publicLinks,
   openPage: activatePage,
   peekCard,
@@ -310,6 +310,7 @@ export function SpacePage({
   const navigate = (next: SpaceDestination | 'project-management'): void => {
     store.cancelReferenceNavigation()
     if (next === 'search') { setSearchOpen(true); return }
+    if (next === 'mounts') { openFiles?.(); return }
     if (next === 'project-management') { setProjectManagement(true); return }
     store.show(next)
     if (next === 'home' || next === 'tasks') void store.refresh()
@@ -339,17 +340,15 @@ export function SpacePage({
               ? t('task.overview')
               : destination === 'members'
                 ? t('page.members')
-                : destination === 'mounts'
-                  ? t('mounts.heading')
-                  : destination === 'settings'
-                    ? t('settings.heading')
-                    : destination === 'trash'
-                      ? t('trash.heading')
-                      : destination === 'templates'
-                        ? t('shell.templates')
-                        : destination === 'external'
-                          ? t('external.new')
-                          : t('help.entry')
+                : destination === 'settings'
+                  ? t('settings.heading')
+                  : destination === 'trash'
+                    ? t('trash.heading')
+                    : destination === 'templates'
+                      ? t('shell.templates')
+                      : destination === 'external'
+                        ? t('external.new')
+                        : t('help.entry')
   const settingsOpen = destination === 'settings' || destination === 'settings-folders'
   const standardRecord = readingPage && page !== undefined && agent === undefined && page.kind !== 'task'
   const landingOpen = destination === 'home' || readingPage && page === undefined || destination === 'all'
@@ -477,9 +476,8 @@ export function SpacePage({
             {screen.error}
           </p>
         )}
-        <div className={css.viewport} data-comments={panel === 'comments' && readingPage} data-project={destination === 'mounts'}>
+        <div className={css.viewport} data-comments={panel === 'comments' && readingPage}>
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
-          {destination === 'mounts' ? <SpaceProjectWorkbench onOpenReference={openContentReference} loadContentReferences={loadContentReferences} screen={screen} actions={store} t={t} renderFactorySlot={renderFactorySlot} /> : null}
           {destination === 'home' || readingPage && page === undefined
             ? <SpaceLanding key={screen.spaceId} snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate}
               onCreate={createLandingItem} onCreateDatabase={store.createDatabaseDraft} /> : null}
@@ -925,7 +923,7 @@ export function SpacePage({
                           onBrowseProject={store.reloadProjectDirectory}
                           onOpenProject={(reference) => {
                             if (reference.spaceId !== screen.spaceId) return
-                            store.show('mounts')
+                            navigate('mounts')
                             if (reference.kind === 'directory' || reference.path === '') {
                               void store.browseProject(reference.mountId, reference.path)
                             } else {

@@ -21,7 +21,7 @@ type Leaf = Exclude<SpaceSurface, 'home' | 'page' | 'members' | 'members-invite'
 
 const leafKeys: Readonly<Record<Leaf, SpaceKey>> = {
   trash: 'space.pageTrash', all: 'space.all', create: 'create.title', inbox: 'shell.inbox', tasks: 'task.overview',
-  templates: 'shell.templates', mounts: 'mounts.heading', external: 'external.new', agent: 'agent.new', help: 'help.entry',
+  templates: 'shell.templates', external: 'external.new', agent: 'agent.new', help: 'help.entry',
 }
 
 /**

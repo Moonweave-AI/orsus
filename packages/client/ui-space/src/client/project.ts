@@ -1,6 +1,6 @@
 /** Durable links and transient, scope-owned project editor state. */
 import type { SpaceBodyValue } from '@moonweaveai/dsh-api-space-controller/types'
-import type { DataChangeRequest, DataObject, DataVersion } from '@moonweaveai/dsh-data-tree/types'
+import type { DataObject, DataVersion } from '@moonweaveai/dsh-data-tree/types'
 
 /** A direct child returned by the authorized directory reader. */
 export interface ProjectEntry {
@@ -21,8 +21,6 @@ export interface ProjectTab {
   readonly dataHistoryPartial?: boolean
   readonly dataHistoryLoading?: boolean
   readonly dataHistoryError?: string | null
-  /** Reuse an uncertain source request until its durable receipt settles. */
-  readonly pendingDataChange?: DataChangeRequest | undefined
   readonly checkpoint?: { readonly coverage: 'complete' | 'partial'; readonly recoverability: 'complete' | 'partial' | 'metadata-only' }
   readonly mountId: string | null
   readonly relativePath: string
@@ -36,7 +34,50 @@ export interface ProjectTab {
   readonly draft: string | null
   readonly saving: boolean
   readonly error: string | null
+  /** Classified reason of the last failed save; absent when `error` comes from another operation. */
+  readonly saveFailure?: ProjectSaveFailure | null
+  /** View chosen for this file; absent uses the default for its type. */
+  readonly mode?: ProjectViewMode
 }
+/**
+ * Why a save did not complete. `unconfirmed` means no Host answer arrived, so the file may or may not
+ * have been written; every value retains the draft.
+ */
+export type ProjectSaveFailure = 'conflict' | 'forbidden' | 'invalid-path' | 'repository-metadata' | 'too-large' | 'not-text' | 'unconfirmed' | 'failed'
+/** How an open file is displayed. */
+export type ProjectViewMode = 'edit' | 'preview' | 'live'
+/** One of the two editor panes. */
+export type ProjectPaneId = 'start' | 'end'
+/** Side-by-side panes. Each open file belongs to exactly one pane. */
+export interface ProjectSplit {
+  /** Files of the end pane, in tab order; every other open file belongs to the start pane. */
+  readonly endKeys: readonly string[]
+  /** Pane that receives opened files and owns `selected`. */
+  readonly focus: ProjectPaneId
+  /** Selected file of the pane without focus. */
+  readonly other: string | null
+}
+/** One pane with its own tab bar. */
+export interface ProjectPane {
+  readonly id: ProjectPaneId
+  readonly keys: readonly string[]
+  readonly selected: string | null
+  readonly focused: boolean
+}
+/**
+ * Read the panes of a workbench; one pane while it is not split.
+ * @param state - retained workbench state.
+ * @returns the panes in display order.
+ */
+export function projectPanes(state: Pick<ProjectWorkbenchState, 'tabs' | 'selected' | 'split'>): readonly ProjectPane[] {
+  const keys = Object.keys(state.tabs), split = state.split
+  if (split == null) return [{ id: 'start', keys, selected: state.selected, focused: true }]
+  const end = split.endKeys.filter(key => state.tabs[key] !== undefined)
+  const pane = (id: ProjectPaneId, paneKeys: readonly string[]): ProjectPane => ({ id, keys: paneKeys,
+    selected: split.focus === id ? state.selected : split.other, focused: split.focus === id })
+  return [pane('start', keys.filter(key => !end.includes(key))), pane('end', end)]
+}
+
 /** One independently loaded directory; a failed refresh retains its last listing. */
 export interface ProjectDirectoryState {
   readonly entries: readonly ProjectEntry[]
@@ -55,7 +96,10 @@ export interface ProjectWorkbenchState {
   readonly truncated: boolean
   readonly loading: boolean
   readonly error: string | null
+  /** Selected file of the focused pane. */
   readonly selected: string | null
+  /** Second pane; absent or null shows one pane. */
+  readonly split?: ProjectSplit | null
   readonly tabs: Readonly<Record<string, ProjectTab>>
 }
 /**

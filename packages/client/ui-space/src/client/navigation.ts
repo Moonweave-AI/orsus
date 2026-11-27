@@ -17,8 +17,8 @@ export type SpaceDestination =
   | 'external'
   | 'agent'
   | 'help'
-/** What the Space panel's main area shows; search and project linking open over it. */
-export type SpaceSurface = Exclude<SpaceDestination, 'search'> | 'page' | 'reference'
+/** What the Space panel's main area shows; search and project linking open over it, and files have their own panel. */
+export type SpaceSurface = Exclude<SpaceDestination, 'search' | 'mounts'> | 'page' | 'reference'
 
 /**
  * Choose the surface shown after the acting person changes. A surface bound to

@@ -49,7 +49,6 @@ async function dataFixture() {
   result.host.api.dataRead = async request => ({ ok: true, value: await tree.read(access, request.reference, request) })
   result.host.api.dataHistory = async request => ({ ok: true, value: await tree.history(access, request.target, request) })
   result.host.api.dataSnapshot = async request => ({ ok: true, value: await tree.snapshot(access, request) })
-  result.host.api.dataApply = async request => ({ ok: true, value: await tree.apply(access, request) })
   await result.store.refresh()
   return result
 }
@@ -105,7 +104,7 @@ it.each([
     store.projects.editProjectFile(first, 'Local draft from the earlier version')
     expect(await store.projects.saveProjectFile(first)).toBe(false)
     expect(state()?.tabs[first]).toMatchObject({ draft: 'Local draft from the earlier version', saving: false,
-      error: expect.stringContaining('current project object version') })
+      saveFailure: 'conflict' })
     expect(await readFile(path, 'utf8')).toBe(replacement)
   }
   await store.projects.discardProjectFile(first)
@@ -226,7 +225,7 @@ it('stops a transfer after mount removal and after the active actor changes', as
   }
 })
 
-it('keeps source identity and exact saved-version history through a Data Tree editor save', async () => {
+it('rebinds a saved tab to the Data Tree version of the written bytes and drops the earlier history', async () => {
   const f = await dataFixture()
   await f.store.projects.browseProject(f.mountId)
   await f.store.projects.openProjectFile(f.mountId, 'first.txt')
@@ -235,13 +234,15 @@ it('keeps source identity and exact saved-version history through a Data Tree ed
   await f.store.projects.checkpointProjectFile(f.first)
   expect(f.state()!.tabs[f.first]!.checkpoint).toEqual({ coverage: 'complete', recoverability: 'complete' })
   expect(f.state()!.tabs[f.first]!.dataHistory?.some(version => version.retention === 'retained')).toBe(true)
-  f.store.projects.editProjectFile(f.first, 'Saved through Data Tree')
+  f.store.projects.editProjectFile(f.first, 'Saved through the mount')
   expect(await f.store.projects.saveProjectFile(f.first)).toBe(true)
-  expect(f.state()!.tabs[f.first]!.dataObject!.target).toEqual(original.target)
-  expect(f.state()!.tabs[f.first]!.dataObject!.version.versionId).not.toBe(original.version.versionId)
-  expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('Saved through Data Tree')
+  const saved = f.state()!.tabs[f.first]!
+  expect(saved.dataObject!.version.digest).toBe(createHash('sha256').update('Saved through the mount').digest('hex'))
+  expect(saved.dataObject!.version.versionId).not.toBe(original.version.versionId)
+  expect(saved.checkpoint).toBeUndefined()
+  expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('Saved through the mount')
   await f.store.projects.loadProjectHistory(f.first)
-  expect(f.state()!.tabs[f.first]!.dataHistory).toHaveLength(2)
+  expect(f.state()!.tabs[f.first]!.dataHistory?.map(version => version.target)).toEqual([saved.dataObject!.target])
 })
 
 it('preserves the local buffer when an external edit invalidates the exact loaded file version', async () => {
@@ -256,7 +257,6 @@ it('preserves the local buffer when an external edit invalidates the exact loade
   expect(await readFile(join(f.directory, 'first.txt'), 'utf8')).toBe('External current text')
   await f.store.projects.discardProjectFile(f.first)
   expect(f.state()!.tabs[f.first]!.body).toMatchObject({ kind: 'text', text: 'External current text' })
-  expect(f.state()!.tabs[f.first]!.pendingDataChange).toBeUndefined()
 })
 
 it('rebinds an explicitly discarded buffer to a replacement file observed at the same path', async () => {

@@ -3,9 +3,9 @@
  * @module @moonweaveai/dsh-client-ui-space/client/store-types
  */
 
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { DataChangeReceipt, DataChangeRequest, DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree/types'
+import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree/types'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/dsh-space/types'
 import type { ProjectWorkbenchState, ProjectEntry } from './project.ts'
 
@@ -40,7 +40,6 @@ export interface SpaceApi {
   restoreDeletedSpace(request: { spaceId: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
   deletePage(request: { pageId: string; trashOnly?: boolean }): Promise<RemoteResult<{ deleted: boolean }>>
   dataRead?(request: { reference: DataReference; offset: number; maxBytes: number }): Promise<RemoteResult<DataResult<DataContent>>>
-  dataApply?(request: DataChangeRequest & { spaceId: string }): Promise<RemoteResult<DataResult<DataChangeReceipt>>>
   dataQuery?(request: { target: DataTarget; limit: number; cursor?: string }): Promise<RemoteResult<DataResult<DataPage<DataObject>>>>
   dataHistory?(request: { target: DataTarget; limit: number; cursor?: string }): Promise<RemoteResult<DataResult<DataPage<DataVersion>>>>
   dataResolve?(request: { reference: DataReference }): Promise<RemoteResult<DataResult<DataObject>>>
@@ -161,6 +160,7 @@ export interface SpaceApi {
     actorId: string
     expectedDigest: string
   }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>
+  createProjectFile(request: SpaceProjectCreateRequest): Promise<RemoteResult<SpaceProjectSavedValue>>
   saveProject(request: {
     spaceId: string
     mountId: string | null

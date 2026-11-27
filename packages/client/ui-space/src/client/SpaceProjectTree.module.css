@@ -23,3 +23,7 @@
   .refresh { opacity: 0; }
   .row:hover .refresh, .item:focus-within > .row .refresh { opacity: 1; }
 }
+.sidebar { flex: none; min-width: 0; padding: 0 var(--dsh-sidebar-inline-padding, 8px) 10px 0; font-size: 13px; }
+.sidebar .section { margin-top: 0; }
+.rail { display: flex; justify-content: center; }
+.dirty { flex: none; width: 6px; height: 6px; margin-inline-end: 4px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-brand-primary); }

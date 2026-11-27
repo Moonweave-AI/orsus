@@ -28,7 +28,7 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
-import { registerProjectFiles } from './project-registration.ts'
+import { FILES_PANEL_ID, registerProjectFiles } from './project-registration.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
 import { SpaceCardPeek } from './SpaceCardPeek.tsx'
@@ -243,7 +243,7 @@ export function apply(ctx: ClientContext): void {
       return
     }
     store.navigate(destination)
-    ctx.layout.selectPanel(PANEL_ID)
+    ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
   }), 'ui-space: setup destinations')
   const openPage = (pageId: string): void => {
     store.navigate('page')
@@ -444,7 +444,10 @@ export function apply(ctx: ClientContext): void {
     if (resolved.kind === 'session') openSession(resolved.reference.sessionId, resolved.reference.seq)
     else {
       await store.navigateReference(resolved, navigation)
-      if (store.isReferenceNavigationCurrent(navigation)) ctx.layout.selectPanel(PANEL_ID)
+      if (store.isReferenceNavigationCurrent(navigation)) {
+        const files = store.getSnapshot().contentNavigation?.destination === 'mounts'
+        ctx.layout.selectPanel(files ? FILES_PANEL_ID : PANEL_ID)
+      }
     }
   }
   ctx.effect(() => ctx.provide('uiSpaceOpenPage', async (spaceId, pageId, signal, revisionId) => {
@@ -681,13 +684,17 @@ export function apply(ctx: ClientContext): void {
     },
     navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => {
       store.navigate(destination)
-      ctx.layout.selectPanel(PANEL_ID)
+      ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
+    },
+    openFiles: (): void => {
+      store.cancelReferenceNavigation()
+      ctx.layout.selectPanel(FILES_PANEL_ID)
     },
     startChat: () => {
       ctx.uiWorkspace.startSession()
     },
   }
-  registerProjectFiles(ctx, store, injection)
+  registerProjectFiles(ctx, store, injection, PANEL_ID)
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {
@@ -847,6 +854,8 @@ export type SpaceInjected = InjectFace<{
   /** Explicitly admit or control durable project execution from the project view. */
   controlNativeProject: (request: Parameters<ClientContext['remote']['space']['controlNativeProject']>[0]) => Promise<void>
   navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => void
+  /** Show the Files workbench panel. */
+  openFiles?: () => void
   startChat: () => void
   /** Read configured permission choices from the current Host. */
   loadPermissionPresets: () => Promise<PermissionCatalog>

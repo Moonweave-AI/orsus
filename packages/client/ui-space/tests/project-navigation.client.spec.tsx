@@ -93,7 +93,7 @@ it('expands nested folders in the sidebar and keeps independent open buffers whe
   expect(state()?.selected).toBe(appKey)
   expect(state()?.tabs[guideKey]?.draft).toBe('# Retained local draft')
   fireEvent.click(root)
-  const restored = screen.getByRole('treeitem', { name: 'guide.md' })
+  const restored = screen.getByRole('treeitem', { name: `guide.md · ${en['project.unsaved']}` })
   expect(screen.getByRole('treeitem', { name: 'app.ts' }).getAttribute('aria-selected')).toBe('true')
   fireEvent.click(restored.firstElementChild!)
   await waitFor(() => { expect(state()?.selected).toBe(guideKey) })

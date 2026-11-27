@@ -108,5 +108,5 @@ test('opens the freshly resolved mounted file and discards unavailable or supers
     contentNavigation: { destination: 'mounts' }, contentReference: resolved,
     projectWorkspaces: { [projectScope(space.id, 'owner')]: { selected: tab, tabs: { [tab]: { body: file.body } } } },
   })
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('space-files')
 }, 60_000)

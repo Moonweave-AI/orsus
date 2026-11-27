@@ -5,6 +5,7 @@ import { documentPageEn, documentPageZh } from './space-document-page-locales.ts
 import { en as memberRoleEn, zh as memberRoleZh } from './member-role-description-locales.ts'
 import { en as spaceSettingsEn, zh as spaceSettingsZh } from './space-settings-locales.ts'
 import { en as workProjectEn, zh as workProjectZh } from './work-project-locales.ts'
+import { en as projectFilesEn, zh as projectFilesZh } from './project-files-locales.ts'
 
 /** Simplified Chinese labels for Space pages and actions. */
 export const zh = {
@@ -13,6 +14,7 @@ export const zh = {
   ...spaceLoginZh,
   ...spaceSettingsZh,
   ...workProjectZh,
+  ...projectFilesZh,
   'verification.history': '核验记录',
   'verification.delivery': '项目交付',
   'verification.loadFailed': '无法加载核验记录，请重试',
@@ -1336,6 +1338,7 @@ export const en: Record<SpaceKey, string> = {
   ...spaceLoginEn,
   ...spaceSettingsEn,
   ...workProjectEn,
+  ...projectFilesEn,
   'verification.history': 'Verification history',
   'verification.delivery': 'Project delivery',
   'verification.loadFailed': 'Could not load verification history. Try again.',
