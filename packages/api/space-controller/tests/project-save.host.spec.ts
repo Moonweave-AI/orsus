@@ -1,0 +1,251 @@
+/** Linked-project saves against the real Data Tree, mounted-file source, SQLite storage, and host files. */
+import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { hostname, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
+import * as Domain from '@moonweaveai/dsh-storage-domain'
+import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import ProjectGraph from '@moonweaveai/dsh-project-graph'
+import DataTree, { type DataResult, type DataTarget } from '@moonweaveai/dsh-data-tree'
+import * as DataFiles from '@moonweaveai/dsh-data-files'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
+import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import SpaceController, { type Config } from '../src/index.ts'
+
+const publication = vi.hoisted((): { rename?: (publish: () => Promise<void>) => Promise<void> } => ({}))
+
+// Publication reaches the real filesystem; failure cases decide what happens around the one file replacement.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  const rename: typeof actual.rename = async (from, to) => {
+    const intercept = String(from).includes('.cantilune-data-stage-') ? publication.rename : undefined
+    if (intercept === undefined) await actual.rename(from, to)
+    else await intercept(() => actual.rename(from, to))
+  }
+  return { ...actual, rename }
+})
+
+const resources: { ctx: Context; root: string }[] = []
+afterEach(async () => {
+  delete publication.rename
+  vi.restoreAllMocks()
+  for (const { ctx, root } of resources.splice(0)) {
+    await ctx.fiber.dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+async function boot(options: { config?: Config; files?: Partial<DataFiles.Config> | null } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-project-save-'))
+  const ctx = new Context()
+  resources.push({ ctx, root })
+  await ctx.plugin(Storage)
+  await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
+  await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
+  await ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
+  await ctx.plugin(WorkspaceRegistry)
+  await ctx.plugin(SpaceRegistry)
+  await ctx.plugin(DataTree)
+  await ctx.plugin(ProjectGraph)
+  if (options.files !== null) await ctx.plugin(DataFiles, DataFiles.Config({ ...DataFiles.Config(), ...options.files }))
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(SpaceController, options.config ?? {})
+  const folder = join(root, 'linked')
+  await mkdir(join(folder, 'area'), { recursive: true })
+  await writeFile(join(folder, 'area', 'notes.md'), 'Initial source')
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Linked project')
+  const controller = ctx.spaceController
+  const { space } = await controller.createSpace({ title: 'Linked saves', mountWorkspaceId: workspace.id })
+  const request = { spaceId: space.id, mountId: null as string | null, relativePath: 'area/notes.md', actorId: 'owner' }
+  return { root, folder, ctx, controller, space, request }
+}
+
+type Fixture = Awaited<ReturnType<typeof boot>>
+
+function value<T>(result: DataResult<T>): T {
+  if (result.status !== 'resolved') throw new Error(JSON.stringify(result))
+  return result.value
+}
+
+/** Walk the mount through the product listing, as the Files workbench does. */
+async function listed(f: Fixture, mountId: string, path: string) {
+  let target: DataTarget = { sourceKind: 'files', scopeId: mountId, objectId: 'root' }
+  const names = path.split('/')
+  for (const [index, name] of names.entries()) {
+    const entry = value(await f.controller.dataQuery({ target, limit: 100 })).items.find(item => item.name === name)
+    if (entry === undefined) throw new Error(`'${path}' is not listed`)
+    if (index === names.length - 1) return entry
+    target = entry.target
+  }
+  throw new Error('empty path')
+}
+
+const mountOf = (f: Fixture): string => f.ctx.spaceRegistry.snapshot(f.space.id).mounts[0]!.id
+const history = async (f: Fixture, target: DataTarget) => value(await f.controller.dataHistory({ target, limit: 100 })).items
+const pinnedText = async (f: Fixture, target: DataTarget, versionId: string) =>
+  value(await f.controller.dataRead({ reference: { target, selection: { mode: 'pinned', versionId } }, offset: 0, maxBytes: 1024 })).content
+
+async function save(f: Fixture, text: string, request = f.request) {
+  const loaded = await f.controller.readProject(request)
+  return f.controller.saveProject({ ...request, expectedDigest: loaded.digest, text })
+}
+
+it('continues a tracked file identity, history and checkpoint, and receipts the save under its actor', async () => {
+  const f = await boot()
+  const mountId = mountOf(f)
+  const before = await listed(f, mountId, 'area/notes.md')
+  const checkpoint = value(await f.controller.dataSnapshot({ spaceId: f.space.id, roots: [before.target],
+    maxEntries: 1, maxBytes: 64 * 1024, retainContent: true, requireVerified: false }))
+  expect(checkpoint.recoverability).toBe('complete')
+  const applied = value(await f.controller.dataApply({ spaceId: f.space.id, requestId: 'earlier-edit', operations: [{
+    operationId: 'edit', type: 'edit', target: before.target, expectedVersion: before.version.versionId, content: 'Through dataApply' }] }))
+  const earlier = applied.operations[0]!.object!
+  const admin = await f.ctx.spaceRegistry.inviteMember(f.space.id, 'owner', 'Admin', 'admin', 'project-password')
+  const apply = vi.spyOn(f.ctx.dataTree, 'apply')
+  await save(f, 'Saved by the admin', { ...f.request, actorId: admin.principalId })
+
+  const after = await listed(f, mountId, 'area/notes.md')
+  expect(after.target).toEqual(before.target)
+  expect(after.version.parentVersionId).toBe(earlier.version.versionId)
+  expect((await history(f, after.target)).map(item => item.versionId))
+    .toEqual([after.version.versionId, earlier.version.versionId, before.version.versionId])
+  expect(await pinnedText(f, before.target, before.version.versionId)).toBe('Initial source')
+  const receipt = value(await apply.mock.results[0]!.value as Awaited<ReturnType<DataTree['apply']>>)
+  expect(receipt).toMatchObject({ actorId: admin.principalId, status: 'complete',
+    operations: [{ status: 'complete', resultReference: { target: before.target,
+      selection: { mode: 'pinned', versionId: after.version.versionId } } }] })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Saved by the admin')
+})
+
+it('starts history at the loaded version of an untracked file and keeps it across later saves', async () => {
+  const f = await boot()
+  const request = { ...f.request, relativePath: 'area/fresh.md' }
+  const created = await f.controller.createProjectFile({ ...request, text: 'Created' })
+  await f.controller.saveProject({ ...request, expectedDigest: created.digest, text: 'First' })
+  const first = await listed(f, mountOf(f), 'area/fresh.md')
+  await save(f, 'Second', request)
+  const second = await listed(f, mountOf(f), 'area/fresh.md')
+  expect(second.target).toEqual(first.target)
+  const versions = await history(f, second.target)
+  expect(versions).toHaveLength(3)
+  expect(versions.map(item => item.parentVersionId)).toEqual([versions[1]!.versionId, versions[2]!.versionId, undefined])
+})
+
+it('records saves in an additional mount and through an in-project link on the linked file', async () => {
+  const f = await boot()
+  const second = join(f.root, 'second')
+  await mkdir(second)
+  await writeFile(join(second, 'real.txt'), 'Real')
+  await symlink(join(second, 'real.txt'), join(second, 'alias.txt'))
+  const workspace = await f.ctx.workspaceRegistry.create(second, 'Second project')
+  const mount = await f.ctx.spaceRegistry.attachMount(f.space.id, workspace.id, 'Second', null, hostname())
+  const before = await listed(f, mount.id, 'real.txt')
+  await save(f, 'Through the link', { ...f.request, mountId: mount.id, relativePath: 'alias.txt' })
+  const after = await listed(f, mount.id, 'real.txt')
+  expect(after.target).toEqual(before.target)
+  expect(after.version.parentVersionId).toBe(before.version.versionId)
+  expect((await lstat(join(second, 'alias.txt'))).isSymbolicLink()).toBe(true)
+  expect(await readFile(join(second, 'real.txt'), 'utf8')).toBe('Through the link')
+})
+
+it('saves text above the wire receipt budget up to the project editing limit', async () => {
+  const f = await boot()
+  const text = '\n'.repeat(1_400_000)
+  await expect(save(f, text)).resolves.toMatchObject({ byteSize: text.length })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe(text)
+})
+
+it.each(['before the digest check', 'after the digest check'])('reports a disk change %s as a conflict without a revision', async (when) => {
+  const f = await boot()
+  const loaded = await f.controller.readProject(f.request)
+  const before = await listed(f, mountOf(f), 'area/notes.md')
+  const external = () => writeFile(join(f.folder, 'area', 'notes.md'), 'External editor change')
+  if (when === 'before the digest check') await external()
+  else {
+    const apply = f.ctx.dataTree.apply.bind(f.ctx.dataTree)
+    vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async (...args) => { await external(); return apply(...args) })
+  }
+  await expect(f.controller.saveProject({ ...f.request, expectedDigest: loaded.digest, text: 'Draft' }))
+    .rejects.toMatchObject({ code: 'space-project/conflict', details: { expectedDigest: loaded.digest } })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('External editor change')
+  const current = await listed(f, mountOf(f), 'area/notes.md')
+  expect(current.target).toEqual(before.target)
+  for (const version of await history(f, current.target)) expect(version.digest).toBeUndefined()
+})
+
+it('refuses a save whose access is revoked before publication', async () => {
+  const f = await boot()
+  const admin = await f.ctx.spaceRegistry.inviteMember(f.space.id, 'owner', 'Admin', 'admin', 'project-password')
+  const request = { ...f.request, actorId: admin.principalId }
+  const loaded = await f.controller.readProject(request)
+  const apply = f.ctx.dataTree.apply.bind(f.ctx.dataTree)
+  vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async (...args) => {
+    await f.ctx.spaceRegistry.removeMember(f.space.id, 'owner', admin.principalId)
+    return apply(...args)
+  })
+  await expect(f.controller.saveProject({ ...request, expectedDigest: loaded.digest, text: 'Denied' }))
+    .rejects.toMatchObject({ code: 'space-project/forbidden' })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+})
+
+it('writes nothing and says so without a mounted-file source or with an exhausted file index', async () => {
+  const unmanaged = await boot({ files: null })
+  await expect(save(unmanaged, 'Unrecorded')).rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'absent' } })
+  expect(await readFile(join(unmanaged.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  const full = await boot({ files: { maxReceipts: 1 } })
+  await save(full, 'Recorded')
+  await expect(save(full, 'Over budget')).rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'absent' } })
+  expect(await readFile(join(full.folder, 'area', 'notes.md'), 'utf8')).toBe('Recorded')
+})
+
+it('reconciles a publication that reports failure after replacing the file, keeping one history', async () => {
+  const f = await boot()
+  const before = await listed(f, mountOf(f), 'area/notes.md')
+  publication.rename = async (publish) => { await publish(); throw new Error('lost acknowledgement') }
+  await expect(save(f, 'Published')).resolves.toMatchObject({ byteSize: 9 })
+  const after = await listed(f, mountOf(f), 'area/notes.md')
+  expect(after.target).toEqual(before.target)
+  expect(after.version.parentVersionId).toBe(before.version.versionId)
+})
+
+it('reports an unestablished publication as unknown and a replaced-again file as unknown', async () => {
+  const f = await boot()
+  vi.spyOn(f.ctx.logger, 'error').mockImplementation(() => {})
+  publication.rename = () => Promise.reject(new Error('rename failed'))
+  await expect(save(f, 'Draft')).rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'unknown' } })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  publication.rename = async (publish) => {
+    await publish()
+    await writeFile(join(f.folder, 'area', 'notes.md'), 'Replaced again')
+    throw new Error('lost acknowledgement')
+  }
+  await expect(save(f, 'Draft')).rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'unknown' } })
+})
+
+it('says the file holds the text when its history entry is not confirmed', async () => {
+  const f = await boot()
+  const log = vi.spyOn(f.ctx.logger, 'error').mockImplementation(() => {})
+  publication.rename = async (publish) => { await publish() }
+  const apply = f.ctx.dataTree.apply.bind(f.ctx.dataTree)
+  vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async (...args) => {
+    await apply(...args)
+    throw new Error('receipt unavailable')
+  })
+  await expect(save(f, 'Landed')).rejects.toMatchObject({ code: 'space-project/save-failed',
+    message: expect.stringContaining('file holds your text') as string, details: { outcome: 'unknown' } })
+  expect(log).toHaveBeenCalled()
+})
+
+it('names repository metadata when refusing to create inside it', async () => {
+  const f = await boot()
+  await expect(f.controller.createProjectFile({ ...f.request, relativePath: '.git/config', text: 'x' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { relativePath: '.git/config', reason: 'repository-metadata' } })
+})

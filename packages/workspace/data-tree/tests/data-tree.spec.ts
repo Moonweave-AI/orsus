@@ -428,3 +428,29 @@ it('invalidates known source scopes after restart even when the source watcher s
   second.tree.register(external.adapter)
   expect(await second.tree.observe(access, target('root'), { after: 0, limit: 10 })).toMatchObject({ status: 'resolved', value: { items: [{ kind: 'rescan-required' }], completeness: 'partial', rescanRequired: true } })
 })
+
+it('locates a path only through a path-resolving source and within the caller permissions', async () => {
+  const { tree } = await harness()
+  const external = source()
+  tree.register(external.adapter)
+  expect(await tree.locate(access, target('root'), 'one')).toMatchObject({ status: 'unsupported' })
+  const locate = vi.fn<NonNullable<DataAdapter['locate']>>(async () => external.adapter.stat(access, reference('one')))
+  external.adapter.locate = locate
+  expect(await tree.locate(access, target('root'), 'one')).toMatchObject({ status: 'resolved', value: { target: target('one') } })
+  expect(await tree.locate({ ...access, workingSet: [target('root')] }, target('root'), 'one')).toMatchObject({ status: 'forbidden' })
+  locate.mockResolvedValueOnce({ status: 'not_found', message: 'absent' })
+  expect(await tree.locate(access, target('root'), 'gone')).toEqual({ status: 'not_found', message: 'absent' })
+  external.revoke()
+  expect(await tree.locate(access, target('root'), 'one')).toMatchObject({ status: 'forbidden' })
+})
+
+it('admits a larger change only under a Host-stated request budget', async () => {
+  const { tree } = await harness(undefined, { maxResultBytes: 4096 })
+  const external = source()
+  tree.register(external.adapter)
+  const request = edit('large', 'x'.repeat(5000))
+  expect(await tree.apply(access, request)).toMatchObject({ status: 'invalid_request' })
+  const result = await tree.apply(access, request, { maxRequestBytes: 16_384 })
+  expect(result).toMatchObject({ status: 'resolved', value: { status: 'complete' } })
+  expect(result).not.toHaveProperty(['value', 'request', 'operations', 0, 'content'])
+})

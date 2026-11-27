@@ -10,9 +10,9 @@ import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptio
 
 import { createHash } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { rm, stat } from 'node:fs/promises'
+import { realpath, rm, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { posix } from 'node:path'
+import { posix, relative, sep } from 'node:path'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-session-persistence'
 import type {} from '@moonweaveai/dsh-session-turn-outline/types'
@@ -50,6 +50,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
   resolveInside, writeProjectText, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
+import { recordProjectSave, type ProjectSaveRecord } from './project-save.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
 import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/dsh-data-tree/types'
@@ -1551,7 +1552,11 @@ export class SpaceController extends TypertRemoteService {
   }
 
   /**
-   * Save an existing UTF-8 project source only while its loaded digest still matches.
+   * Save an existing UTF-8 project source only while its loaded digest still matches. The write is a
+   * Data Tree edit: the file keeps its identity, history and checkpoints, and the receipt names the
+   * authorized actor. Without a source that resolves and writes project files, the save is refused.
+   * `space-project/save-failed` reports `absent` when the text was not published and `unknown` when
+   * the file or its history may have changed.
    * @param request - authorized source, loaded digest, and complete replacement text.
    * @returns the committed bytes' digest and size; no page is created.
    */
@@ -1567,6 +1572,11 @@ export class SpaceController extends TypertRemoteService {
       const resolved = await this.projectLocation(request)
       if (resolved !== absolute) throw new RemoteError('space-project/invalid-path', 'The project path changed while saving.',
         { relativePath: request.relativePath })
+      // The identity is observed before the digest check, so a later disk change fails the conditional edit.
+      const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
+      const access = this.projectSaveAccess(request, root, mount.id)
+      const located = await this.ctx.dataTree.locate(access, { sourceKind: 'files', scopeId: mount.id, objectId: 'root' },
+        relative(await realpath(root), absolute).split(sep).join('/'))
       const read = await readProjectSnapshot(absolute, mediaTypeFor(request.relativePath), this.config.maxInlineBytes)
       if (read.digest !== request.expectedDigest) throw new RemoteError('space-project/conflict', 'The project file changed after it was loaded.',
         { relativePath: request.relativePath, expectedDigest: request.expectedDigest, actualDigest: read.digest })
@@ -1579,9 +1589,64 @@ export class SpaceController extends TypertRemoteService {
       const byteSize = Buffer.byteLength(request.text)
       if (byteSize > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large', 'The text exceeds the project editing limit.',
         { relativePath: request.relativePath, limit: this.config.maxInlineBytes })
-      const digest = await writeProjectText(absolute, request.text)
+      const digest = createHash('sha256').update(request.text).digest('hex')
+      const record: ProjectSaveRecord = located.status === 'resolved'
+        // JSON escaping expands one text byte to at most six; the second term admits the other request fields.
+        ? await recordProjectSave(this.ctx.dataTree, access, located.value, request.text,
+          { maxRequestBytes: this.config.maxInlineBytes * 6 + 4096 })
+        : { status: 'refused', failure: located }
+      if (record.status !== 'saved') throw await this.projectSaveFailure(record, absolute, request, digest)
       return { digest, byteSize }
     })
+  }
+
+  private projectSaveAccess(request: SpaceProjectSaveRequest, root: string, mountId: string): DataAccess {
+    const assertCurrent = (): void => {
+      if (this.authorizedProjectRoot(request) !== root) {
+        throw new RemoteError('space-project/invalid-path', 'The linked project changed while saving.',
+          { relativePath: request.relativePath })
+      }
+    }
+    return { actorId: request.actorId, scopes: [{ sourceKind: 'files', scopeId: mountId }],
+      authorizeSync: assertCurrent,
+      authorize: () => {
+        try { assertCurrent() }
+        // A revoked or relinked project denies this operation; the Data Tree reports it as forbidden.
+        catch (error) {
+          if (remoteErrorOf(error) === undefined) return Promise.reject(error)
+          return Promise.resolve(false)
+        }
+        return Promise.resolve(true)
+      } }
+  }
+
+  /** Describe an unsuccessful save from the recorded outcome and the bytes currently on disk. */
+  private async projectSaveFailure(record: Exclude<ProjectSaveRecord, { readonly status: 'saved' }>, absolute: string,
+    request: SpaceProjectSaveRequest, nextDigest: string): Promise<Error> {
+    const details = { relativePath: request.relativePath }
+    let actual: string | undefined
+    try { actual = await digestProjectFile(absolute) }
+    // An unreadable source leaves the disk comparison unavailable; the recorded outcome still decides the report.
+    catch (error) { void error }
+    const holdsText = actual === nextDigest && nextDigest !== request.expectedDigest
+    if (record.status === 'unconfirmed' || holdsText) {
+      this.ctx.logger.error(`space could not confirm the save of '${request.relativePath}'; inspect the file and its history`,
+        record.status === 'unconfirmed' ? record.cause : record.failure)
+      return new RemoteError('space-project/save-failed', holdsText
+        ? 'The file holds your text, but its history entry was not confirmed. Reload the file and check its history before saving again.'
+        : 'The save was not confirmed; the file or its history may have changed. Reload the file and check its history before saving again.',
+      { ...details, outcome: 'unknown' })
+    }
+    if (actual !== undefined && actual !== request.expectedDigest) {
+      return new RemoteError('space-project/conflict', 'The project file changed after it was loaded.',
+        { ...details, expectedDigest: request.expectedDigest, actualDigest: actual })
+    }
+    if (record.failure.status === 'forbidden') {
+      return new RemoteError('space-project/forbidden', 'The linked project is not authorized on this host.',
+        { spaceId: request.spaceId, mountId: request.mountId })
+    }
+    return new RemoteError('space-project/save-failed', `Your text was not saved. ${record.failure.message}`,
+      { ...details, outcome: 'absent' })
   }
 
   /**
@@ -1599,6 +1664,7 @@ export class SpaceController extends TypertRemoteService {
   async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue> {
     const root = this.authorizedProjectRoot(request)
     const details = { relativePath: request.relativePath }
+    if (namesRepositoryMetadata(request.relativePath)) throw this.repositoryMetadataRefusal(request.relativePath)
     try {
       const target = await projectCreateTarget(root, request.relativePath)
       return await this.withProjectWrite(target.absolute, async () => {

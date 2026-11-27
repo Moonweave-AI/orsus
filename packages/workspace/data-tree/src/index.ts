@@ -8,7 +8,7 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { dataTreeDomainSpec } from './spec.ts'
 export { dataReference } from './spec.ts'
-import type { DataAccess, DataAdapter, DataBacklink, DataChangeEvent, DataChangeId, DataChangeReceipt, DataChangeRequest, DataContent, DataFailure, DataListOptions, DataObject, DataPage, DataReadOptions, DataRef, DataReference, DataResult, DataSnapshot, DataSnapshotEntry, DataSnapshotId, DataSnapshotRequest, DataTarget, DataVersion } from './types.ts'
+import type { DataAccess, DataAdapter, DataBacklink, DataChangeEvent, DataChangeId, DataChangeLimits, DataChangeReceipt, DataChangeRequest, DataContent, DataFailure, DataListOptions, DataObject, DataPage, DataReadOptions, DataRef, DataReference, DataResult, DataSnapshot, DataSnapshotEntry, DataSnapshotId, DataSnapshotRequest, DataTarget, DataVersion } from './types.ts'
 
 export type * from './types.ts'
 
@@ -173,6 +173,27 @@ export default class DataTree extends Service {
   }
 
   /**
+   * Find the identity of the object currently at a source path, so a path-addressed Host write can continue its history.
+   * @param access - Trusted caller permissions covering the scope root and the located object.
+   * @param scope - Scope root of a source that resolves paths.
+   * @param path - Slash-separated path below that root, in the source's own spelling.
+   * @returns current metadata of the located object, or a permission, source, or unsupported failure.
+   */
+  locate(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>> {
+    return this.run(async () => {
+      const adapter = await this.authorized(access, scope, 'read')
+      if ('status' in adapter) return adapter
+      if (adapter.locate === undefined) return failure('unsupported', 'This data source does not resolve paths')
+      const result = await adapter.locate(access, scope, path)
+      if (result.status !== 'resolved') return result
+      const permission = await this.authorized(access, result.value.target, 'read')
+      if ('status' in permission) return permission
+      await this.remember(result.value)
+      return this.bounded({ status: 'resolved', value: { ...result.value, sourceCapabilities: adapter.capabilities } })
+    })
+  }
+
+  /**
    * List one source container level; permissions are rechecked for every returned child.
    * @param access - Trusted caller permissions.
    * @param target - Container identity.
@@ -267,12 +288,15 @@ export default class DataTree extends Service {
    * Interrupted writes require adapter reconciliation; the coordinator never blindly replays an ambiguous operation.
    * @param access - Fresh trusted identity and scope permissions.
    * @param request - Stable request id and ordered source operations; partial completion remains durable.
+   * @param limits - Request budget of a Host caller that bounded the content itself; omission uses the configured budget.
+   * A receipt larger than the response budget omits content and object metadata.
    * @returns durable receipt or an admission failure. Receipt status describes actual source progress.
    */
-  apply(access: DataAccess, request: DataChangeRequest): Promise<DataResult<DataChangeReceipt>> {
+  apply(access: DataAccess, request: DataChangeRequest, limits?: DataChangeLimits): Promise<DataResult<DataChangeReceipt>> {
     return this.run(async () => {
       if (request.operations.length === 0 || request.operations.length > this.config.maxPageSize || new Set(request.operations.map(item => item.operationId)).size !== request.operations.length) return failure('invalid_request', 'A change needs a bounded nonempty list of distinct operation ids')
-      if (byteSize(request) > this.config.maxResultBytes / 2) return failure('invalid_request', 'Change fields exceed the configured receipt budget; split the request')
+      const maxRequestBytes = limits === undefined ? this.config.maxResultBytes / 2 : limits.maxRequestBytes
+      if (byteSize(request) > maxRequestBytes) return failure('invalid_request', 'Change fields exceed the configured receipt budget; split the request')
       for (const operation of request.operations) {
         const permission = await this.authorized(access, operation.target, 'write')
         if ('status' in permission) return permission
