@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from '../src/client/member-access.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { api } from './space-api.ts'
 import type { SpaceLocalOwnerBinding } from '../src/client/member-peer.ts'
 
 function fakeStore() {
@@ -11,6 +13,7 @@ function fakeStore() {
       getSnapshot: () => ({ memberAccessVersion: state.version, spaceId: state.spaceId, actorId: state.explicit ? 'member' : null }) as never,
       subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
       memberPeerSignal: () => state.member,
+      memberPeerLeaseSignal: () => state.member,
     },
     notify: () => { for (const listener of [...listeners]) listener() },
     listeners,
@@ -201,5 +204,39 @@ describe('local owner switch', () => {
     stop()
     second.notify()
     expect(listener).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('member identity over the real screen store', () => {
+  it('survives page-updated and agent-session refreshes and ends at sign-out', async () => {
+    const host = await api()
+    try {
+      const lease = new AbortController()
+      const store = new SpaceScreenStore(host.api, {
+        binding: () => ({ bind: async () => ({ signal: lease.signal, search: async () => new Set<string>() }) }),
+        bindingFailureMessage: () => 'unavailable',
+      })
+      await store.createSpace('Identity')
+      await host.space.inviteMember(store.getSnapshot().spaceId!, null, 'Editor', 'admin', 'fixture-password')
+      await store.refresh()
+      const access = createSpaceMemberAccess(store)
+      expect(await store.login('Editor', 'fixture-password')).toBe(true)
+      const identity = access.getIdentity?.()
+      expect(identity?.aborted).toBe(false)
+      for (const reason of ['page-updated', 'agent-session']) {
+        const protectedAccess = access.getSnapshot().signal
+        store.invalidateReferenceAccess(reason)
+        expect(protectedAccess?.aborted).toBe(true)
+        expect(access.getSnapshot().signal).toBeUndefined()
+        expect(access.getIdentity?.()).toBe(identity)
+        await store.refresh()
+        expect(access.getSnapshot().signal?.aborted).toBe(false)
+        expect(access.getIdentity?.()).toBe(identity)
+      }
+      store.signOut()
+      expect(identity?.aborted).toBe(true)
+      expect(access.getIdentity?.()).toBeUndefined()
+      access.dispose()
+    } finally { await host.dispose() }
   })
 })

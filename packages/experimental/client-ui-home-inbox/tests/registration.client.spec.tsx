@@ -56,6 +56,7 @@ async function setup(
   }
   runtime.ctx.provide('uiSpaceMemberAccess', {
     getSnapshot: () => snapshot,
+    getIdentity: () => snapshot.signal,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

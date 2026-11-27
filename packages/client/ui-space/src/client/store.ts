@@ -1842,6 +1842,15 @@ export class SpaceScreenStore {
     return this.memberAccessPending ? undefined : this.memberPeerLease?.signal
   }
 
+  /**
+   * Read the bound member lease regardless of a pending permission refresh. It identifies who is signed in and
+   * authorizes no protected content; use {@link memberPeerSignal} for that.
+   * @returns the lease lifetime while a lease is held.
+   */
+  memberPeerLeaseSignal(): AbortSignal | undefined {
+    return this.memberPeerLease?.signal
+  }
+
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */
   clearMemberSignIn(): void {
     const previous = this.memberSignIn
@@ -3555,5 +3564,5 @@ export class SpaceScreenStore {
 
 /** Plain commands injected into the space presentation. */
 export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
-  | 'memberPeerSignal' | 'completeSso' | 'updateTaskLifecycle' | 'projects'>
+  | 'memberPeerSignal' | 'memberPeerLeaseSignal' | 'completeSso' | 'updateTaskLifecycle' | 'projects'>
 & Omit<ProjectStore, 'showDirectory' | 'showFile'>

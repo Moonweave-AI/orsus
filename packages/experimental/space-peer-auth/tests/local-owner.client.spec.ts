@@ -39,6 +39,30 @@ function fakeRemote(answer: () => Promise<Answer>) {
 }
 
 describe('local owner binding', () => {
+  it('keeps one identity across renewals of the same owner and ends it when the generation is replaced', async () => {
+    const connection = fakeGeneration(1)
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const watch = vi.fn((_refresh: () => void) => () => {})
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal, watch)
+    await vi.waitFor(() => { expect(binding.getIdentity?.('space-1')).toBeDefined() })
+    const identity = binding.getIdentity?.('space-1')
+    const lease = binding.getSnapshot('space-1')
+    expect(binding.getIdentity?.('space-2')).toBeUndefined()
+
+    watch.mock.calls[0]![0]()
+    expect(lease?.aborted).toBe(true)
+    expect(binding.getIdentity?.('space-1')).toBe(identity)
+    await vi.waitFor(() => { expect(binding.getSnapshot('space-1')).toBeDefined() })
+    expect(calls).toHaveLength(2)
+    expect(binding.getIdentity?.('space-1')).toBe(identity)
+    expect(identity?.aborted).toBe(false)
+
+    connection.change(2)
+    expect(identity?.aborted).toBe(true)
+    await vi.waitFor(() => { expect(binding.getIdentity?.('space-1')).toBeDefined() })
+    expect(binding.getIdentity?.('space-1')).not.toBe(identity)
+  })
+
   it('keeps only the old render identity through transport loss and withdraws it before validating a replacement', async () => {
     const connection = fakeGeneration(1)
     const next = Promise.withResolvers<Answer>()

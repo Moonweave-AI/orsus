@@ -42,6 +42,12 @@ export interface SpaceLocalOwnerBinding {
    */
   getPrincipalId?(spaceId: string): string | undefined
   /**
+   * Follow who the local owner is across lease renewals. Without this method the lease itself is the identity.
+   * @param spaceId - Space associated with the binding.
+   * @returns A signal aborted when the owner or Space changes, the Connection generation changes, or the binding is lost.
+   */
+  getIdentity?(spaceId: string): AbortSignal | undefined
+  /**
    * Identify a render that can remain mounted through transport loss. This token grants no RPC access.
    * @param spaceId - Space whose last authorized data can remain on screen.
    * @returns An identity token discarded before authorizing a replacement generation.
@@ -69,6 +75,12 @@ export interface SpaceMemberAccess {
 export interface UiSpaceMemberAccess {
   /** @returns the current immutable access state. */
   getSnapshot(): SpaceMemberAccess
+  /**
+   * Follow only who is signed in: the Space, the member, and the lease. Permission refreshes keep it. It grants no
+   * access to protected content.
+   * @returns the same signal until sign-out, a member, Space or lease change, or a connection reset aborts it.
+   */
+  getIdentity?(): AbortSignal | undefined
   /**
    * Observe changes in member identity or source access.
    * @param listener - notified after replacing the current state.
