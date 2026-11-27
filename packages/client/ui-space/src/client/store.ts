@@ -91,6 +91,9 @@ interface MemberPeerOptions {
   bindingFailureMessage(): string
 }
 
+/** Reread a signal after an await or callback, where an earlier check does not hold. */
+function isAborted(signal: AbortSignal): boolean { return signal.aborted }
+
 interface MemberSignIn {
   readonly spaceId: string
   readonly signal: AbortSignal
@@ -1781,7 +1784,7 @@ export class SpaceScreenStore {
       return false
     }
     await this.acceptMemberSignIn(attempt, saved.value, saved.value.name)
-    return !attempt.signal.aborted && this.screen.spaceId === attempt.spaceId && this.screen.actorId === saved.value.principalId
+    return !isAborted(attempt.signal) && this.screen.spaceId === attempt.spaceId && this.screen.actorId === saved.value.principalId
   }
 
   /**
@@ -1802,7 +1805,7 @@ export class SpaceScreenStore {
     const withdraw = (): void => { if (!attempt.signal.aborted) this.clearMemberSignIn() }
     signal.addEventListener('abort', withdraw, { once: true })
     try {
-      if (signal.aborted) {
+      if (isAborted(signal)) {
         withdraw()
         return false
       }
@@ -1814,7 +1817,7 @@ export class SpaceScreenStore {
         return false
       }
       await this.acceptMemberSignIn(attempt, member, null, true)
-      return !attempt.signal.aborted && this.screen.spaceId === spaceId && this.screen.actorId === member.principalId
+      return !isAborted(attempt.signal) && this.screen.spaceId === spaceId && this.screen.actorId === member.principalId
     } finally {
       signal.removeEventListener('abort', withdraw)
     }
@@ -1832,7 +1835,7 @@ export class SpaceScreenStore {
   private async failMemberSignIn(attempt: MemberSignIn, message: string): Promise<void> {
     if (attempt.signal.aborted) return
     if (attempt.withdrewMember) await this.refresh()
-    if (!attempt.signal.aborted) this.fail(message)
+    if (!isAborted(attempt.signal)) this.fail(message)
   }
 
   private async acceptMemberSignIn(
@@ -1851,7 +1854,7 @@ export class SpaceScreenStore {
     if (peer !== undefined && binding !== undefined) {
       try {
         const bound = await binding.bind(member.token, attempt.signal)
-        if (attempt.signal.aborted) return
+        if (isAborted(attempt.signal)) return
         bound.signal.throwIfAborted()
         bound.signal.addEventListener('abort', () => {
           if (attempt.signal.aborted) return
@@ -1865,7 +1868,7 @@ export class SpaceScreenStore {
         return
       }
     }
-    if (attempt.signal.aborted) return
+    if (isAborted(attempt.signal)) return
     this.selectActor(member.principalId, name)
     await this.refresh()
   }

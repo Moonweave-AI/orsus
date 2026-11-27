@@ -198,7 +198,7 @@ test('accepts a submitted human task as the Space owner from Teams', async ({ mo
     expect(snapshot.taskMeta.find(meta => meta.pageId === pageId)?.humanTask?.acceptance).toMatchObject({ acceptedBy: 'owner', note })
     const activity = registry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 20, cursor: null }).items
     expect(activity).toContainEqual(expect.objectContaining({
-      actorId: 'owner', action: 'human-task-accept', detail: note, target: expect.objectContaining({ pageId }),
+      actorId: 'owner', action: 'human-task-accept', detail: note, target: expect.objectContaining({ pageId }) as object,
     }))
     expect(snapshot.runs).toEqual([])
     expect(mock.log.requests('session/create')).toEqual([])

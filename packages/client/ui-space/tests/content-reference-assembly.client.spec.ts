@@ -13,24 +13,15 @@ import { SessionId } from '@moonweaveai/dsh-session/types'
 import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/dsh-space/references'
 import { en } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
+import type { SpaceInjected } from '../src/client/index.ts'
+import type { SpaceReferenceFeedbackInjected } from '../src/client/SpaceConversationReference.tsx'
+import { getHookSnapshot, injectedActions, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
 const test = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-client-ui-space']) })
 
 function ok<T>(value: T) { return { ok: true as const, value } }
-
-function getHookSnapshot(hooks: unknown, name: string): () => unknown {
-  if (typeof hooks !== 'object' || hooks === null || !(name in hooks)) {
-    throw new Error(`Space did not inject the ${name} hook`)
-  }
-  const store = (hooks as Record<string, unknown>)[name]
-  if (typeof store !== 'object' || store === null || !('getSnapshot' in store) || typeof store.getSnapshot !== 'function') {
-    throw new Error(`Space hook ${name} did not expose a snapshot`)
-  }
-  const getSnapshot = store.getSnapshot
-  return () => getSnapshot()
-}
 
 function mainPanel({ ctx }: TestClient) {
   const panel = ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
@@ -144,11 +135,10 @@ test('refuses aborted and former-reader picker requests and reports a denied con
   } })
   const client = await start()
   const panel = mainPanel(client)
-  const { loadContentReferences: load, resolveContentReference: read, openContentReference: open, actions } = panel
-  if (typeof load !== 'function' || typeof read !== 'function' || typeof open !== 'function'
-    || typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function') {
-    throw new Error('Space main slot did not inject reference picking and sign-in')
-  }
+  const load = injectedFunction<SpaceInjected, 'loadContentReferences'>(panel, 'loadContentReferences')
+  const read = injectedFunction<SpaceInjected, 'resolveContentReference'>(panel, 'resolveContentReference')
+  const open = injectedFunction<SpaceInjected, 'openContentReference'>(panel, 'openContentReference')
+  const actions = injectedActions(panel, 'login')
   const screen = getHookSnapshot(panel.hooks, 'space')
   await expect.poll(screen).toMatchObject({ status: 'ready', spaceId: space.id })
 
@@ -196,8 +186,7 @@ test('refuses aborted and former-reader picker requests and reports a denied con
   await expect.poll(error).toBe('Source access revoked')
   expect(resolve).toHaveBeenLastCalledWith({ actorId: member.principalId, reference: messageRef })
   expect(client.ctx.chatNavigation.source(SessionId(sessionRef.sessionId)).getSnapshot()).toBeNull()
-  const dismiss = notice?.dismiss
-  if (typeof dismiss !== 'function') throw new Error('Space reference feedback did not inject a dismissal')
+  const dismiss = injectedFunction<SpaceReferenceFeedbackInjected, 'dismiss'>(notice, 'dismiss')
   dismiss()
   expect(error()).toBeNull()
   const closed = vi.spyOn(client.ctx.chatNavigation, 'openMessage').mockImplementationOnce(() => { throw 'navigation closed' })
@@ -231,9 +220,7 @@ test('uses the composed member connection provider and reports an exchange refus
   const panel = mainPanel(client)
   const screen = getHookSnapshot(panel.hooks, 'space')
   await expect.poll(screen).toMatchObject({ status: 'ready', spaceId: space.id })
-  const actions = panel.actions
-  if (typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function'
-    || !('signOut' in actions) || typeof actions.signOut !== 'function') throw new Error('Space did not expose sign-in actions')
+  const actions = injectedActions(panel, 'login', 'signOut')
   const generation = new AbortController()
   const bind = vi.fn(async (token: string, signal: AbortSignal) => {
     expect(host.space.whoami(token)?.principalId).toBe(member.principalId)

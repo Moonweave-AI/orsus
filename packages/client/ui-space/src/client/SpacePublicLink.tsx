@@ -136,6 +136,7 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
     {link.available && link.enabled && url !== undefined && <div className={css.sharingLink}>
       <Input readOnly value={url} data-space-public-link aria-label={t('space.publicLinkUrl')} onFocus={(event) => { event.target.select() }} />
       <Button size="sm" disabled={busy} icon={<IconCopyOutlineRegular size={16} />} onClick={() => {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit the clipboard that the DOM types require.
         if (navigator.clipboard === undefined) { setCopy('failed'); return }
         void navigator.clipboard.writeText(url).then(() => { setCopy('copied') }, () => { setCopy('failed') })
       }}>{t('space.publicLinkCopy')}</Button>

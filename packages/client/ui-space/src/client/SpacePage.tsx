@@ -265,7 +265,7 @@ export function SpacePage({
   const revision = snapshot?.revisions.find(item => item.id === page?.headRevisionId)
   const isDatabase = page?.organizationRole === 'database'
   const databaseDescription = isDatabase ? revision?.text?.split(/\r?\n/).find(line => line.trim() !== '')?.trim() : undefined
-  const audience = snapshot?.pageMeta?.find(item => item.pageId === page?.id)?.audience ?? 'space'
+  const audience = snapshot?.pageMeta.find(item => item.pageId === page?.id)?.audience ?? 'space'
   const pageId = page?.id
   const publicLinkActions = useMemo(() => pageId === undefined || publicLinks === undefined
     ? undefined : publicLinks(pageId), [pageId, publicLinks])
@@ -716,7 +716,7 @@ export function SpacePage({
                   assignment={{ agents: snapshot?.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks) ?? [],
                     avatars: screen.avatars, onAssign: store.assign, onExecute: store.prepareRecordRun }}
                   onTrashRow={store.trash}
-                  canTrashRow={id => canManageSpace && snapshot?.creatableParentPageIds?.includes(id) === true}
+                  canTrashRow={id => canManageSpace && snapshot?.creatableParentPageIds.includes(id) === true}
                   onRename={(id, title, expected) => store.renamePage(id, title, expected)}
                   titleDrafts={screen.titleDrafts}
                   onTitleDraft={store.updateTitleDraft}
@@ -1192,14 +1192,12 @@ export function SpacePage({
                 <SpaceValuePicker label={t('shell.audience')} locked={false} t={t}
                   value={audience}
                   options={(['space', 'private', 'team'] as const).map(id => ({ id, label: t(`audience.${id}`), icon: <IconShareOutlineRegular /> }))}
-                  onSelect={(next) => {
-                    if (next === 'space' || next === 'private' || next === 'team') void store.setAudience(next)
-                  }} />
+                  onSelect={(next) => { void store.setAudience(next) }} />
               </ManagementField>
               <ManagementField label={t('acl')} icon={<IconShareOutlineRegular size={15} />}>
                 <SpaceValuePicker label={t('acl')} value={page.aclMode} locked={false} t={t}
                   options={(['inherit', 'restrict'] as const).map(id => ({ id, label: t(`acl.${id}`), icon: <IconShareOutlineRegular /> }))}
-                  onSelect={(next) => { if (next === 'restrict' || next === 'inherit') void store.setAcl(next) }} />
+                  onSelect={(next) => { void store.setAcl(next) }} />
               </ManagementField>
               {(snapshot?.agents ?? []).map((item) => {
                 const granted =
@@ -2064,7 +2062,7 @@ function ShareForm({
         <SpaceValuePicker label={t('share.level')} value={level} locked={false} t={t}
           options={(['interact', 'edit', 'full'] as const).map(id => ({
             id, label: t(`share.${id}`), icon: <IconShareOutlineRegular />,
-          }))} onSelect={(id) => { if (id === 'interact' || id === 'edit' || id === 'full') setLevel(id) }} />
+          }))} onSelect={setLevel} />
       </ManagementField>
       <ManagementField label={t('share.pin')} icon={<IconClockOutlineRegular size={15} />}>
         <SpaceValuePicker label={t('share.pin')} value={pin} locked={false} t={t}
@@ -2429,9 +2427,7 @@ function AgentFields({
       <ManagementField label={t('agent.share')} icon={<IconShareOutlineRegular size={15} />}>
         <SpaceValuePicker label={t('agent.share')} value={shareLevel} locked={false} t={t}
           options={(['interact', 'edit', 'full'] as const).map(id => ({ id, label: t(`share.${id}`), icon: <IconShareOutlineRegular /> }))}
-          onSelect={(id) => {
-            if (id === 'interact' || id === 'edit' || id === 'full') { setShareLevel(id); save({ shareLevel: id }) }
-          }} />
+          onSelect={(id) => { setShareLevel(id); save({ shareLevel: id }) }} />
       </ManagementField>
       <ManagementField label={t('agent.instructions')} icon={<IconDeliverDocRegular size={15} />}>
         <textarea className={css.agentInlineInput} rows={3} aria-label={t('agent.instructions')} value={instructions}

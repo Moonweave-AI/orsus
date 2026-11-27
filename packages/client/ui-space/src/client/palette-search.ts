@@ -62,7 +62,7 @@ function sameScope(left: SpaceScreen, right: SpaceScreen): boolean {
 export function createSpacePaletteSearch(
   store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'searchMemberPages'>,
   openPage: (pageId: string) => void,
-): { readonly source: UiSpaceSearch; dispose(): void } {
+): { readonly source: UiSpaceSearch; dispose: () => void } {
   let previous = store.getSnapshot()
   let revoked: SpaceScreen['snapshot'] = null
   let generation = 0

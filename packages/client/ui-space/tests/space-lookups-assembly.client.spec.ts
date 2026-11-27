@@ -12,6 +12,8 @@ import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/s
 import { en } from '../src/client/locales.ts'
 import { teamAddress } from '../src/client/team-resource.ts'
 import { api } from './space-api.ts'
+import type { SpaceInjected } from '../src/client/index.ts'
+import { injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
@@ -50,11 +52,10 @@ test('loads setup choices and distinguishes cancellation from a saved directory'
   } })
   const client = await start()
   const panel = client.ctx.slots.entries('main').find(entry => entry.options.key === 'spaces')?.inject?.()
-  const { loadDirectories, pickDirectory, loadPermissionPresets, loadModels } = panel ?? {}
-  if (typeof loadDirectories !== 'function' || typeof pickDirectory !== 'function'
-    || typeof loadPermissionPresets !== 'function' || typeof loadModels !== 'function') {
-    throw new Error('Space panel did not inject setup lookups')
-  }
+  const loadDirectories = injectedFunction<SpaceInjected, 'loadDirectories'>(panel, 'loadDirectories')
+  const pickDirectory = injectedFunction<SpaceInjected, 'pickDirectory'>(panel, 'pickDirectory')
+  const loadPermissionPresets = injectedFunction<SpaceInjected, 'loadPermissionPresets'>(panel, 'loadPermissionPresets')
+  const loadModels = injectedFunction<SpaceInjected, 'loadModels'>(panel, 'loadModels')
 
   await expect(loadDirectories()).rejects.toThrow(en['mount.unavailable'])
   await expect.poll(() => mock.log.streams('workspace/follow').length, { timeout: 5000 }).toBeGreaterThan(0)
@@ -140,7 +141,8 @@ test('routes Teams reads and refuses an address owned by another person', async 
     items: [expect.objectContaining({ id: historic.page.id })],
   } } })
   await expect.poll(showActivity, { timeout: 5000 }).toMatchObject({ status: 'live', value: { kind: 'activity', value: {
-    items: expect.arrayContaining([expect.objectContaining({ target: expect.objectContaining({ pageId: task.page.id }) })]),
+    items: expect.arrayContaining([
+      expect.objectContaining({ target: expect.objectContaining({ pageId: task.page.id }) as object })]) as object[],
   } } })
   await expect.poll(showReferences, { timeout: 5000 }).toMatchObject({ status: 'live', value: { kind: 'reference-sources',
     value: [expect.objectContaining({ fromPageId: historic.page.id })],

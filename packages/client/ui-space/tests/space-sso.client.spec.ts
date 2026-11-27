@@ -7,7 +7,7 @@ import { waitForSpaceSsoConnection } from '../src/client/space-sso.ts'
 it('releases the readiness observer after the Connection publishes a generation', async () => {
   const store = createSnapshotStore<ReturnType<ConnectionGenerationState['getSnapshot']>>(undefined)
   const stop = vi.fn()
-  const generation = { getSnapshot: store.getSnapshot, subscribe: (listener: () => void) => {
+  const generation = { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => {
     const unsubscribe = store.subscribe(listener)
     return () => { stop(); unsubscribe() }
   } }

@@ -226,7 +226,7 @@ function Workbench(props: WorkbenchProps) {
     searchRef.current?.focus()
   }
   const newTask = <Button variant="primary" className={pageCss.primary}
-    disabled={!canCreate || (project !== undefined && snapshot?.creatableParentPageIds.includes(project.projectId) !== true)} onClick={() => { startCreation('task') }}>
+    disabled={!canCreate || (project !== undefined && !snapshot.creatableParentPageIds.includes(project.projectId))} onClick={() => { startCreation('task') }}>
     <IconPlusOutlineRegular size={16} />{t('work.page.newTask')}</Button>
   const newProject = <Button variant="primary" className={pageCss.primary} disabled={!canCreateProject} onClick={() => { startCreation('project') }}>
     <IconPlusOutlineRegular size={16} />{t('workbench.newProject')}</Button>

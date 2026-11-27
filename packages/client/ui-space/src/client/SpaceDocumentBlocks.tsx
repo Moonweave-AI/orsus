@@ -273,10 +273,8 @@ export function SpaceDocumentBlock({
                     { id: 'start-task', label: t('run.start'), icon: <IconChecklistOutlineRegular /> },
                   ]}
                   onSelect={(kind) => {
-                    if (kind === 'open-page' || kind === 'start-task') {
-                      setActionKind(kind)
-                      onChange({ ...block, action: null })
-                    }
+                    setActionKind(kind)
+                    onChange({ ...block, action: null })
                   }} />
                 {pagePicker(
                   block.action?.kind === 'open-page' ? block.action.pageId : (block.action?.taskPageId ?? ''),
@@ -382,7 +380,7 @@ function MediaBlock({ block, locked, t, onChange, resources, onUpload }: Pick<Pr
         onChange={(event) =>{  onChange({ ...block, title: event.target.value }) }} /> : null}
       {block.type === 'bookmark' ? <SpaceValuePicker t={t} locked={locked} value={display ?? 'bookmark'} label={t('editor.link')}
         options={(['link', 'mention', 'bookmark', 'embed'] as const).map(mode => ({ id: mode, label: t(`editor.linkMode.${mode}`), icon: <IconLinkOutlineRegular /> }))}
-        onSelect={(value) => { if (value === 'link' || value === 'mention' || value === 'bookmark' || value === 'embed') onChange({ ...block, display: value }) }} /> : null}
+        onSelect={(value) => { onChange({ ...block, display: value }) }} /> : null}
       {onUpload === undefined || block.type === 'bookmark' ? null : <>
         <input hidden type="file" ref={input} accept={block.type === 'image' ? 'image/*' : block.type === 'video' ? 'video/*' : undefined}
           onChange={(event) => {

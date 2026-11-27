@@ -92,7 +92,7 @@ async function fixture() {
     if (form === null) throw new Error('The discussion form is required')
     fireEvent.change(input, { target: { value: body } })
     fireEvent.click(within(form).getByRole('button', { name: en['comment.send'] }))
-    const comment = expect.objectContaining({ pageId, revisionId, body, anchor, anchorUnit })
+    const comment = expect.objectContaining({ pageId, revisionId, body, anchor, anchorUnit }) as object
     await waitFor(() => {
       expect(store.getSnapshot().snapshot?.comments).toContainEqual(comment)
     })

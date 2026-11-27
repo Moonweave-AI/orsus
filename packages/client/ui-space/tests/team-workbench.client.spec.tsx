@@ -1271,7 +1271,7 @@ it('keeps the board capacity and editor available when a search hides every task
   fireEvent.click(within(lane).getByRole('button', {
     name: t('work.page.boardLimit', { title: en['work.page.taskStatus.todo'] }),
   }))
-  expect((within(lane).getByRole('spinbutton') as HTMLInputElement).value).toBe('1')
+  expect(within(lane).getByRole<HTMLInputElement>('spinbutton').value).toBe('1')
 })
 
 it('edits project team and objective links and a task assignee in place through the ledger', async () => {

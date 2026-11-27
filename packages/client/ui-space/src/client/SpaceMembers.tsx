@@ -205,7 +205,7 @@ export function SpaceMembers({
               ? <span className={landingCss.roleBadge}>{t(`role.${member.role}`)}</span>
               : <SpaceValuePicker label={t('member.role')} value={member.role} locked={busy} t={t}
                 options={roles.map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
-                onSelect={(next) => { if (next === 'owner' || next === 'admin' || next === 'member' || next === 'guest') void store.setRole(member.principalId, next) }} />}</td>
+                onSelect={(next) => { void store.setRole(member.principalId, next) }} />}</td>
             <td><span className={landingCss.muted}>{t(member.pendingInvitation ? 'space.invitePending' : (viewerId ?? 'owner') === member.principalId
               ? 'space.memberSignedIn' : 'space.memberActive')}</span></td>
             <td>{actions.length > 0 && <Menu open={rowMenu === member.principalId} onClose={() => { setRowMenu(undefined) }}
@@ -245,7 +245,7 @@ export function SpaceMembers({
         <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={15} />}>
           <SpaceValuePicker label={t('member.role')} value={role} locked={busy} t={t}
             options={invitableRoles(viewer).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
-            onSelect={(next) => { if (next === 'owner' || next === 'admin' || next === 'member' || next === 'guest') setRole(next) }} />
+            onSelect={setRole} />
         </ManagementField>
         <ManagementField label={t('space.inviteTemporary')} icon={<IconSettingsOutlineRegular size={15} />}>
           <Input aria-label={t('space.inviteTemporary')} type="password" autoComplete="new-password" value={password} minLength={8} maxLength={128}
@@ -260,6 +260,7 @@ export function SpaceMembers({
     {entry === 'sent' && <Sheet open title={t('space.inviteReady')} description={t('space.inviteShare')}
       closeLabel={t('confirm.cancel')} onClose={closeForm}
       footer={<><Button size="sm" variant="ghost" icon={<IconCopyOutlineRegular size={16} />} onClick={() => {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit the clipboard that the DOM types require.
         if (navigator.clipboard === undefined) { setCopied(false); return }
         void navigator.clipboard.writeText(`${t('space.inviteEmail')}: ${email.trim()}\n${t('space.inviteTemporary')}: ${password}`)
           .then(() => { setCopied(true) }, () => { setCopied(false) })
