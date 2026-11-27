@@ -74,22 +74,14 @@ export {
 const MANAGER_NS = 'schedule.manager'
 const PANEL_ID = 'schedules' as MainPanelId
 
-function creatorCopy(dictionary: typeof managerZh, kind: 'schedule' | 'rule') {
-  const suggestions = kind === 'schedule' ? [
-    ['weekly', 'creator.weekly', 'creator.scheduleExample'],
-    ['daily', 'creator.daily', 'creator.scheduleExample'],
-    ['monthly', 'creator.monthly', 'creator.scheduleExample'],
-  ] as const : [
-    ['rule', 'creator.rule', 'creator.ruleExample'],
-    ['comment', 'creator.comment', 'creator.ruleExample'],
-    ['assign', 'creator.assign', 'creator.ruleExample'],
-  ] as const
+function creatorCopy(dictionary: typeof managerZh) {
   return {
     title: dictionary['creator.heading'],
     description: dictionary['creator.description'],
-    suggestions: suggestions.map(([id, label, description]) => ({
-      id, label: dictionary[label], description: dictionary[description], prompt: dictionary[label],
-    })),
+    suggestions: ([['weekly', 'creator.weekly'], ['daily', 'creator.daily'], ['monthly', 'creator.monthly']] as const)
+      .map(([id, label]) => ({
+        id, label: dictionary[label], description: dictionary['creator.scheduleExample'], prompt: dictionary[label],
+      })),
   }
 }
 
@@ -127,20 +119,19 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-schedule: dictionaries')
   ctx.effect(() => ctx.locale.register(MANAGER_NS, { zh: managerZh, en: managerEn }), 'ui-schedule: manager dictionaries')
   const t = ctx.locale.bind(MANAGER_NS)
-  const openCreator = (kind: 'schedule' | 'rule'): boolean => {
+  const openScheduleCreator = (): boolean => {
     if (ctx.sessions.list.getSnapshot().phase !== 'ready' || ctx.workspaces.list.getSnapshot().phase !== 'ready') return false
     const layout = ctx.get('layout')
     ctx.uiWorkspace.startSession(undefined, {
       fresh: true,
-      agentPreset: kind === 'schedule' ? 'automation-schedule' : 'automation-rule',
-      emptyHero: { en: creatorCopy(managerEn, kind), zh: creatorCopy(managerZh, kind) },
+      agentPreset: 'automation-schedule',
+      emptyHero: { en: creatorCopy(managerEn), zh: creatorCopy(managerZh) },
       ...(layout === undefined ? {} : { source: {
         id: PANEL_ID, label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) },
-      }, label: t(kind === 'schedule' ? 'empty.action' : 'creator.newRule') }),
+      }, label: t('empty.action') }),
     })
     return true
   }
-  const openScheduleCreator = (): boolean => openCreator('schedule')
   ctx.effect(() => ctx.provide('uiNewAutomation', openScheduleCreator), 'ui-schedule: new automation command')
   // Built at apply's top level, as the right-Sidebar tab registry is: a registry
   // other plugins register into cannot be hosted by an effect-internal scope.
@@ -284,7 +275,6 @@ export function apply(ctx: ClientContext): void {
         }
       },
       onNewTask: openScheduleCreator,
-      onNewRule: () => { openCreator('rule') },
     }),
   }, TaskManagerPage))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

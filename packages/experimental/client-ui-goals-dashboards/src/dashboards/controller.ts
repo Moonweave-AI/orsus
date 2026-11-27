@@ -6,7 +6,7 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-experimental-budget'
+import type {} from '@moonweaveai/dsh-experimental-automations'
 import type { KeyResultView } from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
@@ -47,8 +47,11 @@ export const Config = z.object({
   taskSampleLimit: z.number().step(1).min(1).max(2000).default(200),
 })
 
-/** Host services this controller reads. It does not replace them. */
-export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'workforce', 'residents']
+/** The window of rule runs the automation health metric counts. */
+const HEALTH_WINDOW_MS = 604_800_000
+
+/** Host services this controller reads. It does not replace them; rules and workforce records are read when composed. */
+export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'residents']
 
 const PRINCIPAL_KINDS = new Set(['local-user', 'account', 'agent'])
 
@@ -87,7 +90,7 @@ export class DashboardsController extends TypertRemoteService {
   /**
    * Aggregate current Space records and a bounded sample of readable rows for each drill-down.
    * @param signal - cancels the scans.
-   * @returns three live metrics for this member, with unavailable capabilities represented as null.
+   * @returns task, goal, automation, and agent-load metrics for this member; an unavailable capability is null.
    */
   @Remote
   async pulse(signal: AbortSignal): Promise<DashboardPulse> {
@@ -97,40 +100,71 @@ export class DashboardsController extends TypertRemoteService {
     let open = 0
     let total = 0
     const rows = []
+    const assigned = new Map<string, { open: number; total: number }>()
     for (const page of this.ctx.spaceRegistry.listPages(member.spaceId)) {
       signal.throwIfAborted()
       if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || !this.can(page.id, member.principalId, 'read')) continue
+      const pending = page.status !== 'done' && page.status !== 'cancelled'
       total += 1
       if (page.status === 'done') completed += 1
-      else if (page.status !== 'cancelled') open += 1
+      else if (pending) open += 1
+      if (page.assigneeAgentId !== null) {
+        const load = assigned.get(page.assigneeAgentId) ?? { open: 0, total: 0 }
+        assigned.set(page.assigneeAgentId, { open: load.open + (pending ? 1 : 0), total: load.total + 1 })
+      }
       if (rows.length < this.config.taskSampleLimit) rows.push({ id: page.id, title: page.title, status: page.status })
     }
-    return { tasks: { completed, open, total, rows }, spend: this.budgetPulse(member, signal),
-      goals: this.goalPulse(member, signal) }
+    return { tasks: { completed, open, total, rows }, goals: this.goalPulse(member, signal),
+      automations: this.automationPulse(member, signal), load: this.loadPulse(member, assigned, signal) }
   }
 
-  private budgetPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['spend'] {
-    const budget = this.ctx.get('budget')
-    if (budget === undefined) return null
+  private automationPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['automations'] {
+    const automations = this.ctx.get('automations')
+    if (automations === undefined) return null
+    const since = Date.now() - HEALTH_WINDOW_MS
     const rows = []
-    const at = new Date()
-    let spentUsd = 0
-    let budgetUsd = 0
-    let count = 0
+    let total = 0
+    let active = 0
+    let finishedRuns = 0
+    let succeededRuns = 0
+    for (const rule of automations.list()) {
+      signal.throwIfAborted()
+      if (this.pageAccess(member, rule.scopePage).access !== 'visible') continue
+      total += 1
+      // A stored signal trigger never fires, so an enabled rule that holds it is not active.
+      if (rule.enabled && rule.trigger.kind !== 'signal') active += 1
+      const runs = automations.runs({ ruleId: rule.id })
+        .filter(run => run.pageId === undefined || this.pageAccess(member, run.pageId).access === 'visible')
+      for (const run of runs) {
+        if (run.startedAt < since || (run.outcome !== 'succeeded' && run.outcome !== 'failed' && run.outcome !== 'partial')) continue
+        finishedRuns += 1
+        if (run.outcome === 'succeeded') succeededRuns += 1
+      }
+      if (rows.length < this.config.taskSampleLimit) {
+        rows.push({ id: String(rule.id), title: rule.name, enabled: rule.enabled, outcome: runs[0]?.outcome ?? null })
+      }
+    }
+    return { total, active, finishedRuns, succeededRuns, rows }
+  }
+
+  private loadPulse(
+    member: VerifiedSpaceMember, assigned: ReadonlyMap<string, { readonly open: number; readonly total: number }>,
+    signal: AbortSignal,
+  ): DashboardPulse['load'] {
+    const rows = []
+    let agents = 0
+    let openTasks = 0
     for (const resident of this.ctx.residents.list()) {
       signal.throwIfAborted()
       const page = resident.charter.personaPage
-      if (page.spaceId !== member.spaceId || !this.can(page.pageId, member.principalId, 'read')) continue
-      const account = budget.accountFor({ kind: 'resident', ref: resident.id })
-      if (account === undefined) continue
-      const spent = budget.state(account.id, at).monthlySpendMicros / 1_000_000
-      const cap = account.monthly / 1_000_000
-      spentUsd += spent
-      budgetUsd += cap
-      count += 1
-      if (rows.length < this.config.taskSampleLimit) rows.push({ id: resident.id, title: resident.name, spentUsd: spent, budgetUsd: cap })
+      if (resident.state === 'archived' || page.spaceId !== member.spaceId || !this.can(page.pageId, member.principalId, 'read')) continue
+      const load = assigned.get(resident.id) ?? { open: 0, total: 0 }
+      agents += 1
+      openTasks += load.open
+      rows.push({ id: String(resident.id), title: resident.name, ...load })
     }
-    return { count, spentUsd, budgetUsd, rows }
+    rows.sort((left, right) => right.open - left.open || left.title.localeCompare(right.title))
+    return { agents, openTasks, rows: rows.slice(0, this.config.taskSampleLimit) }
   }
 
   private goalPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['goals'] {
@@ -533,9 +567,11 @@ export class DashboardsController extends TypertRemoteService {
   }
 
   private workforce(member: VerifiedSpaceMember, signal: AbortSignal): WorkforceCounts {
+    const workforce = this.ctx.get('workforce')
+    if (workforce === undefined) return { counts: [], workforceStatus: 'unavailable' }
     try {
       const counts = new Map<string, number>()
-      for (const record of this.ctx.workforce.records()) {
+      for (const record of workforce.records()) {
         signal.throwIfAborted()
         const resident = this.ctx.residents.get(record.residentId)
         if (resident === undefined || resident.charter.personaPage.spaceId !== member.spaceId) continue

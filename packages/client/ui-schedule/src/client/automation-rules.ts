@@ -29,6 +29,11 @@ export interface AutomationRuleRow {
   readonly executionSubject?: () => string
   /** Whether the rule is switched off or read-only for the viewer; the page dims it and counts it as Inactive. */
   readonly inactive: boolean
+  /**
+   * Localized reason a stored-enabled rule can no longer run, such as a retired
+   * trigger. The row then shows the reason and `setEnabled` can only turn it off.
+   */
+  readonly unsupported?: () => string
   /** Revision-checked toggle for an editable native rule. */
   readonly setEnabled?: (enabled: boolean) => Promise<string | null>
   /** Localized outcome of the last visible run, when available. */
@@ -68,6 +73,11 @@ export interface AutomationRuleDetailProps {
   readonly onClose: () => void
   /** Tell the page that a rule was created, changed, or deleted so the list reads again. */
   readonly onChanged: () => void
+  /**
+   * Report whether the editor holds unsaved input. While it does, the page
+   * refuses to dismiss the drawer; the editor's own `onClose` discards.
+   */
+  readonly onDirtyChange?: (dirty: boolean) => void
 }
 
 /** Exact assistant reply the rule provider's review card reads. */

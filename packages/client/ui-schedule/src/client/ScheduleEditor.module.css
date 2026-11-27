@@ -166,6 +166,14 @@ textarea.control {
   border-left: 0;
 }
 
+.enable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 12px;
+}
+
 .editSections {
   display: grid;
   gap: 28px;

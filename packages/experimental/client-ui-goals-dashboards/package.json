@@ -80,7 +80,9 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-query": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*"
+    "@moonweaveai/dsh-experimental-org": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
+    "@moonweaveai/dsh-experimental-workforce": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
@@ -89,10 +91,16 @@
     "@moonweaveai/dsh-settings": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-budget": {
+    "@moonweaveai/dsh-session-query": {
       "optional": true
     },
-    "@moonweaveai/dsh-session-query": {
+    "@moonweaveai/dsh-experimental-org": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-space-chat": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-workforce": {
       "optional": true
     }
   },
@@ -128,8 +136,9 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*"
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-org": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*"
   },
   "files": [
     "locale/*.json",

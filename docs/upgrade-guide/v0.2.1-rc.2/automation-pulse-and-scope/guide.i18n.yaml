@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/automation-pulse-and-scope/guide.md
+/:
+  en: 115c2766661ae202
+  zh: 8ef0fcba7db6540f
+/dashboard-pulse-metrics-fixed-rule-scope-and-rule-bindings:
+  en: 7a4b5f908cbaf5ba
+  zh: 253784e1433a36ad
+/dashboard-pulse-metrics-fixed-rule-scope-and-rule-bindings/change:
+  en: 3becf321fe9aac8c
+  zh: ec2a215e6a99ba0e
+/dashboard-pulse-metrics-fixed-rule-scope-and-rule-bindings/migration:
+  en: c134b59a1230acc5
+  zh: f5a6d5d719a56782

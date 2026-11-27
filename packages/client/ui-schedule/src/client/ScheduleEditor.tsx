@@ -128,11 +128,21 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
     frequency: 'weekdays', time: '09:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     date: '', selectedDays: [1], interval: '60', expression: '',
   }))
+  const [refused, setRefused] = useState(false)
+  const [initialTiming] = useState(timing)
+  const dirty = title !== '' || prompt !== '' || condition !== '' || session !== ''
+    || JSON.stringify(timing) !== JSON.stringify(initialTiming)
   const changeTiming = (patch: Partial<Timing>): void => { setTiming(current => ({ ...current, ...patch })) }
+  // Dismissal keeps an unsaved draft; only Cancel discards it.
   const close = (): false | void => {
     if (savingRef.current) return false
+    if (dirty) {
+      setRefused(true)
+      return false
+    }
     onClose()
   }
+  const cancel = (): void => { if (!savingRef.current) onClose() }
   const save = async (): Promise<void> => {
     if (savingRef.current || failure === 'unconfirmed') return
     if (title.trim() === '' || prompt.trim() === '' || (timing.frequency === 'weekly' && timing.selectedDays.length === 0)) {
@@ -168,13 +178,14 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
   return <Sheet open className={css.sheet ?? ''} title={t('editor.new')} description={t('editor.description')}
     closeLabel={t('detail.close')} onClose={close}
     footer={<div className={css.footer}>
-      <Button type="button" disabled={saving} onClick={close}>{t('rule.cancel')}</Button>
+      <Button type="button" disabled={saving} onClick={cancel}>{t('rule.cancel')}</Button>
       <Button type="submit" form={formId} variant="primary" disabled={saving || failure === 'unconfirmed'}>
         {t(saving ? 'rule.saving' : 'editor.create')}
       </Button>
     </div>}>
     <form id={formId} className={css.form} onSubmit={(event) => { event.preventDefault(); void save() }}>
       <ScheduleEditorPreview when={when} instruction={prompt} t={t} />
+      {refused && dirty ? <p role="status">{t('drawer.unsaved')}</p> : null}
       {failure === undefined ? null : <p className={css.error} role="alert">{t(creationFailure[failure])}</p>}
       <fieldset disabled={saving} className={css.fields}>
         <label className={css.field}>
@@ -186,7 +197,7 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
           <span>{t('typeFilter.label')}</span>
           <div className={css.kind}>
             <Button type="button" aria-pressed="true">{t('typeFilter.tasks')}</Button>
-            <Button type="button" onClick={onRule}>{t('editor.rule')}</Button>
+            <Button type="button" onClick={() => { if (dirty) setRefused(true); else onRule() }}>{t('editor.rule')}</Button>
           </div>
         </div>}
         <ScheduleEditorSection number={1} title={t('editor.when')}>

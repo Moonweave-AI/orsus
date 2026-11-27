@@ -9411,12 +9411,15 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
-      '@moonweaveai/dsh-experimental-budget':
-        specifier: workspace:*
-        version: link:../budget
       '@moonweaveai/dsh-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
+      '@moonweaveai/dsh-experimental-space-chat':
+        specifier: workspace:*
+        version: link:../space-chat
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

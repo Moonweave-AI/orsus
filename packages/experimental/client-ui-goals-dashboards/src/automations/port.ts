@@ -36,6 +36,13 @@ export interface AutomationsPort {
    */
   save: (request: SaveRequest, signal?: AbortSignal) => Promise<RemoteResult<AutomationCard>>
   /**
+   * Turn off a native rule without rewriting it.
+   * @param request - the id and the revision last read.
+   * @param signal - cancels an obsolete request.
+   * @returns the stored rule, or a failure. A cancellation can still leave the write stored.
+   */
+  disable?: (request: RemoveRequest, signal?: AbortSignal) => Promise<RemoteResult<AutomationCard>>
+  /**
    * Delete a native rule.
    * @param request - the id and the revision last read.
    * @param signal - cancels an obsolete request.

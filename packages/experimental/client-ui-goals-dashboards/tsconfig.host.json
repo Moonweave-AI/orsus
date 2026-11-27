@@ -18,6 +18,7 @@
     "src/automations/compile.ts",
     "src/automations/config.ts",
     "src/automations/controller.ts",
+    "src/automations/directory.ts",
     "src/automations/draft-from-rule.ts",
     "src/automations/engine.ts",
     "src/automations/failures.ts",
@@ -56,6 +57,7 @@
     { "path": "../workforce" },
     { "path": "../autonomy" },
     { "path": "../../settings/settings" },
-    { "path": "../budget" }
+    { "path": "../org" },
+    { "path": "../space-chat/tsconfig.host.json" }
   ]
 }

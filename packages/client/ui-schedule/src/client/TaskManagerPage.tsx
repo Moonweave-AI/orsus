@@ -1,5 +1,5 @@
 /** Cross-session retained reminders with local search and selection. */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular,
@@ -22,6 +22,7 @@ import type { FrequencyZone } from './schedule-format.ts'
 import { TaskMenu } from './TaskMenu.tsx'
 import { ScheduleEditor, type CreateScheduleFromEditor } from './ScheduleEditor.tsx'
 import { sessionLabel, sessionLinkState } from './session-link.ts'
+import { scheduleInstructionFields } from './schedule-instruction.ts'
 import editorCss from './ScheduleEditor.module.css'
 import css from './TaskManagerPage.module.css'
 
@@ -35,8 +36,6 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   readonly onNewTask: () => void
   /** Save a manual reminder form using the selected delivery conversation. */
   readonly onCreateSchedule?: CreateScheduleFromEditor
-  /** Open the native rule creator when the rule provider supports it. */
-  readonly onNewRule?: () => void
   /** Pause or resume one stored task and return a localized failure if its state could not be confirmed. */
   readonly onSetSchedulePaused?: (task: ScheduleCatalogEntry, paused: boolean) => Promise<string | null>
   /** Name the open task or rule in the page's breadcrumb until the returned disposer runs. */
@@ -46,7 +45,8 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   /**
    * Registry that may hold a rule provider. With a provider the page lists its
    * rules beside the tasks behind a type filter and offers both kinds in one
-   * create menu; without one it lists tasks only. Defaults to an empty registry.
+   * create menu; without one it lists tasks only and reports approvals as
+   * unknown. Defaults to an empty registry.
    */
   readonly rules?: AutomationRuleRegistry
 }
@@ -59,6 +59,8 @@ export type TaskManagerPageProps = PropsRuntime<'main'>
 type StatusFilter = 'all' | ScheduleCatalogEntry['status']
 type TypeFilter = 'all' | 'tasks' | 'rules'
 
+/** Bars each row's run history shows; the Host catalog keeps this many recent deliveries. */
+const RUN_BARS = 14
 /** The registry of a page mounted without one: it never holds a provider. */
 const NO_RULES = new AutomationRuleRegistry()
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
@@ -89,9 +91,10 @@ function ruleMatches(row: AutomationRuleRow, status: StatusFilter, query: string
 type CatalogTranslate = TaskManagerPageProps['t']
 
 function RunHistory({ runs, t }: { readonly runs: readonly AutomationCatalogRun[]; readonly t: CatalogTranslate }) {
-  if (runs.length === 0) return <span className={css.historyCell} aria-hidden="true">–</span>
-  return <span className={css.historyCell} role="img" aria-label={t('catalog.observedRuns', { count: runs.length })}>
-    {runs.toReversed().map(run => <span key={run.id} className={css.runTick} data-outcome={run.outcome} />)}
+  const shown = runs.slice(0, RUN_BARS).toReversed()
+  return <span className={css.historyCell} role="img" aria-label={t('catalog.observedRuns', { count: shown.length })}>
+    {Array.from({ length: RUN_BARS - shown.length }, (_, index) => <span key={`none:${index}`} className={css.runTick} />)}
+    {shown.map(run => <span key={run.id} className={css.runTick} data-outcome={run.outcome} />)}
   </span>
 }
 
@@ -129,6 +132,13 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const [undoTask, setUndoTask] = useState<ScheduleCatalogEntry | null>(null)
   const [pendingRules, setPendingRules] = useState<ReadonlySet<string>>(new Set())
   const [pendingSchedules, setPendingSchedules] = useState<ReadonlySet<ScheduleId>>(new Set())
+  // The open drawer reports unsaved input here; a dismissal is then refused until it saves or cancels.
+  const drawerDirty = useRef(false)
+  const [refused, setRefused] = useState(false)
+  const reportDirty = useCallback((dirty: boolean) => {
+    drawerDirty.current = dirty
+    if (!dirty) setRefused(false)
+  }, [])
   // `{ id: undefined }` is the open editor of a rule that does not exist yet.
   const [ruleSelection, setRuleSelection] = useState<{ readonly id: string | undefined } | null>(null)
   const source = useSyncExternalStore(rules.subscribe, rules.getSnapshot)
@@ -160,7 +170,6 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
       Date.parse(left.scheduledAt) - Date.parse(right.scheduledAt))
   }, [records, query, statusFilter, showTasks])
   const ruleCount = source !== undefined && feed.status === 'ready' ? feed.rows.length : 0
-  const preview = source !== undefined
   const activeCount = records.filter(record => record.status === 'active' && record.paused !== true).length
     + (feed.status === 'ready' ? feed.rows.filter(row => !row.inactive).length : 0)
   const totalCount = records.length + ruleCount
@@ -174,13 +183,17 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const finished = visibleRuns.filter(run => run.outcome === 'succeeded' || run.outcome === 'failed' || run.outcome === 'partial')
   const observedSuccess = finished.filter(run => run.outcome === 'succeeded').length
   const successRate = finished.length === 0 ? undefined : Math.round(observedSuccess / finished.length * 100)
-  const pendingApprovals = latestRules.filter(run => run.outcome === 'pending-approval').length
+  // Approvals are held by rules only, so without a read rule list their number is unknown, not zero.
+  const pendingApprovals = source === undefined || feed.status !== 'ready'
+    ? undefined : latestRules.filter(run => run.outcome === 'pending-approval').length
   const recent = (time: number): boolean => time >= now - 604_800_000 && time <= now
   const recentRuns = visibleRuns.filter(run => recent(run.at)).length
   const ruleNotice = showRules && (feed.status === 'failed' || feed.status === 'locked') ? feed : undefined
   const settled = (!showTasks || status === 'ready') && (!showRules || feed.status === 'ready')
+  // Metrics count what is loaded; an unreadable rule list only leaves approvals unknown.
+  const countable = status === 'ready' && (source === undefined || feed.status !== 'loading')
   const ruleDetailId = `${detailId}-rule`
-  const canToggleTask = preview && props.onSetSchedulePaused !== undefined
+  const canToggleTask = props.onSetSchedulePaused !== undefined
   const showEmpty = settled && ruleNotice === undefined && rows.length === 0 && ruleRows.length === 0
 
   // An inactive-only filter is its own empty state: no task is inactive, rather than no task matched.
@@ -212,9 +225,14 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const shownId = selected !== undefined ? selected.id : ruleName === undefined ? undefined : `rule:${ruleSelection?.id ?? 'new'}`
   const shownName = selected !== undefined ? taskName(selected) : ruleName
   const { onShowDetail } = props
+  const closeRef = useRef<() => void>(() => {})
+  useEffect(() => () => {
+    drawerDirty.current = false
+    setRefused(false)
+  }, [shownId])
   useEffect(() => {
     if (onShowDetail === undefined || shownId === undefined || shownName === undefined) return
-    return onShowDetail({ id: shownId, label: shownName, close: () => { setSelectedId(null); setRuleSelection(null) } })
+    return onShowDetail({ id: shownId, label: shownName, close: () => { closeRef.current() } })
   }, [onShowDetail, shownId, shownName])
 
   useEffect(() => {
@@ -241,16 +259,36 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     return true
   }
 
-  const closeDetails = (): void => {
+  const discardDetails = (): void => {
+    drawerDirty.current = false
+    setRefused(false)
     setSelectedId(null)
     setRuleSelection(null)
   }
+  const closeDetails = (): void => {
+    if (drawerDirty.current) {
+      setRefused(true)
+      return
+    }
+    discardDetails()
+  }
+  closeRef.current = closeDetails
   const openRule = (id: string | undefined): void => {
     setSelectedId(null)
     setRuleSelection({ id })
   }
-  const startRule = source?.Proposal !== undefined && feed.status === 'ready' && feed.canReviewProposals === true
-    ? props.onNewRule : undefined
+  const toggleSchedule = (record: ScheduleCatalogEntry, enabled: boolean): void => {
+    const toggle = props.onSetSchedulePaused
+    if (toggle === undefined) return
+    setWriteError(null)
+    setPendingSchedules(current => new Set([...current, record.id]))
+    void toggle(record, !enabled).then(setWriteError, () => { setWriteError(t('catalog.scheduleUpdateFailed')) })
+      .finally(() => { setPendingSchedules((current) => {
+        const next = new Set(current)
+        next.delete(record.id)
+        return next
+      }) })
+  }
   const editInSheet = onCreateSchedule !== undefined
   const scheduleSessions = scheduleEditorOpen ? sessions.ids.flatMap((id) => {
     const session = sessions.byId[id]
@@ -260,19 +298,31 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   }) : []
   const taskDetail = selected === undefined ? null : <TaskDetail
     {...detail.props}
-    {...!preview || props.onSetScheduleTrashed === undefined ? {} : {
+    {...props.onSetScheduleTrashed === undefined ? {} : {
       deleteDescription: t('catalog.trashDescription'),
       onDelete: async () => await setTrashed(selected, true) ? 'deleted' as const : 'failed' as const,
     }}
-    {...editInSheet ? { onCancelEditor: closeDetails } : { onClose: closeDetails }}
+    {...editInSheet ? {
+      onCancelEditor: discardDetails,
+      onDirtyChange: reportDirty,
+      editorControls: <>
+        {refused ? <p role="status">{t('drawer.unsaved')}</p> : null}
+        {writeError === null ? null : <p role="alert">{writeError}</p>}
+        {!canToggleTask || selected.status !== 'active' ? null : <label className={editorCss.enable}>
+          <span>{t('editor.enabled')}</span>
+          <Switch label={t('editor.enabled')} checked={selected.paused !== true}
+            disabled={pendingSchedules.has(selected.id)} onChange={(enabled) => { toggleSchedule(selected, enabled) }} />
+        </label>}
+      </>,
+    } : { onClose: closeDetails }}
     task={selected}
     authoritative={catalogRecord !== undefined}
-    onDeleted={closeDetails}
+    onDeleted={discardDetails}
   />
 
   return (
     <section
-      className={clsx(css.page, !editInSheet && selected !== undefined && css.hasDetails, preview && css.automations)}
+      className={clsx(css.page, !editInSheet && selected !== undefined && css.hasDetails, css.automations)}
       aria-label={t('title')}
       data-testid="task-manager-page"
       onKeyDown={(event) => {
@@ -291,7 +341,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
           <div className={css.pageContent}>
             <div className={css.pageHeading}>
               <div><h1 ref={headingRef} tabIndex={-1}>{t('title')}</h1>
-                {!preview || !settled ? null : <p className={css.subtitle}>{t('catalog.subtitle', { active: activeCount, total: totalCount })}</p>}</div>
+                {!settled ? null : <p className={css.subtitle}>{t('catalog.subtitle', { active: activeCount, total: totalCount })}</p>}</div>
               <div className={css.creationActions}>
                 {source === undefined && onCreateSchedule === undefined
                   ? <Button
@@ -308,21 +358,19 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                     align="end"
                     portal
                     items={[
-                      { id: 'task', label: t('new.task'), icon: <IconClockOutlineRegular />, disabled: !creatorReady },
+                      ...(onCreateSchedule === undefined ? [] : [
+                        { id: 'schedule-builder', label: t('new.task'), icon: <IconClockOutlineRegular /> },
+                      ]),
                       ...(source === undefined ? [] : [{
                         id: 'rule', label: source.newLabel(), icon: <IconListPenOutlineRegular />,
-                        disabled: source.Proposal !== undefined && (feed.status === 'loading' || startRule !== undefined && !creatorReady),
                       }]),
-                      ...(onCreateSchedule === undefined ? [] : [
-                        { id: 'schedule-builder', label: t('editor.launch') },
-                      ]),
-                      ...(startRule === undefined ? [] : [{ id: 'builder', label: t('new.ruleBuilder') }]),
+                      { type: 'separator', id: 'separator' },
+                      { id: 'session', label: t('new.session'), disabled: !creatorReady },
                     ]}
                     onSelect={(id) => {
                       setNewOpen(false)
-                      if (id === 'task') onNewTask()
+                      if (id === 'session') onNewTask()
                       else if (id === 'schedule-builder') setScheduleEditorOpen(true)
-                      else if (id === 'rule' && startRule !== undefined) startRule()
                       else openRule(undefined)
                     }}
                     anchor={<Button
@@ -336,33 +384,17 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   />}
               </div>
             </div>
-            {!preview || !settled || totalCount === 0 ? null : <dl className={css.metrics}>
-              <div className={css.successMetric}>
-                <dt>{t('catalog.success')}</dt><dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
-                <span>{t('catalog.lastResults')}</span>
-                {successRate === undefined ? null : <span className={css.successRing} aria-hidden="true"
-                  style={{ '--schedule-success': `${successRate}%` } as CSSProperties}><strong>{successRate}%</strong></span>}
-              </div>
+            {!countable || totalCount === 0 ? null : <dl className={css.metrics}>
+              <div><dt>{t('catalog.success')}</dt>
+                <dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
+                <span>{t('catalog.lastResults')}</span></div>
               <div><dt>{t('catalog.recentRuns')}</dt><dd>{recentRuns}</dd><span>{t('catalog.lastSevenDays')}</span></div>
               <div><dt>{t('catalog.active')}</dt><dd>{activeCount}<small>/ {totalCount}</small></dd>
-                <progress aria-label={t('catalog.active')} value={activeCount} max={totalCount} /></div>
-              <div><dt>{t('catalog.approvals')}</dt><dd>{pendingApprovals}</dd><span>{t('catalog.lastRuleResults')}</span></div>
+                <span>{t('catalog.enabledOfAll')}</span></div>
+              <div><dt>{t('catalog.approvals')}</dt><dd>{pendingApprovals ?? '—'}</dd><span>{t('catalog.lastRuleResults')}</span></div>
             </dl>}
             <div className={css.catalogTools}>
               <div className={css.filters}>
-                {preview ? null : <div className={css.filterTabs} role="group" aria-label={t('statusFilter.label')}>
-                  {(['all', 'active', 'inactive'] as const).map(value => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={clsx(css.filterTab, statusFilter === value && css.filterTabActive)}
-                      aria-pressed={statusFilter === value}
-                      onClick={() => { setStatusFilter(value) }}
-                    >
-                      {t(value === 'all' ? 'statusFilter.all' : `status.${value}`)}
-                    </button>
-                  ))}
-                </div>}
                 {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
                   {([
                     ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
@@ -393,7 +425,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   <IconCloseOutlineRegular />
                 </Button>}
               </div>
-              {!preview ? null : <select className={css.statusMenu} aria-label={t('statusFilter.label')} value={statusFilter}
+              <select className={css.statusMenu} aria-label={t('statusFilter.label')} value={statusFilter}
                 onChange={(event) => {
                   const next = event.target.value
                   setStatusFilter(next === 'active' || next === 'inactive' ? next : 'all')
@@ -401,15 +433,15 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 <option value="all">{t('catalog.allStatuses')}</option>
                 <option value="active">{t('status.active')}</option>
                 <option value="inactive">{t('catalog.disabled')}</option>
-              </select>}
+              </select>
             </div>
             <div className={css.list}>
               {writeError === null ? null : <p className={css.notice} role="alert">{writeError}</p>}
               {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
-                <span>{t('catalog.name')}</span>{!preview ? null : <>
-                  <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
-                  <span className={css.historyCell}>{t('catalog.runHistory')}</span>
-                </>}<span>{t('detail.nextRun')}</span>
+                <span>{t('catalog.name')}</span>
+                <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
+                <span className={css.historyCell}>{t('catalog.runHistory')}</span>
+                <span>{t('detail.nextRun')}</span>
                 <span>{t('catalog.lastRun')}</span><span>{t('statusFilter.label')}</span>
               </div>}
               {showTasks && selected === undefined
@@ -425,8 +457,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 <Button
                   variant="outline"
                   className={css.emptyAction}
-                  disabled={(typeFilter !== 'rules' || startRule !== undefined) && !creatorReady}
-                  onClick={typeFilter === 'rules' ? startRule ?? (() => { openRule(undefined) }) : onNewTask}
+                  disabled={typeFilter !== 'rules' && !creatorReady}
+                  onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
                 >
                   {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
                 </Button>
@@ -447,8 +479,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         className={clsx(css.row, selectedId === record.id && css.selectedRow,
                           (record.status === 'inactive' || record.paused === true) && css.endedRow)}
                         aria-label={taskName(record)}
-                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id}`
-                          + (preview ? ` ${subjectId}` : '')}
+                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id} ${subjectId}`}
                         aria-expanded={selectedId === record.id}
                         aria-controls={selectedId === record.id ? detailId : undefined}
                         onClick={(event) => {
@@ -461,13 +492,14 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         <IconClockOutlineRegular className={css.rowGlyph} data-kind="schedule" />
                         <span className={css.rowContent}>
                           <span className={css.rowTitle}>{taskName(record)}</span>
-                          <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
+                          <span className={css.rowWhen}>
+                            <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
+                            <span className={css.rowWhat}>→ {scheduleInstructionFields(record.prompt).task}</span>
+                          </span>
                         </span>
-                        {!preview ? null : <>
-                          <span className={css.typeCell}>{t('typeFilter.tasks')}</span>
-                          <ExecutionSubject id={subjectId} text={subject} t={t} />
-                          <RunHistory runs={scheduleRuns(record)} t={t} />
-                        </>}
+                        <span className={css.typeCell}>{t('typeFilter.tasks')}</span>
+                        <ExecutionSubject id={subjectId} text={subject} t={t} />
+                        <RunHistory runs={scheduleRuns(record)} t={t} />
                         <span id={`${detailId}-next-${record.id}`} className={css.nextCell}>
                           {record.status === 'inactive' || record.paused === true ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
                             {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
@@ -480,18 +512,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                       </Button>
                       {!canToggleTask || record.status !== 'active' ? null : <Switch className={css.rowSwitch}
                         label={t('catalog.scheduleToggle', { title: taskName(record) })} checked={record.paused !== true}
-                        disabled={pendingSchedules.has(record.id)} onChange={(enabled) => {
-                          const toggle = props.onSetSchedulePaused
-                          if (toggle === undefined) return
-                          setWriteError(null)
-                          setPendingSchedules(current => new Set([...current, record.id]))
-                          void toggle(record, !enabled).then(setWriteError, () => { setWriteError(t('catalog.scheduleUpdateFailed')) })
-                            .finally(() => { setPendingSchedules((current) => {
-                              const next = new Set(current)
-                              next.delete(record.id)
-                              return next
-                            }) })
-                        }} />}
+                        disabled={pendingSchedules.has(record.id)}
+                        onChange={(enabled) => { toggleSchedule(record, enabled) }} />}
                     </li>
                   )
                 })}
@@ -513,6 +535,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         <span className={css.rowTitle}>{row.title}</span>
                         <span className={css.rowSummary}>
                           <span className={css.metadata}>{row.summary()}</span>
+                          {row.unsupported === undefined ? null : <Tag tone="warning">{row.unsupported()}</Tag>}
                         </span>
                       </span>
                       <span className={css.typeCell}>{source?.label()}</span>
@@ -526,7 +549,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                       </span> : <span className={css.statusCell} />}
                     </Button>
                     {row.setEnabled === undefined ? null : <Switch className={css.rowSwitch} label={t('catalog.ruleToggle', { title: row.title })}
-                      checked={!row.inactive} disabled={pendingRules.has(row.id)} onChange={(enabled) => {
+                      checked={row.unsupported !== undefined || !row.inactive} disabled={pendingRules.has(row.id)} onChange={(enabled) => {
                         const toggle = row.setEnabled
                         if (toggle === undefined) return
                         setWriteError(null)
@@ -552,7 +575,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
       {source !== undefined && ruleSelection !== null && <Sheet open title={t('rule.detail')} className={css.ruleSheet ?? ''}
         closeLabel={t('detail.close')} onClose={closeDetails} contentClassName={css.ruleDetailScroll ?? ''}>
         <div id={ruleDetailId}>
-          <source.Detail key={ruleSelection.id ?? 'new'} ruleId={ruleSelection.id} onClose={closeDetails} onChanged={source.refresh} />
+          {refused ? <p role="status">{t('drawer.unsaved')}</p> : null}
+          <source.Detail key={ruleSelection.id ?? 'new'} ruleId={ruleSelection.id} onClose={discardDetails}
+            onChanged={source.refresh} onDirtyChange={reportDirty} />
         </div>
       </Sheet>}
       {selected !== undefined && editInSheet

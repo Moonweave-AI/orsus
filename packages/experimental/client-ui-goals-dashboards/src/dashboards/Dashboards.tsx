@@ -13,6 +13,7 @@ import {
 import { summaryFacts } from './summary-facts.ts'
 import type { DashboardsPort } from './port.ts'
 import { DASHBOARD_TASK_STATUSES, type DashboardCard, type DashboardCardView, type DashboardEdit, type DashboardPageSummary, type DashboardView } from './types.ts'
+import type { DashboardCrumb } from './breadcrumbs.ts'
 import { Pulse, type PulseMetric } from './Pulse.tsx'
 import css from './Dashboards.module.css'
 
@@ -20,7 +21,9 @@ import css from './Dashboards.module.css'
 export interface DashboardsInjected {
   readonly port: DashboardsPort
   /** Open the product panel corresponding to a metric when it is registered. */
-  readonly openPulsePanel?: (metric: PulseMetric) => boolean
+  readonly openPulsePeek?: (metric: PulseMetric) => boolean
+  /** Name the open dashboard in the page's breadcrumb until the returned disposer runs. */
+  readonly onShowDashboard?: (detail: DashboardCrumb) => () => void
   /** Open a logged native Session draft from a source-backed dashboard. */
   readonly openSummaryDraft?: (pageId: string, title: string, prompt: string) => boolean
   /** Recover a dashboard opened by the native Session's return affordance. */
@@ -66,7 +69,7 @@ function pageBusy(load: Load): boolean {
  * @returns localized dashboard page.
  */
 export function Dashboards({
-  port, t, longListThreshold, accessSignal, openPulsePanel, subscribePulse, openSummaryDraft, returnDashboardId,
+  port, t, longListThreshold, accessSignal, openPulsePeek, onShowDashboard, subscribePulse, openSummaryDraft, returnDashboardId,
   onSetTrashed, onSetSharing, reopenShare, onShareClosed,
 }: DashboardsProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
@@ -118,6 +121,12 @@ export function Dashboards({
   const busy = pageBusy(load)
   const selected = load.status === 'ready' && load.selected?.page.id === selectedId ? load.selected : null
   const reference = selected?.reference
+  const shownId = selected?.page.id
+  const shownTitle = selected?.page.title
+  useEffect(() => {
+    if (shownId === undefined || shownTitle === undefined) return
+    return onShowDashboard?.({ id: shownId, label: shownTitle, close: () => { setSelectedId(null) } })
+  }, [onShowDashboard, shownId, shownTitle])
   const canShare = selected?.canShare === true && port.edit !== undefined
   const closeShare = (): void => {
     if (writeBusy) return
@@ -254,7 +263,7 @@ export function Dashboards({
       {!createOpen && editor === null && !removeOpen && !shareOpen && writeError !== undefined ? <p className={css.notice} role="alert">{t(writeError)}</p> : null}
       {load.status !== 'ready' ? null : selected === null ? <>
         {port.pulse === undefined ? null : <Pulse port={port} t={t} accessSignal={accessSignal}
-          refresh={attempt} openPanel={openPulsePanel} subscribe={subscribePulse} />}
+          refresh={attempt} openPeek={openPulsePeek} subscribe={subscribePulse} />}
         {dashboardPages.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <ul className={css.dashboardList} aria-label={t('choose')}>
           {dashboardPages.map(page => <li key={page.id}>
             <button className={css.dashboardTile} type="button" onClick={() => { navigate(page.id) }}>

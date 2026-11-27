@@ -36,6 +36,8 @@ async function setup(options: { readonly registry?: boolean } = {}) {
     },
   }
   runtime.ctx.provide('uiSpaceMemberAccess', memberAccess)
+  runtime.ctx.provide('sidePeek', { register: () => () => {}, open: () => true, back: () => true, expand: async () => {}, close: () => true })
+  runtime.ctx.provide('breadcrumbs', { register: () => () => {} })
   const registry = new AutomationRuleRegistry()
   if (options.registry !== false) runtime.ctx.provide('scheduleAutomationRules', registry)
   runtime.remote.provideNamespaces({
@@ -51,6 +53,7 @@ async function setup(options: { readonly registry?: boolean } = {}) {
     'sidebar.panellist': { kind: 'list', scope: 'root' },
     'plugins.item': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
+    'shell.peek': { kind: 'keyed', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
   const switchMember = (signal?: AbortSignal): void => {

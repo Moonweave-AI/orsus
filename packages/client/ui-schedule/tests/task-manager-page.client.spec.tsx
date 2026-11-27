@@ -564,7 +564,7 @@ describe.each([['English', en], ['Chinese', zh]] as const)('original Session ava
     expect(link.hasAttribute('disabled')).toBe(true)
     fireEvent.click(link)
     expect(props.onOpenSession).not.toHaveBeenCalled()
-    expect(screen.getByText(dictionary === en ? english : chinese)).toBeDefined()
+    expect(within(screen.getByRole('complementary')).getByText(dictionary === en ? english : chinese)).toBeDefined()
     expect(within(link).getByText(at.sessionId)).toBeDefined()
     openMore(dictionary)
     expect(screen.getByRole('menuitem', { name: dictionary['delete.action'] }).hasAttribute('disabled')).toBe(false)
@@ -629,17 +629,19 @@ describe('Task manager catalog', () => {
     const scroll = page.querySelector<HTMLElement>(`.${css.pageScroll!}`)!
     const content = page.querySelector<HTMLElement>(`.${css.pageContent!}`)!
     expect(scroll.contains(content)).toBe(true)
-    // The mock's heading row: one h1 beside the creation actions, no subtitle.
+    // The heading row: the title and enabled count beside the creation actions.
     const heading = page.querySelector<HTMLElement>(`.${css.pageHeading!}`)!
     expect(heading.querySelector('h1')?.textContent).toBe(en['title'])
-    expect(heading.querySelector('p')).toBeNull()
+    expect(heading.querySelector('p')).not.toBeNull()
     expect(heading.querySelector(`.${css.creationActions!}`)?.textContent).toBe(en['new.action'])
-    // The filter row carries the status group alone: the type chips are gone.
-    const filters = page.querySelector<HTMLElement>(`.${css.filters!}`)!
-    expect(within(filters).getAllByRole('group')).toHaveLength(1)
-    const statuses = within(filters).getByRole('group', { name: en['statusFilter.label'] })
-    expect(statuses.parentElement).toBe(filters)
-    expect(within(statuses).getAllByRole('button')[0]?.textContent).toBe(en['statusFilter.all'])
+    // Without a rule provider there are no type tabs; status is one select.
+    expect(within(page.querySelector<HTMLElement>(`.${css.filters!}`)!).queryByRole('group')).toBeNull()
+    expect(screen.getByRole('combobox', { name: en['statusFilter.label'] })).toBeTruthy()
+    // Four plain metrics; approvals are unknown without a rule source.
+    expect([...page.querySelectorAll('dl dt')].map(term => term.textContent)).toEqual([
+      en['catalog.success'], en['catalog.recentRuns'], en['catalog.active'], en['catalog.approvals'],
+    ])
+    expect(page.querySelector('dl progress')).toBeNull()
     // The mock's `.searchbox`: the same field carries the leading glyph, the
     // placeholder, and — once a value exists — the inline clear control.
     const field = page.querySelector<HTMLElement>(`.${css.searchField!}`)!
@@ -807,11 +809,11 @@ describe('Task manager catalog', () => {
 
   it('combines search with the status filter and clears a no-match result from the empty state', () => {
     const h = mount()
-    const statuses = screen.getByRole('group', { name: en['statusFilter.label'] })
-    const chooseStatus = (name: string) => fireEvent.click(within(statuses).getByRole('button', { name }))
+    const statuses = screen.getByRole<HTMLSelectElement>('combobox', { name: en['statusFilter.label'] })
+    const chooseStatus = (value: 'all' | 'active' | 'inactive') => fireEvent.change(statuses, { target: { value } })
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'release' } })
     expect(taskNames()).toEqual(['Review release'])
-    chooseStatus(en['status.inactive'])
+    chooseStatus('inactive')
     expect(taskNames()).toEqual([])
     expect(screen.getByRole('status').textContent).toContain(en['list.noMatches'])
     expect(screen.queryByText(en['list.empty'])).toBeNull()
@@ -821,9 +823,9 @@ describe('Task manager catalog', () => {
     expect(h.props.onNewTask).toHaveBeenCalledOnce()
     expect(taskNames()).toEqual([])
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('release')
-    expect(within(statuses).getByRole('button', { name: en['status.inactive'] }).getAttribute('aria-pressed')).toBe('true')
+    expect(statuses.value).toBe('inactive')
     // The status filter is the one excluding every row the search selects.
-    chooseStatus(en['statusFilter.all'])
+    chooseStatus('all')
     expect(taskNames()).toEqual(['Review release'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     expect(taskNames()).toEqual(['Send summary', 'Review release', 'Check metrics'])
@@ -835,18 +837,18 @@ describe('Task manager catalog', () => {
     const names = () => within(list).queryAllByRole('button')
       .filter(button => button.closest('li') !== null)
       .map(button => button.getAttribute('aria-label'))
-    const statuses = screen.getByRole('group', { name: dictionary['statusFilter.label'] })
-    const chooseStatus = (name: string) => fireEvent.click(within(statuses).getByRole('button', { name }))
+    const statuses = screen.getByRole<HTMLSelectElement>('combobox', { name: dictionary['statusFilter.label'] })
+    const chooseStatus = (value: 'all' | 'active' | 'inactive') => fireEvent.change(statuses, { target: { value } })
     expect(names()).toEqual(['Send summary', 'Review release', 'Check metrics'])
-    expect(within(statuses).getByRole('button', { name: dictionary['statusFilter.all'] }).getAttribute('aria-pressed')).toBe('true')
-    chooseStatus(dictionary['status.active'])
+    expect(statuses.value).toBe('all')
+    chooseStatus('active')
     expect(names()).toEqual(['Send summary', 'Check metrics'])
-    chooseStatus(dictionary['status.inactive'])
+    chooseStatus('inactive')
     expect(names()).toEqual(['Review release'])
-    expect(within(statuses).getByRole('button', { name: dictionary['status.inactive'] }).getAttribute('aria-pressed')).toBe('true')
-    chooseStatus(dictionary['statusFilter.all'])
+    expect(statuses.value).toBe('inactive')
+    chooseStatus('all')
     expect(names()).toHaveLength(3)
-    chooseStatus(dictionary['status.inactive'])
+    chooseStatus('inactive')
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'SESSION-ALPHA' } })
     expect(names()).toEqual(['Review release'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nothing matches' } })
@@ -854,10 +856,10 @@ describe('Task manager catalog', () => {
     expect(screen.getByRole('status').textContent).toContain(dictionary['list.noMatches'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     expect(names()).toEqual(['Review release'])
-    chooseStatus(dictionary['statusFilter.all'])
+    chooseStatus('all')
     expect(names()).toHaveLength(3)
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('')
-    expect(within(statuses).getByRole('button', { name: dictionary['statusFilter.all'] }).getAttribute('aria-pressed')).toBe('true')
+    expect(statuses.value).toBe('all')
   })
 
   it.each([
@@ -874,15 +876,15 @@ describe('Task manager catalog', () => {
     expect(within(detail).queryByText(dictionary['frequency.once'], { exact: true })).toBeNull()
   })
 
-  it('clears a status-only exclusion from its own filter group', () => {
+  it('clears a status-only exclusion from the status select', () => {
     mount()
-    fireEvent.click(screen.getByRole('button', { name: en['status.inactive'] }))
+    const statuses = screen.getByRole<HTMLSelectElement>('combobox', { name: en['statusFilter.label'] })
+    fireEvent.change(statuses, { target: { value: 'inactive' } })
     expect(taskNames()).toEqual([])
     expect(screen.getByRole('status').textContent).toContain(en['list.emptyInactive'])
     expect(screen.getByRole('status').textContent).not.toContain(en['list.noMatches'])
-    fireEvent.click(screen.getByRole('button', { name: en['statusFilter.all'] }))
+    fireEvent.change(statuses, { target: { value: 'all' } })
     expect(taskNames()).toHaveLength(3)
-    expect(screen.getByRole('button', { name: en['statusFilter.all'] }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('distinguishes an empty catalog, loading, and a failed read', () => {
@@ -1294,14 +1296,14 @@ describe('Task manager details', () => {
 
   it('preserves the selected detail when its active row becomes ended and is filtered out', () => {
     const h = mount({ records: [at] })
-    fireEvent.click(screen.getByRole('button', { name: en['status.active'] }))
+    fireEvent.change(screen.getByRole('combobox', { name: en['statusFilter.label'] }), { target: { value: 'active' } })
     fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
     const detail = screen.getByRole('complementary')
     h.update({ records: [ended] })
     expect(taskNames()).toEqual([])
     expect(screen.getByRole('complementary')).toBe(detail)
     expect(within(detail).getByText(en['status.inactive'])).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: en['statusFilter.all'] }))
+    fireEvent.change(screen.getByRole('combobox', { name: en['statusFilter.label'] }), { target: { value: 'all' } })
     expect(screen.getByRole('button', { name: 'Review release' }).getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -1389,7 +1391,7 @@ describe('Task manager details', () => {
       useSessions: select => select(sessionsWithTitles({ [at.sessionId]: title })),
     })
     const row = screen.getByRole('button', { name: 'Review release' })
-    expect(row.textContent).not.toContain(title)
+    // The row names the Session in its executor cell, never by id.
     expect(row.textContent).not.toContain(at.sessionId)
     fireEvent.click(row)
     const detail = screen.getByRole('complementary', { name: en['detail.label'] })
@@ -1525,8 +1527,8 @@ describe('Task manager details', () => {
     mount({}, zh)
     expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeDefined()
     expect(screen.getByRole('searchbox', { name: '搜索任务' })).toBeDefined()
-    const statuses = screen.getByRole('group', { name: '任务状态' })
-    expect(within(statuses).getAllByRole('button')[0]?.textContent).toBe('全部')
+    const statuses = screen.getByRole('combobox', { name: '任务状态' })
+    expect(within(statuses).getAllByRole('option')[0]?.textContent).toBe(zh['catalog.allStatuses'])
     fireEvent.click(screen.getByRole('button', { name: 'Check metrics' }))
     const detail = screen.getByRole('complementary', { name: '任务详情' })
     expect(within(detail).getByText(zh['rule.everySeconds'])).toBeDefined()

@@ -1,15 +1,16 @@
 /** Source-safe dashboard panel registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
-import { useState, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId, PeekId, PeekKind, PeekOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
 import { IconDataOutlineRegular, Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { memberPage } from '../client/member-page.ts'
-import type { PulseMetric } from './Pulse.tsx'
+import { dashboardBreadcrumbs } from './breadcrumbs.ts'
+import { isPulseMetric, PulseRecords, type PulseMetric } from './Pulse.tsx'
 import { Dashboards, type DashboardsInjected, type DashboardsProps } from './Dashboards.tsx'
 import { en, zh, NS, type DashboardKey } from './locales.ts'
 import { failureKey } from './model.ts'
@@ -26,8 +27,11 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 /** Dashboard main-panel identity. */
 export const PANEL_ID = 'dashboards' as MainPanelId
 
+/** Side-peek kind of the pulse drill-downs; each id is a pulse metric. */
+export const PULSE_PEEK = 'dashboard-pulse' as PeekKind
+
 /** Browser services required before the page is mounted. */
-export const inject = ['slots', 'locale', 'remote.dashboardPage', 'uiSpaceMemberAccess']
+export const inject = ['slots', 'locale', 'remote.dashboardPage', 'uiSpaceMemberAccess', 'sidePeek', 'breadcrumbs']
 
 /**
  * Register the dashboard page, its dictionaries, and its sidebar entry through reversible contributions.
@@ -38,10 +42,46 @@ export function registerDashboards(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Dashboards, () => t('error.unauthenticated'))
   const port = ctx.get('remote.dashboardPage') as NonNullable<Context['remote']['dashboardPage']>
-  const target: Record<PulseMetric, string> = { tasks: 'teams', spend: 'workforce', goals: 'goals' }
+  const target: Record<PulseMetric, string> = { tasks: 'teams', goals: 'goals', automations: 'schedules', load: 'org-chart' }
   const subscribePulse: NonNullable<DashboardsInjected['subscribePulse']> = refresh =>
     ctx.remote.$on('space/changed', refresh)
   let returnDashboard: string | null = null
+  const path = dashboardBreadcrumbs(() => t('panel'))
+  ctx.effect(() => ctx.locale.subscribe(path.refresh), 'client-ui-goals-dashboards: dashboard path copy')
+  ctx.effect(() => ctx.breadcrumbs.register(PANEL_ID, path.source), 'client-ui-goals-dashboards: dashboard path')
+  const metricOf = (id: PeekId): PulseMetric => {
+    const value = String(id)
+    if (!isPulseMetric(value)) throw new Error(`dashboards: unknown pulse metric "${value}"`)
+    return value
+  }
+  // One stable snapshot per metric and language, as the peek header observes it.
+  const peekPaths = new Map<PeekId, ReturnType<typeof dashboardBreadcrumbs>>()
+  ctx.effect(() => ctx.locale.subscribe(() => { for (const entry of peekPaths.values()) entry.refresh() }),
+    'client-ui-goals-dashboards: pulse peek copy')
+  ctx.effect(() => ctx.sidePeek.register(PULSE_PEEK, {
+    crumbs: (id) => {
+      const metric = metricOf(id)
+      const known = peekPaths.get(id) ?? dashboardBreadcrumbs(() => t(`pulse.${metric}`))
+      peekPaths.set(id, known)
+      return known.source
+    },
+    expand: (id) => {
+      const panel = target[metricOf(id)] as MainPanelId
+      const layout = ctx.get('layout')
+      if (layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === panel)) {
+        throw new Error(t('pulse.panelUnavailable'))
+      }
+      layout.selectPanel(panel)
+    },
+  }), 'client-ui-goals-dashboards: pulse peek kind')
+  function PulsePeek({ id }: PeekOwnerProps): ReactNode {
+    const access = ctx.uiSpaceMemberAccess
+    const { signal } = useSyncExternalStore(access.subscribe, access.getSnapshot)
+    if (signal === undefined || signal.aborted) return <p role="alert">{t('error.unauthenticated')}</p>
+    return <PulseRecords key={String(id)} metric={metricOf(id)} port={port} t={t} accessSignal={signal}
+      subscribe={subscribePulse} />
+  }
+  ctx.slots.inject('shell.peek', () => ctx.slots.register({ name: 'shell.peek', key: PULSE_PEEK }, PulsePeek))
   const injected = (): DashboardsInjected => ({
     returnDashboardId: () => returnDashboard,
     openSummaryDraft: (pageId, title, prompt) => {
@@ -59,15 +99,8 @@ export function registerDashboards(ctx: Context): void {
     },
     subscribePulse,
     port,
-    openPulsePanel: (metric) => {
-      const panel = target[metric] as MainPanelId
-      const layout = ctx.get('layout')
-      if (layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === panel)) return false
-      ctx.get('navigationTrail')?.visit({ id: PANEL_ID, label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) } })
-      layout.selectPanel(panel)
-      ctx.get('navigationTrail')?.visit({ id: panel, label: t(`pulse.${metric}`), restore: () => { layout.selectPanel(panel) } })
-      return true
-    },
+    onShowDashboard: path.showDetail,
+    openPulsePeek: metric => ctx.sidePeek.open({ kind: PULSE_PEEK, id: metric as string as PeekId }),
   })
   function DashboardPanel(props: DashboardsProps): ReactNode {
     const [undo, setUndo] = useState<DashboardTrashRequest | null>(null)

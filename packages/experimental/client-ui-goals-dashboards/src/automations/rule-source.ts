@@ -8,7 +8,7 @@ import { compileDraft } from './compile.ts'
 import { failureKey, kindLabel, outcomeKey, type AutomationsTranslate } from './model.ts'
 import { RETIRED_TRIGGER_KIND } from './vocabulary.ts'
 import type { AutomationsPort } from './port.ts'
-import type { AutomationCard, EditorLimits } from './types.ts'
+import type { AutomationCard, AutomationDirectory, EditorLimits } from './types.ts'
 
 /** Inputs of {@link createRuleSource}. */
 export interface RuleSourceDeps {
@@ -27,20 +27,40 @@ export interface RuleSourceDeps {
 /**
  * Project one stored rule onto a list row.
  * A rule is inactive when it is disabled, comes from a legacy trigger that cannot be edited here, uses the
- * retired signal trigger, or has an authorizer who can no longer write its scope page.
+ * retired signal trigger, or has an authorizer who can no longer write its scope page. A stored-enabled
+ * rule with the retired trigger is also marked unsupported.
  * @param card - stored rule.
  * @param t - translator of the editor namespace.
+ * @param directory - names of the agents, teams, and channels the rule may reference.
  * @returns the row the shared list renders.
  */
-export function ruleRow(card: AutomationCard, t: AutomationsTranslate): AutomationRuleRow {
+export function ruleRow(card: AutomationCard, t: AutomationsTranslate, directory: AutomationDirectory = {}): AutomationRuleRow {
+  const retired = card.draft.triggerKind === RETIRED_TRIGGER_KIND
   return {
     id: card.id,
     title: card.name,
-    summary: () => [kindLabel(t, 'trigger', card.draft.triggerKind), card.scopeTitle].filter(part => part !== '').join(' · '),
-    executionSubject: () => t('catalog.ruleEngine'),
-    inactive: !card.enabled || card.origin !== 'native' || !card.authorizerActive
-      || card.draft.triggerKind === RETIRED_TRIGGER_KIND,
+    summary: () => {
+      const when = [kindLabel(t, 'trigger', card.draft.triggerKind), card.scopeTitle].filter(part => part !== '').join(' · ')
+      return `${when} → ${card.draft.actions.map(action => kindLabel(t, 'action', action.kind)).join(', ')}`
+    },
+    executionSubject: () => executionSubject(card, t, directory),
+    inactive: !card.enabled || card.origin !== 'native' || !card.authorizerActive || retired,
+    ...(retired && card.enabled ? { unsupported: () => t('catalog.unsupported') } : {}),
   }
+}
+
+/** The agents the rule asks, or the rule engine, followed by the bound team or channel. */
+function executionSubject(card: AutomationCard, t: AutomationsTranslate, directory: AutomationDirectory): string {
+  const agents = card.draft.actions.flatMap((action) => {
+    const id = action.kind === 'ask-resident' ? action.fields.resident : undefined
+    return id === undefined ? [] : [directory.executors?.find(option => option.id === id)?.name ?? id]
+  })
+  const subject = agents.length === 0 ? t('catalog.ruleEngine') : [...new Set(agents)].join(', ')
+  const binding = card.draft.binding
+  if (binding === undefined) return subject
+  const offered = binding.kind === 'team' ? directory.teams : directory.channels
+  const name = offered?.find(option => option.id === binding.id)?.name ?? binding.id
+  return `${subject} · ${t(binding.kind === 'team' ? 'binding.teamNamed' : 'binding.channelNamed', { name })}`
 }
 
 /**
@@ -86,7 +106,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
       publish({
         status: 'ready',
         rows: rules.map((card) => {
-          const row = ruleRow(card, t)
+          const row = ruleRow(card, t, result.value)
           const latest = card.latest
           return {
             ...row,
@@ -95,9 +115,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
             })) }),
             ...(latest === undefined ? {} : { latestRun: { at: latest.startedAt, outcome: latest.outcome }, latest: () =>
               `${t(outcomeKey(latest.outcome))} · ${new Date(latest.startedAt).toLocaleString()}` }),
-            ...(card.editable !== true || compileDraft(card.draft, result.value.limits) === undefined ? {} : {
-              setEnabled: (enabled: boolean) => setEnabled(card, enabled, result.value.limits),
-            }),
+            ...toggle(card, row, result.value.limits),
           }
         }),
         ...(canReviewProposals === true ? { canReviewProposals } : {}),
@@ -107,19 +125,35 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
       if (mine === generation) publish(unavailable('error.generic'))
     })
   }
-  const setEnabled = async (card: AutomationCard, enabled: boolean, limits: EditorLimits): Promise<string | null> => {
-    const { signal } = access.getSnapshot()
-    if (signal === undefined || signal.aborted) return t('error.unauthenticated')
-    const draft = { ...card.draft, enabled, approveExternal: false }
-    if (compileDraft(draft, limits) === undefined) return t('error.invalid')
+  const toggle = (card: AutomationCard, row: AutomationRuleRow, limits: EditorLimits): Pick<AutomationRuleRow, 'setEnabled'> => {
+    if (card.editable !== true) return {}
+    if (row.unsupported !== undefined) {
+      return port.disable === undefined ? {} : { setEnabled: enabled => enabled ? Promise.resolve(t('triggerRetired')) : disable(card) }
+    }
+    return compileDraft(card.draft, limits) === undefined ? {} : { setEnabled: enabled => setEnabled(card, enabled, limits) }
+  }
+  const write = async (signal: AbortSignal, call: () => ReturnType<AutomationsPort['save']>): Promise<string | null> => {
     try {
-      const result = await port.save({ id: card.id, expectedRevision: card.revision, draft }, signal)
+      const result = await call()
       if (signal.aborted) return null
       if (listeners.size > 0) load()
       return result.ok ? null : t(failureKey(result.error))
     } catch {
       return signal.aborted ? null : t('error.generic')
     }
+  }
+  const disable = async (card: AutomationCard): Promise<string | null> => {
+    const { signal } = access.getSnapshot()
+    const call = port.disable
+    if (signal === undefined || signal.aborted || call === undefined) return t('error.unauthenticated')
+    return write(signal, () => call({ id: card.id, expectedRevision: card.revision }, signal))
+  }
+  const setEnabled = async (card: AutomationCard, enabled: boolean, limits: EditorLimits): Promise<string | null> => {
+    const { signal } = access.getSnapshot()
+    if (signal === undefined || signal.aborted) return t('error.unauthenticated')
+    const draft = { ...card.draft, enabled, approveExternal: false }
+    if (compileDraft(draft, limits) === undefined) return t('error.invalid')
+    return write(signal, () => port.save({ id: card.id, expectedRevision: card.revision, draft }, signal))
   }
   return {
     label: () => t('rules.type'),

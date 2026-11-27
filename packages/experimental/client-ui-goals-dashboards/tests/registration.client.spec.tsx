@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the dashboard main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconDataOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -12,6 +12,7 @@ import { PANEL_ID } from '../src/dashboards/mount.tsx'
 import type { DashboardsPort } from '../src/dashboards/port.ts'
 import { port, result } from './support.client.ts'
 import type { DashboardPulse } from '../src/dashboards/types.ts'
+import type { PeekDefinition, PeekId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
 
@@ -33,6 +34,17 @@ async function setup(authenticated = true, pulse?: DashboardPulse) {
       return key === 'pulse' ? (signal: AbortSignal) => loadPulse(signal) : Reflect.get(target, key, receiver)
     },
   })
+  const peekDefinitions = new Map<string, PeekDefinition>()
+  const openPeek = vi.fn(() => true)
+  runtime.ctx.provide('sidePeek', {
+    register: (kind: string, definition: PeekDefinition) => {
+      peekDefinitions.set(kind, definition)
+      return () => { peekDefinitions.delete(kind) }
+    },
+    open: openPeek, back: () => true, expand: async () => {}, close: () => true,
+  })
+  const breadcrumbs = vi.fn(() => () => {})
+  runtime.ctx.provide('breadcrumbs', { register: breadcrumbs })
   const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
@@ -47,16 +59,18 @@ async function setup(authenticated = true, pulse?: DashboardPulse) {
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
+    'shell.peek': { kind: 'keyed', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted, loadPulse }
+  return { runtime, handle, scripted, loadPulse, peekDefinitions, openPeek, breadcrumbs }
 }
 
 describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.appCenterPage',
+      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'sidePeek', 'breadcrumbs',
+      'remote.appCenterPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
@@ -83,36 +97,38 @@ describe('dashboard browser plugin', () => {
     expect(scripted.list).toHaveBeenCalledTimes(1)
   })
 
-  it('opens each pulse drill-down in the owning registered panel', async () => {
-    const { runtime, loadPulse } = await setup(true, {
+  it('opens each pulse drill-down in the side peek and expands it into the owning panel', async () => {
+    const { runtime, loadPulse, peekDefinitions, openPeek, breadcrumbs } = await setup(true, {
       tasks: { completed: 1, total: 1, open: 0, rows: [{ id: 'task-1', title: 'Completed task', status: 'done' }] },
-      spend: null, goals: null,
+      goals: null,
+      automations: { total: 2, active: 1, finishedRuns: 2, succeededRuns: 1, rows: [{ id: 'r', title: 'Tag', enabled: true, outcome: null }] },
+      load: null,
     })
+    expect(breadcrumbs).toHaveBeenCalledWith(PANEL_ID, expect.anything())
     const selectPanel = vi.fn()
     runtime.ctx.provide('layout', {
       selectPanel, panelInfo: runtime.panelInfo, beginNavigation: () => new AbortController().signal,
       toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
     })
     const registerTargets = await runtime.mount({ inject: ['slots'], apply(ctx) {
-      for (const key of ['teams', 'workforce']) {
+      for (const key of ['teams', 'schedules']) {
         ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: key as MainPanelId }, () => null))
       }
     } })
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    const cases = [
-      ['tasks', 'teams'], ['spend', 'workforce'], ['goals', 'goals'],
-    ] as const
     await slot.view.findByRole('region', { name: en['pulse.title'] })
-    for (const [metric, target] of cases) {
-      const label = en[`pulse.${metric}`]
-      fireEvent.click(await slot.view.findByRole('button', { name: new RegExp(label) }))
-      const sheet = screen.getByRole('dialog', { name: label })
-      if (metric === 'tasks') expect(within(sheet).getByText('Completed task')).toBeTruthy()
-      fireEvent.click(within(sheet).getByRole('button', { name: en['pulse.openPanel'] }))
+    const definition = peekDefinitions.get('dashboard-pulse')!
+    for (const [metric, target] of [['tasks', 'teams'], ['automations', 'schedules']] as const) {
+      fireEvent.click(await slot.view.findByRole('button', { name: new RegExp(en[`pulse.${metric}`]) }))
+      expect(openPeek).toHaveBeenLastCalledWith({ kind: 'dashboard-pulse', id: metric })
+      expect(definition.crumbs(metric as PeekId).getSnapshot()[0]?.label).toBe(en[`pulse.${metric}`])
+      await definition.expand(metric as PeekId)
       expect(selectPanel).toHaveBeenLastCalledWith(target)
-      expect(screen.queryByRole('dialog', { name: label })).toBeNull()
     }
-    expect(loadPulse).toHaveBeenCalledTimes(1)
+    expect(() => definition.expand('load' as PeekId)).toThrow(en['pulse.panelUnavailable'])
+    const peek = runtime.renderSlot('shell.peek', { id: 'tasks' as PeekId }, { entryKey: 'dashboard-pulse' })
+    await peek.view.findByText('Completed task')
+    expect(loadPulse).toHaveBeenCalledTimes(2)
     await registerTargets.dispose()
   })
 

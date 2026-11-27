@@ -20,6 +20,7 @@ import { systemClock } from '@moonweaveai/dsh-util-time'
 import { canWrite, pageAccess, requireMember, samplePages } from './access.ts'
 import { compileDraft, parseDraft } from './compile.ts'
 import { editorSpaceId } from './config.ts'
+import { readDirectory } from './directory.ts'
 import type { AutomationsConfig, AutomationsControllerConfig } from './config.ts'
 import { engineAction, engineCondition, engineTrigger } from './engine.ts'
 import { conflict, forbidden, invalid, mapEngine, notFound } from './failures.ts'
@@ -28,12 +29,13 @@ import { readRuleProposal } from './proposal.ts'
 import { sampleEvent } from './sample-event.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 import type {
-  AutomationCard, AutomationList, AutomationRevisionView, CompiledDraft, EditorDraft, EditorLimits, HistoryRequest, HistoryView,
+  AutomationCard, AutomationList, BindingDraft, AutomationRevisionView,
+  CompiledDraft, EditorDraft, EditorLimits, HistoryRequest, HistoryView,
   RemoveRequest, RestoreRevisionRequest, RevisionsRequest, RuleProposalDecisionRequest, RuleProposalRequest, RuleProposalView,
   SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
-/** Required Host services. */
+/** Required Host services. Residents, organization teams, and chat channels are read when composed. */
 export const inject = ['automations', 'verifiedSpaceMember', 'spaceRegistry']
 
 const CATALOG_RUN_COUNT = 14
@@ -94,6 +96,7 @@ export class AutomationsController extends TypertRemoteService {
       const rules = cards.slice(0, this.settings.maxListedRules)
       return {
         rules, truncated: cards.length > rules.length, limits: this.limits(),
+        ...readDirectory(this.ctx, this.spaceId, member),
         pages: samplePages(this.ctx, member, this.settings.samplePageLimit, new Set(rules.map(rule => rule.scopePage))),
         ...(principalOf(this.ctx.invocation) === undefined && this.ctx.get('sessionQuery') !== undefined
           ? { canReviewProposals: true as const } : {}),
@@ -167,6 +170,34 @@ export class AutomationsController extends TypertRemoteService {
       const actions = compiled.actions.map(engineAction)
       if (request.id === undefined) return this.created(member, compiled, editor, trigger, actions)
       return this.updated(member, request, compiled, editor, trigger, actions)
+    })
+  }
+
+  /**
+   * Turn off a native rule the caller authorizes without rewriting it. This is the only change a rule
+   * with an unsupported stored trigger can take short of replacing that trigger.
+   * @param request - the id and the revision last read.
+   * @param signal - cancels the request. It cannot undo a write the engine already committed.
+   * @returns the stored, disabled rule.
+   */
+  @Remote
+  async disable(request: RemoveRequest, signal: AbortSignal): Promise<AutomationCard> {
+    return this.guard(signal, async () => {
+      const member = requireMember(this.ctx, this.spaceId)
+      const id = readId(request.id)
+      const expected = readRevision(request.expectedRevision)
+      if (id === undefined || expected === undefined) throw invalid('request')
+      const current = this.owned(member, id, expected)
+      let rule
+      try {
+        rule = await this.ctx.automations.update(asRuleId(id), { enabled: false }, { principal: member.principalId }, expected)
+      } catch (error) {
+        if (error instanceof AutomationRevisionConflict) throw conflict('revision')
+        throw error
+      }
+      const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
+      const title = access.access === 'visible' ? access.title : current.scopePage
+      return toCard(asNative(rule), title, canWrite(this.ctx, current.scopePage, current.authorizer))
     })
   }
 
@@ -289,6 +320,7 @@ export class AutomationsController extends TypertRemoteService {
           conditions: entry.conditions,
           actions: [...entry.actions],
           enabled: entry.enabled,
+          ...bindingPatch(entry.binding, current),
         }, { principal: member.principalId, approveExternal: request.approveExternal === true }, expected)
       } catch (error) {
         if (error instanceof AutomationRevisionConflict) throw conflict('revision')
@@ -311,7 +343,9 @@ export class AutomationsController extends TypertRemoteService {
     const input: NewAutomationRule = {
       scopePage: compiled.scopePage, authorizer: member.principalId, name: compiled.name, trigger,
       conditions: engineCondition(compiled.conditions), actions, enabled: compiled.enabled,
+      ...(compiled.binding === undefined ? {} : { binding: compiled.binding }),
     }
+    if (compiled.binding !== undefined) this.assertBindable(member, compiled.binding)
     const rule = proposalId === undefined ? await this.ctx.automations.create(input, editor)
       : await this.ctx.automations.create(input, editor, proposalId)
     const native = asNative(rule)
@@ -364,10 +398,17 @@ export class AutomationsController extends TypertRemoteService {
     const expected = readRevision(request.expectedRevision)
     if (id === undefined || expected === undefined) throw invalid('request')
     const current = this.owned(member, id, expected)
+    // The engine never moves a rule, so accepting another scope would report a change that is not stored.
+    if (compiled.scopePage !== current.scopePage) throw invalid('scope-immutable')
+    const { binding } = compiled
+    // A binding the rule already holds is kept even when its target is no longer offered.
+    if (binding !== undefined && (binding.kind !== current.binding?.kind || binding.id !== current.binding.id)) {
+      this.assertBindable(member, binding)
+    }
     let rule
     try {
       rule = await this.ctx.automations.update(asRuleId(id), {
-        name: compiled.name, trigger, actions, enabled: compiled.enabled,
+        name: compiled.name, trigger, actions, enabled: compiled.enabled, ...bindingPatch(binding, current),
         ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
       }, editor, expected)
     } catch (error) {
@@ -378,6 +419,12 @@ export class AutomationsController extends TypertRemoteService {
     const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
     const title = access.access === 'visible' ? access.title : current.scopePage
     return toCard(native, title, canWrite(this.ctx, current.scopePage, current.authorizer))
+  }
+
+  private assertBindable(member: VerifiedSpaceMember, binding: BindingDraft): void {
+    const directory = readDirectory(this.ctx, this.spaceId, member)
+    const offered = binding.kind === 'team' ? directory.teams : directory.channels
+    if (offered?.some(option => option.id === binding.id) !== true) throw invalid('binding')
   }
 
   private visible(member: VerifiedSpaceMember, id: string) {
@@ -428,6 +475,12 @@ export class AutomationsController extends TypertRemoteService {
 }
 
 export default AutomationsController
+
+/** Keep the stored binding, replace it, or clear it with `null`. */
+function bindingPatch(next: BindingDraft | undefined, current: AutomationRule): { readonly binding?: BindingDraft | null } {
+  if (next !== undefined) return { binding: next }
+  return current.binding === undefined ? {} : { binding: null }
+}
 
 function revisionView(rule: AutomationRule, savedBy: string): AutomationRevisionView {
   return { revision: rule.revision, savedAt: rule.updatedAt, savedBy, name: rule.name, enabled: rule.enabled }

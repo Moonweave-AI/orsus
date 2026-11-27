@@ -67,7 +67,6 @@ function mount(options: {
   readonly records?: readonly ScheduleCatalogEntry[]
   readonly rules?: AutomationRuleRegistry
   readonly dictionary?: typeof en | typeof zh
-  readonly onNewRule?: () => void
   readonly sessionState?: SessionListState
   readonly workspaceState?: WorkspaceSnapshot
   readonly onShowDetail?: TaskManagerPageProps['onShowDetail']
@@ -96,7 +95,7 @@ function mount(options: {
     } })),
     t: makeTranslate(options.dictionary ?? en),
     ...options.rules === undefined ? {} : { rules: options.rules },
-    ...(options.onNewRule === undefined ? {} : { onNewRule: options.onNewRule }),
+    ...(options.rules === undefined ? {} : { onCreateSchedule: vi.fn(async () => ({ code: 'unavailable' as const })) }),
     ...(options.onShowDetail === undefined ? {} : { onShowDetail: options.onShowDetail }),
   }
   const view = render(<TaskManagerPage {...props} />)
@@ -204,7 +203,7 @@ describe('open detail naming', () => {
     const registry = new AutomationRuleRegistry()
     registry.register(fakeSource({ status: 'ready', rows: [] }).source)
     const owner = detailOwner()
-    mount({ rules: registry, records: [], onShowDetail: owner.onShowDetail, onNewRule: () => {} })
+    mount({ rules: registry, records: [], onShowDetail: owner.onShowDetail })
     fireEvent.click(screen.getAllByRole('button', { name: en['new.action'] })[0]!)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
     expect(owner.shown()).toMatchObject({ id: 'rule:new', label: 'Rule' })
@@ -260,23 +259,20 @@ describe('Automations page without a rule provider', () => {
 })
 
 describe('Automations page with a rule provider', () => {
-  it('waits for creator access, then opens the native creator or the explicit manual builder', () => {
+  it('opens the rule editor directly while the rules are still loading', () => {
     const registry = new AutomationRuleRegistry()
-    const provider = fakeSource({ status: 'loading' })
-    registry.register({ ...provider.source, Proposal: () => null })
-    const onNewRule = vi.fn()
-    mount({ rules: registry, onNewRule })
-    const open = screen.getByRole('button', { name: en['new.action'] })
-    fireEvent.click(open)
-    const rule = screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Rule' })
-    expect(rule.disabled).toBe(true)
-    provider.set({ status: 'ready', rows: [], canReviewProposals: true })
-    fireEvent.click(rule)
-    expect(onNewRule).toHaveBeenCalledOnce()
-    expect(screen.queryByTestId('rule-detail')).toBeNull()
-    fireEvent.click(open)
-    fireEvent.click(screen.getByRole('menuitem', { name: en['new.ruleBuilder'] }))
+    registry.register({ ...fakeSource({ status: 'loading' }).source, Proposal: () => null })
+    mount({ rules: registry })
+    fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
     expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
+  })
+
+  it('reports approvals as unknown while no rule list is read', () => {
+    const registry = new AutomationRuleRegistry()
+    registry.register(fakeSource({ status: 'failed', message: () => 'unavailable' }).source)
+    mount({ rules: registry })
+    expect(screen.getByText(en['catalog.approvals']).parentElement?.querySelector('dd')?.textContent).toBe('—')
   })
 
   it('lists tasks and rules together and filters them by type', () => {
@@ -356,20 +352,33 @@ describe('Automations page with a rule provider', () => {
     expect(screen.getByTestId('rule-detail').dataset.rule).toBe('rule-dormant')
   })
 
-  it('offers both kinds in one New menu', () => {
+  it('offers both editors and a Work Session creator in one New menu', () => {
     const { props } = withSource({ status: 'ready', rows: [active] })
     const create = screen.getByRole('button', { name: en['new.action'] })
     expect(create.getAttribute('aria-haspopup')).toBe('menu')
     fireEvent.click(create)
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['Scheduled task', 'Rule'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Scheduled task' }))
+      .toEqual(['Scheduled task', 'Rule', en['new.session']])
+    fireEvent.click(screen.getByRole('menuitem', { name: en['new.session'] }))
     expect(props.onNewTask).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.click(create)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
     expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
     expect(props.onNewTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to dismiss a schedule draft until Cancel discards it', () => {
+    withSource({ status: 'ready', rows: [] })
+    fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Scheduled task' }))
+    const sheet = screen.getByRole('dialog', { name: en['editor.new'] })
+    fireEvent.change(within(sheet).getByRole('textbox', { name: en['editor.name'] }), { target: { value: 'Draft' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['detail.close'] }))
+    expect(screen.getByRole('dialog', { name: en['editor.new'] })).toBeTruthy()
+    expect(within(sheet).getByText(en['drawer.unsaved'])).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: en['rule.cancel'] }))
+    expect(screen.queryByRole('dialog', { name: en['editor.new'] })).toBeNull()
   })
 
   it('closes the New menu from an outside press without choosing', () => {

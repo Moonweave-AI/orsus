@@ -56,6 +56,17 @@ export function editScope(draft: EditorDraft, scopePage: string): EditorDraft {
 }
 
 /**
+ * Bind the rule to a team or channel, or remove the binding.
+ * @param draft - current form.
+ * @param binding - next binding, or undefined for none.
+ * @returns the next form.
+ */
+export function editBinding(draft: EditorDraft, binding: EditorDraft['binding']): EditorDraft {
+  const { binding: _previous, ...rest } = draft
+  return binding === undefined ? rest : { ...rest, binding }
+}
+
+/**
  * Set whether the rule is enabled.
  * @param draft - current form.
  * @param enabled - next value.

@@ -174,7 +174,7 @@ function fixture(options: {
   ctx.provide('verifiedSpaceMember', services.member as never)
   ctx.provide('objectives', { tree: services.tree } as never)
   ctx.provide('workforce', { records: services.records } as never)
-  ctx.provide('residents', { get: services.get } as never)
+  ctx.provide('residents', { get: services.get, list: () => [] } as never)
   const controller = new DashboardsController(ctx, {
     ...Config(options.config ?? {}),
     spaceId: options.objectivesSpaceId ?? 'space',
@@ -695,8 +695,26 @@ describe('live Space pulse', () => {
     ledger.add({ title: 'Outside the Space', spaceId: 'other', kind: 'task', status: 'running' })
     const result = await controller.pulse(signal())
     expect(result.tasks).toMatchObject({ completed: 1, open: 1, total: 2, rows: [{ title: 'Completed' }] })
-    expect(result.spend).toBeNull()
     expect(result.goals).toBeNull()
+    expect(result.load).toMatchObject({ openTasks: 0 })
+  })
+
+  it('reports rule health and open agent tasks, and null without a rule engine', async () => {
+    const { controller, ledger, ctx } = fixture({ objectivesSpaceId: 'other' })
+    await expect(controller.pulse(signal())).resolves.toMatchObject({ automations: null })
+    const page = ledger.add({ title: 'Scope', kind: 'content', status: null })
+    const rules = [
+      { id: 'live', name: 'Live', scopePage: page.id, enabled: true, trigger: { kind: 'record.created' } },
+      { id: 'dead', name: 'Retired', scopePage: page.id, enabled: true, trigger: { kind: 'signal' } },
+    ]
+    ctx.provide('automations', {
+      list: () => rules,
+      runs: ({ ruleId }: { ruleId: string }) => ruleId === 'live'
+        ? [{ startedAt: Date.now(), outcome: 'succeeded' }, { startedAt: 0, outcome: 'failed' }] : [],
+    } as never)
+    const result = await controller.pulse(signal())
+    expect(result.automations).toMatchObject({ total: 2, active: 1, finishedRuns: 1, succeededRuns: 1 })
+    expect(result.load).toEqual({ agents: 0, openTasks: 0, rows: [] })
   })
 
   it('averages objective progress and counts active objectives with a missing measurement', async () => {

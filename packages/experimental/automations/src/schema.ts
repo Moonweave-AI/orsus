@@ -6,6 +6,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { bindingSchema } from './binding.ts'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_KINDS,
@@ -117,6 +118,7 @@ export const ruleSchema: z.ZodType<AutomationRule> = z.object({
   enabled: z.boolean(),
   revision: z.number().int().positive(),
   externalApproval: approval.optional(),
+  binding: bindingSchema.optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 }).strict()
