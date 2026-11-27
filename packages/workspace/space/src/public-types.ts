@@ -14,7 +14,7 @@ export type { TaskOutputView, TaskOutputHistoryPage } from './task-output-view.t
 export type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions } from './run-resources.ts'
 export type { NativeCommandRequest } from './native-command-spec.ts'
 import type { ProjectOverview, StructuredPlanState, TaskRelations } from './workstreams.ts'
-export type { ProjectApplyRequest, ProjectFields, ProjectOverview, ProjectRecord, ProjectResourceRef, PlanApplyRequest, StructuredPlan, StructuredPlanState, TaskRelationsRequest, TaskRelations, TaskDependency } from './workstreams.ts'
+export type { ProjectApplyRequest, ProjectFields, ProjectOverview, ProjectRecord, ProjectResourceRef, PlanApplyRequest, StructuredPlan, StructuredPlanState, TaskRelationsRequest, TaskRelations, TaskDependency, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 export { projectResourceRef, structuredPlan } from './workstreams.ts'
 import { parseContentReferenceLink } from './references.ts'
 

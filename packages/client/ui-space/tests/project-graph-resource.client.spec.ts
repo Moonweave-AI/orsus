@@ -10,13 +10,12 @@ const result = (): RemoteResult<ProjectGraphResult> => ({ ok: true, value: {
   nodes: [], edges: [], totalNodes: 0, totalEdges: 0, nextCursor: null, truncated: false, unchanged: false, summary: {},
 } })
 
-it('routes bounded overview, neighborhood and inspection requests with stable continuation fields', async () => {
-  const remote = { graphOverview: vi.fn().mockResolvedValue(result()), graphExpand: vi.fn().mockResolvedValue(result()),
-    graphInspect: vi.fn().mockResolvedValue(result()) }
+it('routes bounded overview and neighborhood requests with stable continuation fields', async () => {
+  const remote = { graphOverview: vi.fn().mockResolvedValue(result()), graphExpand: vi.fn().mockResolvedValue(result()) }
   const stop = vi.fn()
   const provider = projectGraphResourceProvider(remote, () => stop, () => 'owner')
   for (const options of [{ query: 'unloaded task', nodeKind: 'task', edgeKind: 'DEPENDS_ON', phaseId: 'phase', ownerId: 'person', state: 'queued' },
-    { focus: 'page:task', cursor: 'continuation' }, { nodeId: 'review:one' }]) {
+    { focus: 'page:task', cursor: 'continuation' }]) {
     const abort = new AbortController()
     const stream = provider.open(projectGraphAddress('space', 'owner', 'project', options), { signal: abort.signal })[Symbol.asyncIterator]()
     expect(await stream.next()).toMatchObject({ done: false, value: { ok: true } })
@@ -25,13 +24,12 @@ it('routes bounded overview, neighborhood and inspection requests with stable co
   expect(remote.graphOverview).toHaveBeenCalledWith({ spaceId: 'space', projectId: 'project', query: 'unloaded task',
     nodeKinds: ['task'], edgeKinds: ['DEPENDS_ON'], phaseId: 'phase', ownerId: 'person', state: 'queued' })
   expect(remote.graphExpand).toHaveBeenCalledWith({ spaceId: 'space', projectId: 'project', focus: 'page:task', cursor: 'continuation', depth: 1, direction: 'both' })
-  expect(remote.graphInspect).toHaveBeenCalledWith({ spaceId: 'space', projectId: 'project', nodeId: 'review:one' })
-  expect(stop).toHaveBeenCalledTimes(3)
+  expect(stop).toHaveBeenCalledTimes(2)
 })
 
 it('suppresses an in-flight result after the active person changes and unsubscribes', async () => {
   const pending = Promise.withResolvers<RemoteResult<ProjectGraphResult>>()
-  const remote = { graphOverview: vi.fn(() => pending.promise), graphExpand: vi.fn(), graphInspect: vi.fn() }
+  const remote = { graphOverview: vi.fn(() => pending.promise), graphExpand: vi.fn() }
   const stop = vi.fn()
   let actor = 'owner'
   const provider = projectGraphResourceProvider(remote, () => stop, () => actor)
@@ -45,7 +43,7 @@ it('suppresses an in-flight result after the active person changes and unsubscri
 
 it('releases a subscription immediately on abort and suppresses the later host result', async () => {
   const pending = Promise.withResolvers<RemoteResult<ProjectGraphResult>>()
-  const remote = { graphOverview: vi.fn(() => pending.promise), graphExpand: vi.fn(), graphInspect: vi.fn() }
+  const remote = { graphOverview: vi.fn(() => pending.promise), graphExpand: vi.fn() }
   const stop = vi.fn()
   const provider = projectGraphResourceProvider(remote, () => stop, () => 'owner')
   const abort = new AbortController()

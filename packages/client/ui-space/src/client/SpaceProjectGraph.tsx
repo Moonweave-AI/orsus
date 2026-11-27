@@ -1,5 +1,5 @@
 /** Progressive project exploration over the same authorized graph queries available to Agents. */
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { ProjectGraphNode, ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
 import { Button, Input, StateDot, IconCloseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -67,7 +67,6 @@ export function SpaceProjectGraph(props: GraphProps) {
       ...(phase === '' ? {} : { phaseId: phase }), ...(owner === '' ? {} : { ownerId: owner }), ...(state === '' ? {} : { state }) }))
   const neighborhood = useResource<'project-graph'>(focus === null ? '' : projectGraphAddress(spaceId, actorId, projectId,
     { focus, ...(cursor === null ? {} : { cursor }) }))
-  const inspected = useResource<'project-graph'>(selected === null ? '' : projectGraphAddress(spaceId, actorId, projectId, { nodeId: selected }))
   const unavailable = resource.status === 'failed' || resource.status === 'none'
   const denied = resource.status === 'failed' && (resource.failure?.code.startsWith('project-graph/') === true
     || resource.failure?.code.includes('forbidden') === true || resource.failure?.code === 'remote-access/denied')
@@ -76,11 +75,9 @@ export function SpaceProjectGraph(props: GraphProps) {
   const data = useMemo(() => overview === undefined ? undefined
     : omitTrashedTasks(expansion === undefined ? overview : mergeProjectGraph(overview, expansion), trashedTaskIds),
   [overview, expansion, trashedTaskIds])
-  const inspectedGraph = useMemo(() => inspected.status !== 'live' || inspected.value === undefined ? undefined
-    : omitTrashedTasks(inspected.value, trashedTaskIds), [inspected.status, inspected.value, trashedTaskIds])
   const nextCursor = focus === null ? overview?.nextCursor : expansion?.nextCursor
   const model = useMemo(() => data === undefined ? null : projectGraphModel(data, t), [data, t])
-  const current = inspectedGraph?.nodes.find(node => node.id === selected)
+  const current = data?.nodes.find(node => node.id === selected)
   const nodeKinds = [...new Set(data?.nodes.map(node => node.kind) ?? [])]
   const phaseOptions = props.phases ?? data?.nodes.filter(node => node.kind === 'phase').map(node => ({ id: node.id, title: node.title })) ?? []
   const ownerOptions = props.owners ?? data?.nodes.filter(node => node.kind === 'member').map(node => ({ id: node.entityId, title: node.title })) ?? []
@@ -90,6 +87,12 @@ export function SpaceProjectGraph(props: GraphProps) {
   const clearFilters = (): void => { setKind(''); setRelation(''); setQuery(''); setPhase(''); setOwner(''); setState('') }
   const reset = (): void => { setFocus(null); setCursor(null); setSelected(null); clearFilters() }
   const findNode = (id: string): ProjectGraphNode | null => data?.nodes.find(node => node.id === id) ?? null
+  // A task opens beside the graph; other records are described by the selection row.
+  const activate = (id: string): void => {
+    const node = findNode(id)
+    setSelected(node)
+    if (node?.kind === 'task') props.onTask(node.entityId)
+  }
   const expand = (node: ProjectGraphNode): void => {
     setFocus(focus === node.id ? null : node)
     setCursor(null)
@@ -139,42 +142,33 @@ export function SpaceProjectGraph(props: GraphProps) {
           <i className={item === 'milestone' || item === 'decision' ? css.milestoneSymbol : css.taskSymbol} />{t(`projectGraph.kind.${item}`)}
           <small>{data.nodes.filter(node => node.kind === item).length}</small>
         </button>)}</div>
-      <div className={css.graphExplorer} data-inspecting={selected !== null || undefined}>
-        <div className={css.graphSurface}>
-          {model === null || model.nodes.length === 0 ? <p className={css.hint}>{t('projectGraph.noMatches')}</p>
-            : <SpaceProjectForceGraph model={model} selected={selected} t={t} onSelect={(id) => { setSelected(findNode(id)) }}
-              onExpand={(id) => { const node = findNode(id); if (node !== null) expand(node) }} />}
-          <label className={css.itemPicker}>{t('projectGraph.items')}<select value={model?.nodes.some(node => node.id === selected) === true ? selected ?? '' : ''}
-            onChange={(event) => { setSelected(findNode(event.target.value)) }}><option value="">{t('workbench.projectMap.selectItem')}</option>
-            {data.nodes.map(node => <option key={node.id} value={node.id}>{node.title} · {projectGraphNodeLabel(node, t)}</option>)}
-          </select></label>
-          <div className={css.graphActions}>
-            <p className={css.hint}>{t('projectGraph.filterScope')}</p>
-            {nextCursor == null ? null : <Button size="sm" variant="ghost" onClick={() => {
-              setCursor(nextCursor)
-              if (focus === null) setSelected(null)
-            }}>{t('projectGraph.nextPage')}</Button>}
-          </div>
+      <div className={css.graphSurface}>
+        {model === null || model.nodes.length === 0 ? <p className={css.hint}>{t('projectGraph.noMatches')}</p>
+          : <SpaceProjectForceGraph model={model} selected={selected} t={t} onSelect={activate}
+            onExpand={(id) => { const node = findNode(id); if (node !== null) expand(node) }} />}
+        <label className={css.itemPicker}>{t('projectGraph.items')}<select value={model?.nodes.some(node => node.id === selected) === true ? selected ?? '' : ''}
+          onChange={(event) => { setSelected(findNode(event.target.value)) }}><option value="">{t('workbench.projectMap.selectItem')}</option>
+          {data.nodes.map(node => <option key={node.id} value={node.id}>{node.title} · {projectGraphNodeLabel(node, t)}</option>)}
+        </select></label>
+        <div className={css.graphActions}>
+          <p className={css.hint}>{t('projectGraph.filterScope')}</p>
+          {nextCursor == null ? null : <Button size="sm" variant="ghost" onClick={() => {
+            setCursor(nextCursor)
+            if (focus === null) setSelected(null)
+          }}>{t('projectGraph.nextPage')}</Button>}
         </div>
-        {selected === null ? null : inspected.status === 'failed' || inspected.status === 'none'
-          ? <p className={css.hint} role="alert">{t('projectGraph.failed')}
-            <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('reference.retry')}</Button></p>
-          : inspected.status === 'loading' ? <p className={css.hint} role="status">{t('work.graph.inspecting')}</p>
-            : current === undefined || inspectedGraph === undefined ? null
-              : <GraphDetails key={current.id} {...props} node={current} graph={inspectedGraph}
-                expanded={focus === current.id} onSelect={setSelected} onExpand={expand} onClose={() => { setSelected(null) }} />}
       </div>
+      {current === undefined ? null : <GraphSelection key={current.id} {...props} node={current}
+        expanded={focus === current.id} onExpand={expand} onClose={() => { setSelected(null) }} />}
     </>}
   </div>
 }
 
-function GraphDetails({ node, graph, t, spaceId, onTask, openPage, openSession, openContentReference, openGraphDataReference,
-  expanded, onSelect, onExpand, onClose }:
+function GraphSelection({ node, t, spaceId, onTask, openPage, openSession, openContentReference, openGraphDataReference,
+  expanded, onExpand, onClose }:
   GraphProps & {
     readonly node: ProjectGraphNode
-    readonly graph: ProjectGraphResult
     readonly expanded: boolean
-    readonly onSelect: (node: ProjectGraphNode) => void
     readonly onExpand: (node: ProjectGraphNode) => void
     readonly onClose: () => void
   }) {
@@ -182,47 +176,9 @@ function GraphDetails({ node, graph, t, spaceId, onTask, openPage, openSession, 
   const reference = projectGraphReference(node, spaceId)
   const fileReference = node.reference?.target.sourceKind === 'files' ? node.reference : undefined
   const sessionId = node.details['sessionId']
-  const links = graph.edges.filter(edge => edge.source === node.id || edge.target === node.id)
-  const basis = node.details['basis']
-  const acceptance = node.details['acceptance']
-  const currentAcceptance = typeof acceptance === 'object' && acceptance !== null && !Array.isArray(acceptance)
-    ? acceptance['current'] : undefined
-  const reason = typeof acceptance === 'object' && acceptance !== null && !Array.isArray(acceptance)
-    ? acceptance['reason'] : undefined
-  const workingCopy = node.details['workingCopy']
-  const outputDrift = typeof workingCopy === 'object' && workingCopy !== null && !Array.isArray(workingCopy)
-    && Array.isArray(workingCopy['outputPageIds']) && workingCopy['outputPageIds'].length > 0
-  const criteria = node.details['criteria']
-  const criterionCounts = typeof criteria === 'object' && criteria !== null && !Array.isArray(criteria)
-    && typeof criteria['total'] === 'number' && typeof criteria['passed'] === 'number'
-    && typeof criteria['failed'] === 'number' && typeof criteria['undetermined'] === 'number'
-    ? { total: criteria['total'], passed: criteria['passed'], failed: criteria['failed'], undetermined: criteria['undetermined'] } : null
-  const historical = node.details['historicalAcceptance']
-  const historicallyAccepted = typeof historical === 'object' && historical !== null && !Array.isArray(historical)
-    && historical['accepted'] === true
-  const acceptancePending = currentAcceptance === false
-    || currentAcceptance !== true && node.details['recheckRequired'] === true
-  return <div className={`${css.details} ${css.graphInspector}`} role="region" aria-label={t('workbench.projectMap.details')}>
-    <header><div>
-      <span className={css.graphKind} data-tone={projectGraphNodeKinds.indexOf(node.kind)}>
-        <i className={css.taskSymbol} />{projectGraphNodeLabel(node, t)}</span>
-      <strong>{node.title}</strong>
-      {node.state === null ? null : <p>{projectGraphState(node.state, t)}</p>}
-    </div>
-    <Button size="sm" variant="ghost" aria-label={t('reference.close')} onClick={onClose}><IconCloseOutlineRegular size={16} /></Button></header>
-    <div className={css.facts}>
-      {criterionCounts === null ? null : <span>{t('projectGraph.criteriaCoverage', criterionCounts)}</span>}
-      {node.reference === undefined || reference !== null || fileReference !== undefined && openGraphDataReference !== undefined
-        ? null : <span>{t('projectGraph.noDestination')}</span>}
-      {node.kind !== 'task' ? null : <span>{t('projectGraph.execution', { state: projectGraphState(node.state ?? '', t) })}</span>}
-      {node.kind !== 'task' ? null : <span>{t('projectGraph.acceptance', { state: acceptancePending
-        ? t(historicallyAccepted ? 'teams.acceptance.historicalPending' : 'workbench.stage.needs_attention') : currentAcceptance === true || node.details['acceptedAt'] !== null && node.details['acceptedAt'] !== undefined
-          ? t(typeof node.details['candidateId'] === 'string' ? 'teams.acceptance.selectedAccepted' : 'workbench.stage.accepted') : t('workbench.milestonePending') })}</span>}
-    </div>
-    {node.kind !== 'task' || reason !== 'recheck_required' && reason !== 'artifact_changed' && reason !== 'evidence_missing'
-      ? null : <p role="status">{t(`teams.acceptance.${reason}`)}</p>}
-    {outputDrift ? <p role="status">{t('teams.acceptance.workingCopy')}</p> : null}
-    {typeof basis !== 'string' ? null : <div className={css.basis}><span>{t('workbench.acceptBasis')}</span><p>{basis}</p></div>}
+  return <div className={css.graphSelection} role="region" aria-label={t('workbench.projectMap.details')}>
+    <span className={css.graphKind}>{projectGraphNodeLabel(node, t)}{node.state === null ? '' : ` · ${projectGraphState(node.state, t)}`}</span>
+    <strong>{node.title}</strong>
     <div className={css.graphActions}>
       <Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => { onExpand(node) }}>
         {t(expanded ? 'work.graph.collapse' : 'projectGraph.expand')}</Button>
@@ -240,20 +196,10 @@ function GraphDetails({ node, graph, t, spaceId, onTask, openPage, openSession, 
           })
         }}>{t(reference?.type === 'session' ? 'projectGraph.openSession'
           : node.reference?.selection.mode === 'pinned' ? 'projectGraph.openEvidence' : 'reference.openSource')}</Button>}
+      <Button size="sm" variant="ghost" aria-label={t('reference.close')} onClick={onClose}><IconCloseOutlineRegular size={16} /></Button>
     </div>
+    {node.reference === undefined || reference !== null || fileReference !== undefined && openGraphDataReference !== undefined
+      ? null : <p className={css.hint}>{t('projectGraph.noDestination')}</p>}
     {error === null ? null : <p className={css.warning} role="alert">{error}</p>}
-    {!graph.truncated ? null : <p className={css.hint}>{t('projectGraph.bounded')}</p>}
-    <details className={css.graphProperties}>
-      <summary>{t('work.graph.properties')}</summary>
-      <p>{t('projectGraph.sourceRevision', { revision: node.sourceRevision })}</p>
-      {Object.keys(node.details).length === 0 ? null : <dl>{Object.entries(node.details).map(([key, value]) => <Fragment key={key}>
-        <dt>{key}</dt><dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
-      </Fragment>)}</dl>}
-    </details>
-    {links.length === 0 ? null : <div className={css.related}>{links.map((edge) => {
-      const other = graph.nodes.find(item => item.id === (edge.source === node.id ? edge.target : edge.source))
-      return other === undefined ? null : <button key={edge.id} type="button" onClick={() => { onSelect(other) }}>
-        <span>{t(`projectGraph.edge.${edge.kind}`)}</span><span>{edge.source === node.id ? '→' : '←'} {other.title}</span></button>
-    })}</div>}
   </div>
 }

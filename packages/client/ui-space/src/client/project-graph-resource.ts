@@ -10,7 +10,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /**
- * Name one overview, neighborhood or exact-node query without copying project content.
+ * Name one overview or neighborhood query without copying project content.
  * @param spaceId - active space.
  * @param actorId - current person.
  * @param projectId - authorized project.
@@ -28,14 +28,14 @@ export function projectGraphAddress(spaceId: string, actorId: string, projectId:
  * @param currentActor - person whose access the host currently uses.
  * @returns a resource provider that never publishes results for a previous person.
  */
-export function projectGraphResourceProvider(remote: Pick<Context['remote']['space'], 'graphOverview' | 'graphExpand' | 'graphInspect'>,
+export function projectGraphResourceProvider(remote: Pick<Context['remote']['space'], 'graphOverview' | 'graphExpand'>,
   subscribe: (listener: () => void) => () => void, currentActor: () => string): ResourceProvider<'project-graph'> {
   return { protocol: 'project-graph', async *open(address, { signal }) {
     const parameters = new URL(address).searchParams
     const actorId = parameters.get('actorId') ?? ''
     const request = { spaceId: parameters.get('spaceId') ?? '', projectId: parameters.get('projectId') ?? '',
       ...(parameters.has('cursor') ? { cursor: parameters.get('cursor') ?? '' } : {}) }
-    const focus = parameters.get('focus'), nodeId = parameters.get('nodeId')
+    const focus = parameters.get('focus')
     const nodeKind = projectGraphNodeKinds.find(kind => kind === parameters.get('nodeKind'))
     const edgeKind = projectGraphEdgeKinds.find(kind => kind === parameters.get('edgeKind'))
     const filters = { ...(parameters.has('query') ? { query: parameters.get('query') ?? '' } : {}),
@@ -64,9 +64,8 @@ export function projectGraphResourceProvider(remote: Pick<Context['remote']['spa
           if (parameters.has('nodeKind') && nodeKind === undefined || parameters.has('edgeKind') && edgeKind === undefined) {
             throw new RemoteError('gateway/bad-request', 'Unknown project graph filter', {})
           }
-          const result = nodeId !== null ? await remote.graphInspect({ ...request, nodeId })
-            : focus !== null ? await remote.graphExpand({ ...request, focus, depth: 1, direction: 'both' })
-              : await remote.graphOverview({ ...request, ...filters })
+          const result = focus !== null ? await remote.graphExpand({ ...request, focus, depth: 1, direction: 'both' })
+            : await remote.graphOverview({ ...request, ...filters })
           if (!aborted() && actorId === currentActor()) yield result
         } catch (error) {
           if (!aborted() && actorId === currentActor()) yield { ok: false, error: remoteErrorOf(error)

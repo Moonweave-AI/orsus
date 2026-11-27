@@ -30,6 +30,7 @@ export function projectGraphModel(graph: ProjectGraphResult, t: SpaceTranslate):
     symbol: node.kind === 'milestone' || node.kind === 'decision' ? 'diamond'
       : node.kind === 'project' || node.kind === 'phase' || node.kind === 'plan' ? 'roundRect' : node.kind === 'data-reference' ? 'rect' : 'circle',
   })), edges: graph.edges.filter(edge => visible.has(edge.source) && visible.has(edge.target)).map(edge => ({ ...edge,
+    label: t(`projectGraph.edge.${edge.kind}`),
     description: `${graph.nodes.find(node => node.id === edge.source)?.title ?? ''}\n${t(`projectGraph.edge.${edge.kind}`)} → ${graph.nodes.find(node => node.id === edge.target)?.title ?? ''}` })) }
 }
 

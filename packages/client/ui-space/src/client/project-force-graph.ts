@@ -35,6 +35,8 @@ export interface ProjectForceModel {
     readonly target: string
     readonly kind: string
     readonly description?: string
+    /** Relationship name drawn on the edge when edge labels are shown. */
+    readonly label?: string
   }[]
 }
 
@@ -45,10 +47,11 @@ export interface ProjectForceModel {
  * @param reducedMotion - settle the force simulation without showing its intermediate frames.
  * @param t - localized node, status, and relationship labels.
  * @param pinned - nodes fixed at positions maintained by ECharts.
+ * @param edgeLabels - draw each relationship's name on its edge.
  * @returns ECharts options for a single stable graph series.
  */
 export function projectForceOption(input: ProjectMap | ProjectForceModel, palette: ProjectForcePalette, reducedMotion: boolean,
-  t: SpaceTranslate, pinned: ReadonlySet<string> = new Set()): EChartsOption & { series: GraphSeriesOption[] } {
+  t: SpaceTranslate, pinned: ReadonlySet<string> = new Set(), edgeLabels = false): EChartsOption & { series: GraphSeriesOption[] } {
   const timeline = 'unavailable' in input
   const model: ProjectForceModel = timeline
     ? { nodes: input.nodes.map(node => ({ ...node, description: nodeTooltip(node, t) })), edges: input.edges }
@@ -110,6 +113,8 @@ export function projectForceOption(input: ProjectMap | ProjectForceModel, palett
     })),
     label: { show: true, position: 'right', distance: 6, formatter: '{b}', fontSize: 12, fontWeight: 400,
       width: timeline ? 120 : 152, overflow: 'truncate', ellipsis: '…', color: palette.foreground, fontFamily: palette.fontFamily },
+    edgeLabel: { show: edgeLabels, fontSize: 11, color: palette.secondary, fontFamily: palette.fontFamily,
+      formatter: params => model.edges[params.dataIndex]?.label ?? '' },
     labelLayout: { hideOverlap: true },
     emphasis: { focus: 'adjacency', scale: 1.15 },
     blur: { itemStyle: { opacity: 0.3 }, lineStyle: { opacity: 0.16 }, label: { opacity: 0.75 } },

@@ -26,7 +26,7 @@ type GraphPoint = [number, number]
 /**
  * Render the project's actual relationship network through ECharts' force simulation.
  * @param props - authorized project nodes, controlled selection, translations, and selection callback.
- * @returns a draggable, pannable SVG chart; the parent owns its keyboard-accessible item selector and details.
+ * @returns a draggable, pannable SVG chart; the parent owns its keyboard-accessible item selector and selection commands.
  */
 export function SpaceProjectForceGraph(props: GraphProps) {
   const { model, selected, t } = props
@@ -38,6 +38,9 @@ export function SpaceProjectForceGraph(props: GraphProps) {
   const [fixed, setFixed] = useState<ReadonlySet<string>>(pinned.current)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [edgeLabels, setEdgeLabels] = useState(false)
+  const labels = useRef(edgeLabels)
+  labels.current = edgeLabels
   const hintId = useId()
   useEffect(() => {
     const element = host.current
@@ -72,7 +75,7 @@ export function SpaceProjectForceGraph(props: GraphProps) {
       if (chart === undefined || lifetime.signal.aborted || !measurable()) return false
       try {
         const current = latest.current
-        const option = projectForceOption(current.model, readPalette(target), motion.matches, current.t, pinned.current)
+        const option = projectForceOption(current.model, readPalette(target), motion.matches, current.t, pinned.current, labels.current)
         chart.setOption(option, { notMerge: false })
         if (initialFit) {
           initialFit = false
@@ -158,7 +161,7 @@ export function SpaceProjectForceGraph(props: GraphProps) {
     }).catch(fail)
     return () => { lifetime.abort(); release() }
   }, [attempt])
-  useEffect(() => { controller.current?.update() }, [model, t])
+  useEffect(() => { controller.current?.update() }, [model, t, edgeLabels])
   useEffect(() => { controller.current?.select() }, [selected])
   const fix = (id: string | null): void => {
     if (id === null) pinned.current = new Set()
@@ -170,6 +173,12 @@ export function SpaceProjectForceGraph(props: GraphProps) {
     }
     setFixed(pinned.current)
     controller.current?.update()
+  }
+  const relayout = (): void => {
+    pinned.current = new Set()
+    setFixed(pinned.current)
+    setStatus('loading')
+    setAttempt(value => value + 1)
   }
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     switch (event.key) {
@@ -205,6 +214,9 @@ export function SpaceProjectForceGraph(props: GraphProps) {
           onClick={() => { fix(selected) }}>{t(fixed.has(selected) ? 'work.graph.release' : 'work.graph.pin')}</Button>}
         {fixed.size === 0 ? null : <Button size="sm" variant="ghost" disabled={status !== 'ready'}
           onClick={() => { fix(null) }}>{t('work.graph.releaseAll')}</Button>}
+        {!model.edges.some(edge => 'label' in edge) ? null : <Button size="sm" variant="ghost" disabled={status !== 'ready'}
+          aria-pressed={edgeLabels} onClick={() => { setEdgeLabels(value => !value) }}>{t('projectGraph.edgeLabels')}</Button>}
+        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={relayout}>{t('projectGraph.relayout')}</Button>
         <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(0.8) }}>{t('workbench.projectMap.zoomOut')}</Button>
         <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.fit() }}>{t('workbench.projectMap.fit')}</Button>
         <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(1.25) }}>{t('workbench.projectMap.zoomIn')}</Button>

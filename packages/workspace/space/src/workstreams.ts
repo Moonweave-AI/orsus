@@ -5,9 +5,28 @@
  */
 
 import { z } from 'zod'
+import { brandString, type Branded } from '@moonweaveai/dsh-brand'
 import type { ProjectDeliverySummary } from './delivery-baseline.ts'
 
 const id = z.string().min(1)
+
+/** Opaque identity of the organization team that owns a project. */
+export type ProjectTeamId = Branded<'ProjectTeamId'>
+/** Opaque identity of an objective that a project contributes to. */
+export type ProjectObjectiveId = Branded<'ProjectObjectiveId'>
+/**
+ * Brand an admitted team identity.
+ * @param value - identity issued by the organization provider.
+ * @returns the same string as a team identity.
+ */
+export const ProjectTeamId = (value: string): ProjectTeamId => brandString<ProjectTeamId>(value)
+/**
+ * Brand an admitted objective identity.
+ * @param value - identity issued by the objective provider.
+ * @returns the same string as an objective identity.
+ */
+export const ProjectObjectiveId = (value: string): ProjectObjectiveId => brandString<ProjectObjectiveId>(value)
+const externalId = id.max(200)
 
 /** Explicit reference to an existing execution resource or readable content page. */
 export const projectResourceRef = z.object({
@@ -42,6 +61,10 @@ export const projectRecord = z.object({
   health: z.enum(['on_track', 'needs_attention', 'at_risk', 'unknown']),
   leadPersonId: id.nullable(), memberPersonIds: z.array(id),
   agentBindings: z.array(z.object({ agentId: id, role: z.string().max(200) })),
+  /** Owning organization team; the Space ledger does not resolve it. Absent or null means unassigned. */
+  teamId: externalId.transform(ProjectTeamId).nullable().optional(),
+  /** Linked objectives; the Space ledger does not resolve them. */
+  objectiveIds: z.array(externalId.transform(ProjectObjectiveId)).max(50).optional(),
   resourceRefs: z.array(projectResourceRef), status: z.enum(['active', 'archived']),
   createdAt: z.string(), updatedAt: z.string(), requests: z.array(mutationRequest),
 })
@@ -104,6 +127,10 @@ export interface ProjectFields {
   readonly leadPersonId?: string | null
   readonly memberPersonIds?: readonly string[]
   readonly agentBindings?: readonly { readonly agentId: string; readonly role: string }[]
+  /** Null clears the owning team. */
+  readonly teamId?: ProjectTeamId | null
+  /** Replaces the linked objectives; duplicates collapse. */
+  readonly objectiveIds?: readonly ProjectObjectiveId[]
 }
 /** One project mutation. Existing projects require the displayed revision; creation requires a title. */
 export interface ProjectApplyRequest {

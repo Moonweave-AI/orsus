@@ -317,3 +317,5 @@ button.person { width: 100%; cursor: pointer; }
 .lifecycleRows li { display: flex; align-items: center; flex-wrap: wrap; padding-block: 10px; gap: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 .lifecycleRows li > :first-child { margin-inline-end: auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .planStart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.projectLinks > summary { width: fit-content; cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.projectLinks > div { margin-block-start: 8px; }

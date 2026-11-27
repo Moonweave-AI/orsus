@@ -111,7 +111,7 @@ import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefi
 export type { AgentAvatar, AgentRecord, BlobRecord, CommentRecord, GrantRecord, MemberRecord, PageRecord, RevisionRecord,
   SpaceRecord } from './spec.ts'
 export type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
-  StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations } from './workstreams.ts'
+  StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 export type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions } from './run-resources.ts'
 export { currentRunArtifacts, runArtifactRecord } from './run-resources.ts'
 export { TaskEvidenceCandidateId, makeTaskEvidenceCandidate } from './task-candidate.ts'
@@ -368,8 +368,9 @@ function loginExpiry(login: LoginRecord): number {
 
 function projectForConfirmation(project: ProjectRecord | undefined): JsonValue {
   if (project === undefined) return null
-  const { purpose, ...fields } = project
-  return purpose === undefined ? fields : { ...fields, purpose }
+  const { purpose, teamId, objectiveIds, ...fields } = project
+  return { ...fields, ...(purpose === undefined ? {} : { purpose }),
+    ...(teamId === undefined ? {} : { teamId }), ...(objectiveIds === undefined ? {} : { objectiveIds }) }
 }
 
 declare module '@moonweaveai/cordis' {

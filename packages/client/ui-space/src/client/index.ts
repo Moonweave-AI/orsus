@@ -32,6 +32,10 @@ import { registerProjectFiles } from './project-registration.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
 import { SpaceCardPeek } from './SpaceCardPeek.tsx'
+import { readSpaceTaskPeekId, SPACE_TASK_PEEK, spaceTask, spaceTaskCrumbs, spaceTaskPeekId, type SpaceTaskPeekTab } from './task-peek.ts'
+import { SpaceTaskPeekBody } from './SpaceTaskPeekBody.tsx'
+import { workBreadcrumbs } from './work-breadcrumbs.ts'
+import { createProjectLinkReader, type ProjectLinkReader } from './project-links.ts'
 import { createSpaceTreeStore, type SpaceTreeState } from './tree-state.ts'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
@@ -275,6 +279,29 @@ export function apply(ctx: ClientContext): void {
       },
     })
   }, 'ui-space: card side peek')
+  ctx.effect(() => {
+    const crumbs = workBreadcrumbs({
+      screen: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
+      t,
+      subscribeLocale: listener => ctx.locale.subscribe(listener),
+      select: (changes) => { store.setTeamSelection(changes) },
+    })
+    const unregister = ctx.breadcrumbs.register(workPanelId, crumbs.source)
+    return () => { unregister(); crumbs.dispose() }
+  }, 'ui-space: Work breadcrumbs')
+  const shownTaskPeeks = createSnapshotStore(0)
+  ctx.effect(() => {
+    const screen = { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) }
+    return ctx.sidePeek.register(SPACE_TASK_PEEK, {
+      crumbs: id => spaceTaskCrumbs(screen, id, t),
+      expand: (id) => {
+        const target = readSpaceTaskPeekId(id)
+        if (spaceTask(store.getSnapshot(), target) === undefined) throw new Error(t('work.task.unavailable'))
+        store.setTeamSelection({ taskId: target.taskId, trash: false })
+        ctx.layout.selectPanel(workPanelId)
+      },
+    })
+  }, 'ui-space: task side peek')
   const tree = createSpaceTreeStore()
   ctx.effect(() => {
     const search = createSpacePaletteSearch(store, openPage)
@@ -340,7 +367,6 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.resources.register(projectGraphResourceProvider({
     graphOverview: request => ctx.remote.space.graphOverview(request),
     graphExpand: request => ctx.remote.space.graphExpand(request),
-    graphInspect: request => ctx.remote.space.graphInspect(request),
   }, (listener) => {
     let snapshot = store.getSnapshot().snapshot
     const stopStore = store.subscribe(() => {
@@ -568,10 +594,6 @@ export function apply(ctx: ClientContext): void {
       creationLaunch = null
       if (restore && ctx.layout.panelInfo.getSnapshot().activePanelId === workPanelId) ctx.layout.selectPanel(returnPanel)
     },
-    openWork: async (spaceId?: string): Promise<void> => {
-      if (spaceId !== undefined && store.getSnapshot().spaceId !== spaceId) await store.selectSpace(spaceId)
-      ctx.layout.selectPanel('teams' as MainPanelId)
-    },
     startProjectPlanning: async (request: Parameters<NonNullable<SpaceInjected['startProjectPlanning']>>[0]) => {
       const result = await ctx.remote.space.startProjectPlanning(request)
       if (!result.ok) throw new Error(result.error.message)
@@ -620,11 +642,21 @@ export function apply(ctx: ClientContext): void {
     hooks: {
       space: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
       spaceTree: tree.source,
+      taskPeeks: shownTaskPeeks,
     },
     setSpaceTreeOpen: tree.setOpen,
     setSpaceBranchOpen: tree.setBranchOpen,
     closePeek: (): void => { ctx.sidePeek.close() },
     claimDock: (requestClose: () => boolean): (() => void) | undefined => ctx.rightPanel.claim('dock', requestClose),
+    peekTask: (taskId: string, tab: SpaceTaskPeekTab = 'overview'): void => {
+      const { spaceId, actorId } = store.getSnapshot()
+      if (spaceId !== null) ctx.sidePeek.open({ kind: SPACE_TASK_PEEK, id: spaceTaskPeekId({ spaceId, actorId, taskId, tab }) })
+    },
+    reportTaskPeek: (): (() => void) => {
+      shownTaskPeeks.set(shownTaskPeeks.getSnapshot() + 1)
+      return () => { shownTaskPeeks.set(shownTaskPeeks.getSnapshot() - 1) }
+    },
+    loadProjectLinks: createProjectLinkReader(() => ctx.get('remote.orgChart'), () => ctx.get('remote.goalsPage')),
     peekCard: (pageId: string): void => {
       const { spaceId, actorId } = store.getSnapshot()
       if (spaceId !== null) ctx.sidePeek.open({ kind: SPACE_CARD_PEEK, id: spaceCardPeekId({ spaceId, actorId, pageId }) })
@@ -728,6 +760,9 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.peek', () => ctx.slots.register({
     name: 'shell.peek', key: SPACE_CARD_PEEK, locale: NS, inject: () => injection,
   }, SpaceCardPeek))
+  ctx.slots.inject('shell.peek', () => ctx.slots.register({
+    name: 'shell.peek', key: SPACE_TASK_PEEK, locale: NS, inject: () => injection,
+  }, SpaceTaskPeekBody))
   ctx.slots.inject('conversation.session.header.utilities', () =>
     ctx.slots.register(
       {
@@ -792,6 +827,8 @@ export type SpaceInjected = InjectFace<{
   hooks: {
     space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] }
     spaceTree: HostObservable<SpaceTreeState>
+    /** Number of mounted task previews, which host execution dialogs while shown. */
+    taskPeeks: HostObservable<number>
   }
   /** Fold or unfold the sidebar Space tree. */
   setSpaceTreeOpen: (open: boolean) => void
@@ -799,6 +836,12 @@ export type SpaceInjected = InjectFace<{
   setSpaceBranchOpen: (pageId: string, open: boolean) => void
   /** Preview a database card in the shell side peek. */
   peekCard: (pageId: string) => void
+  /** Preview a task in the shell side peek. Call from an event or microtask. */
+  peekTask?: (taskId: string, tab?: SpaceTaskPeekTab) => void
+  /** Record a mounted task preview; returns its withdrawal. */
+  reportTaskPeek?: () => () => void
+  /** Read the team and objective choices offered by installed organization features. */
+  loadProjectLinks?: ProjectLinkReader
   /** Close the shell side peek; unsaved sheets inside it may refuse. */
   closePeek: () => void
   /**
@@ -808,7 +851,6 @@ export type SpaceInjected = InjectFace<{
    */
   claimDock: (requestClose: () => boolean) => (() => void) | undefined
   navigationTrail?: Pick<import('@moonweaveai/dsh-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
-  openWork?: (spaceId?: string) => Promise<void>
   finishWorkCreation?: (id: number, restore: boolean) => void
   startProjectPlanning?: (request: { projectId: string; agentId: string; requestId: string }) => Promise<{ sessionId: string }>
   startTaskPlanning?: (request: {
