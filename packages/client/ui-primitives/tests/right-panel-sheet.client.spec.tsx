@@ -328,5 +328,7 @@ it('stays hidden when the host refuses although it looked free', () => {
 it('declares the in-peek sheet rules once, outside the narrow-window query', () => {
   const sheet = readFileSync(join(import.meta.dirname, '../src/Modal.module.css'), 'utf8')
   expect(sheet.match(/^\.inline \{/gm)).toHaveLength(1)
-  expect(sheet.match(/\[data-placement='end'\] \.mask::after/g)).toHaveLength(1)
+  // Sheets share the one dialog scrim, so no placement may tint or blur its own mask.
+  expect(sheet.match(/^\.mask::after \{/gm)).toHaveLength(1)
+  expect(sheet).not.toMatch(/\[data-placement='end'\] \.mask/)
 })

@@ -191,7 +191,10 @@ describe('Definition-owned Chat process groups', () => {
     h.commit()
     expect(source.getSnapshot()?.data).toEqual({
       turn: 1, closed: true,
-      summary: { counts: [{ kind: 'write', count: 1 }], running: undefined, runningDetail: '' },
+      summary: {
+        counts: [{ kind: 'write', count: 1 }], running: undefined, runningDetail: '',
+        tools: { calls: 1, errors: 0, changedFiles: 0 },
+      },
     })
   })
 
@@ -210,8 +213,9 @@ describe('Definition-owned Chat process groups', () => {
     const group = h.store.entries[0]!
     if (group.kind !== 'group') throw new Error('expected group')
     const source = h.store.groupSource(group.key)
+    const tools = { calls: 1, errors: 0, changedFiles: 0 }
     expect(source.getSnapshot()?.data.summary).toEqual({
-      counts: [{ kind, count: 1 }], running: kind, preparing: true, runningDetail: '',
+      counts: [{ kind, count: 1 }], running: kind, preparing: true, runningDetail: '', tools,
     })
     args.append('{}')
     h.builder.apply({ upserts: [{ ...preparing, data: { root: { ...preparing.data.root } } }], timeline })
@@ -219,7 +223,7 @@ describe('Definition-owned Chat process groups', () => {
     expect(source.getSnapshot()?.data.summary.runningDetail).toBe(name)
     h.builder.apply({ upserts: [started], timeline })
     h.commit()
-    expect(source.getSnapshot()?.data.summary).toEqual({ counts: [{ kind, count: 1 }], running: kind, runningDetail: 'pwd' })
+    expect(source.getSnapshot()?.data.summary).toEqual({ counts: [{ kind, count: 1 }], running: kind, runningDetail: 'pwd', tools })
     const settled: ChatNode<'tool-call'> = {
       ...started,
       data: { root: {
@@ -230,7 +234,9 @@ describe('Definition-owned Chat process groups', () => {
     }
     h.builder.apply({ upserts: [settled], timeline })
     h.commit()
-    expect(source.getSnapshot()?.data.summary).toEqual({ counts: [{ kind, count: 1 }], running: undefined, runningDetail: '' })
+    expect(source.getSnapshot()?.data.summary).toEqual({
+      counts: [{ kind, count: 1 }], running: undefined, runningDetail: '', tools: { ...tools, elapsedMs: 1 },
+    })
   })
 
   it.each(['process', 'turn', 'input'] as const)('ends the group at a Node declared at %s, whatever its kind', (position) => {

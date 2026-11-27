@@ -14,7 +14,6 @@ const state = vi.hoisted(() => ({
   beforeRead: vi.fn(async () => {}),
   beforeWelcome: vi.fn(async () => {}),
   copy: vi.fn(),
-  expiryListener: undefined as (() => void) | undefined,
   accountListener: undefined as ((value: AccountView) => void) | undefined,
   accountState: vi.fn<() => Promise<AccountView>>().mockResolvedValue({
     status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' },
@@ -132,9 +131,8 @@ vi.mock('../src/welcome-backend.ts', () => ({
     },
     save: async () => ({ ok: true }),
     account: {
-      watch: (listener: (value: AccountView) => void, _failed: () => void, expired: () => void) => {
+      watch: (listener: (value: AccountView) => void) => {
         state.accountListener = listener
-        state.expiryListener = expired
         return () => {}
       },
       state: state.accountState,
@@ -269,26 +267,29 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.menu).toHaveBeenCalledTimes(initialMenus + 1)
   expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'en' })
   const welcomeCount = state.beforeWelcome.mock.calls.length
+  const signedIn: AccountView = { ...account, status: 'credential-stored', attempt: null }
+  const signedOut: AccountView = { ...account, status: 'signed-out', attempt: null }
+  // A server-expired credential keeps the workspace open, where the renderer offers sign-in in place.
+  state.accountListener!(signedIn)
+  state.accountListener!({ ...signedOut, expired: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount)
+  expect(await state.operations!.takeNotice()).toBeUndefined()
   state.hasApiKey = true
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  state.expiryListener!()
+  state.accountListener!(signedOut)
   await vi.advanceTimersByTimeAsync(0)
   expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount)
   expect(await state.operations!.takeNotice()).toBeUndefined()
   state.hasApiKey = false
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  state.expiryListener!()
+  // Signing out explicitly after an expiry still opens Welcome.
+  state.accountListener!({ ...signedOut, expired: true })
+  state.accountListener!(signedOut)
   await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount + 1) })
-  expect(await state.operations!.takeNotice()).toBe('session-expired')
+  expect(await state.operations!.takeNotice()).toBe('signed-out')
   expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
+  state.accountListener!(signedOut)
   await vi.advanceTimersByTimeAsync(0)
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  await vi.advanceTimersByTimeAsync(0)
+  expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount + 1)
   expect(await state.operations!.takeNotice()).toBeUndefined()
   state.showWorkspace.mockClear()
   state.focusWorkspace.mockClear()

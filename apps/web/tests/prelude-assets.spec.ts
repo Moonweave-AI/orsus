@@ -1,10 +1,11 @@
 /** Dedicated SDK entries retain their Worker, dependency closure and original notices. */
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { Module } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build, loadConfigFromFile } from 'vite'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { preludeAssets } from '../prelude-assets.ts'
 
 async function fixture(version = '0.14.0') {
@@ -37,6 +38,19 @@ async function fixture(version = '0.14.0') {
   await writeFile(join(lodash, 'index.js'), 'module.exports = {}')
   await writeFile(join(lodash, 'LICENSE'), 'Upstream lodash license\n')
   return { root, sdk, plugin: preludeAssets(pathToFileURL(join(root, 'package.json'))) }
+}
+
+/** pnpm's command shims point NODE_PATH at the workspace's hoisted packages, which would satisfy a removed fixture dependency. */
+function isolateFromNodePath(): void {
+  const initPaths: unknown = Reflect.get(Module, '_initPaths')
+  if (typeof initPaths !== 'function') throw new Error('Node no longer exposes its global module path reset')
+  const reset = (): void => { Reflect.apply(initPaths, Module, []) }
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    reset()
+  })
+  vi.stubEnv('NODE_PATH', undefined)
+  reset()
 }
 
 it('publishes the SDK worker with the production output configuration while excluding preview workers', async () => {
@@ -86,6 +100,7 @@ it('fails a build when the installed SDK differs from the pinned asset version',
 })
 
 it('fails a build when the worker-owning SDK dependency is missing', async () => {
+  isolateFromNodePath()
   const { root, sdk, plugin } = await fixture()
   await rm(sdk, { recursive: true, force: true })
   await expect(build({ root, configFile: false, logLevel: 'silent', plugins: [plugin] }))
