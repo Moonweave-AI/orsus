@@ -108,6 +108,7 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     appearance: store.appearance.bind(store),
     signOut: store.signOut.bind(store),
     assign: store.assign.bind(store),
+    assignTask: store.assignTask.bind(store),
     saveAgreement: store.saveAgreement.bind(store),
     retryAgreement: store.retryAgreement.bind(store),
     discardAgreement: store.discardAgreement.bind(store),

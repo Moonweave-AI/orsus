@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PlanItemRecord, ProjectOverview, RunRecord, TaskStatus } from '@moonweaveai/dsh-space/types'
+import { teamMembers, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -91,6 +91,11 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const reviewBasis = reviewDraft !== null && reviewDraft.runId === activeRun?.id ? reviewDraft.basis : ''
   const [now] = useState(() => Date.now())
   const canWrite = snapshot?.creatableParentPageIds.includes(taskId) === true && page?.locked !== true
+  const assignable = page?.status !== 'review' && page?.status !== 'done' && page?.status !== 'cancelled'
+    && agreement?.verificationFor == null
+  const candidates = snapshot === null ? [] : teamMembers(snapshot).filter(member => member.kind === 'human'
+    ? member.permissions.role !== 'guest'
+    : snapshot.agents.some(agent => agent.id === member.id && agent.status === 'active' && agent.mayOwnTasks))
   const canStart = page?.status === 'draft' || page?.status === 'queued' || page?.status === 'rework'
   const humanAction = task?.humanActions.includes('submit') === true ? 'submit'
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
@@ -175,19 +180,23 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       <dt>{t('task.assignee')}</dt><dd>
         {owner === undefined && person === undefined ? null
           : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
-        {!workLayout || !canWrite || task.human || activeRun !== undefined || resource.status !== 'live' || person !== undefined && owner === undefined
+        {!workLayout || !canWrite || !assignable || activeRun !== undefined || resource.status !== 'live'
           ? <span>{ownerName}</span>
-          : <select className={css.propertyInput} aria-label={t('task.assignee')} value={owner?.id ?? ''} disabled={pending}
+          : <select className={css.propertyInput} aria-label={t('task.assignee')} value={task.assigneeId ?? ''} disabled={pending}
             onChange={(event) => {
               setPending(true)
               setActionError(null)
-              void actions.assign(taskId, event.target.value || null).catch((cause: unknown) => {
+              void actions.assignTask(taskId, event.target.value || null).catch((cause: unknown) => {
                 setActionError(cause instanceof Error ? cause.message : t('teams.saveFailed'))
               }).finally(() => { setPending(false) })
             }}>
             <option value="">{t('teams.none')}</option>
-            {snapshot.agents.filter(agent => agent.status === 'active' || agent.id === owner?.id)
-              .map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+            {(['human', 'ai'] as const).map(kind => <optgroup key={kind} label={t(kind === 'human' ? 'workbench.humans' : 'workbench.agents')}>
+              {candidates.filter(member => member.kind === kind).map(member =>
+                <option key={member.id} value={member.id}>{member.name}</option>)}
+            </optgroup>)}
+            {task.assigneeId === null || candidates.some(member => member.id === task.assigneeId) ? null
+              : <option value={task.assigneeId}>{ownerName}</option>}
           </select>}</dd>
       <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? workLayout ? <SpaceValuePicker t={t}
         label={t('teams.peek.due')} value={page.dueAt ?? ''} options={workDueOptions(new Date(now), page.dueAt, t)}

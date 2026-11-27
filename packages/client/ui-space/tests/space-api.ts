@@ -120,6 +120,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
       resolveConflict: request => call(() => controller.resolveConflict(request)),
       setProperty: request => call(() => controller.setProperty(request)),
       executePropertyButton: request => call(() => controller.executePropertyButton(request)),
+      assignTask: request => call(() => controller.assignTask(request)),
       saveTask: request => call(() => controller.saveTask(request)),
       editBlocks: request => call(() => controller.editBlocks(request)),
       sweepTrash: request => call(() => controller.sweepTrash(request)),

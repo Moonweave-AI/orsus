@@ -170,6 +170,8 @@ export interface PlannerBlock {
   readonly proposedBy?: string | undefined
   /** Display name of the proposing Agent when its persona is visible. */
   readonly proposedByName?: string
+  /** Increases with every stored change; an update names the revision it was based on. */
+  readonly revision: number
 }
 
 /** Input to create a planner time block. */
@@ -190,6 +192,8 @@ export interface PlannerCreateBlockRequest {
 export interface PlannerUpdateBlockRequest {
   /** Identifier of the block to update. */
   readonly id: PlannerBlockId
+  /** Revision the caller edited; any other stored revision refuses the update. */
+  readonly expectedRevision: number
   /** Updated display title. */
   readonly title?: string
   /** Updated ISO-8601 start instant. */
@@ -215,6 +219,10 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     /** The place request failed the page's checks, so nothing was written. */
     'planner/invalid-request': {
       readonly reason: string
+    }
+    /** The block changed after the caller read it, so nothing was written. `current` is the stored block. */
+    'planner/block-conflict': {
+      readonly current: PlannerBlock
     }
     /** No readable task has the requested page id. */
     'planner/not-found': {

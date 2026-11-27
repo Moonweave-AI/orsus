@@ -3,7 +3,7 @@
  * optional profile entries, so their Remote namespaces are read structurally.
  */
 import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/dsh-space/types'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 
 /** One selectable team or objective. */
 export interface ProjectLinkChoice<Id extends string> {
@@ -21,6 +21,32 @@ export type ProjectLinkList<Id extends string> =
 export interface ProjectLinks {
   readonly teams: ProjectLinkList<ProjectTeamId>
   readonly objectives: ProjectLinkList<ProjectObjectiveId>
+}
+
+/** A refused new link, as the copy to show and the id it names. */
+export interface ProjectLinkRefusal {
+  readonly key: 'work.links.unknownTeam' | 'work.links.unknownObjective'
+    | 'work.links.uncheckedTeam' | 'work.links.uncheckedObjective'
+  readonly id: string
+}
+
+/**
+ * Recognize a Host refusal of a new project link.
+ * @param error - failed project command.
+ * @returns the localized copy reference, or undefined for any other failure.
+ */
+export function projectLinkRefusal(error: RemoteFailure): ProjectLinkRefusal | undefined {
+  if (!isLinkFailure(error)) return undefined
+  const team = error.details.link === 'team'
+  const key = error.code === 'space-project-link/unknown'
+    ? team ? 'work.links.unknownTeam' : 'work.links.unknownObjective'
+    : team ? 'work.links.uncheckedTeam' : 'work.links.uncheckedObjective'
+  return { key, id: error.details.linkId }
+}
+
+function isLinkFailure(error: RemoteFailure): error is Extract<RemoteFailure,
+  { readonly code: 'space-project-link/unknown' | 'space-project-link/unverifiable' }> {
+  return error.code === 'space-project-link/unknown' || error.code === 'space-project-link/unverifiable'
 }
 
 /** Reads the choices with the current member identity. */

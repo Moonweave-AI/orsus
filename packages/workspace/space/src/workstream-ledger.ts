@@ -13,7 +13,7 @@ import type { TaskAcceptanceState, TaskHistoricalAcceptanceState, TaskWorkingCop
 import { projectRecord, structuredPlan, structuredPlanRecord, taskRelationsRecord } from './workstreams.ts'
 import type { PlanApplyRequest, ProjectApplyRequest, ProjectOverview, ProjectRecord, ProjectResourceRef,
   StructuredPlan, StructuredPlanRecord, StructuredPlanRequestReceipt, StructuredPlanState, TaskDependency, TaskRelations,
-  TaskRelationsRecord, TaskRelationsRequest } from './workstreams.ts'
+  TaskRelationsRecord, TaskRelationsRequest, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 
 type FailureCode = 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'not-a-task'
 type Page = PageRecord & { id: string }
@@ -38,6 +38,8 @@ interface WorkstreamHost {
   assertPerson(spaceId: string, principalId: string): void
   assertAgent(spaceId: string, agentId: string, actorId: string): void
   assertResource(spaceId: string, resource: ProjectResourceRef, actorId: string): void
+  /** Refuse team and objective ids that their optional owners cannot confirm; receives only newly added links. */
+  assertLinks(teamId: ProjectTeamId | undefined, objectiveIds: readonly ProjectObjectiveId[]): void
   createPage(input: {
     spaceId: string
     actorId: string
@@ -243,6 +245,7 @@ export class WorkstreamLedger {
           return this.projectOverview(existing[0], input.actorId)
         }
         this.validatePeople(input.spaceId, fields, input.actorId)
+        this.host.assertLinks(fields.teamId ?? undefined, fields.objectiveIds ?? [])
         const initialProject = { spaceId: input.spaceId, revision: 1, description: fields.description ?? '',
           health: fields.health ?? 'unknown' as const, leadPersonId: fields.leadPersonId ?? null,
           memberPersonIds: [...new Set(fields.memberPersonIds ?? [])], agentBindings: [...(fields.agentBindings ?? [])],
@@ -267,6 +270,10 @@ export class WorkstreamLedger {
         this.assertRevision(current.revision, input.expectedRevision)
         const fields = input.project ?? {}
         this.validatePeople(input.spaceId, fields, input.actorId)
+        if (action === 'update') {
+          this.host.assertLinks(fields.teamId == null || fields.teamId === current.teamId ? undefined : fields.teamId,
+            (fields.objectiveIds ?? []).filter(id => current.objectiveIds?.includes(id) !== true))
+        }
         let next = { ...current, revision: current.revision + 1, updatedAt: now }
         let title = page.title
         switch (action) {

@@ -21,6 +21,7 @@ const AUDIT_ACTIONS: Readonly<Record<string, SpaceKey>> = {
 const TEAM_ACTIONS: Readonly<Record<string, SpaceKey>> = {
   'member-responsibility': 'teams.action.responsibility', 'collaborator-message': 'teams.action.message',
   'write-page': 'teams.action.revision', 'read-page': 'teams.action.read', 'collaborator-task': 'teams.action.delegated',
+  'task-assigned': 'teams.action.delegated', 'task-agreement': 'teams.action.edit',
   'team-task-created': 'teams.action.created', 'team-task-started': 'teams.action.started',
   'human-task-start': 'teams.action.started', 'human-task-submit': 'teams.action.submitted', 'human-task-accept': 'teams.action.accepted',
   'team-task-file-attached': 'teams.action.attached',

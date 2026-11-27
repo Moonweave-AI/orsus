@@ -5,7 +5,8 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry from '../src/index.ts'
-import { ProjectObjectiveId, ProjectTeamId, structuredPlan, taskRelationsRecord } from '../src/workstreams.ts'
+import { ProjectObjectiveId, ProjectTeamId, projectRecord, structuredPlan, taskRelationsRecord } from '../src/workstreams.ts'
+import type { ProjectFields } from '../src/workstreams.ts'
 import { acceptanceRecord, runRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
 import { teamTaskPage, teamTasks } from '../src/teams.ts'
 
@@ -1205,12 +1206,29 @@ it('adopts selected milestones and task proposals exactly once across reloads', 
 it('persists a project team and objective links across restarts, deduplicating and clearing them on request', async () => {
   const { ctx, registry, pool } = await boot()
   const space = await registry.createSpace('Links')
+  const link = (requestId: string, project: ProjectFields) => ({ spaceId: space.id, actorId: 'owner', action: 'create' as const,
+    requestId, project: { title: 'Unverified', ...project } })
+  await expect(registry.applyProject(link('no-team-owner', { teamId: ProjectTeamId('circle:research') })))
+    .rejects.toMatchObject({ code: 'project/link-unverifiable', link: 'team', linkId: 'circle:research' })
+  await expect(registry.applyProject(link('no-objective-owner', { objectiveIds: [ProjectObjectiveId('objective:a')] })))
+    .rejects.toMatchObject({ code: 'project/link-unverifiable', link: 'objective' })
+  expect(registry.snapshot(space.id).projects).toEqual([])
+  const dropTeams = ctx.provide('org', { circle: (id: string) => id === 'circle:research' ? {} : undefined } as never)
+  const dropObjectives = ctx.provide('objectives', { objective: (id: string) => id === 'objective:a' ? {} : undefined } as never)
+  await expect(registry.applyProject(link('unknown-team', { teamId: ProjectTeamId('circle:gone') })))
+    .rejects.toMatchObject({ code: 'project/link-unknown', link: 'team', linkId: 'circle:gone' })
+  await expect(registry.applyProject(link('unknown-objective', { objectiveIds: [ProjectObjectiveId('objective:gone')] })))
+    .rejects.toMatchObject({ code: 'project/link-unknown', link: 'objective' })
   const created = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'create',
     project: { title: 'Linked', teamId: ProjectTeamId('circle:research'),
       objectiveIds: [ProjectObjectiveId('objective:a'), ProjectObjectiveId('objective:a')] } })
   expect(created).toMatchObject({ teamId: 'circle:research', objectiveIds: ['objective:a'] })
+  // The owners go away: the stored links must not block other edits.
+  dropTeams()
+  dropObjectives()
   const renamed = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'update', requestId: 'rename',
-    projectId: created.projectId, expectedRevision: created.revision, project: { title: 'Renamed' } })
+    projectId: created.projectId, expectedRevision: created.revision,
+    project: { title: 'Renamed', teamId: ProjectTeamId('circle:research'), objectiveIds: [ProjectObjectiveId('objective:a')] } })
   expect(renamed).toMatchObject({ teamId: 'circle:research', objectiveIds: ['objective:a'] })
   await ctx.fiber.dispose()
   const restored = (await boot(pool)).registry
@@ -1223,4 +1241,12 @@ it('persists a project team and objective links across restarts, deduplicating a
     projectId: created.projectId, expectedRevision: cleared.revision,
     project: { objectiveIds: Array.from({ length: 51 }, (_, index) => ProjectObjectiveId(`objective:${index}`)) } })).rejects.toThrow()
   expect(restored.projectOverview(created.projectId, 'owner').revision).toBe(cleared.revision)
+})
+
+it('loads project metadata stored before team and objective links existed', () => {
+  const stored = { spaceId: 's', pageId: 'p', revision: 1, description: '', health: 'unknown', leadPersonId: null,
+    memberPersonIds: [], agentBindings: [], resourceRefs: [], status: 'active', createdAt: 'a', updatedAt: 'a', requests: [] }
+  const parsed = projectRecord.parse(stored)
+  expect(parsed.teamId).toBeUndefined()
+  expect(parsed.objectiveIds).toBeUndefined()
 })

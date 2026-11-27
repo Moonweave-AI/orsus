@@ -22,6 +22,8 @@ export const plannerBlockDomain = defineDomain({
         taskId: z.string().min(1).optional(),
         proposedBy: z.string().min(1).optional(),
         placement: z.literal(true).optional(),
+        // Rows stored before revisions existed read as revision 1.
+        revision: z.number().int().positive().default(1),
       }).refine(row => blockOf(row.start, row.end) !== undefined),
     },
   },

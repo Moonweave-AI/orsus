@@ -34,7 +34,7 @@ kind: "package-reference"
 
 随附的 Web 和桌面组合通过 `cordis.yml` 挂载此控制器。客户端调用 `space` Remote，服务端使用 `ctx.spaceController`。可用字段及默认值见[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-api-space-controller)。
 
-逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求不接受操作人身份。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。
+逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求不接受操作人身份。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。新增的项目团队或目标关联，在所属服务不认识该 ID 时返回 `space-project-link/unknown`，在该服务未挂载时返回 `space-project-link/unverifiable`；两者都带有 `link` 和 `linkId`。
 
 <a id="agent-conversations"></a>
 
@@ -145,6 +145,8 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 ### 任务执行
 
 `saveTask` 比较显示的任务约定修订号，返回已保存的目标和修订号。持久化成功后广播原因值为 `task-agreement` 的 `space/changed`；过期修订会被拒绝，不修改约定或广播成功。
+
+`assignTask({ pageId, assigneePrincipalId, expectedRevision, expectedHeadId, previewId? })` 将任务受派人改为人员或 AI 成员，传入 `null` 则清除。它遵循空间的编辑确认策略：需要确认的调用返回 `previewId`，不写入任何内容。分配给人员时产生与其他分配相同的收件箱通知。`saveTask` 和 `assignTask` 拒绝非所有者的 Remote 调用，并将空间的本地所有者记录为操作人；两者的请求都不接受操作人身份。
 
 `taskRunMetrics` 为本地工作视图提供运行指标。只有仍能读取任务当前修订的运行授权人可以查看。它从本次运行的会话范围读取已记录的步骤开始与结束次数、最近一步的用时，以及已结算的模型用量。返回值只包含数值指标。缺少用量、服务商费用或可靠的步骤结束时间时，对应指标保持未知。服务商明确报告的零费用仍显示为零。会话范围不可读取时返回 null。
 

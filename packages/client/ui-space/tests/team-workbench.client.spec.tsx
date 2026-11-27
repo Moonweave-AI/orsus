@@ -1276,6 +1276,9 @@ it('keeps the board capacity and editor available when a search hides every task
 
 it('edits project team and objective links and a task assignee in place through the ledger', async () => {
   const value = await fixture()
+  // Stand-ins for the optional organization and objective services that confirm new links.
+  value.host.ctx.provide('org', { circle: (id: string) => id === 'circle:research' ? {} : undefined } as never)
+  value.host.ctx.provide('objectives', { objective: (id: string) => id === 'objective:grow' ? {} : undefined } as never)
   const loadProjectLinks: NonNullable<WorkbenchProps['loadProjectLinks']> = async () => ({
     teams: { state: 'ready', items: [{ id: 'circle:research' as ProjectTeamId, label: 'Research circle' }] },
     objectives: { state: 'ready', items: [{ id: 'objective:grow' as ProjectObjectiveId, label: 'Grow coverage' }] },
@@ -1288,6 +1291,14 @@ it('edits project team and objective links and a task assignee in place through 
   fireEvent.click(screen.getByRole('checkbox', { name: 'Grow coverage' }))
   await waitFor(() => {
     expect(value.host.space.projectOverview(value.project.projectId, 'owner').objectiveIds).toEqual(['objective:grow'])
+  })
+  const person = await value.host.space.inviteMember(value.spaceId, null, 'Grace', 'owner', 'password-grace')
+  await value.store.refresh()
+  act(() => { value.store.setTeamSelection({ mode: 'tasks', projectId: null, taskId: value.task.id }) })
+  fireEvent.change(await screen.findByRole('combobox', { name: en['task.assignee'] }), { target: { value: person.principalId } })
+  await waitFor(() => {
+    expect(value.host.space.snapshot(value.spaceId, person.principalId).taskMeta
+      .find(meta => meta.pageId === value.task.id)?.ownerPrincipalId).toBe(person.principalId)
   })
 })
 

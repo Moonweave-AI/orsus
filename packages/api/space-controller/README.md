@@ -34,7 +34,7 @@ Save the Space's trusted SAML metadata URL through `updateSettings`. Enterprise 
 
 The shipped Web and desktop compositions mount this controller through `cordis.yml`. Consumers call the `space` Remote; server consumers use `ctx.spaceController`. See the [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-api-space-controller) for accepted fields and defaults.
 
-Logical project mutations, formal plan operations, and task associations use `applyProject`, `applyStructuredPlan`, and `relateTask`. These operations reject non-owner Remote callers and derive the actor from the space's active local owner, or the registry's reserved Host principal when the space has no account owner; their requests do not accept an actor identity. They retain the workspace domain's request identities and revision checks, and do not create mounts or execution runs.
+Logical project mutations, formal plan operations, and task associations use `applyProject`, `applyStructuredPlan`, and `relateTask`. These operations reject non-owner Remote callers and derive the actor from the space's active local owner, or the registry's reserved Host principal when the space has no account owner; their requests do not accept an actor identity. They retain the workspace domain's request identities and revision checks, and do not create mounts or execution runs. A newly added project team or objective link fails with `space-project-link/unknown` when the owning service does not know the id, and with `space-project-link/unverifiable` when that service is not mounted; both carry `link` and `linkId`.
 
 The Data Tree Remote methods (`dataRoots`, `dataQuery`, `dataResolve`, `dataRead`, `dataHistory`, `dataSnapshot`, and `dataApply`) share the source-neutral service with native Agent tools. Product calls require the current local owner; Agent calls derive live space, work-set, execution-resource, and sandbox restrictions from the calling Session. Fixed task evidence is resolved through the same service before dispatch and artifact submission. The original page ledger still decides task acceptance.
 
@@ -141,6 +141,8 @@ AI configuration uses `space.upsertAgent` with an explicit current `actorId`; th
 ### Task execution
 
 `saveTask` compares the displayed agreement revision and returns the stored objective and revision. A successful durable save broadcasts `space/changed` with reason `task-agreement`; a stale revision fails without changing the agreement or broadcasting success.
+
+`assignTask({ pageId, assigneePrincipalId, expectedRevision, expectedHeadId, previewId? })` moves the task assignee to a person or AI member, or clears it with `null`. It follows the space's edit confirmation policy: a call that needs confirmation returns a `previewId` and writes nothing. A person's assignment raises the same Inbox notice as other assignments. `saveTask` and `assignTask` reject non-owner Remote callers and record the space's local owner as the actor; neither request accepts an actor identity.
 
 `taskRunMetrics` serves the local Work view for the authorizer of an attempt who can still read the task's current revision. It returns counts of recorded step starts and ends, the latest step's timing, and settled model usage from that attempt's Session range. The result contains numeric metrics only. Missing usage, provider prices, or reliable step ends remain unknown. A provider-reported zero remains zero. Attempts without a readable Session range return null.
 

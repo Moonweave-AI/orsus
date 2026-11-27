@@ -603,6 +603,10 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** Logical project mutations require the authenticated local product session. */
     'space/forbidden': {}
+    /** The organization or objectives service does not know a newly linked id. */
+    'space-project-link/unknown': { readonly link: 'team' | 'objective'; readonly linkId: string }
+    /** The service that would confirm a newly linked id is not installed. */
+    'space-project-link/unverifiable': { readonly link: 'team' | 'objective'; readonly linkId: string }
     /** Caller lacks local product authority or current member access for Teams. */
     'teams/forbidden': {}
     /** The target member's role description changed after it was loaded. */

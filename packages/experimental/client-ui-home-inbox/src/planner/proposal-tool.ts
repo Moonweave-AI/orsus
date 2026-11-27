@@ -90,7 +90,7 @@ export async function registerPlannerProposalTool(ctx: Context, blocks: PlannerB
           if (task === undefined || taskMeta?.verificationFor != null) throw new Error('Select a delegated active task.')
           transaction.table('blocks').put(id, {
             id, title, start, end, kind: 'proposal', taskId: task.id, proposedBy: current.agentId,
-            spaceId: current.spaceId, principalId: current.principalId,
+            spaceId: current.spaceId, principalId: current.principalId, revision: 1,
           })
           return id
         })
