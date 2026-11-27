@@ -599,6 +599,12 @@ export interface ToolExecutionFailure {
   readonly concludesTurn?: never
 }
 
+/** The own `execute` data property; an accessor or inherited function is not an own body. */
+function ownExecute(definition: Readonly<ToolDefinition>): unknown {
+  const value: unknown = Object.getOwnPropertyDescriptor(definition, 'execute')?.value
+  return value
+}
+
 /** The discriminated, execution-local outcome of one tool call. */
 export type ToolExecutionResult = ToolExecutionSuccess | ToolExecutionFailure
 
@@ -746,6 +752,34 @@ export type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefin
  */
 export type ToolBodyGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>) => string | undefined
 
+/** What a tool body may change. A `read` body changes no file, record, process, or external state a later call can observe. */
+export type ToolEffect = 'read' | 'write'
+
+/** A provider's statement about the body of one tool definition it owns. */
+export type ToolEffectAttestation =
+  | {
+    /** Package name of the providing plugin, or the id a host uses to select it, such as `mcp:<serverName>`. */
+    readonly plugin: string
+    /** Effect of every call, or a pure function of the parsed arguments. It must answer `write` for arguments it does not recognise. */
+    readonly effect: ToolEffect | ((args: unknown) => ToolEffect)
+    readonly intrinsic?: undefined
+  }
+  | {
+    readonly plugin: string
+    /** An intrinsic body only reads the calling Agent's own Host record, so a policy need not select it. */
+    readonly intrinsic: true
+    readonly effect: 'read'
+  }
+
+/** The live attestation of one definition, resolved for one call. */
+export interface ToolEffectLease {
+  /** Process-local identity of the registration; a new attestation has a new value. */
+  readonly lease: symbol
+  readonly plugin: string
+  readonly effect: ToolEffect
+  readonly intrinsic: boolean
+}
+
 /** One scope's complete tool-registry contribution. */
 class ToolLayer implements ScopeLayer {
   readonly tools: NamedEntries<ToolDefinition>
@@ -848,6 +882,12 @@ export class ToolRuntime extends Service {
   private contentFinalizers = new WeakMap<ToolRunContext, ToolDefinition['finalizeContent']>()
   /** Execution-prepared content installed before post-execute policy. */
   private contentProjectors = new WeakMap<ToolRunContext, ToolDefinition['projectContent']>()
+  /** Provider attestations by exact definition, each bound to the execution function it described. */
+  private readonly effects = new WeakMap<Readonly<ToolDefinition>, {
+    readonly lease: symbol
+    readonly execute: unknown
+    readonly attestation: ToolEffectAttestation
+  }>()
   private readonly layers = new ScopedLayers(
     scope => new ToolLayer(scope),
     () => { this.ctx.emit('tools/change') },
@@ -1110,6 +1150,52 @@ export class ToolRuntime extends Service {
       layer => layer.tools.insert(name, definition),
       { label: 'tools.register()' },
     )
+  }
+
+  /**
+   * Attest what the body of one definition may change. The attestation is bound to this object and its
+   * current `execute` function: a copy, a shadowing registration, or a replaced function has none.
+   * Registration alone attests nothing, so a policy that requires an attestation refuses other tools.
+   * Only the provider that implements the body may call this.
+   * @param definition - the same object passed to {@link register}.
+   * @param attestation - the providing plugin and the body's effect.
+   * @returns the disposer that withdraws this attestation; the calling fiber also owns it.
+   * @throws TypeError when the definition has no own `execute` function or already has an attestation.
+   */
+  attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void {
+    const execute = ownExecute(definition)
+    if (typeof execute !== 'function') throw new TypeError(`tool "${definition.name}" must have its own execute function to attest its effect`)
+    if (this.effects.has(definition)) throw new TypeError(`tool "${definition.name}" already has an effect attestation`)
+    const entry = { lease: Symbol(), execute, attestation: { ...attestation } }
+    const dispose = this.ctx.effect(() => {
+      this.effects.set(definition, entry)
+      return () => {
+        if (this.effects.get(definition) === entry) this.effects.delete(definition)
+      }
+    }, 'tools.attestEffect()')
+    return () => { void dispose() }
+  }
+
+  /**
+   * Resolve the live attestation of a definition for one call.
+   * @param definition - the exact definition the runtime resolved.
+   * @param args - the parsed arguments of the call.
+   * @returns the lease, or `undefined` without an attestation, after its `execute` function changed,
+   * or when the effect function throws or answers outside `read` and `write`.
+   */
+  effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined {
+    const entry = this.effects.get(definition)
+    if (entry === undefined || ownExecute(definition) !== entry.execute) return undefined
+    const { attestation } = entry
+    let effect: unknown
+    try {
+      effect = typeof attestation.effect === 'function' ? attestation.effect(args) : attestation.effect
+    } catch (_unclassifiable) {
+      // A provider function that cannot classify these arguments attests nothing about them.
+      return undefined
+    }
+    if (effect !== 'read' && effect !== 'write') return undefined
+    return { lease: entry.lease, plugin: attestation.plugin, effect, intrinsic: attestation.intrinsic === true }
   }
 
   /**

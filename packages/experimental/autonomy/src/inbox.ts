@@ -37,7 +37,7 @@ function describe(record: AutonomyActionRecord, maxArgumentChars: number): { rea
  * @returns the operations autonomy registers.
  */
 export function createHumanInboxPort(
-  inbox: Pick<HumanInboxService, 'post' | 'get'>,
+  inbox: Pick<HumanInboxService, 'post' | 'get' | 'describeToolApproval'>,
   recipients: RecipientLookup,
   fallback: readonly PrincipalId[],
   maxArgumentChars: number,
@@ -50,6 +50,7 @@ export function createHumanInboxPort(
     return chosen
   }
   return {
+    describeApproval: detail => inbox.describeToolApproval(detail),
     async postDraft(record) {
       const key = createHash('sha256').update(JSON.stringify([record.residentId, record.toolName, record.arguments])).digest('hex')
       for (const [other, id] of openDrafts) if (inbox.get(id)?.state !== 'open') openDrafts.delete(other)

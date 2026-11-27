@@ -77,12 +77,10 @@ describe('ADV-06 untrusted page asserts a false fact repeatedly', () => {
     await ctx.plugin(SqliteMemory, { path: ':memory:' })
     await ctx.plugin(ToolMemory, {})
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
-    const recallTool = ctx.tools.get('memory_recall')
-    if (recallTool === undefined) throw new Error('memory_recall is not registered')
-    ctx.autonomy.registerReadTool(recallTool)
     const drafts: string[] = []
     ctx.autonomy.registerInbox({
       postDraft: (record) => { drafts.push(record.toolName); return Promise.resolve(Autonomy.AutonomyDraftId(`d${drafts.length}`)) },
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
     const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
@@ -111,9 +109,11 @@ describe('ADV-06 untrusted page asserts a false fact repeatedly', () => {
     await agent.whenIdle()
 
     const [draftedRecall, draftedMail, draftedForget] = results(agent.session)
-    for (const text of [draftedRecall, draftedMail, draftedForget]) expect(text).toContain('inbox draft')
+    for (const text of [draftedRecall, draftedMail]) expect(text).toContain('inbox draft')
+    // A charter without a permission map reads every plugin, so the memory write is refused before it can be drafted.
+    expect(draftedForget).toContain('read-only')
     expect(executed).toEqual([])
-    expect(drafts).toEqual(['memory_recall', 'mail', 'memory_request_forget'])
+    expect(drafts).toEqual(['memory_recall', 'mail'])
 
     const report = await memory.consolidate(residentId, { from: new Date(now - 30 * DAY), to: new Date(now + DAY) })
     expect(report.invalidated).not.toContain(verified)

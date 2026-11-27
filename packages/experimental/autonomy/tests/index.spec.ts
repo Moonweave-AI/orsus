@@ -14,6 +14,7 @@ describe('plugin', () => {
     ])
     expect(Autonomy.Config({})).toEqual({
       mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS], fallbackApprovers: [], maxArgumentChars: 2000,
+      maxApprovalArgumentChars: 100000, verifyHumanPrompts: true,
     })
   })
 
@@ -33,8 +34,11 @@ describe('plugin', () => {
 
   it('fails at load on an invalid pattern', () => {
     const ctx = new Context()
-    expect(() => Autonomy.apply(ctx, { mergeDeployPatterns: ['('], fallbackApprovers: [], maxArgumentChars: 2000 })).toThrow(AutonomyConfigInvalid)
-    try { Autonomy.apply(ctx, { mergeDeployPatterns: ['('], fallbackApprovers: [], maxArgumentChars: 2000 }) } catch (error) {
+    const invalid: Autonomy.Config = {
+      mergeDeployPatterns: ['('], fallbackApprovers: [], maxArgumentChars: 2000, maxApprovalArgumentChars: 100000, verifyHumanPrompts: true,
+    }
+    expect(() => Autonomy.apply(ctx, invalid)).toThrow(AutonomyConfigInvalid)
+    try { void Autonomy.apply(ctx, invalid) } catch (error) {
       expect(error).toMatchObject({ code: 'config-invalid', pattern: '(', name: 'AutonomyConfigInvalid' })
     }
   })

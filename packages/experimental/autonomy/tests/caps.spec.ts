@@ -32,7 +32,7 @@ function registerRead(host: Host) {
     execute: ran,
   }
   host.ctx.tools.register(definition)
-  host.ctx.autonomy.registerReadTool(definition)
+  host.ctx.tools.attestEffect(definition, { plugin: '@test/read', effect: 'read' })
   return ran
 }
 
@@ -104,12 +104,13 @@ describe('admission', () => {
     const ran = registerRead(host)
     const drafts: AutonomyActionRecord[] = []
     host.service.registerInbox({
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
       postDraft: (record) => { drafts.push(record); return Promise.resolve(AutonomyDraftId('draft-1')) },
     })
     expect((await host.run(agent, 'inspect_local')).isError).toBe(false)
     expect(ran).toHaveBeenCalledOnce()
-    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true))
+    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), 'read'))
       .toMatchObject({ effectiveLevel: 4, capLevel: undefined })
 
     await host.ctx.autonomyCaps.lower({ residentId: ResidentId('ada'), sessionId: agent.id, reason: 'sends' })
@@ -117,7 +118,7 @@ describe('admission', () => {
     expect(result.error?.info?.code).toBe('AUTONOMY_DRAFTED')
     expect(ran).toHaveBeenCalledOnce()
     expect(drafts).toHaveLength(1)
-    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true))
+    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), 'read'))
       .toMatchObject({ effectiveLevel: 1, capLevel: 1 })
   })
 
@@ -126,7 +127,7 @@ describe('admission', () => {
     const ada = resident(host)
     const bob = resident(host, 'bob')
     await host.ctx.autonomyCaps.lower({ residentId: ResidentId('ada'), sessionId: ada.id, reason: 'x' })
-    expect(host.service.evaluate(bob, 'inspect_local', {}, charter({}, 'bob'), true).effectiveLevel).toBe(4)
+    expect(host.service.evaluate(bob, 'inspect_local', {}, charter({}, 'bob'), 'read').effectiveLevel).toBe(4)
   })
 
   it('refuses the body when the cap lands after pre-execute allowed the call', async () => {
@@ -165,12 +166,12 @@ describe('release', () => {
     })
     expect(ran).not.toHaveBeenCalled()
     expect(host.ctx.residentBindings.boundResidentId(agent.id)).toBe(ResidentId('ada'))
-    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true).effectiveLevel).toBe(1)
+    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), 'read').effectiveLevel).toBe(1)
     expect((await host.run(agent, 'inspect_local')).isError).toBe(true)
 
     await expect(host.ctx.autonomyCaps.release(ResidentId('ada'), EDITOR)).resolves.toMatchObject({ reason: 'sends' })
     expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toBeUndefined()
-    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), true).effectiveLevel).toBe(4)
+    expect(host.service.evaluate(agent, 'inspect_local', {}, charter({}, 'ada'), 'read').effectiveLevel).toBe(4)
   })
 
   it('rejects a resident without a cap before judging the approval', async () => {

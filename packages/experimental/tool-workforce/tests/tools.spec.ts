@@ -182,8 +182,6 @@ describe('workforce tools', () => {
       },
       registerClassifier: unused,
       registerWriteScope: unused,
-      registerReadTool: unused,
-      readToolLease: () => undefined,
       registerInbox: unused,
       classify: unused,
       turnToken: () => undefined,

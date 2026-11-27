@@ -10601,6 +10601,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -11983,6 +11986,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
@@ -12068,9 +12074,6 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
-      '@moonweaveai/dsh-experimental-autonomy':
-        specifier: workspace:*
-        version: link:../autonomy
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

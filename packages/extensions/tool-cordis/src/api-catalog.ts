@@ -809,19 +809,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'an idempotent disposer for this registration.',
       },
       {
-        signature: 'registerReadTool(tool: Readonly<ToolDefinition>): () => void',
-        description: 'Register one exact definition whose body only observes local state. The provider must perform its own read authorization and must not launch code, write, or contact an external endpoint through this definition.',
-        parameters: [{ name: 'tool', description: 'the same definition registered with the tool runtime.' }],
-        returns: 'an idempotent disposer for this registration.',
-        throws: ['TypeError when the definition lacks an own execution function.'],
-      },
-      {
-        signature: 'readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined',
-        description: 'Read the current identity of a registered read tool.',
-        parameters: [{ name: 'tool', description: 'the exact definition resolved by the tool runtime.' }],
-        returns: 'the process-local registration identity, if present.',
-      },
-      {
         signature: 'registerInbox(port: AutonomyInboxPort): () => void',
         description: 'Provide the inbox operations; at most one provider is active.',
         parameters: [{ name: 'port', description: 'the inbox operations.' }],
@@ -853,9 +840,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the update was accepted for the current turn.',
       },
       {
-        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
+        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
         description: 'Compute the effective level of one call.',
-        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'effect', description: 'the provider-attested effect of this call. `read` classifies it as a read; `write` never classifies as a read; absent leaves classification to the declarations and classifiers.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
         returns: 'every level that went into the result.',
       },
       {
@@ -2531,6 +2518,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'revokeResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Expire every open decision authored by a departing resident and retain its audit. Repetition is harmless; settlement wakes approval waiters as rejected.',
         parameters: [{ name: 'resident', description: 'author whose pending approval, draft, requisition and proposal to revoke.' }],
+      },
+      {
+        signature: 'describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim',
+        description: 'Describe a tool call before its policy asks for approval, so the approval item carries the whole call.',
+        parameters: [{ name: 'detail', description: 'identity and arguments of the call about to ask.' }],
+        returns: 'the claim that reports whether a human approved the item of this call.',
+        throws: ['InboxItemInvalid when the same Session and call id is already described.'],
       },
       {
         signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
@@ -8853,6 +8847,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact disposer that unregisters the tool.',
       },
       {
+        signature: 'attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void',
+        description: 'Attest what the body of one definition may change. The attestation is bound to this object and its current `execute` function: a copy, a shadowing registration, or a replaced function has none. Registration alone attests nothing, so a policy that requires an attestation refuses other tools. Only the provider that implements the body may call this.',
+        parameters: [{ name: 'definition', description: 'the same object passed to {@link register}.' }, { name: 'attestation', description: 'the providing plugin and the body\'s effect.' }],
+        returns: 'the disposer that withdraws this attestation; the calling fiber also owns it.',
+        throws: ['TypeError when the definition has no own `execute` function or already has an attestation.'],
+      },
+      {
+        signature: 'effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined',
+        description: 'Resolve the live attestation of a definition for one call.',
+        parameters: [{ name: 'definition', description: 'the exact definition the runtime resolved.' }, { name: 'args', description: 'the parsed arguments of the call.' }],
+        returns: 'the lease, or `undefined` without an attestation, after its `execute` function changed, or when the effect function throws or answers outside `read` and `write`.',
+      },
+      {
         signature: 'restrict(filter: ToolRestriction, options?: { readonly includeLocal?: boolean }): () => void',
         description: 'Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal` to apply the same restriction to registrations owned by the viewing Agent. Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.',
         parameters: [{ name: 'filter', description: '`allow` (keep only) and/or `deny` (remove).' }, { name: 'options', description: 'whether to also filter local registrations in this scope and its descendants.' }],
@@ -11198,7 +11205,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyInboxPort',
-    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n}',
+    declaration: 'export interface AutonomyInboxPort {\n    postDraft(record: AutonomyActionRecord): Promise<AutonomyDraftId>;\n    postReport(record: AutonomyActionRecord): Promise<void>;\n    describeApproval(detail: ToolApprovalDetail): ToolApprovalClaim;\n}',
   },
   {
     name: 'AutonomyLevel',
@@ -12886,7 +12893,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -12967,6 +12974,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxPageResult',
     declaration: 'export interface InboxPageResult {\n    readonly items: readonly HumanInboxItem[];\n    readonly total: number;\n}',
+  },
+  {
+    name: 'InboxToolCall',
+    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n}',
   },
   {
     name: 'IncompatiblePlugin',
@@ -13898,7 +13909,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewInboxItem',
-    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly toolCall?: InboxToolCall | undefined;\n}',
   },
   {
     name: 'NewKeyResult',
@@ -17333,6 +17344,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolAdditionBlock {\n    type: \'tool-addition\';\n    toolName: string;\n    tool?: never;\n}',
   },
   {
+    name: 'ToolApprovalClaim',
+    declaration: 'export interface ToolApprovalClaim {\n    approved(): boolean;\n    release(): void;\n}',
+  },
+  {
+    name: 'ToolApprovalDetail',
+    declaration: 'export interface ToolApprovalDetail {\n    readonly sessionId: SessionId;\n    readonly callId: ToolCallId;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments: string;\n}',
+  },
+  {
     name: 'ToolBodyGuard',
     declaration: 'export type ToolBodyGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>) => string | undefined;',
   },
@@ -17371,6 +17390,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ToolDispatchExecution',
     declaration: 'export interface ToolDispatchExecution extends Omit<ToolExecution, \'signal\'> {\n    signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ToolEffect',
+    declaration: 'export type ToolEffect = \'read\' | \'write\';',
+  },
+  {
+    name: 'ToolEffectAttestation',
+    declaration: 'export type ToolEffectAttestation = {\n    readonly plugin: string;\n    readonly effect: ToolEffect | ((args: unknown) => ToolEffect);\n    readonly intrinsic?: undefined;\n} | {\n    readonly plugin: string;\n    readonly intrinsic: true;\n    readonly effect: \'read\';\n};',
+  },
+  {
+    name: 'ToolEffectLease',
+    declaration: 'export interface ToolEffectLease {\n    readonly lease: symbol;\n    readonly plugin: string;\n    readonly effect: ToolEffect;\n    readonly intrinsic: boolean;\n}',
   },
   {
     name: 'ToolErrorInfo',
@@ -17462,7 +17493,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRuntime',
-    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction, options?: {\n        readonly includeLocal?: boolean;\n    }): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
+    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void;\n    effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined;\n    restrict(filter: ToolRestriction, options?: {\n        readonly includeLocal?: boolean;\n    }): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
   },
   {
     name: 'ToolRuntimeScheduler',

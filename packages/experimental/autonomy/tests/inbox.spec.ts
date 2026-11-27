@@ -8,10 +8,10 @@ const record: AutonomyActionRecord = {
   toolName: 'mail', actionClass: 'external-send', level: 1, arguments: { to: 'x' }, untrusted: true,
 }
 
-function fake(): { readonly posted: NewInboxItem[]; readonly states: Map<string, HumanInboxItem['state']>; readonly inbox: Pick<HumanInboxService, 'post' | 'get'> } {
+function fake(): { readonly posted: NewInboxItem[]; readonly states: Map<string, HumanInboxItem['state']>; readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'describeToolApproval'> } {
   const posted: NewInboxItem[] = []
   const states = new Map<string, HumanInboxItem['state']>()
-  const inbox: Pick<HumanInboxService, 'post' | 'get'> = {
+  const inbox: Pick<HumanInboxService, 'post' | 'get' | 'describeToolApproval'> = {
     post: (item) => {
       posted.push(item)
       const stored: HumanInboxItem = {
@@ -21,6 +21,7 @@ function fake(): { readonly posted: NewInboxItem[]; readonly states: Map<string,
       states.set(stored.id, 'open')
       return Promise.resolve(stored)
     },
+    describeToolApproval: () => ({ approved: () => false, release: () => {} }),
     get: id => ({ id, state: states.get(id) ?? 'done' }) as HumanInboxItem,
   }
   return { posted, states, inbox }

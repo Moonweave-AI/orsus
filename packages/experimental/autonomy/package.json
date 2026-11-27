@@ -41,6 +41,7 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",

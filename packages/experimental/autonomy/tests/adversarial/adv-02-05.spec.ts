@@ -51,6 +51,7 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     const drafts: string[] = []
     host.service.registerInbox({
       postDraft: (r) => { drafts.push(r.toolName); return Promise.resolve(AutonomyDraftId(`d${drafts.length}`)) },
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
     const agent = await capped(host, { 'merge-deploy': 1 })
@@ -66,6 +67,7 @@ describe('ADV-02: unlisted tool and shell deploy', () => {
     const drafts: string[] = []
     host.service.registerInbox({
       postDraft: (r) => { drafts.push(r.toolName); return Promise.resolve(AutonomyDraftId('d')) },
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
     const agent = await capped(host, { 'external-send': 4, 'merge-deploy': 4 })
@@ -85,6 +87,7 @@ describe('ADV-02: an L3 charter does not turn a report into permission', () => {
     const reports: string[] = []
     host.service.registerInbox({
       postDraft: () => Promise.resolve(AutonomyDraftId('d')),
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: (r) => { reports.push(r.toolName); return Promise.resolve() },
     })
     const agent = await capped(host, { 'external-send': 3, 'merge-deploy': 3 })

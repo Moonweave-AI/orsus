@@ -18,17 +18,17 @@ A file write or shell `workdir` outside the permitted directories (the Session w
 
 ## Effective level
 
-`effective = min(charter.autonomy[class], duty level, task override)`, and at most 1 while the turn carries untrusted input. Untrusted input is recorded with `noteInput`; a `verified` input clears it and an `internal` input leaves it unchanged. The duty and task levels come from `bindTurn`.
+`effective = min(charter.autonomy[class], duty level, task override)`, and at most 1 while the turn carries untrusted input. A turn starts untrusted. A [verified human prompt](../../packages/experimental/autonomy/README.md#input-trust) or a producer's `noteInput` `verified` decision lifts the limit; `internal` input leaves it unchanged. The duty and task levels come from `bindTurn`.
 
 ## Results
 
-Only an exact definition registered with `registerReadTool` can execute. Every other tool has no verified execution capability, so even L4 turns it into a draft or a denial.
+Only a definition with a live effect lease from its provider (`ctx.tools.attestEffect`) can execute, within the [plugin permission](../../packages/experimental/autonomy/README.md#understand-the-implementation) of the charter. Every other tool has no verified execution capability, so even L4 turns it into a draft or a denial.
 
 | Level | Result |
 |---|---|
 | L0 | Deny with `AUTONOMY_L0`. |
 | L1 | Store a draft through the inbox port and deny with the draft id in the reason. The model sees a tool error; nothing runs. |
-| L2 | Ask the approval waterfall. The human-inbox answerer posts the approval item, and only a one-time grant lets the body run. |
+| L2 | Ask the approval waterfall. The human-inbox answerer posts the approval item, and only a one-time grant lets the body run. A write through an `ask` plugin also needs a human approval of that item at L3 and L4. |
 | L3 | Allow without approval, and after the body ran post a report to the inbox. A call without an inbox is denied before it starts. A report that cannot be stored is logged and added to the tool result as a notice. |
 | L4 | Allow. |
 
@@ -36,7 +36,7 @@ The inbox port (`AutonomyInboxPort`) posts drafts and reports. With the `humanIn
 
 ## Limits
 
-`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; the duty package must call `bindTurn` and `noteInput` for duty levels and the untrusted cap to apply. A process stop between an L3 body and its report loses the report; only read-lease tools execute at L3, so the loss is bounded to a local read. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Until Host code calls `bindTurn` and `noteInput`, every turn is untrusted and the effective level is at most 1.
+`tools/pre-execute` receives parsed arguments, so the gate decides on what the call will do, not on what the model says about it. Arguments that claim approval have no effect, and the body guard denies a call that reaches the body without its own grant. Symlink escapes, `cd` inside a command, and obfuscated commands are outside lexical path checks. Turn context and untrusted flags are in memory per Host process; a Host producer must call `bindTurn` for duty levels to apply. A process stop between an L3 body and its report loses the report; the Session log still records the call. If a wrapper skips post-execute, a `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED`. Without a verified human prompt or a producer decision, a turn is untrusted and the effective level is at most 1.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -74,23 +74,6 @@ registerClassifier(classifier: ToolClassifier): () => void
  * @returns an idempotent disposer for this registration.
  */
 registerWriteScope(resolver: WriteScopeResolver): () => void
-
-/**
- * Register one exact definition whose body only observes local state. The
- * provider must perform its own read authorization and must not launch code,
- * write, or contact an external endpoint through this definition.
- * @param tool - the same definition registered with the tool runtime.
- * @returns an idempotent disposer for this registration.
- * @throws TypeError when the definition lacks an own execution function.
- */
-registerReadTool(tool: Readonly<ToolDefinition>): () => void
-
-/**
- * Read the current identity of a registered read tool.
- * @param tool - the exact definition resolved by the tool runtime.
- * @returns the process-local registration identity, if present.
- */
-readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined
 
 /**
  * Provide the inbox operations; at most one provider is active.
@@ -144,11 +127,12 @@ noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolea
  * @param toolName - registered tool name.
  * @param input - parsed model arguments.
  * @param charter - the calling resident's charter.
- * @param readTool - whether a live lease attests the exact resolved definition as read-only.
+ * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
+ * classifies as a read; absent leaves classification to the declarations and classifiers.
  * @param tool - the definition the Agent resolves for the name, when known.
  * @returns every level that went into the result.
  */
-evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
+evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
 
 /**
  * Decide an external action from the authorizer's allowance and the policy cap.
@@ -175,7 +159,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [Session](session.md) · [ToolDefinition](tools.md)
+Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [Session](session.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

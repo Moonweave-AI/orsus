@@ -541,6 +541,27 @@ presentAs(mode: ToolPresentationMode): () => void
 register(definition: ToolDefinition): () => void
 
 /**
+ * Attest what the body of one definition may change. The attestation is bound to this object and its
+ * current `execute` function: a copy, a shadowing registration, or a replaced function has none.
+ * Registration alone attests nothing, so a policy that requires an attestation refuses other tools.
+ * Only the provider that implements the body may call this.
+ * @param definition - the same object passed to {@link register}.
+ * @param attestation - the providing plugin and the body's effect.
+ * @returns the disposer that withdraws this attestation; the calling fiber also owns it.
+ * @throws TypeError when the definition has no own `execute` function or already has an attestation.
+ */
+attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void
+
+/**
+ * Resolve the live attestation of a definition for one call.
+ * @param definition - the exact definition the runtime resolved.
+ * @param args - the parsed arguments of the call.
+ * @returns the lease, or `undefined` without an attestation, after its `execute` function changed,
+ * or when the effect function throws or answers outside `read` and `write`.
+ */
+effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined
+
+/**
  * Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal`
  * to apply the same restriction to registrations owned by the viewing Agent.
  * Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.

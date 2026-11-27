@@ -1,0 +1,11 @@
+version: 1
+scenario: resident-plugin-permissions
+profile: headless
+composition: advanced
+recording: authored
+header:
+  class: resident-plugin-permissions
+  pin: true
+platform: posix
+workspace:
+  final: true

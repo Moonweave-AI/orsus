@@ -130,7 +130,7 @@ function recalledItem(item: MemoryItem) {
  * @param deps - services, limits, and clock.
  * @returns the three tool definitions, in registration order.
  */
-export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
+export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDefinition, ToolDefinition] {
   const { services, limits, sources, now } = deps
 
   const recall = defineTool({

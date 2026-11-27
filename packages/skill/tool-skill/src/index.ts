@@ -161,6 +161,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   })
   ctx.tools.register(skillTool)
+  ctx.tools.attestEffect(skillTool, { plugin: '@moonweaveai/dsh-tool-skill', effect: 'read' })
 
   // User-explicit skill invocation: a claimed user message whose first line
   // starts with `/<name>` naming a user-invocable skill is a deterministic

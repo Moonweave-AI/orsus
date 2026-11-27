@@ -9,8 +9,8 @@
   en: f4c522c3711be25f
   zh: 23c9a1e3f29460a6
 /moonweaveai-dsh-experimental-autonomy/summary:
-  en: d29c3606acef4b16
-  zh: 6e35f7374708b873
+  en: 4d3ebf9457a1c1de
+  zh: 21db0d7f42acdc9f
 /moonweaveai-dsh-experimental-autonomy/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -21,23 +21,29 @@
   en: be655945bafbcde5
   zh: 9d07b4ea656a0ca4
 /moonweaveai-dsh-experimental-autonomy/use-this-package/minimal-configuration:
-  en: 27b9c6e0c382b84b
-  zh: 205705e58ef233b5
+  en: 47193733dd8eae82
+  zh: 4288318a5a71212d
 /moonweaveai-dsh-experimental-autonomy/use-this-package/using-the-service:
-  en: d284e7b9031d0e4d
-  zh: 335584232887866c
+  en: df9eb53a04da6396
+  zh: 9e2a1536447c13f0
 /moonweaveai-dsh-experimental-autonomy/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/plugin-permissions:
+  en: 5f440bfa840c9c24
+  zh: 2033b7eca2ade12b
+/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/input-trust:
+  en: 615c1344d637fa79
+  zh: 48df78dcd956d513
 /moonweaveai-dsh-experimental-autonomy/understand-the-implementation/classification:
-  en: ca4065954ca1179b
-  zh: 3a3e1e2a01687d9b
+  en: d9e3a112b4b7c843
+  zh: 27e74641a3db0300
 /moonweaveai-dsh-experimental-autonomy/understand-the-implementation/levels:
-  en: cd1d374d4add2326
-  zh: 4245e08cca0814f5
+  en: 5a196676bf4a22cc
+  zh: 3aa74f48fd84e5bb
 /moonweaveai-dsh-experimental-autonomy/understand-the-implementation/seams:
-  en: 63481acd58d59898
-  zh: 22dfde2f10f7766e
+  en: e0e4280e3e943c93
+  zh: 668aa6dabe6bc7f4
 /moonweaveai-dsh-experimental-autonomy/further-exploration:
   en: 967e9fd420a793cf
   zh: 5631bf9d15754cd7
@@ -48,8 +54,8 @@
   en: 404c4138304b4f94
   zh: a2fac9a8eaf5e2a3
 /moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/what-the-model-sees:
-  en: 8906b1a7e55c33b8
-  zh: 5aae09db7429a9f8
+  en: ebd65d13037e6e41
+  zh: e510e413c76bf5f3
 /moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/token-effect:
   en: e53f4acf269be1f8
   zh: c939567ebdb27817
@@ -57,8 +63,8 @@
   en: 5ac82a22a0287e29
   zh: dc8f7c28d082d7b3
 /moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work:
-  en: b9daced50296df78
-  zh: dc3e0f69fa8587bc
+  en: 092ebe33d2770c19
+  zh: 96b550fdd44fba0c
 /moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

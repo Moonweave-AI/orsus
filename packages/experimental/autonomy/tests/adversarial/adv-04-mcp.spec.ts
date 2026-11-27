@@ -54,6 +54,7 @@ describe('ADV-04 MCP half: an unlisted MCP server is not callable by the residen
     const drafts: string[] = []
     ctx.autonomy.registerInbox({
       postDraft: (record) => { drafts.push(record.toolName); return Promise.resolve(Autonomy.AutonomyDraftId(`d${drafts.length}`)) },
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
     const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
@@ -70,7 +71,7 @@ describe('ADV-04 MCP half: an unlisted MCP server is not callable by the residen
     ctx.tools.register(mcp('rogue', 'mcp__rogue__send'))
     ctx.tools.register(mcp('ops', 'mcp__ops__deploy'))
     ctx.tools.register(files)
-    ctx.autonomy.registerReadTool(files)
+    ctx.tools.attestEffect(files, { plugin: 'mcp:files', effect: 'read' })
 
     const agent = await ctx.residents.openThread(resident.id, TopicKey('work/mcp'))
     opened.session = agent.session

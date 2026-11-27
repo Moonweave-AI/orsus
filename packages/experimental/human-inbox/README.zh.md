@@ -58,8 +58,11 @@ kind: "package-reference"
 | `post(item)` | 将条目加入队列，返回带 id、`open` 状态与 `createdAt` 的条目。拒绝字段无效、标题空白、已到期或过期的条目，以及带催促的审批。 |
 | `decide(id, decision, actor, note?)` | 把未决条目处理为 `approved`、`rejected` 或 `done`。决定者必须是条目的人类收件人。 |
 | `get(id)` / `list(principal, section, page)` | 读取单个条目，或按时间倒序列出某人的条目，可按分区与状态过滤。 |
+| `describeToolApproval(detail)` | 把插件和参数附到一次调用的审批事项上，并返回一个凭据：人类批准该事项后 `approved()` 为真；`release()` 丢弃该描述。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
 | `onChange(listener)` | 观察 `posted`、`decided`、`expired` 变更；返回注销函数。 |
+
+答复器发布的 `approval` 事项带有 `toolCall`：`sessionId`、`callId`、`toolName`，以及当请求方策略用 `describeToolApproval` 描述过该调用时的 `pluginId` 和 `arguments`（完整的参数 JSON 文本）。审批界面展示这些字段，并用 `decide(id, 'approved' | 'rejected', { kind: 'human', principal })` 结束事项；决定只适用于这一次调用。紧迫措辞检查不扫描 `arguments`。
 
 条目种类为 `approval`、`draft`、`requisition`、`proposal`、`mention`、`assignment`、`reminder`、`brief`、`alert`。前四种以 `approved` 或 `rejected` 决定，其余以 `done` 确认。条目含 `to`（收件主体）、`from`（成员）、`title`、`body`、`basis`、`section`（默认为种类名）、`state`（`open`、`approved`、`rejected`、`done`、`expired`）、`createdAt` 与可选的 `expiresAt`。`basis` 保存条目旁展示的依据：`trigger`、`triage`、`facts`（事实 id）与 `diff`。
 
@@ -88,7 +91,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 ### 审批应答者
 
-`approval/request` 监听器先于普通审批监听器运行。只有 Session 没有常驻 agent 持久绑定时，它才委托给下一个监听器。对已绑定的常驻 agent，它向章程升级对象中的人类或 `fallbackApprovers` 投递 `approval` 条目并等待结果。投递前会检查常驻 agent，返回 `allowed-once` 前会重新核验绑定和常驻 agent。
+`approval/request` 监听器先于普通审批监听器运行。只有 Session 链上没有常驻 agent 持久绑定时，它才委托给下一个监听器，因此常驻 agent 的子 Session 或分叉 Session 会向该常驻 agent 的人类请求审批。对已绑定的常驻 agent，它向章程升级对象中的人类或 `fallbackApprovers` 投递 `approval` 条目并等待结果。投递前会检查常驻 agent，返回 `allowed-once` 前会重新核验绑定和常驻 agent。
 
 | 事件 | 应答 |
 |---|---|
@@ -120,7 +123,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 以下是包当前的约束，不是任务清单：
 
-- 在已停止进程中等待的审批不会在重启后恢复；其条目保持未决直到过期，此后的决定没有等待中的工具调用。
+- Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 收件人在投递时固定；之后章程升级对象的变更不会为未决条目重新指定收件人。
 - 非审批条目的打扰评分与简报属于后续包，收件箱视图属于客户端 UI。
 

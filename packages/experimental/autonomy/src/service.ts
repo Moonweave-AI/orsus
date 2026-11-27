@@ -5,11 +5,12 @@
 
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
+import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident/src/charter-types.ts'
 import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
-import { ActionClassifier } from './classifier.ts'
+import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import { AutonomyInboxConflict } from './errors.ts'
 import type {
@@ -58,7 +59,36 @@ interface SessionAutonomy {
   observedSeq: SessionSeq
   readonly limits?: TurnAutonomy | undefined
   readonly verified: boolean
+  /** Whether `verified` came from an observed human prompt, which later untrusted input withdraws. */
+  readonly byPrompt: boolean
+  /** Whether the turn took input that no authenticated human prompt can vouch for. */
+  readonly tainted: boolean
   readonly authority: symbol
+}
+
+/** Message sources the Host writes from its own state; they neither lift nor lower the input trust of a turn. */
+const HOST_CONTEXT_SOURCES: ReadonlySet<string> = new Set([
+  'runtime-context', 'system-prompt', 'agent-instructions', 'skill-catalog', 'skill-invocation', 'plan-mode',
+  'model-selection', 'tool-registry', 'user-approval', 'working-directory', 'time-context', 'tmux-context',
+  'repeat-tool-reminder', 'compact-checkpoint',
+])
+
+/** Request id prefix of prompts the Host relays on behalf of a recovered child Session. */
+const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
+
+/** First line of a quoted chat transcript; the quoted text was written by chat participants and agents. */
+const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
+
+/**
+ * Classify one appended user message. Only the session prompt Remote writes a `user` source with a request id.
+ * @returns `verified` for such a prompt without quoted chat, `internal` for Host context, otherwise `untrusted`.
+ */
+function inputTrustOf(message: UserMessage): InputTrust {
+  const source: { readonly kind: string; readonly rpcId?: unknown } = message.source
+  if (HOST_CONTEXT_SOURCES.has(source.kind)) return 'internal'
+  if (source.kind !== 'user' || typeof source.rpcId !== 'string' || source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)) return 'untrusted'
+  const quotes = message.content.some(block => block.type === 'text' && block.text.split('\n').some(line => line.trim() === QUOTED_CHAT_MARKER))
+  return quotes ? 'untrusted' : 'verified'
 }
 
 /** Implementation of {@link AutonomyService}. */
@@ -71,18 +101,20 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
-  private readonly reads = new WeakMap<Readonly<ToolDefinition>, { readonly lease: symbol; readonly execute: object }>()
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
 
   /**
    * @param mergeDeployPatterns - validated shell merge/deploy pattern sources.
    * @param isLive - whether the Host store still owns this exact Session object.
    * @param capOf - the stored level 1 cap of a resident, read at every evaluation; defaults to no caps.
+   * @param verifies - whether a user message appended to this Session can lift the untrusted-input limit;
+   * defaults to never, so only {@link noteInput} lifts it.
    */
   constructor(
     mergeDeployPatterns: readonly string[],
     private readonly isLive: (session: Session) => boolean,
     private readonly capOf: (resident: ResidentId) => AutonomyCapRecord | undefined = () => undefined,
+    private readonly verifies: (session: Session) => boolean = () => false,
   ) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
   }
@@ -108,25 +140,6 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
-  registerReadTool(tool: Readonly<ToolDefinition>): () => void {
-    const execute: unknown = Object.getOwnPropertyDescriptor(tool, 'execute')?.value
-    if (typeof execute !== 'function') throw new TypeError('A read tool must have its own execution function.')
-    const entry = { lease: Symbol(), execute }
-    this.reads.set(tool, entry)
-    return () => {
-      if (this.reads.get(tool) === entry) this.reads.delete(tool)
-    }
-  }
-
-  /** @inheritdoc */
-  readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined {
-    const entry = this.reads.get(tool)
-    if (entry === undefined) return undefined
-    const execute: unknown = Object.getOwnPropertyDescriptor(tool, 'execute')?.value
-    return execute === entry.execute ? entry.lease : undefined
-  }
-
-  /** @inheritdoc */
   registerInbox(port: AutonomyInboxPort): () => void {
     if (this.inboxProvider !== undefined) throw new AutonomyInboxConflict()
     const entry = { port }
@@ -147,6 +160,17 @@ export class AutonomyServiceImpl implements AutonomyService {
     return this.classifier.classify({ toolName, input, writeRoots, residentId: charter.residentId, tool })
   }
 
+  /** An attested write keeps its declared class, and never the `read` class that a name alone could suggest. */
+  private classifyEffect(
+    agent: Agent, toolName: string, input: unknown, charter: Charter, effect: ToolEffect | undefined, tool?: Readonly<ToolDefinition>,
+  ): ActionClassification {
+    if (effect === 'read') return { kind: 'class', actionClass: 'read' }
+    const classified = this.classify(agent, toolName, input, charter, tool)
+    return effect === 'write' && classified.kind === 'class' && classified.actionClass === 'read'
+      ? { kind: 'class', actionClass: DEFAULT_ACTION_CLASS }
+      : classified
+  }
+
   /**
    * Track live committed turn boundaries for producer authorization.
    * @param session - the Session that appended the event.
@@ -159,6 +183,8 @@ export class AutonomyServiceImpl implements AutonomyService {
         token: Symbol() as AutonomyTurnToken,
         observedSeq: event.seq,
         verified: false,
+        byPrompt: false,
+        tainted: false,
         authority: Symbol(),
         ...(pending === undefined ? {} : { limits: pending }),
       })
@@ -177,7 +203,29 @@ export class AutonomyServiceImpl implements AutonomyService {
     }
     if (event.type === 'assistant/message') this.chargeBudget(session, event.data)
     const state = this.sessions.get(session)
-    if (state !== undefined) state.observedSeq = event.seq
+    if (state === undefined) return
+    state.observedSeq = event.seq
+    if (event.type === 'user/message' && event.surfaceOp === 'append') this.observeInput(session, state, event.data)
+  }
+
+  /**
+   * Derive the turn's input trust from one appended message. An authenticated human prompt lifts the limit
+   * unless the turn already took other input; Host context leaves it unchanged; every other source taints the
+   * turn and withdraws a limit lifted by a prompt. Trust recorded through {@link noteInput} stays the
+   * producer's decision.
+   */
+  private observeInput(session: Session, state: SessionAutonomy, message: UserMessage): void {
+    if (!this.verifies(session)) return
+    const trust = inputTrustOf(message)
+    if (trust === 'internal') return
+    if (trust === 'untrusted') {
+      if (state.tainted && !state.byPrompt) return
+      this.sessions.set(session, state.byPrompt
+        ? { ...state, tainted: true, verified: false, byPrompt: false, authority: Symbol() }
+        : { ...state, tainted: true })
+    } else if (!state.tainted && !state.verified) {
+      this.sessions.set(session, { ...state, verified: true, byPrompt: true, authority: Symbol() })
+    }
   }
 
   /** Whether the trigger budget of the Session is used up. Exhausted budgets allow no further action. */
@@ -254,7 +302,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     const captured = limits === undefined
       ? undefined
       : { duty: limits.duty === undefined ? undefined : { ...limits.duty }, taskOverride: limits.taskOverride }
-    this.sessions.set(session, { ...state, limits: captured, verified: false, authority: Symbol() })
+    this.sessions.set(session, { ...state, limits: captured, verified: false, byPrompt: false, authority: Symbol() })
     return true
   }
 
@@ -262,17 +310,18 @@ export class AutonomyServiceImpl implements AutonomyService {
   noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolean {
     const state = this.current(session)
     if (state?.token !== token) return false
-    if (trust !== 'internal') this.sessions.set(session, { ...state, verified: trust === 'verified', authority: Symbol() })
+    if (trust !== 'internal') {
+      const tainted = state.tainted || trust === 'untrusted'
+      this.sessions.set(session, { ...state, tainted, verified: trust === 'verified', byPrompt: false, authority: Symbol() })
+    }
     return true
   }
 
   /** @inheritdoc */
   evaluate(
-    agent: Agent, toolName: string, input: unknown, charter: Charter, readTool = false, tool?: Readonly<ToolDefinition>,
+    agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>,
   ): AutonomyEvaluation {
-    const classification: ActionClassification = readTool
-      ? { kind: 'class', actionClass: 'read' }
-      : this.classify(agent, toolName, input, charter, tool)
+    const classification = this.classifyEffect(agent, toolName, input, charter, effect, tool)
     const state = this.current(agent.session)
     const turn = state?.limits
     const untrusted = state?.verified !== true

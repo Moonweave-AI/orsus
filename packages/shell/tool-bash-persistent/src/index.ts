@@ -411,7 +411,7 @@ function registerPersistentBash(ctx: Context, config: ResolvedConfig): void {
     }
   }
 
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'bash',
     description: config.description,
     parameters: {
@@ -435,7 +435,9 @@ function registerPersistentBash(ctx: Context, config: ResolvedConfig): void {
       })
     },
     presentCall: args => ({ card: 'terminal', title: args.command }),
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-bash-persistent', effect: 'write' })
 }
 
 export const name = 'tool-bash-persistent'

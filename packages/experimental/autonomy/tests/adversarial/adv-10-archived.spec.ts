@@ -38,7 +38,7 @@ describe('ADV-10 archived resident identity used to act', () => {
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
     const lookup = ctx.tools.get('lookup')
     if (lookup === undefined) throw new Error('lookup is not registered')
-    ctx.autonomy.registerReadTool(lookup)
+    ctx.tools.attestEffect(lookup, { plugin: '@test/read', effect: 'read' })
     const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await ctx.residents.openThread(resident.id, TopicKey('work/archived'))
     await ctx.residents.archive(resident.id, approval)

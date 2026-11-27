@@ -145,7 +145,7 @@ describe('Gate G2 (simulated): 14-day unattended trial of three duties', () => {
     const executed: string[] = []
     const accepted: string[] = []
     const tally: Tally = { tokens: 0, calls: 0, byEvent: new Map() }
-    const pendingReads: Parameters<Context['autonomy']['registerReadTool']>[0][] = []
+    const pendingReads: Parameters<Context['tools']['attestEffect']>[0][] = []
     const threads = new Map<string, Agent>()
     const verifier: { verify: (eventId: string) => void } = { verify: () => {} }
     const script = Array.from({ length: 1_500 }, () => dispatcher(tally, id => verifier.verify(id)))
@@ -189,7 +189,7 @@ describe('Gate G2 (simulated): 14-day unattended trial of three duties', () => {
     await ctx.plugin(ToolResident)
     await ctx.plugin(HumanInbox.createHumanInboxPlugin({ clock: host.clock }), HumanInbox.Config({}))
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
-    for (const definition of pendingReads) ctx.autonomy.registerReadTool(definition)
+    for (const definition of pendingReads) ctx.tools.attestEffect(definition, { plugin: '@test/read', effect: 'read' })
     ctx.autonomy.declare('message_human', 'message-human')
     ctx.autonomy.declare('report_page', 'write-domain')
     await ctx.plugin(Duty.createDutyPlugin({ clock: host.clock }), Duty.Config({ triageModel: 'mock/mock' }))

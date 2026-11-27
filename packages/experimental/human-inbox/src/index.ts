@@ -121,6 +121,7 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       await domain.close()
     }
   }, 'human-inbox.storage')
+  await provider.expireOrphanedToolApprovals()
 
   registerApprovalAnswerer(ctx, provider, ctx.residents, ctx.residentBindings, {
     clock: options.clock,

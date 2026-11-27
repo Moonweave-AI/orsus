@@ -1,0 +1,3 @@
+- insert:
+    - id: resident-permissions-fixture
+      name: './resident-permissions.fixture.ts'

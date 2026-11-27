@@ -207,7 +207,7 @@ function imageReadContent(value: ImageReadValue): ContentBlock[] {
  *   the optional `attachments`/`llm` services.
  */
 export function applyReadImageTool(ctx: Context): void {
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'read_image',
     description: 'Read a PNG/JPEG/WebP/GIF file and return the image itself. '
       + 'Large images are downscaled automatically; do not install image libraries or create thumbnails to inspect an image.',
@@ -346,5 +346,7 @@ export function applyReadImageTool(ctx: Context): void {
         locations: [{ path: args.file_path }],
       }
     },
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'read' })
 }

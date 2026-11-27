@@ -18,17 +18,17 @@
 
 ## 有效级别
 
-`effective = min(charter.autonomy[class], 职责级别, 任务覆盖)`，轮次带有不可信输入时不超过 1。不可信输入通过 `noteInput` 记录；`verified` 输入将其清除，`internal` 输入不改变它。职责和任务级别来自 `bindTurn`。
+`effective = min(charter.autonomy[class], duty level, task override)`，当前轮次带有不可信输入时至多为 1。轮次开始时即为不可信。[经验证的人类提示](../../packages/experimental/autonomy/README.zh.md#input-trust)或生产方通过 `noteInput` 给出的 `verified` 判定解除该限制；`internal` 输入不改变它。任务与职责级别来自 `bindTurn`。
 
 ## 结果
 
-只有通过 `registerReadTool` 注册的确切定义才能执行。其他工具没有已验证的执行能力，所以即使 L4 也会变成草稿或否决。
+只有持有提供方当前效果租约（`ctx.tools.attestEffect`）的定义才能执行，且须在章程的[插件权限](../../packages/experimental/autonomy/README.zh.md#understand-the-implementation)之内。其他工具没有经过验证的执行能力，因此即使在 L4 也会变成草稿或拒绝。
 
 | 级别 | 结果 |
 |---|---|
 | L0 | 以 `AUTONOMY_L0` 否决。 |
 | L1 | 通过收件箱端口保存草稿，并在原因里带草稿 id 否决。模型看到工具错误，没有任何执行。 |
-| L2 | 询问审批瀑布。human-inbox 的应答器发布审批项，只有一次性授权才让主体运行。 |
+| L2 | 询问审批瀑布。human-inbox 的应答器发布审批项，只有一次性授权才让主体运行。经 `ask` 插件的写入在 L3 和 L4 也需要人类批准该事项。 |
 | L3 | 不经审批放行，主体运行后向收件箱发布报告。没有收件箱的调用在开始前被否决。无法保存的报告会记录日志，并作为通知追加到工具结果。 |
 | L4 | 放行。 |
 
@@ -36,7 +36,7 @@
 
 ## 限制
 
-`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；duty 包必须调用 `bindTurn` 和 `noteInput`，职责级别和不可信上限才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；只有只读租约工具能在 L3 执行，所以损失限于一次本地读取。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。在 Host 代码调用 `bindTurn` 和 `noteInput` 之前，每个轮次都不可信，有效级别至多为 1。
+`tools/pre-execute` 收到的是解析后的参数，所以闸门依据调用将要做的事而不是模型的说法来判断。参数里声称已获批准不起作用，没有自己授权就到达主体的调用会被主体守卫否决。符号链接逃逸、命令内的 `cd` 和混淆命令超出词法路径检查。轮次上下文和不可信标记按 Host 进程保存在内存中；Host 生产方必须调用 `bindTurn`，职责级别才会生效。进程在 L3 主体与其报告之间停止会丢失该报告；Session 日志仍记录该调用。包装器跳过 post-execute 时，`tools/result` 观察者会发布报告或记录 `AUTONOMY_REPORT_FAILED`。没有经验证的人类提示或生产方判定时，轮次不可信，有效级别至多为 1。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -74,23 +74,6 @@ registerClassifier(classifier: ToolClassifier): () => void
  * @returns an idempotent disposer for this registration.
  */
 registerWriteScope(resolver: WriteScopeResolver): () => void
-
-/**
- * Register one exact definition whose body only observes local state. The
- * provider must perform its own read authorization and must not launch code,
- * write, or contact an external endpoint through this definition.
- * @param tool - the same definition registered with the tool runtime.
- * @returns an idempotent disposer for this registration.
- * @throws TypeError when the definition lacks an own execution function.
- */
-registerReadTool(tool: Readonly<ToolDefinition>): () => void
-
-/**
- * Read the current identity of a registered read tool.
- * @param tool - the exact definition resolved by the tool runtime.
- * @returns the process-local registration identity, if present.
- */
-readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined
 
 /**
  * Provide the inbox operations; at most one provider is active.
@@ -144,11 +127,12 @@ noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolea
  * @param toolName - registered tool name.
  * @param input - parsed model arguments.
  * @param charter - the calling resident's charter.
- * @param readTool - whether a live lease attests the exact resolved definition as read-only.
+ * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
+ * classifies as a read; absent leaves classification to the declarations and classifiers.
  * @param tool - the definition the Agent resolves for the name, when known.
  * @returns every level that went into the result.
  */
-evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
+evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
 
 /**
  * Decide an external action from the authorizer's allowance and the policy cap.
@@ -175,7 +159,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md)
+Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

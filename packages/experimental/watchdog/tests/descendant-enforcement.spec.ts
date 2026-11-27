@@ -32,7 +32,7 @@ it('caps a resident after a nested child breach and refuses sibling and ancestor
     output: { schema: { type: 'string' }, render: () => [{ type: 'text' as const, text: 'sent' }] },
   }
   host.ctx.tools.register(definition)
-  host.ctx.autonomy.registerReadTool(definition)
+  host.ctx.tools.attestEffect(definition, { plugin: '@test/read', effect: 'read' })
   expect((await host.run(child, 'send_email')).isError).toBe(false)
   for (const id of ['one', 'two']) child.session.append('tool/call', {
     turn: 1, step: 1, callId: ToolCallId(id), name: 'send_email', arguments: '{}',
@@ -60,7 +60,7 @@ it('caps a resident after a nested child breach and refuses sibling and ancestor
   expect(await runner.tick()).toMatchObject([{ action: 'lower-autonomy' }])
   expect(host.ctx.autonomyCaps.capOf(ResidentId('ada'))).toMatchObject({ level: 1, observedSession: parent.id })
   for (const agent of [parent, child, sibling]) {
-    expect(host.service.evaluate(agent, 'send_email', {}, charter(), true).effectiveLevel).toBe(1)
+    expect(host.service.evaluate(agent, 'send_email', {}, charter(), 'read').effectiveLevel).toBe(1)
     expect((await host.run(agent, 'send_email')).isError).toBe(true)
   }
   expect(ran).toHaveBeenCalledOnce()

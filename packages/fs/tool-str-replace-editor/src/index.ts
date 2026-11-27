@@ -426,7 +426,7 @@ function presentEditorCall(args: {
 /** Register the model-facing `str_replace_editor` tool. */
 function registerStrReplaceEditor(ctx: Context, config: ResolvedConfig): void {
   const policy = new MutationPolicy(ctx)
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'str_replace_editor',
     description: config.description,
     parameters: {
@@ -496,7 +496,9 @@ function registerStrReplaceEditor(ctx: Context, config: ResolvedConfig): void {
       }
     },
     presentCall: presentEditorCall,
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-str-replace-editor', effect: args => (args as { command?: unknown }).command === 'view' ? 'read' : 'write' })
 }
 
 export const name = 'tool-str-replace-editor'

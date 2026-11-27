@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.autonomy` 根据章程、职责、任务及当前输入信任度检查常驻智能体的工具调用。只有明确注册的本地只读工具定义可以执行。其他动作保存为人工草稿或被拒绝。工具运行时会在进入工具主体前复核权限。
+`ctx.autonomy` 根据章程、职责、任务及当前输入信任度检查常驻智能体的工具调用。常驻智能体的调用只有在工具提供方证明其效果、且智能体的插件权限允许该效果时才会执行。未经证明的工具会保存为草稿或被拒绝。工具运行时会在进入工具主体前复核权限。
 
 ## 目录
 
@@ -44,6 +44,8 @@ kind: "package-reference"
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
+| `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
+| `verifyHumanPrompts` | `true` | 常驻智能体自己线程中经认证的人类提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
 
 插件需要 `tools`、`sessions`、`storageDomain`、`residentBindings`、`residentCharters`、`residentControls`、`residents` 和 `workingDirectory`。缺少 `residentToolPolicy` 时加载会以 `AutonomyPolicySeatMissing` 失败，因为 resident 插件只在 `requireToolPolicy: true` 时挂载该席位。插件在提供服务前安装规则执行逻辑。移除常驻智能体策略席位时，规则执行逻辑与两个服务一并卸载。相反的不匹配（`requireToolPolicy: true` 但本插件缺席）会拒绝每个已绑定常驻智能体的调用，并提示 "Resident tool policy is unavailable."。挂载 `humanInbox` 与 `residents` 后，它还会自行注册收件箱端口。
 
@@ -60,22 +62,53 @@ kind: "package-reference"
 | `declare(toolName, actionClass)` | 为工具指定动作类别；返回的释放函数会移除声明。 |
 | `registerClassifier(classifier)` | 动态分类，例如应用中心里 MCP 服务器声明的类别；先于声明被询问。分类器会收到调用的常驻智能体和该智能体解析到的工具定义。 |
 | `registerWriteScope(resolver)` | 为草稿的路径文本分类增加目录。 |
-| `registerReadTool(tool)` | 为一个确切的本地只读工具定义登记资格。工具提供方负责检查读取权限。 |
-| `readToolLease(tool)` | 返回当前注册在进程内的标识（如有）。 |
-| `registerInbox(port)` | 提供 `postDraft` 和 `postReport`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。`humanInbox` 端口对同一常驻智能体、工具和参数返回已有的未决草稿，而不重复发布。 |
+| `registerInbox(port)` | 提供 `postDraft`、`postReport` 和 `describeApproval`；挂载 `ctx.humanInbox` 时插件会基于它注册一个。同一时刻只能有一个提供方。`humanInbox` 端口对同一常驻智能体、工具和参数返回已有的未决草稿，而不重复发布。 |
 | `turnToken(session)` | 提供方在开始等待前获取当前已提交轮次的令牌。 |
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
-| `evaluate(agent, toolName, input, charter)` | 返回形成有效级别的各项级别。 |
+| `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+### 插件权限
+
+工具提供方用 [`ctx.tools.attestEffect()`](../../core/tools/README.zh.md) 为自己的定义作证明：所属插件标识，以及 `read` 或 `write` 效果；当效果由参数决定时按调用判定。章程中的 `capabilities.pluginPermissions` 管辖每个经证明的调用：
+
+| 权限 | 经证明的读取 | 经证明的写入 |
+|---|---|---|
+| 已保存的映射中缺少该插件 | `AUTONOMY_PLUGIN_UNAVAILABLE` | `AUTONOMY_PLUGIN_UNAVAILABLE` |
+| `read` | 按自治级别 | `AUTONOMY_PLUGIN_READ_ONLY`，不生成草稿 |
+| `ask` | 按自治级别 | 按自治级别，且须在人类批准本次调用的收件箱事项之后 |
+| `write` | 按自治级别 | 按自治级别 |
+
+保存时没有映射的智能体对每个插件都是 `read`。以 `intrinsic` 证明的、读取常驻智能体自身记录的工具不需要映射条目。未经证明的定义、已证明定义的副本，或 `execute` 被替换的定义永远不会执行：它会成为草稿，没有收件箱时以 `AUTONOMY_UNSUPPORTED` 失败。
+
+| 插件标识 | 读取 | 写入 |
+|---|---|---|
+| `@moonweaveai/dsh-tool-fs` | `read`、`read_image` | `write`、`edit` |
+| `@moonweaveai/dsh-tool-fs-search` | `grep`、`glob` | |
+| `@moonweaveai/dsh-tool-str-replace-editor` | `view` 命令 | 其他命令 |
+| `@moonweaveai/dsh-tool-bash`、`-pwsh` 及其 `-persistent` 变体 | | 每条命令 |
+| `@moonweaveai/dsh-tool-web` | `web_search`、`web_fetch` | |
+| `@moonweaveai/dsh-tool-todo` | | `todo_write` |
+| `@moonweaveai/dsh-tool-skill` | `skill` | |
+| `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall` | `memory_remember`、`memory_request_forget` |
+| `mcp:<server>` | | 每个工具；忽略服务器的只读提示 |
+| 内在读取 | `resident_charter_read` | |
+
+一项 `ask` 审批只覆盖一次调用：它的 Session、调用 ID、工具和参数的 SHA-256，以及章程修订号、级别、权限和提供方租约。审批在第一次进入工具主体时用掉。其他审批应答方的回答不满足 `ask`。拒绝、过期、取消、`never` 审批策略，或缺少收件箱或审批服务，都使调用不被执行。Host 停止时仍在等待的调用之后不会执行；收件箱在下次启动时使其事项过期。
+
+<a id="input-trust"></a>
+### 输入信任
+
+启用 `verifyHumanPrompts` 时，常驻智能体自己线程（不含子 Session 或分叉 Session）的一轮在追加了带请求 ID 且未引用 `[CHAT CONTEXT]` 块的 `user` 消息后成为已验证；只有会话提示 Remote 会写入请求 ID。Host 上下文消息不改变信任度。其他任何消息来源，包括聊天投递、职责触发、智能体消息、作业通知和恢复转发，都会污染该轮直到结束。`noteInput` 仍由 Host 提供方决定。
+
 ### 分类
 
-以下分类用于草稿分流和拒绝。已注册的本地只读定义归为读取。名称、动态分类器、声明和路径检查都不能授予执行权限。
+类别决定使用哪个章程级别。经证明的读取使用读取类别。其他调用按下表分类。名称、动态分类器、声明和路径检查都不能授予执行权限。
 
 | 调用 | 类别 |
 |---|---|
@@ -98,15 +131,15 @@ kind: "package-reference"
 |---|---|
 | L0 | 返回 `AUTONOMY_L0`。 |
 | L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。 |
-| L2 | 对符合条件的读取发起一次人工审批。 |
-| L3 | 通过主体检查后执行符合条件的读取，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。包装器在主体之后抛出而跳过 post-execute 时，由 `tools/result` 观察者发布报告，或以 error 级别记录 `AUTONOMY_REPORT_FAILED`。只有已注册的只读租约能到达 L3 执行，其他工具都会变成草稿或否决。 |
-| L4 | 主体检查通过后执行符合条件的读取。 |
+| L2 | 对经证明的调用请求一次性审批。 |
+| L3 | 通过主体检查后执行经证明的调用，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。包装器在主体之后抛出而跳过 post-execute 时，由 `tools/result` 观察者发布报告，或以 error 级别记录 `AUTONOMY_REPORT_FAILED`。 |
+| L4 | 主体检查通过后执行经证明的调用。`ask` 写入仍需审批。 |
 
-即使达到 L4，不受支持的动作也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式，以保留符合条件的读取工具。
+即使达到 L4，未经证明的工具也只会成为草稿或被拒绝。常驻智能体的 `run_code` 会被拒绝。请在常驻智能体作用域使用原生工具模式。
 
 ### 接缝
 
-`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限以及实际工具定义的只读注册。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。
+`tools/pre-execute` 处理草稿和审批。`tools.guardBody()` 检查确切的持久绑定、当前章程、正在运行的轮次权限实际工具定义的效果租约、插件权限和已批准的参数。Session 脱离存储后，或已跟踪轮次的最新已提交事件尚未传到自治观察器时，策略会拒绝工具调用，也不会保存草稿。每项授权最多使用一次。提供方负责其注册，并在定义或授权变化时撤销注册。 当携带不可信输入的轮次发起的外部发送被存为草稿时，插件会发出 `autonomy/untrusted-send-drafted` 事件并附带常驻智能体标识、Session 标识和工具名；看门狗把它记为事件。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -121,7 +154,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
+插件权限下的拒绝会指出插件，并说明它是不可用（`AUTONOMY_PLUGIN_UNAVAILABLE`）还是只读（`AUTONOMY_PLUGIN_READ_ONLY`）。草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。审批必须来自 Host 审批服务。
 
 #### Token 影响
 
@@ -139,10 +172,11 @@ kind: "package-reference"
 
 - **草稿交付**需要 `humanInbox` 和接收人（章程中的人类或 `fallbackApprovers`），或通过 `registerInbox` 注册的其他提供方。
 - **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
-- **文件、shell 和原始 PTC** 需要能约束实际副作用的后端。路径文本分类本身不能支持这些操作。
-- **读取工具的可用性**取决于提供方是否明确注册确切的工具定义。
-- **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留。只有已注册只读租约的工具能在 L3 执行，所以丢失的报告描述的是一次本地读取，而不是外部效果。
-- **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。其他生产方仍不调用 `bindTurn` 或 `noteInput`，所以没有这些调用的轮次仍按不可信处理，有效级别上限为 L1。
+- **效果描述的是工具，而不是它能触及的范围。** 文件、进程和网络的约束仍由提供方的沙箱负责。`web_search` 和 `web_fetch` 是读取，因此只读智能体可以在 URL 或查询中发送数据。
+- **常驻智能体无法运行**未经证明的工具，包括 `run_code`、子智能体与工作流委派、智能体消息、作业、定时、LSP、终端、浏览器、MCP 资源、任务、人力和章程提案工具。只通过 PTC 呈现工具的部署会使常驻智能体没有可用工具。
+- **轮次信任只覆盖输入消息。** 已验证轮次通过工具读到的内容，以及历史中保留的早先轮次的引用或不可信消息，不会降低信任度。能访问该 Session 的每个已登录 Peer 都视为人类。
+- **L3 报告**在主体调用之后发布，进程在主体与报告之间停止时不会保留，因此已执行的写入可能缺少报告；Session 日志仍记录该调用。
+- **轮次授权。** 带上限的触发由 duty 准入调用 `applyTriggerLimits`，外部自动化动作由 `decideExternal` 回答。没有生产方调用 `bindTurn`，因此除经验证的人类提示外，轮次仍按不可信处理，有效级别上限为 L1。
 - 通过 `registerUsePolicy` 注册的 **Session 使用策略**现在会在 Agent 的每次工具调用时看到操作 `execute-tool`，必须能正确处理它。
 
 <a id="dev-note"></a>

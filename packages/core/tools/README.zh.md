@@ -88,6 +88,8 @@ ctx.tools.register(defineTool({
 
 `ctx.tools.guard(guard)` 在可扩展的 `tools/pre-execute` 瀑布式事件之后检查调用。`ctx.tools.guardBody(guard)` 在每次分派包装器委托执行工具主体时检查实际解析出的工具。任一检查返回拒绝理由都会阻止该次调用。
 
+提供方可以用 `ctx.tools.attestEffect(definition, { plugin, effect })` 证明自己的定义做什么，其中 `effect` 是 `read`、`write` 或一个以参数为输入的函数；`intrinsic: true` 表示读取调用者自己的记录。策略读取 `ctx.tools.effectLease(definition, args)`：定义未经证明或是副本、`execute` 被替换，或效果函数失败时返回 undefined。运行时本身不依据租约做任何限制。
+
 工具的 `projectContent` 在执行后策略之前安装执行期间准备的图文内容。策略仍可替换或阻止这些内容；`finalizeContent` 保留为策略之后的最终内容处理。
 
 ### Host 展示描述

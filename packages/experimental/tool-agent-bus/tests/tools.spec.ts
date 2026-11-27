@@ -162,8 +162,6 @@ describe('bus tools', () => {
         return () => { classifier = undefined }
       },
       registerWriteScope: unused,
-      registerReadTool: unused,
-      readToolLease: () => undefined,
       registerInbox: unused,
       classify: unused,
       turnToken: () => undefined,

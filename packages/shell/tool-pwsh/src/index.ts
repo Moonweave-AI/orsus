@@ -595,23 +595,34 @@ export function apply(ctx: Context, config: Config = {}): void {
     })
   }
 
+  // Any command can write, so the lease never declares a read.
+  const register = (jobs: Parameters<typeof pwshTool>[0]): (() => void) => {
+    const definition = pwshTool(jobs)
+    const unregister = ctx.tools.register(definition)
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh', effect: 'write' })
+    return () => {
+      withdraw()
+      unregister()
+    }
+  }
+
   // The background surface follows the registry. The foreground-only variant
   // registers now unless a registry is already composed, the job-backed
   // variant replaces it for as long as `ctx.jobs` is present, and the
   // foreground-only one returns when the registry unloads while this plugin
   // stays. Both registrations belong to this plugin's own fiber.
   if (!backgroundEnabled) {
-    ctx.tools.register(pwshTool(undefined))
+    register(undefined)
     return
   }
-  let foregroundOnly = ctx.get('jobs') === undefined ? ctx.tools.register(pwshTool(undefined)) : undefined
+  let foregroundOnly = ctx.get('jobs') === undefined ? register(undefined) : undefined
   ctx.inject(['jobs'], (jobCtx) => {
     foregroundOnly?.()
     foregroundOnly = undefined
-    const unregister = ctx.tools.register(pwshTool(jobCtx.jobs))
+    const unregister = register(jobCtx.jobs)
     jobCtx.effect(() => () => {
       unregister()
-      if (ctx.fiber.state === FiberState.ACTIVE) foregroundOnly = ctx.tools.register(pwshTool(undefined))
+      if (ctx.fiber.state === FiberState.ACTIVE) foregroundOnly = register(undefined)
     })
   })
 }

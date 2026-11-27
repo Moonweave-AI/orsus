@@ -46,6 +46,16 @@ export interface Config {
   fallbackApprovers: string[]
   /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
   maxArgumentChars: number
+  /**
+   * Longest JSON text of a call's arguments a human can approve. An approval item carries the whole text,
+   * so a longer call is refused instead of being approved unseen.
+   */
+  maxApprovalArgumentChars: number
+  /**
+   * Whether an authenticated human prompt in a resident's own thread lifts the untrusted-input limit for
+   * that turn. When false, only a Host producer that calls `noteInput` lifts it.
+   */
+  verifyHumanPrompts: boolean
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -56,6 +66,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   mergeDeployPatterns: z.array(z.string().min(1)).default([...DEFAULT_MERGE_DEPLOY_PATTERNS]),
   fallbackApprovers: z.array(z.string().min(1)).default([]),
   maxArgumentChars: z.number().step(1).min(16).default(2000),
+  maxApprovalArgumentChars: z.number().step(1).min(16).default(100_000),
+  verifyHumanPrompts: z.boolean().default(true),
 })
 
 /** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
@@ -136,6 +148,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     config.mergeDeployPatterns,
     session => ctx.sessions.get(session.id) === session,
     resident => caps.capOf(resident),
+    // A delegated child takes its prompt from the parent Agent, so only the resident's own thread qualifies.
+    session => config.verifyHumanPrompts && session.header.parentSession === undefined
+      && session.header.origin !== 'subagent' && ctx.residentBindings.boundResidentId(session.id) !== undefined,
   )
   ctx.effect(function* () {
     yield () => domain.close()
@@ -146,7 +161,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
       return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
     }).dispose
-    yield registerAutonomyEnforcement(ctx, service)
+    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars })
     yield ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
     yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
     yield ctx.provide('autonomy', service)
