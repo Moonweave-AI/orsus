@@ -49,7 +49,7 @@ async function bind(
  * @returns once storage opens and the first candidate has been resolved.
  */
 async function bindLocalSpace(
-  ctx: Context, mount: (scope: Context, spaceId: string) => Promise<void>,
+  ctx: Context, mount: (scope: Context, spaceId: string) => void | Promise<void>,
 ): Promise<void> {
   const scope = ctx.inject(['resolveLocalSpaceOwner', 'spaceRegistry', 'connection', 'storageDomain'], async (local) => {
     if (!isLoopbackOnlyHost(local)) throw new Error('Local organization pages require a loopback-only Host.')
@@ -58,13 +58,16 @@ async function bindLocalSpace(
     let closing = false
     let pending = Promise.resolve()
 
+    // A call, so teardown during an await is re-read rather than narrowed away.
+    const isClosing = (): boolean => closing
+
     const refresh = (): Promise<void> => {
       const next = pending.then(async () => {
         if (closing || completed || !isLoopbackOnlyHost(local)) return
         const spaceId = await bind(local, domain, local.resolveLocalSpaceOwner)
-        if (closing || spaceId === undefined || local.resolveLocalSpaceOwner(spaceId)?.spaceId !== spaceId) return
+        if (isClosing() || spaceId === undefined || local.resolveLocalSpaceOwner(spaceId)?.spaceId !== spaceId) return
         await mount(local, spaceId)
-        if (closing) return
+        if (isClosing()) return
         completed = true
       })
       pending = next.catch((error: unknown) => { local.logger.error('Could not bind the local organization pages.', error) })
@@ -111,7 +114,7 @@ export async function mountLocalOrganizationSpace(ctx: Context): Promise<void> {
   ctx.provide('localOrganizationSpace', {
     readOwner: () => bound === undefined || !isLoopbackOnlyHost(ctx) ? undefined : ctx.get('resolveLocalSpaceOwner')?.(bound),
   })
-  await bindLocalSpace(ctx, async (scope, spaceId) => {
+  await bindLocalSpace(ctx, (scope, spaceId) => {
     bound = spaceId
     scope.emit('space/changed', { spaceId, reason: 'local-organization-bound' })
   })

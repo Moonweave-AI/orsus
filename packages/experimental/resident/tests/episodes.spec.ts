@@ -95,7 +95,7 @@ describe('episode extraction', () => {
     expect(maintenance).toBeDefined()
     const events = await storedEvents(host.ctx, maintenance!.sessionId)
     expect(events.find(event => event.type === 'user/message')).toMatchObject({
-      data: { source: { kind: 'resident-extraction' }, content: [{ type: 'text', text: expect.stringContaining('Please finish the work.') }] },
+      data: { source: { kind: 'resident-extraction' }, content: [{ type: 'text', text: expect.stringContaining('Please finish the work.') as string }] },
     })
     expect(events.find(event => event.type === 'assistant/message')).toMatchObject({
       data: { message: { content: [{ type: 'text', text: response }] } },
@@ -104,7 +104,7 @@ describe('episode extraction', () => {
     expect(host.adapter.requests.at(-1)?.tools ?? []).toEqual([])
     const facts = await host.ctx.memory.listCurrent(id, { limit: 5 })
     expect(facts.items).toEqual([expect.objectContaining({
-      statement: 'Ada completed the work.', entity: 'Ada', predicate: 'work-status', trust: 'untrusted', source: { session: agent.id, seq: expect.any(Number) },
+      statement: 'Ada completed the work.', entity: 'Ada', predicate: 'work-status', trust: 'untrusted', source: { session: agent.id, seq: expect.any(Number) as number },
     })])
     const old = await host.ctx.memory.remember({ resident: id, statement: 'Ada started the work.',
       entities: ['Ada'], entity: 'Ada', predicate: 'work-status', validFrom: new Date('2026-11-07T09:00:00Z'),
@@ -261,7 +261,7 @@ describe('episode extraction', () => {
   })
 
   it('rejects incomplete configuration and missing Host services before opening resident storage', async () => {
-    expect(() => Reflect.apply(Config, undefined, [{ episodeExtraction: { provider: 'mock' } }])).toThrow()
+    expect(() => { Reflect.apply(Config, undefined, [{ episodeExtraction: { provider: 'mock' } }]) }).toThrow()
     expect(() => Config({ episodeExtraction: { ...limits, excerptMaxChars: 32 } })).toThrow()
     const { ctx } = await bootStorage(await makeRoot())
     const plugin = createResidentPlugin({ clock: createFakeClock(new Date(instant)) })
@@ -412,13 +412,14 @@ describe('episode extraction', () => {
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/missing-isolation'))
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const setup = ResidentEpisodes.prototype.setup
     vi.spyOn(ResidentEpisodes.prototype, 'setup').mockImplementationOnce(function (this: ResidentEpisodes, _ctx, agent) {
       setup.call(this, new Context(), agent)
     })
     await prompt(host.ctx, work.id, 'Record the sample.')
     await expect.poll(() => host.warn).toHaveBeenCalledWith(
-      'resident episode extraction failed', expect.objectContaining({ message: expect.stringContaining('tool and prompt isolation') }),
+      'resident episode extraction failed', expect.objectContaining({ message: expect.stringContaining('tool and prompt isolation') as string }),
     )
     expect(jobs(disk)).toMatchObject([{ state: 'queued' }])
     expect(host.adapter.requests).toHaveLength(1)
@@ -774,6 +775,7 @@ describe('episode extraction', () => {
       })
     } else {
       const agents = host.ctx.agents
+      // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
       const resume = agents.resume
       vi.spyOn(agents, 'resume').mockImplementationOnce(function (this: typeof agents, options) {
         return resume.call(this, {
@@ -921,7 +923,7 @@ describe('episode extraction', () => {
     await expect(host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08'))).rejects.toThrow('owns maintenance threads')
     const work = await host.ctx.residents.openThread(id, TopicKey('work/refused'))
     await prompt(host.ctx, work.id, 'Record the result.')
-    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'commit-refused', result: expect.any(Number) }])
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'commit-refused', result: expect.any(Number) as number }])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
     await stopHost(host.ctx)
     const next = await bootHost(disk, { config, setup: compose(disk) })

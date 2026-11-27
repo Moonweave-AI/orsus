@@ -233,7 +233,7 @@ describe('interruption gate', () => {
     expect(outcome.digested).toEqual(['bob'])
     expect(posted).toEqual([expect.objectContaining({ to: ['alice'], title: 'Split' })])
     expect(gate.pending('bob')).toEqual([expect.objectContaining({
-      human: 'bob', resident: OLD, kind: 'draft', title: 'Split', score: expect.any(Number), bufferedAt: clock.now().getTime(),
+      human: 'bob', resident: OLD, kind: 'draft', title: 'Split', score: expect.any(Number) as number, bufferedAt: clock.now().getTime(),
     })])
     expect(gate.pending('alice')).toEqual([])
     expect(gate.stateOf('alice')).toMatchObject({ sentCount: 1, sentDay: '2026-11-10' })
@@ -296,7 +296,7 @@ describe('interruption gate', () => {
     await clock.advance(8 * DAY)
     const signal: InterruptionSignal = { value: 1, urgency: 1, confidence: 0.4 }
     const outcome = await gate.submit(item(), signal)
-    expect(outcome.verdicts.alice).toMatchObject({ action: 'digest', threshold: expect.closeTo(0.5, 5) })
+    expect(outcome.verdicts.alice).toMatchObject({ action: 'digest', threshold: expect.closeTo(0.5, 5) as number })
   })
 
   it('uses configured defaults when no settings source is bound', async () => {
@@ -448,7 +448,7 @@ describe('brief routine', () => {
     const { routine, gate, post } = await routineSetup({ post: () => new Promise<void>((resolve) => { release = resolve }) })
     await gate.submit(item({ from: { kind: 'agent', resident: NEW } }), STRONG)
     const first = routine.runNow('alice')
-    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+    await vi.waitFor(() => { expect(post).toHaveBeenCalledOnce() })
     expect(await routine.runNow('alice')).toBe(0)
     release()
     expect(await first).toBe(1)
@@ -492,7 +492,7 @@ describe('brief routine', () => {
     await late.gate.submit(item({ from: { kind: 'agent', resident: NEW } }), STRONG)
     late.routine.start()
     await late.clock.advance(1)
-    await vi.waitFor(() => expect(late.briefs).toHaveLength(1))
+    await vi.waitFor(() => { expect(late.briefs).toHaveLength(1) })
     late.routine.stop()
     const done = await routineSetup({ config: { digestTime: '09:00' } })
     await done.routine.runNow('alice')
@@ -554,12 +554,12 @@ describe('brief routine', () => {
     await gate.submit(item({ from: { kind: 'agent', resident: NEW } }), STRONG)
     routine.start()
     const advancing = clock.advance(30 * 60_000)
-    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+    await vi.waitFor(() => { expect(post).toHaveBeenCalledOnce() })
     routine.sync()
     routine.stop()
     release()
     await advancing
-    await vi.waitFor(() => expect(gate.pending('alice')).toEqual([]))
+    await vi.waitFor(() => { expect(gate.pending('alice')).toEqual([]) })
     await clock.advance(DAY)
     expect(post).toHaveBeenCalledOnce()
   })

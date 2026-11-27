@@ -32,7 +32,7 @@ const taskSchema = z.discriminatedUnion('status', [
   z.object({ ...taskFields, status: z.literal('cancelled') }),
 ])
 const acknowledgement = z.object({})
-const wireResult = z.object({ resultType: z.literal('complete') }).passthrough()
+const wireResult = z.looseObject({ resultType: z.literal('complete') })
 
 /**
  * Intercept modern task handles on an already negotiated transport without changing SDK probe ownership.
@@ -100,7 +100,10 @@ export function installTasks(
     if (!('id' in message) || 'method' in message) return receive?.(message, extra)
     if (typeof message.id === 'string') {
       const reply = replies.get(message.id)
-      if (reply !== undefined) return reply(message)
+      if (reply !== undefined) {
+        reply(message)
+        return
+      }
     }
     if (message.id === undefined) return receive?.(message, extra)
     const context = requests.get(message.id)
@@ -158,7 +161,11 @@ export function installTasks(
         replies.delete(id)
         cancelled.removeEventListener('abort', abort)
       }
-      const abort = (): void => { cleanup(); reject(cancelled.reason) }
+      const abort = (): void => {
+        cleanup()
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the caller-owned AbortSignal reason.
+        reject(cancelled.reason)
+      }
       cancelled.addEventListener('abort', abort, { once: true })
       replies.set(id, (response) => {
         cleanup()
@@ -166,10 +173,17 @@ export function installTasks(
           if ('error' in response) throw new ProtocolError(response.error.code, response.error.message)
           const { resultType: _type, ...result } = wireResult.parse(response.result)
           resolve(schema.parse(result))
-        } catch (error) { reject(error) }
+        } catch (error) {
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the parser or protocol failure value.
+          reject(error)
+        }
       })
       void send({ jsonrpc: '2.0', id, method, params: { ...params, _meta: meta } }, { requestSignal: cancelled })
-        .catch((error) => { cleanup(); reject(error) })
+        .catch((error: unknown) => {
+          cleanup()
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the transport failure value.
+          reject(error)
+        })
     })
   }
 

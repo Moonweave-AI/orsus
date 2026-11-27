@@ -570,7 +570,7 @@ export class PlatformAccount extends CantiluneAccount {
     if (this.authBrokerOrigin !== '') return this.commitIdentity((await this.remoteAccount('login', email, password)).id)
     try {
       const user = await this.directoryUser(() => this.localPassword(email, () => this.users.login(email, password)))
-      return this.commitIdentity(user.id)
+      return await this.commitIdentity(user.id)
     } catch (error) {
       if (!(error instanceof LocalPasswordLimit)) throw error
       return { ...await this.getState(), passwordRetryAfterSeconds: error.retryAfterSeconds }
@@ -599,6 +599,7 @@ export class PlatformAccount extends CantiluneAccount {
     if (previous !== undefined) {
       await previous.done
       // Disposal can close the provider while the previous attempt settles.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- close can run during the await.
       if (this.closed) throw new PlatformAuthError('protocol')
       if (this.attempt !== previous) return this.getState()
     }
@@ -848,6 +849,7 @@ export class PlatformAccount extends CantiluneAccount {
       if (deadline.signal.aborted) throw new PlatformAuthError('expired')
       throw error
     } finally {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort and browser denial arrive while sign-in is awaited.
       if ((signal.aborted || browserDenied) && authorizeId !== undefined) this.cancelRequest(authorizeId, verifier, attempt.clientHeaders)
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)

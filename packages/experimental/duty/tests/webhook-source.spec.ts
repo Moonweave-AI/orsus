@@ -42,7 +42,7 @@ describe('duty webhook source', () => {
       await dispose()
 
       const expected = {
-        id: expect.any(String),
+        id: expect.any(String) as string,
         kind: 'webhook',
         origin: { source, ref: delivery.deliveryId },
         trust: 'untrusted',

@@ -88,8 +88,8 @@ it('serializes competing run controls and keeps the revision on a denied reserva
     registry.reserveRunControl(runId, { expectedRevision: initial.revision }),
   ])
   expect(attempts).toEqual(expect.arrayContaining([
-    expect.objectContaining({ status: 'fulfilled', value: expect.objectContaining({ revision: initial.revision + 1 }) }),
-    expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'page/revision-conflict' }) }),
+    expect.objectContaining({ status: 'fulfilled', value: expect.objectContaining({ revision: initial.revision + 1 }) as object }),
+    expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'page/revision-conflict' }) as object }),
   ]))
   expect(registry.getRun(runId)).toEqual({ ...initial, revision: initial.revision + 1 })
 })
@@ -340,7 +340,7 @@ it('refuses changes to submitted evidence that cannot identify the exact outputs
   const submitted = retained(registry)
   for (const [selection, code, message] of refusals) {
     await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', selection))
-      .rejects.toMatchObject({ code, message: expect.stringContaining(message) })
+      .rejects.toMatchObject({ code, message: expect.stringContaining(message) as string })
     expect(retained(registry)).toEqual(submitted)
   }
 
@@ -388,9 +388,9 @@ it('allows rework only after submission and refuses more artifacts on the closed
   await register(registry, attempt.runId, output.page.id, output.revision.id)
   const running = registry.getRun(attempt.runId)
   await expect(registry.reworkTask(attempt.taskId, 'owner'))
-    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('only a failed or submitted task') })
+    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('only a failed or submitted task') as string })
   await expect(registry.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: null }))
-    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('Only submitted task evidence') })
+    .rejects.toMatchObject({ code: 'illegal-transition', message: expect.stringContaining('Only submitted task evidence') as string })
   expect(registry.getRun(attempt.runId)).toEqual(running)
   expect(registry.getPage(attempt.taskId)?.status).toBe('running')
   expect(registry.getTaskEvidenceCandidate(attempt.taskId, 'owner')).toBeUndefined()
@@ -399,11 +399,11 @@ it('allows rework only after submission and refuses more artifacts on the closed
   const original = selected(registry, attempt.taskId)
   expect(await registry.reworkTask(attempt.taskId, 'owner')).toMatchObject({ status: 'rework' })
   const closed = registry.getRun(attempt.runId)
-  expect(closed).toMatchObject({ phase: 'submitted', endedAt: expect.any(String) })
+  expect(closed).toMatchObject({ phase: 'submitted', endedAt: expect.any(String) as string })
   const newOutput = await registry.appendRevision(output.page.id, output.revision.id, { text: 'Working revision for the next attempt' })
   const artifact = { kind: 'page', pageId: output.page.id, revisionId: newOutput.id, version: newOutput.id,
     evidence: 'A new report version' } as const
-  expect(() => registry.validateRunArtifacts(attempt.runId, 'owner', [artifact]))
+  expect(() => { registry.validateRunArtifacts(attempt.runId, 'owner', [artifact]) })
     .toThrow('a closed attempt cannot receive candidate artifacts')
   await expect(registry.registerRunArtifacts(attempt.runId, 'owner', [artifact]))
     .rejects.toMatchObject({ code: 'illegal-transition', message: 'a closed attempt cannot receive candidate artifacts' })
@@ -1031,10 +1031,10 @@ it('refreshes phase prerequisites only from independently accepted outputs and p
   const contributions = [[research, measurements], [research, method], [verification, checks]] as const
   expect(refreshed.inputBindings).toEqual(expect.arrayContaining(contributions.map(([producer, output]) =>
     expect.objectContaining({ kind: 'task-output', producerTaskId: producer.taskId,
-      pageId: output.page.id, revisionId: output.revision.id }))))
+      pageId: output.page.id, revisionId: output.revision.id }) as object)))
   expect(refreshed.inputPins).toHaveLength(4)
   expect(refreshed.inputPins).toEqual(expect.arrayContaining([measurements, method, checks, background].map(output =>
-    expect.objectContaining({ pageId: output.page.id, revisionId: output.revision.id }))))
+    expect.objectContaining({ pageId: output.page.id, revisionId: output.revision.id }) as object)))
   expect(() => refresh(original)).toThrow('Read the selected task evidence')
   expect(await refresh(refreshed)).toEqual(refreshed)
 

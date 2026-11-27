@@ -133,7 +133,7 @@ describe('Schedule model tools', () => {
     const test = await setup()
     const creator = agentFor(test.ctx, 'automation-creator')
     await mountToolSchedule(test.ctx, creator, { reviewOnly: true })
-    expect(test.ctx.tools.schemas(creator)).toMatchObject([{ name: 'schedule_create', description: expect.stringContaining('review') }])
+    expect(test.ctx.tools.schemas(creator)).toMatchObject([{ name: 'schedule_create', description: expect.stringContaining('review') as string }])
     const args = { prompt: 'Check the queue', title: 'Queue check', after_seconds: 1 }
     for (const input of [args, { ...args, review_required: false }]) {
       const result = await execute(test, 'schedule_create', input, creator)
@@ -142,7 +142,7 @@ describe('Schedule model tools', () => {
     }
     expect(await test.service.catalog()).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({
       sessionId: creator.session.id, paused: true, reviewRequired: true,
-    })))
+    }) as object))
     const result = await execute(test, 'schedule_create', args)
     expect(result.isError).toBe(false)
     expect(result.value).not.toHaveProperty('reviewRequired')

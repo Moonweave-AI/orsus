@@ -75,7 +75,7 @@ it('registers completed and failed jobs and propagates cancellation to the produ
   const started = Promise.withResolvers<undefined>()
   const cancelled = consolidationJob(ctx, resident.id, controller.signal, async (signal) => {
     started.resolve(undefined)
-    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+    await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
     signal.throwIfAborted()
     return report
   })
@@ -134,7 +134,7 @@ it('rejects missing isolation before publishing a maintenance Agent', async () =
   const maintenance = ctx.residentMaintenance
   const run = maintenance.run.bind(maintenance)
   vi.spyOn(maintenance, 'run').mockImplementationOnce((id, day, request, work) => run(id, day, {
-    ...request, setup: (_scope, agent) => request.setup(new Context(), agent),
+    ...request, setup: (_scope, agent) => { request.setup(new Context(), agent) },
   }, work))
   await expect(ctx.memory.consolidate(resident.id, { from: day(1), to: day(8) })).rejects.toMatchObject({
     code: 'MEMORY_SQLITE_CONFIG',

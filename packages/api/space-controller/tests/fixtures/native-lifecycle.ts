@@ -342,7 +342,7 @@ class LifecycleAdapter extends LlmAdapter {
         check(Array.isArray(items) && items.length === 1, 'the task body was not read')
         const item = object(items[0]), blocks = item['blocks']
         check(item['nodeId'] === script.outputId, 'the read returned a different output page')
-        const first = Array.isArray(blocks) ? blocks[0] : undefined
+        const first: unknown = Array.isArray(blocks) ? blocks[0] : undefined
         script.blockId = first === undefined ? randomUUID() : text(object(first)['id'])
         return this.call('canti_content_edit', { action: 'patch', spaceId: this.spaceId, nodeId: script.outputId,
           expectedRevision: text(item['expectedRevision']), requestId: `write-${script.attemptId}`, patches: [{ operation: first === undefined ? 'insert' : 'replace',

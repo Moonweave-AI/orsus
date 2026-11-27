@@ -650,8 +650,8 @@ it('refuses acceptance evidence from a candidate author and allows an independen
     }
   })
   expect(graph.candidateAuthors(access, task.page.id)).toEqual(expect.arrayContaining(['submitter']))
-  expect(() => graph.assertIndependentReviewer(access, task.page.id, producer.id)).toThrow(/authored a candidate/)
-  expect(() => graph.assertIndependentReviewer(access, task.page.id, '  ')).toThrow(/acceptor/)
+  expect(() => { graph.assertIndependentReviewer(access, task.page.id, producer.id) }).toThrow(/authored a candidate/)
+  expect(() => { graph.assertIndependentReviewer(access, task.page.id, '  ') }).toThrow(/acceptor/)
   expect(() => graph.candidateAuthors({ ...access, canRead: () => false }, task.page.id)).toThrow(/unavailable/)
   vi.spyOn(registry, 'resolveReadableRevision').mockReturnValueOnce(undefined)
   expect(() => graph.taskRevision(access, task.page.id)).toThrow(/unavailable/)
@@ -676,7 +676,7 @@ it('keeps one owner when two claims use the same agreement revision', async () =
   expect(results.filter(result => result.status === 'rejected')).toHaveLength(1)
   const owner = registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId
   expect(owner === 'owner-a' || owner === 'owner-b').toBe(true)
-  const again = await graph.taskRevision(access, task.page.id)
+  const again = graph.taskRevision(access, task.page.id)
   await expect(graph.setTaskOwner(access, { taskPageId: task.page.id, expectedRevision: 1, ownerPrincipalId: 'owner-c' }))
     .rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
   expect(registry.snapshot(access.spaceId).taskMeta.find(meta => meta.pageId === task.page.id)?.ownerPrincipalId).toBe(owner)

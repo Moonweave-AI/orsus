@@ -97,7 +97,7 @@ it('checks the live ancestor and Space before using a delegated subtree', async 
   expect(await registry.revoke(folder.page.id, actorId)).toBe(true)
   expect(registry.resolveReadableRevision(inside.page.id, actorId)?.id).toBe(inside.revision.id)
   expect(registry.resolveWorkSetRevision(work.id, inside.page.id)).toBeUndefined()
-  expect(() => registry.assertWorkSetPage(work.id, inside.page.id, 'read')).toThrow('outside the current authorized execution scope')
+  expect(() => { registry.assertWorkSetPage(work.id, inside.page.id, 'read') }).toThrow('outside the current authorized execution scope')
 
   await registry.untrashPage(outside.page.id)
   for (const pageId of [inside.page.id, outside.page.id]) await registry.grant(pageId, agent.id, 'view')

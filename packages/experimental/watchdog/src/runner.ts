@@ -109,8 +109,7 @@ export class WatchdogRunner {
   private async checkHeartbeat(now: number, tripped: RuleEvaluationResult[]): Promise<boolean> {
     const probe = await this.guarded(() => this.client.heartbeat())
     if (probe?.alive === true) {
-      const capabilities = this.client.queryCapabilities
-      const methods = capabilities === undefined ? [] : await this.guarded(() => capabilities.call(this.client))
+      const methods = await this.guarded(async () => await this.client.queryCapabilities?.() ?? [])
       this.enforcementMethods = new Set(methods ?? this.enforcementMethods)
       this.lastHeartbeatAt = probe.timestamp
       this.hostDown = false

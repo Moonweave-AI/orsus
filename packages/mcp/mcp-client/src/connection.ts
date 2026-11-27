@@ -321,7 +321,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       if (generation.getProtocolEra() === 'modern') {
         stopTasks = installTasks(
           generation, transport, config.taskPollIntervalMs ?? DEFAULT_TASK_POLL_INTERVAL_MS, config.toolCallTimeoutMs,
-          error => ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`))
+          (error) => { ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`) })
       } else {
         ctx.logger.warn(`${label}: negotiated legacy MCP; session initialization and core Tasks are deprecated in MCP 2026-07-28`)
       }

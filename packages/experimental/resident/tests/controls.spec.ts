@@ -44,7 +44,7 @@ describe('freezeThread', () => {
     const host = await bootHost(await makeDisk(), { script: ['hang'], charterResolver: directory })
     const id = await provisioned(host)
     const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
-    await running(host, () => agent.followup(message('first')))
+    await running(host, () => { agent.followup(message('first')) })
     agent.followup(message('second'))
     expect(agent.inbox.nextTurn).toHaveLength(1)
 
@@ -58,7 +58,7 @@ describe('freezeThread', () => {
     expect(host.ctx.residentControls.frozenThreads(id)).toEqual([receipt.freeze])
     expect(agent.inbox.nextTurn).toHaveLength(1)
     expect(agent.session.snapshotEvents()).toContainEqual(expect.objectContaining({
-      type: 'turn/end', data: expect.objectContaining({ reason: { kind: 'aborted', reason: { kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON } } }),
+      type: 'turn/end', data: expect.objectContaining({ reason: { kind: 'aborted', reason: { kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON } } }) as object,
     }))
   })
 
@@ -132,9 +132,9 @@ describe('enforcement on a frozen thread', () => {
     const { freeze } = await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
 
     await expect(host.ctx.residents.openThread(id, TopicKey('feature/a'))).rejects.toBeInstanceOf(ResidentThreadFrozen)
-    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).toThrow(SessionUseDenied)
-    expect(() => host.ctx.sessions.assertUse(agent.id, 'open')).toThrow(SessionUseDenied)
-    expect(() => host.ctx.sessions.assertUse(agent.id, 'fork')).toThrow(/frozen/)
+    expect(() => { host.ctx.sessions.assertToolUse(agent.id, agent.session) }).toThrow(SessionUseDenied)
+    expect(() => { host.ctx.sessions.assertUse(agent.id, 'open') }).toThrow(SessionUseDenied)
+    expect(() => { host.ctx.sessions.assertUse(agent.id, 'fork') }).toThrow(/frozen/)
     expect(host.ctx.residents.threads(id)).toHaveLength(1)
     expect(freeze.topicKey).toBe('feature/a')
   })
@@ -171,7 +171,7 @@ describe('enforcement on a frozen thread', () => {
     const first = await bootHost(disk, { script: ['hang'], charterResolver: directory })
     const id = await provisioned(first)
     const agent = await first.ctx.residents.openThread(id, TopicKey('feature/a'))
-    await running(first, () => agent.followup(message('first')))
+    await running(first, () => { agent.followup(message('first')) })
     agent.followup(message('keep me'))
     await first.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'loop' })
     await agent.whenIdle()
@@ -223,12 +223,12 @@ describe('releaseThread', () => {
     expect(host.ctx.residentControls.isFrozen(agent.id)).toBe(false)
     const reopened = await host.ctx.residents.openThread(id, TopicKey('feature/a'))
     expect(reopened.id).toBe(agent.id)
-    await running(host, () => reopened.followup(message('after release')))
+    await running(host, () => { reopened.followup(message('after release')) })
     await reopened.whenIdle()
     expect(reopened.session.snapshotEvents().filter(event => event.type === 'user/message'))
       .toContainEqual(expect.objectContaining({ data: expect.objectContaining({
         content: [{ type: 'text', text: 'after release' }],
-      }) }))
+      }) as object }))
   })
 
   it('keeps the freeze when the approval cannot be verified', async () => {
@@ -304,7 +304,7 @@ it('refuses tools on an owned Session when its required policy seat becomes unav
   const agent = await host.ctx.residents.openThread(id, TopicKey('main'))
   const policy = vi.spyOn(ResidentToolPolicySeat.prototype, 'active', 'get').mockReturnValue(false)
   try {
-    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).toThrow('Resident tool policy is unavailable.')
+    expect(() => { host.ctx.sessions.assertToolUse(agent.id, agent.session) }).toThrow('Resident tool policy is unavailable.')
   } finally {
     policy.mockRestore()
   }
@@ -360,7 +360,7 @@ it('freezes new topics and existing Sessions across restart until fresh editor a
   const host = await bootHost(disk, { script: ['hang'], charterResolver: directory })
   const id = await provisioned(host)
   const agent = await host.ctx.residents.openThread(id, TopicKey('before-freeze'))
-  await running(host, () => agent.followup(message('work')))
+  await running(host, () => { agent.followup(message('work')) })
   await host.ctx.residentControls.freezeResident(id, 'offboarding')
   expect(agent.status).toBe('idle')
   expect(host.ctx.residentControls.isResidentFrozen(id)).toBe(true)
@@ -387,20 +387,20 @@ it('excludes and drains descendant work while unrelated Agents remain available'
   const child = await host.ctx.agents.create({ sessionId: SessionId('resident-child'),
     meta: { parentSession: parent.id }, agentOptions: { provider: 'mock', model: 'mock' } })
   const other = await host.ctx.agents.create({ sessionId: SessionId('unrelated'), agentOptions: { provider: 'mock', model: 'mock' } })
-  await running(host, () => parent.followup(message('parent work')))
-  await running(host, () => child.agent.followup(message('child work')))
+  await running(host, () => { parent.followup(message('parent work')) })
+  await running(host, () => { child.agent.followup(message('child work')) })
   await host.ctx.residentControls.freezeResident(id, 'offboarding')
   expect(parent.status).toBe('idle')
   expect(child.agent.status).toBe('idle')
-  expect(() => host.ctx.sessions.assertUse(parent.id, 'fork')).toThrow(/frozen/)
-  expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).toThrow(/frozen/)
-  expect(() => host.ctx.sessions.assertToolUse(other.agent.id, other.agent.session)).not.toThrow()
+  expect(() => { host.ctx.sessions.assertUse(parent.id, 'fork') }).toThrow(/frozen/)
+  expect(() => { host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session) }).toThrow(/frozen/)
+  expect(() => { host.ctx.sessions.assertToolUse(other.agent.id, other.agent.session) }).not.toThrow()
   await host.ctx.residentControls.releaseResident(id, EDITOR)
   await host.ctx.residents.archive(id, approval)
-  expect(() => host.ctx.sessions.assertUse(parent.id, 'fork')).toThrow(/frozen/)
-  expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).toThrow(/frozen/)
+  expect(() => { host.ctx.sessions.assertUse(parent.id, 'fork') }).toThrow(/frozen/)
+  expect(() => { host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session) }).toThrow(/frozen/)
   const requests = host.adapter.requests.length
-  await running(host, () => child.agent.followup(message('archived work')))
+  await running(host, () => { child.agent.followup(message('archived work')) })
   await child.agent.whenIdle()
   expect(host.adapter.requests).toHaveLength(requests)
   await child.dispose()

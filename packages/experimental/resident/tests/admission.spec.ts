@@ -36,8 +36,8 @@ describe('resident admission preconditions', () => {
     host.ctx.residents.registerAdmissionPrecondition({ deny: resident => resident === id ? '' : undefined })
     await expect(host.ctx.residents.openThread(id, TopicKey('feature/b'))).rejects.toThrow(ResidentAdmissionDenied)
     await expect(host.ctx.residents.openThread(id, TopicKey('feature/b'))).rejects.toMatchObject({ reason: 'Admission was refused.' })
-    expect(() => host.ctx.sessions.assertUse(agent.id, 'fork')).toThrow(SessionUseDenied)
-    expect(() => host.ctx.sessions.assertToolUse(agent.id, agent.session)).toThrow(/refused/)
+    expect(() => { host.ctx.sessions.assertUse(agent.id, 'fork') }).toThrow(SessionUseDenied)
+    expect(() => { host.ctx.sessions.assertToolUse(agent.id, agent.session) }).toThrow(/refused/)
     const started = new Promise<void>((resolve) => {
       host.ctx.on('agent/status', ({ status }) => { if (status === 'running') resolve() })
     })
@@ -53,9 +53,9 @@ describe('resident admission preconditions', () => {
     const parent = await host.ctx.residents.openThread(id, TopicKey('main'))
     const child = await host.ctx.agents.create({ sessionId: SessionId('admission-child'),
       meta: { parentSession: parent.id }, agentOptions: { provider: 'mock', model: 'mock' } })
-    expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).not.toThrow()
+    expect(() => { host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session) }).not.toThrow()
     host.ctx.residents.registerAdmissionPrecondition({ deny: () => 'reconciling' })
-    expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).toThrow(/reconciling/)
+    expect(() => { host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session) }).toThrow(/reconciling/)
   })
 
   it('does not refuse another resident', async () => {

@@ -148,7 +148,8 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
     residentBackfill: config.residentBackfill,
   })
   ctx.effect(function* () {
-    yield ctx.on('session/event', (session, event) => service.observe(session, event))
+    // observe() logs its own recording failures instead of rejecting.
+    yield ctx.on('session/event', (session, event) => { void service.observe(session, event) })
     yield ctx.on('agent/pre-step', async ({ agent, turn }, next) => {
       service.admitSession(agent.session, turn)
       return next()

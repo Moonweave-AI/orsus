@@ -21,7 +21,7 @@ function clientRoot(transport: ClientTransportHooks): { ctx: Context; connection
   const ctx = new Context()
   roots.push(ctx)
   installConnection(ctx, { transport })
-  const handle: ConnectionHandle | undefined = ctx.get(clientConnectionKey)
+  const handle = ctx.get(clientConnectionKey) as ConnectionHandle | undefined
   if (handle === undefined) throw new Error('fixture requires a Client Connection')
   return { ctx, connection: handle }
 }
@@ -49,7 +49,7 @@ function fixture(leaseMs?: number) {
       released.push(proof)
       return new Response(null, { status: 204 })
     }
-    const { rpcId } = JSON.parse(String(init.body)) as { rpcId: string }
+    const { rpcId } = JSON.parse(init.body as string) as { rpcId: string }
     return Response.json({ type: 'server-response', rpcId, result: { ok: true, value: null } })
   })
   return { transport, released }

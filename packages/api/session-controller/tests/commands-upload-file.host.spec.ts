@@ -28,7 +28,7 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
   followup: ReturnType<typeof vi.fn>
   saveFile: ReturnType<typeof vi.fn>
   saveFileStream: ReturnType<typeof vi.fn>
-  saveImages: ReturnType<typeof vi.fn>
+  saveImages: ReturnType<typeof vi.fn<() => Promise<readonly ImageAttachmentRef[]>>>
   disposeAgent: () => Promise<void>
   uploadRoute: (request: Request) => Promise<Response>
 }> {

@@ -68,6 +68,7 @@ function message(text: string) {
 
 describe('committed turn lifetime', () => {
   it.each(['aborted', 'error'] as const)('invalidates the producer token at the actual %s turn commit', async (kind) => {
+    // oxlint-disable-next-line typescript/unbound-method -- The harness members are closures that use no receiver.
     const { ctx, service, agent, adapter, read, tool, run } = await loopHost()
     let token: AutonomyTurnToken | undefined
     let verifiedBeforeEnd: boolean | undefined

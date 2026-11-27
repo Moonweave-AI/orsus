@@ -173,7 +173,7 @@ describe('client bundle dynamic imports', () => {
     expect(readFileSync(join(root, 'lib', newChunk), 'utf8')).toContain('"rebuilt"')
     expect(readOldChunk()).toContain('"terminal"')
     const mapSources = (file: string): string[] => {
-      const map: { sources: string[] } = JSON.parse(readFileSync(join(root, 'lib', `${file}.map`), 'utf8'))
+      const map = JSON.parse(readFileSync(join(root, 'lib', `${file}.map`), 'utf8')) as { sources: string[] }
       return map.sources.map(source => resolve(root, 'lib', source))
     }
     expect(mapSources(`${prefix}.js`)).toContain(join(root, 'lib/types/client/index.js'))
@@ -200,7 +200,7 @@ describe('client bundle dynamic imports', () => {
         bundles.push(...await build({ ...config, cwd: root, config: false, tsconfig: false, watch: true,
           onSuccess: () => { ready.add(config) }, exports: false, report: false, logLevel: 'info' }))
       }
-      await vi.waitFor(() => expect(ready.size).toBe(configs.length), { timeout: 5_000 })
+      await vi.waitFor(() => { expect(ready.size).toBe(configs.length) }, { timeout: 5_000 })
       const previous = entries.map(file => readFileSync(join(lib, file), 'utf8'))
       const oldChunks = readdirSync(lib).filter(file => /^client\.(?:browser|node)\.terminal-.+\.js$/.test(file))
       expect(oldChunks).toHaveLength(2)

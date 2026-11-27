@@ -24,7 +24,7 @@ export interface MemoryClock extends Pick<Clock, 'now'> {
 
 /** Shared wall time with native Node timers that allow the process to exit while pending. */
 export const systemClock: MemoryClock = {
-  now: sharedSystemClock.now,
+  now: () => sharedSystemClock.now(),
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs).unref(),
   clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>) },
 }

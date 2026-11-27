@@ -37,8 +37,8 @@ describe('built-in classification', () => {
     const c = classifier()
     expect(classOf(c, 'write', { file_path: 'a.txt' })).toEqual({ kind: 'class', actionClass: 'write-domain' })
     expect(classOf(c, 'edit', { file_path: '/work/tree/a.txt' })).toEqual({ kind: 'class', actionClass: 'write-domain' })
-    expect(classOf(c, 'write', { file_path: '/etc/hosts' })).toMatchObject({ kind: 'scope-violation', reason: expect.stringContaining('/etc/hosts') })
-    expect(classOf(c, 'write', { file_path: '/etc/hosts' }, [])).toMatchObject({ reason: expect.stringContaining('no writable directory') })
+    expect(classOf(c, 'write', { file_path: '/etc/hosts' })).toMatchObject({ kind: 'scope-violation', reason: expect.stringContaining('/etc/hosts') as string })
+    expect(classOf(c, 'write', { file_path: '/etc/hosts' }, [])).toMatchObject({ reason: expect.stringContaining('no writable directory') as string })
   })
 
   it('treats a write without a readable path as a scope violation', () => {

@@ -32,7 +32,7 @@ describe('resident charter read tool', () => {
     expect(registry.get('resident_charter_apply', scope)).toBeUndefined()
     expect(read?.output.schema).toMatchObject({
       type: 'object', additionalProperties: false,
-      required: expect.arrayContaining(['residentId', 'revision', 'autonomy', 'duties', 'personaPage']),
+      required: expect.arrayContaining(['residentId', 'revision', 'autonomy', 'duties', 'personaPage']) as object,
     })
     expect(read?.presentCall?.({})).toMatchObject({ title: 'Read charter' })
     const active = await call(ctx, 'resident_charter_read', {}, agent)

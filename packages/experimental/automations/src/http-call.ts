@@ -117,6 +117,7 @@ async function executeHttpCall(
     if (error instanceof Error) throw error
     throw new Error('the HTTP call failed')
   }
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the call is awaited.
   if (context.signal.aborted) throw aborted()
   const text = await readLimited(response, options.maxBodyBytes)
   if (!response.ok) throw new Error(`the endpoint answered HTTP ${response.status}: ${text.slice(0, 200)}`)

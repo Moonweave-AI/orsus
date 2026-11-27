@@ -42,7 +42,7 @@ it('records current literal identity, restores it after a checkpoint, and clears
   delete diagnostics.agent
   const diagnosticPrompt = await ctx.systemPrompt.assemble(diagnostics)
   expect(diagnosticPrompt.contexts).not.toContainEqual(expect.objectContaining({
-    text: expect.stringContaining('Resident name:'),
+    text: expect.stringContaining('Resident name:') as string,
   }))
   const messages = () => agent.session.snapshotEvents().flatMap(event =>
     event.type === 'user/message' && event.data.source.kind === 'runtime-context' ? [event] : [])
@@ -50,12 +50,12 @@ it('records current literal identity, restores it after a checkpoint, and clears
   const [first] = messages()
   expect(first?.data.source).toMatchObject({ sections: [{ name: 'resident:identity' }] })
   expect(first?.data.content).toEqual([{
-    type: 'text', text: expect.stringContaining('Escalation: ["Space owner","unresolved-human","Reviewer"]'),
+    type: 'text', text: expect.stringContaining('Escalation: ["Space owner","unresolved-human","Reviewer"]') as string,
   }])
-  expect(first?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Purpose: "Check {{model}} literally."') }])
+  expect(first?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Purpose: "Check {{model}} literally."') as string }])
   expect(first?.data.content).toEqual([{
     type: 'text',
-    text: expect.stringContaining('Duties: [{"kind":"routine","summary":"Review evidence."},{"kind":"routine","summary":"review"}]'),
+    text: expect.stringContaining('Duties: [{"kind":"routine","summary":"Review evidence."},{"kind":"routine","summary":"review"}]') as string,
   }])
   await ctx.sessionPersistence.flush()
   expect((await storedEvents(ctx, agent.id)).some(event => event.seq === first?.seq
@@ -89,7 +89,7 @@ it('records current literal identity, restores it after a checkpoint, and clears
 
   await ctx.residents.amendCharter(id, { purpose: 'New purpose.' }, 1)
   await prompt(ctx, agent.id, 'Read the current charter.')
-  expect(messages().at(-1)?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Purpose: "New purpose."') }])
+  expect(messages().at(-1)?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('Purpose: "New purpose."') as string }])
 
   const forkId = SessionId('ordinary-resident-fork')
   const child = ctx.sessions.fork(agent.session, undefined, SessionId('resident-fork-seed'))
@@ -107,7 +107,7 @@ it('records current literal identity, restores it after a checkpoint, and clears
     event.type === 'user/message' && event.data.source.kind === 'runtime-context')
   expect(persistedContexts[1]).toMatchObject({ data: { content: first.data.content } })
   expect(persistedContexts.at(-1)).toMatchObject({
-    data: { content: [{ type: 'text', text: expect.stringContaining('Purpose: "New purpose."') }] },
+    data: { content: [{ type: 'text', text: expect.stringContaining('Purpose: "New purpose."') as string }] },
   })
   expect(compactedLog.some(event => event.type === 'compaction/summary' && event.data.shadowedSeqs.includes(first.seq))).toBe(true)
   const forkLog = await storedEvents(ctx, fork.id)
@@ -130,7 +130,7 @@ it('uses the charter identifier when a resident escalation name is unavailable',
   await prompt(ctx, agent.id, 'Start.')
   const context = adapter.requests[0]?.messages.find(message =>
     message.role === 'user' && message.source?.kind === 'runtime-context')
-  expect(context?.content).toEqual([{ type: 'text', text: expect.stringContaining(`Escalation: ["${peer.id}"]`) }])
+  expect(context?.content).toEqual([{ type: 'text', text: expect.stringContaining(`Escalation: ["${peer.id}"]`) as string }])
 })
 
 it('keeps the last assembled identity available while an admitted request unwinds during unload', async () => {
@@ -162,7 +162,7 @@ it('keeps the last assembled identity available while an admitted request unwind
     }).toBe(true)
     const refreshed = ctx.systemPrompt.refreshContext(assembly, scope)
     expect(refreshed.contexts).toContainEqual(expect.objectContaining({
-      name: 'resident:identity', text: expect.stringContaining('Resident name: "Ada"'),
+      name: 'resident:identity', text: expect.stringContaining('Resident name: "Ada"') as string,
     }))
   } finally {
     release.resolve(undefined)
@@ -323,7 +323,7 @@ it('renders a queued experiment identity until the claiming turn ends', async ()
   const unreadAssembly = await ctx.systemPrompt.assemble(assembleContextFor(unread))
   expect(unreadAssembly.contexts).toContainEqual(expect.objectContaining({
     name: 'resident:identity',
-    text: expect.stringContaining('Purpose: "Live charter"'),
+    text: expect.stringContaining('Purpose: "Live charter"') as string,
   }))
 })
 

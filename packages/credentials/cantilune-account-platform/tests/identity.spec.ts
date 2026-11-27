@@ -148,8 +148,8 @@ it('enforces a local password retry window across repeated checks and then accep
   await f.account.signOut(client())
   const signIn = (address: string, password: string) => f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', address, password)
   await expect(signIn(email, 'Wrong-password1')).rejects.toThrow()
-  expect(await signIn(email.toUpperCase(), 'Wrong-password2')).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) })
-  expect(await signIn(email, correct)).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) })
+  expect(await signIn(email.toUpperCase(), 'Wrong-password2')).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) as number })
+  expect(await signIn(email, correct)).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) as number })
   await expect.poll(async () => (await signIn(email, correct)).status, { timeout: 4000 }).toBe('credential-stored')
 })
 
@@ -198,7 +198,7 @@ it('trades a code delivered to the isolated mailbox for a new password', async (
   const deliveries = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     expect(requestUrl(input)).toBe('https://api.resend.com/emails')
     expect(init?.method).toBe('POST')
-    const message = JSON.parse(String(init?.body)) as { to: string[]; text: string }
+    const message = JSON.parse(init?.body as string) as { to: string[]; text: string }
     expect(message.to).toEqual([email])
     code = message.text.trim().split('\n').at(-1)
     return Response.json({ id: 'isolated' })

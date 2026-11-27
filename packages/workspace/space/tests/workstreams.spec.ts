@@ -55,7 +55,7 @@ it('files captures in one reserved project across concurrent members, request re
   await expect(restored.captureTask(first)).resolves.toEqual(one)
   await expect(restored.captureTask({ ...first, title: 'Different task' })).rejects.toMatchObject({ code: 'page/revision-conflict' })
   expect(restored.projectOverview(one.projectId, 'owner')).toMatchObject({
-    title: 'Captured Work', taskIds: expect.arrayContaining([one.id, two.id]),
+    title: 'Captured Work', taskIds: expect.arrayContaining([one.id, two.id]) as object,
   })
 })
 

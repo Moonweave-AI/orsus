@@ -37,7 +37,7 @@ describe('Autonomy with the Resident tool policy in Loader composition', () => {
   })
 
   it('does not publish services when the policy seat withdraws during storage open', async () => {
-    const entered = Promise.withResolvers<{ ctx: Context; withdraw: () => void }>()
+    const entered = Promise.withResolvers<{ ctx: Context; withdraw: () => void | Promise<void> }>()
     const release = Promise.withResolvers<undefined>()
     const register = vi.fn(() => () => {})
     const close = vi.fn()
@@ -79,7 +79,7 @@ describe('Autonomy with the Resident tool policy in Loader composition', () => {
   it('withdraws both services when the policy seat is removed after readiness', async () => {
     const unregister = vi.fn()
     const register = vi.fn(() => unregister)
-    let withdraw: (() => void) | undefined
+    let withdraw: (() => void | Promise<void>) | undefined
     const { ctx, plugin } = await loadAutonomy(false, (ctx) => {
       withdraw = ctx.provide('residentToolPolicy', { register })
     })

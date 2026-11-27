@@ -40,6 +40,7 @@ const row = (id: string): Row => rows.find(entry => entry.id === id)!
 /** Evaluate a `!!js` node against a fake process environment, as the loader does at activation. */
 function evaluate(value: unknown, env: Env): unknown {
   if (typeof value === 'object' && value !== null && '__jsExpr' in value) {
+    // oxlint-disable-next-line typescript/no-implied-eval, typescript/no-unsafe-call -- Runs the profile's !!js node as the loader does.
     return new Function('process', `return (${(value as Expression).__jsExpr})`)({ env })
   }
   if (Array.isArray(value)) return value.map(item => evaluate(item, env))
@@ -93,7 +94,7 @@ describe('organization system profile bundle', () => {
 
   it('lists services after the services they inject and pages after the Host services they read', () => {
     const ids = rows.map(entry => entry.id)
-    const before = (first: string, second: string): void => expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second))
+    const before = (first: string, second: string): void => { expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second)) }
     before('human-inbox', 'org')
     before('resident', 'duty')
     before('org', 'agent-bus')
@@ -120,7 +121,7 @@ describe('organization system profile bundle', () => {
   })
 
   describe.each([
-    ['without overrides', {} as Env, '$local', 'cantilune-official/deepseek-flash'],
+    ['without overrides', {}, '$local', 'cantilune-official/deepseek-flash'],
     ['with both overrides', { DSH_ORG_OWNER_PRINCIPAL: 'alice', DSH_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
     ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, '$local', 'cantilune-official/deepseek-flash'],
   ])('resolved configuration %s', (_label, env, owner, triage) => {

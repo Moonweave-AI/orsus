@@ -16,7 +16,7 @@ describe('standalone Host unary SDK', () => {
   it('sends only the dedicated Authorization header with the correlated unary envelope', async () => {
     const credential = 'Bearer fixture-credential'
     const fetch = vi.fn(async (url: URL, init: RequestInit) => {
-      const message = JSON.parse(String(init.body))
+      const message = JSON.parse(init.body as string) as { rpcId: string }
       expect(url.href).toBe('http://127.0.0.1:3080/api/watchdog/heartbeat')
       expect(new Headers(init.headers).get('authorization')).toBe(credential)
       expect(init).toMatchObject({ method: 'POST', cache: 'no-store', redirect: 'error' })

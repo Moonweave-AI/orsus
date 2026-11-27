@@ -48,7 +48,7 @@ function authorizerLevel(residents: unknown, authorizer: string): Level | undefi
   if (!isRecord(residents) || typeof residents.get !== 'function') return undefined
   let view: unknown
   try {
-    view = residents.get(authorizer)
+    view = Reflect.apply(residents.get, residents, [authorizer])
   } catch (error: unknown) {
     void error
     return undefined

@@ -175,6 +175,7 @@ export class ScheduleService extends TypertRemoteService {
       // legacy stream must warn here instead of blocking Session creation.
       let activeLegacy = 0
       try {
+        // oxlint-disable-next-line typescript/no-deprecated -- Explicit warning for legacy Schedule history.
         activeLegacy = foldScheduleEvents(session.ownEvents()).active.length
       } catch (error: unknown) {
         /* v8 ignore next -- foldScheduleEvents normalizes every rejected stream to ScheduleLogError. */
@@ -402,6 +403,7 @@ export class ScheduleService extends TypertRemoteService {
    */
   @Remote({ resources: { session: request => request.sessionId } })
   async setPaused(request: SchedulePauseRequest, signal?: AbortSignal): Promise<SchedulePauseResult> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (typeof request?.paused !== 'boolean') throw new ScheduleInputError('invalid_rule', 'Pause state must be boolean.')
     return this.serialize<SchedulePauseResult>(async () => {
       const tasks = (await this.getDomain()).table('tasks')
@@ -436,6 +438,7 @@ export class ScheduleService extends TypertRemoteService {
    */
   @Remote({ resources: { session: request => request.sessionId } })
   async setTrashed(request: ScheduleTrashRequest, signal?: AbortSignal): Promise<{ readonly stored: boolean }> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (typeof request?.trashed !== 'boolean') throw new ScheduleInputError('invalid_rule', 'Trash state must be boolean.')
     return this.serialize(async () => {
       const tasks = (await this.getDomain()).table('tasks')
@@ -469,6 +472,7 @@ export class ScheduleService extends TypertRemoteService {
    */
   @Remote({ resources: { session: request => request.sessionId } })
   async runNow(request: ScheduleRunNowRequest, signal?: AbortSignal): Promise<ScheduleRunNowResult> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (typeof request?.requestId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/u.test(request.requestId)) {
       throw new ScheduleInputError('invalid_rule', 'Run request id is invalid.')
     }

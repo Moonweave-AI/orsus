@@ -24,9 +24,9 @@ type Intent = 'login' | 'register'
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
   const recoveryCopy = api.id === 'zh-CN' ? zh : en
-  const [offline, setOffline] = useState(() => navigator.onLine === false)
+  const [offline, setOffline] = useState(() => !navigator.onLine)
   useEffect(() => {
-    const sync = () => setOffline(navigator.onLine === false)
+    const sync = () => { setOffline(!navigator.onLine) }
     window.addEventListener('online', sync)
     window.addEventListener('offline', sync)
     return () => {
@@ -328,7 +328,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     setWaitSeconds(0)
     if (waitingId === undefined) return
     const startedAt = Date.now()
-    const timer = setInterval(() => setWaitSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    const timer = setInterval(() => { setWaitSeconds(Math.floor((Date.now() - startedAt) / 1000)) }, 1000)
     return () => { clearInterval(timer) }
   }, [waitingId])
 
@@ -418,7 +418,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         </form>
         {page === 'profile' && <WelcomeProfile api={api} />}
         {page === 'recovery' && <div className="key-form">
-          <PasswordRecovery headingId="recovery-title" initialEmail={email} actions={api} t={key => recoveryCopy[key]} onBack={() => openAccount('login')} />
+          <PasswordRecovery headingId="recovery-title" initialEmail={email} actions={api} t={key => recoveryCopy[key]} onBack={() => { openAccount('login') }} />
         </div>}
         <form id="account-form" className="key-form" hidden={page !== 'credentials'} noValidate onSubmit={(event) => { void submitAccount(event) }}>
           <header className="key-heading"><h1 id="account-title">{intent === 'register' ? m.welcomeRegisterTitle : m.welcomeSignInTitle}</h1>

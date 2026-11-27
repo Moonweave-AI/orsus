@@ -144,6 +144,7 @@ export class ResidentThreads {
         this.ensureIdentity(agent, thread.residentId)
         if (!this.ownedAgents.has(agent) && (thread.kind === 'main' || thread.kind === 'work')) {
           const binding = await this.bindCharter(agent.ctx, thread.residentId, false)
+          // oxlint-disable-next-line typescript/no-unnecessary-condition -- close() can run during the await.
           if (this.disposed) binding.dispose()
           else this.resumedCharters.set(agent, binding.dispose)
         }

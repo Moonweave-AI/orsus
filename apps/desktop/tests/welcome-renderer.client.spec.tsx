@@ -434,6 +434,7 @@ it.each([
   const close = vi.fn()
   vi.useFakeTimers()
   try {
+    // oxlint-disable-next-line typescript/no-implied-eval, typescript/no-unsafe-call -- Runs the page's own inline script under test.
     new Function('document', 'window', script)(page, { close })
     vi.advanceTimersByTime(5000)
     expect(close).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0)

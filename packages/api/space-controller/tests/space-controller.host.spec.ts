@@ -434,7 +434,7 @@ it('checks current comment access and agent availability before opening a conver
     expiresAt: null, actorId: 'owner' }
   const previewId = await space.share({ ...grant, previewId: null })
   await space.share({ ...grant, previewId })
-  expect(() => space.assertPageAction(member.pageId, guest.principalId, 'read')).not.toThrow()
+  expect(() => { space.assertPageAction(member.pageId, guest.principalId, 'read') }).not.toThrow()
   await expect(controller.openAgentConversation({ agentId: member.id, actorId: guest.principalId }))
     .rejects.toMatchObject({ code: 'page/forbidden' })
   await space.setAgentStatus(member.id, 'archived')
@@ -569,7 +569,7 @@ describe('space file commands', () => {
 
     await writeFile(path, 'New measurement')
     const restored = await controller.restore(restore)
-    expect(restored).toMatchObject({ previewId: null, revision: { id: expect.any(String), text: 'Original measurement' } })
+    expect(restored).toMatchObject({ previewId: null, revision: { id: expect.any(String) as string, text: 'Original measurement' } })
     expect(await readFile(path, 'utf8')).toBe('Original measurement')
     expect(space.getPage(pageId)?.headRevisionId).toBe(restored.revision?.id)
     expect(space.listRevisions(pageId).map(revision => revision.id))
@@ -748,7 +748,7 @@ it('stores a nested task plan and recalculates progress after accepting and drop
   await expect(controller.savePlan({ taskPageId: prerequisite.page.id, items: [], dependsOn: [task.page.id] }))
     .rejects.toThrow('dependency cycle')
   expect(items()).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: accepted.id, state: 'accepted', acceptedBy: 'owner', acceptedAt: expect.any(String) }),
+    expect.objectContaining({ id: accepted.id, state: 'accepted', acceptedBy: 'owner', acceptedAt: expect.any(String) as string }),
     expect.objectContaining({ id: dropped.id, state: 'dropped', countable: false }),
   ]))
   const saved = space.snapshot(created.id)
@@ -802,8 +802,8 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
   await halt('waiting', 2)
   expect((await transition('running')).page.status).toBe('running')
   await halt('failed', 3)
-  await expect.poll(() => space.getRun(first.run.id)).toMatchObject({ sessionId, endedAt: expect.any(String),
-    sessionSeqTo: expect.any(Number),
+  await expect.poll(() => space.getRun(first.run.id)).toMatchObject({ sessionId, endedAt: expect.any(String) as string,
+    sessionSeqTo: expect.any(Number) as number,
     failure: { code: 'manual', message: 'The task was marked failed by owner.' } })
   expect(agent.session.deriveMessages().filter(message => message.role === 'user'
     && message.content.some(part => part.type === 'text' && part.text.startsWith('Resume the task from its saved work set'))))
@@ -837,7 +837,7 @@ it('pauses, resumes, and retries a task in the same retained Session', async () 
   expect(adapter.requests.at(-1)?.signal?.aborted).toBe(true)
   await agent.whenIdle()
   await expect.poll(() => space.getRun(third.run.id)).toMatchObject({
-    attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String), sessionSeqTo: expect.any(Number),
+    attempt: 3, sessionId, phase: 'cancelled', endedAt: expect.any(String) as string, sessionSeqTo: expect.any(Number) as number,
   })
   expect(space.getPage(task.page.id)?.status).toBe('cancelled')
   expect(adapter.requests.map(request => request.sessionId)).toEqual([sessionId, sessionId, sessionId, sessionId, sessionId])
@@ -938,13 +938,13 @@ it('reads a pinned task input and writes only delegated outputs during the activ
     pageId: input.page.id, revisionId: input.revision.id,
     body: { kind: 'text', text: 'Original measurement', mediaType: 'text/plain' },
   }) }])
-  expect(resultText('read-outside')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
-  expect(resultText('write-input')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') })
-  expect(resultText('blank-title')).toContainEqual({ type: 'text', text: expect.stringContaining('an output page needs a title') })
+  expect(resultText('read-outside')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') as string })
+  expect(resultText('write-input')).toContainEqual({ type: 'text', text: expect.stringContaining('outside the current authorized execution scope') as string })
+  expect(resultText('blank-title')).toContainEqual({ type: 'text', text: expect.stringContaining('an output page needs a title') as string })
   expect(resultText('create-after-revocation')).toContainEqual({
-    type: 'text', text: expect.stringContaining('outside the current authorized execution scope'),
+    type: 'text', text: expect.stringContaining('outside the current authorized execution scope') as string,
   })
-  expect(resultText('write-while-waiting')).toContainEqual({ type: 'text', text: expect.stringContaining('no longer accepts model operations') })
+  expect(resultText('write-while-waiting')).toContainEqual({ type: 'text', text: expect.stringContaining('no longer accepts model operations') as string })
   expect(space.getTaskEvidenceReads(run.id, 'owner')).toMatchObject([{
     reference: { target: { sourceKind: 'space', scopeId: created.id, objectId: input.page.id },
       selection: { mode: 'pinned', versionId: input.revision.id } },
@@ -975,8 +975,8 @@ it('reads a pinned task input and writes only delegated outputs during the activ
     .items.filter(item => item.action === 'write-page' || item.action === 'create-page')
   expect(activity).toHaveLength(2)
   expect(activity).toEqual(expect.arrayContaining([
-    expect.objectContaining({ action: 'create-page', actorId: member.id, target: expect.objectContaining({ pageId: child.id }) }),
-    expect.objectContaining({ action: 'write-page', actorId: member.id, target: expect.objectContaining({ pageId: output.page.id }) }),
+    expect.objectContaining({ action: 'create-page', actorId: member.id, target: expect.objectContaining({ pageId: child.id }) as object }),
+    expect.objectContaining({ action: 'write-page', actorId: member.id, target: expect.objectContaining({ pageId: output.page.id }) as object }),
   ]))
   expect(adapter.requests).toHaveLength(10)
   expect(adapter.requests.every(request => request.sessionId === sessionId)).toBe(true)
@@ -1014,10 +1014,10 @@ it('delivers a task tool message only to the selected human collaborator', async
   const roster = resultText('list-peers')?.[0]
   if (roster?.type !== 'text') throw new Error('The collaborator list was not returned as text')
   expect(JSON.parse(roster.text)).toMatchObject([{ id: reviewer.principalId, kind: 'human', name: 'Reviewer' }])
-  expect(resultText('outside-peer')).toContainEqual({ type: 'text', text: expect.stringContaining('select an active collaborator') })
-  expect(resultText('blank-message')).toContainEqual({ type: 'text', text: expect.stringContaining('a collaborator message needs text') })
+  expect(resultText('outside-peer')).toContainEqual({ type: 'text', text: expect.stringContaining('select an active collaborator') as string })
+  expect(resultText('blank-message')).toContainEqual({ type: 'text', text: expect.stringContaining('a collaborator message needs text') as string })
   expect(resultText('notify-peer')).toEqual([{ type: 'text', text: JSON.stringify({ delivered: true, sessionId: null }) }])
-  expect(resultText('delegate-disabled')).toContainEqual({ type: 'text', text: expect.stringContaining('does not allow agent-started tasks') })
+  expect(resultText('delegate-disabled')).toContainEqual({ type: 'text', text: expect.stringContaining('does not allow agent-started tasks') as string })
   expect(space.snapshot(created.id, reviewer.principalId).notices).toMatchObject([
     { kind: 'mention', pageId: task.page.id, recipientPrincipalId: reviewer.principalId, summary: message },
   ])
@@ -1508,7 +1508,7 @@ it('keeps a newer settings policy intact after a stale save and applies it to or
   expect(relaxed.revision).toBe(saved.revision + 1)
   expect(space.getSpace(spaceId)?.settings).toEqual({ ...before, ...settings, orgStructureMinRole: 'admin', revision: relaxed.revision })
   const pending = await controller.updatePage(move)
-  expect(pending).toMatchObject({ page: null, previewId: expect.any(String) })
+  expect(pending).toMatchObject({ page: null, previewId: expect.any(String) as string })
   expect(space.getPage(page.page.id)?.parentId).toBeNull()
   await controller.updatePage({ ...move, previewId: pending.previewId })
   expect(space.getPage(page.page.id)?.parentId).toBe(parent.page.id)

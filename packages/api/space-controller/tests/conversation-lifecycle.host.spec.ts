@@ -255,7 +255,7 @@ it('keeps an active task attached when reopening and relays only through its cur
   expect(adapter.requests).toHaveLength(1)
   expect(space.teamActivity({ spaceId: created.id, actorId: 'owner', memberId: sender.id, limit: 20, cursor: null })
     .items.filter(item => item.action === 'collaborator-message')).toEqual([expect.objectContaining({
-    detail: request.text, target: expect.objectContaining({ pageId: recipient.pageId }),
+    detail: request.text, target: expect.objectContaining({ pageId: recipient.pageId }) as object,
   })])
 })
 
@@ -325,7 +325,7 @@ it.each(['persona', 'prepare', 'stream', 'empty stream'] as const)('fails a pend
     commentId = submitted.comment.id
     expect(submitted.mentioned).toBe(true)
     await expect.poll(() => ({ entered, error: current()?.replyError })).toEqual({ entered: true, error: null })
-    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
+    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) as string })
     await space.removeMember(created.id, 'owner', member.id)
   } finally {
     release.resolve(undefined)
@@ -387,7 +387,7 @@ it('drains an automatic reply during controller unload and keeps an ordinary Ses
     expect(ctx.agents.get(sessionId)?.session.header.cwd).toBe(ordinaryAgent.session.header.cwd)
     unloading = controllerPlugin.dispose()
     await expect.poll(() => preparing?.aborted).toBe(true)
-    expect(current()).toMatchObject({ replyState: 'failed', replyError: expect.stringContaining('Space controller stopped') })
+    expect(current()).toMatchObject({ replyState: 'failed', replyError: expect.stringContaining('Space controller stopped') as string })
   } finally {
     release.resolve(undefined)
     try {
@@ -566,7 +566,7 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
       expect(reported.errors[1]).toBeInstanceOf(Error)
       expect(reported.errors).toEqual([
         expect.objectContaining({ code: 'page/forbidden', message: 'the mentioned AI member is no longer active in this space' }),
-        expect.objectContaining({ message: expect.stringContaining('failure receipt unavailable') }),
+        expect.objectContaining({ message: expect.stringContaining('failure receipt unavailable') as string }),
       ])
       expect(space.listComments(page.page.id)).toEqual([expect.objectContaining({ id: commentId, replyState: 'pending' })])
       expect(receipt.get(commentId)).toMatchObject({ state: 'pending', error: null })
@@ -578,12 +578,12 @@ it('reports a refused receipt write and retains the graceful shutdown repair aft
     await controllerPlugin.dispose()
     await registryPlugin.dispose()
     expect(receipt.get(commentId)).toMatchObject({
-      state: 'failed', error: expect.stringContaining('interrupted by a host restart'),
+      state: 'failed', error: expect.stringContaining('interrupted by a host restart') as string,
     })
   }
   const restored = await boot()
   expect(restored.space.listComments(page.page.id)).toEqual([expect.objectContaining({
-    id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart'),
+    id: commentId, replyState: 'failed', replyError: expect.stringContaining('interrupted by a host restart') as string,
   })])
   expect(restored.adapter.requests).toEqual([])
 })
@@ -618,7 +618,7 @@ it('answers the next mention after Session creation and its failure receipt both
     release.resolve(undefined)
 
     const nextComment = () => comments().find(comment => comment.id === next.comment.id)
-    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) as string })
     expect(reported).toBeInstanceOf(AggregateError)
     if (!(reported instanceof AggregateError)) throw new Error('The failure receipt was not reported')
     expect(reported.errors).toHaveLength(2)
@@ -820,7 +820,7 @@ it.each(['resolved', 'deleted'] as const)('skips a nested mention in a discussio
     const current = () => comments().find(comment => comment.id === nested.comment.id)
     expect(nested.mentioned).toBe(true)
     await expect.poll(() => prepare).toHaveBeenCalledOnce()
-    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) })
+    expect(current()).toMatchObject({ replyState: 'pending', sessionId: expect.any(String) as string })
     const skippedSessionId = current()?.sessionId
     if (skippedSessionId == null) throw new Error('The skipped mention did not retain its Session')
     let nextPage = page
@@ -833,7 +833,7 @@ it.each(['resolved', 'deleted'] as const)('skips a nested mention in a discussio
     } else {
       expect(await controller.resolveComment({ commentId: parent.id, resolved: true, actorId: 'owner' }))
         .toEqual({ commentId: root.id })
-      expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) }))
+      expect(comments()).toContainEqual(expect.objectContaining({ id: root.id, resolvedBy: 'owner', resolvedAt: expect.any(String) as string }))
     }
     const next = await controller.addComment({ ...mention, pageId: nextPage.page.id, revisionId: nextPage.revision.id,
       body: 'Check the measurements in this new discussion.' })
@@ -842,7 +842,7 @@ it.each(['resolved', 'deleted'] as const)('skips a nested mention in a discussio
 
     const nextComments = () => space.listComments(nextPage.page.id)
     const nextComment = () => nextComments().find(comment => comment.id === next.comment.id)
-    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    await expect.poll(nextComment).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) as string })
     const skipped = ctx.agents.get(SessionId(skippedSessionId))
     if (skipped === undefined) throw new Error('The skipped Agent was not published')
     expect(skipped.session.deriveMessages()).toEqual([])
@@ -883,7 +883,7 @@ it('skips closed mentions before opening a Session or binding its work set', asy
     release.resolve(undefined)
 
     const find = (commentId: string) => comments().find(comment => comment.id === commentId)
-    await expect.poll(() => find(third.comment.id)).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+    await expect.poll(() => find(third.comment.id)).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) as string })
     const firstComment = find(first.comment.id)
     const skippedSessionId = firstComment?.sessionId
     if (skippedSessionId == null) throw new Error('The first discussion did not retain its opened Session')
@@ -927,7 +927,7 @@ it('records a citation without a Session sequence and reports a primitive page-r
   await expect(replies.get(first.comment.id)).resolves.toBeUndefined()
   const comments = () => space.listComments(page.page.id)
   const answered = comments().find(comment => comment.id === first.comment.id)
-  expect(answered).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) })
+  expect(answered).toMatchObject({ replyState: 'answered', sessionId: expect.any(String) as string })
   expect(space.snapshot(created.id).citations).toEqual([
     expect.objectContaining({ sessionId: answered?.sessionId, sessionSeq: null, pageId: page.page.id,
       revisionId: page.revision.id, includedInPrompt: true }),
@@ -935,7 +935,7 @@ it('records a citation without a Session sequence and reports a primitive page-r
   const second = await space.addComment({ ...mention, body: failedBody })
   await expect(replies.get(second.comment.id)).resolves.toBeUndefined()
   expect(comments().find(comment => comment.id === second.comment.id)).toMatchObject({
-    replyState: 'failed', replyError: 'reply failed', sessionId: expect.any(String),
+    replyState: 'failed', replyError: 'reply failed', sessionId: expect.any(String) as string,
   })
   expect(comments().filter(comment => comment.parentId !== null)).toEqual([
     expect.objectContaining({ parentId: first.comment.id, body: 'The page was reviewed.' }),

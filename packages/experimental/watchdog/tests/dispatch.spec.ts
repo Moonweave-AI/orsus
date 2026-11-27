@@ -93,7 +93,7 @@ describe('additive Gateway methods', () => {
 
 it('the standalone client validates additive responses while retaining literal legacy response schemas', async () => {
   const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-    const request = JSON.parse(String(init?.body)) as { rpcId: string }
+    const request = JSON.parse(init?.body as string) as { rpcId: string }
     return Response.json({ type: 'server-response', rpcId: request.rpcId,
       result: { ok: true, value: { recorded: true, enforced: true } },
     })
@@ -130,7 +130,7 @@ it('validates every standalone client method over the SDK transport', async () =
   let value: unknown
   let refused = false
   vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-    const request = JSON.parse(String(init?.body)) as { rpcId: string }
+    const request = JSON.parse(init?.body as string) as { rpcId: string }
     return Response.json({ type: 'server-response', rpcId: request.rpcId,
       result: refused ? { ok: false, error: { code: 'gateway/bad-request', message: 'refused', details: {} } } : { ok: true, value },
     })

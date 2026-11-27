@@ -75,14 +75,14 @@ describe('SessionStore.fork', () => {
       const open = Promise.withResolvers<undefined>()
       const left = owner.ctx.sessions.withPersistenceWrite(first, 'resume', async () => {
         await open.promise
-        expect(() => sessions.assertPersistenceWrite(second, 'resume')).toThrow('No writer grant.')
-        expect(() => sessions.assertPersistenceWrite(first, 'create')).toThrow('No writer grant.')
+        expect(() => { sessions.assertPersistenceWrite(second, 'resume') }).toThrow('No writer grant.')
+        expect(() => { sessions.assertPersistenceWrite(first, 'create') }).toThrow('No writer grant.')
         sessions.assertPersistenceWrite(first, 'resume')
-        expect(() => sessions.assertPersistenceWrite(first, 'resume')).toThrow('No writer grant.')
+        expect(() => { sessions.assertPersistenceWrite(first, 'resume') }).toThrow('No writer grant.')
       })
       const right = owner.ctx.sessions.withPersistenceWrite(second, 'create', async () => {
         await open.promise
-        expect(() => sessions.assertPersistenceWrite(first, 'create')).toThrow('No writer grant.')
+        expect(() => { sessions.assertPersistenceWrite(first, 'create') }).toThrow('No writer grant.')
         sessions.assertPersistenceWrite(second, 'create')
       })
       open.resolve(undefined)
@@ -90,14 +90,14 @@ describe('SessionStore.fork', () => {
 
       const later = Promise.withResolvers<undefined>()
       const escaped = await owner.ctx.sessions.withPersistenceWrite(first, 'resume', () => Promise.resolve({
-        pending: later.promise.then(() => sessions.assertPersistenceWrite(first, 'resume')),
+        pending: later.promise.then(() => { sessions.assertPersistenceWrite(first, 'resume') }),
       }))
       later.resolve(undefined)
       await expect(escaped.pending).rejects.toThrow('No writer grant.')
 
       await owner.ctx.sessions.withPersistenceWrite(first, 'resume', () => {
         permission = false
-        expect(() => sessions.assertPersistenceWrite(first, 'resume')).toThrow('No writer grant.')
+        expect(() => { sessions.assertPersistenceWrite(first, 'resume') }).toThrow('No writer grant.')
         return Promise.resolve()
       })
     } finally {
@@ -135,17 +135,17 @@ describe('SessionStore.fork', () => {
       const first = sessions.prepare(id)
       const stop = sessions.registerUseAuthority('resident', request =>
         request.sessionId === id ? { allowed: true } : undefined)
-      expect(() => sessions.assertToolUse(id, first)).toThrow('no longer the live managed Session')
+      expect(() => { sessions.assertToolUse(id, first) }).toThrow('no longer the live managed Session')
       const detach = sessions.enter(first)
-      expect(() => sessions.assertToolUse(id, first)).not.toThrow()
+      expect(() => { sessions.assertToolUse(id, first) }).not.toThrow()
       detach()
       const replacement = sessions.create(id)
-      expect(() => sessions.assertToolUse(id, first)).toThrow('no longer the live managed Session')
-      expect(() => sessions.assertToolUse(id, replacement)).not.toThrow()
+      expect(() => { sessions.assertToolUse(id, first) }).toThrow('no longer the live managed Session')
+      expect(() => { sessions.assertToolUse(id, replacement) }).not.toThrow()
       await stop()
-      expect(() => sessions.assertToolUse(id, replacement)).toThrow('requires its resident owner')
+      expect(() => { sessions.assertToolUse(id, replacement) }).toThrow('requires its resident owner')
       const ordinary = sessions.prepare(SessionId('ordinary'))
-      expect(() => sessions.assertToolUse(ordinary.id, ordinary)).not.toThrow()
+      expect(() => { sessions.assertToolUse(ordinary.id, ordinary) }).not.toThrow()
     } finally {
       await ctx.fiber.dispose()
     }

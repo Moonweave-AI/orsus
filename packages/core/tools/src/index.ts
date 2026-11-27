@@ -1748,6 +1748,7 @@ export class ToolRuntime extends Service {
         if (sessions === undefined) SessionStore.assertToolUseWithoutStore(agent.id)
         else sessions.assertToolUse(agent.id, agent.session)
       }
+      // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply below supplies the tool as receiver.
       const execute = tool.execute
       const denialReason = this.bodyGuardReason(exec, tool)
       if (denialReason !== undefined) return toolErrorResult(denialReason)

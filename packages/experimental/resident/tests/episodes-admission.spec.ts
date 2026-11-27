@@ -85,7 +85,7 @@ it('leaves an overlapping range to the claim that reached durable storage first'
     release.resolve(undefined)
     await worker.close()
     await threads.dispose()
-    stopAuthority()
+    await stopAuthority()
     await domain.close()
   }
 })
@@ -125,7 +125,7 @@ it('disposes a prepared maintenance Agent if its queued job changed before the a
     stop()
     await worker.close()
     await threads.dispose()
-    stopAuthority()
+    await stopAuthority()
     await domain.close()
   }
 })

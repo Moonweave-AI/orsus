@@ -681,7 +681,9 @@ describe('Duty Admission Subsystem', () => {
     ]
 
     for (const bad of invalidCases) {
-      const decision = await Reflect.apply(ctx.duties.deliver, ctx.duties, [bad])
+      // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
+      // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply supplies the service receiver.
+      const decision: unknown = await Reflect.apply(ctx.duties.deliver, ctx.duties, [bad])
       expect(decision).toMatchObject({ decision: 'dropped', reason: 'invalid-event' })
     }
   })
@@ -835,6 +837,7 @@ describe('Duty Admission Subsystem', () => {
       return [{ eventId: candidate!.event.id, dutyId: candidate!.dutyId, act: true }]
     })
     ctx.duties.setTriageHandler(classify)
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
     const openThread = ctx.residents.openThread
     const open = vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
       entered.resolve(undefined)
@@ -896,6 +899,7 @@ describe('Duty Admission Subsystem', () => {
     })))
     const entered = Promise.withResolvers<undefined>()
     const ready = Promise.withResolvers<undefined>()
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
     const openThread = ctx.residents.openThread
     const open = vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
       entered.resolve(undefined)
@@ -959,6 +963,7 @@ describe('Duty Admission Subsystem', () => {
     await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', globalDailyActivationCap: 1 }))
     const entered = Promise.withResolvers<undefined>()
     const threadReady = Promise.withResolvers<undefined>()
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
     const openThread = ctx.residents.openThread
     vi.spyOn(ctx.residents, 'openThread').mockImplementationOnce(async (id, topic) => {
       entered.resolve(undefined)
@@ -1330,7 +1335,7 @@ describe('Duty Admission Subsystem', () => {
       }]
     })
     await expect(ctx.duties.deliver(event)).resolves.toMatchObject({
-      decision: 'dropped', reason, message: expect.stringContaining(message),
+      decision: 'dropped', reason, message: expect.stringContaining(message) as string,
     })
     expect(followupMessages).toEqual([])
   })
@@ -2002,7 +2007,7 @@ describe('Duty Admission Subsystem', () => {
       const follow = agent.followup.bind(agent)
       agent.followup = (message) => {
         order.push('followup')
-        return follow(message)
+        follow(message)
       }
       return agent
     })

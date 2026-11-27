@@ -130,7 +130,7 @@ export async function boot(config: Autonomy.ConfigInput = {}, extraTools: readon
   for (const name of ['write', 'edit', 'str_replace_editor', 'bash', 'pwsh', 'read', 'web_fetch', 'todo_write', 'mcp_send', 'mail', ...extraTools]) {
     const tool: ToolDefinition = {
       name, description: name, parameters: {},
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
       execute: () => { calls.push(name); return Promise.resolve(`ran:${name}`) },
     }
     ctx.tools.register(tool)

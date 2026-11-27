@@ -53,6 +53,7 @@ async function boot(options: { config?: Config; files?: Partial<DataFiles.Config
   await ctx.plugin(SpaceRegistry)
   await ctx.plugin(DataTree)
   await ctx.plugin(ProjectGraph)
+  // oxlint-disable-next-line typescript/no-misused-spread -- The schema resolves its defaults to a plain object.
   if (options.files !== null) await ctx.plugin(DataFiles, DataFiles.Config({ ...DataFiles.Config(), ...options.files }))
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)

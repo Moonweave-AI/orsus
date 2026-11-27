@@ -1353,7 +1353,7 @@ async function main(): Promise<void> {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
           return welcomeBackend.account.cancel(id)
         },
-        copySignInLink: async (id) => { clipboard.writeText(await currentSignInLink(id)) },
+        copySignInLink: async (id) => { await clipboard.writeText(await currentSignInLink(id)) },
         reopenSignInLink: async (id) => { await shell.openExternal(await currentSignInLink(id)) },
         readProfile: async () => {
           if (!welcomeRegistrationPending || welcomeBackend === undefined) throw new Error('desktop welcome: no registration')

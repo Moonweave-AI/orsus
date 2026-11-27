@@ -328,7 +328,7 @@ describe('space comment persistence', () => {
       })
       const comments = restored.listComments(page.page.id)
       expect(comments.find(comment => comment.id === missing.id)).toMatchObject({
-        replyState: 'failed', replyError: expect.stringContaining('interrupted'),
+        replyState: 'failed', replyError: expect.stringContaining('interrupted') as string,
       })
       expect(comments.find(comment => comment.id === saved.id)).toMatchObject({
         replyState: 'answered', replyError: null, sessionId: 'saved-session',
@@ -1004,7 +1004,7 @@ describe('space writes on SQLite', () => {
     const request = { pageId: record.page.id, actorId: member.principalId, expectedHeadId: record.revision.id, toolPreset: 'read',
       instruction: 'Compare the supplied measurement.', inputPageIds: [record.page.id, source.page.id], sessionId, previewId: null }
     const first = await registry.prepareRecordRun(request)
-    expect(first).toMatchObject({ previewId: expect.any(String), run: null, review: { sessionId,
+    expect(first).toMatchObject({ previewId: expect.any(String) as string, run: null, review: { sessionId,
       inputs: [{ pageId: record.page.id, revisionId: record.revision.id }, { pageId: source.page.id, revisionId: source.revision.id }] } })
 
     await registry.revoke(source.page.id, member.principalId)
@@ -1357,7 +1357,7 @@ describe('space writes on SQLite', () => {
     }
     const preview = await registry[setAuthorizedSpaceProperty](page.page.id, field.propertyId, start, member.principalId,
       null, null, authorize)
-    expect(preview).toMatchObject({ stored: false, previewId: expect.any(String) })
+    expect(preview).toMatchObject({ stored: false, previewId: expect.any(String) as string })
     let removal: ReturnType<SpaceRegistry['removeMember']> | undefined
     const stop = ctx.on('domain/changed', (change) => {
       if (change.domain !== 'space' || change.table !== 'previews' || change.key !== preview.previewId
@@ -1565,7 +1565,7 @@ describe('space writes on SQLite', () => {
     expect(registry.snapshot(destination.id)).toMatchObject({ pages: [], databases: [], views: [] })
     const request = { ...copy, actorId: 'owner' }
     const preview = await registry.crossSpaceCopy(request)
-    expect(preview).toMatchObject({ previewId: expect.any(String), page: null })
+    expect(preview).toMatchObject({ previewId: expect.any(String) as string, page: null })
     const accepted = await registry.crossSpaceCopy({ ...request, previewId: preview.previewId })
     const restored = await reopen()
     const target = restored.snapshot(destination.id)
@@ -1661,7 +1661,7 @@ describe('space writes on SQLite', () => {
     await expect(registry.removePropertyDefinition({ ...request, expectedRevision: initial.database.revision }))
       .rejects.toMatchObject({ code: 'page/revision-conflict' })
     const preview = await registry.removePropertyDefinition(request)
-    expect(preview).toMatchObject({ previewId: expect.any(String), revision: null })
+    expect(preview).toMatchObject({ previewId: expect.any(String) as string, revision: null })
     const before = registry.snapshot(space.id)
     expect(before.propertyValues.filter(value => value.propertyId === removed.id)).toHaveLength(2)
     expect(before.triggers.map(trigger => trigger.id)).toEqual(expect.arrayContaining([removedTrigger, keptTrigger]))
@@ -1832,7 +1832,7 @@ describe('space writes on SQLite', () => {
     expect(receipts).toEqual(expect.arrayContaining(['page-trashed', 'purge'].map(operation => expect.objectContaining({
       operation, status: 'failed', items: [expect.objectContaining({ targetId: id, errorCode: 'page/revision-conflict' })],
       writtenRevisionIds: [],
-    }))))
+    }) as object)))
     await restored.trashPage(id, { expectedStateRevision: pageMutationRevision(page) })
     expect(restored.getPage(id)).toMatchObject({ lifecycle: 'trashed', headRevisionId: last.id })
     await restored.untrashPage(id)
@@ -2540,7 +2540,7 @@ describe('space writes on SQLite', () => {
         expect.objectContaining({ targetId: foreign.page.id, errorCode: 'page/forbidden' }),
         expect.objectContaining({ targetId: task.page.id, errorCode: 'task/active-run' }),
         expect.objectContaining({ targetId: cited.page.id, errorCode: 'page/not-found' }),
-      ]),
+      ]) as object,
     })
 
     await restored.updateSettings(space.id, restored.getSpace(space.id)!.settings.revision, {
@@ -2646,7 +2646,7 @@ describe('space writes on SQLite', () => {
     expect(interrupted).toMatchObject({ lifecycle: 'active', bodyKind: 'file' })
     expect(interrupted.headRevisionId).not.toBe(original.revision.id)
     expect(partial).toMatchObject({ operation: 'purge', writtenRevisionIds: [interrupted.headRevisionId],
-      items: expect.arrayContaining([expect.objectContaining({ status: 'failed', message: 'purge revision update unavailable' })]) })
+      items: expect.arrayContaining([expect.objectContaining({ status: 'failed', message: 'purge revision update unavailable' })]) as object })
     expect(registry.getBlob(blobId)).toMatchObject({ refCount: 1, pendingReleaseRevisionIds: [original.revision.id] })
     database.exec('DROP TRIGGER reject_purge_revision')
 
@@ -3276,7 +3276,7 @@ it('rejects a write grant pinned to a retained revision without exposing that pa
 
   const restored = await reopen()
   expect(restored.resolveReadableRevision(page.id, reader.principalId, revision.id)).toBeUndefined()
-  expect(() => restored.assertPageAction(page.id, reader.principalId, 'write')).toThrow('the page grant does not allow that')
+  expect(() => { restored.assertPageAction(page.id, reader.principalId, 'write') }).toThrow('the page grant does not allow that')
   expect(restored.listReceipts(space.id)).toContainEqual(expect.objectContaining({
     operation: 'share', previewId, status: 'denied',
     items: [expect.objectContaining({ targetId: page.id, errorCode: 'page/forbidden' })],

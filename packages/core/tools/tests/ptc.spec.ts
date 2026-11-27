@@ -1067,7 +1067,7 @@ describe('the run_code dispatch bridge', () => {
     expect(events.filter(event => event.type === 'tool/ptc-dispatch')).toEqual([
       { type: 'tool/ptc-dispatch', data: expect.objectContaining({
         name: 'echo', isError: true, content: [{ type: 'text', text: 'Error: nested body permission revoked' }],
-      }) },
+      }) as object },
     ])
   })
 

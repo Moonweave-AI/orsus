@@ -154,7 +154,7 @@ declare module '@moonweaveai/cordis' {
      * @param spaceId - Restrict to a previously pinned Space, when supplied.
      * @returns Verified local owner if the deployment and current membership permit it.
      */
-    resolveLocalSpaceOwner(spaceId?: string): VerifiedSpaceMember | undefined
+    resolveLocalSpaceOwner: (spaceId?: string) => VerifiedSpaceMember | undefined
   }
 }
 
@@ -162,8 +162,9 @@ function searchUnauthenticated(): RemoteError<'space-member-search/unauthenticat
   return new RemoteError('space-member-search/unauthenticated', 'An active Space member connection is required', {})
 }
 
-function searchQuery(request: SpaceMemberSearchRequest): string {
-  if (request === null || typeof request !== 'object' || Object.keys(request).length !== 1 || typeof request.query !== 'string') {
+function searchQuery(request: unknown): string {
+  if (request === null || typeof request !== 'object' || Object.keys(request).length !== 1
+    || !('query' in request) || typeof request.query !== 'string') {
     throw new RemoteError('gateway/bad-request', 'Space search requires only a query', {})
   }
   const query = request.query.trim()
@@ -264,29 +265,30 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     await Promise.all(ended)
   })
 
+  const bindPeer = (request: Request): Response => {
+    const token = /^Bearer ([a-f0-9-]{36})$/i.exec(request.headers.get('authorization') ?? '')?.[1]
+    if (token === undefined) return unauthorized()
+    const login = ctx.spaceRegistry[resolvePeerLogin](token)
+    if (login === undefined) return unauthorized()
+    const identity = Object.freeze<VerifiedSpaceMember>({
+      kind: 'space-member',
+      spaceId: brandString<VerifiedSpaceMember['spaceId']>(login.spaceId),
+      principalId: brandString<VerifiedSpaceMember['principalId']>(login.principalId),
+    })
+    const proof = randomBytes(32).toString('hex')
+    const key = hash(proof)
+    const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: spacePeerUnaryEndpoints })
+    const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
+    bindings.set(key, binding)
+    verifiedPeers.set(peer, binding)
+    return Response.json({ proof, leaseMs: Math.max(0, login.expiresAt - systemClock.now().getTime()) },
+      { headers: { 'cache-control': 'no-store' } })
+  }
   ctx.connection.fetch.register({
     path: spacePeerBindRoute,
     methods: ['POST'],
     requestBody: 'buffered',
-    async fetch(request) {
-      const token = /^Bearer ([a-f0-9-]{36})$/i.exec(request.headers.get('authorization') ?? '')?.[1]
-      if (token === undefined) return unauthorized()
-      const login = ctx.spaceRegistry[resolvePeerLogin](token)
-      if (login === undefined) return unauthorized()
-      const identity = Object.freeze<VerifiedSpaceMember>({
-        kind: 'space-member',
-        spaceId: brandString<VerifiedSpaceMember['spaceId']>(login.spaceId),
-        principalId: brandString<VerifiedSpaceMember['principalId']>(login.principalId),
-      })
-      const proof = randomBytes(32).toString('hex')
-      const key = hash(proof)
-      const peer = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: spacePeerUnaryEndpoints })
-      const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
-      bindings.set(key, binding)
-      verifiedPeers.set(peer, binding)
-      return Response.json({ proof, leaseMs: Math.max(0, login.expiresAt - systemClock.now().getTime()) },
-        { headers: { 'cache-control': 'no-store' } })
-    },
+    fetch: request => new Promise<Response>((resolve) => { resolve(bindPeer(request)) }),
   })
   ctx.connection.fetch.register({
     path: spacePeerUnbindRoute,
@@ -299,6 +301,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     },
   })
   ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
     if (transportPeer.principal.kind !== 'owner') return undefined
     if (!headers.has(spacePeerProofHeader)) {
       return read(transportPeer) === undefined ? undefined : {
