@@ -12,7 +12,12 @@ import { SpaceProjectGraph } from '../src/client/SpaceProjectGraph.tsx'
 import { projectGraphFileReference, projectGraphModel, projectGraphNodeLabel, projectGraphReference } from '../src/client/project-graph-presentation.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
-vi.mock('../src/client/SpaceProjectForceGraph.tsx', () => ({ SpaceProjectForceGraph: () => null }))
+// Stands in for the chart: one control per drawn node reports the same activation as a node click.
+vi.mock('../src/client/SpaceProjectForceGraph.tsx', () => ({
+  SpaceProjectForceGraph: (graph: { model: { nodes: readonly { id: string }[] }; onSelect: (id: string) => void }) => <>
+    {graph.model.nodes.map(item => <button type="button" key={item.id} onClick={() => { graph.onSelect(item.id) }}>chart {item.id}</button>)}
+  </>,
+}))
 afterEach(cleanup)
 const id = (value: string): ProjectGraphNodeId => value as ProjectGraphNodeId
 const edgeId = (value: string): ProjectGraphEdgeId => value as ProjectGraphEdgeId
@@ -50,17 +55,12 @@ it('draws source query results and typed evidence links without changing exact r
   expect(projectGraphReference(result.nodes[0]!)).toBeNull()
 })
 
-it('shows source freshness, execution and acceptance separately, and expands one neighborhood at a time', () => {
+it('shows source freshness and state, and expands one neighborhood at a time', () => {
   const input = props({ status: 'live', value: graph(), failure: undefined })
   render(<SpaceProjectGraph {...input} />)
   fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
-  expect({ task: screen.getByText('Task state: Done').textContent,
-    acceptance: screen.getByText('Acceptance: Needs attention').textContent }).toMatchInlineSnapshot(`
-      {
-        "acceptance": "Acceptance: Needs attention",
-        "task": "Task state: Done",
-      }
-    `)
+  expect(within(screen.getByRole('region', { name: en['workbench.projectMap.details'] })).getByText('Task · Done')).toBeTruthy()
+  expect(input.onTask).not.toHaveBeenCalled()
   expect(screen.getByText(/Showing 3 of 300 items/)).toBeTruthy()
   expect(screen.getByText(/Sources checked/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en['projectGraph.expand'] }))
@@ -77,7 +77,7 @@ it('merges an authorized neighborhood and removes its extra nodes on collapse', 
   const live = (value: ProjectGraphResult): ResourceSnapshot<ProjectGraphResult> => ({ status: 'live', value, failure: undefined })
   const input = props(live(overview))
   vi.mocked(input.useResource).mockImplementation(address =>
-    live(address.includes('focus=') || address.includes('nodeId=') ? expansion : overview))
+    live(address.includes('focus=') ? expansion : overview))
   render(<SpaceProjectGraph {...input} />)
   const picker = screen.getByRole('combobox', { name: en['projectGraph.items'] })
   fireEvent.change(picker, { target: { value: 'Task' } })
@@ -129,28 +129,17 @@ it('queries unloaded project facts and preserves the focused search while the ne
   expect(document.activeElement).toBe(search)
 })
 
-it('labels current independent acceptance separately from completed execution', () => {
-  const result = graph()
-  const accepted: ProjectGraphResult = { ...result, nodes: [node('Task', 'task', {
-    acceptance: { current: true, reason: null }, recheckRequired: true,
-  })] }
-  render(<SpaceProjectGraph {...props({ status: 'live', value: accepted, failure: undefined })} />)
-  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
-  expect(screen.getByText('Task state: Done')).toBeTruthy()
-  expect(screen.getByText('Acceptance: Accepted')).toBeTruthy()
-})
-
-it('retains historical acceptance while naming why current output versions need review', () => {
-  const result = graph()
-  const historical: ProjectGraphResult = { ...result, nodes: [node('Task', 'task', {
-    acceptance: { current: false, reason: 'artifact_changed' },
-    historicalAcceptance: { accepted: true, acceptedAt: '2026-09-30', acceptedBy: 'Reviewer', decisionId: 'retained-review' },
-  })] }
-  render(<SpaceProjectGraph {...props({ status: 'live', value: historical, failure: undefined })} />)
-  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
-  expect(screen.getByText('Task state: Done')).toBeTruthy()
-  expect(screen.getByText('Acceptance: Previously accepted; current version awaits review')).toBeTruthy()
-  expect(screen.getByText(en['teams.acceptance.artifact_changed']).getAttribute('role')).toBe('status')
+it('opens a clicked task node in the task preview and only selects other nodes', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  fireEvent.click(screen.getByRole('button', { name: 'chart Review' }))
+  expect(input.onTask).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'chart Task' }))
+  expect(input.onTask).toHaveBeenCalledExactlyOnceWith('Task')
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.openTask'] }))
+  expect(input.onTask).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByRole('button', { name: en['reference.close'] }))
+  expect(screen.queryByRole('region', { name: en['workbench.projectMap.details'] })).toBeNull()
 })
 
 it('labels generated verification roles without reclassifying unmarked tasks by their title', () => {
@@ -165,8 +154,7 @@ it('labels generated verification roles without reclassifying unmarked tasks by 
   expect(screen.getByRole('option', { name: 'Task · Delivery verification' })).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
   const inspector = within(screen.getByRole('region', { name: en['workbench.projectMap.details'] }))
-  expect(inspector.getByText('Delivery verification')).toBeTruthy()
-  expect(inspector.getByText('Done')).toBeTruthy()
+  expect(inspector.getByText('Delivery verification · Done')).toBeTruthy()
 })
 
 it('opens a current mounted root through the existing directory destination', () => {

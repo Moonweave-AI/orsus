@@ -2,8 +2,10 @@
 import { useId, useRef, useState } from 'react'
 import { Button, ConflictNotice, Input, Sheet, Switch } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { teamMembers, type ProjectApplyRequest, type ProjectOverview } from '@moonweaveai/dsh-space/types'
+import { teamMembers, type ProjectApplyRequest, type ProjectObjectiveId, type ProjectOverview, type ProjectTeamId } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
+import type { ProjectLinkReader } from './project-links.ts'
+import { SpaceProjectLinks, useProjectLinks } from './SpaceProjectLinks.tsx'
 import type { SpaceScreen } from './store.ts'
 import css from './SpaceTeamWorkbench.module.css'
 import pageCss from './SpaceWorkPages.module.css'
@@ -13,7 +15,10 @@ import pageCss from './SpaceWorkPages.module.css'
  * @param props - authorized members and mounts, project actions, and scoped dismissal and completion callbacks.
  * @returns the creation sheet.
  */
-export function SpaceProjectForm({ snapshot, actorId, actions, t, error, planningAvailable, onClose, onCreated }: {
+export function SpaceProjectForm({ snapshot, actorId, actions, t, error, planningAvailable, loadProjectLinks, linksIdentity,
+  onClose, onCreated }: {
+  loadProjectLinks?: ProjectLinkReader | undefined
+  linksIdentity: string
   snapshot: NonNullable<SpaceScreen['snapshot']>
   actorId: string
   actions: Pick<SpaceInjected['actions'], 'applyTeamProject' | 'refresh'>
@@ -36,6 +41,9 @@ export function SpaceProjectForm({ snapshot, actorId, actions, t, error, plannin
   const [lead, setLead] = useState<string | null>(null)
   const [members, setMembers] = useState<readonly string[]>([])
   const [mountId, setMountId] = useState('')
+  const { links, retry: retryLinks } = useProjectLinks(loadProjectLinks, linksIdentity)
+  const [teamId, setTeamId] = useState<ProjectTeamId | null>(null)
+  const [objectiveIds, setObjectiveIds] = useState<readonly ProjectObjectiveId[]>([])
   const [planner, setPlanner] = useState('')
   const [autoPlan, setAutoPlan] = useState(true)
   const [pending, setPending] = useState(false)
@@ -66,7 +74,8 @@ export function SpaceProjectForm({ snapshot, actorId, actions, t, error, plannin
         project: { title: title.trim(), description: goal.trim(), leadPersonId: leadId || null,
           memberPersonIds: humans.filter(member => member.id !== leadId && members.includes(member.id)).map(member => member.id),
           agentBindings: agents.filter(member => members.includes(member.id) || member.id === selectedPlanner)
-            .map(member => ({ agentId: member.id, role: member.responsibility })) },
+            .map(member => ({ agentId: member.id, role: member.responsibility })),
+          ...(teamId === null ? {} : { teamId }), ...(objectiveIds.length === 0 ? {} : { objectiveIds }) },
       })
       if (project === null) return
       setCreated(project)
@@ -138,6 +147,12 @@ export function SpaceProjectForm({ snapshot, actorId, actions, t, error, plannin
           </details>
           <small>{t('work.project.membersHint')}</small>
         </div>}
+        <SpaceProjectLinks links={links} retry={retryLinks} teamId={teamId} objectiveIds={objectiveIds} disabled={false} t={t}
+          onChange={(patch) => {
+            if (patch.teamId !== undefined) setTeamId(patch.teamId)
+            if (patch.objectiveIds !== undefined) setObjectiveIds(patch.objectiveIds)
+            change()
+          }} />
         <label>{t('work.project.folder')}<select aria-label={t('work.project.folder')} value={mountId}
           onChange={(event) => { setMountId(event.target.value) }}>
           <option value="">{t('work.project.noFolder')}</option>

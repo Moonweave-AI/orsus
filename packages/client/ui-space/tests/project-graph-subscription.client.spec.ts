@@ -101,27 +101,17 @@ test('refreshes a held graph on commit and reconnect, and clears it on Space plu
   expect(state().status).toBe('none')
 }, 60_000)
 
-test('keeps graph neighborhood continuation and exact inspection on separate routes', async ({ mock, start }) => {
+test('keeps graph neighborhood continuation on the expansion route', async ({ mock, start }) => {
   const expand = vi.fn().mockResolvedValue(graph('neighborhood'))
-  const inspect = vi.fn().mockResolvedValue(graph('inspection'))
-  mock.load({ unary: { 'space/graphExpand': expand, 'space/graphInspect': inspect } })
+  mock.load({ unary: { 'space/graphExpand': expand } })
   const client = await start()
-  const hold = (options: Record<string, string>) => {
-    const address = projectGraphAddress('space', 'owner', 'project', options)
-    const source = client.ctx.resources.source(address)
-    onTestFinished(source.subscribe(() => {}))
-    return source.getSnapshot
-  }
-  const neighborhood = hold({ focus: 'page:task', cursor: 'next-neighborhood' })
-  const inspection = hold({ nodeId: 'review:source' })
-  await expect.poll(neighborhood, { timeout: 5000 }).toMatchObject({
+  const address = projectGraphAddress('space', 'owner', 'project', { focus: 'page:task', cursor: 'next-neighborhood' })
+  const source = client.ctx.resources.source(address)
+  onTestFinished(source.subscribe(() => {}))
+  await expect.poll(source.getSnapshot, { timeout: 5000 }).toMatchObject({
     status: 'live', value: { graphRevision: 'neighborhood' },
-  })
-  await expect.poll(inspection, { timeout: 5000 }).toMatchObject({
-    status: 'live', value: { graphRevision: 'inspection' },
   })
   expect(expand).toHaveBeenCalledExactlyOnceWith({
     spaceId: 'space', projectId: 'project', focus: 'page:task', cursor: 'next-neighborhood', depth: 1, direction: 'both',
   })
-  expect(inspect).toHaveBeenCalledExactlyOnceWith({ spaceId: 'space', projectId: 'project', nodeId: 'review:source' })
 }, 60_000)

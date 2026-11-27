@@ -659,7 +659,12 @@ export interface TeamWorkbenchSelection {
   readonly taskCreationRequest?: { readonly id: number; readonly title: string } | null
   readonly mode: 'projects' | 'tasks'
   readonly projectId: string | null
+  /** Task shown as a full Work page; side previews do not set it. */
   readonly taskId: string | null
+  /** Whether the task trash is the open Work page. */
+  readonly trash?: boolean
+  /** The latest trashed task whose restoration is still offered. */
+  readonly trashedTaskNotice?: { readonly id: string; readonly title: string } | null
   readonly taskProjectFilterId: string | null
   readonly projectQuery: string
   readonly taskQuery: string

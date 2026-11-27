@@ -175,7 +175,20 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       <dt>{t('task.assignee')}</dt><dd>
         {owner === undefined && person === undefined ? null
           : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
-        <span>{ownerName}</span></dd>
+        {!workLayout || !canWrite || task.human || activeRun !== undefined || resource.status !== 'live' || person !== undefined && owner === undefined
+          ? <span>{ownerName}</span>
+          : <select className={css.propertyInput} aria-label={t('task.assignee')} value={owner?.id ?? ''} disabled={pending}
+            onChange={(event) => {
+              setPending(true)
+              setActionError(null)
+              void actions.assign(taskId, event.target.value || null).catch((cause: unknown) => {
+                setActionError(cause instanceof Error ? cause.message : t('teams.saveFailed'))
+              }).finally(() => { setPending(false) })
+            }}>
+            <option value="">{t('teams.none')}</option>
+            {snapshot.agents.filter(agent => agent.status === 'active' || agent.id === owner?.id)
+              .map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>}</dd>
       <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? workLayout ? <SpaceValuePicker t={t}
         label={t('teams.peek.due')} value={page.dueAt ?? ''} options={workDueOptions(new Date(now), page.dueAt, t)}
         locked={pending} onSelect={(value) => { void actions.setDue(value || null, taskId) }} />
@@ -270,8 +283,8 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     <div className={css.peekBody} role="tabpanel" id={`${panelId}-${tab}-panel`} aria-labelledby={`${panelId}-${tab}`}>
       {workLayout && tab === 'overview' ? <div className={css.workTitle}>{titleEditor}</div> : null}
       {workLayout && tab === 'overview' ? taskContext : null}
-      {workLayout && tab !== 'overview' && (actionError ?? screen.error) !== null
-        ? <p role="alert" className={css.notice}>{actionError ?? screen.error}</p> : null}
+      {!workLayout || (tab === 'overview' ? screen.error : actionError ?? screen.error) === null
+        ? null : <p role="alert" className={css.notice}>{tab === 'overview' ? screen.error : actionError ?? screen.error}</p>}
       {tab === 'overview' ? detailsExtra : null}
       {tab !== 'overview' ? null : <ProjectMilestones projects={projects} taskId={taskId} t={t} />}
       {task === undefined ? resource.status === 'failed' ? null : <div className={css.loading} aria-busy="true">

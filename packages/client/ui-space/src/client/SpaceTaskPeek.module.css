@@ -156,3 +156,6 @@ form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minma
 .runActivity { gap: 4px; }
 .runActivity li[data-kind='step-started']::before { background: var(--dsw-alias-brand-accent); }
 .runActivity li[data-kind='step-finished']::before { background: var(--dsw-alias-state-success-primary); }
+.peekHost { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }
+.peekHost > * { flex: 1 0 auto; }
+.unavailable { margin: 0; color: var(--dsw-alias-label-secondary); }

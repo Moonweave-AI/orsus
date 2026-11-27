@@ -188,8 +188,6 @@
   position: absolute; inset: 7px calc(100% - var(--work-end)) 7px var(--work-start); min-width: 3px;
   border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-brand-accent); content: '';
 }
-.detailHeader > nav { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.detailHeader > nav button { padding-inline: 4px; }
 .detailTitle { flex: 1; min-width: min(320px, 100%); }
 .headingInput { width: 100%; min-height: 36px; border-color: transparent; box-shadow: none; background: transparent; padding: 0; }
 .headingInput input { color: inherit; font-size: 24px; font-weight: 500; }
@@ -207,8 +205,7 @@
   .detailCounters { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .taskFormSheet { --ds-sheet-w: 520px; }
-.peekSheet { --ds-sheet-w: 560px; }
-.taskFormSheet > [data-dialog-trail], .peekSheet > [data-dialog-trail] { display: none; }
+.taskFormSheet > [data-dialog-trail] { display: none; }
 .sheetBody { flex: 1; }
 .sheetBody > p { margin: 3px 24px 16px; }
 .required { color: var(--dsw-alias-state-error-primary); }
@@ -303,3 +300,5 @@
 }
 .taskUndo > span { min-width: 0; overflow-wrap: anywhere; }
 .taskUndo > button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.taskPage { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(880px, 100%); margin-inline: auto; }
+.taskPage > button { align-self: flex-start; }

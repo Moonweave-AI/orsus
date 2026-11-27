@@ -5,7 +5,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry from '../src/index.ts'
-import { structuredPlan, taskRelationsRecord } from '../src/workstreams.ts'
+import { ProjectObjectiveId, ProjectTeamId, structuredPlan, taskRelationsRecord } from '../src/workstreams.ts'
 import { acceptanceRecord, runRecord, taskMetaRecord, workSetRecord } from '../src/spec.ts'
 import { teamTaskPage, teamTasks } from '../src/teams.ts'
 
@@ -1200,4 +1200,27 @@ it('adopts selected milestones and task proposals exactly once across reloads', 
   const restored = (await boot(pool)).registry
   expect((await restored.applyPlan(request)).activeVersion).toEqual(adopted.activeVersion)
   expect(restored.projectOverview(project.projectId, 'owner').taskIds).toEqual(taskIds)
+})
+
+it('persists a project team and objective links across restarts, deduplicating and clearing them on request', async () => {
+  const { ctx, registry, pool } = await boot()
+  const space = await registry.createSpace('Links')
+  const created = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'create',
+    project: { title: 'Linked', teamId: ProjectTeamId('circle:research'),
+      objectiveIds: [ProjectObjectiveId('objective:a'), ProjectObjectiveId('objective:a')] } })
+  expect(created).toMatchObject({ teamId: 'circle:research', objectiveIds: ['objective:a'] })
+  const renamed = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'update', requestId: 'rename',
+    projectId: created.projectId, expectedRevision: created.revision, project: { title: 'Renamed' } })
+  expect(renamed).toMatchObject({ teamId: 'circle:research', objectiveIds: ['objective:a'] })
+  await ctx.fiber.dispose()
+  const restored = (await boot(pool)).registry
+  const current = restored.projectOverview(created.projectId, 'owner')
+  expect(current).toMatchObject({ teamId: 'circle:research', objectiveIds: ['objective:a'] })
+  const cleared = await restored.applyProject({ spaceId: space.id, actorId: 'owner', action: 'update', requestId: 'clear',
+    projectId: created.projectId, expectedRevision: current.revision, project: { teamId: null, objectiveIds: [] } })
+  expect(cleared).toMatchObject({ teamId: null, objectiveIds: [] })
+  await expect(restored.applyProject({ spaceId: space.id, actorId: 'owner', action: 'update', requestId: 'oversized',
+    projectId: created.projectId, expectedRevision: cleared.revision,
+    project: { objectiveIds: Array.from({ length: 51 }, (_, index) => ProjectObjectiveId(`objective:${index}`)) } })).rejects.toThrow()
+  expect(restored.projectOverview(created.projectId, 'owner').revision).toBe(cleared.revision)
 })

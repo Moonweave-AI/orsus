@@ -246,6 +246,8 @@ export class WorkstreamLedger {
         const initialProject = { spaceId: input.spaceId, revision: 1, description: fields.description ?? '',
           health: fields.health ?? 'unknown' as const, leadPersonId: fields.leadPersonId ?? null,
           memberPersonIds: [...new Set(fields.memberPersonIds ?? [])], agentBindings: [...(fields.agentBindings ?? [])],
+          ...(fields.teamId == null ? {} : { teamId: fields.teamId }),
+          ...(fields.objectiveIds === undefined ? {} : { objectiveIds: [...new Set(fields.objectiveIds)] }),
           resourceRefs: [], status: 'active' as const,
           requests: [this.receipt(input, digest, 1)] }
         projectRecord.parse({ ...initialProject, pageId: 'pending', createdAt: now, updatedAt: now })
@@ -273,7 +275,9 @@ export class WorkstreamLedger {
             next = { ...next, description: fields.description ?? current.description, health: fields.health ?? current.health,
               leadPersonId: fields.leadPersonId === undefined ? current.leadPersonId : fields.leadPersonId,
               memberPersonIds: fields.memberPersonIds === undefined ? current.memberPersonIds : [...new Set(fields.memberPersonIds)],
-              agentBindings: fields.agentBindings === undefined ? current.agentBindings : [...fields.agentBindings] }
+              agentBindings: fields.agentBindings === undefined ? current.agentBindings : [...fields.agentBindings],
+              ...(fields.teamId === undefined ? {} : { teamId: fields.teamId }),
+              ...(fields.objectiveIds === undefined ? {} : { objectiveIds: [...new Set(fields.objectiveIds)] }) }
             break
           case 'bind_resource': {
             if (input.resource === undefined) this.host.fail('page/forbidden', 'the resource is required')

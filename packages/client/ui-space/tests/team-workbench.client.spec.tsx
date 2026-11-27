@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Logical projects and task navigation reuse real ledger objects and native execution facts. */
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createScope } from '@moonweaveai/dsh-scope'
@@ -10,11 +10,17 @@ import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
 import type { ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
+import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/dsh-space/types'
 import { ApprovalRequestId } from '@moonweaveai/dsh-user-approval/types'
 import { MessageId } from '@moonweaveai/dsh-llm/brand'
 import { InputTriggerController } from '@moonweaveai/dsh-client-ui-input-trigger/client'
 import { SessionInputShell } from '@moonweaveai/dsh-client-ui-conversation/src/client/input/facade.ts'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { PeekId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { SpaceTeamWorkbench } from '../src/client/SpaceTeamWorkbench.tsx'
+import { SpaceTaskPeekBody, type SpaceTaskPeekBodyProps } from '../src/client/SpaceTaskPeekBody.tsx'
+import { readSpaceTaskPeekId, spaceTaskPeekId } from '../src/client/task-peek.ts'
+import { workBreadcrumbs } from '../src/client/work-breadcrumbs.ts'
 import { SpaceTeamContext } from '../src/client/SpaceTeamContext.tsx'
 import { conversationContextLocation, conversationContextSurface, selectSpaceConversationContext, insertTeamCollaborationReference, teamCollaborationContext } from '../src/client/team-collaboration.ts'
 import { createSpaceReferenceSource, parseWorkspaceReferences } from '../src/client/conversation-references.ts'
@@ -51,6 +57,20 @@ async function fixture() {
   const openPage = vi.fn()
   const openSession = vi.fn()
   const openContentReference = vi.fn(async (_reference: string) => {})
+  const shownPeek = createSnapshotStore<PeekId | null>(null)
+  const mountedPeeks = createSnapshotStore(0)
+  const peeking = {
+    peekTask: (taskId: string, tab: 'overview' | 'execution' = 'overview'): void => {
+      shownPeek.set(spaceTaskPeekId({ spaceId, actorId: store.getSnapshot().actorId, taskId, tab }))
+    },
+    reportTaskPeek: (): (() => void) => {
+      mountedPeeks.set(mountedPeeks.getSnapshot() + 1)
+      return () => { mountedPeeks.set(mountedPeeks.getSnapshot() - 1) }
+    },
+    closePeek: (): void => { shownPeek.set(null) },
+    useTaskPeeks: (selector: (count: number) => boolean) =>
+      selector(useSyncExternalStore(listener => mountedPeeks.subscribe(listener), () => mountedPeeks.getSnapshot())),
+  }
   function Workbench({ extensions = {}, readGraph }: {
     extensions?: Partial<WorkbenchProps>
     readGraph?: (url: URL) => ResourceSnapshot<ProjectGraphResult>
@@ -72,12 +92,35 @@ async function fixture() {
           value: host.ctx.teamController.overview({ spaceId, actorId: 'owner' }),
         } }
       },
+      ...peeking,
       ...extensions,
     } as WorkbenchProps
-    return <SpaceTeamWorkbench {...props} />
+    const id = useSyncExternalStore(listener => shownPeek.subscribe(listener), () => shownPeek.getSnapshot())
+    const title = id === null ? undefined
+      : store.getSnapshot().snapshot?.pages.find(page => page.id === readSpaceTaskPeekId(id).taskId)?.title
+    // Stands in for the shell frame: the breadcrumb bar, and the peek host that names its body and offers Close.
+    return <>
+      <FrameBreadcrumbs store={store} />
+      <SpaceTeamWorkbench {...props} />
+      {id === null ? null : <div role="dialog" aria-label={title}>
+        <button type="button" onClick={peeking.closePeek}>{en['reference.close']}</button>
+        <SpaceTaskPeekBody {...props as object as SpaceTaskPeekBodyProps} id={id} />
+      </div>}
+    </>
   }
   return { host, store, spaceId, project, other, task: task.page, independent: independent.page,
     openTeamCollaboration, openPage, openSession, openContentReference, Workbench }
+}
+
+function FrameBreadcrumbs({ store }: { store: SpaceScreenStore }) {
+  const [path] = useState(() => workBreadcrumbs({
+    screen: { getSnapshot: () => store.getSnapshot(), subscribe: listener => store.subscribe(listener) },
+    t, subscribeLocale: () => () => {}, select: (changes) => { store.setTeamSelection(changes) },
+  }))
+  useEffect(() => path.dispose, [path])
+  const crumbs = useSyncExternalStore(listener => path.source.subscribe(listener), () => path.source.getSnapshot())
+  return <nav aria-label="breadcrumbs">{crumbs.slice(0, -1).map(crumb => crumb.select === undefined ? null
+    : <button key={crumb.id} type="button" onClick={() => { void crumb.select?.() }}>{crumb.label}</button>)}</nav>
 }
 
 function showProjects(): void {
@@ -557,9 +600,7 @@ it('starts a bound project Agent, opens its native Session and adopts the select
     agentId: member.id,
   }))
   fireEvent.click(session)
-  expect(value.openSession).toHaveBeenCalledExactlyOnceWith('planning-session', undefined, expect.objectContaining({
-    id: `space:${project.spaceId}:project:${project.projectId}`, label: 'Kickoff project', restore: expect.any(Function),
-  }))
+  expect(value.openSession).toHaveBeenCalledExactlyOnceWith('planning-session')
   const milestone = screen.getByRole('checkbox', { name: 'Measure observations' })
   const linked = screen.getByRole('checkbox', { name: /Check the dataset/ })
   const standalone = screen.getByRole('checkbox', { name: /Summarize assumptions/ })
@@ -630,7 +671,7 @@ it('restores a task on retry while the Space readback is still pending', async (
     .mockRejectedValueOnce(new Error('Restoring this task failed'))
   const purgeTask = vi.fn<NonNullable<WorkbenchProps['purgeTask']>>(id =>
     value.store.updateTaskLifecycle(id, async () => { await value.host.space.deletePage(id); return null }))
-  value.store.setTeamSelection({ mode: 'tasks', taskId: value.task.id })
+  value.store.setTeamSelection({ mode: 'tasks' })
   render(<value.Workbench extensions={{ trashTask, untrashTask, purgeTask }} />)
   fireEvent.click(within(taskPanel()).getByRole('button', { name: value.task.title }))
   fireEvent.click(screen.getByRole('button', { name: en['work.task.trash'] }))
@@ -1158,6 +1199,7 @@ it('explains an empty task list and reports a failed load with a retry', async (
   const props = { t: (key: SpaceKey) => en[key], actions: { refresh }, navigate: vi.fn(),
     useSpace: (selector: (state: object) => object) => selector({ spaceId: 'space', actorId: 'owner', snapshot: null, status: 'error', error: 'offline',
       teamWorkbenches: {}, avatars: {}, confirmation: null }),
+    useTaskPeeks: (selector: (count: number) => boolean) => selector(0),
     useResource: () => ({ status: 'failed', failure: { message: 'Teams offline' } }) } as Parameters<typeof SpaceTeamWorkbench>[0]
   render(<SpaceTeamWorkbench {...props} />)
   expect(screen.getByRole('alert').textContent).toBe('Teams offline')
@@ -1209,7 +1251,6 @@ it('shows task activity as a dated timeline in the peek panel', async () => {
   fireEvent.click(within(peek).getByRole('tab', { name: en['work.page.taskHistory'] }))
   expect(within(peek).getByRole('heading', { name: en['teams.section.timeline'] })).toBeTruthy()
   expect(within(peek).getByText(en['teams.timeline.created'])).toBeTruthy()
-  expect(within(screen.getByRole('dialog', { name: 'Shared task' })).getByText(/Project A/u)).toBeTruthy()
 })
 
 it('keeps the board capacity and editor available when a search hides every task', async () => {
@@ -1231,4 +1272,35 @@ it('keeps the board capacity and editor available when a search hides every task
     name: t('work.page.boardLimit', { title: en['work.page.taskStatus.todo'] }),
   }))
   expect((within(lane).getByRole('spinbutton') as HTMLInputElement).value).toBe('1')
+})
+
+it('edits project team and objective links and a task assignee in place through the ledger', async () => {
+  const value = await fixture()
+  const loadProjectLinks: NonNullable<WorkbenchProps['loadProjectLinks']> = async () => ({
+    teams: { state: 'ready', items: [{ id: 'circle:research' as ProjectTeamId, label: 'Research circle' }] },
+    objectives: { state: 'ready', items: [{ id: 'objective:grow' as ProjectObjectiveId, label: 'Grow coverage' }] },
+  })
+  value.store.setTeamSelection({ mode: 'projects', projectId: value.project.projectId })
+  render(<value.Workbench extensions={{ loadProjectLinks }} />)
+  fireEvent.click(screen.getByText(en['work.links.edit']))
+  fireEvent.change(await screen.findByRole('combobox', { name: en['work.links.team'] }), { target: { value: 'circle:research' } })
+  await waitFor(() => { expect(value.host.space.projectOverview(value.project.projectId, 'owner').teamId).toBe('circle:research') })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Grow coverage' }))
+  await waitFor(() => {
+    expect(value.host.space.projectOverview(value.project.projectId, 'owner').objectiveIds).toEqual(['objective:grow'])
+  })
+})
+
+it('shows a task as a full page under its breadcrumb path and returns through it', async () => {
+  const value = await fixture()
+  value.store.setTeamSelection({ mode: 'tasks', taskId: value.task.id })
+  render(<value.Workbench />)
+  expect(screen.getByRole('region', { name: value.task.title })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: en['teams.tasks'] })).toBeNull()
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'breadcrumbs' })).getByRole('button', { name: en['teams.panel'] }))
+  expect(screen.getByRole('tab', { name: en['teams.tasks'] })).toBeTruthy()
+  act(() => { value.store.setTeamSelection({ taskId: 'missing-task' }) })
+  expect(screen.getByText(en['work.task.unavailable'])).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['work.task.back'] }))
+  expect(screen.getByRole('tab', { name: en['teams.tasks'] })).toBeTruthy()
 })

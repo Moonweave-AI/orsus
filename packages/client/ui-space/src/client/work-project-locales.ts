@@ -84,7 +84,6 @@ export const zh = {
   'work.page.inboxProject': '收集箱',
   'work.page.noMilestones': '还没有里程碑',
   'work.page.otherTasks': '之后或未定日期',
-  'work.page.backProjects': '返回项目列表',
   'work.page.trash': '回收站',
   'work.page.trashCount': '回收站（{count}）',
   'work.page.newTask': '新建任务',
@@ -189,8 +188,6 @@ export const zh = {
   'work.graph.release': '释放固定节点',
   'work.graph.releaseAll': '释放全部固定节点',
   'work.graph.pin': '固定节点',
-  'work.graph.inspecting': '正在读取节点属性…',
-  'work.graph.properties': '节点属性',
 }
 
 /** English text for project and task work. */
@@ -277,7 +274,6 @@ export const en: Record<keyof typeof zh, string> = {
   'work.page.inboxProject': 'Inbox',
   'work.page.noMilestones': 'No milestones yet',
   'work.page.otherTasks': 'Later or undated',
-  'work.page.backProjects': 'Back to projects',
   'work.page.trash': 'Trash',
   'work.page.trashCount': 'Trash ({count})',
   'work.page.newTask': 'New task',
@@ -382,6 +378,4 @@ export const en: Record<keyof typeof zh, string> = {
   'work.graph.release': 'Release pinned node',
   'work.graph.releaseAll': 'Release all pinned nodes',
   'work.graph.pin': 'Pin node',
-  'work.graph.inspecting': 'Reading node properties…',
-  'work.graph.properties': 'Node properties',
 }
