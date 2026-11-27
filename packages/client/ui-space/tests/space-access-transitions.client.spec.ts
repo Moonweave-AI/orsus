@@ -20,7 +20,7 @@ it('keeps a surface the next actor may open across sign-in and sign-out', async 
   try {
     await invite('Editor', 'admin')
     await store.refresh()
-    for (const surface of ['members', 'settings', 'tasks', 'mounts', 'all'] as const) {
+    for (const surface of ['members', 'settings', 'tasks', 'trash', 'all'] as const) {
       store.show(surface)
       expect(await store.login('Editor', 'fixture-password')).toBe(true)
       expect(store.getSnapshot().surface).toBe(surface)

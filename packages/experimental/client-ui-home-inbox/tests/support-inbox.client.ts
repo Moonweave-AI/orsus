@@ -24,7 +24,7 @@ export function disposeInboxOwners(): void {
  */
 export function memberAccess(initial: AbortSignal | undefined = new AbortController().signal) {
   let snapshot: { signal: AbortSignal | undefined } = { signal: initial }
-  let identity = initial
+  let identity: AbortSignal | undefined = initial
   const listeners = new Set<() => void>()
   const publish = (signal: AbortSignal | undefined): void => {
     snapshot = { signal }

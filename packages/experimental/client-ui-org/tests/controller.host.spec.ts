@@ -9,7 +9,7 @@ import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import * as plugin from '../src/index.ts'
-import { Config, OrgChartController, type OrgChartControllerConfigInput } from '../src/chart/controller.ts'
+import { Config, OrgChartController, type OrgChartControllerConfig } from '../src/chart/controller.ts'
 import OrgChartControllerDefault from '../src/chart/controller.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
@@ -63,7 +63,7 @@ interface Options {
   readonly roles?: readonly Role[]
   readonly assignments?: Readonly<Record<string, readonly { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string }; until?: number }[]>>
   readonly residents?: readonly ResidentView[]
-  readonly config?: OrgChartControllerConfigInput
+  readonly config?: OrgChartControllerConfig
   readonly invocation?: object | undefined
   readonly deniedPersona?: readonly string[]
   readonly missingPersona?: readonly string[]

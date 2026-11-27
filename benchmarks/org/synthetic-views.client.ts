@@ -1,7 +1,9 @@
-/** Deterministic Inbox and organization-chart data shared by the view benchmark harness page and its Node orchestration. */
+/** Deterministic Inbox and organization data shared by the view benchmark harness page and its Node orchestration. */
 
 import type { InboxRow } from '../../packages/experimental/client-ui-home-inbox/src/inbox/types.ts'
-import type { OrgChartView, OrgCircleView, OrgHeartbeat, OrgMemberView } from '../../packages/experimental/client-ui-org/src/chart/types.ts'
+import type { SpaceMemberDirectory, SpaceMemberEntry } from '../../packages/client/ui-space/src/client/member-directory.ts'
+import type { OrgChartView, OrgCircleView, OrgRoleHolder, OrgRoleView } from '../../packages/experimental/client-ui-org/src/chart/types.ts'
+import type { AgentRoster, RosterAgent } from '../../packages/experimental/resident-profile-controller/src/types.ts'
 import { seededRandom } from './view-support.client.ts'
 
 /** Items in the Inbox's `important` section; the Inbox scan limit default is 500 items in all. */
@@ -48,41 +50,63 @@ export function syntheticInbox(): InboxRow[] {
   })
 }
 
-const HEARTBEATS: readonly OrgHeartbeat[] = ['running', 'idle', 'warning']
+/** Holder of one role slot: three agents, then one human. */
+function holderOf(circle: number, index: number): OrgRoleHolder {
+  return { kind: index % 4 !== 3 ? 'agent' : 'human', id: `member-${circle}-${index}`, name: `Member ${circle}.${index}` }
+}
+
+/** Every filled role slot in circle order. */
+function slots(): readonly { readonly circle: number; readonly index: number; readonly holder: OrgRoleHolder }[] {
+  return Array.from({ length: CIRCLE_COUNT * MEMBERS_PER_CIRCLE }, (_, slot) => {
+    const circle = Math.floor(slot / MEMBERS_PER_CIRCLE)
+    const index = slot % MEMBERS_PER_CIRCLE
+    return { circle, index, holder: holderOf(circle, index) }
+  })
+}
 
 /**
- * Build the organization chart: 120 circles of 12 members, one coordinator each, a mix of residents and humans.
+ * Build the organization structure: 120 circles of 12 filled roles, held by agents and humans.
  * @returns the chart view.
  */
 export function syntheticChart(): OrgChartView {
-  const circles = Array.from({ length: CIRCLE_COUNT }, (_, circle): OrgCircleView => {
-    const members = Array.from({ length: MEMBERS_PER_CIRCLE }, (_, index): OrgMemberView => {
-      const agent = index % 4 !== 3
-      return {
-        kind: agent ? 'agent' : 'human',
-        id: `member-${circle}-${index}`,
-        name: `Member ${circle}.${index}`,
-        role: `Role ${index}`,
-        roleId: `role-${circle}-${index}`,
-        coordinator: index === 0,
-        ...agent ? {
-          heartbeat: HEARTBEATS[(circle + index) % HEARTBEATS.length] as OrgHeartbeat,
-          lastActivityAt: GENERATED_AT - (circle + index) * 60_000,
-          autonomyLevel: (index % 5) as 0 | 1 | 2 | 3 | 4,
-        } : {},
-      }
-    })
-    return {
-      id: `circle-${circle}`,
-      name: `Circle ${circle}`,
-      purpose: `Keeps work area ${circle} moving`,
-      domains: [`area-${circle % 9}`, `area-${(circle + 3) % 9}`],
-      ...circle > 0 ? { parentName: `Circle ${Math.floor(circle / 4)}` } : {},
-      roles: members.map(member => ({ id: member.roleId, name: member.role, purpose: `Purpose of ${member.role}`, filled: true })),
-      members,
-      heartbeat: HEARTBEATS[circle % HEARTBEATS.length] as OrgHeartbeat,
-      autonomyLevel: (circle % 5) as 0 | 1 | 2 | 3 | 4,
-    }
-  })
-  return { generatedAt: GENERATED_AT, circles }
+  const circles = Array.from({ length: CIRCLE_COUNT }, (_, circle): OrgCircleView => ({
+    id: `circle-${circle}`,
+    revision: 1,
+    name: `Circle ${circle}`,
+    responsibility: `Keeps work area ${circle} moving`,
+    ...circle > 0 ? { parentId: `circle-${Math.floor(circle / 4)}` } : {},
+    roles: Array.from({ length: MEMBERS_PER_CIRCLE }, (_, index): OrgRoleView => ({
+      id: `role-${circle}-${index}`, name: `Role ${index}`, responsibility: `Responsibility of Role ${index}`,
+      filled: true, holder: holderOf(circle, index),
+    })),
+  }))
+  return { circles }
+}
+
+/**
+ * Build the agent roster for the agent holders, each with a daily spend and budget.
+ * @returns the roster.
+ */
+export function syntheticRoster(): AgentRoster {
+  const agents = slots().filter(slot => slot.holder.kind === 'agent').map(({ circle, index, holder }): RosterAgent => ({
+    residentId: holder.id, name: holder.name, status: 'active', frozen: (circle + index) % 7 === 0, revision: 1,
+    personaPageId: `persona-${holder.id}`, dailySpendUsd: (circle + index) % 5, dailyBudgetUsd: 4,
+    roles: [{ roleId: `role-${circle}-${index}`, role: `Role ${index}`, circleId: `circle-${circle}`, circle: `Circle ${circle}` }],
+  }))
+  return { canManage: true, humans: [], agents }
+}
+
+/**
+ * Build the Space member directory for the human holders.
+ * @returns the directory.
+ */
+export function syntheticDirectory(): SpaceMemberDirectory {
+  const can = { setRole: false, rename: false, describe: false, resetPassword: false, remove: false }
+  const members = slots().filter(slot => slot.holder.kind === 'human').map(({ holder }): SpaceMemberEntry => ({
+    principalId: holder.id, name: holder.name, role: 'member', human: true, roleDescription: '', self: false, can,
+  }))
+  return {
+    status: 'ready', spaceId: 'bench-space', spaceTitle: 'Bench', identity: 'bench-space:bench-member',
+    signedInName: null, members, canInvite: false, invitableRoles: [], error: null,
+  }
 }
