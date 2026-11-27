@@ -846,7 +846,7 @@ it('keeps project counts and filtered task groups complete beyond the first five
   expect(within(attention).getAllByRole('button')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
   const taskName = value.host.space.getPage(excluded.taskId)!.title
-  const attentionGroup = within(taskPanel()).getByRole('region', { name: en['work.page.taskStatus.attention'] })
+  const attentionGroup = within(taskPanel()).getByRole('region', { name: en['work.page.risk'] })
   expect(within(attentionGroup).getByRole('button', { name: new RegExp(taskName, 'u') })).toBeTruthy()
   for (const id of excluded.approvalIds) excluded.session.append('approval/decided', { id, outcome: 'allowed-once' })
   await act(async () => { await value.store.refresh() })
@@ -854,7 +854,7 @@ it('keeps project counts and filtered task groups complete beyond the first five
   expect(refreshed.attentionTaskIds).not.toContain(excluded.taskId)
   expect(refreshed.attentionTaskIds).toHaveLength(5)
   expect(refreshed.groups.find(group => group.group === 'needsAttention')?.total).toBe(5)
-  expect(within(taskPanel()).queryByRole('region', { name: en['work.page.taskStatus.attention'] })).toBeNull()
+  expect(within(taskPanel()).queryByRole('region', { name: en['work.page.risk'] })).toBeNull()
   openProject()
   expect(screen.queryByRole('region', { name: en['teams.group.needsAttention'] })).toBeNull()
 })

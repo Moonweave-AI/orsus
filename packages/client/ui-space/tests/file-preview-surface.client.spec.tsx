@@ -60,7 +60,7 @@ async function fixture() {
   const unused = (): never => { throw new Error('This preview does not open another surface') }
   const resolveContentReference: SpacePageProps['resolveContentReference'] = reference =>
     host.ctx.spaceController.resolveContentReference({ actorId: store.getSnapshot().actorId ?? 'owner', reference })
-  const show = (renderFactorySlot: SpacePageProps['renderFactorySlot'] = unused) => render(<SpacePage
+  const show = (renderFactorySlot: SpacePageProps['renderFactorySlot'] = unused) => render(<SpacePage peekCard={() => { throw new Error('No card preview requested') }}
     useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
     requestNativeReview={unused} controlNativeProject={unused} openTeamCollaboration={unused}
     resolveContentReference={resolveContentReference}

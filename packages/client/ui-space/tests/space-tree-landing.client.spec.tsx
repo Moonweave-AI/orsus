@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+/** The sidebar document tree, its saved folding, and the Space landing against the real registry. */
+import { useSyncExternalStore } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { afterEach, expect, it, vi } from 'vitest'
+import { SpaceSidebar } from '../src/client/SpaceSidebar.tsx'
+import { SpaceLanding } from '../src/client/SpaceLanding.tsx'
+import { SpaceSettings } from '../src/client/SpaceSettings.tsx'
+import { createSpaceTreeStore } from '../src/client/tree-state.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { zh } from '../src/client/locales.ts'
+import { api } from './space-api.ts'
+
+const t = makeTranslate(zh)
+const resources: Awaited<ReturnType<typeof api>>[] = []
+afterEach(async () => {
+  cleanup()
+  localStorage.clear()
+  for (const host of resources.splice(0)) await host.dispose()
+})
+
+async function workspace() {
+  const host = await api()
+  resources.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.createSpace('Field notes')
+  await store.createPage('content', 'Methods')
+  const parentId = store.getSnapshot().pageId!
+  await store.createPage('content', 'Calibration', parentId)
+  const childId = store.getSnapshot().pageId!
+  return { host, store, parentId, childId }
+}
+
+it('lists documents with one child level, saves folding, and creates a child from its row', async () => {
+  const { store, parentId, childId } = await workspace()
+  const tree = createSpaceTreeStore()
+  const opened: string[] = []
+  const visited: string[] = []
+  function Sidebar() {
+    const state = useSyncExternalStore(store.subscribe.bind(store), store.getSnapshot.bind(store))
+    const folding = useSyncExternalStore(tree.source.subscribe, tree.source.getSnapshot)
+    return <SpaceSidebar wide t={t} actions={createSpaceActions(store)} useSpace={selector => selector(state)}
+      useSpaceTree={selector => selector(folding)} setSpaceTreeOpen={tree.setOpen} setSpaceBranchOpen={tree.setBranchOpen}
+      navigate={(destination) => { visited.push(destination) }} openPage={(id) => { opened.push(id) }} />
+  }
+  render(<Sidebar />)
+  const nav = screen.getByRole('navigation', { name: zh['nav.label'] })
+  fireEvent.click(within(nav).getByRole('button', { name: 'Calibration' }))
+  fireEvent.click(within(nav).getByRole('button', { name: zh['space.overview'] }))
+  expect(opened).toEqual([childId])
+  expect(visited).toEqual(['home'])
+  expect(within(nav).queryByRole('button', { name: new RegExp(zh['space.pageTrash']) })).toBeNull()
+
+  fireEvent.click(within(nav).getByRole('button', { name: t('nav.collapse', { title: 'Methods' }) }))
+  expect(within(nav).queryByRole('button', { name: 'Calibration' })).toBeNull()
+  expect(createSpaceTreeStore().source.getSnapshot().closedBranches).toEqual([parentId])
+
+  fireEvent.click(within(nav).getByRole('button', { name: t('space.treeAddChild', { title: 'Methods' }) }))
+  await waitFor(() => {
+    expect(store.getSnapshot().snapshot!.pages.some(page => page.title === zh['page.new'] && page.parentId === parentId)).toBe(true)
+  })
+  await waitFor(() => { expect(visited).toEqual(['home', 'page']) })
+  expect(tree.source.getSnapshot().closedBranches).toEqual([])
+  expect(within(nav).getByRole('button', { name: 'Calibration' })).toBeTruthy()
+
+  fireEvent.click(within(nav).getAllByRole('button', { name: zh['page.new'] })[0]!)
+  await waitFor(() => { expect(visited).toEqual(['home', 'page', 'page']) })
+  expect(store.getSnapshot().snapshot!.pages.filter(page => page.title === zh['page.new'])
+    .map(page => page.parentId).sort()).toEqual([parentId, null].sort())
+
+  await store.selectPage(childId)
+  await store.trash()
+  const trash = await within(nav).findByRole('button', { name: new RegExp(zh['space.pageTrash']) })
+  fireEvent.click(trash)
+  expect(visited.at(-1)).toBe('trash')
+
+  const title = t('space.treeTitle', { name: 'Field notes' })
+  fireEvent.click(within(nav).getByRole('button', { name: title }))
+  expect(within(nav).queryByRole('button', { name: 'Methods' })).toBeNull()
+  expect(createSpaceTreeStore().source.getSnapshot().open).toBe(false)
+})
+
+it('reads a stored tree value of another shape as expanded', () => {
+  for (const stored of ['null', '{"open":"yes","closedBranches":[]}', '{"open":true}']) {
+    localStorage.setItem('dsh.ui-space.tree.v1', stored)
+    expect(createSpaceTreeStore().source.getSnapshot()).toEqual({ open: true, closedBranches: [] })
+  }
+})
+
+it('shows nothing in the sidebar without a current Space or in the narrow rail', () => {
+  const tree = createSpaceTreeStore()
+  const props = {
+    t, actions: undefined as never, useSpace: <T,>(selector: (value: never) => T): T => selector({ spaces: [], spaceId: null } as never),
+    useSpaceTree: <T,>(selector: (value: ReturnType<typeof tree.source.getSnapshot>) => T): T => selector(tree.source.getSnapshot()),
+    setSpaceTreeOpen: tree.setOpen, setSpaceBranchOpen: tree.setBranchOpen, navigate: () => {}, openPage: () => {},
+  }
+  const view = render(<><SpaceSidebar wide {...props} /><SpaceSidebar wide={false} {...props} /></>)
+  expect(view.container.children).toHaveLength(0)
+})
+
+it('searches documents and databases, opens More destinations, and defines a database with its icon', async () => {
+  const { host, store, parentId } = await workspace()
+  const opened: string[] = []
+  const destinations: string[] = []
+  const created = vi.fn<(kind: string) => Promise<void>>(async () => {})
+  function Landing() {
+    const state = useSyncExternalStore(store.subscribe.bind(store), store.getSnapshot.bind(store))
+    return <SpaceLanding snapshot={state.snapshot} t={t} onOpen={(id) => { opened.push(id) }}
+      onNavigate={(destination) => { destinations.push(destination) }} onCreate={created}
+      onCreateDatabase={store.createDatabaseDraft.bind(store)} />
+  }
+  render(<Landing />)
+  fireEvent.click(screen.getByRole('button', { name: /^Methods/ }))
+  expect(opened).toEqual([parentId])
+  fireEvent.click(screen.getByRole('button', { name: zh['settings.heading'] }))
+  fireEvent.click(screen.getByRole('button', { name: zh['space.more'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: zh.search }))
+  fireEvent.click(screen.getByRole('button', { name: zh['space.more'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: zh['space.browseFiles'] }))
+  expect(destinations).toEqual(['settings', 'search', 'mounts'])
+  expect(screen.queryByRole('button', { name: zh['page.members'] })).toBeNull()
+
+  const search = screen.getByRole('searchbox', { name: zh['space.searchAll'] })
+  fireEvent.change(search, { target: { value: 'nothing like this' } })
+  expect(screen.getByRole('heading', { name: zh['space.noMatches'] })).toBeTruthy()
+  fireEvent.change(search, { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(zh['space.blankHint']) }))
+  fireEvent.click(screen.getByRole('button', { name: zh['space.newPage'] }))
+  expect(created.mock.calls).toEqual([['page'], ['page']])
+
+  fireEvent.click(screen.getByRole('button', { name: zh['database.new'] }))
+  const sheet = await screen.findByRole('dialog', { name: zh['space.defineDatabase'] })
+  fireEvent.change(within(sheet).getByRole('textbox', { name: zh['space.databaseName'] }), { target: { value: 'Readings' } })
+  fireEvent.change(within(sheet).getByRole('combobox', { name: zh['space.databaseIcon'] }), { target: { value: '🧪' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: zh['property.add'] }))
+  fireEvent.click(within(sheet).getAllByRole('button', { name: zh['space.removeProperty'] })[0]!)
+  fireEvent.change(within(sheet).getByRole('textbox', { name: zh['property.name'] }), { target: { value: 'Unit' } })
+  fireEvent.change(within(sheet).getByRole('combobox', { name: zh['property.type'] }), { target: { value: 'number' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: zh['create.action'] }))
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  const database = () => store.getSnapshot().snapshot!.pages.find(page => page.title === 'Readings')
+  await waitFor(() => { expect(database()?.icon).toBe('🧪') })
+  expect(host.space.snapshot(store.getSnapshot().spaceId!).databases.find(item => item.pageId === database()!.id)?.properties)
+    .toEqual([expect.objectContaining({ name: 'Unit', type: 'number' })])
+  expect(store.getSnapshot()).toMatchObject({ surface: 'page', pageId: database()!.id })
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp('^🧪.*Readings|^Readings') }))
+  expect(opened.at(-1)).toBe(database()!.id)
+})
+
+it('keeps the definition sheet and one request identity after a refused or interrupted creation', async () => {
+  const { store } = await workspace()
+  const attempts = vi.fn<Parameters<typeof SpaceLanding>[0]['onCreateDatabase']>()
+    .mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue(true)
+  render(<SpaceLanding snapshot={store.getSnapshot().snapshot} t={t} onOpen={() => {}} onNavigate={() => {}}
+    onCreate={async () => {}} onCreateDatabase={attempts} />)
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(zh['space.databaseHint']) }))
+  const sheet = screen.getByRole('dialog', { name: zh['space.defineDatabase'] })
+  const submit = within(sheet).getByRole('button', { name: zh['create.action'] })
+  fireEvent.change(within(sheet).getByRole('textbox', { name: zh['space.databaseName'] }), { target: { value: 'Samples' } })
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    fireEvent.click(submit)
+    await waitFor(() => { expect(attempts).toHaveBeenCalledTimes(attempt); expect(submit).toHaveProperty('disabled', false) })
+    expect(within(sheet).getByRole('alert').textContent).toBe(zh['space.actionError'])
+  }
+  fireEvent.click(submit)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  expect(new Set(attempts.mock.calls.map(call => call[3])).size).toBe(1)
+})
+
+it('shows older edit dates, restricted audiences and the trash count, and offers the first page of an empty Space', async () => {
+  const { store, childId } = await workspace()
+  await store.selectPage(childId)
+  await store.trash()
+  const saved = store.getSnapshot().snapshot!
+  const methods = saved.pages.find(page => page.title === 'Methods')!
+  const created = vi.fn(async () => {})
+  const destinations: string[] = []
+  const landing = (snapshot: typeof saved) => <SpaceLanding snapshot={snapshot} t={t} onOpen={() => {}}
+    onNavigate={(destination) => { destinations.push(destination) }} onCreate={created} onCreateDatabase={async () => true} />
+  const view = render(landing({ ...saved,
+    pages: saved.pages.map(page => page.id === methods.id ? { ...page, updatedAt: '2020-03-01T00:00:00.000Z' } : page),
+    pageMeta: saved.pageMeta.map(meta => meta.pageId === methods.id ? { ...meta, audience: 'private' as const } : meta) }))
+  const tile = screen.getByRole('button', { name: /^Methods/ })
+  expect(tile.textContent).toContain('2020')
+  expect(tile.textContent).toContain(zh['audience.private'])
+  fireEvent.click(screen.getByRole('button', { name: t('space.homeTrash', { count: 1 }) }))
+  expect(destinations).toEqual(['trash'])
+  fireEvent.click(screen.getByRole('button', { name: zh['space.more'] }))
+  expect(await screen.findByRole('menu')).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+  fireEvent.click(screen.getByRole('button', { name: zh['database.new'] }))
+  const sheet = screen.getByRole('dialog', { name: zh['space.defineDatabase'] })
+  const form = sheet.querySelector('form')!
+  fireEvent.submit(form)
+  fireEvent.click(within(sheet).getByRole('button', { name: zh['property.add'] }))
+  const names = within(sheet).getAllByRole<HTMLInputElement>('textbox', { name: zh['property.name'] })
+  fireEvent.change(names[1]!, { target: { value: 'Second' } })
+  expect(names[0]!.value).toBe('')
+  fireEvent.click(within(sheet).getAllByRole('button', { name: zh['confirm.cancel'] })[0]!)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+
+  view.rerender(landing({ ...saved, pages: [] }))
+  const empty = screen.getByRole('heading', { name: zh['space.noPages'] }).parentElement!
+  fireEvent.click(within(empty).getByRole('button', { name: zh['space.newPage'] }))
+  expect(created).toHaveBeenCalledWith('page')
+})
+
+it('stays on the current screen when a page cannot be created from the tree', async () => {
+  const { store } = await workspace()
+  const createPage = vi.fn(async () => false)
+  const navigate = vi.fn()
+  const state = store.getSnapshot()
+  render(<SpaceSidebar wide t={t} actions={{ ...createSpaceActions(store), createPage }} useSpace={selector => selector(state)}
+    useSpaceTree={selector => selector({ open: true, closedBranches: [] })} setSpaceTreeOpen={() => {}} setSpaceBranchOpen={() => {}}
+    navigate={navigate} openPage={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: zh['page.new'] }))
+  await waitFor(() => { expect(createPage).toHaveBeenCalledTimes(1) })
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('shows a loading status until the authorized snapshot arrives', () => {
+  render(<SpaceLanding snapshot={null} t={t} onOpen={() => {}} onNavigate={() => {}} onCreate={async () => {}}
+    onCreateDatabase={async () => false} />)
+  expect(screen.getByRole('status', { name: zh['space.loading'] }).getAttribute('aria-busy')).toBe('true')
+})
+
+it('opens member management from settings with and without loaded Space data', async () => {
+  const { store } = await workspace()
+  const openMembers = vi.fn()
+  const browse = vi.fn()
+  const settings = (space: NonNullable<ReturnType<SpaceScreenStore['getSnapshot']>['snapshot']>['space'] | undefined) =>
+    <SpaceSettings space={space} actions={createSpaceActions(store)} t={t} canManage={false} folders={null}
+      onExit={() => {}} onOpenMembers={openMembers} onBrowseFiles={browse} />
+  const view = render(settings(store.getSnapshot().snapshot!.space))
+  fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
+  fireEvent.click(screen.getByRole('tab', { name: zh['space.folders'] }))
+  fireEvent.click(screen.getByRole('button', { name: zh['space.browseFiles'] }))
+  view.rerender(settings(undefined))
+  expect(screen.getByText(zh['space.empty'])).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
+  expect(openMembers).toHaveBeenCalledTimes(2)
+  expect(browse).toHaveBeenCalledTimes(1)
+})

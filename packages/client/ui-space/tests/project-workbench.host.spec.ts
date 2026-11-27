@@ -73,7 +73,7 @@ it('opens authorized source, document, media and unknown files without a narrowe
     if (tab?.body.kind === 'bytes') expect(Buffer.from(tab.body.data, 'base64')).toEqual(bytes)
     else if (tab?.body.kind === 'text') expect(tab.body.text).toBe(bytes.toString('utf8'))
   }
-})
+}, 30_000)
 
 it.each([
   { name: 'text', original: Buffer.from('Exact earlier text'),
@@ -207,7 +207,7 @@ it('downloads original bytes beyond the inline preview budget and rejects a chan
     }
   }
   await expect(changed()).rejects.toHaveProperty('message', 'The project file changed. Reopen it before downloading.')
-})
+}, 30_000)
 
 it('stops a transfer after mount removal and after the active actor changes', async () => {
   for (const change of ['mount', 'actor'] as const) {

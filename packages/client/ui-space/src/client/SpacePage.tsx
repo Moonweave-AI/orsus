@@ -35,8 +35,6 @@ import {
   IconSettingsOutlineRegular,
   IconPlayOutlineRegular,
   IconClockOutlineRegular,
-  IconChevronRightOutlineRegular,
-  IconChevronLeftOutlineRegular,
   IconAgentPresetOutlineRegular,
   IconRefreshOutlineRegular,
   IconChevronDownOutlineRegular,
@@ -73,7 +71,7 @@ import { AgreementField, ManagementField, PlanEditor } from './SpaceTaskManageme
 import { SpaceDocumentBlock, SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceList } from './SpaceList.tsx'
-import { SpaceDirectory, SpaceLanding, SpaceLandingHeading, type SpaceLandingCreate } from './SpaceLanding.tsx'
+import { SpaceLanding, SpaceLandingHeading, type SpaceLandingCreate } from './SpaceLanding.tsx'
 import landingCss from './SpaceLanding.module.css'
 import { SpacePublicLink } from './SpacePublicLink.tsx'
 import managementCss from './SpaceManagementFlows.module.css'
@@ -89,7 +87,7 @@ import type { ViewRendererKindsInjected } from './view-renderer-kinds.ts'
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
 
 /** Props the page reads. The slot host also passes framework fields. */
-export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'humanTask'>
+export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'humanTask' | 'useSpaceTree' | 'setSpaceTreeOpen' | 'setSpaceBranchOpen'>
 & PropsRenderFactories & PropsRenderSlots<'space.agent.conversation' | 'space.database.view'> & Pick<PropsRuntime<'main'>, 'useResource'>
 & ViewRendererKindsInjected
 
@@ -109,6 +107,7 @@ export function SpacePage({
   openSession,
   publicLinks,
   openPage: activatePage,
+  peekCard,
   navigationTrail,
   renderFactorySlot,
   renderSlot,
@@ -151,7 +150,7 @@ export function SpacePage({
     modelRequest.current = request
     return request
   }, [loadModels])
-  const [destination, setDestination] = useState<SpaceDestination | 'page' | 'reference'>('page')
+  const destination = screen.surface ?? 'page'
   const [navigationSerial, setNavigationSerial] = useState<number | undefined>(undefined)
   const [panel, setPanel] = useState<
     | 'share'
@@ -165,7 +164,6 @@ export function SpacePage({
     | null
   >(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [databaseRow, setDatabaseRow] = useState<{ parentId: string; id: string; access: number | undefined }>()
   const [projectManagement, setProjectManagement] = useState(false)
   const [appearancePart, setAppearancePart] = useState<'icon' | 'cover' | 'page'>('page')
   const [creatingInitialSpace, setCreatingInitialSpace] = useState(false)
@@ -176,7 +174,7 @@ export function SpacePage({
       const target = screen.contentNavigation.destination
       if (target === 'project-management') setProjectManagement(true)
       else if (target === 'search') setSearchOpen(true)
-      else { setDestination(target); setPanel(null); setSearchOpen(false) }
+      else { setPanel(null); setSearchOpen(false) }
     }
   }
   const [commentContext, setCommentContext] = useState<SpaceCommentContext | null>(null)
@@ -205,7 +203,8 @@ export function SpacePage({
     snapshot?.pages.map(item => [item.id, item.headRevisionId]) ?? []), [snapshot?.pages])
   const referenceDetails = useMemo(() => Object.fromEntries(snapshot?.taskMeta.map(item => [item.pageId,
     [item.objective, item.acceptanceCriteria].filter(Boolean).join('\n\n')]) ?? []), [snapshot?.taskMeta])
-  const page = snapshot?.pages.find(item => item.id === screen.pageId)
+  // A missing or trashed page reads as the Space landing.
+  const page = snapshot?.pages.find(item => item.id === screen.pageId && item.lifecycle === 'active')
   const historyPageId = panel === 'history' ? page?.id : undefined
   const historyHeadId = panel === 'history' ? page?.headRevisionId : undefined
   useEffect(() => {
@@ -272,19 +271,14 @@ export function SpacePage({
   const workspaceNoticeId = useRef(0)
   const [workspaceNotice, setWorkspaceNotice] = useState<{ id: number; message: string; undo?: () => Promise<boolean> }>()
   const readingPage = destination === 'page'
-  const selectedDatabaseRow = readingPage && isDatabase && databaseRow?.parentId === page?.id
-    && databaseRow?.access === screen.referenceAccessVersion
-    ? activePages.find(item => item.id === databaseRow?.id && item.parentId === page?.id)
-    : undefined
   const management =
     destination === 'agent' ||
     destination === 'external' ||
     destination === 'help'
   const openPage = (id: string): void => {
-    setDatabaseRow(undefined)
     setAgentTab('chat')
     setSearchOpen(false)
-    setDestination('page')
+    store.show('page')
     setPanel(null)
     void store.selectPage(id)
     const target = activePages.find(item => item.id === id)
@@ -297,18 +291,16 @@ export function SpacePage({
       },
     })
   }
-  const navigate = (next: SpaceDestination): void => {
-    setDatabaseRow(undefined)
+  const navigate = (next: SpaceDestination | 'project-management'): void => {
     store.cancelReferenceNavigation()
     if (next === 'search') { setSearchOpen(true); return }
-    setDestination(next)
+    if (next === 'project-management') { setProjectManagement(true); return }
+    store.show(next)
     if (next === 'home' || next === 'tasks') void store.refresh()
     setPanel(null)
   }
   const inspectDatabaseRow = (id: string): void => {
-    if (page !== undefined && activePages.some(item => item.id === id && item.parentId === page.id)) {
-      setDatabaseRow({ parentId: page.id, id, access: screen.referenceAccessVersion })
-    }
+    if (page !== undefined && activePages.some(item => item.id === id && item.parentId === page.id)) peekCard(id)
   }
   const createLandingItem = async (kind: SpaceLandingCreate): Promise<void> => {
     const template = kind === 'meeting'
@@ -316,7 +308,7 @@ export function SpacePage({
       : kind === 'plan' ? ['space.planGoals', 'space.planSteps'] as const : []
     const text = template.map(heading => `## ${t(heading)}`).join('\n\n')
     if (await store.createPage('content', t(kind === 'meeting' ? 'space.meetingPage' : kind === 'plan' ? 'space.planPage' : 'page.new'),
-      null, undefined, text)) setDestination('page')
+      null, undefined, text)) store.show('page')
   }
   const destinationTitle =
     destination === 'reference' ? screen.contentReference?.title ?? t('reference.section') : destination === 'agent'
@@ -325,31 +317,27 @@ export function SpacePage({
         ? (page?.title ?? t('entry.home'))
         : destination === 'home'
           ? t('entry.home')
-          : destination === 'search'
-            ? t('search')
-            : destination === 'inbox'
-              ? t('shell.inbox')
-              : destination === 'tasks'
-                ? t('task.overview')
-                : destination === 'members'
-                  ? t('page.members')
-                  : destination === 'mounts'
-                    ? t('mounts.heading')
-                    : destination === 'settings'
-                      ? t('settings.heading')
-                      : destination === 'trash'
-                        ? t('trash.heading')
-                        : destination === 'templates'
-                          ? t('shell.templates')
-                          : destination === 'external'
-                            ? t('external.new')
-                            : t('help.entry')
+          : destination === 'inbox'
+            ? t('shell.inbox')
+            : destination === 'tasks'
+              ? t('task.overview')
+              : destination === 'members'
+                ? t('page.members')
+                : destination === 'mounts'
+                  ? t('mounts.heading')
+                  : destination === 'settings'
+                    ? t('settings.heading')
+                    : destination === 'trash'
+                      ? t('trash.heading')
+                      : destination === 'templates'
+                        ? t('shell.templates')
+                        : destination === 'external'
+                          ? t('external.new')
+                          : t('help.entry')
   const settingsOpen = destination === 'settings' || destination === 'settings-folders'
   const standardRecord = readingPage && page !== undefined && agent === undefined && page.kind !== 'task'
-  const showReturn = standardRecord || settingsOpen || destination === 'all' || destination === 'pages'
-    || destination === 'databases' || destination === 'trash' || destination === 'members' || destination === 'members-invite'
   const landingOpen = destination === 'home' || readingPage && page === undefined || destination === 'all'
-    || destination === 'create' || destination === 'pages' || destination === 'databases'
+    || destination === 'create'
     || destination === 'trash' || destination === 'members' || destination === 'members-invite' || settingsOpen
   if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) return <div className={css.loading} aria-busy="true" />
   if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
@@ -368,40 +356,8 @@ export function SpacePage({
   return (
     <div className={css.shell}>
       <main className={css.main}>
-        {showReturn && <nav className={landingCss.returnBar} aria-label={t('space.returnNavigation')} data-window-drag>
-          <Button size="sm" variant="ghost" icon={<IconChevronLeftOutlineRegular size={14} />}
-            onClick={() => { navigate('home') }}>
-            {t('space.returnHome')}
-          </Button>
-          <span>{t('space.label')}</span>
-        </nav>}
-        {!landingOpen && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined}>
-          <nav className={css.breadcrumb} aria-label={t('tree.label')}>
-            <button
-              type="button"
-              onClick={() => {
-                navigate(standardRecord ? isDatabase ? 'databases' : 'pages' : 'home')
-              }}
-            >
-              {standardRecord ? t(isDatabase ? 'space.homeDatabases' : 'space.homePages') : snapshot?.space.title}
-            </button>
-            <IconChevronRightOutlineRegular size={12} />
-            {readingPage && page?.parentId != null ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (page.parentId !== null) openPage(page.parentId)
-                  }}
-                >
-                  {snapshot?.pages.find(item => item.id === page.parentId)?.title}
-                </button>
-                <IconChevronRightOutlineRegular size={12} />
-              </>
-            ) : null}
-            <span>{destinationTitle}</span>
-          </nav>
-          {page !== undefined && (readingPage || management) ? (
+        {!landingOpen && page !== undefined && (readingPage || management)
+          && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined} data-window-drag>
             <div className={css.toolbarActions}>
               {standardRecord && !isDatabase && <time className={landingCss.editDate} dateTime={page.updatedAt}>
                 <IconClockOutlineRegular size={12} />{t('space.lastEdited', { date: new Date(page.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) })}
@@ -482,8 +438,7 @@ export function SpacePage({
                 }}
               />
             </div>
-          ) : null}
-        </header>}
+          </header>}
         {screen.error === null ? null : (
           <p role="alert" className={css.errorBanner}>
             {screen.error}
@@ -493,18 +448,12 @@ export function SpacePage({
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
           {destination === 'mounts' ? <SpaceProjectWorkbench onOpenReference={openContentReference} loadContentReferences={loadContentReferences} screen={screen} actions={store} t={t} renderFactorySlot={renderFactorySlot} /> : null}
           {destination === 'home' || readingPage && page === undefined
-            ? <SpaceLanding snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate} onCreate={createLandingItem} /> : null}
+            ? <SpaceLanding key={screen.spaceId} snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate}
+              onCreate={createLandingItem} onCreateDatabase={store.createDatabaseDraft} /> : null}
           {destination === 'tasks' && <section className={css.homeSheet}>
             <HomeTasks key={screen.spaceId} screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
               requestNativeReview={requestNativeReview} useResource={useResource} />
           </section>}
-          {(destination === 'pages' || destination === 'databases') &&
-            <SpaceDirectory key={destination} kind={destination} snapshot={snapshot} t={t} onOpen={openPage}
-              onNavigate={navigate} onCreate={createLandingItem} onCreateDatabase={async (...args) => {
-                const created = await store.createDatabaseDraft(...args)
-                if (created) setDestination('page')
-                return created
-              }} />}
           {destination === 'create' && <SpaceCreationWizard t={t} createSpace={store.createSpaceRecord} saveIdentity={store.saveSpaceIdentity} onCancel={() => { navigate('home') }}
             onFinish={navigate} />}
           {searchOpen ? <SpaceSearch screen={screen} actions={store} t={t}
@@ -535,18 +484,16 @@ export function SpacePage({
             </section>
           ) : null}
           {destination === 'all' && <SpaceList spaces={screen.spaces} currentId={screen.spaceId} actions={store} t={t}
-            canRestore={canManageSpace} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { setDestination('home') }) }}
+            canRestore={canManageSpace} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { store.show('home') }) }}
             onSettings={(id) => { void store.selectSpace(id).then(() => { navigate('settings') }) }} />}
           {settingsOpen && <section className={landingCss.content}>
-            <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} breadcrumb={<nav className={landingCss.crumb} aria-label={t('tree.label')}>
-              <button type="button" onClick={() => { navigate('home') }}>{snapshot?.space.title}</button>
-              <IconChevronRightOutlineRegular size={12} /><span>{t('settings.heading')}</span>
-            </nav>} />
+            <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
             <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
               folderCount={snapshot?.mounts.filter(mount => mount.status === 'active').length ?? 0} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
+              onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { navigate('mounts') }}
               onExit={(undo, message) => {
                 setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
-                setDestination('all')
+                store.show('all')
               }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
                 mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />} />
           </section>}
@@ -566,7 +513,7 @@ export function SpacePage({
               }
             })} />}
           {destination === 'trash' && <SpaceTrash pages={snapshot?.pages ?? []} actions={store} t={t}
-            canPurge={viewerRole === 'owner'} onBack={() => { navigate('pages') }} />}
+            canPurge={viewerRole === 'owner'} onBack={() => { navigate('home') }} />}
           {page !== undefined && (readingPage || management) ? (
             <article
               className={`${css.sheet} ${isDatabase || page.fullWidth ? css.full : ''} ${page.smallText ? css.small : ''}`}
@@ -944,7 +891,7 @@ export function SpacePage({
                           onBrowseProject={store.reloadProjectDirectory}
                           onOpenProject={(reference) => {
                             if (reference.spaceId !== screen.spaceId) return
-                            setDestination('mounts')
+                            store.show('mounts')
                             if (reference.kind === 'directory' || reference.path === '') {
                               void store.browseProject(reference.mountId, reference.path)
                             } else {
@@ -1033,28 +980,10 @@ export function SpacePage({
             onSelect={openComment} onOpenPage={openPage} onClose={() => { setPanel(null) }} onNew={() => { void beginComment('page', 'page') }} /> : null}
         </div>
       </main>
-      {selectedDatabaseRow !== undefined && snapshot !== null && <Sheet open title={selectedDatabaseRow.title}
-        closeLabel={t('confirm.cancel')} onClose={() => { setDatabaseRow(undefined) }}
-        footer={<>
-          <Button size="sm" variant="ghost" onClick={() => { openPage(selectedDatabaseRow.id) }}>{t('nav.open')}</Button>
-          {canManageSpace && snapshot.creatableParentPageIds.includes(selectedDatabaseRow.id) && <Button
-            size="sm" variant="outline" className={css.databaseRowTrash} onClick={() => { void store.trash(selectedDatabaseRow.id) }}>{t('trash')}</Button>}
-          <Button size="sm" variant="accent" onClick={() => { setDatabaseRow(undefined) }}>{t('space.shareDone')}</Button>
-        </>}>
-        <label className={css.databaseRowTitle}><span>{t('database.rowName')}<span className={css.databaseRowRequired} aria-hidden="true">*</span></span>
-          <SpacePageTitle key={selectedDatabaseRow.id} row title={selectedDatabaseRow.title} t={t}
-            label={t('database.rowName')} draft={screen.titleDrafts[selectedDatabaseRow.id]}
-            onDraft={(title, expected) => { store.updateTitleDraft(selectedDatabaseRow.id, title, expected) }}
-            onSave={(title, expected) => store.renamePage(selectedDatabaseRow.id, title, expected)}
-            onDiscard={() => { store.discardTitleDraft(selectedDatabaseRow.id) }} />
-        </label>
-        <SpacePageAttributes key={selectedDatabaseRow.id} rowEditor page={selectedDatabaseRow} snapshot={snapshot}
-          actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />
-      </Sheet>}
       <Modal
         open={management}
         onClose={() => {
-          setDestination('page')
+          store.show('page')
         }}
         title={destinationTitle}
         closeLabel={t('confirm.cancel')}
@@ -1078,7 +1007,7 @@ export function SpacePage({
                 avatar: { kind: 'monogram' },
               })
               if (saved) {
-                setDestination('page')
+                store.show('page')
                 setAgentTab('chat')
               }
             }}
@@ -1090,7 +1019,7 @@ export function SpacePage({
             onSubmit={(event) => {
               event.preventDefault()
               void store.createExternalPage(externalTitle, externalUri).then(() => {
-                setDestination('page')
+                store.show('page')
               })
             }}
           >

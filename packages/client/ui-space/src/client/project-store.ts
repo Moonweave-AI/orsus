@@ -527,6 +527,7 @@ export class ProjectStore {
   }
 
   /**
+   * Find unsaved file text in a screen.
    * @param screen - screen to inspect, current or retained for an inactive person.
    * @returns whether any retained project tab holds unsaved text.
    */

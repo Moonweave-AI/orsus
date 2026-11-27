@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-permission-presets'
 import type {} from '@moonweaveai/dsh-user-approval'
 import { channelAttachmentName, checkChannelAttachment } from './channel-attachment.ts'
 import { launchWebScaffold, readPersistedEvents, webSnapshotMode } from './scaffold.ts'
-import { signInSpaceMember } from './space-sign-in.ts'
+import { openSpaceMembers, signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
 const providerId = 'channel-duty-fixture'
@@ -132,11 +132,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   await page.goto(host.authenticatedUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 })
   const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' })
   await sidebar.waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Channel duty QA', exact: true }).click()
-  await sidebar.getByRole('button', { name: 'Channel duty QA', exact: true }).click()
-  await sidebar.getByRole('button', { name: 'Page menu', exact: true }).first().click()
-  await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
+  await openSpaceMembers(page, 'Channel duty QA')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const login = page.getByRole('dialog', { name: `Sign in to ${space.title}`, exact: true })
   await login.getByRole('textbox', { name: 'Email or member name', exact: true }).fill(name)

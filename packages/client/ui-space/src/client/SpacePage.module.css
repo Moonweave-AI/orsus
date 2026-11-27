@@ -298,7 +298,7 @@
 .toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   min-height: 40px;
   flex: none;
   padding: 0 16px;
@@ -311,30 +311,6 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  flex-wrap: wrap;
-  padding: 8px 0;
-}
-
-.breadcrumb button {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-}
-
-.breadcrumb > span:last-child {
-  color: var(--dsw-alias-label-primary);
-  overflow-wrap: anywhere;
 }
 
 .toolbarActions {
@@ -1498,11 +1474,9 @@
   font: inherit;
 }
 
-.toolbar[data-record] { box-sizing: border-box; border: 0; background: transparent; margin-inline: auto; justify-content: space-between; }
+.toolbar[data-record] { box-sizing: border-box; border: 0; background: transparent; margin-inline: auto; }
 .toolbar[data-record='page'] { width: min(100%, 720px); min-height: 56px; }
 .toolbar[data-record='database'] { width: 100%; padding: 20px 28px 0; }
-.toolbar[data-record] .breadcrumb { gap: 6px; }
-.toolbar[data-record] .breadcrumb button { padding: 0; }
 .sheet[data-record='database'] { width: 100%; max-width: none; padding: 4px 28px 44px; }
 .sheet[data-record='page'] { width: min(100%, 720px); padding: 8px 34px 44px; }
 .databaseCommands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1510,6 +1484,9 @@
 .databaseRowTitle { display: grid; gap: 6px; color: var(--dsw-alias-label-primary); font-size: 13px; }
 .databaseRowRequired { margin-inline-start: 4px; color: var(--dsw-alias-state-error-primary); }
 .databaseRowTrash { color: var(--dsw-alias-state-danger); }
+.cardPeek { display: grid; align-content: start; gap: 14px; padding: 16px; min-width: 0; }
+.cardPeekCommands { display: flex; justify-content: flex-end; }
+.cardUnavailable { padding: 16px; margin: 0; color: var(--dsw-alias-label-secondary); }
 .schemaAdvanced { margin-block-start: 16px; }
 .schemaAdvanced > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); font-size: 13px; }
 .schemaAdvanced > div { margin-block-start: 12px; }

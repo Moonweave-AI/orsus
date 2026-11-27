@@ -6,12 +6,11 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
-import { PANEL_ID as WORKFORCE_PANEL_ID, RESIDENTS_PANEL_ID } from '../workforce/mount.ts'
+import { PANEL_ID as WORKFORCE_PANEL_ID } from '../workforce/mount.ts'
 import { loadCapabilityOptions } from '../workforce/capability-options.ts'
 import { NS as WORKFORCE_NS } from '../workforce/locales.ts'
 import type { WorkforcePort } from '../workforce/port.ts'
 import { RequisitionForm } from '../workforce/RequisitionsTab.tsx'
-import { OrgSpaceLinks } from './OrgSpaceLinks.tsx'
 import type { OrgChartPort } from './port.ts'
 import type { OrgChartInjected } from './OrgChart.tsx'
 import { createElement } from 'react'
@@ -125,17 +124,6 @@ export function registerOrgChart(ctx: ClientContext): void {
       'org.templates': { kind: 'single', scope: 'root' },
     },
   }, MemberChart))
-  ctx.inject(['slots', 'layout'], scope => scope.slots.inject('space.sidebar.children', () => scope.slots.register({
-    name: 'space.sidebar.children', id: 'organization', order: 20, locale: NS,
-    inject: () => ({
-      openResidents: () => { scope.layout.selectPanel(RESIDENTS_PANEL_ID) },
-      openChat: () => { scope.layout.selectPanel('space-chat' as MainPanelId) },
-      hooks: { hasChat: {
-        getSnapshot: () => scope.slots.entriesOfSlot('sidebar.panellist').some(entry => entry.options.id === 'space-chat'),
-        subscribe: (listener: () => void) => scope.slots.subscribe('sidebar.panellist', listener),
-      } },
-    }),
-  }, OrgSpaceLinks)))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 8, locale: NS, label: () => t('nav'),
   }, OrgChartIcon))

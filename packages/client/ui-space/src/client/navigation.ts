@@ -3,8 +3,6 @@
 export type SpaceDestination =
   | 'all'
   | 'create'
-  | 'pages'
-  | 'databases'
   | 'settings-folders'
   | 'members-invite'
   | 'home'
@@ -19,3 +17,5 @@ export type SpaceDestination =
   | 'external'
   | 'agent'
   | 'help'
+/** What the Space panel's main area shows; search and project linking open over it. */
+export type SpaceSurface = Exclude<SpaceDestination, 'search'> | 'page' | 'reference'

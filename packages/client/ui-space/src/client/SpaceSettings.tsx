@@ -35,7 +35,7 @@ export function SpaceIdentityTile({ icon, accent = 'indigo', size = 18 }: {
  * @param props - current Space, its management commands and directory panel.
  * @returns the active settings tab or the unavailable state.
  */
-export function SpaceSettings({ space, actions, t, canManage, folders, folderCount, initialTab = 'general', onExit }: {
+export function SpaceSettings({ space, actions, t, canManage, folders, folderCount, initialTab = 'general', onExit, onOpenMembers, onBrowseFiles }: {
   readonly space: Space | undefined
   readonly actions: SpaceActions
   readonly t: SpaceTranslate
@@ -44,6 +44,10 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   readonly initialTab?: Tab
   readonly folderCount?: number
   readonly onExit: (undo: () => Promise<boolean>, message: string) => void
+  /** Open the Space member directory, where invitations, roles and sign-in are managed. */
+  readonly onOpenMembers: () => void
+  /** Open the linked project files. */
+  readonly onBrowseFiles: () => void
 }) {
   const id = useId()
   const [tab, setTab] = useState<Tab>(initialTab)
@@ -56,7 +60,12 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>()
   const [lifecycleFailed, setLifecycleFailed] = useState(false)
-  if (space === undefined) return <p>{t('space.empty')}</p>
+  // Sign-in stays reachable while no authorized Space data is loaded.
+  const members = <section className={landingCss.settingsLifecycle} aria-label={t('space.membersEntry')}>
+    <div><h2>{t('space.membersEntry')}</h2><p>{t('space.membersEntryHelp')}</p></div>
+    <Button size="sm" variant="outline" onClick={onOpenMembers}>{t('space.membersEntryAction')}</Button>
+  </section>
+  if (space === undefined) return <><p>{t('space.empty')}</p>{members}</>
   const settings = space.settings
   const name = nameDraft ?? space.title
   const savedIcon = settings.icon ?? null
@@ -155,6 +164,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
             </div>
           </form>
         </section>
+        {members}
         <section className={landingCss.settingsLifecycle} aria-label={t('space.archiveHeading')}>
           <div><h2>{t('space.archiveHeading')}</h2><p>{t('space.archiveBody')}</p></div>
           <Button size="sm" variant="outline" disabled={disabled} onClick={() => {
@@ -185,6 +195,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
       </>}
       {tab === 'folders' && <section className={landingCss.identityForm} aria-label={t('space.linkedFolders')}>
         <h2>{t('space.linkedFolders')}</h2><p className={landingCss.muted}>{t('space.linkedFoldersHelp')}</p>{folders}
+        <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={15} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>
       </section>}
       {tab === 'danger' && <section className={settingsCss.dangerZone} aria-label={t('space.deleteHeading')}>
         <h2>{t('space.deleteHeading')}</h2>

@@ -103,6 +103,7 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     accept: store.accept.bind(store),
     createDatabase: store.createDatabase.bind(store),
     createDatabaseDraft: store.createDatabaseDraft.bind(store),
+    show: store.show.bind(store),
     resolve: store.resolve.bind(store),
     appearance: store.appearance.bind(store),
     signOut: store.signOut.bind(store),

@@ -35,9 +35,36 @@ async function openSpaceTree(web: ReturnType<typeof within>): Promise<HTMLElemen
   const sidebar = await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 })
   const section = sidebar.querySelector(':scope > section[aria-label]')
   if (!(section instanceof HTMLElement)) throw new Error('The Space section did not mount')
-  const toggle = within(section).getByRole('button', { name: section.getAttribute('aria-label') ?? '' })
+  const toggle = within(section).getByRole('button', {
+    name: en['space.treeTitle'].replace('{name}', section.getAttribute('aria-label') ?? ''),
+  })
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
   return sidebar
+}
+
+type Queries = ReturnType<typeof within>
+
+async function openLanding(sidebar: Queries, web: Queries): Promise<Queries> {
+  fireEvent.click(sidebar.getByRole('button', { name: en['space.overview'] }))
+  const quick = await web.findByRole('region', { name: en['space.homeQuick'] }, { timeout: 5000 })
+  if (quick.parentElement === null) throw new Error('The Space landing did not mount')
+  return within(quick.parentElement)
+}
+
+async function chooseSpaceCommand(sidebar: Queries, web: Queries, name: string): Promise<void> {
+  const landing = await openLanding(sidebar, web)
+  fireEvent.click(landing.getByRole('button', { name: en['space.more'] }))
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name }, { timeout: 5000 }))
+}
+
+async function openSettings(sidebar: Queries, web: Queries): Promise<void> {
+  const landing = await openLanding(sidebar, web)
+  fireEvent.click(landing.getByRole('button', { name: en['settings.heading'] }))
+}
+
+async function openMembers(sidebar: Queries, web: Queries): Promise<void> {
+  await openSettings(sidebar, web)
+  fireEvent.click(await web.findByRole('button', { name: en['space.membersEntryAction'] }, { timeout: 5000 }))
 }
 
 async function evidenceLibrary(mock: ClientTestFixtures['mock']) {
@@ -198,14 +225,9 @@ test('filters Space inbox notices, opens their page, and archives the retained n
     const { container } = await start()
     if (container === undefined) throw new Error('The Web shell did not mount')
     const web = within(container)
-    const menus = within(document.body)
     const sidebar = within(await openSpaceTree(web))
-    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
-    if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
-    const menu = within(workspaceActions).getByRole('button', { name: en['page.menu'] })
     const openInbox = async () => {
-      fireEvent.click(menu)
-      fireEvent.click(await menus.findByRole('menuitem', { name: en['shell.inbox'] }, { timeout: 5000 }))
+      await chooseSpaceCommand(sidebar, web, en['shell.inbox'])
       const heading = await web.findByRole('heading', { name: en['shell.inbox'], level: 1 }, { timeout: 5000 })
       const section = heading.closest('section')
       if (section === null) throw new Error('The Inbox did not render a section')
@@ -259,10 +281,8 @@ test('retries a stale Space policy edit after the current settings arrive', asyn
     const { container } = await start()
     if (container === undefined) throw new Error('The Web shell did not mount')
     const web = within(container)
-    const menus = within(document.body)
     const sidebar = within(await openSpaceTree(web))
-    fireEvent.click(sidebar.getByRole('button', { name: en['page.menu'] }))
-    fireEvent.click(await menus.findByRole('menuitem', { name: en['settings.heading'] }, { timeout: 5000 }))
+    await openSettings(sidebar, web)
     fireEvent.click(await web.findByText(en['space.policies'], { selector: 'summary' }, { timeout: 5000 }))
     const settingsPanel = within(await web.findByRole('tabpanel', { name: en['space.general'] }, { timeout: 5000 }))
     const label = { name: en['settings.cross'] }
@@ -343,7 +363,7 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     fireEvent.click(originalRow)
     await web.findByText(text, {}, { timeout: 5000 })
     const toolbar = () => {
-      const pageHeader = web.getByRole('navigation', { name: en['tree.label'] }).closest('header')
+      const pageHeader = web.getByRole('button', { name: en['page.menu'] }).closest('header')
       if (pageHeader === null) throw new Error('The page did not render its toolbar')
       return within(pageHeader)
     }
@@ -366,7 +386,8 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     const copyRow = await sidebar.findByRole('button', copyName, { timeout: 5000 })
     expect(duplicate).toHaveBeenCalledExactlyOnceWith({ pageId: original.id })
     fireEvent.click(copyRow)
-    await toolbar().findByText(copy.title, {}, { timeout: 5000 })
+    await expect.poll(() => web.queryByRole('textbox', { name: en['title.placeholder'] })?.textContent, { timeout: 5000 })
+      .toContain(copy.title)
 
     await choosePageAction(en.trash)
     await expect.poll(() => sidebar.queryByRole('button', copyName), { timeout: 5000 }).toBeNull()
@@ -374,11 +395,8 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     expect(copyPage()?.lifecycle).toBe('trashed')
     expect(host.space.getPage(original.id)).toMatchObject({ lifecycle: 'active', headRevisionId: revision.id })
 
-    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
-    if (workspaceActions === null) throw new Error('The sidebar did not render Workspace actions')
     const openTrash = async (): Promise<void> => {
-      fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))
-      fireEvent.click(await menus.findByRole('menuitem', { name: en['trash.heading'] }, { timeout: 5000 }))
+      fireEvent.click(await sidebar.findByRole('button', { name: new RegExp(`^${en['space.pageTrash']}`, 'u') }, { timeout: 5000 }))
     }
     await openTrash()
     const restoreName = { name: `${en.restore} ${copy.title}` }
@@ -403,7 +421,8 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     expect(host.space.getPage(original.id)).toMatchObject({ lifecycle: 'active', headRevisionId: revision.id })
 
     fireEvent.click(sidebar.getByRole('button', copyName))
-    await toolbar().findByText(copy.title, {}, { timeout: 5000 })
+    await expect.poll(() => web.queryByRole('textbox', { name: en['title.placeholder'] })?.textContent, { timeout: 5000 })
+      .toContain(copy.title)
     await choosePageAction(en.trash)
     await expect.poll(() => copyPage()?.lifecycle, { timeout: 5000 }).toBe('trashed')
     await openTrash()
@@ -538,8 +557,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     const web = within(client.container)
     const menus = within(document.body)
     const sidebar = await openSpaceTree(web)
-    fireEvent.click(within(sidebar).getByRole('button', { name: en['page.menu'] }))
-    fireEvent.click(await menus.findByRole('menuitem', { name: en['nav.members'] }, { timeout: 5000 }))
+    await openMembers(within(sidebar), web)
     fireEvent.click(await web.findByRole('button', { name: en['space.inviteMember'] }, { timeout: 5000 }))
     const fields = within(await menus.findByRole('dialog', { name: en['space.inviteMember'] }, { timeout: 5000 }))
     const inviteButton = fields.getByRole('button', { name: en['member.invite'] })
@@ -588,8 +606,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     fireEvent.click(changePassword.getByRole('button', { name: en['space.joinEnter'] }))
     await web.findByRole('region', { name: en['space.homeQuick'] }, { timeout: 5000 })
     const signedSidebar = await openSpaceTree(web)
-    fireEvent.click(within(signedSidebar).getByRole('button', { name: en['page.menu'] }))
-    fireEvent.click(await menus.findByRole('menuitem', { name: en['nav.members'] }, { timeout: 5000 }))
+    await openMembers(within(signedSidebar), web)
     await menus.findByText(en['member.signed'].replace('{name}', name), {}, { timeout: 5000 })
     expect(login).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, name: email, password, replacement })
     const memberActions = en['space.memberActions'].replace('{name}', 'Former observer')
@@ -724,8 +741,7 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
     expect(await web.findByText(earlier, {}, { timeout: 5000 })).toBeDefined()
     const sidebar = within(await openSpaceTree(web))
     const manage = async (): Promise<void> => {
-      fireEvent.click(sidebar.getByRole('button', { name: en['page.menu'] }))
-      fireEvent.click(await body.findByRole('menuitem', { name: en['project.attach'] }, { timeout: 5000 }))
+      await chooseSpaceCommand(sidebar, web, en['project.attach'])
     }
     await manage()
     const dialog = within(await body.findByRole('dialog', { name: en['project.references'] }, { timeout: 5000 }))
@@ -807,9 +823,7 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
     const web = within(container)
     const menus = within(document.body)
     const sidebar = within(await openSpaceTree(web))
-    const workspaceActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement!
-    fireEvent.click(within(workspaceActions).getByRole('button', { name: en['page.menu'] }))
-    fireEvent.click(await menus.findByRole('menuitem', { name: en['task.overview'] }, { timeout: 5000 }))
+    await chooseSpaceCommand(sidebar, web, en['task.overview'])
     const overview = within(await web.findByRole('region', { name: en['home.assigned'] }, { timeout: 5000 }))
     const query = within(overview.getByRole('region', { name: en['database.title'] }))
     const names = () => query.getAllByRole('button', { name: /^Measurement task [1-7]$/u }).map(item => item.getAttribute('aria-label'))
@@ -982,7 +996,8 @@ test('restores a conflicting row title before opening its assigned work composer
     fireEvent.click(run)
     const composer = within(await menus.findByRole('dialog', { name: en['execution.compose'] }, { timeout: 5000 }))
     expect(composer.getByLabelText(en['execution.instruction'])).toBeDefined()
-    await expect.poll(() => loadSessions.mock.calls, { timeout: 5000 }).toEqual([[{ agentId: agent.id, actorId: 'owner' }]])
+    await expect.poll(() => loadSessions.mock.calls, { timeout: 5000 })
+      .toEqual([[{ agentId: agent.id, actorId: 'owner', forExecution: true }]])
     expect(mock.log.requests('space/prepareRecordRun')).toEqual([])
     expect(host.space.snapshot(space.id).runs).toEqual([])
   } finally {
@@ -1285,10 +1300,7 @@ test('opens a new Workspace conversation through the Space panel action', async 
   await act(async () => { ctx.uiWorkspace.openSession(currentId) })
   await expect.poll(() => ctx.sessions.retainInfo(currentId).getSnapshot().retainedBy.mainView, { timeout: 5000 }).toBe(1)
   const sidebar = within(await openSpaceTree(web))
-  const pageActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
-  if (pageActions === null) throw new Error('The Space page actions did not mount')
-  fireEvent.click(within(pageActions).getByRole('button', { name: en['page.menu'] }))
-  fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['entry.home'] }, { timeout: 5000 }))
+  await openLanding(sidebar, web)
   expect(ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
 
   const added: WorkspaceFollowFrame = { type: 'upsert', workspace: {
@@ -1469,4 +1481,62 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   expect(mock.log.requests('session/create')).toEqual([])
   expect(mock.log.requests('session/prompt')).toEqual([])
   expect(consoleError).not.toHaveBeenCalled()
+}, 60_000)
+
+test('previews a database card beside its database with a shell path, saving and withdrawing it', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Sample intake')
+    const controller = host.ctx.spaceController
+    const record = { spaceId: space.id, actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain' } as const
+    const { page: database } = await controller.createPage({ ...record, kind: 'organization', title: 'Sample registry' })
+    await controller.defineDatabase({ pageId: database.id, actorId: 'owner', properties: [{ name: 'Reading', type: 'text' }] })
+    const { page: card } = await controller.createPage({ ...record, kind: 'content', title: 'First sample', parentId: database.id })
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
+      'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
+      'space/updatePage': whileOpen(host.api.updatePage), 'space/trashPage': whileOpen(host.api.trashPage),
+    } })
+
+    const { container } = await start()
+    if (container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(container)
+    const sidebar = within(await openSpaceTree(web))
+    fireEvent.click(await sidebar.findByRole('button', { name: database.title }, { timeout: 5000 }))
+    const path = () => web.queryAllByRole('navigation', { name: 'Breadcrumb' }).map(item => item.textContent).join(' ')
+    await expect.poll(path, { timeout: 5000 }).toContain('Sample registry')
+    const [bar] = web.getAllByRole('navigation', { name: 'Breadcrumb' })
+    fireEvent.click(within(bar!).getByRole('button', { name: 'Sample intake' }))
+    await web.findByRole('region', { name: en['space.homeQuick'] }, { timeout: 5000 })
+    fireEvent.click(sidebar.getByRole('button', { name: database.title }))
+    const table = async () => within(await web.findByRole('region', { name: en['database.title'] }, { timeout: 5000 }))
+    const preview = async (name: string) => {
+      fireEvent.click(await (await table()).findByRole('button', { name }, { timeout: 5000 }))
+      return within(await within(document.body).findByLabelText(name, { selector: 'aside, section, [role="dialog"]' }, { timeout: 5000 }))
+    }
+    let peek = await preview(card.title)
+    const title = peek.getByRole('textbox', { name: en['database.rowName'] })
+    act(() => { title.focus() })
+    fireEvent.change(title, { target: { value: 'Calibrated sample' } })
+    fireEvent.click(peek.getByRole('button', { name: 'Close preview' }))
+    await expect.poll(() => host.space.getPage(card.id)?.title, { timeout: 5000 }).toBe('Calibrated sample')
+    await (await table()).findByRole('button', { name: 'Calibrated sample' }, { timeout: 5000 })
+
+    peek = await preview('Calibrated sample')
+    fireEvent.click(peek.getByRole('button', { name: 'Open as full page' }))
+    await expect.poll(path, { timeout: 5000 }).toContain('Calibrated sample')
+    expect(web.queryByRole('button', { name: 'Close preview' })).toBeNull()
+
+    fireEvent.click(sidebar.getByRole('button', { name: database.title }))
+    peek = await preview('Calibrated sample')
+    fireEvent.click(peek.getByRole('button', { name: en.trash }))
+    await within(document.body).findByText(en['space.cardUnavailable'], {}, { timeout: 5000 })
+    fireEvent.click(within(document.body).getByRole('button', { name: 'Open as full page' }))
+    expect(await within(document.body).findByText('Could not open the full page', {}, { timeout: 5000 })).toBeDefined()
+  } finally {
+    await host.dispose()
+  }
 }, 60_000)

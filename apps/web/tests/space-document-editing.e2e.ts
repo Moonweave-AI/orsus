@@ -43,7 +43,8 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { SidebarRoot } from ${source('ui-sidebar/src/client/SidebarRoot.tsx')}
     import { en as sidebarLabels } from ${source('ui-sidebar/src/client/locales.ts')}
     import css from ${source('ui-space/src/client/SpacePage.module.css')}
-    import { SpaceScreenStore, createSpaceActions } from ${source('ui-space/src/client/store.ts')}
+    import { SpaceScreenStore } from ${source('ui-space/src/client/store.ts')}
+    import { createSpaceActions } from ${source('ui-space/src/client/space-actions.ts')}
     import { en } from ${source('ui-space/src/client/locales.ts')}
     import { SpreadsheetContent } from ${source('ui-sidebar-documentpreview/src/client/excel/LazyExcelBody.tsx')}
     import { en as excel } from ${source('ui-sidebar-documentpreview/src/client/excel/locales.ts')}
@@ -88,7 +89,8 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { SpaceDocumentBlock } from ${source('ui-space/src/client/SpaceDocumentBlocks.tsx')}
     import { parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
     import { parseProjectLink, projectLink, projectScope } from ${source('ui-space/src/client/project.ts')}
-    import { SpaceScreenStore, createSpaceActions } from ${source('ui-space/src/client/store.ts')}
+    import { SpaceScreenStore } from ${source('ui-space/src/client/store.ts')}
+    import { createSpaceActions } from ${source('ui-space/src/client/space-actions.ts')}
     import { en } from ${source('ui-space/src/client/locales.ts')}
     import ${source('ui-theme/src/styles/base.css')}
     import ${source('ui-theme/src/styles/design-platform.css')}

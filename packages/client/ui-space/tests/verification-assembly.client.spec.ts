@@ -132,6 +132,7 @@ test('shows independent review for a persisted submission without starting a rev
   fireEvent.click(await web.findByRole('tab', { name: en['teams.tasks'] }, { timeout: 5000 }))
   fireEvent.click(await web.findByRole('button', { name: task.page.title }, { timeout: 5000 }))
   const drawer = within(await screen.findByRole('dialog', { name: task.page.title }, { timeout: 5000 }))
+  fireEvent.click(await drawer.findByRole('tab', { name: en['work.page.taskPlanRun'] }, { timeout: 5000 }))
   const panel = await drawer.findByRole('region', { name: en['native.review'] }, { timeout: 5000 })
   const state = await within(panel).findByRole('status', {}, { timeout: 5000 })
   expect(state.textContent).toContain(en['native.review.waiting'])

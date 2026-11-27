@@ -304,6 +304,7 @@ export class SpaceScreenStore {
         pageId,
         body,
         view: this.screen.view,
+        ...this.screen.surface === undefined ? {} : { surface: this.screen.surface },
         selectedViewId: this.screen.selectedViewId,
         project: [],
         bindings: bindings.ok ? bindings.value.bindings : [],
@@ -390,8 +391,17 @@ export class SpaceScreenStore {
    */
   navigate(destination: NonNullable<SpaceScreen['contentNavigation']>['destination']): void {
     const serial = ++this.contentNavigationGeneration
-    this.replace({ ...this.screen, contentNavigation: { serial, destination } })
+    this.replace({ ...this.screen, contentNavigation: { serial, destination },
+      ...destination === 'search' || destination === 'project-management' ? {} : { surface: destination } })
     if (destination === 'home' || destination === 'tasks') void this.refresh()
+  }
+
+  /**
+   * Show a surface chosen inside the Space panel.
+   * @param surface - main-area surface.
+   */
+  show(surface: NonNullable<SpaceScreen['surface']>): void {
+    this.replace({ ...this.screen, surface })
   }
 
   /** Cancel pending reference destinations when the user chooses a different workspace surface. */
@@ -444,7 +454,8 @@ export class SpaceScreenStore {
       destination = 'mounts'
     }
     if (token !== this.contentNavigationGeneration || identity !== this.identityGeneration) return
-    this.replace({ ...this.screen, contentReference: resolved, contentNavigation: { serial: token, destination } })
+    this.replace({ ...this.screen, contentReference: resolved, contentNavigation: { serial: token, destination },
+      surface: destination })
   }
 
   /**
@@ -2101,10 +2112,11 @@ export class SpaceScreenStore {
    * @param properties - initial property definitions.
    * @param viewName - display name of the first table view.
    * @param requestId - stable identity for an unchanged creation retry.
+   * @param icon - page icon applied after creation.
    * @returns whether the database was created and selected.
    */
   async createDatabaseDraft(title: string, properties: NonNullable<Parameters<SpaceApi['createPage']>[0]['databaseDefinition']>['properties'],
-    viewName: string, requestId: string): Promise<boolean> {
+    viewName: string, requestId: string, icon?: string): Promise<boolean> {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return false
     const result = await this.api.createPage({
@@ -2112,8 +2124,15 @@ export class SpaceScreenStore {
       actorId: this.screen.actorId ?? 'owner', requestId, databaseDefinition: { properties, viewName, requestId },
     })
     if (!result.ok) { this.fail(result.error.message); return false }
-    if (this.screen.spaceId === spaceId) this.replace({ ...this.screen, pageId: result.value.page.id, view: 'page' })
+    const created = result.value.page
+    if (this.screen.spaceId === spaceId) this.replace({ ...this.screen, pageId: created.id, view: 'page', surface: 'page' })
     await this.refresh()
+    // The database exists even if its icon is refused or awaits confirmation; a refusal shows as the Space error.
+    if (icon !== undefined) {
+      void this.commitEdit(created.id, previewId => this.api.updatePage({ pageId: created.id, icon,
+        expectedHeadId: created.headRevisionId, actorId: this.screen.actorId ?? 'owner', previewId }),
+      { spaceId, actorId: this.screen.actorId ?? 'owner' })
+    }
     return this.screen.spaceId === spaceId
   }
 

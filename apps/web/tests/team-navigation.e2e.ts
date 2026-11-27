@@ -27,15 +27,16 @@ async function openTasks(page: Page): Promise<void> {
   await page.locator('[data-team-workbench]').getByRole('tabpanel', { name: 'List', exact: true }).waitFor()
 }
 
-/** Open the native Agent settings from the selected Space's page menu. */
+/** Open the native Agent settings through search from the selected Space's landing. */
 async function openAgentSettings(page: Page, space: string, name: string): Promise<void> {
   const sidebar = page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
   const selectedSpace = sidebar.getByRole('region', { name: space, exact: true })
-  const tree = selectedSpace.getByRole('button', { name: space, exact: true })
-  if (await tree.getAttribute('aria-expanded') !== 'true') await tree.click()
-  await selectedSpace.getByRole('button', { name: 'Page menu', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Agents', exact: true }).click()
-  await page.getByRole('menuitem', { name, exact: true }).click()
+  await selectedSpace.getByRole('button', { name: 'Space overview', exact: true }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Search pages', exact: true }).click()
+  const search = page.getByRole('dialog', { name: 'Search pages', exact: true })
+  await search.getByRole('textbox', { name: 'Search pages', exact: true }).fill(name)
+  await search.getByRole('button', { name }).first().click()
   await page.getByRole('tab', { name: 'Settings', exact: true }).click()
 }
 
@@ -210,7 +211,7 @@ it('edits Space members and agents, reviews Work tasks, and sends through the as
       }
       await page.screenshot({ path: join(screenshots, 'overview.png'), fullPage: true })
       const sidebar = page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
-      await sidebar.getByRole('button', { name: space.title, exact: true }).waitFor()
+      await sidebar.getByRole('button', { name: `Space · ${space.title}`, exact: true }).waitFor()
 
       await openAgentSettings(page, space.title, agent.name)
       const duty = page.getByRole('textbox', { name: 'Duty', exact: true })

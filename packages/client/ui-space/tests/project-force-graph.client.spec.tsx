@@ -46,15 +46,18 @@ class TestMutationObserver {
 }
 function chartFixture() {
   const events = new Map<string, (event: ECElementEvent) => void>()
+  const points: Record<string, number[]> = { a: [10, 20] }
   const rect = { x: 100, y: 100, width: 400, height: 200,
     clone() { return this }, applyTransform() {} }
   const display = { ignore: false, invisible: false, getBoundingRect: () => rect, getComputedTransform: () => null }
   const flush = vi.fn()
-  const dragEvents = new Map<string, () => void>()
-  const on = vi.fn((name: string, listener: () => void) => { dragEvents.set(name, listener) })
+  const dragEvents = new Map<string, (event?: { offsetX: number; offsetY: number }) => void>()
+  const on = vi.fn((name: string, listener: (event?: { offsetX: number; offsetY: number }) => void) => { dragEvents.set(name, listener) })
   return { setOption: vi.fn(), dispatchAction: vi.fn(), resize: vi.fn(), dispose: vi.fn(),
     on: vi.fn((name: string, callback: (event: ECElementEvent) => void) => { events.set(name, callback) }),
     getWidth: () => 800, getHeight: () => 440, getOption: () => ({ series: [{ id: 'project-force', type: 'graph', zoom: 1 }] }),
+    convertFromPixel: (_finder: unknown, point: number[]) => point,
+    getModel: () => ({ getSeriesByIndex: () => ({ preservedPoints: points }) }), points,
     getZr: () => ({ flush, on, storage: { getDisplayList: () => [display] } }), events, dragEvents }
 }
 let width = 800
@@ -217,10 +220,12 @@ it('fixes a dragged node until the user releases it', async () => {
   await act(async () => { await vi.dynamicImportSettled() })
   expect(echarts.init).toHaveBeenCalledTimes(1)
   act(() => {
-    chart.events.get('mousedown')?.({ componentType: 'series', seriesType: 'graph', dataType: 'node', dataIndex: 0 } as ECElementEvent)
+    chart.events.get('mousedown')?.({ componentType: 'series', seriesType: 'graph', dataType: 'node', dataIndex: 0,
+      event: { offsetX: 100, offsetY: 100 } } as ECElementEvent)
     chart.dragEvents.get('drag')?.()
-    chart.dragEvents.get('dragend')?.()
+    chart.dragEvents.get('dragend')?.({ offsetX: 130, offsetY: 90 })
   })
+  expect(chart.points.a).toEqual([40, 10])
   expect(chart.setOption.mock.lastCall?.[0].series[0].data[0]).toMatchObject({ id: 'a', fixed: true })
   fireEvent.click(screen.getByRole('button', { name: en['work.graph.release'] }))
   expect(chart.setOption.mock.lastCall?.[0].series[0].data[0]).not.toHaveProperty('fixed')
