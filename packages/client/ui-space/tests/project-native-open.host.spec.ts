@@ -44,7 +44,7 @@ async function fixture(available = true, large = false) {
   if (!attached.ok) throw new Error(attached.error.message)
   const mountId = attached.value.mount.id
   const key = projectTabKey(mountId, name)
-  await store.openProjectFile(mountId, name)
+  await store.projects.openProjectFile(mountId, name)
   const tab = () => store.getSnapshot().projectWorkspaces?.[projectScope(spaceId, 'owner')]?.tabs[key]
   const digest = tab()?.digest
   if (!digest) throw new Error('Missing source digest')
@@ -61,12 +61,12 @@ it.each([false, true])('does not launch while reading, then opens the exact auth
   expect(f.revealed).not.toHaveBeenCalled()
   const signal = new AbortController().signal
   const path = await realpath(join(f.directory, f.name))
-  await f.store.openProjectPath(f.key, 'open', signal)
+  await f.store.projects.openProjectPath(f.key, 'open', signal)
   expect(handoff.mock.calls.at(-1)?.[0]).toEqual({ path })
   expect(f.opened).toHaveBeenCalledWith(path, signal)
   expect(f.revealed).not.toHaveBeenCalled()
   expect(f.store.getSnapshot().projectFileNotice?.kind).toBe('opened')
-  await f.store.openProjectPath(f.key, 'reveal', signal)
+  await f.store.projects.openProjectPath(f.key, 'reveal', signal)
   expect(handoff.mock.calls.at(-1)?.[0]).toEqual({ path, action: 'reveal' })
   expect(f.revealed).toHaveBeenCalledWith(path, signal)
   expect(f.opened).toHaveBeenCalledTimes(1)
@@ -81,15 +81,15 @@ it('keeps preview bytes and downloads after a missing system association or unav
   const f = await fixture()
   const original = f.tab()?.body
   f.opened.mockRejectedValueOnce(new Error('No associated application'))
-  await f.store.openProjectPath(f.key, 'open', new AbortController().signal)
+  await f.store.projects.openProjectPath(f.key, 'open', new AbortController().signal)
   expect(f.store.getSnapshot().projectFileNotice?.kind).toBe('failed')
   expect(f.tab()?.body).toBe(original)
   const frames = []
-  for await (const frame of f.store.downloadProjectFile(f.key, new AbortController().signal)) frames.push(frame)
+  for await (const frame of f.store.projects.downloadProjectFile(f.key, new AbortController().signal)) frames.push(frame)
   expect(frames.at(-1)?.kind).toBe('complete')
   const headless = await fixture(false)
   expect(headless.tab()?.desktopAvailable).toBe(false)
-  await headless.store.openProjectPath(headless.key, 'open', new AbortController().signal)
+  await headless.store.projects.openProjectPath(headless.key, 'open', new AbortController().signal)
   expect(headless.store.getSnapshot().projectFileNotice?.kind).toBe('unavailable')
   expect(headless.opened).not.toHaveBeenCalled()
   const result = await headless.host.api.openProjectPath(headless.request, new AbortController().signal)
@@ -105,7 +105,7 @@ it('rejects an outside path and a changed source while retaining the original vi
   if (outside.ok) throw new Error('Outside project opening unexpectedly succeeded')
   expect(outside.error.code).toBe('space-project/invalid-path')
   await writeFile(join(f.directory, f.name), Buffer.from([0, 255, 1, 2]))
-  await f.store.openProjectPath(f.key, 'open', new AbortController().signal)
+  await f.store.projects.openProjectPath(f.key, 'open', new AbortController().signal)
   expect(f.store.getSnapshot().projectFileNotice?.kind).toBe('changed')
   expect(f.tab()?.body).toBe(original)
   expect(f.opened).not.toHaveBeenCalled()
@@ -116,7 +116,7 @@ it.each(['mount', 'role', 'file', 'cancel'] as const)('rejects %s changes while 
   if (change === 'role') {
     await f.store.invite('Native file administrator', 'isolated-test-password', 'admin')
     await f.store.login('Native file administrator', 'isolated-test-password')
-    await f.store.openProjectFile(f.mountId, f.name)
+    await f.store.projects.openProjectFile(f.mountId, f.name)
   }
   const tab = () => f.store.getSnapshot().projectWorkspaces?.[projectScope(f.spaceId, f.store.getSnapshot().actorId)]?.tabs[f.key]
   const original = tab()?.body
@@ -129,7 +129,7 @@ it.each(['mount', 'role', 'file', 'cancel'] as const)('rejects %s changes while 
     return resolve(...args)
   })
   const abort = new AbortController()
-  const pending = f.store.openProjectPath(f.key, 'open', abort.signal)
+  const pending = f.store.projects.openProjectPath(f.key, 'open', abort.signal)
   try {
     await entered.promise
     if (change === 'mount') await f.host.api.detachMount({ mountId: f.mountId })

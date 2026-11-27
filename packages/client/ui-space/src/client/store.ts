@@ -1,15 +1,12 @@
-import { projectScope, projectTabKey, type ProjectWorkbenchState, type ProjectDirectoryState, type ProjectEntry, type ProjectTab } from './project.ts'
+import { ProjectStore } from './project-store.ts'
 /**
  * Browser state for one product space. Every read and write goes through the host Remote.
  * @module @moonweaveai/dsh-client-ui-space/client/store
  */
 
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceProjectDownloadFrame, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
-import { sha256 } from '@noble/hashes/sha2.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
@@ -110,7 +107,6 @@ export class SpaceScreenStore {
   private memberSignIn: AbortController | undefined
   private memberPeerLease: SpaceMemberPeerLease | undefined
   private memberAccessPending = true
-  private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
     'documentDrafts' | 'titleDrafts' | 'cellDrafts' | 'agreementDrafts'>>()
@@ -135,12 +131,22 @@ export class SpaceScreenStore {
     actorId: string
   }>()
 
+  /** Linked-project trees, editor tabs and file actions, published through this screen. */
+  readonly projects: ProjectStore
+
   /**
- * Identify a project reference or editor scope.
- * @param api - host space Remote.
- * @param memberPeer - optional connection binding and its localized failure notice.
- */
-  constructor(private readonly api: SpaceApi, private readonly memberPeer?: MemberPeerOptions) {}
+   * @param api - host space Remote.
+   * @param memberPeer - optional connection binding and its localized failure notice.
+   */
+  constructor(private readonly api: SpaceApi, private readonly memberPeer?: MemberPeerOptions) {
+    this.projects = new ProjectStore({
+      api,
+      screen: () => this.screen,
+      replace: (next) => { this.replace(next) },
+      identityGeneration: () => this.identityGeneration,
+      cancelReferenceNavigation: () => { this.cancelReferenceNavigation() },
+    })
+  }
 
   /**
    * Read the current immutable screen value.
@@ -182,7 +188,7 @@ export class SpaceScreenStore {
       || drafts.some(value => Object.keys(value.documentDrafts).length > 0 || Object.keys(value.titleDrafts).length > 0
       || Object.keys(value.agreementDrafts).length > 0 || Object.keys(value.cellDrafts).length > 0)
       || Object.keys(this.screen.teamProjectDrafts ?? {}).length > 0
-      || Object.values(this.screen.projectWorkspaces ?? {}).some(project => Object.values(project.tabs).some(tab => tab.draft !== null))
+      || ProjectStore.hasUnsavedTabs(this.screen)
   }
 
   /**
@@ -433,8 +439,8 @@ export class SpaceScreenStore {
       await this.loadReferenceSelectPage(resolved.page.id)
       destination = 'page'
     } else if (resolved.kind === 'project' && !resolved.pinned) {
-      if (resolved.reference.kind === 'directory') await this.loadReferenceBrowseProject(resolved.reference.mountId, resolved.reference.path)
-      else await this.loadReferenceOpenProjectFile(resolved.reference.mountId, resolved.reference.path)
+      if (resolved.reference.kind === 'directory') await this.projects.showDirectory(resolved.reference.mountId, resolved.reference.path)
+      else await this.projects.showFile(resolved.reference.mountId, resolved.reference.path)
       destination = 'mounts'
     }
     if (token !== this.contentNavigationGeneration || identity !== this.identityGeneration) return
@@ -1409,485 +1415,6 @@ export class SpaceScreenStore {
       return null
     }
     return saved.value.blobId
-  }
-
-  private projectReads = new Map<string, number>()
-  private projectDirectoryReads = new Map<string, number>()
-  private projectOpens = new Map<string, number>()
-
-  private projectState(scope: string): ProjectWorkbenchState {
-    return this.screen.projectWorkspaces?.[scope] ?? { mountId: null, relativePath: '', entries: [], truncated: false,
-      loading: false, error: null, selected: null, tabs: {}, directories: {}, closeRequest: null }
-  }
-
-  private publishProject(scope: string, state: ProjectWorkbenchState): void {
-    this.replace({ ...this.screen, projectWorkspaces: { ...this.screen.projectWorkspaces, [scope]: state } })
-  }
-
-  /**
- * Expand the directory and its ancestors without creating pages.
- * @param mountId - linked project.
- * @param relativePath - directory.
- */
-  async browseProject(mountId: string | null, relativePath = ''): Promise<void> {
-    this.cancelReferenceNavigation()
-    await this.loadReferenceBrowseProject(mountId, relativePath)
-  }
-
-  private async loadReferenceBrowseProject(mountId: string | null, relativePath = ''): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return
-    const scope = projectScope(spaceId, actorId), token = (this.projectReads.get(scope) ?? 0) + 1
-    this.projectReads.set(scope, token)
-    const cached = this.projectState(scope).directories[projectTabKey(mountId, relativePath)]
-    this.publishProject(scope, { ...this.projectState(scope), mountId, relativePath, entries: cached?.entries ?? [],
-      truncated: cached?.truncated ?? false, loading: true, error: null })
-    const ancestors = ['', ...relativePath.split('/').filter(Boolean).map((_, index, parts) => parts.slice(0, index + 1).join('/'))]
-    for (const path of ancestors) {
-      if (this.projectReads.get(scope) !== token) return
-      const key = projectTabKey(mountId, path), directory = this.projectDirectory(scope, key)
-      this.publishProjectDirectory(scope, mountId, path, { ...directory, expanded: true })
-      if (!await this.loadProjectDirectory(spaceId, actorId, mountId, path)) {
-        if (this.projectReads.get(scope) === token) this.publishProject(scope, { ...this.projectState(scope), loading: false })
-        return
-      }
-    }
-  }
-
-  private projectDirectory(scope: string, key: string): ProjectDirectoryState {
-    return this.projectState(scope).directories[key] ?? { entries: [], truncated: false, loading: false, error: null, expanded: false }
-  }
-
-  private publishProjectDirectory(scope: string, mountId: string | null, relativePath: string, directory: ProjectDirectoryState): void {
-    const state = this.projectState(scope), key = projectTabKey(mountId, relativePath)
-    this.publishProject(scope, { ...state, directories: { ...state.directories, [key]: directory },
-      ...(state.mountId === mountId && state.relativePath === relativePath
-        ? { entries: directory.entries, truncated: directory.truncated, loading: directory.loading, error: directory.error } : {}) })
-  }
-
-  private async loadProjectDirectory(spaceId: string, actorId: string, mountId: string | null, relativePath: string): Promise<boolean> {
-    const scope = projectScope(spaceId, actorId), key = projectTabKey(mountId, relativePath), requestKey = JSON.stringify([scope, key])
-    const token = (this.projectDirectoryReads.get(requestKey) ?? 0) + 1
-    this.projectDirectoryReads.set(requestKey, token)
-    this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: true, error: null })
-    const mount = this.screen.snapshot?.mounts.find(item => item.id === mountId
-      || (mountId === null && item.directoryWorkspaceId === this.screen.snapshot?.space.mountWorkspaceId))
-    const target = relativePath === '' && mount !== undefined ? { sourceKind: 'files', scopeId: mount.id, objectId: 'root' }
-      : Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-        .find(item => item.relativePath === relativePath)?.dataObject?.target
-    if (this.api.dataQuery !== undefined && target !== undefined) {
-      try {
-        const queried = await this.api.dataQuery({ target, limit: 100 })
-        if (this.projectDirectoryReads.get(requestKey) !== token) return false
-        const latest = this.projectDirectory(scope, key)
-        if (!queried.ok || queried.value.status !== 'resolved') {
-          this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false,
-            error: queried.ok ? queried.value.status === 'resolved' ? null : queried.value.message : queried.error.message })
-          return false
-        }
-        const entries: ProjectEntry[] = queried.value.value.items.map(object => ({ dataObject: object,
-          name: object.name, relativePath: object.path ?? (relativePath === '' ? object.name : `${relativePath}/${object.name}`),
-          kind: object.kind === 'container' ? 'directory' : object.kind === 'file' ? 'file' : 'other',
-          byteSize: object.version.byteLength ?? null, mediaType: object.mediaType ?? null }))
-        this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false, entries,
-          truncated: queried.value.value.completeness === 'partial' || queried.value.value.nextCursor !== undefined, error: null })
-        return true
-      } catch (error) {
-        if (this.projectDirectoryReads.get(requestKey) !== token) return false
-        this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: false,
-          error: error instanceof Error ? error.message : String(error) })
-        return false
-      }
-    }
-    let result: Awaited<ReturnType<SpaceApi['browseProject']>>
-    try {
-      result = await this.api.browseProject({ spaceId, actorId, mountId, relativePath })
-    } catch (error) {
-      if (this.projectDirectoryReads.get(requestKey) !== token) return false
-      this.publishProjectDirectory(scope, mountId, relativePath, { ...this.projectDirectory(scope, key), loading: false,
-        error: error instanceof Error ? error.message : String(error) })
-      return false
-    }
-    if (this.projectDirectoryReads.get(requestKey) !== token) return false
-    const latest = this.projectDirectory(scope, key)
-    this.publishProjectDirectory(scope, mountId, relativePath, { ...latest, loading: false,
-      ...(result.ok ? { entries: result.value.entries, truncated: result.value.truncated, error: null }
-        : { error: result.error.message }) })
-    return result.ok
-  }
-
-  /**
-   * Expand or collapse one directory while retaining other branches and buffers.
-   * @param mountId - linked project identity.
-   * @param relativePath - directory relative to that project.
-   */
-  async toggleProjectDirectory(mountId: string | null, relativePath: string): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return
-    const scope = projectScope(spaceId, actorId), key = projectTabKey(mountId, relativePath)
-    const stored = this.projectState(scope).directories[key], directory = this.projectDirectory(scope, key)
-    this.publishProjectDirectory(scope, mountId, relativePath, { ...directory, expanded: !directory.expanded })
-    if (!directory.expanded && !directory.loading && (stored === undefined || directory.error !== null)) {
-      await this.loadProjectDirectory(spaceId, actorId, mountId, relativePath)
-    }
-  }
-
-  /**
-   * Refresh a single listing; failure preserves its previous entries and expansion.
-   * @param mountId - linked project identity.
-   * @param relativePath - directory relative to that project.
-   */
-  async reloadProjectDirectory(mountId: string | null, relativePath: string): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return
-    await this.loadProjectDirectory(spaceId, actorId, mountId, relativePath)
-  }
-
-  /**
- * Open an authorized source in a retained tab.
- * @param mountId - project.
- * @param relativePath - file.
- */
-  async openProjectFile(mountId: string | null, relativePath: string): Promise<void> {
-    this.cancelReferenceNavigation()
-    await this.loadReferenceOpenProjectFile(mountId, relativePath)
-  }
-
-  /**
-   * Request one native operation only for an explicit current project-file gesture.
-   * @param key - retained project tab identity.
-   * @param action - system association open or file-manager reveal.
-   * @param signal - initiating view's lifetime.
-   * @returns after feedback is published; the existing preview and bytes remain untouched on failure.
-   */
-  async openProjectPath(key: string, action: 'open' | 'reveal', signal: AbortSignal): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    const tab = this.projectState(projectScope(spaceId, actorId)).tabs[key]
-    if (spaceId === null || tab === undefined) return
-    const identity = this.identityGeneration
-    let kind: NonNullable<SpaceScreen['projectFileNotice']>['kind'] = 'unavailable'
-    if (tab.desktopAvailable) {
-      try {
-        const result = await this.api.openProjectPath({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath,
-          expectedDigest: tab.digest, action }, signal)
-        if (result.ok) kind = action === 'open' ? 'opened' : 'revealed'
-        else if (result.error.code === 'space-project/desktop-unavailable') kind = 'unavailable'
-        else if (result.error.code === 'space-project/changed' || result.error.code === 'space-project/conflict') kind = 'changed'
-        else if (result.error.code === 'space-project/forbidden' || result.error.code === 'space-project/invalid-path') kind = 'denied'
-        else kind = 'failed'
-      } catch (error) {
-        // Carrier failures leave the original buffer intact; feedback belongs to the captured person's gesture.
-        void error
-        kind = 'failed'
-      }
-    }
-    if (signal.aborted || identity !== this.identityGeneration || this.screen.spaceId !== spaceId
-      || (this.screen.actorId ?? 'owner') !== actorId) return
-    this.replace({ ...this.screen, projectFileNotice: { seq: ++this.projectFileNoticeSerial, spaceId, actorId,
-      name: tab.relativePath.split('/').at(-1) ?? tab.relativePath, kind } })
-  }
-
-  /**
-   * Dismiss only the notice that finished displaying.
-   * @param seq - displayed notice identity.
-   */
-  dismissProjectFileNotice(seq: number): void {
-    if (this.screen.projectFileNotice?.seq === seq) this.replace({ ...this.screen, projectFileNotice: null })
-  }
-
-  /**
-   * Transfer one retained source only while its actor, tab and source digest remain current.
-   * @param key - retained project tab identity.
-   * @param signal - download lifetime; callers must discard frames without a completion marker.
-   * @returns authorized original-byte frames without retaining them in viewing state.
-   */
-  async *downloadProjectFile(key: string, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    const scope = projectScope(spaceId, actorId), tab = this.projectState(scope).tabs[key]
-    if (spaceId === null || tab === undefined || this.api.downloadProject === undefined) throw new Error('Project download is unavailable')
-    let complete = false
-    for await (const frame of this.api.downloadProject({ spaceId, actorId, mountId: tab.mountId,
-      relativePath: tab.relativePath, expectedDigest: tab.digest }, signal)) {
-      signal.throwIfAborted()
-      if (this.screen.spaceId !== spaceId || (this.screen.actorId ?? 'owner') !== actorId
-        || this.projectState(scope).tabs[key]?.digest !== tab.digest) throw new Error('Project download access changed')
-      yield frame
-      if (frame.kind === 'complete') { complete = true; break }
-    }
-    if (!complete) throw new Error('Project download was interrupted')
-  }
-
-  private async loadReferenceOpenProjectFile(mountId: string | null, relativePath: string): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return
-    const scope = projectScope(spaceId, actorId)
-    const selectedObject = Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-      .find(item => item.relativePath === relativePath)?.dataObject
-    const existing = Object.entries(this.projectState(scope).tabs).find(([, item]) => item.mountId === mountId
-      && (item.relativePath === relativePath || (selectedObject !== undefined
-        && item.dataObject?.target.objectId === selectedObject.target.objectId
-        && item.dataObject.target.scopeId === selectedObject.target.scopeId)))
-    const key = existing?.[0] ?? projectTabKey(mountId, relativePath)
-    const token = (this.projectOpens.get(scope) ?? 0) + 1
-    this.projectOpens.set(scope, token)
-    const current = this.projectState(scope)
-    if (current.tabs[key] !== undefined) {
-      this.publishProject(scope, { ...current, selected: key, error: null, tabs: { ...current.tabs,
-        [key]: { ...current.tabs[key], relativePath } } })
-      return
-    }
-    let result: Awaited<ReturnType<SpaceApi['readProject']>> & { readonly dataObject?: DataObject }
-    try { result = await this.readProjectSource(spaceId, actorId, mountId, relativePath) }
-    catch (error) {
-      if (this.projectOpens.get(scope) === token) this.publishProject(scope, { ...this.projectState(scope),
-        error: error instanceof Error ? error.message : String(error) })
-      return
-    }
-    const latest = this.projectState(scope)
-    if (!result.ok) {
-      if (this.projectOpens.get(scope) === token) this.publishProject(scope, { ...latest, error: result.error.message })
-      return
-    }
-    // Concurrent clicks share a buffer; a later read must not replace text already being edited.
-    const dataObject = result.dataObject
-    const tab = latest.tabs[key] ?? { mountId, relativePath, body: result.value.body, digest: result.value.digest,
-      ...(dataObject === undefined ? {} : { dataObject }),
-      writable: result.value.writable, desktopAvailable: result.value.desktopAvailable,
-      reset: 0, editVersion: 0, draft: null, saving: false, error: null }
-    this.publishProject(scope, { ...latest, selected: this.projectOpens.get(scope) === token ? key : latest.selected,
-      error: this.projectOpens.get(scope) === token ? null : latest.error,
-      tabs: { ...latest.tabs, [key]: tab } })
-  }
-
-  private async readProjectSource(spaceId: string, actorId: string, mountId: string | null, relativePath: string,
-    known?: DataObject): Promise<Awaited<ReturnType<SpaceApi['readProject']>> & { readonly dataObject?: DataObject }> {
-    const scope = projectScope(spaceId, actorId)
-    const object = known ?? Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-      .find(item => item.relativePath === relativePath)?.dataObject
-    if (object === undefined || this.api.dataRead === undefined) return this.api.readProject({ spaceId, actorId, mountId, relativePath })
-    const read = await this.api.dataRead({ reference: { target: object.target, selection: { mode: 'current' } }, offset: 0, maxBytes: 1024 * 1024 })
-    if (!read.ok) throw read.error
-    if (read.value.status !== 'resolved') throw new Error(read.value.message)
-    const content = read.value.value
-    const sourcePath = content.object.path ?? relativePath
-    const presented = await this.api.readProject({ spaceId, actorId, mountId, relativePath: sourcePath })
-    if (!presented.ok) return presented
-    if (content.object.version.digest === presented.value.digest) return { ...presented, dataObject: content.object }
-    if (content.truncated) return { ok: true, dataObject: content.object, value: { ...presented.value,
-      body: { kind: 'unavailable', reason: 'too-large' }, writable: false, digest: content.object.version.digest ?? '' } }
-    const bytes = content.encoding === 'utf8' ? new TextEncoder().encode(content.content)
-      : Uint8Array.from(atob(content.content), character => character.charCodeAt(0))
-    const digest = bytesToHex(sha256(bytes))
-    if (presented.value.digest === digest) return { ...presented, dataObject: content.object }
-    let text: string | null = null
-    if (!bytes.includes(0)) {
-      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }
-      catch (error) { if (!(error instanceof TypeError)) throw error }
-    }
-    const body: SpaceBodyValue = text === null ? { kind: 'bytes', mediaType: presented.value.mediaType,
-      data: content.encoding === 'base64' ? content.content : btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')) }
-      : { kind: 'text', mediaType: presented.value.mediaType, text }
-    return { ok: true, dataObject: content.object, value: { ...presented.value, relativePath: sourcePath,
-      body, digest, byteSize: bytes.length, writable: text !== null } }
-  }
-
-  /**
-   * Load saved file versions while preserving unsaved editor buffers.
-   * @param key - retained project tab identity.
-   */
-  async loadProjectHistory(key: string): Promise<void> {
-    const scope = projectScope(this.screen.spaceId, this.screen.actorId), tab = this.projectState(scope).tabs[key]
-    if (tab?.dataObject === undefined || this.api.dataHistory === undefined || tab.dataHistoryLoading) return
-    this.publishProject(scope, { ...this.projectState(scope), tabs: { ...this.projectState(scope).tabs,
-      [key]: { ...tab, dataHistoryLoading: true, dataHistoryError: null } } })
-    try {
-      const result = await this.api.dataHistory({ target: tab.dataObject.target, limit: 100 })
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest === undefined) return
-      this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest, dataHistoryLoading: false,
-        ...(result.ok && result.value.status === 'resolved' ? { dataHistory: result.value.value.items,
-          dataHistoryPartial: result.value.value.completeness === 'partial' || result.value.value.nextCursor !== undefined, dataHistoryError: null }
-          : { dataHistoryError: result.ok ? result.value.status === 'resolved' ? null : result.value.message : result.error.message }) } } })
-    } catch (error) {
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
-        dataHistoryLoading: false, dataHistoryError: error instanceof Error ? error.message : String(error) } } })
-    }
-  }
-
-  /**
-   * Retain the saved disk version as bounded evidence; drafts remain in the editor.
-   * @param key - retained project tab identity.
-   */
-  async checkpointProjectFile(key: string): Promise<void> {
-    const spaceId = this.screen.spaceId, scope = projectScope(spaceId, this.screen.actorId), tab = this.projectState(scope).tabs[key]
-    if (spaceId === null || tab?.dataObject === undefined || this.api.dataSnapshot === undefined || tab.dataHistoryLoading) return
-    this.publishProject(scope, { ...this.projectState(scope), tabs: { ...this.projectState(scope).tabs,
-      [key]: { ...tab, dataHistoryLoading: true, dataHistoryError: null } } })
-    try {
-      const result = await this.api.dataSnapshot({ spaceId, roots: [tab.dataObject.target], maxEntries: 1,
-        maxBytes: 1024 * 1024, retainContent: true, requireVerified: true })
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest === undefined) return
-      this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest, dataHistoryLoading: false,
-        ...(result.ok && result.value.status === 'resolved' ? { checkpoint: { coverage: result.value.value.coverage,
-          recoverability: result.value.value.recoverability }, dataHistoryError: null }
-          : { dataHistoryError: result.ok ? result.value.status === 'resolved' ? null : result.value.message : result.error.message }) } } })
-      if (result.ok && result.value.status === 'resolved' && projectScope(this.screen.spaceId, this.screen.actorId) === scope) await this.loadProjectHistory(key)
-    } catch (error) {
-      const state = this.projectState(scope), latest = state.tabs[key]
-      if (latest !== undefined) this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...latest,
-        dataHistoryLoading: false, dataHistoryError: error instanceof Error ? error.message : String(error) } } })
-    }
-  }
-
-  /**
- * Retain source edits across tab changes.
- * @param key - source tab.
- * @param text - exact buffer.
- */
-  editProjectFile(key: string, text: string): void {
-    const scope = projectScope(this.screen.spaceId, this.screen.actorId), state = this.projectState(scope), tab = state.tabs[key]
-    if (tab === undefined || !tab.writable) return
-    if (tab.body.kind !== 'text' || (tab.draft ?? tab.body.text) === text) return
-    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab,
-      draft: tab.body.text === text ? null : text, editVersion: tab.editVersion + 1, error: null } } })
-  }
-
-  /**
-   * Save against the loaded disk digest; conflicts retain the buffer.
-   * @param key - source tab.
-   * @returns true only when the current buffer is saved; false retains pending input or an error.
-   */
-  async saveProjectFile(key: string): Promise<boolean> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return false
-    const scope = projectScope(spaceId, actorId), state = this.projectState(scope), tab = state.tabs[key]
-    if (tab === undefined || tab.saving) return false
-    if (tab.draft === null) return true
-    if (!tab.writable) return false
-    const pendingDataChange = tab.dataObject === undefined || this.api.dataApply === undefined ? undefined : tab.pendingDataChange
-      ?? { requestId: randomUUID(), operations: [{ operationId: 'save', type: 'edit' as const, target: tab.dataObject.target,
-        expectedVersion: tab.dataObject.version.versionId, content: tab.draft, encoding: 'utf8' as const }] }
-    const text = pendingDataChange?.operations[0]?.content ?? tab.draft
-    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, pendingDataChange, saving: true, error: null } } })
-    let result: Awaited<ReturnType<SpaceApi['saveProject']>>
-    let savedObject: DataObject | undefined
-    try {
-      if (pendingDataChange !== undefined && this.api.dataApply !== undefined) {
-        const applied = await this.api.dataApply({ spaceId, ...pendingDataChange })
-        if (!applied.ok) throw applied.error
-        if (applied.value.status !== 'resolved') throw new Error(applied.value.message)
-        const receipt = applied.value.value.operations[0]
-        if (applied.value.value.status !== 'complete' || receipt?.object === undefined) throw new Error(receipt?.failure?.message ?? applied.value.value.status)
-        savedObject = receipt.object
-        result = { ok: true, value: { digest: savedObject.version.digest ?? bytesToHex(sha256(new TextEncoder().encode(text))),
-          byteSize: savedObject.version.byteLength ?? new TextEncoder().encode(text).length } }
-      } else result = await this.api.saveProject({ spaceId, actorId, mountId: tab.mountId, relativePath: tab.relativePath,
-        expectedDigest: tab.digest, text })
-    } catch (error) {
-      const latest = this.projectState(scope), buffer = latest.tabs[key]
-      if (buffer !== undefined) this.publishProject(scope, { ...latest, tabs: { ...latest.tabs,
-        [key]: { ...buffer, saving: false, error: error instanceof Error ? error.message : String(error) } } })
-      return false
-    }
-    const latest = this.projectState(scope), buffer = latest.tabs[key]
-    if (buffer === undefined) return false
-    const currentText = buffer.draft ?? (buffer.body.kind === 'text' ? buffer.body.text : '')
-    const updated: ProjectTab = result.ok ? { ...buffer,
-      ...(savedObject === undefined ? {} : { dataObject: savedObject }),
-      pendingDataChange: undefined,
-      body: { kind: 'text', text, mediaType: tab.body.kind === 'text' ? tab.body.mediaType : 'text/plain' },
-      digest: result.value.digest, draft: currentText === text ? null : currentText,
-      saving: false, error: null }
-      : { ...buffer, saving: false, error: result.error.message }
-    this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
-    return result.ok && this.projectState(scope).tabs[key]?.draft === null
-  }
-
-  /**
-   * Explicitly discard a local buffer and read the current disk revision.
-   * @param key - source tab to reload; an active save must finish first.
-   */
-  async discardProjectFile(key: string): Promise<void> {
-    const spaceId = this.screen.spaceId, actorId = this.screen.actorId ?? 'owner'
-    if (spaceId === null) return
-    const scope = projectScope(spaceId, actorId), state = this.projectState(scope), tab = state.tabs[key]
-    if (tab === undefined || tab.saving) return
-    this.publishProject(scope, { ...state, tabs: { ...state.tabs, [key]: { ...tab, saving: true } } })
-    let result: Awaited<ReturnType<SpaceApi['readProject']>> & { readonly dataObject?: DataObject }
-    try {
-      let dataObject = tab.dataObject
-      if (dataObject !== undefined && this.api.dataQuery !== undefined) {
-        await this.loadProjectDirectory(spaceId, actorId, tab.mountId, tab.relativePath.split('/').slice(0, -1).join('/'))
-        dataObject = Object.values(this.projectState(scope).directories).flatMap(item => item.entries)
-          .find(item => item.relativePath === tab.relativePath)?.dataObject ?? dataObject
-      }
-      result = await this.readProjectSource(spaceId, actorId, tab.mountId, tab.relativePath, dataObject)
-    } catch (error) {
-      const latest = this.projectState(scope), buffer = latest.tabs[key]
-      if (buffer !== undefined) this.publishProject(scope, { ...latest, tabs: { ...latest.tabs,
-        [key]: { ...buffer, saving: false, error: error instanceof Error ? error.message : String(error) } } })
-      return
-    }
-    const latest = this.projectState(scope), buffer = latest.tabs[key]
-    if (buffer === undefined) return
-    const unchanged = buffer.editVersion === tab.editVersion
-    const currentText = buffer.draft ?? (buffer.body.kind === 'text' ? buffer.body.text : null)
-    const updated: ProjectTab = result.ok ? { ...buffer, body: result.value.body, digest: result.value.digest,
-      relativePath: result.value.relativePath,
-      ...(result.dataObject === undefined ? {} : { dataObject: result.dataObject }),
-      pendingDataChange: undefined,
-      writable: result.value.writable, desktopAvailable: result.value.desktopAvailable, draft: unchanged ? null : currentText,
-      reset: unchanged ? buffer.reset + 1 : buffer.reset, saving: false, error: null }
-      : { ...buffer, saving: false, error: result.error.message }
-    this.publishProject(scope, { ...latest, tabs: { ...latest.tabs, [key]: updated } })
-  }
-
-  /**
-   * Close a clean buffer or request a save/discard decision for an unsaved one.
-   * @param key - source tab.
-   */
-  closeProjectFile(key: string): void {
-    const scope = projectScope(this.screen.spaceId, this.screen.actorId), state = this.projectState(scope)
-    const tab = state.tabs[key]
-    if (tab === undefined) return
-    if (tab.draft !== null || tab.saving) {
-      this.publishProject(scope, { ...state, closeRequest: { key } })
-      return
-    }
-    this.removeProjectTab(scope, key)
-  }
-
-  private removeProjectTab(scope: string, key: string): void {
-    const state = this.projectState(scope)
-    const tabs = Object.fromEntries(Object.entries(state.tabs).filter(([entryKey]) => entryKey !== key))
-    this.publishProject(scope, { ...state, tabs, closeRequest: state.closeRequest?.key === key ? null : state.closeRequest,
-      selected: state.selected === key ? Object.keys(tabs).at(-1) ?? null : state.selected })
-  }
-
-  /** Cancel the active file-close decision without changing its buffer or pending save. */
-  cancelProjectClose(): void {
-    const scope = projectScope(this.screen.spaceId, this.screen.actorId)
-    this.publishProject(scope, { ...this.projectState(scope), closeRequest: null })
-  }
-
-  /**
-   * Apply an explicit close decision to its captured file, never to a newly selected tab.
-   * @param decision - save the buffer or discard it without writing the source.
-   * @returns whether the requested file closed; failures and newer edits keep it open.
-   */
-  async confirmProjectClose(decision: 'save' | 'discard'): Promise<boolean> {
-    const scope = projectScope(this.screen.spaceId, this.screen.actorId), request = this.projectState(scope).closeRequest
-    if (request === null) return false
-    const tab = this.projectState(scope).tabs[request.key]
-    if (tab === undefined || tab.saving) return false
-    if (decision === 'save' && !await this.saveProjectFile(request.key)) return false
-    const latest = this.projectState(scope)
-    if (latest.closeRequest !== request || latest.tabs[request.key]?.saving
-      || (decision === 'save' && latest.tabs[request.key]?.draft !== null)) return false
-    this.removeProjectTab(scope, request.key)
-    return true
   }
 
   /**
@@ -3978,4 +3505,5 @@ export class SpaceScreenStore {
 
 /** Plain commands injected into the space presentation. */
 export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
-  | 'memberPeerSignal' | 'completeSso' | 'updateTaskLifecycle'>
+  | 'memberPeerSignal' | 'completeSso' | 'updateTaskLifecycle' | 'projects'>
+& Omit<ProjectStore, 'showDirectory' | 'showFile'>

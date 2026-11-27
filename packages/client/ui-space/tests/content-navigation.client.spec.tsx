@@ -80,7 +80,7 @@ it('opens linked project files without adopting them as pages or losing unsaved 
   const pageCount = host.space.snapshot(spaceId).pages.length
   await store.navigateReference(await controller.resolveContentReference({ actorId: 'owner', reference }))
   const key = projectTabKey(reference.mountId, reference.path)
-  store.editProjectFile(key, '# Local unsaved guide\n')
+  store.projects.editProjectFile(key, '# Local unsaved guide\n')
   const pinned = await controller.resolveContentReference({ actorId: 'owner', reference: { ...reference,
     digest: store.getSnapshot().projectWorkspaces![projectScope(spaceId, 'owner')]!.tabs[key]!.digest,
     anchor: { unit: 'line', start: 0, end: 1 } } })

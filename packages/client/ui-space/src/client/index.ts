@@ -28,7 +28,7 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
-import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
+import { registerProjectFiles } from './project-registration.ts'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
@@ -42,7 +42,6 @@ import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAcces
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
-import { provideSpaceFiles } from './space-files.ts'
 import type { HostObservable, InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
 import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
@@ -246,7 +245,6 @@ export function apply(ctx: ClientContext): void {
     store.navigate(destination)
     ctx.layout.selectPanel(PANEL_ID)
   }), 'ui-space: setup destinations')
-  ctx.effect(() => provideSpaceFiles(ctx, store), 'ui-space: file browser')
   const openPage = (pageId: string): void => {
     store.navigate('page')
     void store.selectPage(pageId)
@@ -654,9 +652,7 @@ export function apply(ctx: ClientContext): void {
       ctx.uiWorkspace.startSession()
     },
   }
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'space.project-file-notice', locale: NS, inject: () => injection,
-  }, ProjectFileOpenNotice))
+  registerProjectFiles(ctx, store, injection)
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {

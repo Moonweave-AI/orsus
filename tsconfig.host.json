@@ -14,6 +14,7 @@
     "packages/client/ui-space/src/client/store-helpers.ts",
     "packages/client/ui-space/src/client/space-actions.ts",
     "packages/client/ui-space/src/client/project.ts",
+    "packages/client/ui-space/src/client/project-store.ts",
     "packages/client/ui-space/src/client/navigation.ts",
     "packages/client/ui-space/src/client/member-peer.ts",
     "packages/client/ui-space/src/client/reference-access.ts",
