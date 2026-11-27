@@ -420,6 +420,7 @@ describe('posting', () => {
   const delivered: ChatDeliveryView = { status: 'delivered', resident: ANALYST, mode: 'followup' }
   const failed: ChatDeliveryView = { status: 'failed', resident: { kind: 'agent', id: 'res-other', name: 'Other' }, phase: 'deliver', outcome: 'unknown', message: 'steer threw' }
   const skipped: ChatDeliveryView = { status: 'skipped', resident: BUILDER, reason: 'paused', detail: 'duty paused' }
+  const skippedText = en['delivery.skipped'].replace('{name}', 'Builder').replace('{reason}', en['skip.paused'])
 
   async function post(scripted: Port, text = 'hi @agent:res-analyst') {
     await open(scripted)
@@ -430,7 +431,7 @@ describe('posting', () => {
     return area
   }
 
-  it('posts, reloads, clears the draft, and keeps every delivery result next to the message, failures as an alert', async () => {
+  it('posts, reloads, clears the draft, and keeps undelivered results next to the message, failures as an alert', async () => {
     const sent = message({ id: 'plain-1', author: ME, content: 'hi' })
     let reads = 0
     const scripted = port({
@@ -440,10 +441,10 @@ describe('posting', () => {
     const area = await post(scripted)
     expect(scripted.post).toHaveBeenCalledWith({ channelId: 'chan-1', content: 'hi @agent:res-analyst' })
     const alert = await screen.findByRole('alert', { name: en['delivery.title'] })
-    expect(within(alert).getByText(en['delivery.summary'].replace('{delivered}', '1').replace('{skipped}', '1').replace('{failed}', '1'))).toBeTruthy()
-    expect(within(alert).getByText(`Analyst: delivered (${en['delivery.mode.followup']})`)).toBeTruthy()
-    expect(within(alert).getByText(/Builder: not delivered, paused duty paused/)).toBeTruthy()
-    const failure = within(alert).getByText(/Other: failed at the deliver step/)
+    expect(within(alert).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(alert).getByText(skippedText)).toBeTruthy()
+    expect(alert.textContent).not.toContain('duty')
+    const failure = within(alert).getByText(/Sending to Other failed/)
     expect(failure.textContent).toContain(en['delivery.outcome.unknown'])
     expect(failure.textContent).toContain('steer threw')
     expect(area.value).toBe('')
@@ -452,7 +453,7 @@ describe('posting', () => {
     expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
   })
 
-  it('announces a clean delivery as a status and shows an unknown skip reason generically', async () => {
+  it('announces a skip as a status and shows an unknown skip reason generically', async () => {
     const odd: ChatDeliveryView = { status: 'skipped', resident: BUILDER, reason: 'novel' }
     const scripted = port({
       post: () => Promise.resolve(ok({ message: message({ id: 'plain-1', author: ME }), deliveries: [delivered, odd] })),
@@ -464,7 +465,15 @@ describe('posting', () => {
     fireEvent.change(area, { target: { value: 'x' } })
     fireEvent.keyDown(area, { key: 'Enter' })
     const status = await screen.findByRole('status', { name: en['delivery.title'] })
-    expect(within(status).getByText(/Builder: not delivered, skipped/)).toBeTruthy()
+    expect(within(status).getByText(en['delivery.skipped'].replace('{name}', 'Builder').replace('{reason}', en['skip.other']))).toBeTruthy()
+  })
+
+  it('shows nothing when every targeted agent received the message', async () => {
+    const scripted = port({ post: () => Promise.resolve(ok({ message: message(), deliveries: [delivered] })) })
+    await post(scripted)
+    await waitFor(() => { expect(scripted.getTimeline).toHaveBeenCalledTimes(2) })
+    expect(screen.queryByRole('status', { name: en['delivery.title'] })).toBeNull()
+    expect(screen.queryByRole('alert', { name: en['delivery.title'] })).toBeNull()
   })
 
   it('shows no delivery section when nobody was targeted', async () => {

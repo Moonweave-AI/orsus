@@ -1,9 +1,9 @@
-/** Pure chat model: short times, mention rendering, delivery summary, and failure messages. */
+/** Pure chat model: short times, mention rendering, skip reasons, and failure messages. */
 
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { SpaceChatKey, NS } from './locales.ts'
-import type { ChatDeliveryView, ChatMemberView } from './types.ts'
+import type { ChatMemberView } from './types.ts'
 
 /** Translate in the chat namespace. */
 export type SpaceChatTranslate = TranslateNS<typeof NS>
@@ -80,26 +80,6 @@ const SKIP_REASONS = [
  */
 export function skipKey(reason: string): SpaceChatKey {
   return (SKIP_REASONS as readonly string[]).includes(reason) ? `skip.${reason as (typeof SKIP_REASONS)[number]}` : 'skip.other'
-}
-
-/** Delivery results counted by status. */
-export interface DeliveryTally {
-  /** Residents whose thread received the message. */
-  readonly delivered: number
-  /** Residents deliberately not delivered to. */
-  readonly skipped: number
-  /** Residents whose delivery failed. */
-  readonly failed: number
-}
-
-/**
- * Count delivery results by status.
- * @param deliveries - one result per target resident.
- * @returns how many were delivered, skipped, and failed.
- */
-export function tally(deliveries: readonly ChatDeliveryView[]): DeliveryTally {
-  const count = (status: ChatDeliveryView['status']): number => deliveries.filter(delivery => delivery.status === status).length
-  return { delivered: count('delivered'), skipped: count('skipped'), failed: count('failed') }
 }
 
 /** A run of message text; a mention run is shown as the resident's name. */
