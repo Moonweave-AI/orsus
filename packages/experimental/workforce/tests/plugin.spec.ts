@@ -57,7 +57,7 @@ describe('workforce plugin', () => {
   it('starts with config keys of removed settings and reports them', async () => {
     const { ctx } = await host()
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-    const fiber = await ctx.plugin({ name, inject, Config, apply }, { ownerPrincipal: 'owner', maxHiresPerWeek: 2 } as Config)
+    const fiber = await ctx.plugin({ name, inject, Config, apply }, { ownerPrincipal: 'owner', maxHiresPerWeek: 2 })
     expect(fiber.state).toBe(FiberState.ACTIVE)
     expect(warn.mock.calls.flat().join(' ')).toContain('ownerPrincipal, maxHiresPerWeek')
   })

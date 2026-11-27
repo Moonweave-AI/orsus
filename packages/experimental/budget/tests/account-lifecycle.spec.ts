@@ -14,10 +14,10 @@ describe('budget account closure', () => {
     const h = await openLedger()
     try {
       await h.service.createAccount(input)
-      expect(h.service.assertAdmissible(id)).toBeUndefined()
+      expect(() => { h.service.assertAdmissible(id) }).not.toThrow()
       expect(await h.service.closeAccount(id)).toEqual({ ...input, closed: true })
       expect(await h.service.closeAccount(id)).toEqual({ ...input, closed: true })
-      expect(() => h.service.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_CLOSED' }))
+      expect(() => { h.service.assertAdmissible(id) }).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_CLOSED' }))
       await h.service.recordUsage({
         residentId: ResidentId('resident-1'), sessionId: SessionId('session-1'), turn: 1, at: 1,
         tokensIn: 10, tokensOut: 20, costMicros: 60,
@@ -30,7 +30,7 @@ describe('budget account closure', () => {
       const reopened = new BudgetServiceImpl(h.ctx,
         await h.ctx.storageDomain.open(budgetAccountDomainSpec), await h.ctx.storageDomain.open(budgetEntryDomainSpec),
         { boundResidentId: () => undefined }, { clock: { now: () => new Date(1) }, breakerWindowMinutes: 15 })
-      expect(() => reopened.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_CLOSED' }))
+      expect(() => { reopened.assertAdmissible(id) }).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_CLOSED' }))
       expect(await reopened.reopenAccount(id)).toEqual({ ...input, closed: false })
       expect(await reopened.reopenAccount(id)).toEqual({ ...input, closed: false })
       // Reopening keeps recorded spend, so the breaker still refuses until it is reset or its window passes.
@@ -49,11 +49,11 @@ describe('budget account closure', () => {
     try {
       await expect(h.service.closeAccount(id)).rejects.toMatchObject({ code: 'BUDGET_ACCOUNT_NOT_FOUND' })
       await expect(h.service.reopenAccount(id)).rejects.toMatchObject({ code: 'BUDGET_ACCOUNT_NOT_FOUND' })
-      expect(() => h.service.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_NOT_FOUND' }))
+      expect(() => { h.service.assertAdmissible(id) }).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_NOT_FOUND' }))
       h.service.close()
       await expect(h.service.closeAccount(id)).rejects.toMatchObject({ code: 'BUDGET_CLOSED' })
       await expect(h.service.reopenAccount(id)).rejects.toMatchObject({ code: 'BUDGET_CLOSED' })
-      expect(() => h.service.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_CLOSED' }))
+      expect(() => { h.service.assertAdmissible(id) }).toThrow(expect.objectContaining({ code: 'BUDGET_CLOSED' }))
       expect(() => { h.service.admitSession(Session.create(SessionId('stopped')), 1) })
         .toThrow(expect.objectContaining({ code: 'BUDGET_CLOSED' }))
     } finally {

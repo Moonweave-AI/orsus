@@ -9,8 +9,8 @@ function normalized(text: string): string {
 }
 
 function nameSimilarity(left: string, right: string): number {
-  const a = [...left]
-  let cells = [...right].map((char, index) => ({ char, distance: index + 1 }))
+  const a = Array.from(left)
+  let cells = Array.from(right).map((char, index) => ({ char, distance: index + 1 }))
   for (const [i, leftChar] of a.entries()) {
     let diagonal = i
     let across = i + 1

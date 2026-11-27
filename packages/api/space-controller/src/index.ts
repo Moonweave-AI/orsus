@@ -1626,15 +1626,17 @@ export class SpaceController extends TypertRemoteService {
     }
     return { actorId: request.actorId, scopes: [{ sourceKind: 'files', scopeId: mountId }],
       authorizeSync: assertCurrent,
-      authorize: () => {
+      // Any other failure rejects with its original value.
+      authorize: () => new Promise<boolean>((resolve) => {
         try { assertCurrent() }
         // A revoked or relinked project denies this operation; the Data Tree reports it as forbidden.
         catch (error) {
-          if (remoteErrorOf(error) === undefined) return Promise.reject(error)
-          return Promise.resolve(false)
+          if (remoteErrorOf(error) === undefined) throw error
+          resolve(false)
+          return
         }
-        return Promise.resolve(true)
-      } }
+        resolve(true)
+      }) }
   }
 
   private async locateProjectFile(access: DataAccess, mountId: string, root: string,

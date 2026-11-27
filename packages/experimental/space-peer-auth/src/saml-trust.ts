@@ -48,7 +48,7 @@ export async function createSamlProvider(input: {
   readonly allowLoopback: boolean
 }, signal: AbortSignal): Promise<{
   authorize(state: string): Promise<string>
-  verify(response: string): Promise<string>
+  readonly verify: (response: string) => Promise<string>
 }> {
   const metadataUrl = trustedSamlUrl(input.metadataUrl, input.allowLoopback)
   const response = await fetch(metadataUrl, { redirect: 'error', signal, headers: { accept: 'application/samlmetadata+xml, application/xml, text/xml' } })
@@ -76,7 +76,7 @@ export async function createSamlProvider(input: {
     .flatMap(key => children(key, signatureNamespace, 'KeyInfo'))
     .flatMap(info => children(info, signatureNamespace, 'X509Data'))
     .flatMap(data => children(data, signatureNamespace, 'X509Certificate'))
-    .map(cert => new X509Certificate(Buffer.from((cert.textContent ?? '').replace(/\s/g, ''), 'base64')).toString())
+    .map(cert => new X509Certificate(Buffer.from(textOf(cert).replace(/\s/g, ''), 'base64')).toString())
   if (certs.length === 0) throw new Error('SAML metadata requires a signing certificate')
   const saml = new SAML({
     idpCert: certs,
@@ -127,12 +127,18 @@ async function readMetadata(response: Response): Promise<string> {
   return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))
 }
 
+// The XML comes from the identity provider and xmldom returns null where the DOM declarations do not.
+function textOf(node: { readonly textContent: string | null }): string {
+  return node.textContent ?? ''
+}
+
 type ParseRoot = (xml: string, namespace: string, name: string) => Element
 
 function rootParser(DOMParser: typeof import('@xmldom/xmldom').DOMParser): ParseRoot {
   const fail = (): never => { throw new Error('Invalid SAML XML') }
   return (xml, namespace, name) => {
-    const doc = new DOMParser({ errorHandler: { warning: fail, error: fail, fatalError: fail } }).parseFromString(xml, 'text/xml')
+    const doc: { readonly doctype: unknown; readonly documentElement: Element | null }
+      = new DOMParser({ errorHandler: { warning: fail, error: fail, fatalError: fail } }).parseFromString(xml, 'text/xml')
     const root = doc.documentElement
     if (doc.doctype || root?.namespaceURI !== namespace || root.localName !== name) return fail()
     return root

@@ -93,7 +93,7 @@ describe('rule storage', () => {
       entered.resolve(undefined)
       await release.promise
     }
-    const held = h.ruleDomain.transaction(hold as never)
+    const held = h.ruleDomain.transaction(hold)
     await entered.promise
     const creating = createRule(h)
     const refused = expect(creating).rejects.toBeInstanceOf(AutomationForbidden)
@@ -680,7 +680,7 @@ describe('external actions', () => {
     try {
       await new Promise<void>((resolve, reject) => {
         setImmediate(resolve)
-        void closing.then(() => reject(new Error('executor drained before it finished')))
+        void closing.then(() => { reject(new Error('executor drained before it finished')) })
       })
     } finally {
       work.resolve('late')
@@ -865,6 +865,7 @@ describe('external actions', () => {
     const h = await bootEngine()
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored onto its owner.
     const post = h.inbox.service.post
     vi.spyOn(h.inbox.service, 'post').mockImplementation(async (input) => {
       const item = await post(input)
@@ -887,7 +888,7 @@ describe('external actions', () => {
     const entered = Promise.withResolvers<undefined>()
     h.engine.registerExecutor('http', {
       run: (_action, { signal }) => new Promise((resolve) => {
-        signal.addEventListener('abort', () => resolve('sent'))
+        signal.addEventListener('abort', () => { resolve('sent') })
         entered.resolve(undefined)
       }),
     })

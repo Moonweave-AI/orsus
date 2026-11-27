@@ -488,7 +488,7 @@ it('rejects a ticket the desktop cannot bind to its attempt', async () => {
 it('uses the saved one-time mail code to replace a password in the broker database', async () => {
   const { DatabaseSync } = await import('node:sqlite')
   const sqlite = new DatabaseSync(':memory:')
-  onTestFinished(() => sqlite.close())
+  onTestFinished(() => { sqlite.close() })
   const database: AuthBrokerDatabase = {
     prepare(query) {
       const prepared = sqlite.prepare(query)
@@ -504,7 +504,7 @@ it('uses the saved one-time mail code to replace a password in the broker databa
   const address = 'recipient@example.invalid'
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     expect(url).toBe('https://api.resend.com/emails')
-    const body = JSON.parse(String(init.body)) as { to: string[]; text: string }
+    const body = JSON.parse(init.body as string) as { to: string[]; text: string }
     expect(body.to).toEqual([address])
     delivery.push(body.text.trim().split(/\s+/).at(-1)!)
     return json({ id: 'local-receipt' })

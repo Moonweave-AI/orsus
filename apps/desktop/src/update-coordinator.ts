@@ -197,8 +197,9 @@ export class DesktopUpdateCoordinator {
         return this.setState({ phase: 'idle' })
       }
       const { releaseNotes, files } = result.updateInfo
+      // Feed data: tolerate a null entry that the updater declarations exclude.
       const note = typeof releaseNotes === 'string' ? releaseNotes : Array.isArray(releaseNotes)
-        ? releaseNotes.find(entry => entry?.version === version)?.note : undefined
+        ? releaseNotes.find((entry: { version: string; note: string | null } | null) => entry?.version === version)?.note : undefined
       const notes = typeof note === 'string' ? note.slice(0, 12_000).split(/\r?\n/u)
         .map(line => line.trim().replace(/^[-*•]\s+/u, '')).filter(Boolean) : undefined
       const size = Array.isArray(files) && files.length === 1 ? files[0]?.size : undefined

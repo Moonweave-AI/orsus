@@ -99,7 +99,7 @@ export class CommentReplyBridge {
     const disposed = await Promise.allSettled([...this.sessions.values()].map(handle => handle.dispose()))
     this.sessions.clear()
     this.pendingDispatches.clear()
-    const failures = [...replies, ...disposed].filter(result => result.status === 'rejected').map(result => result.reason)
+    const failures = [...replies, ...disposed].filter(result => result.status === 'rejected').map((result): unknown => result.reason)
     if (failures.length > 0) throw new AggregateError(failures, 'Automatic comment replies could not be fully closed.')
   }
 
@@ -195,7 +195,7 @@ export class CommentReplyBridge {
       }
       await this.spaces.addReply(payload.comment.id, text, sessionId)
     } catch (error) {
-      const failure = signal.aborted && error instanceof Error && error.cause === signal.reason ? signal.reason : error
+      const failure: unknown = signal.aborted && error instanceof Error && error.cause === signal.reason ? signal.reason : error
       await this.storeFailure(payload, failure, sessionId)
     } finally {
       if (sessionId !== null) {
@@ -204,7 +204,7 @@ export class CommentReplyBridge {
         // An auxiliary request can catch a refusal and continue the same turn.
         if (lifetime.signal.aborted && agent !== undefined && !shutdown.aborted) {
           const stopped = Promise.withResolvers<void>()
-          using _listener = addAbortListener(shutdown, () => stopped.resolve())
+          using _listener = addAbortListener(shutdown, () => { stopped.resolve() })
           await Promise.race([agent.whenIdle(), stopped.promise])
         }
         if (!shutdown.aborted) this.pendingDispatches.delete(sessionId)

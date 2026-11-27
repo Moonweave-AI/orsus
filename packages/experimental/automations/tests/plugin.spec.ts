@@ -382,7 +382,7 @@ describe('Space port', () => {
         id: 'e-http', kind: 'record.created', pageId: open.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
       })
       expect(sent[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'HTTP 200 pong' })
-      const init = fetch.mock.calls[0]?.[1] as RequestInit | undefined
+      const init = fetch.mock.calls[0]?.[1]
       expect(init?.headers).toMatchObject({ authorization: 'Bearer secret-token' })
       expect(init?.redirect).toBe('error')
 

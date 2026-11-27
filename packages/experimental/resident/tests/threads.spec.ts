@@ -289,6 +289,7 @@ describe('openThread', () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)
     const { agents, residents } = host.ctx
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const create = agents.create
     const ready = Promise.withResolvers<{ sessionId: SessionId; signal: AbortSignal }>()
     const allowCommit = Promise.withResolvers<undefined>()
@@ -307,7 +308,7 @@ describe('openThread', () => {
         },
       })
     })
-    const opening = residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const opening = residents.openThread(id, TopicKey('feature/a')).finally(() => { creation.mockRestore() })
     const code = operation === 'archive' ? 'archived' : 'threads-closed'
     const rejected = expect(opening).rejects.toMatchObject({ code })
     const { sessionId, signal } = await ready.promise
@@ -338,6 +339,7 @@ describe('openThread', () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)
     const { agents } = host.ctx
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const create = agents.create
     const created = Promise.withResolvers<SessionId>()
     const returnHandle = Promise.withResolvers<undefined>()
@@ -347,7 +349,7 @@ describe('openThread', () => {
       await returnHandle.promise
       return handle
     })
-    const opening = host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const opening = host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => { creation.mockRestore() })
     const rejected = expect(opening).rejects.toBeInstanceOf(ResidentArchived)
     const sessionId = await created.promise
     try {
@@ -583,7 +585,7 @@ describe('idle close', () => {
     expect(second.adapter.requests[0]?.messages).toContainEqual(expect.objectContaining({
       source: expect.objectContaining({ kind: 'runtime-context', sections: expect.arrayContaining([
         expect.objectContaining({ name: 'resident:identity' }),
-      ]) }),
+      ]) as object }) as object,
     }))
     expect(await second.ctx.residents.openThread(id, TopicKey('feature/a'))).toBe(handle.agent)
     await second.clock.advance(IDLE)
@@ -611,6 +613,7 @@ describe('idle close', () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)
     const { agents } = host.ctx
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const create = agents.create
     const creation = vi.spyOn(agents, 'create').mockImplementationOnce(async function (this: typeof agents, options) {
       const handle = await create.call(this, options)
@@ -623,7 +626,7 @@ describe('idle close', () => {
         },
       }
     })
-    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => creation.mockRestore())
+    const agent = await host.ctx.residents.openThread(id, TopicKey('feature/a')).finally(() => { creation.mockRestore() })
     const original = only(host, id)
 
     await host.clock.advance(IDLE)
@@ -661,6 +664,7 @@ describe('idle close', () => {
     const host = await bootHost(disk)
     const id = await provisioned(host)
     const { agents, residents } = host.ctx
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const create = agents.create
     const disposing = Promise.withResolvers<undefined>()
     const allowDispose = Promise.withResolvers<undefined>()
@@ -676,7 +680,7 @@ describe('idle close', () => {
       }
     })
     const topic = TopicKey('feature/a')
-    const agent = await residents.openThread(id, topic).finally(() => creation.mockRestore())
+    const agent = await residents.openThread(id, topic).finally(() => { creation.mockRestore() })
     const advancing = host.clock.advance(IDLE)
     await disposing.promise
     const queued = expect(residents.openThread(id, topic)).rejects.toMatchObject({ code: 'threads-closed' })

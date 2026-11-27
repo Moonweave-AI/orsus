@@ -209,7 +209,7 @@ it('cancels an authorized draft with no saved agreement and retains its reason a
     kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', text: 'Unscheduled draft' })
   const meta = () => registry.snapshot(space.id).taskMeta.find(item => item.pageId === page.id)
   expect(meta()).toBeUndefined()
-  const authorize = () => registry.assertPageAction(page.id, author.principalId, 'write')
+  const authorize = () => { registry.assertPageAction(page.id, author.principalId, 'write') }
   await expect(registry.cancelTask(page.id, '  ', author.principalId, authorize)).rejects.toThrow('cancel needs a reason')
   const reason = 'The draft duplicates existing work.'
   await expect(registry.cancelTask(page.id, reason, reader.principalId,

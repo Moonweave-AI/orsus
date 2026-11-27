@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { SessionId } from '@moonweaveai/dsh-session'
 import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
@@ -78,7 +77,7 @@ describe('autonomy over the real human inbox', () => {
 
   it('does not post to a Session id that is not a resident', async () => {
     const host = await bootWithInbox(['alice'])
-    const ordinary = agentOf('plain' as SessionId, host.ctx)
+    const ordinary = agentOf('plain', host.ctx)
     expect((await host.run(ordinary, 'mcp_send')).isError).toBe(false)
     expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
   })

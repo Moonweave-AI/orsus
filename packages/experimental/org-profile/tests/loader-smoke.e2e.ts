@@ -44,7 +44,7 @@ async function assertCharterUnchanged(cwd: string): Promise<void> {
     const residents = await backend.kv.open(descriptorOf(residentDomainSpec))
     const { tables: residentTables } = await residents.loadAll()
     expect(residentTables.charter_revisions).toEqual({
-      [charterRevisionKey(resident, 1)]: expect.objectContaining({ state: 'applied', residentId: resident }),
+      [charterRevisionKey(resident, 1)]: expect.objectContaining({ state: 'applied', residentId: resident }) as object,
     })
   } finally {
     await backend.close()

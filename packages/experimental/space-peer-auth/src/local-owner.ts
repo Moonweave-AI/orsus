@@ -163,5 +163,6 @@ export async function bootstrapLocalOwner(
  * @returns whether the automatic binding may apply to this Peer.
  */
 export function isLocalOwnerPeer(peer: PeerScope, isOwnHost: boolean): boolean {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
   return isOwnHost && !peer.signal.aborted && peer.principal.kind === 'owner' && peerUnaryRestriction(peer) === undefined
 }

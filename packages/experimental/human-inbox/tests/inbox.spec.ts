@@ -277,9 +277,9 @@ describe('decide', () => {
     expect(authorize).not.toHaveBeenCalled()
     const results = await Promise.allSettled([first, second, missing])
     expect(results).toEqual([
-      { status: 'fulfilled', value: expect.objectContaining({ state: 'approved' }) },
-      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) },
-      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) },
+      { status: 'fulfilled', value: expect.objectContaining({ state: 'approved' }) as object },
+      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) as InboxDecisionForbidden },
+      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) as InboxDecisionForbidden },
     ])
     expect(authorize).toHaveBeenCalledTimes(3)
     expect(inbox.get(pending.id)).toEqual(pending)

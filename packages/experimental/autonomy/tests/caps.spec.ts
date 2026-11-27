@@ -28,7 +28,7 @@ function registerRead(host: Host) {
   const ran = vi.fn(() => Promise.resolve('local data'))
   const definition: ToolDefinition = {
     name: 'inspect_local', description: 'Inspect local state', parameters: {},
-    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
     execute: ran,
   }
   host.ctx.tools.register(definition)

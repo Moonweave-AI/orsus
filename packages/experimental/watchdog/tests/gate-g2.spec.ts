@@ -148,7 +148,7 @@ describe('Gate G2 (simulated): 14-day unattended trial of three duties', () => {
     const pendingReads: Parameters<Context['tools']['attestEffect']>[0][] = []
     const threads = new Map<string, Agent>()
     const verifier: { verify: (eventId: string) => void } = { verify: () => {} }
-    const script = Array.from({ length: 1_500 }, () => dispatcher(tally, id => verifier.verify(id)))
+    const script = Array.from({ length: 1_500 }, () => dispatcher(tally, (id) => { verifier.verify(id) }))
 
     const host = await bootHost(disk, {
       start: START,

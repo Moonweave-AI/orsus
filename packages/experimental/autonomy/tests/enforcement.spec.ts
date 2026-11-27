@@ -49,7 +49,7 @@ function registerRead(ctx: Context, name = 'inspect_local') {
   const ran = vi.fn(() => Promise.resolve('local data'))
   const definition: ToolDefinition = {
     name, description: 'Inspect local state', parameters: {},
-    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
     execute: ran,
   }
   const unregister = ctx.tools.register(definition)
@@ -474,7 +474,7 @@ describe('approval', () => {
   })
 
   it('cancels a call whose caller aborts while waiting for approval', async () => {
-    const cancelled = await approvalHost('allowed-once', 2, (_ctx, _agent, caller) => caller.abort())
+    const cancelled = await approvalHost('allowed-once', 2, (_ctx, _agent, caller) => { caller.abort() })
     expect((await cancelled.execute()).error?.info?.code).toBe('ABORTED_BEFORE_DISPATCH')
     expect(cancelled.ran).not.toHaveBeenCalled()
   })
@@ -604,7 +604,7 @@ describe('approval', () => {
       })
       expect((await host.run(agent, local.definition.name)).isError).toBe(true)
       expect(local.ran).toHaveBeenCalledOnce()
-      await vi.waitFor(() => expect(inbox.reports).toHaveLength(1))
+      await vi.waitFor(() => { expect(inbox.reports).toHaveLength(1) })
     })
 
     it('logs a loud failure when the report of a skipped post-execute cannot be stored', async () => {
@@ -618,7 +618,7 @@ describe('approval', () => {
         throw new Error('wrapper failed after the body')
       })
       await host.run(agent, local.definition.name)
-      await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('AUTONOMY_REPORT_FAILED')))
+      await vi.waitFor(() => { expect(error).toHaveBeenCalledWith(expect.stringContaining('AUTONOMY_REPORT_FAILED')) })
       expect(error).toHaveBeenCalledWith(expect.stringContaining('disk full'))
     })
 

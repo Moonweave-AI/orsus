@@ -13,7 +13,7 @@ function executor(extra: Partial<Parameters<typeof createHttpExecutor>[0]> = {})
   const fetch = ((_input: URL, init: RequestInit) => {
     seen.push(init)
     return Promise.resolve(new Response('pong', { status: 200 }))
-  }) as Parameters<typeof createHttpExecutor>[0]['fetch']
+  })
   const built = createHttpExecutor({
     allowedHosts: ['example.com'],
     timeoutSeconds: 30,
@@ -40,7 +40,7 @@ describe('http executor', () => {
     })
     await authed.built.run(call, context())
     expect(authed.seen[0]?.headers).toMatchObject({ authorization: 'Bearer secret-token' })
-    await expect(executor({ allowedHosts: ['example.com'], fetch: ((_url, _init) => Promise.resolve(new Response('no', { status: 503 }))) as Parameters<typeof createHttpExecutor>[0]['fetch'] }).built.run({ kind: 'http', method: 'GET', url: 'http://example.com/x' }, context())).rejects.toThrow(/HTTP 503/)
+    await expect(executor({ allowedHosts: ['example.com'], fetch: ((_url, _init) => Promise.resolve(new Response('no', { status: 503 }))) }).built.run({ kind: 'http', method: 'GET', url: 'http://example.com/x' }, context())).rejects.toThrow(/HTTP 503/)
   })
 
   it('refuses a bad url, a blocked host, a missing credential, and an oversized body', async () => {
@@ -76,6 +76,7 @@ describe('http executor', () => {
     await expect(aborting.built.run(call, context(signal.signal))).rejects.toThrow(/uncertain/)
     const broken = executor({ fetch: () => Promise.reject(new Error('offline')) })
     await expect(broken.built.run(call, context())).rejects.toThrow(/offline/)
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Covers a fetch that rejects with a non-Error.
     const strange = executor({ fetch: () => Promise.reject('offline') })
     await expect(strange.built.run(call, context())).rejects.toThrow(/HTTP call failed/)
     const late = new AbortController()

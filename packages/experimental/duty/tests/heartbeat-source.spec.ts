@@ -93,11 +93,13 @@ describe('duty heartbeat source', () => {
     // Advance to trigger time
     await clock.advance(10 * 60 * 1000)
 
+    // oxlint-disable-next-line typescript/unbound-method -- The assertion inspects the spy and never calls it.
     expect(emptyProvider.collect).toHaveBeenCalledWith(resident, new Date('2026-11-10T10:10:00.000Z'))
+    // oxlint-disable-next-line typescript/unbound-method -- The assertion inspects the spy and never calls it.
     expect(ledger.recordNoop).toHaveBeenCalledOnce()
     expect(emit).not.toHaveBeenCalled()
 
-    const [recordedResident, event] = (ledger.recordNoop as ReturnType<typeof vi.fn>).mock.calls[0] ?? []
+    const [recordedResident, event]: readonly unknown[] = (ledger.recordNoop as ReturnType<typeof vi.fn>).mock.calls[0] ?? []
     expect(recordedResident).toBe(resident)
     expect(event).toMatchObject({
       id: `heartbeat:alice:${new Date('2026-11-10T10:10:00.000Z').getTime()}`,
@@ -147,6 +149,7 @@ describe('duty heartbeat source', () => {
     await clock.advance(15 * 60 * 1000)
 
     expect(emit).toHaveBeenCalledOnce()
+    // oxlint-disable-next-line typescript/unbound-method -- The assertion inspects the spy and never calls it.
     expect(ledger.recordNoop).not.toHaveBeenCalled()
 
     const emittedEvent = emit.mock.calls[0]?.[0] as TriggerEvent
@@ -241,7 +244,7 @@ describe('duty heartbeat source', () => {
 
     // Only r2 should have beaten, since r1 was removed
     expect(emit).toHaveBeenCalledOnce()
-    expect(emit.mock.calls[0]?.[0]?.targets).toEqual([ResidentId('r2')])
+    expect((emit.mock.calls[0]?.[0] as { targets?: unknown } | undefined)?.targets).toEqual([ResidentId('r2')])
 
     dispose()
   })
@@ -255,7 +258,7 @@ describe('duty heartbeat source', () => {
       name: 'slow',
       collect: () =>
         new Promise<readonly AgendaItem[]>((resolve) => {
-          finishCollect = () => resolve([{ kind: 'item', summary: 'done' }])
+          finishCollect = () => { resolve([{ kind: 'item', summary: 'done' }]) }
         }),
     }
 
@@ -291,7 +294,7 @@ describe('duty heartbeat source', () => {
       name: 'slow',
       collect: () =>
         new Promise<readonly AgendaItem[]>((resolve) => {
-          finishers.push(() => resolve([{ kind: 'item', summary: 'work' }]))
+          finishers.push(() => { resolve([{ kind: 'item', summary: 'work' }]) })
         }),
     }
     const source = createDutyHeartbeatSource({
@@ -357,7 +360,7 @@ describe('duty heartbeat source', () => {
       name: 'slow',
       collect: () =>
         new Promise<readonly AgendaItem[]>((resolve) => {
-          finishers.push(() => resolve([{ kind: 'item', summary: 'work' }]))
+          finishers.push(() => { resolve([{ kind: 'item', summary: 'work' }]) })
         }),
     }
     const emit = vi.fn()

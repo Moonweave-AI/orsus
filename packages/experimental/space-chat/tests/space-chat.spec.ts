@@ -26,6 +26,7 @@ import { respondDuty, setup, view } from './harness.ts'
 
 describe('space-chat', () => {
   it('stores independent read positions, ignores self posts, and keeps later messages unread', async () => {
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { chat, ctx, human, reopenChat } = await setup()
     const other = { kind: 'human' as const, principal: 'bea' }
     const stranger = { kind: 'human' as const, principal: 'outsider' }
@@ -61,6 +62,7 @@ describe('space-chat', () => {
   })
 
   it('keeps selected bytes with an attachment-only message across reopen', async () => {
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { chat, ctx, human, reopenChat } = await setup()
     try {
       const channel = await chat.createChannel({ scope: { kind: 'group', ref: 'files' }, members: [human] })
@@ -102,7 +104,7 @@ describe('space-chat', () => {
 
   it('accepts empty config at load', () => {
     expect(Config({})).toEqual({})
-    expect(() => assertSpaceChatConfig({})).not.toThrow()
+    expect(() => { assertSpaceChatConfig({}) }).not.toThrow()
     expect(SPACE_CHAT_ERROR_CODES).toContain('task-owner-seam')
     expect(escalateTarget(
       [{ kind: 'human', principal: 'ada' }],
@@ -445,7 +447,7 @@ describe('space-chat', () => {
     })
     expect(posted.deliveries).toEqual([
       {
-        status: 'failed', resident: harness.agentA.resident, phase: 'admission', outcome: 'unknown', message: 'duty store down', error: expect.any(SpaceChatError),
+        status: 'failed', resident: harness.agentA.resident, phase: 'admission', outcome: 'unknown', message: 'duty store down', error: expect.any(SpaceChatError) as SpaceChatError,
       },
       { status: 'delivered', resident: harness.agentB.resident, mode: 'activated', via: 'duty', sessionId: 'sess-b' },
     ])
@@ -461,13 +463,13 @@ describe('space-chat', () => {
     harness.failures.openThread = new Error('no thread')
     const first = await harness.chat.postMessage(harness.human, { channelId: channel.id, content: '@agent:resident-a' })
     expect(first.deliveries).toEqual([{
-      status: 'failed', resident: harness.agentA.resident, phase: 'open-thread', outcome: 'not-delivered', message: 'no thread', error: expect.any(SpaceChatError),
+      status: 'failed', resident: harness.agentA.resident, phase: 'open-thread', outcome: 'not-delivered', message: 'no thread', error: expect.any(SpaceChatError) as SpaceChatError,
     }])
     delete harness.failures.openThread
     harness.failures.deliver = 'boom'
     const second = await harness.chat.postMessage(harness.human, { channelId: channel.id, content: '@agent:resident-a' })
     expect(second.deliveries).toEqual([{
-      status: 'failed', resident: harness.agentA.resident, phase: 'deliver', outcome: 'unknown', message: 'boom', error: expect.any(SpaceChatError),
+      status: 'failed', resident: harness.agentA.resident, phase: 'deliver', outcome: 'unknown', message: 'boom', error: expect.any(SpaceChatError) as SpaceChatError,
     }])
   })
 

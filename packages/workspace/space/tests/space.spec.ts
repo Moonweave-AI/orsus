@@ -583,7 +583,7 @@ describe('space ledger', () => {
       const member = await space.inviteMember(created.id, null, 'Researcher', 'member', temporary, email)
       await expect(space.inviteMember(created.id, null, 'Duplicate', 'member', temporary, email.toUpperCase())).rejects.toThrow(/already exists/)
       expect(space.snapshot(created.id).credentials).toContainEqual(expect.objectContaining({ email, pendingInvitation: true }))
-      expect(() => space.verifyInvitation(created.id, email, temporary)).not.toThrow()
+      expect(() => { space.verifyInvitation(created.id, email, temporary) }).not.toThrow()
       await expect(space.login(created.id, email, temporary)).rejects.toThrow(/different password/)
       const attempts = await Promise.allSettled([
         space.login(created.id, email.toUpperCase(), temporary, replacement),
@@ -591,7 +591,7 @@ describe('space ledger', () => {
       ])
       expect(attempts.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
       expect(space.snapshot(created.id).credentials).toContainEqual(expect.objectContaining({ email, pendingInvitation: false }))
-      expect(() => space.verifyInvitation(created.id, email, temporary)).toThrow(/does not match/)
+      expect(() => { space.verifyInvitation(created.id, email, temporary) }).toThrow(/does not match/)
       await expect(space.login(created.id, email, temporary)).rejects.toThrow(/password does not match/)
       await expect(space.login(created.id, email, replacement)).resolves.toMatchObject({ principalId: member.principalId, name: 'Researcher' })
       await space.setDisplayName(created.id, member.principalId, 'Lead researcher')
@@ -809,7 +809,7 @@ describe('space ledger', () => {
       expect(space.pageAudience(page.id)).toBe('private')
       await space.setAudience(page.id, 'space', owner.principalId)
       expect(space.resolveReadableRevision(page.id, viewer.principalId)?.text).toBe('Private report')
-      expect(() => space.assertPageAction(page.id, viewer.principalId, 'write')).toThrow(SpaceStateError)
+      expect(() => { space.assertPageAction(page.id, viewer.principalId, 'write') }).toThrow(SpaceStateError)
       await space.setAudience(page.id, 'private', owner.principalId)
       expect(space.resolveReadableRevision(page.id, viewer.principalId)).toBeUndefined()
       expect(space.resolveReadableRevision(page.id, owner.principalId)?.text).toBe('Private report')

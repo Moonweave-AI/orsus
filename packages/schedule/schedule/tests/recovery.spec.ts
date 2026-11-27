@@ -96,7 +96,7 @@ it('keeps due proposals unarmed across restart until approval and retains a disc
   expect(await second.service.setTrashed({ ...review, trashed: true })).toEqual({ stored: false })
   expect(agent.followup).toHaveBeenCalledOnce()
   expect((await second.service.catalog())[0]).not.toHaveProperty('reviewRequired')
-  const durable = JSON.parse(await readFile(path, 'utf8'))
+  const durable = JSON.parse(await readFile(path, 'utf8')) as { tables: { tasks: Record<string, unknown> } }
   expect(durable.tables.tasks[discarded.id]).toMatchObject({ paused: true, trashed: true, reviewRequired: true })
 })
 

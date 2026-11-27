@@ -75,7 +75,7 @@ export class ResidentMaintenance {
     const signal = AbortSignal.any([request.signal, this.abort.signal])
     const operation = (async () => {
       const handle = await this.threads.openExtraction(id, day, request.owner, request.model, signal, request.setup)
-      const cancel = () => handle.agent.cancel({ kind: 'disposed' })
+      const cancel = () => { handle.agent.cancel({ kind: 'disposed' }) }
       signal.addEventListener('abort', cancel, { once: true })
       try {
         signal.throwIfAborted()

@@ -59,6 +59,7 @@ async function executeMcpCall(action: ExternalAction, context: ExternalContext, 
     arguments: action.args,
     signal: context.signal,
   })
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the call is awaited.
   if (context.signal.aborted) throw aborted()
   const parsed = readText(result)
   if (parsed.isError) throw new Error(parsed.text.length > 0 ? parsed.text : 'the MCP tool failed')

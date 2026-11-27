@@ -16,16 +16,16 @@ import type { BusDirectory } from './types.ts'
  */
 export function orgBusDirectory(org: Pick<OrgService, 'roles' | 'assignments'>): BusDirectory {
   return {
-    members: async (circleId) => {
+    members: circleId => new Promise((resolve) => {
       const members = new Map<string, MemberRef>()
       for (const role of org.roles(circleId)) {
         for (const assignment of org.assignments(role.id)) {
           if (assignment.until === undefined) members.set(memberKey(assignment.member), assignment.member)
         }
       }
-      return [...members.values()]
-    },
-    coordinatorOf: async () => undefined,
-    owner: async () => undefined,
+      resolve([...members.values()])
+    }),
+    coordinatorOf: () => Promise.resolve(undefined),
+    owner: () => Promise.resolve(undefined),
   }
 }

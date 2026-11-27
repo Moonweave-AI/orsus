@@ -244,7 +244,7 @@ async function exchange(fetch: RpcFetch, token: string): Promise<string> {
   })
   expect(response.headers.get('cache-control')).toBe('no-store')
   expect(response.status).toBe(200)
-  const value: { proof: string } = await response.json()
+  const value = await response.json() as { proof: string }
   return value.proof
 }
 
@@ -284,7 +284,7 @@ describe('Space peer authentication', () => {
     const fetch = await webFetch(ctx)
     const memberProof = await exchange(fetch, login.token)
     const rpc = async (method: string, request: object, proof?: string): Promise<object> => {
-      return await (await rawCall(fetch, `spacePublicLinks/${method}`, { request }, proof)).json()
+      return await (await rawCall(fetch, `spacePublicLinks/${method}`, { request }, proof)).json() as object
     }
     const target = { pageId: page.id }
     expect(await rpc('getPublicLink', target, memberProof)).toMatchObject({
@@ -425,7 +425,7 @@ describe('Space peer authentication', () => {
     const search = async (proof: string | undefined, request: unknown): Promise<Response> =>
       rawCall(fetch, spaceMemberSearchEndpoint, { request }, proof)
     const pageKeys = async (proof: string, query: string): Promise<string[]> => {
-      const body: { result: { ok: true; value: { pageIds: string[] } } } = await (await search(proof, { query })).json()
+      const body = await (await search(proof, { query })).json() as { result: { ok: true; value: { pageIds: string[] } } }
       return body.result.value.pageIds
     }
     expect((await search(undefined, { query: 'indexed phrase' })).status).toBe(401)
@@ -572,7 +572,7 @@ describe('Space peer authentication', () => {
     expect(peer.principal).toEqual(owner.principal)
     expect(SpacePeerAuth.verifiedSpaceMember(peer)).toBeDefined()
     expect(Object.isFrozen(SpacePeerAuth.verifiedSpaceMember(peer))).toBe(true)
-    expect(() => restrictPeerToUnary(peer, [ownerEndpoint])).toThrow('authority is already fixed')
+    expect(() => { restrictPeerToUnary(peer, [ownerEndpoint]) }).toThrow('authority is already fixed')
     expect(SpacePeerAuth.verifiedSpaceMember(owner)).toBeUndefined()
     const clone = { ...peer, dispose: () => Promise.resolve() }
     expect(SpacePeerAuth.verifiedSpaceMember(clone)).toBeUndefined()

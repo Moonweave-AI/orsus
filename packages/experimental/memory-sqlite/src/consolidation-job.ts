@@ -35,7 +35,7 @@ export async function consolidationJob(
         report => ({ status: 'completed', result: JSON.stringify(report) }),
         (error: unknown) => ({ status: combined.aborted ? 'killed' : 'failed', detail: String(error) }),
       )
-      return { cancel: () => cancel.abort(), done }
+      return { cancel: () => { cancel.abort() }, done }
     },
   })
   return await result

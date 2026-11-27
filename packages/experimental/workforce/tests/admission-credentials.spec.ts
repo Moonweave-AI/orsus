@@ -112,7 +112,7 @@ describe('startup reconciliation gates admission through the real services', () 
     await expect(h.deliver(state)).resolves.toMatchObject({
       decision: 'dropped', reason: 'lifecycle', message: `Resident workforce state is ${state}.`,
     })
-    expect(() => h.ctx.sessions.assertUse(h.agent.id, 'fork')).toThrow(state)
+    expect(() => { h.ctx.sessions.assertUse(h.agent.id, 'fork') }).toThrow(state)
     h.states.set(h.id, 'active')
     await expect(h.ctx.residents.openThread(h.id, TopicKey('feature/a'))).resolves.toBeDefined()
   })
@@ -183,6 +183,7 @@ describe('credential issuance and authorization share the grant ledger', () => {
   it('refuses when the resident binding service is unavailable', async () => {
     const h = await composed()
     const bindings = h.ctx.residentBindings
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is invoked with its original receiver.
     const original = bindings.boundResidentId
     bindings.boundResidentId = () => { throw new Error('binding lookup failed') }
     expect(await h.resolveAs()).toBeUndefined()

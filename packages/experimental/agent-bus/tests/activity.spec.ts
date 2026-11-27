@@ -15,6 +15,6 @@ it('projects the latest envelope on only the named threads, without message cont
   expect([...activity.keys()]).toEqual([thread.id])
   expect(activity.get(thread.id)).toEqual({
     from: human, to: agentA, recipients: [agentA], act: 'inform', hop: 0, maxHop: 4,
-    createdAt: expect.any(Number), delivery: 'delivered',
+    createdAt: expect.any(Number) as number, delivery: 'delivered',
   })
 })

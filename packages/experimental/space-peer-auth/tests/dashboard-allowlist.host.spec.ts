@@ -104,7 +104,7 @@ async function exchange(fetch: RpcFetch, token: string): Promise<string> {
     method: 'POST', headers: { authorization: `Bearer ${token}` },
   })
   expect(response.status).toBe(200)
-  const value: { proof: string } = await response.json()
+  const value = await response.json() as { proof: string }
   return value.proof
 }
 

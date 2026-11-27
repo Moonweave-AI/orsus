@@ -38,8 +38,8 @@ function makeHost(): {
 
   return {
     host,
-    fireChanged: p => changedListeners.forEach(l => l(p)),
-    fireMentioned: p => mentionListeners.forEach(l => l(p)),
+    fireChanged: (p) => { changedListeners.forEach((l) => { l(p) }) },
+    fireMentioned: (p) => { mentionListeners.forEach((l) => { l(p) }) },
     listenersCount: () => ({
       changed: changedListeners.size,
       mentioned: mentionListeners.size,
@@ -66,6 +66,7 @@ describe('duty space event source', () => {
 
   it('routes configured space/changed events as untargeted internal trigger events', () => {
     const clock = createFakeClock(START)
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { host, fireChanged } = makeHost()
     const emit = vi.fn()
 
@@ -107,6 +108,7 @@ describe('duty space event source', () => {
 
   it('targets space/comment-mentioned to the resident mapped from agentId', () => {
     const clock = createFakeClock(START)
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { host, fireMentioned } = makeHost()
     const emit = vi.fn()
 
@@ -164,6 +166,7 @@ describe('duty space event source', () => {
 
   it('disposes both host event listeners on stop', () => {
     const clock = createFakeClock(START)
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { host, listenersCount } = makeHost()
 
     const source = createDutySpaceEventSource(host, {
@@ -182,6 +185,7 @@ describe('duty space event source', () => {
   })
 
   it('keeps two changes of the same page and reason distinct for admission', () => {
+    // oxlint-disable-next-line typescript/unbound-method -- The fixture members are closures that use no receiver.
     const { host, fireChanged } = makeHost()
     const emit = vi.fn()
     const source = createDutySpaceEventSource(host, {

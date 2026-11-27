@@ -63,7 +63,7 @@ async function boot(metadataUrl?: string, basePath = '/') {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(response.headers.get('set-cookie')).toMatch(/^__Host-dsh-saml-.+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=None$/)
-    const { url } = await response.json()
+    const { url } = await response.json() as { url?: unknown }
     expect(typeof url).toBe('string')
     const cookie = response.headers.get('set-cookie')?.split(';')[0]
     if (cookie === undefined || typeof url !== 'string') throw new Error('SAML start did not return the redirect and bound cookie')
@@ -80,7 +80,7 @@ async function approve(url: string): Promise<{ form: Record<string, string>; cal
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const values = Array.from(doc.getElementsByTagName('input'))
     .map(node => [node.getAttribute('name') ?? '', node.getAttribute('value') ?? ''])
-  return { callback: new URL(doc.getElementsByTagName('form').item(0)?.getAttribute('action') ?? ''), form: Object.fromEntries(values) }
+  return { callback: new URL(doc.getElementsByTagName('form').item(0)?.getAttribute('action') ?? ''), form: Object.fromEntries(values) as Record<string, string> }
 }
 
 it('reports SAML unavailable without opening enterprise sign-in routes on the default Web Host', async () => {
@@ -91,7 +91,7 @@ it('reports SAML unavailable without opening enterprise sign-in routes on the de
 
 it('redeems one browser-bound SAML response into the active Directory Space member and existing peer exchange', async () => {
   const idp = await launchSamlIdp()
-  onTestFinished(idp.close)
+  onTestFinished(() => idp.close())
   const host = await boot(idp.metadataUrl, '/reverse-proxy/')
   expect(await (await host.post('status', { spaceId: host.space.id })).json()).toEqual({ available: true })
   expect(await (await host.post('status', { spaceId: host.other.id })).json()).toEqual({ available: false })
@@ -120,14 +120,16 @@ it('redeems one browser-bound SAML response into the active Directory Space memb
   expect(results.map(result => result.status).sort()).toEqual([200, 401])
   const authorized = results.find(result => result.ok)
   if (authorized === undefined) throw new Error('The initiating browser could not redeem SAML sign-in')
-  const { principalId, token } = await authorized.json()
+  const { principalId, token } = await authorized.json() as { principalId: string; token: string }
   expect(host.ctx.spaceRegistry.getPrincipal(principalId)?.accountId).toBe('saml-test-member')
   expect(host.ctx.spaceRegistry[resolvePeerLogin](token)).toMatchObject({ spaceId: host.space.id, principalId })
   const bind = await fetch(new URL(spacePeerBindRoute, host.origin), {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, cookie: host.browserAuth },
   })
   expect(bind.status).toBe(200)
-  expect(await bind.json()).toMatchObject({ proof: expect.stringMatching(/^[0-9a-f]{64}$/), leaseMs: expect.any(Number) })
+  expect(await bind.json()).toMatchObject({
+    proof: expect.stringMatching(/^[0-9a-f]{64}$/) as string, leaseMs: expect.any(Number) as number,
+  })
   await host.plugin.dispose()
   expect((await host.post('status', { spaceId: host.space.id })).status).toBe(404)
 })
@@ -138,7 +140,7 @@ it.each([
   { destination: 'https://wrong-sp.example/space-sso/acs' },
 ])('rejects a genuinely signed IdP response addressed to a different SP %o', async (invalidAddress) => {
   const idp = await launchSamlIdp(invalidAddress)
-  onTestFinished(idp.close)
+  onTestFinished(() => idp.close())
   const host = await boot(idp.metadataUrl)
   const verifier = makeVerifier()
   const { cookie, url } = await host.start(verifier)
@@ -151,7 +153,7 @@ it.each([
 
 it('withdraws a verified attempt when the administrator removes its configured IdP before redemption', async () => {
   const idp = await launchSamlIdp()
-  onTestFinished(idp.close)
+  onTestFinished(() => idp.close())
   const host = await boot(idp.metadataUrl)
   const verifier = makeVerifier()
   const { cookie, url } = await host.start(verifier)

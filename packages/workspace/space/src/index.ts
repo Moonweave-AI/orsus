@@ -8106,7 +8106,7 @@ export default class SpaceRegistry extends Service {
         if (page === undefined) throw new SpaceStateError('page/not-found', 'task handoff page is unavailable')
         const current = tx.table('task_meta').get(pageId) ?? this.emptyTask()
         const request = { revision: expectedRevision, from, to, pageRevision: pageRevision ?? null }
-        const receipt = current?.handoffReceipts?.[key]
+        const receipt = current.handoffReceipts?.[key]
         if (receipt !== undefined) {
           if (!isDeepStrictEqual(receipt, request)) throw new SpaceStateError('page/revision-conflict', 'handoff replay differs')
           return undefined
@@ -8262,12 +8262,12 @@ export default class SpaceRegistry extends Service {
   // A new link is stored only after its optional owner confirms the id; links already stored are never rechecked.
   private assertProjectLinks(teamId: ProjectTeamId | undefined, objectiveIds: readonly ProjectObjectiveId[]): void {
     if (teamId !== undefined) {
-      const teams: ProjectTeamOwner | undefined = this.ctx.get('org')
+      const teams = this.ctx.get('org') as ProjectTeamOwner | undefined
       if (teams === undefined) throw new SpaceProjectLinkError('project/link-unverifiable', 'team', teamId)
       if (teams.circle(teamId) === undefined) throw new SpaceProjectLinkError('project/link-unknown', 'team', teamId)
     }
     for (const objectiveId of objectiveIds) {
-      const objectives: ProjectObjectiveOwner | undefined = this.ctx.get('objectives')
+      const objectives = this.ctx.get('objectives') as ProjectObjectiveOwner | undefined
       if (objectives === undefined) throw new SpaceProjectLinkError('project/link-unverifiable', 'objective', objectiveId)
       if (objectives.objective(objectiveId) === undefined) {
         throw new SpaceProjectLinkError('project/link-unknown', 'objective', objectiveId)

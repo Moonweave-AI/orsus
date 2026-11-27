@@ -225,8 +225,8 @@ describe('daily Duty triage', () => {
     await host.ctx.agents.get(work.sessionId)?.whenIdle()
     expect(host.adapter.requests).toEqual([expect.objectContaining({ model: 'mock', sessionId: work.sessionId })])
     expect(await duties.ledger(resident)).toEqual([expect.objectContaining({
-      triageRef: expect.any(String),
-      stageOutcomes: expect.objectContaining({ triage: { status: 'pass' } }),
+      triageRef: expect.any(String) as string,
+      stageOutcomes: expect.objectContaining({ triage: { status: 'pass' } }) as object,
     })])
   })
 
@@ -235,14 +235,14 @@ describe('daily Duty triage', () => {
       response(['foreign'], true), response(['a'], true, 'maintenance:2026-11-08'),
     ])
     expect(await duties.deliver(event('a', resident))).toMatchObject({
-      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining('work thread'),
+      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining('work thread') as string,
     })
     expect(adapter.requests).toHaveLength(2)
     expect(promptText(adapter.requests[1])).toContain('Use the exact eventId and dutyId')
     expect(threadsOf(host, resident)).toEqual([expect.objectContaining({ kind: 'triage' })])
     expect(await duties.ledger(resident)).toEqual([expect.objectContaining({
-      triageRef: expect.any(String),
-      stageOutcomes: expect.objectContaining({ triage: expect.objectContaining({ status: 'drop' }) }),
+      triageRef: expect.any(String) as string,
+      stageOutcomes: expect.objectContaining({ triage: expect.objectContaining({ status: 'drop' }) as object }) as object,
     })])
   })
 
@@ -251,7 +251,7 @@ describe('daily Duty triage', () => {
       textResponse('{"decisions":[{"act":"yes"}]}'), response(['a', 'a'], true),
     ])
     expect(await duties.deliver(event('a', resident))).toMatchObject({
-      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining('without duplicates'),
+      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining('without duplicates') as string,
     })
     expect(adapter.requests).toHaveLength(2)
     expect(promptText(adapter.requests[1])).toContain('Invalid decision schema')
@@ -292,7 +292,7 @@ describe('daily Duty triage', () => {
       })] }
     })
     expect(await duties.deliver(event('foreign-input', resident))).toMatchObject({
-      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining(`(${kind})`),
+      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining(`(${kind})`) as string,
     })
     expect(adapter.requests).toEqual([])
   })
@@ -366,6 +366,7 @@ describe('daily Duty triage', () => {
 
   it('rejects extra Agent input queued before the candidate step', async () => {
     const { host, adapter, resident, duties } = await setup([])
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
     const openThread = host.ctx.residentTriage.openThread
     vi.spyOn(host.ctx.residentTriage, 'openThread').mockImplementationOnce(async (...args) => {
       const handle = await openThread(...args)
@@ -401,6 +402,7 @@ describe('daily Duty triage', () => {
       }
       return writer
     })
+    // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
     const openThread = host.ctx.residentTriage.openThread
     vi.spyOn(host.ctx.residentTriage, 'openThread').mockImplementationOnce(async (...args) => {
       const handle = await openThread(...args)
@@ -446,7 +448,7 @@ describe('daily Duty triage', () => {
     host.ctx.on('agent/request', async ({ agent, signal }, next) => {
       if (agent.options.model !== model) return next()
       const stopped = Promise.withResolvers<undefined>()
-      signal.addEventListener('abort', () => stopped.resolve(undefined), { once: true })
+      signal.addEventListener('abort', () => { stopped.resolve(undefined) }, { once: true })
       closing = mounted.dispose()
       await stopped.promise
       return next()
@@ -466,6 +468,7 @@ describe('daily Duty triage', () => {
       const opened = Promise.withResolvers<undefined>()
       const released = Promise.withResolvers<undefined>()
       const worker = new DutyTriage(host.ctx, host.ctx.residents, {
+        // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
         resolveModel: owner.resolveModel,
         openThread: async (...args) => {
           if (outcome === 'opening rejects') {
@@ -570,10 +573,10 @@ describe('daily Duty triage', () => {
       data: expect.objectContaining({
         source: { kind: 'runtime-context' },
         content: [{ type: 'text', text: 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.' }],
-      }),
+      }) as object,
     }))
     expect(after.slice(before.length)).toContainEqual(expect.objectContaining({
-      type: 'request/header', data: expect.objectContaining({ startsSeries: true }),
+      type: 'request/header', data: expect.objectContaining({ startsSeries: true }) as object,
     }))
     expect(threadsOf(host, resident)).toContainEqual(expect.objectContaining({ sessionId, kind: 'triage' }))
     await duty.dispose()
@@ -623,8 +626,8 @@ describe('daily Duty triage', () => {
     const ledger = Object.values(host.disk.media.records('duty_ledger', 'ledger'))
     expect(ledger).toHaveLength(2)
     expect(ledger).toEqual(expect.arrayContaining([
-      expect.objectContaining({ eventId: 'a', decision: expect.objectContaining({ reason: 'triage-noop' }) }),
-      expect.objectContaining({ eventId: 'b', decision: expect.objectContaining({ reason: 'triage-noop' }) }),
+      expect.objectContaining({ eventId: 'a', decision: expect.objectContaining({ reason: 'triage-noop' }) as object }),
+      expect.objectContaining({ eventId: 'b', decision: expect.objectContaining({ reason: 'triage-noop' }) as object }),
     ]))
   })
 })

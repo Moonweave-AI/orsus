@@ -191,7 +191,7 @@ describe('SessionController facade', () => {
         model: 'owned-model', output: 7, reasoning: 1, cacheRead: 3, cacheMiss: 2, plugin: 0, skill: 0,
       }])
       expect(report.messages).toEqual([{ time: visibleUsage.time, model: 'owned-model', cache: 'hit', role: 'assistant' }])
-      expect(report.days).toEqual([{ time: expect.any(Number), tokens: 13 }])
+      expect(report.days).toEqual([{ time: expect.any(Number) as number, tokens: 13 }])
     } finally {
       releaseOwnership.resolve(undefined)
       await Promise.allSettled(ownershipWrites)

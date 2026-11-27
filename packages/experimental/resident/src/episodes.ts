@@ -330,8 +330,7 @@ export class ResidentEpisodes {
       if (decision.kind === 'reject') return decision
       if (!admits(decision.messages, expected)) return { kind: 'reject' }
       const nodes = agent.session.surface.nodes
-      const first = nodes[0]
-      const prior = first !== undefined && agent.session.eventAt(first)?.type === 'system/message' ? nodes.slice(1) : nodes
+      const prior = agent.session.hasSystemHead() ? nodes.slice(1) : nodes
       const startSeq = prior[0]
       const endSeq = prior.at(-1)
       if (startSeq !== undefined && endSeq !== undefined) {

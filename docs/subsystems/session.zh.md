@@ -462,6 +462,11 @@ declare class Session {
   /** The ordered surface over this session's event log. */
   get surface(): SessionSurface;
   /**
+   * Whether surface node 0 currently holds the system prompt, which only a system message over exactly that node may replace.
+   * @returns false for an empty surface or a surface that starts with another message.
+   */
+  hasSystemHead(): boolean;
+  /**
    * Detached, deep-frozen creation metadata (format version, cwd, lineage,
    * and whether fork history exists). Supplied by the store via `ctx.sessions.create()`. When a
    * `Session` is created without a store-owned header, a minimal header is

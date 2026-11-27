@@ -2176,7 +2176,7 @@ it('does not restore an older legacy acceptance selector after a newer accepted 
       runtime: test.runtime, maxReviewsPerTask: 4, reviewDecisionRetryDelayMs: 0,
       reviewDecisionRetryMaxDelayMs: 30_000, maxReviewDecisionContinuations: 0 })
     expect(repair).toHaveBeenCalledExactlyOnceWith(original.id, {
-      expectedRevision: original.revision, authorize: expect.any(Function),
+      expectedRevision: original.revision, authorize: expect.any(Function) as () => void,
     })
     await expect(repair.mock.results[0]?.value).resolves.toBe(false)
   } finally { repair.mockRestore() }

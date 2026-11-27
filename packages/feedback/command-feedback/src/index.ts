@@ -110,13 +110,17 @@ export class SessionFeedbackService extends TypertRemoteService {
    * Session carries the id.
    */
   @Remote('record')
-  async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult> {
-    const session = this.ctx.sessions.get(request.sessionId)
-    if (session === undefined) {
-      return { ok: false, error: { code: 'session-not-found', sessionId: request.sessionId } }
-    }
-    recordSessionFeedback(this.ctx.sessions, session, request)
-    return { ok: true, value: { recorded: true } }
+  record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult> {
+    // The executor turns a recording failure into a rejection.
+    return new Promise((resolve) => {
+      const session = this.ctx.sessions.get(request.sessionId)
+      if (session === undefined) {
+        resolve({ ok: false, error: { code: 'session-not-found', sessionId: request.sessionId } })
+        return
+      }
+      recordSessionFeedback(this.ctx.sessions, session, request)
+      resolve({ ok: true, value: { recorded: true } })
+    })
   }
 }
 

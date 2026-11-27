@@ -195,7 +195,7 @@ it('retains a head declaration during replacement until its author can read the 
   expect(history).toHaveLength(3)
   for (const { id, pin } of saved) {
     expect(history.find(view => view.id === id)).toMatchObject({
-      pin, claims: [{ id, retractedBy: member.principalId, retractedAt: expect.any(String) }],
+      pin, claims: [{ id, retractedBy: member.principalId, retractedAt: expect.any(String) as string }],
     })
   }
 })

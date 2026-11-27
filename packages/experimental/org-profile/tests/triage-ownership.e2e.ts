@@ -70,7 +70,7 @@ async function checkSdk(cwd: string, profile: 'sdk' | 'sdk-minimal', protectedId
       cwd, provider: 'cantilune-official', model: 'cantilune-v4-flash',
     })).toHaveProperty('result')
     expect(await send(2, 'session/resume', { sessionId: protectedId })).toMatchObject({
-      error: { message: expect.stringContaining('requires its resident owner') },
+      error: { message: expect.stringContaining('requires its resident owner') as string },
     })
     const ordinary = await send(3, 'session/resume', { sessionId: ordinaryId })
     expect(ordinary, JSON.stringify(ordinary)).toHaveProperty('result')
