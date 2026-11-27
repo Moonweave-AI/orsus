@@ -238,7 +238,33 @@ function textRole(
   return 'fact'
 }
 
-/** Partition one visible user-role message into role-labelled retained blocks. */
+/** Whole lines that open and close a chat quotation carried into a message as typed or delegated text. */
+const QUOTE_START = '[CHAT CONTEXT]'
+const QUOTE_END = '[END CHAT CONTEXT]'
+
+/**
+ * Split text at chat quotations. The end line must match exactly while the start line may be padded, so a
+ * doubtful line widens a quotation. `quoted` carries an unterminated quotation into later blocks.
+ */
+function quoteSegments(text: string, quoted: boolean): { segments: { text: string; quoted: boolean }[]; quoted: boolean } {
+  const segments: { lines: string[]; quoted: boolean }[] = []
+  let open = quoted
+  for (const line of text.split('\n')) {
+    const starts = !open && line.trim() === QUOTE_START
+    if (starts) open = true
+    const last = segments.at(-1)
+    if (last !== undefined && !starts && last.quoted === open) last.lines.push(line)
+    else segments.push({ lines: [line], quoted: open })
+    if (open && line.replace(/\r$/, '') === QUOTE_END) open = false
+  }
+  return { segments: segments.map(segment => ({ text: segment.lines.join('\n'), quoted: segment.quoted })), quoted: open }
+}
+
+/**
+ * Partition one visible user-role message into role-labelled retained blocks. In a block that carries an
+ * instruction role, quoted chat becomes `fact`: chat participants wrote it, not the person or parent Agent
+ * who sent the message. A quotation without its end line extends to the end of the message.
+ */
 function filteredUserEntries(
   seq: SessionEvent['seq'],
   source: MessageSource,
@@ -246,14 +272,21 @@ function filteredUserEntries(
   initialPromptSeq: SessionEvent['seq'] | undefined,
   parentSession: string | undefined,
 ): HistoricalUserMessage[] {
-  return content.map(block => ({
-    kind: 'user-message',
-    role: block.type === 'text'
-      ? textRole(source, seq, initialPromptSeq, parentSession)
-      : 'fact',
-    source,
-    content: [block],
-  }))
+  let quoted = false
+  return content.flatMap((block): HistoricalUserMessage[] => {
+    const entry = (role: ReviewSourceRole, retained: ContentBlock): HistoricalUserMessage => (
+      { kind: 'user-message', role, source, content: [retained] }
+    )
+    if (block.type !== 'text') return [entry('fact', block)]
+    const role = textRole(source, seq, initialPromptSeq, parentSession)
+    if (role !== 'human-instruction' && role !== 'direct-parent-instruction') return [entry(role, block)]
+    const split = quoteSegments(block.text, quoted)
+    quoted = split.quoted
+    if (split.segments.every(segment => !segment.quoted)) return [entry(role, block)]
+    // Blank text between a quotation and the next line carries no instruction.
+    return split.segments.filter(segment => segment.text.trim() !== '')
+      .map(segment => entry(segment.quoted ? 'fact' : role, { type: 'text', text: segment.text }))
+  })
 }
 
 /** Copy the turn and step identity carried by one core execution event. */
