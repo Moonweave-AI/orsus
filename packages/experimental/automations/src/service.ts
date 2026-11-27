@@ -27,6 +27,7 @@ import type {
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
   AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RunQuery,
 } from './types.ts'
+import { bindingField } from './binding.ts'
 import { externalDigest, isExternal, validateBody } from './validate.ts'
 import type { RuleLimits } from './validate.ts'
 
@@ -195,6 +196,7 @@ export class AutomationsEngine implements AutomationsService {
       scopePage: input.scopePage,
       authorizer: input.authorizer,
       ...body,
+      ...bindingField(input.binding),
       enabled: input.enabled ?? false,
       revision: 1,
       ...(editor.approveExternal === true && digest !== undefined ? { externalApproval: { digest, by: editor.principal, at: now } } : {}),
@@ -263,8 +265,9 @@ export class AutomationsEngine implements AutomationsService {
     const now = this.now()
     const kept = current.externalApproval !== undefined && current.externalApproval.digest === digest ? current.externalApproval : undefined
     const approval = editor.approveExternal === true && digest !== undefined ? { digest, by: editor.principal, at: now } : kept
-    const { externalApproval: _dropped, ...rest } = current
+    const { externalApproval: _dropped, binding, ...rest } = current
     const next: AutomationRule = {
+      ...bindingField(patch.binding, binding),
       ...rest, ...body, enabled: patch.enabled ?? current.enabled, revision: current.revision + 1, updatedAt: now,
       ...(approval === undefined ? {} : { externalApproval: approval }),
     }

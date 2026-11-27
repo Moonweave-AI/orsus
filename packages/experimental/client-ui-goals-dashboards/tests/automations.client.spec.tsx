@@ -50,7 +50,9 @@ describe('loading', () => {
     await screen.findByRole('option', { name: '<img src=x onerror=alert(1)>' })
     expect(container.querySelector('img')).toBeNull()
     fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
-    expect(control(en.chooseScope)).toHaveProperty('value', 'page-1')
+    // A stored rule's scope is shown, not chosen.
+    expect(control(en.chooseScope)).toHaveProperty('value', hostile.scopeTitle)
+    expect(control(en.chooseScope)).toHaveProperty('readOnly', true)
     expect(screen.getByText(en.pluginSummary)).toBeTruthy()
   })
 

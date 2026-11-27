@@ -16,6 +16,7 @@ export function draftFromRule(rule: AutomationRuleView): EditorDraft {
   return {
     name: rule.name,
     scopePage: rule.scopePage,
+    ...(rule.binding === undefined ? {} : { binding: { kind: rule.binding.kind, id: rule.binding.id } }),
     enabled: rule.enabled,
     approveExternal: false,
     triggerKind: rule.trigger.kind,

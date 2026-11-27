@@ -18,6 +18,7 @@
     "src/automations/access.ts",
     "src/automations/config.ts",
     "src/automations/controller.ts",
+    "src/automations/directory.ts",
     "src/automations/draft-from-rule.ts",
     "src/automations/engine.ts",
     "src/automations/failures.ts",

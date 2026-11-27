@@ -220,6 +220,10 @@ export type TaskDetailProps = TaskDetailInjected
     readonly onClose?: () => void
     /** Close the catalog editor rather than resetting the right-sidebar draft. */
     readonly onCancelEditor?: () => void
+    /** Report whether the shown draft differs from the stored task. */
+    readonly onDirtyChange?: (dirty: boolean) => void
+    /** Controls the catalog editor shows above its form, such as the enable switch. */
+    readonly editorControls?: ReactNode
     /** Session whose Sidebar hosts this detail; a task linked to it omits the redundant original-Session entry. */
     readonly withinSession?: SessionId
     /** Override the delete explanation when the caller retains tasks in Trash. */
@@ -299,7 +303,8 @@ export function useTaskDetail(
  */
 export function TaskDetail({
   onRunNow, deleteDescription, task, authoritative, id, status, deleting, onDelete, onRetry, onUpdateTiming, loadHistory, onOpenSession,
-  onEditState, tab, onTabChange, confirmId, onConfirm, onDeleted, onClose, onCancelEditor, withinSession, useSessions, useWorkspaces, t,
+  onEditState, tab, onTabChange, confirmId, onConfirm, onDeleted, onClose, onCancelEditor, onDirtyChange, editorControls,
+  withinSession, useSessions, useWorkspaces, t,
 }: TaskDetailProps): ReactNode {
   const editor = onCancelEditor !== undefined
   const sessions = useSessions(snapshot => snapshot)
@@ -509,6 +514,7 @@ export function TaskDetail({
   }, [task.status])
   const shown = edit.shown
   const dirty = shownValues(shown) !== shownValues(edit.stored)
+  useEffect(() => { onDirtyChange?.(dirty && task.status !== 'inactive') }, [onDirtyChange, dirty, task.status])
   // The deletion is done once the refreshed catalog reports no row: the owner
   // then leaves the task through `onDeleted`, and the guards below keep the
   // one frame before that effect from showing a rule the deletion removed.
@@ -525,6 +531,13 @@ export function TaskDetail({
     void onRunNow(task).then((state) => { setManual({ taskId: task.id, state }) },
       () => { setManual({ taskId: task.id, state: 'unconfirmed' }) })
   }
+  const runControls = onRunNow === undefined ? null : <>
+    {task.status === 'inactive' ? null : <Button size="sm" variant="outline" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
+      || manualState === 'pending' || runUnconfirmed} onClick={runNow}>{t('catalog.runNow')}</Button>}
+    {runUnconfirmed ? <p role="alert">{t('catalog.runUnconfirmed')}</p> :
+      manualState === 'delivered' ? <p role="status">{t('catalog.runDelivered')}</p> :
+        manualState === 'refused' ? <p role="alert">{t('catalog.runRefused')}</p> : null}
+  </>
   // One pair for the next-run line: both halves come from this one call.
   const nextRun = nextRunParts(task.scheduledAt, t('time.locale'), now, t)
 
@@ -881,6 +894,8 @@ export function TaskDetail({
         <div role="tabpanel" id={`${id}-rule-panel`} aria-labelledby={`${id}-rule-tab`}
           hidden={tab !== 'rule' || deleted} tabIndex={0}>
           {deleted ? null : !editor ? <>{instruction}{ruleCard}</> : <>
+            {editorControls}
+            {tab === 'rule' ? runControls : null}
             <ScheduleEditorPreview when={repeatValue(task, shown.kind, t, {
               system: Intl.DateTimeFormat().resolvedOptions().timeZone, label: zone => zoneLabel(zone, t),
             })} instruction={fields.task} t={t} />
@@ -916,13 +931,7 @@ export function TaskDetail({
           {/* Deletion removed the saved records with the task, so a deleted
               task mounts no history in the frame before `onDeleted` closes
               this detail: no read is attempted against the removed row. */}
-          {tab === 'records' && !deleted && onRunNow !== undefined && <>
-            {task.status === 'inactive' ? null : <Button size="sm" variant="outline" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
-              || manualState === 'pending' || runUnconfirmed} onClick={runNow}>{t('catalog.runNow')}</Button>}
-            {runUnconfirmed ? <p role="alert">{t('catalog.runUnconfirmed')}</p> :
-              manualState === 'delivered' ? <p role="status">{t('catalog.runDelivered')}</p> :
-                manualState === 'refused' ? <p role="alert">{t('catalog.runRefused')}</p> : null}
-          </>}
+          {tab === 'records' && !deleted && runControls}
           {tab === 'records' && !deleted && <DeliveryHistory
             key={JSON.stringify([task.sessionId, task.id])}
             id={task.id}

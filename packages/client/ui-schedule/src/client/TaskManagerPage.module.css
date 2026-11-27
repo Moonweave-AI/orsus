@@ -1617,36 +1617,19 @@
   font: var(--dsx-type-meta);
 }
 
-.metrics progress { width: 100%; height: 4px; accent-color: var(--dsx-accent-fill); }
-
-.metrics .successMetric {
-  position: relative;
-  padding-inline-end: 68px;
+.rowWhen {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
 }
 
-.metrics .successRing {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-start: 18px;
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: conic-gradient(var(--dsx-success-dot) var(--schedule-success), var(--dsw-alias-border-l1) 0);
-}
-
-.successRing strong {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--dsx-surface);
-  color: var(--dsx-text-1);
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.rowWhat {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .automations .catalogTools {
@@ -1753,8 +1736,6 @@
 
 @container (max-width: 590px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .metrics .successMetric { padding-inline-end: 0; }
-  .metrics .successRing { display: none; }
   .automations .listHeader { display: none; }
   .automations .listEntry .row { grid-template-columns: 16px minmax(75px, 1fr) auto; row-gap: 4px; }
   .automations .rowGlyph, .automations .rowContent, .automations .statusCell { grid-row: 1; }

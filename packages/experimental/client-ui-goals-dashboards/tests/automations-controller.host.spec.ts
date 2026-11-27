@@ -81,7 +81,12 @@ function fixture(options: {
     create: vi.fn(async (input: { authorizer: string; scopePage: string }) => ({ ...stored(), ...input, id: 'rule-new', revision: 1, updatedAt: 9 })),
     update: vi.fn(async (
       _id: string, patch: Partial<AutomationRuleView>, _editor: { readonly approveExternal?: boolean }, _expectedRevision: number,
-    ) => ({ ...stored(), ...patch, revision: 3 })),
+    ) => {
+      // Like the engine, a null binding clears the stored one.
+      const next: Record<string, unknown> = { ...stored(), ...patch, revision: 3 }
+      if (next.binding === null) delete next.binding
+      return next as AutomationRuleView
+    }),
     remove: vi.fn(async () => undefined),
     test: vi.fn(() => ({ matched: true, conditionsPassed: true, wouldRun: ['set-property'], needsApproval: false })),
     runs: vi.fn((): readonly AutomationRun[] => []),
@@ -280,6 +285,31 @@ describe('save and remove', () => {
     const active = new AbortController()
     opened.service.update.mockImplementationOnce(async () => { active.abort(); return stored({ revision: 4 }) })
     await expect(opened.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft() }, active.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('refuses to report a scope change the engine would not store', async () => {
+    const opened = fixture({ rules: [stored()] })
+    await expect(opened.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft({ scopePage: 'page-2' }) }, signal()))
+      .rejects.toMatchObject({ code: 'automationsPage/invalid', details: { reason: 'scope-immutable' } })
+    expect(opened.service.update).not.toHaveBeenCalled()
+  })
+
+  it('disables a rule without rewriting its stored trigger', async () => {
+    const opened = fixture({ rules: [stored({ trigger: { kind: 'signal' } })] })
+    await opened.controller.disable({ id: 'rule-1', expectedRevision: 2 }, signal())
+    expect(opened.service.update).toHaveBeenCalledWith('rule-1', { enabled: false }, { principal: ME }, 2)
+  })
+
+  it('refuses a binding no composed service offers and keeps one the rule already holds', async () => {
+    const binding = { kind: 'team' as const, id: 'circle-1' }
+    const opened = fixture({ rules: [stored()] })
+    await expect(opened.controller.save({ draft: draft({ binding }) }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'binding' } })
+    const bound = fixture({ rules: [stored({ binding })] })
+    await bound.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft({ binding }) }, signal())
+    expect(bound.service.update.mock.calls[0]?.[1]).toMatchObject({ binding })
+    await bound.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft() }, signal())
+    expect(bound.service.update.mock.calls[1]?.[1]).toMatchObject({ binding: null })
   })
 
   it('removes a matching native rule and maps an engine failure', async () => {

@@ -40,7 +40,7 @@ export function registerAutomations(ctx: Context): void {
       port,
       t,
       accessSignal: props.accessSignal,
-      detail: { ruleId: props.ruleId, onClose: props.onClose, onChanged: props.onChanged },
+      detail: { ruleId: props.ruleId, onClose: props.onClose, onChanged: props.onChanged, onDirtyChange: props.onDirtyChange },
     }),
     () => t('error.unauthenticated'),
   )

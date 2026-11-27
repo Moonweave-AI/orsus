@@ -7,6 +7,7 @@ export const automationPageEndpoints = [
   'automationsPage/restoreRevision',
   'automationsPage/save',
   'automationsPage/deleteRule',
+  'automationsPage/disable',
   'automationsPage/test',
   'automationsPage/history',
 ] as const

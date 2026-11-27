@@ -211,16 +211,25 @@ export interface DashboardPulse {
     readonly open: number
     readonly rows: readonly { readonly id: string; readonly title: string; readonly status: string }[]
   }
-  readonly spend: {
-    readonly count: number
-    readonly spentUsd: number
-    readonly budgetUsd: number
-    readonly rows: readonly { readonly id: string; readonly title: string; readonly spentUsd: number; readonly budgetUsd: number }[]
-  } | null
   readonly goals: {
     readonly progress: number | null
     readonly total: number
     readonly missingMeasurements: number
     readonly rows: readonly { readonly id: string; readonly title: string; readonly progress: number }[]
+  } | null
+  /** Health of the readable automation rules; null when no rule engine is composed. */
+  readonly automations: {
+    readonly total: number
+    readonly active: number
+    /** Runs of the last seven days that ended as succeeded, failed, or partial. */
+    readonly finishedRuns: number
+    readonly succeededRuns: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly enabled: boolean; readonly outcome: string | null }[]
+  } | null
+  /** Open tasks assigned to each readable agent; null when no resident registry is composed. */
+  readonly load: {
+    readonly agents: number
+    readonly openTasks: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly open: number; readonly total: number }[]
   } | null
 }

@@ -49,34 +49,51 @@ describe('ruleRow', () => {
   it('summarizes the trigger and scope and keeps a native, enabled rule active', () => {
     const row = ruleRow(card({ name: 'Tag', scopeTitle: 'Alpha' }), t)
     expect(row).toMatchObject({ id: 'rule-1', title: 'Tag', inactive: false })
-    expect(row.summary()).toBe(`${t('trigger.record.created')} · Alpha`)
+    expect(row.summary()).toBe(`${t('trigger.record.created')} · Alpha → ${t('action.set-property')}`)
   })
 
   it('omits an unreadable scope and a kind the editor has no copy for', () => {
-    expect(ruleRow(card({ scopeTitle: '' }), t).summary()).toBe(t('trigger.record.created'))
-    expect(ruleRow(card({ scopeTitle: '', draft: draft({ triggerKind: 'mystery' }) }), t).summary()).toBe('mystery')
+    expect(ruleRow(card({ scopeTitle: '' }), t).summary()).toBe(`${t('trigger.record.created')} → ${t('action.set-property')}`)
+    expect(ruleRow(card({ scopeTitle: '', draft: draft({ triggerKind: 'mystery' }) }), t).summary())
+      .toBe(`mystery → ${t('action.set-property')}`)
   })
 
   it('follows the current language on every read', () => {
     let translate = t
     const live: typeof t = (...args) => translate(...args)
     const row = ruleRow(card({ scopeTitle: '' }), live)
-    expect(row.summary()).toBe(en['trigger.record.created'])
+    expect(row.summary()).toBe(`${en['trigger.record.created']} → ${en['action.set-property']}`)
     expect(row.executionSubject?.()).toBe('Rule engine')
     translate = makeTranslate(zh)
-    expect(row.summary()).toBe(zh['trigger.record.created'])
+    expect(row.summary()).toBe(`${zh['trigger.record.created']} → ${zh['action.set-property']}`)
     expect(row.executionSubject?.()).toBe('规则引擎')
   })
 
-  it('renders a stored signal rule as inactive and offers no enable switch', async () => {
-    const stored = card({ editable: true, draft: draft({ triggerKind: 'signal', triggerFields: { entity: 'acme' } }) })
+  it('marks a stored-enabled signal rule unsupported and offers only to disable it', async () => {
+    const stored = card({ editable: true, enabled: true, draft: draft({ triggerKind: 'signal', triggerFields: { entity: 'acme' } }) })
     expect(ruleRow(stored, t)).toMatchObject({ title: 'Stored', inactive: true })
-    expect(ruleRow(stored, t).summary()).toBe(`${en['trigger.signal']} · Alpha`)
-    const { source, unsubscribe } = setup(new AbortController().signal, port(() => Promise.resolve(ok(list({ rules: [stored] })))))
+    expect(ruleRow(stored, t).unsupported?.()).toBe(en['catalog.unsupported'])
+    expect(ruleRow(card({ enabled: false, draft: stored.draft }), t).unsupported).toBeUndefined()
+    const scripted = port(() => Promise.resolve(ok(list({ rules: [stored] }))))
+    const disable = vi.fn(async () => ok(card({ enabled: false })))
+    const { source, unsubscribe } = setup(new AbortController().signal, { ...scripted, disable })
     const stop = unsubscribe()
     const feed = await settled(source, 'ready')
-    expect(feed.status === 'ready' && feed.rows[0]?.setEnabled).toBeUndefined()
+    if (feed.status !== 'ready') throw new Error('Expected the rule list')
+    await expect(feed.rows[0]?.setEnabled?.(true)).resolves.toBe(en['triggerRetired'])
+    await expect(feed.rows[0]?.setEnabled?.(false)).resolves.toBeNull()
+    expect(disable).toHaveBeenCalledWith({ id: stored.id, expectedRevision: stored.revision }, expect.any(AbortSignal))
+    expect(scripted.save).not.toHaveBeenCalled()
     stop()
+  })
+
+  it('names the asked agent and the bound team as the executor', () => {
+    const bound = card({ draft: draft({
+      actions: [{ kind: 'ask-resident', fields: { resident: 'res-1' } }], binding: { kind: 'team', id: 'circle-1' },
+    }) })
+    expect(ruleRow(bound, t, { executors: [{ id: 'res-1', name: 'Ada' }], teams: [{ id: 'circle-1', name: 'Core' }] })
+      .executionSubject?.()).toBe('Ada · Team Core')
+    expect(ruleRow(bound, t).executionSubject?.()).toBe('res-1 · Team circle-1')
   })
 
   it('marks disabled, legacy, and lapsed-authorizer rules inactive', () => {

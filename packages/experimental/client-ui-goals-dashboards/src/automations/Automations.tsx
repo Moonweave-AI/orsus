@@ -3,7 +3,7 @@ import { Button, ConflictNotice, HoldToConfirm, SegmentedTabs, Sheet, StateDot }
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { compileDraft } from './compile.ts'
 import {
-  addAction, addCondition, blankDraft, editActionField, editActionKind, editApproval, editCombiner, editConditionField,
+  addAction, addCondition, blankDraft, editActionField, editActionKind, editApproval, editBinding, editCombiner, editConditionField,
   editConditionKind, editEnabled, editName, editScope, editTriggerField, editTriggerKind, removeAction, removeCondition,
   unlockConditions,
 } from './edit.ts'
@@ -12,7 +12,9 @@ import {
   dropRule, failureKey, formatTime, kindLabel, outcomeKey, replaceRule, selectionAfterLoad, statusKey, type AutomationsTranslate,
 } from './model.ts'
 import type { AutomationsPort } from './port.ts'
-import type { AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
+import type {
+  AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, NamedOption, PageOption, TestView,
+} from './types.ts'
 import {
   ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, RETIRED_TRIGGER_KIND, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor,
   type FieldSpec,
@@ -27,6 +29,8 @@ export interface AutomationsDetail {
   readonly onClose: () => void
   /** Tell the page that a rule was created, saved, or deleted. */
   readonly onChanged: () => void
+  /** Report unsaved input, so the page refuses to dismiss it. */
+  readonly onDirtyChange?: ((dirty: boolean) => void) | undefined
 }
 
 /** Port supplied by the registration owner. */
@@ -95,7 +99,15 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   draftRef.current = draft
   viewRef.current = view
 
+  const [dirty, setDirty] = useState(false)
+  const reportDirty = detail?.onDirtyChange
+  useEffect(() => {
+    reportDirty?.(dirty)
+    return () => { reportDirty?.(false) }
+  }, [dirty])
+
   const settle = (): void => {
+    setDirty(false)
     edited.current = false
     baseRevision.current = undefined
   }
@@ -175,12 +187,19 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   const reload = (): void => { setAttempt(value => value + 1) }
   const discard = (): void => {
     settle()
+    // An unsaved new rule has nothing to reload, so discarding it closes the panel.
+    if (detail !== undefined && selectedRef.current === 'new') {
+      reportDirty?.(false)
+      detail.onClose()
+      return
+    }
     setNotice(undefined)
     setAttempt(value => value + 1)
   }
   const changeDraft = (next: EditorDraft): void => {
     if (!edited.current) baseRevision.current = viewRef.current?.rules.find(rule => rule.id === selectedRef.current)?.revision
     edited.current = true
+    setDirty(true)
     setDraft(next)
   }
   if (view === undefined) {
@@ -330,6 +349,22 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       setNotice('error.generic')
     })
   }
+  const disable = (current: AutomationCard): void => {
+    const call = port.disable
+    if (call === undefined || busy) return
+    const signal = begin()
+    setBusy(true)
+    void call({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) { setNotice(failureKey(result.error)); return }
+      setView(replaceRule(view, result.value))
+      setDraft(result.value.draft)
+      settle()
+      setNotice('saved')
+      detail?.onChanged()
+    }, () => { if (!signal.aborted) { setBusy(false); setNotice('error.generic') } })
+  }
   const choose = (id: string): void => {
     setSelected(id)
     setTab('edit')
@@ -350,7 +385,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     <article className={embedded ? `${css.page} ${css.embedded}` : css.page}>
       <header className={css.heading}>
         {detail === undefined ? <h1>{t('panel')}</h1> : <h2>{card?.name ?? t('newRule')}</h2>}
-        {embedded && card === undefined ? null : <div className={css.headerActions}>
+        {embedded && card === undefined && !dirty ? null : <div className={css.headerActions}>
           <Button size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
           <Button size="sm" onClick={discard} disabled={busy}>{t('discard')}</Button>
         </div>}
@@ -405,7 +440,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
               onChange={(event) => { changeDraft(editName(draft, event.target.value)) }}
             />
           </label>
-          <label className={css.field}>
+          {card === undefined ? <label className={css.field}>
             <span>{t('scope')}</span>
             <select
               aria-label={t('chooseScope')}
@@ -416,7 +451,15 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
               {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
               {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
             </select>
-          </label>
+          </label> : <label className={css.field}>
+            <span>{t('scope')}</span>
+            <input aria-label={t('chooseScope')} readOnly value={card.scopeTitle} />
+            <small>{t('scopeFixed')}</small>
+          </label>}
+          {view.teams === undefined && view.channels === undefined && draft.binding === undefined ? null : <BindingField
+            binding={draft.binding} teams={view.teams ?? []} channels={view.channels ?? []} disabled={readOnly || busy}
+            onChange={(binding) => { changeDraft(editBinding(draft, binding)) }} t={t}
+          />}
           <div className={css.checks}>
             <label>
               <input
@@ -456,6 +499,9 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
             </select>
           </label>
           {draft.triggerKind === RETIRED_TRIGGER_KIND ? <p role="note">{t('triggerRetired')}</p> : null}
+          {card?.draft.triggerKind === RETIRED_TRIGGER_KIND && card.enabled && !readOnly && port.disable !== undefined
+            ? <Button variant="outline" size="sm" disabled={busy} onClick={() => { disable(card) }}>{t('disableRule')}</Button>
+            : null}
           <Fields
             specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
             values={draft.triggerFields}
@@ -540,6 +586,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
               <Fields
                 specs={fieldsFor(ACTION_FIELDS, row.kind)}
                 values={row.fields}
+                executors={view.executors}
                 disabled={readOnly || busy}
                 onChange={(key, value) => { changeDraft(editActionField(draft, index, key, value)) }}
                 t={t}
@@ -617,7 +664,36 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   )
 }
 
-function Fields({ specs, values, disabled, onChange, t }: {
+function BindingField({ binding, teams, channels, disabled, onChange, t }: {
+  readonly binding: EditorDraft['binding']
+  readonly teams: readonly NamedOption[]
+  readonly channels: readonly NamedOption[]
+  readonly disabled: boolean
+  readonly onChange: (binding: EditorDraft['binding']) => void
+  readonly t: AutomationsTranslate
+}): ReactNode {
+  const choices = [
+    ...teams.map(option => ({ binding: { kind: 'team' as const, id: option.id }, name: t('binding.teamNamed', { name: option.name }) })),
+    ...channels.map(option => ({
+      binding: { kind: 'channel' as const, id: option.id }, name: t('binding.channelNamed', { name: option.name }),
+    })),
+  ]
+  const key = (value: NonNullable<EditorDraft['binding']>): string => `${value.kind}:${value.id}`
+  const value = binding === undefined ? '' : key(binding)
+  return <label className={css.field}>
+    <span>{t('binding')}</span>
+    <select aria-label={t('binding')} value={value} disabled={disabled}
+      onChange={(event) => { onChange(choices.find(choice => key(choice.binding) === event.target.value)?.binding) }}>
+      <option value="">{t('binding.none')}</option>
+      {choices.map(choice => <option key={key(choice.binding)} value={key(choice.binding)}>{choice.name}</option>)}
+      {value === '' || choices.some(choice => key(choice.binding) === value) ? null
+        : <option value={value}>{t('binding.unavailable')}</option>}
+    </select>
+  </label>
+}
+
+function Fields({ specs, values, executors, disabled, onChange, t }: {
+  readonly executors?: readonly NamedOption[] | undefined
   readonly specs: readonly FieldSpec[]
   readonly values: Readonly<Record<string, string>>
   readonly disabled: boolean
@@ -627,7 +703,15 @@ function Fields({ specs, values, disabled, onChange, t }: {
   return specs.map(spec => (
     <label className={css.field} key={spec.key}>
       <span>{t(spec.label)}</span>
-      {spec.input === 'select' ? (
+      {spec.key === 'resident' && executors !== undefined ? (
+        <select aria-label={t(spec.label)} value={values[spec.key] ?? ''} disabled={disabled}
+          onChange={(event) => { onChange(spec.key, event.target.value) }}>
+          <option value="">{t('executor.choose')}</option>
+          {executors.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          {(values[spec.key] ?? '') === '' || executors.some(option => option.id === values[spec.key]) ? null
+            : <option value={values[spec.key]}>{t('executor.unavailable', { id: values[spec.key] ?? '' })}</option>}
+        </select>
+      ) : spec.input === 'select' ? (
         <select
           aria-label={t(spec.label)}
           value={values[spec.key] ?? ''}

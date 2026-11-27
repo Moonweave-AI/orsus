@@ -132,6 +132,17 @@ describe('rule storage', () => {
     await expect(h.engine.update(rule.id, {}, { principal: ada, approveExternal: true })).rejects.toThrow(/needs an external action/)
   })
 
+  it('stores a team binding, keeps it across updates, and clears it with null', async () => {
+    const h = await bootEngine()
+    const binding = { kind: 'team' as const, id: 'circle-1' }
+    const rule = await h.engine.create(ruleInput({ binding }), { principal: ada })
+    expect(rule.binding).toEqual(binding)
+    expect((await h.engine.update(rule.id, { name: 'Renamed' }, { principal: ada })).binding).toEqual(binding)
+    expect(await h.engine.update(rule.id, { binding: null }, { principal: ada })).not.toHaveProperty('binding')
+    await expect(h.engine.update(rule.id, { binding: { kind: 'team', id: '' } }, { principal: ada }))
+      .rejects.toBeInstanceOf(AutomationInvalid)
+  })
+
   it('rejects a concurrent edit that read the same revision', async () => {
     const h = await bootEngine()
     const rule = await createRule(h)

@@ -176,6 +176,12 @@ export interface ExternalApproval {
   readonly at: number
 }
 
+/** The organization team (a circle id) or chat channel a rule works for. */
+export interface AutomationBinding {
+  readonly kind: 'team' | 'channel'
+  readonly id: string
+}
+
 /** One stored automation rule. */
 export interface AutomationRule {
   readonly id: AutomationId
@@ -192,6 +198,8 @@ export interface AutomationRule {
   /** Starts at 1 and rises on every change. */
   readonly revision: number
   readonly externalApproval?: ExternalApproval | undefined
+  /** Team or channel the rule is bound to. */
+  readonly binding?: AutomationBinding | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number
   /** Epoch milliseconds. */
@@ -214,6 +222,8 @@ export interface NewAutomationRule {
   readonly actions: readonly AutomationAction[]
   /** Defaults to false so a new rule never fires before it is reviewed. */
   readonly enabled?: boolean | undefined
+  /** Team or channel the new rule is bound to. */
+  readonly binding?: AutomationBinding | undefined
 }
 
 /** Fields of a rule that {@link AutomationsService.update} replaces. `scopePage` and `authorizer` never change. */
@@ -223,6 +233,8 @@ export interface AutomationRulePatch {
   readonly conditions?: AutomationCondition | undefined
   readonly actions?: readonly AutomationAction[] | undefined
   readonly enabled?: boolean | undefined
+  /** `null` removes the stored binding; undefined keeps it. */
+  readonly binding?: AutomationBinding | null | undefined
 }
 
 /** Who changes a rule and whether they approve its external actions. */

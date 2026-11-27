@@ -11,6 +11,7 @@ describe('automation editor peer allowlist', () => {
       'automationsPage/restoreRevision',
       'automationsPage/save',
       'automationsPage/deleteRule',
+      'automationsPage/disable',
       'automationsPage/test',
       'automationsPage/history',
     ])

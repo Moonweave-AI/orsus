@@ -27,10 +27,19 @@ export function parseDraft(value: unknown): EditorDraft | undefined {
     || combiner === undefined || conditions === undefined || actions === undefined
     || typeof value.enabled !== 'boolean' || typeof value.approveExternal !== 'boolean'
     || typeof value.conditionsLocked !== 'boolean') return undefined
+  const binding = parseBinding(value.binding)
+  if (value.binding !== undefined && binding === undefined) return undefined
   return {
-    name, scopePage, enabled: value.enabled, approveExternal: value.approveExternal, triggerKind, triggerFields,
+    name, scopePage, ...(binding === undefined ? {} : { binding }),
+    enabled: value.enabled, approveExternal: value.approveExternal, triggerKind, triggerFields,
     combiner, conditions, actions, conditionsLocked: value.conditionsLocked,
   }
+}
+
+function parseBinding(value: unknown): EditorDraft['binding'] {
+  if (!isRecord(value) || (value.kind !== 'team' && value.kind !== 'channel')) return undefined
+  const id = asString(value.id)
+  return id === undefined || id.trim() === '' || id.length > 500 ? undefined : { kind: value.kind, id }
 }
 
 /**
@@ -49,6 +58,7 @@ export function compileDraft(draft: EditorDraft, limits: EditorLimits): Compiled
     || actions === undefined) return undefined
   return {
     name, scopePage, enabled: draft.enabled, approveExternal: draft.approveExternal,
+    ...(draft.binding === undefined ? {} : { binding: draft.binding }),
     conditionsLocked: draft.conditionsLocked, trigger, conditions, actions,
   }
 }

@@ -5,6 +5,28 @@
 
 import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 
+/** One named choice offered to the editor. */
+export interface NamedOption {
+  readonly id: string
+  readonly name: string
+}
+
+/** Agents, teams, and channels a rule can name. A missing list means its service is not composed. */
+export interface AutomationDirectory {
+  /** Agents an ask-resident action can run as. */
+  readonly executors?: readonly NamedOption[]
+  /** Organization teams a rule can be bound to. */
+  readonly teams?: readonly NamedOption[]
+  /** The member's chat channels a rule can be bound to. */
+  readonly channels?: readonly NamedOption[]
+}
+
+/** The team or channel a rule works for. It does not change what the rule matches or where it runs. */
+export interface BindingDraft {
+  readonly kind: 'team' | 'channel'
+  readonly id: string
+}
+
 /** A settled assistant reply from the rule creator's original Session, using its own sequence. */
 export interface RuleProposalRequest {
   readonly sessionId: SessionId
@@ -35,8 +57,10 @@ export interface RowDraft {
 export interface EditorDraft {
   /** Rule name. */
   readonly name: string
-  /** Scope page id. Ignored when updating; the stored scope stays. */
+  /** Scope page id. An update must repeat the stored scope. */
   readonly scopePage: string
+  /** Bound team or channel; absent for none. */
+  readonly binding?: BindingDraft
   /** Whether the stored rule should be enabled. */
   readonly enabled: boolean
   /** Record the authorizer's approval of the current external actions. */
@@ -113,7 +137,7 @@ export interface AutomationCard {
 }
 
 /** Rules and sample pages for the signed-in member. */
-export interface AutomationList {
+export interface AutomationList extends AutomationDirectory {
   /** Rules the caller can read, newest update first. */
   readonly rules: readonly AutomationCard[]
   /** Readable pages in the caller's Space. */
@@ -278,6 +302,8 @@ export interface CompiledDraft {
   readonly name: string
   /** Scope page id. */
   readonly scopePage: string
+  /** Bound team or channel; absent for none. */
+  readonly binding?: BindingDraft
   /** Enabled flag. */
   readonly enabled: boolean
   /** Whether this save approves external actions. */

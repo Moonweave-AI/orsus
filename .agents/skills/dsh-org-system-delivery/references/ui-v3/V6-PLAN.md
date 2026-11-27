@@ -85,3 +85,4 @@ Each item is open. The first two must be closed before release.
 - Agent Remotes: a creation that fails before the resident is stored can orphan a persona page; a trashed persona page blocks archive and restore approval; only unfinished archives resume at startup; org-assigned role titles are absent from the model identity.
 - Agent Remotes: a custom composition without `storageDomain` no longer starts the controller; confirm the upgrade guide and the persistence declaration for storage domain `resident_agent_journal`.
 - Channel duty end-to-end: the "Open Inbox" notification never appears and no `watchApprovals` frame arrives.
+- Automations: acknowledge the persisted `binding` rule field; review the added `automationsPage/disable` peer endpoint; rules have only a dry run, not a run-now action; a rule is toggled through the editor and Save; `TaskManagerPage.tsx` keeps an unused split-pane path.
