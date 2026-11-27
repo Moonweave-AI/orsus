@@ -163,13 +163,13 @@ export function SpaceMembers({
   return <section className={landingCss.wide}>
     <SpaceLandingHeading title={t('page.members')} subtitle={t(active.length === 1 ? 'space.membersSubtitle.one' : 'space.membersSubtitle',
       { count: active.length })}
-      actions={<>
-        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
-          {t(name === null ? 'member.login' : 'space.loginSwitchMember')}
-        </Button>
-        {canInvite && <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
-          onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
-      </>} />
+    actions={<>
+      <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
+        {t(name === null ? 'member.login' : 'space.loginSwitchMember')}
+      </Button>
+      {canInvite && <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
+        onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
+    </>} />
     {name !== null && <p className={css.note}>{t('member.signed', { name })}</p>}
     <div className={landingCss.filters} data-align="start">
       <Input ref={search} type="search" aria-label={t('space.memberSearch')} placeholder={t('space.memberSearch')} value={query}

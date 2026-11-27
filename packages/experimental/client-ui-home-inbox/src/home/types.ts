@@ -31,8 +31,8 @@ export interface HomeDueCandidate {
 }
 
 /**
- * The Space's due work and the viewer's share of it. The browser decides what is overdue, due soon and due this week, because a date without a
- * time of day belongs to the viewer's local day.
+ * The Space's due work and the viewer's share of it. The browser decides what is overdue, due soon and due this week,
+ * because a date without a time of day belongs to the viewer's local day.
  */
 export interface HomeDue {
   /** Overdue tasks and tasks that can fall in the due window or the next seven days in any time zone. */

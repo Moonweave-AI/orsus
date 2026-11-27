@@ -239,14 +239,17 @@ channels(actor: MemberRef): readonly ChatChannel[]
 /**
  * Store a message, then deliver to mentioned residents and residents whose `respond` duty covers
  * the channel. A human's message in a two-member `dm` channel also targets the agent on the other
- * side as if it were mentioned; each resident is targeted once, through the same admission.
+ * side as if it were mentioned; each resident is targeted once, through one admission.
  * The message is stored before any delivery, and delivery never throws: each target's
  * outcome is in `deliveries`.
  *
- * With `ctx.duties` mounted, each target goes through duty admission as its own `chat`
- * TriggerEvent and receives the message only when admitted (the duty pipeline writes that
- * delivery; this package writes none). Every dropped or deferred target is skipped, including
- * mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message;
+ * With `ctx.duties` mounted, a human's message to the agent of a two-member `dm`, or a human's
+ * mention of an agent member that has no `respond` duty covering the channel, goes through
+ * `deliverDirectMessage`, which applies its own quiet-hours, daily-limit and repeat rules. Every
+ * other target, including every target of an agent's message, goes through duty admission as its
+ * own `chat` TriggerEvent. A target receives the message only when admitted (the duty pipeline
+ * writes that delivery; this package writes none). Every dropped or deferred target is skipped,
+ * including agent-authored mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message;
  * duty-only targets are skipped with `duties-unavailable` because admission cannot run.
  * @param author - verified caller. Stored as the author and the only identity trusted: nothing in
  *   `request` can set or override it. Must be a channel member.

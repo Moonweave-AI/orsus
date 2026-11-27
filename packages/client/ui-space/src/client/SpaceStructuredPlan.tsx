@@ -108,7 +108,7 @@ export function SpaceStructuredPlan(props: PlanProps) {
             <div className={editorCss.stageHeading}><h3>{group.title}</h3>
               {projectedPhase === undefined ? null : <span>{t(projectedPhase.taskCounts.total === 1 ? 'workbench.stageTasks.one' : 'workbench.stageTasks',
                 projectedPhase.taskCounts)}
-                <span className={editorCss.stageState}>{t(`workbench.stage.${projectedPhase.state}`)}</span></span>}</div>
+              <span className={editorCss.stageState}>{t(`workbench.stage.${projectedPhase.state}`)}</span></span>}</div>
             {entries.map((milestone) => {
               const acceptance = acceptances.find(item => item.milestoneId === milestone.id)
               const projected = overview?.milestones.find(item => item.id === milestone.id)

@@ -5378,7 +5378,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>',
-        description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. A human\'s message in a two-member `dm` channel also targets the agent on the other side as if it were mentioned; each resident is targeted once, through the same admission. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, each target goes through duty admission as its own `chat` TriggerEvent and receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
+        description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. A human\'s message in a two-member `dm` channel also targets the agent on the other side as if it were mentioned; each resident is targeted once, through one admission. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, a human\'s message to the agent of a two-member `dm`, or a human\'s mention of an agent member that has no `respond` duty covering the channel, goes through `deliverDirectMessage`, which applies its own quiet-hours, daily-limit and repeat rules. Every other target, including every target of an agent\'s message, goes through duty admission as its own `chat` TriggerEvent. A target receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including agent-authored mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
         parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, optional references and files, and text. At least one of text, file, or content reference is required.' }],
         returns: 'the stored message, the aggregate TriggerEvent, and per-resident results.',
         throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when text, files, and content references are all absent.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.'],
@@ -7201,6 +7201,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'disposer that removes the reader and refreshes affected space projections.',
       },
       {
+        signature: 'registerNavigationExclusion(excluded: NavigationExclusion): () => void',
+        description: 'Omit pages a plugin keeps for its own records from snapshot navigation (tree, overview, and page search). The pages stay stored and readable through snapshots and direct links.',
+        parameters: [{ name: 'excluded', description: 'decides from the page\'s creation request identity; runs for every page of every snapshot.' }],
+        returns: 'disposer that removes the exclusion; a producer registers inside `ctx.effect()`.',
+      },
+      {
+        signature: 'registerAgentDirectory(directory: SpaceAgentDirectory): () => void',
+        description: 'Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record. Starting a run for such an agent is refused.',
+        parameters: [{ name: 'directory', description: 'synchronous reader of the owner\'s current agents.' }],
+        returns: 'disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.',
+      },
+      {
+        signature: 'refreshAgentDirectory(spaceId: string): void',
+        description: 'Tell readers of one Space that a registered directory\'s agents changed. An unknown Space is ignored.',
+        parameters: [{ name: 'spaceId', description: 'Space whose directory agents changed.' }],
+      },
+      {
+        signature: 'directoryAgents(spaceId: string, viewerPrincipalId: string): SpaceDirectoryAgent[]',
+        description: 'List the directory agents of a Space that a viewer may see: those whose anchor page is in this Space and readable.',
+        parameters: [{ name: 'spaceId', description: 'Space of the agents.' }, { name: 'viewerPrincipalId', description: 'principal whose current access to each anchor page filters the list.' }],
+        returns: 'detached agent facts, archived agents included.',
+      },
+      {
         signature: 'registerActivityOriginAccess(reader: ActivityOriginAccess): () => void',
         description: 'Register the read-time check that lets activity rows expose their resident ledger entry and Session event. Without a registered reader every origin is omitted; with several, one acceptance suffices. A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected. Readers run synchronously for every row of every activity read and must be cheap. A producer registers inside `ctx.effect()` so the disposer runs with its plugin.',
         parameters: [{ name: 'reader', description: 'access check owned by the ledger producer.' }],
@@ -7673,7 +7696,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async assignTask(pageId: string, expectedRevision: number, assigneePrincipalId: string | null, actorId: string, authorize?: () => void): Promise<TaskMetaRecord>',
-        description: 'Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human assignee receives an assignment notice unless they are the actor.',
+        description: 'Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the task, an active Agent of this Space that may own tasks, or an active agent of this Space from a registered SpaceAgentDirectory. Assigning an agent grants it nothing. Tasks with an open run, awaiting review, closed, or owned by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human assignee receives an assignment notice unless they are the actor.',
         parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'assigneePrincipalId', description: 'next assignee, or null for none.' }, { name: 'actorId', description: 'authenticated principal making the change.' }, { name: 'authorize', description: 'optional current delegation checked inside the writer.' }],
         returns: 'the stored agreement.',
       },
@@ -13087,6 +13110,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NativeReviewRequest {\n    readonly taskId: string;\n    readonly reviewerAgentId: string;\n    readonly requestId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly toolPreset: string;\n    readonly projectId?: string;\n    readonly authorizationId?: string;\n    readonly sourceRunId?: string;\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly evidence?: \'selected\' | \'working\';\n    readonly expectedCandidateId?: TaskEvidenceCandidateId;\n}',
   },
   {
+    name: 'NavigationExclusion',
+    declaration: 'export type NavigationExclusion = (creationRequestId: string) => boolean;',
+  },
+  {
     name: 'NewAutomationRule',
     declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | undefined;\n}',
   },
@@ -15199,6 +15226,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceAdoptRequest {\n    readonly actorId: string;\n    readonly mountId?: string | null;\n    readonly spaceId: string;\n    readonly relativePath: string;\n    readonly title: string;\n}',
   },
   {
+    name: 'SpaceAgentDirectory',
+    declaration: 'export interface SpaceAgentDirectory {\n    list(spaceId: string): readonly SpaceDirectoryAgent[];\n}',
+  },
+  {
     name: 'SpaceAgentIdRequest',
     declaration: 'export interface SpaceAgentIdRequest {\n    readonly agentId: string;\n}',
   },
@@ -15261,6 +15292,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceDeletedValue',
     declaration: 'export interface SpaceDeletedValue {\n    readonly deleted: boolean;\n}',
+  },
+  {
+    name: 'SpaceDirectoryAgent',
+    declaration: 'export interface SpaceDirectoryAgent {\n    readonly id: string;\n    readonly name: string;\n    readonly pageId: string;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n}',
   },
   {
     name: 'SpaceGrantRequest',
@@ -15460,7 +15495,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceSnapshot',
-    declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n    readonly views: (ViewRecord & {\n        readonly id: string;\n /* …truncated — full shape in source */',
+    declaration: 'export interface SpaceSnapshot {\n    readonly taskOutputs?: readonly TaskOutputView[];\n    readonly projects: readonly ProjectOverview[];\n    readonly structuredPlans: readonly StructuredPlanState[];\n    readonly taskRelations: readonly TaskRelations[];\n    readonly space: SpaceRecord & {\n        readonly id: string;\n    };\n    readonly pages: (PageRecord & {\n        readonly id: string;\n    })[];\n    readonly navigationPageIds?: readonly string[];\n    readonly revisions: (RevisionRecord & {\n        readonly id: string;\n    })[];\n    readonly agents: (AgentRecord & {\n        readonly id: string;\n    })[];\n    readonly directoryAgents?: readonly SpaceDirectoryAgent[];\n    readonly comments: (CommentRecord & {\n        readonly id: string;\n    })[];\n    readonly references: ReferenceView[];\n    readonly referenceSources?: readonly ReferenceSourceGroup[];\n    readonly grants: (GrantRecord & {\n        readonly id: string;\n    })[];\n    readonly members: MemberRecord[];\n    readonly progress: TaskProgress;\n    readonly buckets: TaskBuckets;\n    readonly receipts: (ReceiptRecord & {\n        readonly id: string;\n    })[];\n    readonly runs: (RunRecord & {\n        readonly id: string;\n    })[];\n    readonly acceptances: (AcceptanceRecord & {\n        readonly id: string;\n    })[];\n    readonly workSets: (WorkSetRecord & {\n        readonly id: string;\n    })[];\n    readonly citations: (CitationRecord & {\n        readonly id: string;\n    })[];\n    readonly databases: DatabaseRecord[];\n   /* …truncated — full shape in source */',
   },
   {
     name: 'SpaceSnapshotRequest',
@@ -15964,7 +15999,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TeamMember',
-    declaration: 'export interface TeamMember {\n    readonly id: string;\n    readonly kind: \'human\' | \'ai\';\n    readonly name: string;\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly responsibility: string;\n    readonly roleDescription: string;\n    readonly instructions: string | null;\n    readonly modelId: string | null;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n    readonly collaboratorIds: readonly string[];\n    readonly permissions: {\n        readonly readableScope: \'space\' | \'selected\';\n        readonly writableScope: \'space\' | \'selected\';\n        readonly toolPreset: string | null;\n        readonly role: MemberRole | null;\n    };\n}',
+    declaration: 'export interface TeamMember {\n    readonly id: string;\n    readonly kind: \'human\' | \'ai\';\n    readonly name: string;\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly responsibility: string;\n    readonly roleDescription: string;\n    readonly instructions: string | null;\n    readonly modelId: string | null;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n    readonly collaboratorIds: readonly string[];\n    readonly directory?: true;\n    readonly permissions: {\n        readonly readableScope: \'space\' | \'selected\';\n        readonly writableScope: \'space\' | \'selected\';\n        readonly toolPreset: string | null;\n        readonly role: MemberRole | null;\n    };\n}',
   },
   {
     name: 'TeamMembership',

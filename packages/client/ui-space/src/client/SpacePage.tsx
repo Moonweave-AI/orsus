@@ -1135,7 +1135,7 @@ export function SpacePage({
           </Button> } : {})}
           {...(panel === 'share' ? { description: page.title } : panel === 'history' && screen.revisionHistory?.pageId === page.id
             ? { description: t(screen.revisionHistory.items.length === 1 ? 'space.revisionCount.one' : 'space.revisionCount',
-                { count: screen.revisionHistory.items.length }) } : {})}
+              { count: screen.revisionHistory.items.length }) } : {})}
           className={panel === 'history' ? landingCss.historyDrawer ?? '' : panel === 'share' ? '' : css.managementModal ?? ''}
           contentClassName={css.managementPanel ?? ''}
         >

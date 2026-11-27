@@ -3756,6 +3756,37 @@ isTaskDependencySatisfied(dependency: TaskDependency, actorId: string): boolean
 registerAcceptanceBaseline(resolver: TaskAcceptanceBaselineResolver): () => void
 
 /**
+ * Omit pages a plugin keeps for its own records from snapshot navigation (tree, overview, and page search).
+ * The pages stay stored and readable through snapshots and direct links.
+ * @param excluded - decides from the page's creation request identity; runs for every page of every snapshot.
+ * @returns disposer that removes the exclusion; a producer registers inside `ctx.effect()`.
+ */
+registerNavigationExclusion(excluded: NavigationExclusion): () => void
+
+/**
+ * Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks
+ * and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record.
+ * Starting a run for such an agent is refused.
+ * @param directory - synchronous reader of the owner's current agents.
+ * @returns disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.
+ */
+registerAgentDirectory(directory: SpaceAgentDirectory): () => void
+
+/**
+ * Tell readers of one Space that a registered directory's agents changed. An unknown Space is ignored.
+ * @param spaceId - Space whose directory agents changed.
+ */
+refreshAgentDirectory(spaceId: string): void
+
+/**
+ * List the directory agents of a Space that a viewer may see: those whose anchor page is in this Space and readable.
+ * @param spaceId - Space of the agents.
+ * @param viewerPrincipalId - principal whose current access to each anchor page filters the list.
+ * @returns detached agent facts, archived agents included.
+ */
+directoryAgents(spaceId: string, viewerPrincipalId: string): SpaceDirectoryAgent[]
+
+/**
  * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
  * Without a registered reader every origin is omitted; with several, one acceptance suffices.
  * A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected.
@@ -4542,7 +4573,8 @@ async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPat
 /**
  * Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change
  * in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the
- * task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned
+ * task, an active Agent of this Space that may own tasks, or an active agent of this Space from a registered
+ * {@link SpaceAgentDirectory}. Assigning an agent grants it nothing. Tasks with an open run, awaiting review, closed, or owned
  * by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human
  * assignee receives an assignment notice unless they are the actor.
  * @param pageId - task page.
@@ -4718,7 +4750,7 @@ async rejectPreview(spaceId: string, previewId: string, actorId: string): Promis
 async previewOperation(input: { pageId: string op: 'edit' | 'move' | 'restore' actorId: string expectedHeadId: string payload: PreviewRecord['payload'] previewId: string | null }): Promise<string | null>
 ```
 
-Types: [ActivityOrigin](../../packages/workspace/space/README.zh.md#activity-origin) · [ActivityOriginAccess](../../packages/workspace/space/README.zh.md#activity-origin) · [CredentialRecord](credentials.zh.md) · [EnsureVerificationCase](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [LegacyVerificationMapping](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [PageRevisionsPage](../../packages/api/space-controller/README.zh.md#page-revision-results) · [ReferenceOwner](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceQuery](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceRelationRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceSourceGroup](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidate](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateAdoption](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateSelection](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceInputBinding](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceRead](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadRequest](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputHistoryPage](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskWorkingCopyDrift](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TeamActivityPage](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamDispatchRecord](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamMessageRequest](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [VerificationAttachmentId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttachmentRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttemptId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationHistory](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationProducerAdmission](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.zh.md#access-and-durable-writes)
+Types: [ActivityOrigin](../../packages/workspace/space/README.zh.md#activity-origin) · [ActivityOriginAccess](../../packages/workspace/space/README.zh.md#activity-origin) · [CredentialRecord](credentials.zh.md) · [EnsureVerificationCase](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [LegacyVerificationMapping](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [NavigationExclusion](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [PageRevisionsPage](../../packages/api/space-controller/README.zh.md#page-revision-results) · [ReferenceOwner](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceQuery](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceRelationRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceSourceGroup](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [ReferenceView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [SpaceAgentDirectory](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [SpaceDirectoryAgent](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidate](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateAdoption](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceCandidateSelection](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceInputBinding](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceRead](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskEvidenceReadRequest](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputHistoryPage](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskOutputView](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TaskWorkingCopyDrift](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [TeamActivityPage](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamDispatchRecord](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [TeamMessageRequest](../../packages/api/space-controller/README.zh.md#teams-requests-and-results) · [VerificationAttachmentId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttachmentRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationAttemptId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationCaseRecord](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationHistory](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationProducerAdmission](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetId](../../packages/workspace/space/README.zh.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.zh.md#access-and-durable-writes)
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
 
