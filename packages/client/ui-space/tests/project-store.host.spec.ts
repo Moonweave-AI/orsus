@@ -752,22 +752,22 @@ describe('editing, saving, discarding and closing', () => {
 describe('new files', () => {
   const create = (reply: () => Promise<unknown>, listed = false) => {
     const browse = vi.fn(async () => ok({ entries: [], truncated: false }))
-    const h = harness({ createProjectFile: reply, browseProject: browse, readProject: async () => ok(file('docs/new.md', '# new', 'd')) })
+    const h = harness({ createProjectFile: reply, browseProject: browse, readProject: async () => ok(file('notes/new.md', '# new', 'd')) })
     h.seed({}, listed ? [entry('x')] : [])
     return { h, browse }
   }
 
   it('opens a created file', async () => {
     const { h } = create(async () => ok({ digest: 'd', byteSize: 5 }))
-    expect(await h.store.createProjectFile('mount', 'docs/new.md', '# new')).toEqual({ status: 'created' })
-    expect(h.project().selected).toBe(projectTabKey('mount', 'docs/new.md'))
+    expect(await h.store.createProjectFile('mount', 'notes/new.md', '# new')).toEqual({ status: 'created' })
+    expect(h.project().selected).toBe(projectTabKey('mount', 'notes/new.md'))
   })
 
   it.each([
     ['forbidden'], ['invalid-path'], ['exists'], ['missing-parent'], ['too-large'], ['not-text'],
   ])('reports the %s refusal without opening a tab', async (reason) => {
     const { h } = create(async () => refused('No', `space-project/${reason}`))
-    expect(await h.store.createProjectFile('mount', 'docs/new.md', '')).toEqual({ status: reason })
+    expect(await h.store.createProjectFile('mount', 'notes/new.md', '')).toEqual({ status: reason })
     expect(h.project().tabs).toEqual({})
   })
 

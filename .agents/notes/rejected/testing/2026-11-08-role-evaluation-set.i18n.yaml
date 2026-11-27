@@ -1,16 +1,16 @@
 # Bilingual-pair consistency record for 2026-11-08-role-evaluation-set.md (docs/i18n/README.md): per heading
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write .agents/notes/proposed/testing/2026-11-08-role-evaluation-set.md
+#   pnpm run verify-translation-pairing --write .agents/notes/rejected/testing/2026-11-08-role-evaluation-set.md
 /agent-note-role-evaluation-set-for-resident-probation:
-  en: 7f35cf9feb331d01
-  zh: a4f4fea3d8395d0e
+  en: 4da5477b47f34da7
+  zh: 525451c5f7e7d6ac
 /agent-note-role-evaluation-set-for-resident-probation/problem:
   en: 7d18fca84fb22a5d
   zh: b9549981e0696811
 /agent-note-role-evaluation-set-for-resident-probation/proposal:
-  en: 1856cb3ae5b5153b
-  zh: 22822d99e48575f6
+  en: 60e3fe849575149d
+  zh: 719c7f1cb8a9f61d
 /agent-note-role-evaluation-set-for-resident-probation/proposal/task-file:
   en: 0b45f7a6b131ba36
   zh: cad8a0462d5fff07

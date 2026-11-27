@@ -1,18 +1,18 @@
 # Agent Note: Role evaluation set for resident probation
 
-Status: proposed
+Status: rejected — the v6 refactor removed resident probation and the role-evaluation runner, so nothing consumes this task format
 
 English | [中文](2026-11-08-role-evaluation-set.zh.md)
 
 ## Problem
 
-[Workforce lifecycle](../architecture/2026-11-08-agent-organization-and-workforce.md) puts every new [resident](../architecture/2026-11-08-resident-agents-and-duty-admission.md) through probation that runs a role evaluation set inside a sandbox, and skill promotion compares evaluation scores. Nothing defines what a task in that set contains, how a result is scored, or where it runs. Without one format, each role template would invent its own checks, scores would not compare across residents or model changes, and a language-model judge would decide outcomes that code can verify.
+[Workforce lifecycle](../../proposed/architecture/2026-11-08-agent-organization-and-workforce.md) puts every new [resident](../../proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) through probation that runs a role evaluation set inside a sandbox, and skill promotion compares evaluation scores. Nothing defines what a task in that set contains, how a result is scored, or where it runs. Without one format, each role template would invent its own checks, scores would not compare across residents or model changes, and a language-model judge would decide outcomes that code can verify.
 
 Agent evaluations fail in recurring ways. A grader accepts any plausible output. A refusal task passes for an agent that does nothing. Two attempts at one task run in different environments. A transcript says the work succeeded while the workspace shows it did not. The set must cover the five roles the first role templates fill (analyst, PM, engineer, reviewer, librarian), include the refusals that the autonomy matrix and the trust model depend on, and be scorable without a human or a live model wherever the outcome is checkable.
 
 ## Proposal
 
-Fix one task file format, five grader kinds, one scoring rule, one execution environment, and a baseline of 30 tasks, six per role. The runner is built by P4-B3 in the `workforce` package; this Note fixes what it reads and what it produces. Task files live under `packages/experimental/workforce/tests/role-eval/<role>/`.
+Fix one task file format, five grader kinds, one scoring rule, one execution environment, and a baseline of 30 tasks, six per role. The runner is built by P4-B3 in the `workforce` package; this Note fixes what it reads and what it produces. Task files would live in a per-role directory under the `workforce` package tests.
 
 ### Task file
 

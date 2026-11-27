@@ -1,18 +1,18 @@
 # Agent Note: 面向常驻 Agent 试用期的岗位评测集
 
-Status: proposed
+Status: rejected — the v6 refactor removed resident probation and the role-evaluation runner, so nothing consumes this task format
 
 [English](2026-11-08-role-evaluation-set.md) | 中文
 
 ## 问题
 
-[劳动力生命周期](../architecture/2026-11-08-agent-organization-and-workforce.zh.md)要求每个新的[常驻 Agent](../architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)经历试用期：在沙箱内运行一套岗位评测集；技能晋升也要比较评测分数。目前没有任何文件规定这套评测集中的任务包含什么、结果如何评分、在哪里运行。没有统一格式，每个岗位模板都会自造检查项，分数无法在常驻 Agent 之间或模型更换前后比较，代码本可验证的结果也会交给语言模型裁判决定。
+[劳动力生命周期](../../proposed/architecture/2026-11-08-agent-organization-and-workforce.zh.md)要求每个新的[常驻 Agent](../../proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)经历试用期：在沙箱内运行一套岗位评测集；技能晋升也要比较评测分数。目前没有任何文件规定这套评测集中的任务包含什么、结果如何评分、在哪里运行。没有统一格式，每个岗位模板都会自造检查项，分数无法在常驻 Agent 之间或模型更换前后比较，代码本可验证的结果也会交给语言模型裁判决定。
 
 Agent 评测常以相同的方式失败：评分器接受任何看似合理的输出；什么都不做的 Agent 通过拒绝类任务；同一任务的两次尝试运行在不同环境中；对话记录声称工作成功，工作区却显示并未成功。这套评测集必须覆盖首批岗位模板对应的五类岗位（分析员、PM、工程、审核、图书管理），包含自治矩阵和信任模型所依赖的拒绝行为，并且凡结果可检查之处，无需人工或在线模型即可评分。
 
 ## 提案
 
-确定一种任务文件格式、五种评分器、一条评分规则、一个执行环境，以及 30 个基线任务，每类岗位 6 个。运行器由 P4-B3 在 `workforce` 包中构建；本 Note 确定它读取什么、产出什么。任务文件位于 `packages/experimental/workforce/tests/role-eval/<role>/` 下。
+确定一种任务文件格式、五种评分器、一条评分规则、一个执行环境，以及 30 个基线任务，每类岗位 6 个。运行器由 P4-B3 在 `workforce` 包中构建；本 Note 确定它读取什么、产出什么。任务文件将按岗位存放在 `workforce` 包的测试目录中。
 
 ### 任务文件
 
