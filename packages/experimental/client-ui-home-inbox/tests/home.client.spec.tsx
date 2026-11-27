@@ -69,7 +69,7 @@ describe('reading', () => {
   it('shows all three metrics and their observed trends in a populated Space', async () => {
     const active = view({
       awaiting: [], awaitingTotal: 0, due: due([1, 1, 1, 2, 5].map((days, index) => ({
-        id: `due-${String(index)}`, title: 'Later', due: new Date(GENERATED_AT + days * 86_400_000).toISOString(),
+        id: `due-${String(index)}`, title: 'Later', due: new Date(GENERATED_AT + days * 86_400_000).toISOString(), mine: true,
       }))), residents: [resident({ heartbeat: 'idle' })],
       activityTrend: {
         days: [0, 3, 1, 4, 2, 4, 0].map((activations, index) => ({
@@ -548,7 +548,7 @@ it('previews a planned task and a due task from the day plan', async () => {
 
 it('shows a date-only deadline as a day and opens the Planner from the task count', async () => {
   const openPanel = vi.fn()
-  const dated = view({ due: due([{ id: 'dated', title: 'File the report', due: new Date(GENERATED_AT).toISOString().slice(0, 10) + 'T00:00:00.000Z' }]) })
+  const dated = view({ due: due([{ id: 'dated', title: 'File the report', due: new Date(GENERATED_AT).toISOString().slice(0, 10) + 'T00:00:00.000Z', mine: true }]) })
   render(<Home port={port({ getToday: async () => ok(dated) })} t={makeTranslate(en)} openPanel={openPanel} />)
   await screen.findByText('File the report')
   const [year, month, day] = new Date(GENERATED_AT).toISOString().slice(0, 10).split('-').map(Number)

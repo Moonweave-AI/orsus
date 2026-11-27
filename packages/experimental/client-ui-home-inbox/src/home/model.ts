@@ -124,11 +124,11 @@ export interface HomeDueTask {
   readonly overdue: boolean
 }
 
-/** The viewer's due work for the Home page. */
+/** The due work shown on the Home page. */
 export interface HomeDueWork {
-  /** Overdue and soon due tasks, earliest due first, up to the configured limit. */
+  /** The viewer's overdue and soon due tasks, earliest due first, up to the configured limit. */
   readonly tasks: readonly HomeDueTask[]
-  /** Overdue tasks and those due through the next seven days, with daily counts from today. */
+  /** Every candidate that is overdue or due through the next seven days, with daily counts from today. */
   readonly week: { readonly total: number; readonly counts: readonly number[] }
 }
 
@@ -141,7 +141,7 @@ function localMidnight(epochMs: number, days: number): number {
 }
 
 /**
- * Place the viewer's dated tasks on local calendar days.
+ * Place dated tasks on local calendar days.
  * @param due - candidates and limits from the Host.
  * @param now - the page's generated instant.
  * @returns the listed tasks and the weekly counts.
@@ -163,7 +163,7 @@ export function dueWork(due: HomeDue, now: number): HomeDueWork {
       const count = counts[bin]
       if (count !== undefined) counts[bin] = count + 1
     }
-    if (dueAt > horizon) continue
+    if (!candidate.mine || dueAt > horizon) continue
     const overdue = dateOnly ? now >= localMidnight(dueAt, 1) : dueAt < now
     tasks.push({ id: candidate.id, title: candidate.title, dueAt, dateOnly, overdue })
   }

@@ -57,9 +57,9 @@ export function DecisionToasts({ decisions, memberAccess, t }: DecisionToastsPro
 
 function pendingText({ phase, ids, title }: PendingApproval, accessible: boolean, t: InboxTranslate): string {
   const count = ids.length
-  if (phase === 'sending') return t('approval.sending', { count })
+  if (phase === 'sending') return t(count === 1 ? 'approval.sending.one' : 'approval.sending', { count })
   return title === undefined || !accessible
-    ? t('decision.approvalPending', { count })
+    ? t(count === 1 ? 'decision.approvalPending.one' : 'decision.approvalPending', { count })
     : t('decision.approvalPendingNamed', { title })
 }
 
@@ -71,8 +71,8 @@ function noticeText(notice: DecisionNotice, t: InboxTranslate): string {
     case 'identity-changed': return t('approval.identityChanged')
     case 'unknown': return t('approval.unknown')
     case 'change-unknown': return t('change.unknown')
-    case 'refused': return t('approval.refused', { count: notice.count })
-    case 'refused-role': return t('approval.roleRequired', { count: notice.count })
-    case 'change-refused': return t('change.refused', { count: notice.count })
+    case 'refused': return t(notice.count === 1 ? 'approval.refused.one' : 'approval.refused', { count: notice.count })
+    case 'refused-role': return t(notice.count === 1 ? 'approval.roleRequired.one' : 'approval.roleRequired', { count: notice.count })
+    case 'change-refused': return t(notice.count === 1 ? 'change.refused.one' : 'change.refused', { count: notice.count })
   }
 }

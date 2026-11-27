@@ -21,8 +21,8 @@ export function view(patch: Partial<HomeView> = {}): HomeView {
   return {
     generatedAt: GENERATED_AT,
     due: due([
-      { id: 't1', title: 'Send the report', due: new Date(GENERATED_AT - 3_600_000).toISOString() },
-      { id: 't2', title: 'Review the plan', due: new Date(GENERATED_AT + 3_600_000).toISOString() },
+      { id: 't1', title: 'Send the report', due: new Date(GENERATED_AT - 3_600_000).toISOString(), mine: true },
+      { id: 't2', title: 'Review the plan', due: new Date(GENERATED_AT + 3_600_000).toISOString(), mine: true },
     ]),
     awaiting: [
       { id: 'i1', kind: 'approval', title: 'Approve the purchase', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000 },

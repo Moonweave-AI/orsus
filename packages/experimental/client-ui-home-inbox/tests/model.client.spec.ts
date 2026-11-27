@@ -55,7 +55,7 @@ describe('failure messages', () => {
 describe('due work in the viewer\'s time zone', () => {
   const noon = new Date(2026, 10, 12, 12).getTime()
   const work = (values: readonly string[], now = noon) => dueWork({
-    candidates: values.map(due => ({ id: due, title: due, due })), windowHours: 24, limit: 20,
+    candidates: values.map(due => ({ id: due, title: due, due, mine: true })), windowHours: 24, limit: 20,
   }, now)
 
   it('keeps a date-only deadline on its date and overdue only after that day ends', () => {
@@ -78,10 +78,17 @@ describe('due work in the viewer\'s time zone', () => {
   it('orders timed deadlines, marks past ones overdue, and applies the window, limit and week', () => {
     const at = (hours: number) => new Date(noon + hours * 3_600_000).toISOString()
     const values = [at(1), at(2), at(3), at(-240), at(144), at(240)]
-    const result = dueWork({ candidates: values.map(due => ({ id: due, title: due, due })), windowHours: 2, limit: 3 }, noon)
+    const result = dueWork({ candidates: values.map(due => ({ id: due, title: due, due, mine: true })), windowHours: 2, limit: 3 }, noon)
     expect(result.tasks.map(task => [task.id, task.overdue])).toEqual([[at(-240), true], [at(1), false], [at(2), false]])
     expect(result.week.total).toBe(5)
     expect(result.week.counts.reduce((total, count) => total + count, 0)).toBe(4)
+  })
+
+  it('counts a task that is not the viewer\'s without listing it', () => {
+    const due = '2026-11-12T00:00:00.000Z'
+    const result = dueWork({ candidates: [{ id: 'draft', title: 'Draft', due, mine: false }], windowHours: 24, limit: 20 }, noon)
+    expect(result.tasks).toEqual([])
+    expect(result.week.total).toBe(1)
   })
 
   it('formats a deadline day without a clock time', () => {
