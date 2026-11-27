@@ -1,4 +1,4 @@
-/** Access enforcement and removal stay mounted in compositions that do not configure offboarding. */
+/** Access enforcement and restart reconciliation of access removal stay mounted with Workforce. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
@@ -16,7 +16,7 @@ import { TopicKey } from '@moonweaveai/dsh-experimental-resident'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/dsh-experimental-human-inbox'
 import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/dsh-experimental-org'
-import { Config, createWorkforcePlugin, workforceRecordDomainSpec } from '../src/index.ts'
+import * as workforcePlugin from '../src/index.ts'
 import { mountResidentRevocation } from '../src/revocation-host.ts'
 import { ResidentRevocation } from '../src/revocation.ts'
 import { pendingOffboardings } from '../src/offboarding-pending.ts'
@@ -144,7 +144,7 @@ describe('an unusable offboarding record', () => {
     const disk = await makeDisk()
     const seed = new Context()
     await mountMemoryStorageDomain(seed, { media: disk.media })
-    const records = await seed.storageDomain.open(workforceRecordDomainSpec)
+    const records = await seed.storageDomain.open(workforcePlugin.workforceRecordDomainSpec)
     const unapproved: WorkforceRecord = { ...offboarding, history: [{ kind: 'transition', seq: 1, from: 'active',
       to: 'offboarding', at: 1000, by: { kind: 'human', principal: 'owner' } }] }
     await records.table('records').put(resident, unapproved)
@@ -160,16 +160,12 @@ describe('an unusable offboarding record', () => {
     await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: 'mock/mock' }))
     ctx.provide('budget', { admissionRefusal: () => undefined } as never)
     const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret' })
-    const workforce = await ctx.plugin(createWorkforcePlugin({ clock }), Config({
-      ownerPrincipal: 'owner', offboarding: { spaceId: 'space', factPageSize: 2 },
-    }))
+    const workforce = await ctx.plugin(workforcePlugin, {})
     await vi.waitFor(() => {
-      expect(errors.mock.calls.flat().join('\n')).toMatch(/offboarding host did not start[\s\S]*|resident revocation is unavailable/)
-      expect(errors.mock.calls.flat().filter(text => String(text).startsWith('workforce: '))).toHaveLength(2)
+      expect(errors.mock.calls.flat().join('\n')).toContain('resident revocation is unavailable')
     })
     expect(workforce.state).toBe(FiberState.ACTIVE)
     expect(ctx.get('residentRevocation')).toBeUndefined()
-    expect(ctx.get('workforceOffboardingHost')).toBeUndefined()
     const other = (await ctx.residents.provision(provisionRequest('Ada'), approval)).id
     await expect(ctx.residents.openThread(other, TopicKey('main'))).rejects.toMatchObject({ code: 'admission-denied' })
     await ctx.workforceCredentialGrants.install(other, decision, ['VAULT_API'])
@@ -178,14 +174,14 @@ describe('an unusable offboarding record', () => {
   })
 })
 
-describe('credential enforcement without offboarding', () => {
+describe('credential enforcement with only Workforce mounted', () => {
   it('refuses a managed credential to a resident without an active grant when only Workforce is mounted', async () => {
     const host = await bootHost(await makeDisk())
     const { ctx, clock } = host
     await ctx.plugin(createHumanInboxPlugin({ clock }), InboxConfig({}))
     await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: 'owner' }))
     const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret' })
-    await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    await ctx.plugin(workforcePlugin, {})
     const first = (await ctx.residents.provision(provisionRequest('Ada'), approval)).id
     const second = (await ctx.residents.provision(provisionRequest('Bob'), approval)).id
     await ctx.workforceCredentialGrants.install(first, decision, ['VAULT_API'])

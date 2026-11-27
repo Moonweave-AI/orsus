@@ -39,7 +39,7 @@ export interface HomeInjected {
   /** Preview a task in the side peek. */
   readonly openTaskPeek?: ((pageId: string) => void) | undefined
   /** Open the corresponding registered workspace panel. */
-  readonly openPanel?: ((id: 'inbox' | 'planner' | 'goals' | 'workforce' | 'schedules' | 'dashboards') => void) | undefined
+  readonly openPanel?: ((id: 'inbox' | 'planner' | 'goals' | 'org-chart' | 'schedules' | 'dashboards') => void) | undefined
   /** Read the mounted automation sources. */
   readonly automations?: HomeAutomationsPort | undefined
   /** Subscribe to Inbox changes made outside this page, such as a decision in the side peek. */
@@ -420,7 +420,7 @@ function Loaded({
               <>{addedToday !== undefined && addedToday > 0 && <strong className={css.metricDelta}>{t('today.newNeeds', { count: addedToday })}</strong>} {t('today.needsPeriod')}</>
             } trend={observedNeeds} onOpen={openPanel && (() => openPanel('inbox'))} />
             <Metric label={t('today.tasks')} value={dueCount} subtitle={t('today.dueWeek')} trend={due.week.counts} onOpen={openPanel && (() => { openPanel('planner') })} />
-            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('workforce'))} />
+            <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('org-chart'))} />
             {automated !== undefined && <Metric label={t('automations.active')} value={automated.active}
               subtitle={t('automations.total', { count: automated.rows.length })} trend={observedRuns}
               onOpen={openPanel && (() => { openPanel('schedules') })} />}

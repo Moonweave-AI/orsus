@@ -1,5 +1,5 @@
 ---
-description: "让常驻 Agent 读取当前章程并提交草案供人工审核的工具。"
+description: "让常驻 Agent 读取当前生效章程的工具。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-为常驻 Agent 提供读取当前章程和提交人工审核草案的两个工具。调用 Session 必须绑定到未归档的常驻 Agent。草案与已生效修订单独存储。
+为常驻 Agent 提供读取当前章程的工具。调用 Session 必须绑定到未归档的常驻 Agent。该工具不修改任何内容。
 
 ## 目录
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
-工具参数不含常驻 Agent id。注册表使用调用 Agent 的 Session id 查询持久化线程，拒绝未绑定的 Session 和已归档的常驻 Agent。工具将紧凑的 JSON 写入日志结果。
+工具参数不含常驻 Agent id。注册表使用调用 Agent 的 Session id 查询持久化线程，拒绝未绑定的 Session 和已归档的常驻 Agent。该工具将紧凑的 JSON 写入日志结果。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -57,28 +57,13 @@ kind: "package-reference"
 
 结果追加到 Session，已有消息保持原样。
 
-### 提议修改章程
-
-#### 模型可见内容
-
-`resident_charter_propose { patch, reason }` 替换候选章程中指定的字段。结果包含提案 id、基础版本和状态 `draft`。生效章程保持当前版本。
-
-#### Token 影响
-
-结果为简短的回执，不含候选章程。
-
-#### KV 缓存影响
-
-结果追加到 Session，已有消息保持原样。
-
 ## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **草案生效需要人工审批。** Host 工作流提供审批。审批收件箱路由留待后续实现。
-- **取消仅在事务暂存前生效。** 取消调用会在暂存草案写入前停止。已暂存的事务可以完成。
+- **没有提案工具。** 常驻 Agent 无法通过工具请求修改章程。所有者通过常驻档案控制器编辑智能体。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-注册表负责章程验证和从提案到生效修订的转换。
+注册表负责章程验证和已存储的修订。读取工具持有效果证明，使自治策略可将其归类为读取。

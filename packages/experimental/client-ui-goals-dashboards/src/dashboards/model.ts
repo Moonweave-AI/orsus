@@ -7,10 +7,6 @@ import { DASHBOARD_TASK_STATUSES, type DashboardPoint } from './types.ts'
 /** Translator supplied by the dashboard registration. */
 export type DashboardTranslate = TranslateNS<typeof NS>
 
-const WORKFORCE_STATES = [
-  'assembly', 'probation', 'active', 'improvement', 'dormant', 'offboarding', 'archived',
-] as const
-
 const WITHDRAWN = new Set<DashboardKey>(['error.unauthenticated', 'error.forbidden'])
 
 /**
@@ -49,17 +45,6 @@ export function withdrawsPage(failure: DashboardKey): boolean {
 export function taskStatusLabel(status: string, t: DashboardTranslate): string {
   for (const known of DASHBOARD_TASK_STATUSES) if (known === status) return t(`status.${known}`)
   return status
-}
-
-/**
- * Localized workforce state, or the stored state when it is not one of the known tokens.
- * @param state - workforce state token.
- * @param t - dashboard translator.
- * @returns the label to show.
- */
-export function workforceStateLabel(state: string, t: DashboardTranslate): string {
-  for (const known of WORKFORCE_STATES) if (known === state) return t(`workforce.${known}`)
-  return state
 }
 
 /**

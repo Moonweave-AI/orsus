@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this package with `ctx.residents`, `ctx.humanInbox`, and `ctx.storageDomain`. Circle membership and coordinator lookup come from a directory registered at runtime.
+Mount this package with `ctx.residents`, `ctx.humanInbox`, and `ctx.storageDomain`. Circle membership and coordinator lookup come from a registered directory. When `ctx.org` is mounted, the plugin registers one that expands circle roles and open assignments; it names no coordinator or owner.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-agent-bus'

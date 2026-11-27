@@ -60,8 +60,6 @@ export interface ProjectInput {
   readonly objectives: readonly ProjectObjective[]
   readonly objectivesStatus: 'ok' | 'unavailable'
   readonly goalHistory?: GoalHistory
-  readonly workforce: readonly { readonly state: string; readonly count: number }[]
-  readonly workforceStatus: 'ok' | 'unavailable'
   readonly lanes: readonly ProjectLane[]
   /**
    * Recheck one referenced page.
@@ -118,7 +116,6 @@ function projectCard(card: DashboardCard, input: ProjectInput): DashboardCardVie
       done: input.tasks.filter(task => task.status === 'done').length,
     }
     case 'workload': return { id: card.id, title: card.title, kind: 'workload', truncated: input.tasksTruncated, lanes: lanes(input) }
-    case 'workforce': return { id: card.id, title: card.title, kind: 'workforce', counts: input.workforce, status: input.workforceStatus }
     case 'agent-summary': {
       const authorName = input.summaryAuthorName(card.authorId)
       return {

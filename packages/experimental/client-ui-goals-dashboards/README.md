@@ -25,7 +25,7 @@ This plugin serves two Web panels, an Automations page rule provider, and one ow
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside Space, space-peer-auth, objectives, residents, and automations. A missing service fails at load. Settings, autonomy, workforce, organization, and Space chat are read when mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals, Dashboards, and automation editor sidebar entries and the app center card. Each browser page waits for its Remote namespace and stays idle until the Host controller is mounted.
+Mount the Host plugin beside Space, space-peer-auth, objectives, residents, and automations. A missing service fails at load. Settings, autonomy, organization, and Space chat are read when mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals, Dashboards, and automation editor sidebar entries and the app center card. Each browser page waits for its Remote namespace and stays idle until the Host controller is mounted.
 
 ### Dashboards
 
@@ -41,7 +41,7 @@ Summary cards show the author's current Space display name when available and th
 
 Members with write access can add live card types, change their order, remove cards, edit an existing summary, or move the page to Trash. Undo restores the trashed dashboard and its revisions while access is still valid. New dashboards start private. Authorized sharers can enable Space-member reads on dashboards that inherit Space access. Turning sharing off removes inherited reads. Ownership and explicit grants follow the Space access policy.
 
-The Space pulse shows completed tasks, mean objective progress, automation rule health (enabled rules and the success share of runs finished in the last seven days; scheduled tasks are not counted), and open tasks assigned to agents. A capability that is not composed shows as unavailable, not zero. A metric opens its readable source records in the shell side peek, which reads its own copy and withdraws it when access changes; Expand opens the owning panel. The page registers a breadcrumb for itself and the open dashboard. A stored `workforce` card is unavailable without the workforce service.
+The Space pulse shows completed tasks, mean objective progress, automation rule health (enabled rules and the success share of runs finished in the last seven days; scheduled tasks are not counted), and open tasks assigned to agents. A capability that is not composed shows as unavailable, not zero. A metric opens its readable source records in the shell side peek, which reads its own copy and withdraws it when access changes; Expand opens the owning panel. The page registers a breadcrumb for itself and the open dashboard.
 
 A loopback-only local profile can set `spaceId` to `$local`. Leave `automations.spaceId` unset or set it to `$local`. The organization pages wait until the local Owner is authorized for the only active Space, then save that Space ID in StorageDomain. Afterward they serve only the saved Space, even when another Space is created. If the saved Space is archived or the local Owner is no longer authorized there, the pages refuse access. Use explicit IDs for managed or shared deployments.
 
@@ -108,9 +108,9 @@ Dashboards, Goals, and Automations use native selects, inputs, disclosures, and 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `dashboardPage` Remote namespace is separate from objectives and workforce. The browser uses `list`, `get`, `create`, `edit`, and `setTrashed`. Edit applies one card change against the expected head and preserves other card definitions on the Host. `save` replaces the complete document, and `rewriteSummary` is available for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective cards read the shared objectives only for members of the Goals `spaceId`; other viewers see an unavailable card. Objective and workforce failures become an unavailable card. An aborted read still rejects the whole request.
+The `dashboardPage` Remote namespace is separate from objectives. The browser uses `list`, `get`, `create`, `edit`, and `setTrashed`. Edit applies one card change against the expected head and preserves other card definitions on the Host. `save` replaces the complete document, and `rewriteSummary` is available for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective cards read the shared objectives only for members of the Goals `spaceId`; other viewers see an unavailable card. Objective failures become an unavailable card. An aborted read still rejects the whole request.
 
-Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. A stored revision can hold a `signal-radar` card, a kind nothing writes: reads validate and leave it out, the revision text and its history stay unchanged, and a write that contains one is refused. The next saved revision does not contain the card. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
+Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. A stored revision can hold a `signal-radar` or `workforce` card, kinds nothing writes: reads validate and leave them out, the revision text and its history stay unchanged, and a write that contains one is refused. The next saved revision does not contain them. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
 
 The sidebar entry is `dashboards`, order 14. The editor has no entry of its own. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
@@ -143,7 +143,7 @@ Sparklines plot persisted values against their sample times, break at missing-so
 
 - [Space](../../workspace/space/README.md) stores the content page and its revision text.
 - [Space peer authentication](../space-peer-auth/README.md) owns the exact unary proof allowlist and verified member identity.
-- [Objectives](../objectives/README.md) and [workforce](../workforce/README.md) own the records a dashboard card summarizes.
+- [Objectives](../objectives/README.md) owns the records a goal card summarizes.
 - [Automations](../automations/README.md) owns stored rules, dry runs, and dispatch. This page does not replace `ctx.automations`.
 - [Experimental packages](../README.md) explains incubation status.
 
@@ -164,7 +164,6 @@ None.
 
 - Burndown and workload use the tasks the caller can read now. They are not a historical series.
 - A task sample stops at `taskSampleLimit`. The card says the sample is capped.
-- Workforce rows count only residents whose persona page is in the caller's Space and readable now.
 - Card ids, titles, authors, and source ids share `maxTitleLength`. A deployment with longer ids raises that limit.
 
 Goals:

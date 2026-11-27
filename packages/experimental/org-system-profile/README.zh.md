@@ -1,5 +1,5 @@
 ---
-description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织系统，包括常驻 agent、组织、人力、职责、目标、任务市场、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面。"
+description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织系统，包括常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天，以及目前能激活的 Web 页面。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力准入、职责、目标、自动化、Space 聊天，以及总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -52,7 +52,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 | 变量 | 默认值 | 作用 |
 |---|---|---|
-| `DSH_ORG_OWNER_PRINCIPAL` | 本机 Space 所有者 | 接收组织、人力与例行仪式升级事项的人类主体。 |
+| `DSH_ORG_OWNER_PRINCIPAL` | 本机 Space 所有者 | 接收组织升级事项的人类主体。 |
 | `DSH_ORG_TRIAGE_MODEL` | `cantilune-official/deepseek-flash` | `duty` 为常驻 agent 分诊事件时使用的低成本模型路由。没有常驻 agent 时启动不会调用模型。 |
 | `DSH_WATCHDOG_TOKEN` | 未设置 | 设置该凭据前，`watchdog` 行保持禁用。同时设置 `DSH_WATCHDOG_TOKEN_EXPIRES_AT`；没有有效到期时间时，[watchdog](../watchdog/README.zh.md#use-this-package) 行在加载时失败。 |
 
@@ -61,13 +61,13 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | 行 | 包 | 作用 |
 |---|---|---|
 | `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行；`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、记忆、人工审批和档案控制器。 |
-| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；需求单、试用期、记分卡和离职。人力服务使用所选岗位模板在已绑定 Space 中创建获批的常驻成员。获批后，离职流程交接未完成的工作、创建由所有者审阅的私有草稿、撤销访问权限并归档成员。限制：每周 2 次雇用，每个圈子 12 名成员。 |
+| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
-| `objectives`、`task-market` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md) | 共享目标，以及投标与授予。 |
-| `rituals`、`automations` | [`rituals`](../rituals/README.zh.md)、[`automations`](../automations/README.zh.md) | 站会与回顾；不允许任何 HTTP 主机的规则。 |
-| `budget`、`agent-bus`、`space-chat`、`a2a` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md)、[`a2a`](../a2a/README.zh.md) | 花费账本与熔断并为现有常驻 agent 补建账户（章程未设上限时每天 5 美元）、有界的常驻 agent 消息（6 跳，每对每小时 30 条）、Space 频道，以及要求 Workforce 准入且没有服务端、调用方或对端的 A2A 客户端。 |
+| `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |
+| `automations` | [`automations`](../automations/README.zh.md) | 不允许任何 HTTP 主机的规则。 |
+| `budget`、`agent-bus`、`space-chat` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md) | 花费账本与熔断并为现有常驻 agent 补建账户（章程未设上限时每天 5 美元）、有界的常驻 agent 消息（6 跳，每对每小时 30 条）以及 Space 频道。 |
 | `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `DSH_WATCHDOG_TOKEN` 时关闭。 |
-| `tool-workforce`、`tool-agent-bus` | [`tool-workforce`](../tool-workforce/README.zh.md)、[`tool-agent-bus`](../tool-agent-bus/README.zh.md) | 面向人力操作和总线消息的模型工具。 |
+| `tool-agent-bus` | [`tool-agent-bus`](../tool-agent-bus/README.zh.md) | 面向总线消息的模型工具。 |
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.zh.md) | 侧栏页面：主页、收件箱和计划页。 |
 | `client-ui-space-views`、`client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.zh.md)、[`client-ui-command-palette`](../client-ui-command-palette/README.zh.md) | Space 已存视图渲染器和命令面板。 |
 

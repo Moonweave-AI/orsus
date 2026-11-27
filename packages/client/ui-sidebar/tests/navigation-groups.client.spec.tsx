@@ -32,7 +32,7 @@ function folds() {
 }
 
 const PANELS = [
-  panel('home', 'Home', 1), panel('inbox', 'Inbox', 2), panel('org-chart', 'Org chart', 3), panel('workforce', 'Workforce', 4),
+  panel('home', 'Home', 1), panel('inbox', 'Inbox', 2), panel('org-chart', 'Org chart', 3), panel('space-chat', 'Chat', 4),
   panel('dashboards', 'Dashboards', 5), panel('goals', 'Goals', 6), panel('plugins', 'Plugins', 7),
 ]
 
@@ -75,7 +75,7 @@ describe('grouped navigation', () => {
     const nav = screen.getByRole('navigation', { name: en['panels.label'] })
     const workspace = within(nav).getByRole('group', { name: 'Workspace' })
     expect(within(workspace).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
-      .toEqual(['Workspace', 'Home', 'Inbox', 'Org chart', 'Workforce'])
+      .toEqual(['Workspace', 'Home', 'Inbox', 'Chat', 'Org chart'])
     const features = within(nav).getByRole('group', { name: 'Team features' })
     expect(within(features).getByRole('button', { name: 'Dashboards' })).toBeTruthy()
     expect(within(nav).getByRole('button', { name: 'Plugins' }).closest('[role="group"]')).toBeNull()
@@ -100,8 +100,8 @@ describe('grouped navigation', () => {
 
   it('routes a nested row to selectPanel', () => {
     const { selectPanel } = mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Workforce' }))
-    expect(selectPanel).toHaveBeenCalledExactlyOnceWith('workforce')
+    fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
+    expect(selectPanel).toHaveBeenCalledExactlyOnceWith('space-chat')
   })
 
   it('keeps all entries visible while the group contains the selected panel', () => {
@@ -140,13 +140,13 @@ describe('grouped navigation', () => {
       renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
     />)
     act(() => { vi.advanceTimersByTime(200) })
-    for (const name of ['Org chart', 'Workforce']) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of ['Org chart', 'Chat']) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 
   it('shows member icons flat in the rail without group headers', () => {
     mount({ wide: false })
     expect(screen.queryByRole('group')).toBeNull()
-    for (const name of ['Org chart', 'Workforce', 'Dashboards', 'Goals']) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of ['Org chart', 'Chat', 'Dashboards', 'Goals']) expect(screen.getByRole('button', { name })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Team features' })).toBeNull()
   })
 

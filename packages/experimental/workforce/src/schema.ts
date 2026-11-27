@@ -1,5 +1,6 @@
 /**
- * Stored-record schemas and the `requisition` and `workforce_record` domains.
+ * Stored-record schemas of the committed `requisition`, `workforce_record`, and `workforce_review_sessions`
+ * domains. Their names and versions stay fixed so stored rows remain readable.
  * @module @moonweaveai/dsh-experimental-workforce/schema
  */
 
@@ -194,7 +195,10 @@ export const loadDaySchema: z.ZodType<LoadDay> = z.object({
   peak: z.number().nonnegative(),
 })
 
-/** Requisition domain: requisitions, drafting signals, and daily circle load, which change together. */
+/**
+ * Requisition domain: requisitions, drafting signals, and daily circle load. Workforce neither opens nor rewrites
+ * it; the declaration keeps committed rows readable.
+ */
 export const requisitionDomainSpec = defineDomain({
   name: 'requisition',
   version: 2,
@@ -206,7 +210,7 @@ export const requisitionDomainSpec = defineDomain({
   },
 })
 
-/** Workforce record domain: resident lifecycles and their approval proposals, which change together. */
+/** Workforce record domain: resident lifecycles, their approval proposals, and unfinished assemblies. */
 export const workforceRecordDomainSpec = defineDomain({
   name: 'workforce_record',
   version: 2,
@@ -226,7 +230,7 @@ export const workforceProbationMigration = {
   prepare: () => [],
 } satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
 
-/** Durable indexes for each authorized member's native requisition review Session. */
+/** Stored indexes of requisition review Sessions. Workforce does not open it. */
 export const workforceReviewSessionDomainSpec = defineDomain({
   name: 'workforce_review_sessions',
   version: 1,
@@ -236,13 +240,3 @@ export const workforceReviewSessionDomainSpec = defineDomain({
     session_keys: domainTable(z.object({ key: text })),
   },
 })
-
-/**
- * Storage key of one load day.
- * @param circle - circle measured.
- * @param day - UTC day number.
- * @returns the key; days of one circle sort in order.
- */
-export function loadDayKey(circle: CircleId, day: number): string {
-  return `${circle}:${String(day).padStart(8, '0')}`
-}

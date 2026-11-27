@@ -81,8 +81,7 @@
     "@moonweaveai/dsh-session-query": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*"
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
@@ -98,9 +97,6 @@
       "optional": true
     },
     "@moonweaveai/dsh-experimental-space-chat": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-workforce": {
       "optional": true
     }
   },
@@ -126,7 +122,6 @@
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-settings": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-query": "workspace:*",

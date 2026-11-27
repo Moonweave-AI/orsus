@@ -53,20 +53,13 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-task-market": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-project-graph": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-snapshot": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-json": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*",
     "js-yaml": "^4.3.2"
   }
 }

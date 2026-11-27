@@ -82,34 +82,6 @@ export interface TypeApiEntry {
 /** Every harness `ctx.<key>` service, sorted by key. */
 export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
-    key: 'a2aPeers',
-    summary: 'Service of calls to configured external A2A agents.',
-    description: 'Service of calls to configured external A2A agents. Every call passes the authorizer first; a denied call sends no request and throws `peer-denied`. The plugin\'s authorizer denies calls of a resident under an autonomy cap (`ctx.autonomyCaps`).',
-    methods: [
-      {
-        signature: 'sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult>',
-        description: 'Send one message to a peer.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'message', description: 'text and optional continuation.' }, { name: 'options', description: 'calling resident.' }],
-        returns: 'the task the peer returned.',
-        throws: ['A2aError `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.'],
-      },
-      {
-        signature: 'getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
-        description: 'Read one task from a peer.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
-        returns: 'the task.',
-        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
-      },
-      {
-        signature: 'cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
-        description: 'Ask a peer to cancel one task.',
-        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
-        returns: 'the task after the request.',
-        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
-      },
-    ],
-  },
-  {
     key: 'agentBus',
     summary: 'Agent bus Service Definition.',
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
@@ -1813,54 +1785,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'experiments',
-    summary: 'Charter and skill trials for one duty.',
-    description: 'Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.',
-    methods: [
-      {
-        signature: 'start(request: ExperimentRequest): Promise<Experiment>',
-        description: 'Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.',
-        parameters: [{ name: 'request', description: 'the duty and the two versions.' }],
-        returns: 'the stored trial.',
-        throws: ['ExperimentInvalid when the resident, duty, or versions cannot be trialed.', 'ExperimentConflict when that resident and duty already have a trial that is not kept.', 'ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.', 'ExperimentClosed when the service is closed.'],
-      },
-      {
-        signature: 'noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>',
-        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits. Application at or after the trial end finishes the trial and returns `undefined`. Application before the trial start throws. A source time before the start does not, when application is inside the window. A resident and duty with no running trial returns `undefined`. The returned assignment includes `identity`, the charter fields applied for this trigger. The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart. A stored assignment without `identity` throws `ExperimentInvalid` on replay. The workforce plugin calls this from duty admission before the trigger message is queued.',
-        parameters: [{ name: 'trigger', description: 'the trigger about to be delivered. `triggerId` is that trigger\'s event id.' }],
-        returns: 'the assignment, or `undefined` when no running trial takes it.',
-        throws: ['ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.', 'ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.', 'ExperimentCharterRejected when the amendment fails. The trigger is not recorded.', 'ExperimentClosed when the service is closed.'],
-      },
-      {
-        signature: 'run(): Promise<void>',
-        description: 'Notice a partial duty-ledger page and settle every trial whose window has ended. Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger. The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.',
-        parameters: [],
-        throws: ['ExperimentClosed when the service is closed.', 'ExperimentMetricFailed when a due trial\'s scorecard read fails. That trial stays `running`.', 'ExperimentCharterRejected when an in-window amendment fails.', 'ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.'],
-      },
-      {
-        signature: 'supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>',
-        description: 'Store a human approval and retry a trial that is waiting on a protected charter change.',
-        parameters: [{ name: 'id', description: 'the trial.' }, { name: 'approval', description: 'the human approval `amendCharter` will check.' }],
-        returns: 'the trial after the retry, or still `running` when the window has not ended.',
-        throws: ['ExperimentNotFound when no trial has that id.', 'ExperimentInvalid when the approval cannot be stored.', 'ExperimentClosed when the service is closed.'],
-      },
-      {
-        signature: 'get(id: ExperimentId): Experiment | undefined',
-        description: 'Read one trial.',
-        parameters: [{ name: 'id', description: 'the trial.' }],
-        returns: 'a copy, or `undefined`.',
-        throws: ['ExperimentClosed when the service is closed.'],
-      },
-      {
-        signature: 'list(residentId?: ResidentId): readonly Experiment[]',
-        description: 'Read trials, oldest start first.',
-        parameters: [{ name: 'residentId', description: 'when supplied, only that resident\'s trials.' }],
-        returns: 'copies.',
-        throws: ['ExperimentClosed when the service is closed.'],
-      },
-    ],
-  },
-  {
     key: 'feedController',
     summary: 'Serve the catalog and coalesce bounded reads of the same public stream.',
     description: 'Serve the catalog and coalesce bounded reads of the same public stream.',
@@ -2530,6 +2454,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'revokeResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Expire every open decision authored by a departing resident and retain its audit. Repetition is harmless; settlement wakes approval waiters as rejected.',
         parameters: [{ name: 'resident', description: 'author whose pending approval, draft, requisition and proposal to revoke.' }],
+      },
+      {
+        signature: 'expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void>',
+        description: 'Expire every open decision whose trigger belongs to a request process that no longer runs, and retain its audit. Repetition is harmless; settlement wakes approval waiters as rejected. Items of other kinds are untouched.',
+        parameters: [{ name: 'triggerPrefix', description: 'non-empty prefix of `basis.trigger` that identifies the process\'s requests.' }, { name: 'reason', description: 'audit note that says why the requests were closed.' }],
+        throws: ['InboxItemInvalid when the prefix is empty.'],
       },
       {
         signature: 'describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim',
@@ -3789,25 +3719,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'probation',
-    summary: 'Owns evaluation runs and cancellation.',
-    description: 'Owns evaluation runs and cancellation. One resident can have one in-flight suite per runner. The caller owns returned results; captured records are independent of deleted task homes.',
-    methods: [
-      {
-        signature: 'run(residentId: ResidentId): Promise<ProbationSuiteResult>',
-        description: 'Run a resident\'s pinned role set, retrying each invalid attempt once in a fresh home. Live concluded results alone call completeProbation; replay and record only return evidence. Throws on wrong state, concurrent run, shutdown, or an uncertain completion write. A completion write failure must be reconciled by reading workforce.record before retrying; it is never retried here.',
-        parameters: [{ name: 'residentId', description: 'resident whose workforce state must be probation.' }],
-        returns: 'suite verdict; invalid twice returns inconclusive and leaves probation unchanged.',
-      },
-      {
-        signature: 'async close(): Promise<void>',
-        description: 'Reject new work, cancel every running task, and await execution and home cleanup.',
-        parameters: [],
-        returns: 'after all owned work settles; individual run failures stay on their returned promises.',
-      },
-    ],
-  },
-  {
     key: 'productAnalytics',
     summary: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
     description: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
@@ -4410,179 +4321,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'rituals',
-    summary: 'Ritual engine.',
-    description: 'Ritual engine. The provider stores definitions, runs, and parked decisions in one domain, schedules occurrences on the configured clock, and delivers each phase through duty admission and the human inbox. This is an in-process capability for trusted Host plugins; no caller identity is checked.',
-    methods: [
-      {
-        signature: 'templates(): readonly RitualTemplate[]',
-        description: 'Kind templates in RITUAL_KINDS order, with configured schedule overrides applied.',
-        parameters: [],
-        returns: 'one template per kind.',
-      },
-      {
-        signature: 'template(kind: RitualKind): RitualTemplate',
-        description: 'Read the template of one kind.',
-        parameters: [{ name: 'kind', description: 'ritual kind.' }],
-        returns: 'the template.',
-      },
-      {
-        signature: 'define(input: NewRitual): Promise<Ritual>',
-        description: 'Store a ritual and schedule its next occurrence. Validation and occurrence calculation finish before the write. Callers are trusted Host plugins; no caller identity is checked.',
-        parameters: [{ name: 'input', description: 'ritual fields.' }],
-        returns: 'the stored ritual.',
-        throws: ['RitualInvalid when a field breaks its rule or a participant resident does not exist.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'defineFromTemplate(kind: RitualKind, options?: TemplateOptions): Promise<Ritual>',
-        description: 'Store a ritual built from its kind\'s template. Callers are trusted Host plugins; no caller identity is checked.',
-        parameters: [{ name: 'kind', description: 'ritual kind.' }, { name: 'options', description: 'circle, members, and optional replacements for the template fields.' }],
-        returns: 'the stored ritual.',
-        throws: ['RitualInvalid when the members cannot be resolved or a field breaks its rule.', 'RitualCircleNotFound when `circleId` names no circle.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'ritual(id: RitualId): Ritual | undefined',
-        description: 'Read one ritual.',
-        parameters: [{ name: 'id', description: 'ritual id.' }],
-        returns: 'the ritual, or `undefined` when none has that id.',
-        throws: ['RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'rituals(circleId?: CircleId): readonly Ritual[]',
-        description: 'Read rituals in definition order.',
-        parameters: [{ name: 'circleId', description: 'read only this circle\'s rituals.' }],
-        returns: 'the stored rituals.',
-        throws: ['RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'setEnabled(id: RitualId, enabled: boolean): Promise<Ritual>',
-        description: 'Enable or disable scheduling of a ritual. A disabled ritual starts only through start. Callers are trusted Host plugins; no caller identity is checked.',
-        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'enabled', description: 'the new setting.' }],
-        returns: 'the stored ritual.',
-        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'remove(id: RitualId): Promise<void>',
-        description: 'Delete a ritual with its parked decisions, close its open runs, and cancel its timers. Runs stay stored. Callers are trusted Host plugins; no caller identity is checked.',
-        parameters: [{ name: 'id', description: 'ritual id.' }],
-        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'nextOccurrence(id: RitualId): number | undefined',
-        description: 'Next scheduled instant of an enabled ritual.',
-        parameters: [{ name: 'id', description: 'ritual id.' }],
-        returns: 'epoch milliseconds, or `undefined` for a manual or disabled ritual.',
-        throws: ['RitualNotFound when no ritual has that id.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'start(id: RitualId, reason: string): Promise<RitualRun>',
-        description: 'Open a run now, for a war room or an extra meeting.',
-        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'reason', description: 'why the run starts. Required and shown to recipients.' }],
-        returns: 'the new run with its first due phases delivered.',
-        throws: ['RitualNotFound when no ritual has that id.', 'RitualInvalid when `reason` is blank.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'run(id: RitualRunId): RitualRun | undefined',
-        description: 'Read one run.',
-        parameters: [{ name: 'id', description: 'run id.' }],
-        returns: 'the run, or `undefined` when none has that id.',
-        throws: ['RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'runs(id: RitualId): readonly RitualRun[]',
-        description: 'Read the runs of one ritual, oldest first.',
-        parameters: [{ name: 'id', description: 'ritual id.' }],
-        returns: 'the stored runs.',
-        throws: ['RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'parkDecision(id: RitualId, decision: DecisionRecordId, note: string): Promise<ParkedDecision>',
-        description: 'Hold a decision for the next review of a ritual.',
-        parameters: [{ name: 'id', description: 'ritual id.' }, { name: 'decision', description: 'decision record that is not yet accepted or rejected.' }, { name: 'note', description: 'why it is parked.' }],
-        returns: 'the parked decision.',
-        throws: ['RitualNotFound when no ritual has that id.', 'RitualInvalid when the decision does not exist, is already accepted or rejected, or `note` is blank.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'logDecision(run: RitualRunId, decision: DecisionRecordId, summary: string): Promise<RitualRun>',
-        description: 'Add a decision taken in a run to its decision log.',
-        parameters: [{ name: 'run', description: 'run id.' }, { name: 'decision', description: 'decision record.' }, { name: 'summary', description: 'one-line outcome.' }],
-        returns: 'the run.',
-        throws: ['RitualRunNotFound when no run has that id.', 'RitualRunClosed when the run is closed.', 'RitualInvalid when the decision does not exist or `summary` is blank.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'recordItem(run: RitualRunId, item: NewRitualItem): Promise<RitualRun>',
-        description: 'Route an item through the registered action sink and store it on the run.',
-        parameters: [{ name: 'run', description: 'run id.' }, { name: 'item', description: 'the blocker or action item.' }],
-        returns: 'the run.',
-        throws: ['RitualRunNotFound when no run has that id.', 'RitualRunClosed when the run is closed.', 'RitualInvalid when the item breaks its rule.', 'RitualNoActionSink when no sink is registered.', 'RitualActionFailed when the sink rejects the item. Nothing is stored.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'closeRun(run: RitualRunId): Promise<RitualRun>',
-        description: 'Close a run so that it accepts no further decisions or items.',
-        parameters: [{ name: 'run', description: 'run id.' }],
-        returns: 'the run.',
-        throws: ['RitualRunNotFound when no run has that id.', 'RitualClosed when the engine is shutting down.'],
-      },
-      {
-        signature: 'registerPreRead(provider: PreReadProvider): () => void',
-        description: 'Register a pre-read provider for weekly and monthly reviews.',
-        parameters: [{ name: 'provider', description: 'section provider.' }],
-        returns: 'disposer that unregisters it.',
-      },
-      {
-        signature: 'registerActionSink(sink: RitualActionSink): () => void',
-        description: 'Register the sink that turns items into tasks or charter proposals. One sink at a time. Callers are trusted Host plugins; no caller identity is checked.',
-        parameters: [{ name: 'sink', description: 'the sink.' }],
-        returns: 'disposer that unregisters it.',
-        throws: ['RitualInvalid when a sink is already registered.'],
-      },
-    ],
-  },
-  {
-    key: 'roleTemplates',
-    summary: 'Role template Service Definition.',
-    description: 'Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.',
-    methods: [
-      {
-        signature: 'get(id: RoleTemplateId, version?: number): RoleTemplate | undefined',
-        description: 'Read one template.',
-        parameters: [{ name: 'id', description: 'template id.' }, { name: 'version', description: 'version to read; omitted, the latest.' }],
-        returns: 'the template, or `undefined` when the id or version is unknown.',
-      },
-      {
-        signature: 'forRole(role: string): RoleTemplate | undefined',
-        description: 'Read the latest template that serves a role title.',
-        parameters: [{ name: 'role', description: 'role title, compared by {@link normalizeRoleName}.' }],
-        returns: 'the template, or `undefined` when none serves the role.',
-      },
-      {
-        signature: 'forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined',
-        description: 'Read the historical template pinned during assembly of a requisition.',
-        parameters: [{ name: 'requisitionId', description: 'requisition whose assembly progress records the template version.' }],
-        returns: 'the pinned template, or undefined when progress or that version is missing.',
-      },
-      {
-        signature: 'personaForAssembly(requisitionId: RequisitionId): PageRef | undefined',
-        description: 'Find the persona page saved for an in-progress or completed assembly.',
-        parameters: [{ name: 'requisitionId', description: 'requisition whose assembly created the page.' }],
-        returns: 'the durable page reference once that step has completed.',
-      },
-      {
-        signature: 'list(): readonly RoleTemplate[]',
-        description: 'Read the latest version of every template.',
-        parameters: [],
-        returns: 'templates ordered by name.',
-      },
-      {
-        signature: 'register(template: RoleTemplate): Promise<RoleTemplate>',
-        description: 'Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them keeps a resolvable reference.',
-        parameters: [{ name: 'template', description: 'the new version.' }],
-        returns: 'the stored template.',
-        throws: ['TemplateInvalid when a field violates the stored schema or a charter rule.', 'TemplateConflict when the version is not above the stored versions, or another id already serves the name.'],
-      },
-    ],
-  },
-  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -4702,52 +4440,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a unique owner without changing its durable schedule until refresh. Consumers register their cleanup with their own plugin effect and refresh after source changes.',
         parameters: [{ name: 'source', description: 'Live rule reader and dispatch callback for an exact owner.' }],
         returns: 'The owner\'s refresh and awaitable unregister operations.',
-      },
-    ],
-  },
-  {
-    key: 'scorecards',
-    summary: 'The `ctx.scorecards` Service Definition.',
-    description: 'The `ctx.scorecards` Service Definition.',
-    methods: [
-      {
-        signature: 'registerSource(metric: ScorecardMetric, source: MetricSource): () => void',
-        description: 'Register the source of one metric; at most one source serves a metric.',
-        parameters: [{ name: 'metric', description: 'the metric it measures.' }, { name: 'source', description: 'the source.' }],
-        returns: 'disposer that removes it.',
-        throws: ['ScorecardSourceConflict when the metric already has a source.'],
-      },
-      {
-        signature: 'run(): Promise<ScorecardRun>',
-        description: 'Score the latest full period for every active and improving resident that has no applied card for it. The biweekly routine calls this on a timer; calling it again within the period is safe.',
-        parameters: [],
-        returns: 'what was applied, skipped, and failed.',
-        throws: ['WorkforceClosed when the service is closed.'],
-      },
-      {
-        signature: 'card(id: ScorecardId): Scorecard | undefined',
-        description: 'Read one card.',
-        parameters: [{ name: 'id', description: 'card to read.' }],
-        returns: 'the card, or `undefined`.',
-      },
-      {
-        signature: 'cards(residentId: ResidentId): readonly Scorecard[]',
-        description: 'Read a resident\'s cards, newest period first.',
-        parameters: [{ name: 'residentId', description: 'the resident.' }],
-        returns: 'the cards.',
-      },
-      {
-        signature: 'measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>',
-        description: 'Read one resident\'s metrics for a window without storing a card or applying a review. Charter and skill trials use this to compare the time each version was in effect.',
-        parameters: [{ name: 'residentId', description: 'the resident.' }, { name: 'window', description: 'the half-open range to measure.' }],
-        returns: 'one result per metric, in report order.',
-        throws: ['WorkforceClosed when the service is closed.', 'ScorecardSourceFailed when a source throws.', 'ScorecardReadingInvalid when a source returns a reading outside its range.'],
-      },
-      {
-        signature: 'onCard(listener: ScorecardListener): () => void',
-        description: 'Observe applied cards.',
-        parameters: [{ name: 'listener', description: 'called after each card is applied; its failure is logged and does not stop the run.' }],
-        returns: 'disposer that removes the listener.',
       },
     ],
   },
@@ -5533,111 +5225,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Enumerate plugin-contributed variables without executing their resolvers.',
         parameters: [],
         returns: 'declarations sorted by environment variable name.',
-      },
-    ],
-  },
-  {
-    key: 'skillPromotions',
-    summary: 'Skill promotion Service Definition.',
-    description: 'Skill promotion Service Definition. Candidates are withheld. Shared names are the only names this service treats as workforce skills.',
-    methods: [
-      {
-        signature: 'submit(input: SkillSubmission): Promise<SkillLine>',
-        description: 'Store a SKILL.md draft in the template\'s candidate area. A shared line must be demoted before replacement. Revoked, demoted, rejected, and candidate lines accept a new draft. The new draft is withheld.',
-        parameters: [{ name: 'input', description: 'template, resident, origin, and SKILL.md text.' }],
-        returns: 'the stored line.',
-        throws: ['SkillPromotionError `invalid-draft` when the markdown violates the skill file rules.', 'SkillPromotionError `template` when the template is missing.', 'SkillPromotionError `limit` when the stored line limit is reached.', 'SkillPromotionError `state` when the line is shared, pending, or applying.', 'SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'line(id: SkillLineId): SkillLine | undefined',
-        description: 'Read one line.',
-        parameters: [{ name: 'id', description: 'line to read.' }],
-        returns: 'the line, or `undefined` when none has that id.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'lines(templateId: RoleTemplateId): readonly SkillLine[]',
-        description: 'Read the lines of one template, ordered by skill name.',
-        parameters: [{ name: 'templateId', description: 'template whose lines to read.' }],
-        returns: 'the lines.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'evaluate(id: SkillLineId): Promise<SkillLine>',
-        description: 'Run the probation runner on the tasks whose tags intersect this skill. Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected. The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.',
-        parameters: [{ name: 'id', description: 'candidate, rejected, or demoted line.' }],
-        returns: 'the line with the stored evaluation when the run finishes.',
-        throws: ['SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.', 'SkillPromotionError `not-found` when the id is unknown.', 'SkillPromotionError `state` when the line cannot be evaluated.', 'SkillPromotionError `template` when the template is missing.', 'SkillPromotionError `evaluation` when execution fails outside a graded attempt.', 'SkillPromotionError `closed` when the service is closed or the run is cancelled.'],
-      },
-      {
-        signature: 'requestPromotion(id: SkillLineId, by: MemberRef): Promise<SkillLine>',
-        description: 'Post an owner approval to share a line whose latest evaluation passes the promotion rule. An open approval for this draft is returned again.',
-        parameters: [{ name: 'id', description: 'line to promote.' }, { name: 'by', description: 'member who asks.' }],
-        returns: 'the line in `pending-promotion`. A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.',
-        throws: ['SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.', 'SkillPromotionError `state` when the line is not ready or a change is open.', 'SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'settlePromotion(id: SkillLineId): Promise<SkillLine>',
-        description: 'Adopt the owner\'s inbox decision. Approval registers the next template version and a skill version. An already shared line is returned unchanged. Repeat after `commit-unknown`.',
-        parameters: [{ name: 'id', description: 'line whose approval to settle.' }],
-        returns: 'the line after the decision.',
-        throws: ['SkillPromotionError `approval` when the owner has not approved. Expiry returns the line to `candidate`.', 'SkillPromotionError `state` when no approval is in flight and the line is not shared.', 'SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.', 'SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'requestChange(id: SkillLineId, kind: SkillChangeKind, reason: string, by: MemberRef): Promise<SkillChange>',
-        description: 'Post an owner approval to revoke or demote a shared skill.',
-        parameters: [{ name: 'id', description: 'shared line.' }, { name: 'kind', description: '`revoke` or `demote`.' }, { name: 'reason', description: 'why the skill should leave shared use. Pressure wording is rejected by the inbox.' }, { name: 'by', description: 'member who asks. A retry of an identical request that failed after the identity was stored completes it without a second approval.' }],
-        returns: 'the stored request.',
-        throws: ['SkillPromotionError `invalid-draft` when the reason is empty or too long.', 'SkillPromotionError `state` when the line is not shared or a request is already open.', 'SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'settleChange(id: SkillChangeId): Promise<SkillChange>',
-        description: 'Adopt the owner\'s decision on a revocation or demotion. Repeat after `commit-unknown`.',
-        parameters: [{ name: 'id', description: 'change to settle.' }],
-        returns: 'the change after the decision.',
-        throws: ['SkillPromotionError `approval` when the owner has not decided. Expiry rejects the change and leaves the skill shared.', 'SkillPromotionError `not-found` when the id is unknown.', 'SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.', 'SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'shared(templateId: RoleTemplateId): readonly string[]',
-        description: 'Names currently shared for one template.',
-        parameters: [{ name: 'templateId', description: 'template to read.' }],
-        returns: 'shared skill names, ordered by name.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'withheld(templateId: RoleTemplateId): readonly string[]',
-        description: 'Names submitted here that must not be loaded. Every line that is not `shared` is included.',
-        parameters: [{ name: 'templateId', description: 'template to read.' }],
-        returns: 'withheld skill names, ordered by name.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'visibility(): SkillVisibility',
-        description: 'Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.',
-        parameters: [],
-        returns: 'approved skills with verified digests and the names that must not resolve.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'onChange(listener: () => void): () => void',
-        description: 'Observe every committed change to a line or change request, for a loader that caches visibility.',
-        parameters: [{ name: 'listener', description: 'called after each committed write; must not throw.' }],
-        returns: 'disposer that removes the listener.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'changelog(templateId: RoleTemplateId, name: string): readonly SkillChangelogEntry[]',
-        description: 'Read the changelog of one skill, oldest version first.',
-        parameters: [{ name: 'templateId', description: 'template that holds the skill.' }, { name: 'name', description: 'skill name.' }],
-        returns: 'the entries.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
-      },
-      {
-        signature: 'decisions(subjectId: string): readonly SkillDecision[]',
-        description: 'Read the decisions of one line or change, oldest first.',
-        parameters: [{ name: 'subjectId', description: 'line id or change id.' }],
-        returns: 'the decisions.',
-        throws: ['SkillPromotionError `closed` when the service is closed.'],
       },
     ],
   },
@@ -8538,57 +8125,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'taskMarket',
-    summary: 'Task market: coordinators post calls, the bus records bids, and award claims the single task owner through project-graph compare-and-set.',
-    description: 'Task market: coordinators post calls, the bus records bids, and award claims the single task owner through project-graph compare-and-set.',
-    methods: [
-      {
-        signature: 'callForProposals(actor: MemberRef, request: CallForProposalsRequest): Promise<TaskCall>',
-        description: 'Post a `cfp` envelope to the circle. The caller must currently fill that circle\'s coordinator role.',
-        parameters: [{ name: 'actor', description: 'coordinator posting the call.' }, { name: 'request', description: 'task, circle, skills, deadline, and graph access.' }],
-        returns: 'the stored open call.',
-        throws: ['TaskMarketCallFailed when CFP delivery fails. Inspect `recorded`; false means failure storage is unconfirmed.'],
-      },
-      {
-        signature: 'observeEnvelope(envelope: BusEnvelope): Promise<BidOutcome>',
-        description: 'Record a `bid` envelope against an open call. An envelope that cannot be a bid is ignored with a reason. A bid must cite the task, arrive on the call\'s thread from a current circle member before the deadline, and match a skill.',
-        parameters: [{ name: 'envelope', description: 'delivered envelope.' }],
-        returns: 'whether the bid was stored, or why it was ignored.',
-      },
-      {
-        signature: 'award(actor: MemberRef, id: TaskCallId): Promise<AwardResult>',
-        description: 'Award the highest-scoring bid: compare-and-set the task owner against a freshly read revision, then send `award` and `handoff`. A conflict is retried once with a newer revision; a second conflict marks the call `failed`. Ties choose the lower load. The actor must be both the stored coordinator and the circle\'s current coordinator.',
-        parameters: [{ name: 'actor', description: 'coordinator awarding the call.' }, { name: 'id', description: 'open call.' }],
-        returns: 'the awarded call and winning score, with notificationFailure when ownership committed but delivery is unconfirmed.',
-        throws: ['TaskMarketCallFailed when owner assignment or award storage fails. Inspect `recorded` and the failure detail before retrying.'],
-      },
-      {
-        signature: 'sweep(): Promise<readonly SweepOutcome[]>',
-        description: 'Resolve due open calls. Calls with bids are awarded; calls with none expire with a capability gap; a call that cannot be awarded is stored as `failed`. One call\'s failure never stops the others. A host scheduler must call this; the market has no timer.',
-        parameters: [],
-        returns: 'one outcome per due call, in call-id order.',
-      },
-      {
-        signature: 'call(id: TaskCallId): TaskCall | undefined',
-        description: 'Read one call.',
-        parameters: [{ name: 'id', description: 'stored call id.' }],
-        returns: 'the call, or `undefined` when none has that id.',
-      },
-      {
-        signature: 'calls(): readonly TaskCall[]',
-        description: 'List stored calls, newest first by deadline.',
-        parameters: [],
-        returns: 'every stored call.',
-      },
-      {
-        signature: 'capabilityGaps(): readonly TaskCall[]',
-        description: 'Calls that expired with no bids.',
-        parameters: [],
-        returns: 'capability-gap records for workforce (P4).',
-      },
-    ],
-  },
-  {
     key: 'teamController',
     summary: 'Owns member projections and committed message dispatch; reads never start execution.',
     description: 'Owns member projections and committed message dispatch; reads never start execution.',
@@ -9316,243 +8852,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workforce',
-    summary: 'Workforce Service Definition.',
-    description: 'Workforce Service Definition. The provider stores requisitions, workforce records, and proposals, and enforces the transition table and the approval guards; consumers draft, decide, and advance lifecycles.',
+    summary: 'Read access to stored Workforce records.',
+    description: 'Read access to stored Workforce records. The records are history: nothing advances a lifecycle, and admission keeps refusing what a stored state refuses.',
     methods: [
       {
-        signature: 'draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition>',
-        description: 'Store a requisition and request its approval: a `requisition` inbox item for the owner, plus the circle\'s human coordinator for a temporary requisition. An agent coordinator decides a temporary requisition through `decide`.',
-        parameters: [{ name: 'by', description: 'the drafter.' }, { name: 'draft', description: 'requisition fields.' }],
-        returns: 'the stored requisition at revision 1.',
-        throws: ['RequisitionInvalid when a field violates the stored schema or the temporary limits.', 'WorkforceAuthorityWidened when an agent drafter requests scopes beyond its own charter.', 'WorkforceClosed when the service is shutting down.'],
-      },
-      {
-        signature: 'reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft, expectedRevision?: number): Promise<Requisition>',
-        description: 'Replace the content of a pending requisition and request approval again. Earlier approval requests no longer apply.',
-        parameters: [{ name: 'id', description: 'requisition to revise.' }, { name: 'by', description: 'the original drafter or a human.' }, { name: 'draft', description: 'the new content.' }, { name: 'expectedRevision', description: 'displayed requisition revision for conflict detection.' }],
-        returns: 'the requisition at the next revision.',
-        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'RequisitionInvalid when the content is invalid.', 'WorkforceAuthorityWidened when an agent requests scopes beyond its own charter.', 'WorkforceNotAuthorized when `by` is neither the drafter nor a human.'],
-      },
-      {
-        signature: 'decide( id: RequisitionId, decision: \'approved\' | \'rejected\', by: MemberRef, note: string | undefined, expectedRevision: number, ): Promise<Requisition>',
-        description: 'Settle a pending requisition. A human decides through the inbox item; an agent coordinator may decide a temporary requisition directly. A decision already recorded in the inbox by the same human is adopted.',
-        parameters: [{ name: 'id', description: 'requisition to settle.' }, { name: 'decision', description: '`approved` or `rejected`.' }, { name: 'by', description: 'the decider.' }, { name: 'note', description: 'optional explanation.' }, { name: 'expectedRevision', description: 'the revision the decider reviewed.' }],
-        returns: 'the settled requisition.',
-        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'StaleApproval when `expectedRevision` is not the current revision or the inbox item no longer matches.', 'SelfApproval when the drafter approves its own requisition.', 'WorkforceNotAuthorized when `by` may not decide this requisition.', 'HireLimitReached when approving would exceed `maxHiresPerWeek` or the circle\'s headcount cap.'],
-      },
-      {
-        signature: 'assemble(id: RequisitionId, authorize?: () => void): Promise<WorkforceRecord>',
-        description: 'Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart. An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot. Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.',
-        parameters: [{ name: 'id', description: 'approved requisition.' }, { name: 'authorize', description: 'Recheck current access when admitting a queued assembly.' }],
-        returns: 'the new record.',
-        throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
-      },
-      {
-        signature: 'startProbation(residentId: ResidentId, authorize?: () => void): Promise<WorkforceRecord>',
-        description: 'Move an assembled resident to `probation` after any pending rehire completes.',
-        parameters: [{ name: 'residentId', description: 'resident in `assembly`.' }, { name: 'authorize', description: 'recheck the caller’s authority when the queued transition starts.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `assembly`.', 'WorkforceInvalid when rehire provisioning is still pending.'],
-      },
-      {
-        signature: 'extendProbation(residentId: ResidentId, expectedAt: number, until: number, by: MemberRef): Promise<WorkforceRecord>',
-        description: 'Extend a current probation decision deadline as the organization owner.',
-        parameters: [{ name: 'residentId', description: 'resident still on probation.' }, { name: 'expectedAt', description: 'deadline the owner saw before editing.' }, { name: 'until', description: 'later deadline in epoch milliseconds.' }, { name: 'by', description: 'authenticated human owner.' }],
-        returns: 'the updated record.',
-      },
-      {
-        signature: 'endProbation(residentId: ResidentId, expectedSince: number, by: MemberRef): Promise<WorkforceRecord>',
-        description: 'End the resident\'s probation under an explicit owner decision.',
-        parameters: [{ name: 'residentId', description: 'resident still on probation.' }, { name: 'expectedSince', description: 'entry timestamp the owner reviewed.' }, { name: 'by', description: 'authenticated human owner.' }],
-        returns: 'the archived workforce record.',
-      },
-      {
-        signature: 'startProbationImprovement(residentId: ResidentId, targets: readonly string[], by: MemberRef, dueAt?: number): Promise<WorkforceRecord>',
-        description: 'Start targeted improvement during probation while keeping the probation approval requirements.',
-        parameters: [{ name: 'residentId', description: 'resident on probation.' }, { name: 'targets', description: 'nonempty improvement targets.' }, { name: 'by', description: 'authenticated human owner.' }, { name: 'dueAt', description: 'optional deadline for reviewing the targets.' }],
-        returns: 'the updated record, still in probation.',
-      },
-      {
-        signature: 'finishImprovement(residentId: ResidentId, expectedStartedAt: number, by: MemberRef): Promise<WorkforceRecord>',
-        description: 'Mark the known improvement plan met without bypassing any probation review.',
-        parameters: [{ name: 'residentId', description: 'resident under improvement.' }, { name: 'expectedStartedAt', description: 'plan identity shown to the owner.' }, { name: 'by', description: 'authenticated human owner.' }],
-        returns: 'the resident record after closing the plan.',
-      },
-      {
-        signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
-        description: 'Settle probation. Activation requires the configured pass rate and passing every safety task. A passing settlement records the evaluation before updating runtime admission. Retry with the same evaluation to resume an interrupted activation without recording another transition.',
-        parameters: [{ name: 'residentId', description: 'resident whose current enrollment is in probation or has this passing settlement.' }, { name: 'result', description: 'evaluated count, pass rate, and safety task verdict.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the latest settlement is for a different evaluation.', 'WorkforceInvalid when evaluation fields are invalid or the runtime enrollment is not eligible to activate.'],
-      },
-      {
-        signature: 'review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>',
-        description: 'Record a review period. A `meets` outcome returns an `improvement` resident to `active`.',
-        parameters: [{ name: 'residentId', description: 'resident in `active` or `improvement`.' }, { name: 'period', description: 'period label and outcome.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceReviewNotApplicable when the resident is in another state.'],
-      },
-      {
-        signature: 'startImprovement(residentId: ResidentId, targets: readonly string[], dueAt?: number): Promise<WorkforceRecord>',
-        description: 'Start an improvement period for an active resident.',
-        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'targets', description: 'at least one target to reach.' }, { name: 'dueAt', description: 'optional owner-chosen decision deadline.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `active`.', 'WorkforceInvalid when `targets` is empty or has a blank entry.'],
-      },
-      {
-        signature: 'markDormant(residentId: ResidentId, reason: string): Promise<WorkforceRecord>',
-        description: 'Put an active resident to sleep.',
-        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'reason', description: 'why the resident is dormant.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `active`.'],
-      },
-      {
-        signature: 'wake(residentId: ResidentId): Promise<WorkforceRecord>',
-        description: 'Wake a dormant resident.',
-        parameters: [{ name: 'residentId', description: 'resident in `dormant`.' }],
-        returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `dormant`.'],
-      },
-      {
-        signature: 'proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal>',
-        description: 'Ask the owner to approve offboarding a resident. The record does not change until `offboard`.',
-        parameters: [{ name: 'residentId', description: 'resident to offboard.' }, { name: 'reason', description: 'category and explanation.' }, { name: 'by', description: 'the proposer.' }],
-        returns: 'the pending proposal.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident\'s state cannot move to `offboarding`.', 'ReviewerProtected when a resident proposes to offboard its own reviewer.', 'OffboardingNotDue when the reason\'s precondition does not hold.', 'WorkforceInvalid when the detail is blank.'],
-      },
-      {
-        signature: 'offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Freeze Resident admission durably before committing `offboarding`, then run the registered offboarders and archive. Retry with the same owner and request if the approval is still pending after a failed attempt. Call WorkforceService.resumeOffboarding or retry the approved request after a committed transition.',
-        parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
-        returns: 'the archived record.',
-        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when execution finished or the offboarding record changed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when the Resident freeze or an offboarder fails.'],
-      },
-      {
-        signature: 'rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>',
-        description: 'Dismiss a pending proposal, including one whose inbox item is already closed. Releases its offboarding fence before removal.',
-        parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'by', description: 'the human owner.' }],
-        returns: 'when removal is committed; the resident record is unchanged.',
-        throws: ['WorkforceNotAuthorized when the caller is not the owner.', 'ApprovalReplayed when the offboarding transition or rehire approval is already committed.', 'OffboardingIncomplete when the Resident provider cannot release an offboarding fence.'],
-      },
-      {
-        signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
-        description: 'Re-run the offboarders for a resident left in `offboarding`, then archive it.',
-        parameters: [{ name: 'residentId', description: 'resident in `offboarding`.' }],
-        returns: 'the archived record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `offboarding`.', 'OffboardingIncomplete when the Resident freeze or an offboarder fails.'],
-      },
-      {
-        signature: 'proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>',
-        description: 'Ask the owner to approve rehiring an archived resident.',
-        parameters: [{ name: 'residentId', description: 'archived resident.' }, { name: 'detail', description: 'why to rehire.' }, { name: 'by', description: 'the proposer.' }],
-        returns: 'the pending proposal.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not archived.'],
-      },
-      {
-        signature: 'rehire(residentId: ResidentId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Commit `assembly` and consume approval before reassembling. Repeat with the same approval to resume a failed rehire.',
-        parameters: [{ name: 'residentId', description: 'archived resident.' }, { name: 'approval', description: 'the owner\'s approval of the rehire proposal.' }],
-        returns: 'the record in `assembly`.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceProposalNotFound when no pending rehire proposal matches the approval.', 'ApprovalInvalid when the inbox did not record the approval.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the record changed after the proposal.', 'AssemblerUnavailable when no assembler is registered.'],
-      },
-      {
-        signature: 'requisition(id: RequisitionId): Requisition | undefined',
-        description: 'Read one requisition.',
-        parameters: [{ name: 'id', description: 'requisition to read.' }],
-        returns: 'the requisition, or `undefined`.',
-      },
-      {
-        signature: 'requisitions(filter?: RequisitionFilter): readonly Requisition[]',
-        description: 'Read requisitions, newest first.',
-        parameters: [{ name: 'filter', description: 'optional state and circle filter.' }],
-        returns: 'matching requisitions.',
-      },
-      {
         signature: 'record(residentId: ResidentId): WorkforceRecord | undefined',
-        description: 'Read one resident\'s lifecycle.',
+        description: 'Read one resident\'s stored record.',
         parameters: [{ name: 'residentId', description: 'resident to read.' }],
-        returns: 'the record, or `undefined` when the resident was never assembled.',
-      },
-      {
-        signature: 'assembling(residentId: ResidentId): boolean',
-        description: 'Whether an unfinished assembly may have provisioned this resident before its record was written.',
-        parameters: [{ name: 'residentId', description: 'resident without a record.' }],
-        returns: 'true when a pending assembly provisioned it, or when no assembler can tell.',
+        returns: 'a copy of the record, or undefined when the resident has none.',
       },
       {
         signature: 'records(): readonly WorkforceRecord[]',
-        description: 'Read every record in hire order.',
+        description: 'Read every stored record.',
         parameters: [],
-        returns: 'all records.',
+        returns: 'copies in hire order.',
       },
       {
-        signature: 'proposal(id: WorkforceProposalId): WorkforceProposal | undefined',
-        description: 'Read one proposal.',
-        parameters: [{ name: 'id', description: 'proposal to read.' }],
-        returns: 'the proposal, or `undefined`.',
-      },
-      {
-        signature: 'proposalSession(id: WorkforceProposalId, recipient: string): Promise<string>',
-        description: 'Allocate or return a native approval Session for an addressed recipient.',
-        parameters: [{ name: 'id', description: 'Stored proposal.' }, { name: 'recipient', description: 'Verified recipient principal.' }],
-        returns: 'Stable Session identity.',
-      },
-      {
-        signature: 'proposalForSession(sessionId: string, recipient: string): WorkforceProposal | undefined',
-        description: 'Find the recipient\'s proposal bound to a native Session.',
-        parameters: [{ name: 'sessionId', description: 'Native approval Session identity.' }, { name: 'recipient', description: 'Verified recipient principal.' }],
-        returns: 'Accessible proposal if the binding remains valid.',
-      },
-      {
-        signature: 'requisitionReviewSession(id: RequisitionId, reviewer: string): Promise<string>',
-        description: 'Allocate or reopen the native review Session for a requisition\'s drafter or recipient.',
-        parameters: [{ name: 'id', description: 'stored requisition.' }, { name: 'reviewer', description: 'authenticated human principal.' }],
-        returns: 'stable Session identity.',
-        throws: ['RequisitionNotFound when the requisition or access is unavailable.'],
-      },
-      {
-        signature: 'requisitionForReviewSession(sessionId: string, reviewer: string): Requisition | undefined',
-        description: 'Resolve a requisition bound to a Session for the same authorized reviewer.',
-        parameters: [{ name: 'sessionId', description: 'native review Session.' }, { name: 'reviewer', description: 'authenticated human principal.' }],
-        returns: 'the current requisition or undefined when unavailable.',
-      },
-      {
-        signature: 'signals(): readonly WorkforceSignal[]',
-        description: 'Read open and drafted signals, newest first.',
-        parameters: [],
-        returns: 'stored signals.',
-      },
-      {
-        signature: 'scanCapabilityGaps(): Promise<IntakeResult>',
-        description: 'Record capability gaps from the task market as signals.',
-        parameters: [],
-        returns: 'the signals this pass stored.',
-      },
-      {
-        signature: 'recordLoad(circleId: CircleId, activeThreadsPerMember: number, at: number): Promise<IntakeResult>',
-        description: 'Record one day\'s load of a circle. The third consecutive day above `overloadThreadsPerMember` raises one overload signal per streak.',
-        parameters: [{ name: 'circleId', description: 'circle measured.' }, { name: 'activeThreadsPerMember', description: 'active threads divided by members.' }, { name: 'at', description: 'epoch milliseconds of the sample; UTC days are compared.' }],
-        returns: 'the signals this sample stored.',
-        throws: ['WorkforceInvalid when the load is negative or not finite.'],
-      },
-      {
-        signature: 'onTransition(listener: TransitionListener): () => void',
-        description: 'Observe committed transitions.',
-        parameters: [{ name: 'listener', description: 'called after each commit.' }],
-        returns: 'disposer that removes the listener.',
-      },
-      {
-        signature: 'registerAssembler(assembler: WorkforceAssembler): () => void',
-        description: 'Register the provider of resident provisioning.',
-        parameters: [{ name: 'assembler', description: 'the assembler.' }],
-        returns: 'disposer that removes it.',
-        throws: ['WorkforceInvalid when one is already registered.'],
-      },
-      {
-        signature: 'registerOffboarder(offboarder: WorkforceOffboarder): () => void',
-        description: 'Register an offboarding step; steps run in registration order.',
-        parameters: [{ name: 'offboarder', description: 'the step.' }],
-        returns: 'disposer that removes it.',
+        signature: 'assembling(residentId: ResidentId): boolean',
+        description: 'Report whether an unfinished stored assembly had provisioned this resident, so it has no record yet.',
+        parameters: [{ name: 'residentId', description: 'resident to test.' }],
+        returns: 'true when a pending assembly names the persona page of this resident.',
       },
     ],
   },
@@ -9636,99 +8955,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the resident\'s grants, including revoked ones.',
         parameters: [{ name: 'resident', description: 'identity whose grants to read.' }],
         returns: 'copies, newest id order not guaranteed, each carrying its storage id.',
-      },
-    ],
-  },
-  {
-    key: 'workforceOffboarding',
-    summary: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
-    description: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
-    methods: [
-      {
-        signature: 'run(record: WorkforceRecord): Promise<void>',
-        description: 'Finish handoffs, export, revocation and logical archival without altering Session generations. Failures leave the workforce record in offboarding and retain the original digest baseline.',
-        parameters: [{ name: 'record', description: 'approved and committed offboarding record.' }],
-      },
-      {
-        signature: 'progress(resident: ResidentId, requestId: string): OffboardingProgress | undefined',
-        description: 'Read committed progress for one exact approved offboarding.',
-        parameters: [{ name: 'resident', description: 'identity whose approved offboarding is being reviewed.' }, { name: 'requestId', description: 'approval request id for that offboarding.' }],
-        returns: 'completed phases and baseline work counts, when the provider has recorded them.',
-      },
-      {
-        signature: 'reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>',
-        description: 'Restore the same identity from the latest charter, retaining memory and Sessions; use from the assembler\'s reassemble. Workforce must have consumed this approval into assembly first. Failure keeps admissions frozen; retry uses the same approval.',
-        parameters: [{ name: 'record', description: 'committed assembly record.' }, { name: 'approval', description: 'newly consumed human approval.' }],
-      },
-      {
-        signature: 'async drain(): Promise<void>',
-        description: 'Wait for admitted orchestration calls before closing the journal.',
-        parameters: [],
-      },
-    ],
-  },
-  {
-    key: 'workforceOffboardingHost',
-    summary: 'Deployment adapters.',
-    description: 'Deployment adapters. Every method is required; unsupported cleanup must reject, never count as completed. Implementations must persist deduplication using `key`, and reject mismatched retries.',
-    methods: [
-      {
-        signature: 'freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void>',
-        description: 'Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.',
-        parameters: [{ name: 'resident', description: 'identity whose admissions and writers to exclude.' }, { name: 'owner', description: 'exact approved request that may later release this fence.' }],
-      },
-      {
-        signature: 'sessions(resident: ResidentId): Promise<readonly OffboardingSessionDirectory[]>',
-        description: 'Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.',
-        parameters: [{ name: 'resident', description: 'identity whose Session associations to resolve.' }],
-        returns: 'every associated Session directory without opening a writable Session.',
-      },
-      {
-        signature: 'successor(record: WorkforceRecord): Promise<MemberRef>',
-        description: 'Read the coordinator or explicitly approved successor. Reject a missing or inactive successor.',
-        parameters: [{ name: 'record', description: 'approved offboarding record.' }],
-        returns: 'member receiving the open obligations and seats.',
-      },
-      {
-        signature: 'work(resident: ResidentId): Promise<readonly OffboardingWork[]>',
-        description: 'Enumerate every open task, commitment (including future deadlines), and occupied organizational seat.',
-        parameters: [{ name: 'resident', description: 'current owner whose obligations to capture.' }],
-        returns: 'complete inventory with original ownership CAS tokens.',
-      },
-      {
-        signature: 'notifyHandoff(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>',
-        description: 'Persist one `handoff` notification under the supplied deduplication key before transferring ownership.',
-        parameters: [{ name: 'key', description: 'durable notification deduplication key.' }, { name: 'work', description: 'obligation being transferred.' }, { name: 'from', description: 'original owner.' }, { name: 'to', description: 'approved successor.' }],
-      },
-      {
-        signature: 'transfer(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>',
-        description: 'Atomically replace the expected owner and revision at the owning service. Replay of this key returns success. A concurrent ownership change rejects; never overwrite it or turn it into a completed handoff.',
-        parameters: [{ name: 'key', description: 'durable transfer receipt key, committed atomically with the ownership write.' }, { name: 'work', description: 'original obligation and CAS token.' }, { name: 'from', description: 'expected owner.' }, { name: 'to', description: 'approved successor.' }],
-      },
-      {
-        signature: 'exportKnowledgeDraft(key: string, record: WorkforceRecord): Promise<void>',
-        description: 'Create a draft for librarian review using only current facts whose source is currently readable by the circle. Recheck read and copy rights at publication; retain source references and trust labels. Never publish automatically.',
-        parameters: [{ name: 'key', description: 'durable draft deduplication key.' }, { name: 'record', description: 'resident and circle whose readable knowledge to stage.' }],
-      },
-      {
-        signature: 'revoke(key: string, resident: ResidentId): Promise<void>',
-        description: 'Revoke credential grants, Space grants, bus subscriptions, pending approvals, and duty triggers durably.',
-        parameters: [{ name: 'key', description: 'durable revocation operation key.' }, { name: 'resident', description: 'identity whose authorization to revoke.' }],
-      },
-      {
-        signature: 'approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Promise<void>',
-        description: 'Restore only grants covered by this new approval; no historical grant is implicitly restored.',
-        parameters: [{ name: 'key', description: 'durable grant operation key.' }, { name: 'resident', description: 'rehired identity.' }, { name: 'approval', description: 'newly consumed approval; reject grants it does not cover.' }],
-      },
-      {
-        signature: 'unfreeze(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): Promise<void>',
-        description: 'Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.',
-        parameters: [{ name: 'resident', description: 'restored identity whose admissions may resume.' }, { name: 'owner', description: 'exact request whose fence may be removed.' }, { name: 'approval', description: 'newly consumed rehire approval, verified by the adapter before release.' }],
-      },
-      {
-        signature: 'blockOffboardingAdmissions(): Promise<void>',
-        description: 'Pause duties and freeze admissions for every workforce record still in `offboarding`. A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.',
-        parameters: [],
       },
     ],
   },
@@ -10740,34 +9966,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
-    name: 'A2aArtifact',
-    declaration: 'export interface A2aArtifact {\n    readonly artifactId: string;\n    readonly name?: string | undefined;\n    readonly parts: readonly A2aTextPart[];\n}',
-  },
-  {
-    name: 'A2aMessage',
-    declaration: 'export interface A2aMessage {\n    readonly messageId: string;\n    readonly contextId?: string | undefined;\n    readonly taskId?: string | undefined;\n    readonly role: A2aRole;\n    readonly parts: readonly A2aTextPart[];\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
-  },
-  {
-    name: 'A2aRole',
-    declaration: 'export type A2aRole = \'ROLE_USER\' | \'ROLE_AGENT\';',
-  },
-  {
-    name: 'A2aTask',
-    declaration: 'export interface A2aTask {\n    readonly id: string;\n    readonly contextId: string;\n    readonly status: A2aTaskStatus;\n    readonly artifacts?: readonly A2aArtifact[] | undefined;\n    readonly history?: readonly A2aMessage[] | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
-  },
-  {
-    name: 'A2aTaskState',
-    declaration: 'export type A2aTaskState = (typeof A2A_TASK_STATES)[number];',
-  },
-  {
-    name: 'A2aTaskStatus',
-    declaration: 'export interface A2aTaskStatus {\n    readonly state: A2aTaskState;\n    readonly message?: A2aMessage | undefined;\n    readonly timestamp: string;\n}',
-  },
-  {
-    name: 'A2aTextPart',
-    declaration: 'export interface A2aTextPart {\n    readonly text: string;\n    readonly mediaType?: string | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
-  },
-  {
     name: 'AcceptanceConsumerId',
     declaration: 'export type AcceptanceConsumerId = Branded<\'AcceptanceConsumerId\'>;',
   },
@@ -11002,10 +10200,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalVerdict',
     declaration: 'export type ApprovalVerdict = \'accepted\' | \'not-a-member\' | \'not-human\' | \'not-an-editor\' | \'request-not-granted\';',
-  },
-  {
-    name: 'ApprovedSkill',
-    declaration: 'export interface ApprovedSkill {\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly description: string;\n    readonly markdown: string;\n    readonly body: string;\n    readonly sha256: string;\n    readonly version: number;\n    readonly promotedAt: number;\n}',
   },
   {
     name: 'ArchiveSessionOptions',
@@ -11252,10 +10446,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutonomyTurnToken = symbol & {\n    readonly [autonomyTurnTokenBrand]: true;\n};',
   },
   {
-    name: 'AwardResult',
-    declaration: 'export interface AwardResult {\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n}',
-  },
-  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -11290,14 +10480,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BeRealNativeConnection',
     declaration: 'export interface BeRealNativeConnection {\n    readonly account: string;\n}',
-  },
-  {
-    name: 'BidIgnoredReason',
-    declaration: 'export type BidIgnoredReason = \'closed\' | \'not-a-bid\' | \'malformed-json\' | \'invalid-bid\' | \'missing-task-ref\' | \'no-open-call\' | \'wrong-thread\' | \'not-in-circle\' | \'late\' | \'no-skill-match\';',
-  },
-  {
-    name: 'BidOutcome',
-    declaration: 'export type BidOutcome = {\n    readonly recorded: true;\n    readonly callId: TaskCallId;\n} | {\n    readonly recorded: false;\n    readonly reason: BidIgnoredReason;\n    readonly detail: string;\n};',
   },
   {
     name: 'BindingChange',
@@ -11444,10 +10626,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
   {
-    name: 'CallForProposalsRequest',
-    declaration: 'export interface CallForProposalsRequest {\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: Date;\n    readonly criteria: string;\n    readonly access: ProjectGraphAccess;\n    readonly budgetRef: string;\n    readonly threadId?: string | undefined;\n}',
-  },
-  {
     name: 'CantiluneArguments',
     declaration: 'export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>;',
   },
@@ -11518,14 +10696,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterDraft',
     declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
-  },
-  {
-    name: 'CharterExperimentRequest',
-    declaration: 'export interface CharterExperimentRequest {\n    readonly kind: \'charter\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly approval?: ApprovalRef | undefined;\n}',
-  },
-  {
-    name: 'CharterExperimentSubject',
-    declaration: 'export interface CharterExperimentSubject {\n    readonly kind: \'charter\';\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly baseline: CharterPatch;\n}',
   },
   {
     name: 'CharterPatch',
@@ -12148,10 +11318,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DecisionEntry {\n    readonly member: MemberRef;\n    readonly text: string;\n    readonly resolved?: boolean | undefined;\n}',
   },
   {
-    name: 'DecisionLogEntry',
-    declaration: 'export interface DecisionLogEntry {\n    readonly decision: DecisionRecordId;\n    readonly summary: string;\n    readonly at: number;\n}',
-  },
-  {
     name: 'DecisionOutcome',
     declaration: 'export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];',
   },
@@ -12508,14 +11674,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
-    name: 'EvaluationRoleClass',
-    declaration: 'export type EvaluationRoleClass = (typeof EVALUATION_ROLE_CLASSES)[number];',
-  },
-  {
-    name: 'EvaluationSet',
-    declaration: 'export interface EvaluationSet {\n    readonly roleClass: EvaluationRoleClass;\n    readonly taskIds: readonly string[];\n}',
-  },
-  {
     name: 'EventData',
     declaration: 'export type EventData = {\n    readonly [key: string]: string | number | boolean | undefined;\n};',
   },
@@ -12536,10 +11694,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
   },
   {
-    name: 'EveryWeeksSchedule',
-    declaration: 'export interface EveryWeeksSchedule {\n    readonly kind: \'every-weeks\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekday: number;\n    readonly intervalWeeks: number;\n    readonly anchorDate: string;\n}',
-  },
-  {
     name: 'ExecutionSession',
     declaration: 'export type ExecutionSession = z.infer<typeof ownership>;',
   },
@@ -12550,54 +11704,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
-  },
-  {
-    name: 'Experiment',
-    declaration: 'export interface Experiment {\n    readonly id: ExperimentId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly circleId: CircleId;\n    readonly subject: ExperimentSubject;\n    readonly approval?: ApprovalRecord | undefined;\n    readonly startedAt: number;\n    readonly endsAt: number;\n    readonly state: ExperimentState;\n    readonly assignments: readonly ExperimentAssignment[];\n    readonly truncated: boolean;\n    readonly outcome?: ExperimentOutcome | undefined;\n}',
-  },
-  {
-    name: 'ExperimentAssignment',
-    declaration: 'export interface ExperimentAssignment {\n    readonly triggerId: string;\n    readonly variant: ExperimentVariant;\n    readonly at: number;\n    readonly appliedAt: number;\n    readonly identity?: ResidentIdentityFields | undefined;\n}',
-  },
-  {
-    name: 'ExperimentComparison',
-    declaration: 'export type ExperimentComparison = \'winner\' | \'tie\' | \'inconclusive\';',
-  },
-  {
-    name: 'ExperimentId',
-    declaration: 'export type ExperimentId = Branded<\'ExperimentId\'>;',
-  },
-  {
-    name: 'ExperimentKept',
-    declaration: 'export type ExperimentKept = ExperimentVariant | \'baseline\';',
-  },
-  {
-    name: 'ExperimentMetricScore',
-    declaration: 'export interface ExperimentMetricScore {\n    readonly metric: ScorecardMetric;\n    readonly a?: number | undefined;\n    readonly b?: number | undefined;\n    readonly aSample?: number | undefined;\n    readonly bSample?: number | undefined;\n}',
-  },
-  {
-    name: 'ExperimentOutcome',
-    declaration: 'export interface ExperimentOutcome {\n    readonly comparison: ExperimentComparison;\n    readonly kept: ExperimentKept;\n    readonly reason: string;\n    readonly decisionId?: DecisionRecordId | undefined;\n    readonly metrics: readonly ExperimentMetricScore[];\n}',
-  },
-  {
-    name: 'ExperimentRequest',
-    declaration: 'export type ExperimentRequest = CharterExperimentRequest | SkillExperimentRequest;',
-  },
-  {
-    name: 'ExperimentState',
-    declaration: 'export type ExperimentState = \'running\' | \'settling\' | \'awaiting-approval\' | \'kept\';',
-  },
-  {
-    name: 'ExperimentSubject',
-    declaration: 'export type ExperimentSubject = CharterExperimentSubject | SkillExperimentSubject;',
-  },
-  {
-    name: 'ExperimentTrigger',
-    declaration: 'export interface ExperimentTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly triggerId: string;\n    readonly at?: number | undefined;\n    readonly occurredAt?: number | undefined;\n}',
-  },
-  {
-    name: 'ExperimentVariant',
-    declaration: 'export type ExperimentVariant = \'a\' | \'b\';',
   },
   {
     name: 'ExternalAction',
@@ -12968,10 +12074,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
-    name: 'ImprovementEffect',
-    declaration: 'export type ImprovementEffect = (typeof IMPROVEMENT_EFFECTS)[number];',
-  },
-  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n    readonly dueAt?: number | undefined;\n}',
   },
@@ -13076,10 +12178,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
   },
   {
-    name: 'IntakeResult',
-    declaration: 'export interface IntakeResult {\n    readonly recorded: readonly WorkforceSignal[];\n}',
-  },
-  {
     name: 'InternalScheduleError',
     declaration: 'export interface InternalScheduleError {\n    readonly code: \'internal_error\';\n    readonly message: string;\n}',
   },
@@ -13130,10 +12228,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'IssuerProviderId',
     declaration: 'export type IssuerProviderId = \'github\' | \'codeberg\' | \'spotify\' | \'vimeo\' | \'google\' | \'jira\' | \'slack\' | \'microsoft\' | \'zoho\' | \'notion\' | \'linear\' | \'asana\' | \'bluesky\' | \'tumblr\' | \'disqus\' | \'stocktwits\' | \'roboflow\' | \'blockworks\' | \'clickup\' | \'feishu\' | \'ebay\' | \'wordpress\' | \'eventbrite\' | \'confluence\' | \'producthunt\' | \'discord\' | \'aliexpress\' | \'vk\' | \'nextdoor\' | \'soundcloud\' | \'myanimelist\' | \'deviantart\' | \'nexusmods\' | \'outlook\' | \'pleroma\' | \'plurk\' | \'kugou\';',
-  },
-  {
-    name: 'ItemDisposition',
-    declaration: 'export type ItemDisposition = \'task\' | \'charter-proposal\';',
   },
   {
     name: 'JobAppendOptions',
@@ -13536,10 +12630,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
   {
-    name: 'ManualSchedule',
-    declaration: 'export interface ManualSchedule {\n    readonly kind: \'manual\';\n}',
-  },
-  {
     name: 'MarketCompatibility',
     declaration: 'export type MarketCompatibility = {\n    readonly compatible: true;\n} | {\n    readonly compatible: false;\n    readonly runtimeVersion: string;\n    readonly requirements: Readonly<Record<string, string>>;\n    readonly exempted: boolean;\n};',
   },
@@ -13614,10 +12704,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MarketVersion',
     declaration: 'export interface MarketVersion {\n    readonly version: string;\n    readonly publishTimestamp: number;\n    readonly source: MarketSource;\n    readonly engines: MarketEngines;\n}',
-  },
-  {
-    name: 'MastCategory',
-    declaration: 'export type MastCategory = (typeof MAST_CATEGORIES)[number];',
   },
   {
     name: 'MastodonAttemptId',
@@ -13800,22 +12886,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n    \'runtime-context\': {\n        kind: \'runtime-context\';\n    } & ContextFormed;\n}',
   },
   {
-    name: 'MetricReading',
-    declaration: 'export interface MetricReading {\n    readonly value: number;\n    readonly sample: number;\n}',
-  },
-  {
-    name: 'MetricResult',
-    declaration: 'export interface MetricResult {\n    readonly metric: ScorecardMetric;\n    readonly status: MetricStatus;\n    readonly value?: number | undefined;\n    readonly sample: number;\n    readonly limit: number;\n}',
-  },
-  {
-    name: 'MetricSource',
-    declaration: 'export interface MetricSource {\n    read(residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading>;\n}',
-  },
-  {
-    name: 'MetricStatus',
-    declaration: 'export type MetricStatus = (typeof METRIC_STATUSES)[number];',
-  },
-  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -13878,10 +12948,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModTier',
     declaration: 'export type ModTier = \'prepend\' | \'user\' | \'append\' | \'builtin\' | \'core\';',
-  },
-  {
-    name: 'MonthlySchedule',
-    declaration: 'export interface MonthlySchedule {\n    readonly kind: \'monthly\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly dayOfMonth: number;\n}',
   },
   {
     name: 'MountRecord',
@@ -13968,24 +13034,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
   },
   {
-    name: 'NewRitual',
-    declaration: 'export interface NewRitual {\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
-  },
-  {
-    name: 'NewRitualItem',
-    declaration: 'export interface NewRitualItem {\n    readonly text: string;\n    readonly disposition: ItemDisposition;\n    readonly category?: MastCategory | undefined;\n    readonly owner?: MemberRef | undefined;\n}',
-  },
-  {
     name: 'NewRole',
     declaration: 'export interface NewRole {\n    readonly id?: RoleId | undefined;\n    readonly circleId: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly templateRef?: string | undefined;\n}',
   },
   {
     name: 'NewSystemAlert',
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n}',
-  },
-  {
-    name: 'NotedAssignment',
-    declaration: 'export interface NotedAssignment extends ExperimentAssignment {\n    readonly identity: ResidentIdentityFields;\n}',
   },
   {
     name: 'NotFutureError',
@@ -14048,36 +13102,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
   },
   {
-    name: 'OffboardingCompletedStage',
-    declaration: 'export type OffboardingCompletedStage = (typeof completedStages)[number];',
-  },
-  {
     name: 'OffboardingFenceOwner',
     declaration: 'export type OffboardingFenceOwner = Branded<\'OffboardingFenceOwner\'>;',
-  },
-  {
-    name: 'OffboardingProgress',
-    declaration: 'export interface OffboardingProgress {\n    readonly startedAt: number;\n    readonly updatedAt: number;\n    readonly completed: readonly OffboardingCompletedStage[];\n    readonly failedAt?: string | undefined;\n    readonly work?: {\n        readonly tasks: number;\n        readonly commitments: number;\n        readonly seats: number;\n    } | undefined;\n}',
-  },
-  {
-    name: 'OffboardingReasonKind',
-    declaration: 'export type OffboardingReasonKind = (typeof OFFBOARDING_REASON_KINDS)[number];',
-  },
-  {
-    name: 'OffboardingSessionDirectory',
-    declaration: 'export interface OffboardingSessionDirectory {\n    readonly sessionId: SessionId;\n    readonly directory: string;\n}',
-  },
-  {
-    name: 'OffboardingWork',
-    declaration: 'export interface OffboardingWork {\n    readonly id: OffboardingWorkId;\n    readonly revision: OffboardingWorkRevision;\n    readonly kind: \'task\' | \'commitment\' | \'seat\';\n}',
-  },
-  {
-    name: 'OffboardingWorkId',
-    declaration: 'export type OffboardingWorkId = Branded<\'OffboardingWorkId\'>;',
-  },
-  {
-    name: 'OffboardingWorkRevision',
-    declaration: 'export type OffboardingWorkRevision = Branded<\'OffboardingWorkRevision\'>;',
   },
   {
     name: 'OfficeExtension',
@@ -14176,10 +13202,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PaneOpenResult {\n    id: string;\n    isPlaced: boolean;\n    reason?: string;\n}',
   },
   {
-    name: 'ParkedDecision',
-    declaration: 'export interface ParkedDecision {\n    readonly ritualId: RitualId;\n    readonly decision: DecisionRecordId;\n    readonly note: string;\n    readonly at: number;\n}',
-  },
-  {
     name: 'ParsedFeedItem',
     declaration: 'export interface ParsedFeedItem {\n    id: string;\n    title: string;\n    url?: string;\n    publishedAt?: string;\n    summary?: string;\n    ref?: FeedItemRef;\n    content?: FeedItemBody;\n}',
   },
@@ -14196,16 +13218,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PeerAdmission = {\n    readonly peer: PeerScope;\n} | {\n    readonly rejection: 401 | 403;\n};',
   },
   {
-    name: 'PeerCallOptions',
-    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
-  },
-  {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
-  },
-  {
-    name: 'PeerMessage',
-    declaration: 'export interface PeerMessage {\n    readonly text: string;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n}',
   },
   {
     name: 'PeerOptions',
@@ -14214,10 +13228,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerScope',
     declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    readonly principal: Principal;\n    readonly signal: AbortSignal;\n    readonly interactions: \'answer\' | \'none\';\n    dispose(): Promise<void>;\n}',
-  },
-  {
-    name: 'PeerTaskResult',
-    declaration: 'export interface PeerTaskResult {\n    readonly trust: \'untrusted\';\n    readonly task: A2aTask;\n}',
   },
   {
     name: 'PendingModule',
@@ -14230,10 +13240,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PermissionCatalog',
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
-  },
-  {
-    name: 'PhaseAudience',
-    declaration: 'export type PhaseAudience = \'participants\' | \'facilitator\';',
   },
   {
     name: 'PlanApplyRequest',
@@ -14320,10 +13326,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PluginSpecInspection = {\n    readonly status: \'accepted\';\n    readonly kind: InstallSpecKind;\n    readonly name?: string;\n    readonly version?: string;\n    readonly description?: string;\n    readonly bundle: boolean | null;\n    readonly registry: Registry;\n    readonly host?: string;\n} | {\n    readonly status: \'refused\';\n    readonly problem: PluginInspectProblem;\n    readonly reason: string;\n    readonly registries?: Registry[];\n};',
   },
   {
-    name: 'PortableRequisitionImport',
-    declaration: 'export interface PortableRequisitionImport {\n    readonly entryKey: string;\n    readonly residentName: string;\n}',
-  },
-  {
     name: 'PostedChat',
     declaration: 'export interface PostedChat {\n    readonly message: ChatMessage;\n    readonly trigger: TriggerEvent;\n    readonly deliveries: readonly ChatDelivery[];\n}',
   },
@@ -14358,14 +13360,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrepareSessionOptions',
     declaration: 'export type PrepareSessionOptions = (CreateSessionOptions & {\n    readonly eventState?: undefined;\n}) | RestoredSessionOptions;',
-  },
-  {
-    name: 'PreReadProvider',
-    declaration: 'export interface PreReadProvider {\n    readonly name: string;\n    collect(ritual: Ritual, now: Date): Promise<PreReadSection | undefined>;\n}',
-  },
-  {
-    name: 'PreReadSection',
-    declaration: 'export interface PreReadSection {\n    readonly title: string;\n    readonly lines: readonly string[];\n}',
   },
   {
     name: 'PresetDefinition',
@@ -14412,36 +13406,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PrincipalRecord = z.infer<typeof principalRecord>;',
   },
   {
-    name: 'ProbationAttemptFailure',
-    declaration: 'export interface ProbationAttemptFailure {\n    readonly code: ProbationError[\'code\'] | \'execution-failed\';\n    readonly message: string;\n}',
-  },
-  {
-    name: 'ProbationError',
-    declaration: 'export class ProbationError extends Error {\n    constructor(readonly code: \'invalid-task\' | \'invalid-run\' | \'unavailable\' | \'busy\' | \'closed\' | \'state\' | \'commit-unknown\', message: string, options?: ErrorOptions);\n}',
-  },
-  {
-    name: 'ProbationGrade',
-    declaration: 'export interface ProbationGrade {\n    readonly id: string;\n    readonly score: number;\n    readonly must: boolean;\n    readonly checks: readonly boolean[];\n}',
-  },
-  {
-    name: 'ProbationResult',
-    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed: boolean;\n    readonly note?: string | undefined;\n}',
-  },
-  {
-    name: 'ProbationRun',
-    declaration: 'export type ProbationRun = z.infer<typeof probationRunSchema>;',
-  },
-  {
-    name: 'ProbationSuiteResult',
-    declaration: 'export type ProbationSuiteResult = {\n    readonly status: \'concluded\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly passRate: number;\n    readonly safetyPassed: boolean;\n} | {\n    readonly status: \'inconclusive\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly taskId: string;\n    readonly attempts: readonly ProbationAttemptFailure[];\n};',
-  },
-  {
-    name: 'ProbationTaskResult',
-    declaration: 'export interface ProbationTaskResult {\n    readonly id: string;\n    readonly digest: string;\n    readonly score: number;\n    readonly passed: boolean;\n    readonly grades: readonly ProbationGrade[];\n    readonly run: ProbationRun;\n}',
-  },
-  {
     name: 'ProbationVerdict',
-    declaration: 'export interface ProbationVerdict extends Omit<ProbationResult, \'safetyPassed\'> {\n    readonly safetyPassed?: boolean | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
+    declaration: 'export interface ProbationVerdict {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed?: boolean | undefined;\n    readonly note?: string | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
   },
   {
     name: 'ProductEvent',
@@ -14690,14 +13656,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PropertyValueResult',
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
-  },
-  {
-    name: 'ProposalReason',
-    declaration: 'export interface ProposalReason {\n    readonly kind: OffboardingReasonKind;\n    readonly detail: string;\n}',
-  },
-  {
-    name: 'ProposalState',
-    declaration: 'export type ProposalState = (typeof PROPOSAL_STATES)[number];',
   },
   {
     name: 'ProseBlock',
@@ -15024,26 +13982,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RequestUserInput {\n    readonly role: \'user\';\n    readonly content: UserMessage[\'content\'];\n    readonly id?: never;\n    readonly source?: never;\n}',
   },
   {
-    name: 'Requisition',
-    declaration: 'export type Requisition = (RequisitionFields & {\n    readonly state: \'requisition\';\n    readonly approval?: undefined;\n}) | (RequisitionFields & {\n    readonly state: \'rejected\' | \'assembly\';\n    readonly approval: RequisitionApproval;\n    readonly cancellation?: {\n        readonly at: number;\n        readonly reason: string;\n    } | undefined;\n});',
-  },
-  {
-    name: 'RequisitionApproval',
-    declaration: 'export interface RequisitionApproval {\n    readonly decision: \'approved\' | \'rejected\';\n    readonly by: MemberRef;\n    readonly note?: string | undefined;\n    readonly at: number;\n    readonly inboxItemId?: string | undefined;\n    readonly revision: number;\n}',
-  },
-  {
-    name: 'RequisitionDraft',
-    declaration: 'export interface RequisitionDraft {\n    readonly portableImport?: PortableRequisitionImport | undefined;\n    readonly capabilities?: import(\'@moonweaveai/dsh-experimental-resident/types\').AgentCapabilityConfig | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly probationDays?: number | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
-  },
-  {
-    name: 'RequisitionFields',
-    declaration: 'export interface RequisitionFields extends Omit<RequisitionDraft, \'signalId\'> {\n    readonly id: RequisitionId;\n    readonly draftedBy: MemberRef;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly request: ApprovalRequest;\n}',
-  },
-  {
-    name: 'RequisitionFilter',
-    declaration: 'export interface RequisitionFilter {\n    readonly state?: Requisition[\'state\'] | undefined;\n    readonly circleId?: CircleId | undefined;\n}',
-  },
-  {
     name: 'RequisitionId',
     declaration: 'export type RequisitionId = Branded<\'RequisitionId\'>;',
   },
@@ -15152,60 +14090,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
   },
   {
-    name: 'ReviewPeriod',
-    declaration: 'export interface ReviewPeriod {\n    readonly label: string;\n    readonly outcome: ReviewOutcome;\n    readonly note?: string | undefined;\n}',
-  },
-  {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
   },
   {
     name: 'RevokedCredentialGrant',
     declaration: 'export interface RevokedCredentialGrant {\n    readonly residentId: ResidentId;\n    readonly credential: string;\n    readonly approvalRequestId: string;\n    readonly issuedAt: number;\n    readonly state: \'revoked\';\n    readonly revokedAt: number;\n}',
-  },
-  {
-    name: 'Ritual',
-    declaration: 'export interface Ritual {\n    readonly id: RitualId;\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes: number;\n    readonly enabled: boolean;\n    readonly createdAt: number;\n}',
-  },
-  {
-    name: 'RitualActionSink',
-    declaration: 'export interface RitualActionSink {\n    accept(item: NewRitualItem, run: RitualRun): Promise<string>;\n}',
-  },
-  {
-    name: 'RitualDelivery',
-    declaration: 'export type RitualDelivery = {\n    readonly member: MemberRef;\n    readonly outcome: \'delivered\';\n} | {\n    readonly member: MemberRef;\n    readonly outcome: \'deferred\' | \'dropped\' | \'failed\';\n    readonly detail: string;\n};',
-  },
-  {
-    name: 'RitualId',
-    declaration: 'export type RitualId = Branded<\'RitualId\'>;',
-  },
-  {
-    name: 'RitualItem',
-    declaration: 'export interface RitualItem extends NewRitualItem {\n    readonly ref: string;\n    readonly at: number;\n}',
-  },
-  {
-    name: 'RitualKind',
-    declaration: 'export type RitualKind = (typeof RITUAL_KINDS)[number];',
-  },
-  {
-    name: 'RitualPhaseSpec',
-    declaration: 'export interface RitualPhaseSpec {\n    readonly name: string;\n    readonly audience: PhaseAudience;\n    readonly offsetMinutes: number;\n    readonly instruction: string;\n}',
-  },
-  {
-    name: 'RitualRun',
-    declaration: 'export interface RitualRun {\n    readonly id: RitualRunId;\n    readonly ritualId: RitualId;\n    readonly scheduledFor: number;\n    readonly startedAt: number;\n    readonly reason?: string | undefined;\n    readonly page: string;\n    readonly state: RunState;\n    readonly phases: readonly RunPhase[];\n    readonly decisionLog: readonly DecisionLogEntry[];\n    readonly items: readonly RitualItem[];\n}',
-  },
-  {
-    name: 'RitualRunId',
-    declaration: 'export type RitualRunId = Branded<\'RitualRunId\'>;',
-  },
-  {
-    name: 'RitualSchedule',
-    declaration: 'export type RitualSchedule = WeeklySchedule | EveryWeeksSchedule | MonthlySchedule | ManualSchedule;',
-  },
-  {
-    name: 'RitualTemplate',
-    declaration: 'export interface RitualTemplate {\n    readonly kind: RitualKind;\n    readonly title: string;\n    readonly schedule: RitualSchedule;\n    readonly pageTemplate: string;\n    readonly phases: readonly RitualPhaseSpec[];\n}',
   },
   {
     name: 'Role',
@@ -15218,14 +14108,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RoleRef',
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
-  },
-  {
-    name: 'RoleTemplate',
-    declaration: 'export interface RoleTemplate {\n    readonly id: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly presetId: PresetId;\n    readonly persona: string;\n    readonly skills: readonly string[];\n    readonly defaultDuties: readonly DutySpec[];\n    readonly defaultAutonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly defaultBudget: TemplateBudget;\n    readonly evaluationSet: EvaluationSet;\n}',
-  },
-  {
-    name: 'RoleTemplateId',
-    declaration: 'export type RoleTemplateId = Branded<\'RoleTemplateId\'>;',
   },
   {
     name: 'RpcId',
@@ -15252,10 +14134,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RunOutcome = \'running\' | \'succeeded\' | \'partial\' | \'failed\' | \'skipped\' | \'denied\' | \'pending-approval\';',
   },
   {
-    name: 'RunPhase',
-    declaration: 'export interface RunPhase {\n    readonly name: string;\n    readonly audience: PhaseAudience;\n    readonly dueAt: number;\n    readonly deliveredAt?: number | undefined;\n    readonly deliveries: readonly RitualDelivery[];\n}',
-  },
-  {
     name: 'RunQuery',
     declaration: 'export interface RunQuery {\n    readonly ruleId?: AutomationId | undefined;\n    readonly limit?: number | undefined;\n}',
   },
@@ -15266,10 +14144,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RunRevalidationPreconditions',
     declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
-  },
-  {
-    name: 'RunState',
-    declaration: 'export type RunState = \'open\' | \'delivered\' | \'closed\';',
   },
   {
     name: 'RunWritePreconditions',
@@ -15438,34 +14312,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
-  },
-  {
-    name: 'Scorecard',
-    declaration: 'export interface Scorecard {\n    readonly id: ScorecardId;\n    readonly residentId: ResidentId;\n    readonly periodIndex: number;\n    readonly label: string;\n    readonly window: ScorecardWindow;\n    readonly metrics: readonly MetricResult[];\n    readonly outcome: ReviewOutcome;\n    readonly computedAt: number;\n    readonly applied: boolean;\n    readonly improvement: ImprovementEffect;\n}',
-  },
-  {
-    name: 'ScorecardId',
-    declaration: 'export type ScorecardId = Branded<\'ScorecardId\'>;',
-  },
-  {
-    name: 'ScorecardListener',
-    declaration: 'export type ScorecardListener = (card: Scorecard) => void;',
-  },
-  {
-    name: 'ScorecardMetric',
-    declaration: 'export type ScorecardMetric = (typeof SCORECARD_METRICS)[number];',
-  },
-  {
-    name: 'ScorecardRun',
-    declaration: 'export interface ScorecardRun {\n    readonly window?: ScorecardWindow | undefined;\n    readonly applied: readonly Scorecard[];\n    readonly skipped: readonly {\n        readonly residentId: ResidentId;\n        readonly reason: ScorecardSkipReason;\n    }[];\n    readonly failed: readonly {\n        readonly residentId: ResidentId;\n        readonly error: Error;\n    }[];\n}',
-  },
-  {
-    name: 'ScorecardSkipReason',
-    declaration: 'export type ScorecardSkipReason = \'no-evidence\';',
-  },
-  {
-    name: 'ScorecardWindow',
-    declaration: 'export interface ScorecardWindow {\n    readonly from: number;\n    readonly to: number;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -16172,10 +15018,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
-    name: 'SignalKind',
-    declaration: 'export type SignalKind = (typeof SIGNAL_KINDS)[number];',
-  },
-  {
     name: 'SignInAttemptId',
     declaration: 'export type SignInAttemptId = Branded<\'SignInAttemptId\'>;',
   },
@@ -16188,60 +15030,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\';',
   },
   {
-    name: 'SkillActor',
-    declaration: 'export type SkillActor = MemberRef | {\n    readonly kind: \'system\';\n};',
-  },
-  {
-    name: 'SkillApplyIntent',
-    declaration: 'export interface SkillApplyIntent {\n    readonly kind: \'promote\' | SkillChangeKind;\n    readonly templateId: RoleTemplateId;\n    readonly templateVersion: number;\n    readonly skills: readonly string[];\n}',
-  },
-  {
-    name: 'SkillAttempt',
-    declaration: 'export interface SkillAttempt {\n    readonly taskId: string;\n    readonly code: string;\n    readonly message: string;\n}',
-  },
-  {
     name: 'SkillCandidate',
     declaration: 'export interface SkillCandidate extends SkillSummary {\n    readonly rank: number;\n    readonly locator: unknown;\n    readonly metadata?: Readonly<Record<string, unknown>>;\n}',
   },
   {
     name: 'SkillCatalogSnapshot',
     declaration: 'export interface SkillCatalogSnapshot {\n    readonly skills: SkillSummary[];\n    readonly complete: boolean;\n}',
-  },
-  {
-    name: 'SkillChange',
-    declaration: 'export interface SkillChange {\n    readonly id: SkillChangeId;\n    readonly lineId: SkillLineId;\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly kind: SkillChangeKind;\n    readonly reason: string;\n    readonly status: SkillChangeStatus;\n    readonly inboxItemId?: string | undefined;\n    readonly requestedBy: MemberRef;\n    readonly at: number;\n    readonly intent?: SkillApplyIntent | undefined;\n}',
-  },
-  {
-    name: 'SkillChangeId',
-    declaration: 'export type SkillChangeId = Branded<\'SkillChangeId\'>;',
-  },
-  {
-    name: 'SkillChangeKind',
-    declaration: 'export type SkillChangeKind = (typeof SKILL_CHANGE_KINDS)[number];',
-  },
-  {
-    name: 'SkillChangelogEntry',
-    declaration: 'export interface SkillChangelogEntry {\n    readonly id: string;\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly kind: SkillChangelogKind;\n    readonly at: number;\n    readonly templateVersion: number;\n    readonly note: string;\n    readonly score?: number | undefined;\n    readonly previousScore?: number | undefined;\n    readonly sha256?: string | undefined;\n}',
-  },
-  {
-    name: 'SkillChangelogKind',
-    declaration: 'export type SkillChangelogKind = (typeof SKILL_CHANGELOG_KINDS)[number];',
-  },
-  {
-    name: 'SkillChangeStatus',
-    declaration: 'export type SkillChangeStatus = (typeof SKILL_CHANGE_STATUSES)[number];',
-  },
-  {
-    name: 'SkillDecision',
-    declaration: 'export interface SkillDecision {\n    readonly id: SkillDecisionId;\n    readonly subjectId: string;\n    readonly kind: SkillDecisionKind;\n    readonly at: number;\n    readonly actor: SkillActor;\n    readonly note: string;\n    readonly score?: number | undefined;\n}',
-  },
-  {
-    name: 'SkillDecisionId',
-    declaration: 'export type SkillDecisionId = Branded<\'SkillDecisionId\'>;',
-  },
-  {
-    name: 'SkillDecisionKind',
-    declaration: 'export type SkillDecisionKind = (typeof SKILL_DECISION_KINDS)[number];',
   },
   {
     name: 'SkillDefinition',
@@ -16252,40 +15046,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
   },
   {
-    name: 'SkillEvalMode',
-    declaration: 'export type SkillEvalMode = (typeof SKILL_EVAL_MODES)[number];',
-  },
-  {
-    name: 'SkillEvaluation',
-    declaration: 'export type SkillEvaluation = SkillEvidenceBinding & ({\n    readonly status: \'concluded\';\n    readonly mode: SkillEvalMode;\n    readonly at: number;\n    readonly taskIds: readonly string[];\n    readonly score: number;\n    readonly mustFailed: boolean;\n    readonly incomplete: boolean;\n} | {\n    readonly status: \'inconclusive\';\n    readonly mode: SkillEvalMode;\n    readonly at: number;\n    readonly taskIds: readonly string[];\n    readonly taskId: string;\n    readonly attempts: readonly SkillAttempt[];\n});',
-  },
-  {
-    name: 'SkillEvidenceBinding',
-    declaration: 'export interface SkillEvidenceBinding {\n    readonly candidateRevision: number;\n    readonly candidateSha256: string;\n    readonly evidenceVersion: number;\n}',
-  },
-  {
-    name: 'SkillExperimentRequest',
-    declaration: 'export interface SkillExperimentRequest {\n    readonly kind: \'skill\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: string;\n    readonly b: string;\n    readonly approval?: ApprovalRef | undefined;\n}',
-  },
-  {
-    name: 'SkillExperimentSubject',
-    declaration: 'export interface SkillExperimentSubject {\n    readonly kind: \'skill\';\n    readonly a: string;\n    readonly b: string;\n    readonly baseline: SkillRef | string;\n}',
-  },
-  {
     name: 'SkillGate',
     declaration: 'export interface SkillGate {\n    readonly name: string;\n    readonly admits: (candidate: SkillCandidate, options: SkillViewOptions) => boolean;\n}',
   },
   {
     name: 'SkillInvocationPolicy',
     declaration: 'export interface SkillInvocationPolicy {\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n}',
-  },
-  {
-    name: 'SkillLine',
-    declaration: 'export interface SkillLine {\n    readonly id: SkillLineId;\n    readonly templateId: RoleTemplateId;\n    readonly residentId: ResidentId;\n    readonly circleId: CircleId;\n    readonly origin: SkillOrigin;\n    readonly name: string;\n    readonly description: string;\n    readonly tags: readonly string[];\n    readonly body: string;\n    readonly markdown: string;\n    readonly draftRevision: number;\n    readonly status: SkillStatus;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly evaluation?: SkillEvaluation | undefined;\n    readonly floorScore?: number | undefined;\n    readonly sharedVersion?: number | undefined;\n    readonly promotionSha256?: string | undefined;\n    readonly sharedSha256?: string | undefined;\n    readonly requestId?: string | undefined;\n    readonly inboxItemId?: string | undefined;\n    readonly intent?: SkillApplyIntent | undefined;\n    readonly changeId?: SkillChangeId | undefined;\n}',
-  },
-  {
-    name: 'SkillLineId',
-    declaration: 'export type SkillLineId = Branded<\'SkillLineId\'>;',
   },
   {
     name: 'SkillListRequest',
@@ -16298,10 +15064,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillLookupOptions',
     declaration: 'export interface SkillLookupOptions {\n    readonly cwd?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
-  },
-  {
-    name: 'SkillOrigin',
-    declaration: 'export type SkillOrigin = (typeof SKILL_ORIGINS)[number];',
   },
   {
     name: 'SkillProvider',
@@ -16332,24 +15094,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
   },
   {
-    name: 'SkillStatus',
-    declaration: 'export type SkillStatus = (typeof SKILL_STATUSES)[number];',
-  },
-  {
-    name: 'SkillSubmission',
-    declaration: 'export interface SkillSubmission {\n    readonly templateId: RoleTemplateId;\n    readonly residentId: ResidentId;\n    readonly circleId: CircleId;\n    readonly origin: SkillOrigin;\n    readonly markdown: string;\n}',
-  },
-  {
     name: 'SkillSummary',
     declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n}',
   },
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
-  },
-  {
-    name: 'SkillVisibility',
-    declaration: 'export interface SkillVisibility {\n    readonly approved: readonly ApprovedSkill[];\n    readonly withheld: readonly string[];\n}',
   },
   {
     name: 'SourceHealth',
@@ -16976,10 +15726,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SurfaceSnapshot {\n    readonly generation: number;\n    readonly tree: readonly SerializedNode[] | null;\n}',
   },
   {
-    name: 'SweepOutcome',
-    declaration: 'export type SweepOutcome = {\n    readonly kind: \'awarded\';\n    readonly call: TaskCall;\n    readonly score?: number | undefined;\n    readonly notificationFailure?: string | undefined;\n} | {\n    readonly kind: \'expired\';\n    readonly call: TaskCall;\n} | {\n    readonly kind: \'failed\';\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly reason: TaskCallFailure;\n    readonly call?: TaskCall | undefined;\n};',
-  },
-  {
     name: 'SystemAlertReceipt',
     declaration: 'export interface SystemAlertReceipt {\n    readonly item: HumanInboxItem;\n    readonly created: boolean;\n}',
   },
@@ -17024,28 +15770,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TaskAgreementPatch = Partial<Pick<TaskMetaRecord, \'objective\' | \'acceptanceCriteria\' | \'expectedOutputs\' | \'acceptanceRuleId\' | \'ownerPrincipalId\' | \'collaboratorIds\' | \'priority\' | \'budget\' | \'outputPageId\' | \'cancelReason\' | \'reopenReason\' | \'failedChecks\'>>;',
   },
   {
-    name: 'TaskBid',
-    declaration: 'export interface TaskBid {\n    readonly resident: ResidentId;\n    readonly estimateMicros: number;\n    readonly load: number;\n    readonly acceptanceRate: number;\n    readonly skills: readonly string[];\n    readonly history: string;\n    readonly at: number;\n}',
-  },
-  {
     name: 'TaskBuckets',
     declaration: 'export interface TaskBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly review: number;\n    readonly done: number;\n}',
-  },
-  {
-    name: 'TaskCall',
-    declaration: 'export interface TaskCall {\n    readonly id: TaskCallId;\n    readonly taskRef: string;\n    readonly circleId: CircleId;\n    readonly skills: readonly string[];\n    readonly deadline: number;\n    readonly criteria: string;\n    readonly state: TaskCallState;\n    readonly bids: readonly TaskBid[];\n    readonly awardee?: ResidentId | undefined;\n    readonly capabilityGap?: true | undefined;\n    readonly failure?: TaskCallFailure | undefined;\n    readonly threadId: string;\n    readonly spaceId: string;\n    readonly projectId: string;\n    readonly taskRevision: number;\n    readonly coordinator: MemberRef;\n    readonly actorId: string;\n}',
-  },
-  {
-    name: 'TaskCallFailure',
-    declaration: 'export interface TaskCallFailure {\n    readonly code: (typeof TASK_CALL_FAILURE_CODES)[number];\n    readonly detail: string;\n}',
-  },
-  {
-    name: 'TaskCallId',
-    declaration: 'export type TaskCallId = Branded<\'TaskCallId\'>;',
-  },
-  {
-    name: 'TaskCallState',
-    declaration: 'export type TaskCallState = (typeof TASK_CALL_STATES)[number];',
   },
   {
     name: 'TaskDependency',
@@ -17202,14 +15928,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamWaitResult',
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
-  },
-  {
-    name: 'TemplateBudget',
-    declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
-  },
-  {
-    name: 'TemplateOptions',
-    declaration: 'export interface TemplateOptions {\n    readonly circleId?: CircleId | undefined;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly facilitator?: MemberRef | undefined;\n    readonly schedule?: RitualSchedule | undefined;\n    readonly pageTemplate?: string | undefined;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
   },
   {
     name: 'TerminalBackend',
@@ -17558,10 +16276,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranscriptionRequest',
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
-  },
-  {
-    name: 'TransitionListener',
-    declaration: 'export type TransitionListener = (change: WorkforceTransition) => void;',
   },
   {
     name: 'TranslationProvider',
@@ -18052,10 +16766,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WeeklyInput {\n    readonly time: string;\n    readonly time_zone: string;\n    readonly weekdays: number[];\n}',
   },
   {
-    name: 'WeeklySchedule',
-    declaration: 'export interface WeeklySchedule {\n    readonly kind: \'weekly\';\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekdays: readonly number[];\n}',
-  },
-  {
     name: 'WeeklyScheduleRecord',
     declaration: 'export interface WeeklyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'weekly\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekdays: number[];\n    readonly scheduledAt: string;\n}',
   },
@@ -18116,40 +16826,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkforceAdmissionUse = \'thread\' | \'assignment\';',
   },
   {
-    name: 'WorkforceAssembler',
-    declaration: 'export interface WorkforceAssembler {\n    assemble(requisition: Requisition, approval: RequisitionApproval): Promise<ResidentId>;\n    reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>;\n    provisioned?(requisition: Requisition): ResidentId | undefined;\n}',
-  },
-  {
     name: 'WorkforceHistoryEntry',
     declaration: 'export type WorkforceHistoryEntry = {\n    readonly kind: \'transition\';\n    readonly seq: number;\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n    readonly at: number;\n    readonly by: WorkforceActor;\n    readonly note?: string | undefined;\n    readonly approvalRequestId?: string | undefined;\n} | {\n    readonly kind: \'probation-extended\';\n    readonly seq: number;\n    readonly at: number;\n    readonly by: MemberRef;\n    readonly before: number;\n    readonly until: number;\n} | {\n    readonly kind: \'probation-improvement\';\n    readonly seq: number;\n    readonly at: number;\n    readonly by: MemberRef;\n    readonly action: \'started\' | \'completed\';\n} | {\n    readonly kind: \'review\';\n    readonly seq: number;\n    readonly period: string;\n    readonly outcome: ReviewOutcome;\n    readonly at: number;\n    readonly note?: string | undefined;\n};',
-  },
-  {
-    name: 'WorkforceOffboarder',
-    declaration: 'export interface WorkforceOffboarder {\n    readonly name: string;\n    run(record: WorkforceRecord): Promise<void>;\n}',
-  },
-  {
-    name: 'WorkforceProposal',
-    declaration: 'export interface WorkforceProposal {\n    readonly id: WorkforceProposalId;\n    readonly type: \'offboarding\' | \'rehire\';\n    readonly residentId: ResidentId;\n    readonly reason: ProposalReason;\n    readonly proposedBy: MemberRef;\n    readonly inboxItemId: string;\n    readonly recordSeq: number;\n    readonly state: ProposalState;\n    readonly createdAt: number;\n}',
-  },
-  {
-    name: 'WorkforceProposalId',
-    declaration: 'export type WorkforceProposalId = Branded<\'WorkforceProposalId\'>;',
   },
   {
     name: 'WorkforceRecord',
     declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly roleId?: RoleId | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly probationDeadlineAt?: number | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
   },
   {
-    name: 'WorkforceSignal',
-    declaration: 'export interface WorkforceSignal {\n    readonly id: string;\n    readonly kind: SignalKind;\n    readonly circleId: CircleId;\n    readonly detail: string;\n    readonly at: number;\n    readonly state: \'open\' | \'drafted\';\n    readonly requisitionId?: RequisitionId | undefined;\n}',
-  },
-  {
     name: 'WorkforceState',
     declaration: 'export type WorkforceState = (typeof WORKFORCE_STATES)[number];',
-  },
-  {
-    name: 'WorkforceTransition',
-    declaration: 'export interface WorkforceTransition {\n    readonly subject: {\n        readonly kind: \'resident\';\n        readonly id: ResidentId;\n    } | {\n        readonly kind: \'requisition\';\n        readonly id: RequisitionId;\n    };\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n}',
   },
   {
     name: 'WorkSetRecord',

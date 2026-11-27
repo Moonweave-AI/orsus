@@ -105,7 +105,6 @@ The `objective` domain holds `objectives`, `key_results`, and `north_stars`. One
 ## Further Exploration
 
 - [`org`](../org/README.md) supplies the circle ids an objective may be owned by.
-- [`rituals`](../rituals/README.md) schedules the monthly objectives review; it does not read this tree yet.
 
 <a id="model-experience"></a>
 ## Model Experience

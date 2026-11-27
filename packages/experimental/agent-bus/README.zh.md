@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-将此包与 `ctx.residents`、`ctx.humanInbox` 和 `ctx.storageDomain` 一起挂载。圈子成员和协调人查询来自运行时注册的目录。
+将此包与 `ctx.residents`、`ctx.humanInbox` 和 `ctx.storageDomain` 一起挂载。圈子成员和协调人查询来自已注册的目录。挂载 `ctx.org` 时，插件会注册一个按圈子角色和未结束任命展开成员的目录；它不指定协调人或所有者。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-agent-bus'

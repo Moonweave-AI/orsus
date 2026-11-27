@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-把 Host 插件与 Space、space-peer-auth、objectives、residents 和 automations 一起挂载；缺少任一服务会在加载时失败。设置、自主权、workforce、组织和空间聊天服务在已挂载时读取，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标、仪表盘和自动化编辑器的侧边栏入口，以及应用中心卡片。每个浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
+把 Host 插件与 Space、space-peer-auth、objectives、residents 和 automations 一起挂载；缺少任一服务会在加载时失败。设置、自主权、组织和空间聊天服务在已挂载时读取，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标、仪表盘和自动化编辑器的侧边栏入口，以及应用中心卡片。每个浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
 
 ### 仪表盘
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 
 有写权限的成员可以添加实时卡片、调整顺序、移除卡片、编辑已有摘要，或将仪表盘移到回收站。权限仍有效时，撤销会恢复仪表盘和历史版本。新仪表盘默认为私有。在仪表盘继承空间权限时，获准的共享者可以开启空间成员查看。关闭后将撤回继承的读取权限。所有权和显式授权仍由 Space 管理。
 
-空间实时指标显示完成的任务、目标平均进度、自动化规则健康度（启用的规则数，以及近 7 天已结束运行的成功占比；不计定时任务）和分配给智能体的未完成任务。未组合的能力显示为暂无数据，而不是零。点击指标会在外壳侧边预览中打开有权读取的来源记录；预览自行读取数据，访问权限变化时立即撤下；展开会打开所属页面。本页面为自身和打开的仪表盘注册面包屑。未挂载 workforce 服务时，已存储的 `workforce` 卡片显示为不可用。
+空间实时指标显示完成的任务、目标平均进度、自动化规则健康度（启用的规则数，以及近 7 天已结束运行的成功占比；不计定时任务）和分配给智能体的未完成任务。未组合的能力显示为暂无数据，而不是零。点击指标会在外壳侧边预览中打开有权读取的来源记录；预览自行读取数据，访问权限变化时立即撤下；展开会打开所属页面。本页面为自身和打开的仪表盘注册面包屑。
 
 仅监听本机回环地址的配置可将 `spaceId` 设为 `$local`。`automations.spaceId` 可省略或同设为 `$local`。组织页面会等待本机所有者获得唯一活跃空间的访问权，然后将该空间标识保存到 StorageDomain。之后即使再创建空间，页面也只服务已保存的空间。若该空间归档或本机所有者失去访问权，页面将拒绝访问。受管或共享部署使用显式标识。
 
@@ -108,9 +108,9 @@ Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-`dashboardPage` Remote 命名空间与 objectives 和 workforce 分开。浏览器调用 `list`、`get`、`create`、`edit` 和 `setTrashed`。`edit` 按预期版本提交单张卡片的更改，其余卡片定义保留在 Host。`save` 和 `rewriteSummary` 是留给后续编辑器和例行 duty 的 Host 方法。`rewriteSummary` 把已认证成员和当前时间写到一张 Agent 摘要卡上。不能读某个页面的调用者得到与页面不存在相同的结果。调用者不能读的任务、嵌入页和摘要来源会被略去，或标成拒绝并且不带标题。目标卡片只为目标 `spaceId` 的成员读取共享目标，其他查看者看到不可用卡片。目标和编制失败变成一张不可用卡片。已中止的读取仍然拒绝整次请求。
+`dashboardPage` Remote 命名空间与 objectives 分开。浏览器调用 `list`、`get`、`create`、`edit` 和 `setTrashed`。`edit` 按预期版本提交单张卡片的更改，其余卡片定义保留在 Host。`save` 和 `rewriteSummary` 是留给后续编辑器和例行 duty 的 Host 方法。`rewriteSummary` 把已认证成员和当前时间写到一张 Agent 摘要卡上。不能读某个页面的调用者得到与页面不存在相同的结果。调用者不能读的任务、嵌入页和摘要来源会被略去，或标成拒绝并且不带标题。目标卡片只为目标 `spaceId` 的成员读取共享目标，其他查看者看到不可用卡片。目标失败变成一张不可用卡片。已中止的读取仍然拒绝整次请求。
 
-卡片放在内容页修订正文里，媒体类型是 `application/vnd.cantilune.dashboard+json`。本包不新增页面类型。已保存数据库视图类型 `dashboard` 不变，仍然不存 config。已存储的修订可能含有 `signal-radar` 卡片，目前没有任何途径写入这一类型：读取时先校验再略去它，修订正文及其历史保持不变，包含它的写入会被拒绝。下一次保存的修订不再含有该卡片。Host 解析器是 Space 解析器的副本，因此本包在运行时不依赖账本实现。契约测试比较二者。`local-user`、`account` 或 `agent` 主体可以调用。`automation` 不可以。重写摘要的例行任务必须出示已验证的成员 Peer。
+卡片放在内容页修订正文里，媒体类型是 `application/vnd.cantilune.dashboard+json`。本包不新增页面类型。已保存数据库视图类型 `dashboard` 不变，仍然不存 config。已存储的修订可能含有 `signal-radar` 或 `workforce` 卡片，目前没有任何途径写入这两种类型：读取时先校验再略去它们，修订正文及其历史保持不变，包含它们的写入会被拒绝。下一次保存的修订不再含有这些卡片。Host 解析器是 Space 解析器的副本，因此本包在运行时不依赖账本实现。契约测试比较二者。`local-user`、`account` 或 `agent` 主体可以调用。`automation` 不可以。重写摘要的例行任务必须出示已验证的成员 Peer。
 
 侧栏条目是 `dashboards`，顺序 14；编辑器没有自己的条目。原生控件保留键盘访问。卡片网格在 390px 时收成一列。编辑器把字段纵向排列，并让运行记录在阅读栏内换行。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
 
@@ -141,7 +141,7 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 
 - [Space](../../workspace/space/README.zh.md) 保存内容页和修订正文。
 - [空间对等认证](../space-peer-auth/README.zh.md) 拥有精确一元证明允许列表和已核验的成员身份。
-- [目标](../objectives/README.zh.md) 和 [编制](../workforce/README.zh.md) 拥有卡片所汇总的记录。
+- [目标](../objectives/README.zh.md) 拥有目标卡片所汇总的记录。
 - [自动化](../automations/README.zh.md) 拥有已存储的规则、干运行和分派。此页面不替换 `ctx.automations`。
 - [实验包](../README.zh.md) 说明孵化状态。
 
@@ -160,7 +160,6 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 
 - 燃尽和负荷使用调用者现在能读的任务。它们不是历史序列。
 - 任务样本停在 `taskSampleLimit`。卡片会说明样本已截断。
-- 编制行只统计角色页位于调用者空间内且当前可读的常驻成员。
 - 卡片 id、标题、作者和来源 id 共用 `maxTitleLength`。标识更长的部署应调高这个上限。
 
 目标页：

@@ -86,6 +86,7 @@ export class FakeInbox {
 
   readonly service: HumanInboxService = {
     revokeResident: async () => undefined,
+    expireRetiredRequests: async () => undefined,
     describeToolApproval: () => ({ approved: () => false, release: () => {} }),
     post: (input: NewInboxItem) => {
       if (this.failPost !== undefined) return Promise.reject(this.failPost)

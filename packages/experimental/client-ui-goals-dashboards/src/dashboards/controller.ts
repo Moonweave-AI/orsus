@@ -9,7 +9,6 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import type {} from '@moonweaveai/dsh-experimental-automations'
 import type { KeyResultView } from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
@@ -50,15 +49,10 @@ export const Config = z.object({
 /** The window of rule runs the automation health metric counts. */
 const HEALTH_WINDOW_MS = 604_800_000
 
-/** Host services this controller reads. It does not replace them; rules and workforce records are read when composed. */
+/** Host services this controller reads. It does not replace them; rules are read when composed. */
 export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'residents']
 
 const PRINCIPAL_KINDS = new Set(['local-user', 'account', 'agent'])
-
-interface WorkforceCounts {
-  readonly counts: readonly { readonly state: string; readonly count: number }[]
-  readonly workforceStatus: 'ok' | 'unavailable'
-}
 
 interface PageAccess {
   readonly access: 'visible' | 'denied' | 'missing'
@@ -80,7 +74,7 @@ export class DashboardsController extends TypertRemoteService {
   static readonly inject = inject
 
   /**
-   * @param ctx - Host context with Space, objectives, workforce, and residents.
+   * @param ctx - Host context with Space, objectives, and residents.
    * @param config - validated dashboard limits and objective Space binding.
    */
   constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & LocalPageScope) {
@@ -511,7 +505,6 @@ export class DashboardsController extends TypertRemoteService {
   private gather(member: VerifiedSpaceMember, signal: AbortSignal, document: DashboardDocument): ProjectInput {
     const tasks = this.tasks(member, signal)
     const objectives = this.objectives(member, signal, document.cards.some(card => card.kind === 'line' && card.source === 'goal-history'))
-    const workforce = this.workforce(member, signal)
     const registry = this.ctx.spaceRegistry
     const roster = new Map<string, string | undefined>(registry.listMembers(member.spaceId)
       .filter(row => row.status === 'active')
@@ -519,7 +512,6 @@ export class DashboardsController extends TypertRemoteService {
     return {
       tasks: tasks.tasks, tasksTruncated: tasks.truncated, sampledAt: Date.now(),
       ...objectives,
-      workforce: workforce.counts, workforceStatus: workforce.workforceStatus,
       lanes: [...roster].map(([id, name]) => ({ id, name: name ?? id })),
       page: pageId => this.pageAccess(member, pageId),
       memberName: id => registry.getPrincipal(id)?.displayName ?? id,
@@ -563,25 +555,6 @@ export class DashboardsController extends TypertRemoteService {
     } catch (error: unknown) {
       if (isAbort(error)) throw error
       return { objectives: [], objectivesStatus: 'unavailable' }
-    }
-  }
-
-  private workforce(member: VerifiedSpaceMember, signal: AbortSignal): WorkforceCounts {
-    const workforce = this.ctx.get('workforce')
-    if (workforce === undefined) return { counts: [], workforceStatus: 'unavailable' }
-    try {
-      const counts = new Map<string, number>()
-      for (const record of workforce.records()) {
-        signal.throwIfAborted()
-        const resident = this.ctx.residents.get(record.residentId)
-        if (resident === undefined || resident.charter.personaPage.spaceId !== member.spaceId) continue
-        if (!this.can(resident.charter.personaPage.pageId, member.principalId, 'read')) continue
-        counts.set(record.state, (counts.get(record.state) ?? 0) + 1)
-      }
-      return { counts: [...counts].map(([state, count]) => ({ state, count })), workforceStatus: 'ok' }
-    } catch (error: unknown) {
-      if (isAbort(error)) throw error
-      return { counts: [], workforceStatus: 'unavailable' }
     }
   }
 

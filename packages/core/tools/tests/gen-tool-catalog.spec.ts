@@ -38,14 +38,14 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'list_mcp_resources', 'list_subagent_models', 'load_workspace_dependencies', 'lsp', 'memory_recall', 'memory_remember', 'memory_request_forget', 'plugin_manager', 'plugin_market',
       'present', 'project_checkpoint', 'project_command', 'project_execution_next', 'project_graph_changes',
       'project_graph_expand', 'project_graph_inspect', 'project_graph_overview', 'project_graph_path',
-      'project_review_request', 'pwsh', 'pwsh', 'ralph', 'read', 'read_image', 'read_mcp_resource', 'resident_charter_propose', 'resident_charter_read', 'run_code',
+      'project_review_request', 'pwsh', 'pwsh', 'ralph', 'read', 'read_image', 'read_mcp_resource', 'resident_charter_read', 'run_code',
       'schedule_create', 'schedule_delete', 'schedule_list', 'schedule_update', 'send_message', 'send_message',
       'session_event_read', 'session_event_search', 'session_event_trace', 'session_search', 'session_trace', 'skill',
       'spawn_teammate', 'stagehand_act', 'stagehand_extract', 'stagehand_navigate', 'stagehand_observe',
       'stagehand_screenshot', 'stagehand_tabs', 'str_replace_editor', 'subagent', 'team_task_create', 'team_task_get',
       'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list', 'terminal_open', 'terminal_read',
       'terminal_send', 'terminal_signal', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search', 'workflow',
-      'workforce_draft_requisition', 'workforce_propose_offboarding', 'workforce_read', 'working_directory', 'write',
+      'working_directory', 'write',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {

@@ -162,6 +162,15 @@ Human inbox Service Definition. Providers store items and the audit log; consume
 revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
 
 /**
+ * Expire every open decision whose trigger belongs to a request process that no longer runs, and retain its audit.
+ * Repetition is harmless; settlement wakes approval waiters as rejected. Items of other kinds are untouched.
+ * @param triggerPrefix - non-empty prefix of `basis.trigger` that identifies the process's requests.
+ * @param reason - audit note that says why the requests were closed.
+ * @throws InboxItemInvalid when the prefix is empty.
+ */
+expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void>
+
+/**
  * Describe a tool call before its policy asks for approval, so the approval item carries the whole call.
  * @param detail - identity and arguments of the call about to ask.
  * @returns the claim that reports whether a human approved the item of this call.

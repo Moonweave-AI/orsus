@@ -10,8 +10,10 @@ import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-experimental-org'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import { BusError } from './errors.ts'
+import { orgBusDirectory } from './org-directory.ts'
 import { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
 import { AgentBus } from './service.ts'
 import type { AgentBusService, BusLimits, BusSessionRef } from './types.ts'
@@ -21,6 +23,7 @@ export * from './errors.ts'
 export * from './schema.ts'
 export { frameEnvelope, memberKey } from './frame.ts'
 export { billableTokens } from './tokens.ts'
+export { orgBusDirectory } from './org-directory.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -140,6 +143,9 @@ async function start(ctx: Context, config: Config, options: AgentBusPluginOption
     options.createId ?? randomUUID,
     (error) => { ctx.logger.error(error) },
   )
+  const directory = ctx.inject(['org'], (scope) => {
+    scope.effect(() => bus.registerDirectory(orgBusDirectory(scope.org)), 'agent-bus.org-directory')
+  })
   ctx.effect(function* () {
     yield () => threads.close()
     yield () => envelopes.close()
@@ -150,5 +156,6 @@ async function start(ctx: Context, config: Config, options: AgentBusPluginOption
     })
     yield ctx.provide('agentBus', bus)
     yield () => { bus.stop() }
+    yield () => { void directory.dispose() }
   }, 'agent-bus.service')
 }

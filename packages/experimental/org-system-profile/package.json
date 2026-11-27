@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-org-system-profile",
-  "description": "Organization system bundle: residents, org, workforce, duty, objectives, task market, rituals, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
+  "description": "Organization system bundle: residents, org, workforce, duty, objectives, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -37,7 +37,6 @@
   },
   "dependencies": {
     "@moonweaveai/dsh-agent-preset": "workspace:*",
-    "@moonweaveai/dsh-experimental-a2a": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
@@ -57,14 +56,11 @@
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/dsh-experimental-rituals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-task-market": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-tool-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-persona": "workspace:*",

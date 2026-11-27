@@ -7,7 +7,7 @@ import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DashboardKey } from './locales.ts'
 import {
-  barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel,
+  barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage,
   type DashboardTranslate,
 } from './model.ts'
 import { summaryFacts } from './summary-facts.ts'
@@ -387,7 +387,7 @@ export function DashboardCard({ card, t, actions }: {
   )
 }
 
-const CARD_KINDS = ['metric', 'line', 'bar', 'pie', 'task-list', 'burndown', 'workload', 'workforce'] as const
+const CARD_KINDS = ['metric', 'line', 'bar', 'pie', 'task-list', 'burndown', 'workload'] as const
 
 function CardEditor({ t, add, close, busy, error }: {
   readonly t: DashboardTranslate
@@ -465,7 +465,6 @@ function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
     case 'task-list': return taskList(card, t)
     case 'burndown': return numbers(card, t)
     case 'workload': return workload(card, t)
-    case 'workforce': return workforce(card, t)
     case 'agent-summary': return summary(card, t)
     case 'embedded-page': return embedded(card, t)
     default: return assertNever(card)
@@ -640,17 +639,6 @@ function workload(card: Extract<DashboardCardView, { kind: 'workload' }>, t: Das
         </li>
       ))}
       {card.truncated ? <li>{t('truncated')}</li> : null}
-    </ul>
-  )
-}
-
-function workforce(card: Extract<DashboardCardView, { kind: 'workforce' }>, t: DashboardTranslate): ReactNode {
-  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
-  return (
-    <ul className={css.series}>
-      {card.counts.map(row => (
-        <li key={row.state}><span>{workforceStateLabel(row.state, t)}</span><span>{row.count}</span></li>
-      ))}
     </ul>
   )
 }

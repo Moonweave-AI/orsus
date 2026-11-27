@@ -146,16 +146,6 @@ describe('reading', () => {
     expect(document.querySelector('[data-pane="queue"]')).toBeTruthy()
   })
 
-  it('offers the authorized review conversation only for requisitions', async () => {
-    const openRequisitionReview = vi.fn(async () => false)
-    render(<InboxUnderTest port={port({}, [row({ kind: 'requisition' })])} t={makeTranslate(en)} openRequisitionReview={openRequisitionReview} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
-    selectFirst()
-    fireEvent.click(screen.getByRole('button', { name: en['review.open'] }))
-    expect(openRequisitionReview).toHaveBeenCalledWith('a1')
-    expect((await screen.findByRole('alert')).textContent).toBe(en['review.failed'])
-  })
-
   it('selects the requested item and its current queue when opened from another panel', async () => {
     const takeInitialItem = vi.fn(() => 'l1')
     render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)

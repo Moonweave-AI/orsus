@@ -1,0 +1,31 @@
+/**
+ * The organization-backed bus directory that expands circle targets.
+ * @module @moonweaveai/dsh-experimental-agent-bus/org-directory
+ */
+
+import type { OrgService } from '@moonweaveai/dsh-experimental-org'
+import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import { memberKey } from './frame.ts'
+import type { BusDirectory } from './types.ts'
+
+/**
+ * Expand a circle to the members holding an open assignment in any of its roles, each once in role order.
+ * It names no coordinator or owner.
+ * @param org - organization registry.
+ * @returns a directory the bus can register.
+ */
+export function orgBusDirectory(org: Pick<OrgService, 'roles' | 'assignments'>): BusDirectory {
+  return {
+    members: async (circleId) => {
+      const members = new Map<string, MemberRef>()
+      for (const role of org.roles(circleId)) {
+        for (const assignment of org.assignments(role.id)) {
+          if (assignment.until === undefined) members.set(memberKey(assignment.member), assignment.member)
+        }
+      }
+      return [...members.values()]
+    },
+    coordinatorOf: async () => undefined,
+    owner: async () => undefined,
+  }
+}

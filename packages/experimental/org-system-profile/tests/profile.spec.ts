@@ -5,15 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import * as yaml from 'js-yaml'
 import { Config as todoConfig } from '@moonweaveai/dsh-tool-todo'
-import { Config as a2aConfig } from '@moonweaveai/dsh-experimental-a2a'
 import { Config as agentBusConfig } from '@moonweaveai/dsh-experimental-agent-bus'
 import { Config as automationsConfig } from '@moonweaveai/dsh-experimental-automations'
 import { Config as budgetConfig } from '@moonweaveai/dsh-experimental-budget'
 import { Config as dutyConfig } from '@moonweaveai/dsh-experimental-duty'
 import { Config as orgConfig } from '@moonweaveai/dsh-experimental-org'
 import { Config as residentConfig } from '@moonweaveai/dsh-experimental-resident'
-import { Config as ritualsConfig } from '@moonweaveai/dsh-experimental-rituals'
-import { Config as workforceConfig } from '@moonweaveai/dsh-experimental-workforce'
 
 interface Row {
   id: string
@@ -99,20 +96,16 @@ describe('organization system profile bundle', () => {
     const before = (first: string, second: string): void => expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second))
     before('human-inbox', 'org')
     before('resident', 'duty')
-    before('org', 'task-market')
-    before('agent-bus', 'task-market')
+    before('org', 'agent-bus')
     before('agent-bus', 'space-chat')
-    before('duty', 'rituals')
     before('duty', 'automations')
-    before('workforce', 'tool-workforce')
     before('agent-bus', 'tool-agent-bus')
     before('space-peer-auth', 'client-ui-home-inbox')
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('holds A2A until Workforce can decide which residents it may serve', () => {
-    expect(row('a2a').inject).toEqual(['workforceAdmission'])
-    expect(row('a2a').config).toMatchObject({ requireWorkforceAdmission: true })
+  it('mounts no removed organization package', () => {
+    expect(rows.map(entry => entry.id).filter(id => ['task-market', 'rituals', 'a2a', 'tool-workforce'].includes(id))).toEqual([])
   })
 
   it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {
@@ -139,12 +132,7 @@ describe('organization system profile bundle', () => {
         maxResidents: 24, requireToolPolicy: true, requireBudgetAdmission: true, requireWorkforceAdmission: true,
       })
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
-      expect(workforceConfig(resolved(workforceConfig, 'workforce')))
-        .toMatchObject({ ownerPrincipal: owner, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12 })
-      expect(workforceConfig(resolved(workforceConfig, 'workforce')).assembly).toMatchObject({ spaceId: '$local' })
-      expect(workforceConfig(resolved(workforceConfig, 'workforce')).offboarding)
-        .toEqual({ spaceId: '$local', factPageSize: 100 })
-      expect(ritualsConfig(resolved(ritualsConfig, 'rituals'))).toMatchObject({ ownerPrincipal: owner, defaultTimeZone: 'UTC' })
+      expect(row('workforce').config).toBeUndefined()
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
       expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({
         breakerWindowMinutes: 15, residentBackfill: { dailyCostLimitUsd: 5, monthlyDays: 30, breakerDailyFraction: 0.5 },
@@ -158,8 +146,6 @@ describe('organization system profile bundle', () => {
         heartbeatMinutes: 60, globalDailyActivationCap: 100, maxConcurrentThreads: 2, digestOnlyDays: 14,
       })
       expect(automationsConfig(resolved(automationsConfig, 'automations')).httpAllowedHosts).toEqual([])
-      expect(a2aConfig(resolved(a2aConfig, 'a2a'))).toMatchObject({ residents: [], callers: [], peers: [] })
-      expect(a2aConfig(resolved(a2aConfig, 'a2a')).server).toBeUndefined()
     })
   })
 

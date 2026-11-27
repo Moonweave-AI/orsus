@@ -5,7 +5,7 @@ import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 const SECOND_KEY_PANEL = new Map([
   ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyP', 'planner'], ['KeyC', 'space-chat'],
-  ['KeyO', 'org-chart'], ['KeyM', 'org-residents'], ['KeyW', 'workforce'], ['KeyT', 'teams'],
+  ['KeyO', 'org-chart'], ['KeyT', 'teams'],
   ['KeyG', 'goals'], ['KeyA', 'schedules'], ['KeyD', 'dashboards'], ['KeyL', 'plugins'],
 ])
 const JUMP_PREFIX = 'KeyG'

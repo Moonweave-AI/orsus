@@ -10,7 +10,7 @@ English | [中文](guide.zh.md)
 ## Change
 
 - The Remotes `residentProfile/draftCharter` and `residentProfile/applyCharterProposal`, their request and result types, and `PendingCharterDraft` are removed. `getProfile` no longer returns `pendingCharter`.
-- The controller no longer injects `residentCharters`, and it resolves no `resident-charter` approval section. A pending charter approval in the Inbox cannot be applied. Charters proposed by the `resident_charter_propose` tool have no apply endpoint or page.
+- The controller no longer injects `residentCharters`, and it resolves no `resident-charter` approval section. A pending charter approval in the Inbox cannot be applied. The `resident_charter_propose` tool is [removed](../retired-organization-workflows/guide.md).
 - Capabilities change only through `updateAgent`, which requires the organization owner. A non-owner editor of a persona page can no longer change capabilities or budget.
 - The agent profile has two tabs: prompt and plugin permissions, and roles and work sessions. The charter editor, duties, autonomy matrix, activity summary, and memory fact list are removed from the browser. `listFacts` and `correctFact` remain available as Remotes.
 - The `resident.charter.creator` slot has no occupant, and the profile ignores the owner props `circleName`, `initialTab`, `openDraft`, `openOffboarding`, `lifecycle`, and `loadActivation`. The Client export `LoadCapabilityOptions` is removed.

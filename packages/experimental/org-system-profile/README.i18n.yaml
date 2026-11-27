@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/org-system-profile/README.md
 /:
-  en: f4249c469afd995e
-  zh: 51caadbf00057963
+  en: bebbbe583ba4b80a
+  zh: b7f21abcc09a58d6
 /moonweaveai-dsh-experimental-org-system-profile:
   en: 4906bf6e75b25381
   zh: c06fcaf4d993425a
 /moonweaveai-dsh-experimental-org-system-profile/summary:
-  en: b953d2540e34dc09
-  zh: 985759fe6b9ab531
+  en: f85a61403b216e5c
+  zh: df986aad7f721f46
 /moonweaveai-dsh-experimental-org-system-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -21,11 +21,11 @@
   en: e205d1dd81a30039
   zh: b278ac910b61516c
 /moonweaveai-dsh-experimental-org-system-profile/use-this-package/environment-settings:
-  en: fb6f3ca27529578c
-  zh: 6219e3a7481cfe4b
+  en: 2a6b559b7daecf96
+  zh: afc0f09fe2948268
 /moonweaveai-dsh-experimental-org-system-profile/use-this-package/what-you-get:
-  en: 3fd0f9c5c34d570d
-  zh: bf26243b027e67b1
+  en: d3e73ea5b2ed2ae3
+  zh: 6350c83c8658ddee
 /moonweaveai-dsh-experimental-org-system-profile/use-this-package/web-pages:
   en: 01bca16b15f08845
   zh: f7ee18eaeb31a5bf

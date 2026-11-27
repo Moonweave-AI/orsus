@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-workforce",
-  "description": "Resident lifecycle state machine, requisitions, and owner approval guards",
+  "description": "Resident admission, credential grant enforcement, access revocation, and stored lifecycle records",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -27,17 +27,12 @@
   "files": [
     "lib/index.js",
     "lib/types/**/*.js",
-    "lib/types/**/*.d.ts",
-    "role-eval/v1"
+    "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "yaml": "^2.9.0",
     "zod": "4.4.3"
   },
   "peerDependencies": {
@@ -45,16 +40,11 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-task-market": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*"
@@ -66,35 +56,23 @@
     "@moonweaveai/dsh-credentials": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-budget": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-task-market": {
-      "optional": true
-    },
     "@moonweaveai/dsh-space": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-task-market": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "tsdown": "^0.15.0",

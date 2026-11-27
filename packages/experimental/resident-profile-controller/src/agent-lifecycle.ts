@@ -202,12 +202,10 @@ export class AgentLifecycle {
       const resident = this.requireResident(residentId)
       const row = this.journal.table('lifecycles').get(residentId)
       if (resident.state === 'archived' && (row === undefined || row.phase === 'archived')) return result
-      if (this.ctx.get('workforce')?.record(residentId)?.state === 'offboarding') {
-        throw lifecycleConflict(residentId, 'offboarding')
-      }
+      const offboarding = this.storedOffboardingFence(residentId)
       this.revocation()
       const creation = this.pendingCreation(residentId)
-      const fence = row?.fence ?? (creation === undefined
+      const fence = row?.fence ?? offboarding ?? (creation === undefined
         ? brandString<OffboardingFenceOwner>(`resident-archive:${residentId}:${randomUUID()}`)
         : creationFence(creation[0]))
       const approval = await this.approve(actor, agentApprovalTrigger('archive', residentId), resident.name)
@@ -318,11 +316,23 @@ export class AgentLifecycle {
     }
   }
 
+  /**
+   * Read the fence of a stored `offboarding` record. Restart reconciliation holds that fence under the record's
+   * approval, so archiving must reuse its owner. A record without a recorded human approval refuses the archive.
+   */
+  private storedOffboardingFence(residentId: ResidentId): OffboardingFenceOwner | undefined {
+    const record = this.ctx.get('workforce')?.record(residentId)
+    if (record?.state !== 'offboarding') return undefined
+    const approved = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'offboarding')
+    if (approved?.kind !== 'transition' || approved.by.kind !== 'human' || approved.approvalRequestId === undefined) {
+      throw lifecycleConflict(residentId, 'offboarding')
+    }
+    return brandString<OffboardingFenceOwner>(approved.approvalRequestId)
+  }
+
   private requireWorkforceEligibility(residentId: ResidentId): void {
     const admission = mounted(this.ctx.get('workforceAdmission'), 'revocation')
-    const state = this.ctx.get('workforce')?.record(residentId)?.state
-    if (state === 'archived' || state === 'offboarding'
-      || admission.refusal(residentId, 'thread') !== undefined) throw lifecycleConflict(residentId, 'workforce-refused')
+    if (admission.refusal(residentId, 'thread') !== undefined) throw lifecycleConflict(residentId, 'workforce-refused')
   }
 
   private pendingCreation(residentId: ResidentId) {

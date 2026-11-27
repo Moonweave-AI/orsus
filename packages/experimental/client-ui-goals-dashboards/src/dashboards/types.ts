@@ -22,7 +22,7 @@ export type DashboardCard =
   | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
   | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
   | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
-  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce'; readonly id: string; readonly title: string }
+  | { readonly kind: 'task-list' | 'burndown' | 'workload'; readonly id: string; readonly title: string }
   | {
     readonly kind: 'agent-summary'
     readonly id: string
@@ -146,13 +146,6 @@ export type DashboardCardView =
     readonly kind: 'workload'
     readonly lanes: readonly { readonly id: string; readonly name: string; readonly open: number; readonly unassigned?: boolean }[]
     readonly truncated: boolean
-  }
-  | {
-    readonly id: string
-    readonly title: string
-    readonly kind: 'workforce'
-    readonly counts: readonly { readonly state: string; readonly count: number }[]
-    readonly status: 'ok' | 'unavailable'
   }
   | {
     readonly id: string

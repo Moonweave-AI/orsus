@@ -22,8 +22,6 @@ function input(patch: Partial<ProjectInput> = {}): ProjectInput {
       { id: 'child', title: 'Child', progress: 1, root: false },
     ],
     objectivesStatus: 'ok',
-    workforce: [{ state: 'active', count: 2 }],
-    workforceStatus: 'ok',
     lanes: [{ id: 'ada', name: 'Ada' }, { id: 'idle', name: 'Idle' }],
     page: pageId => pageId === 'visible'
       ? { access: 'visible', title: 'Shown' }
@@ -94,7 +92,6 @@ describe('dashboard card projection', () => {
       { kind: 'task-list', id: 'tasks', title: 'Tasks' },
       { kind: 'burndown', id: 'burn', title: 'Burn' },
       { kind: 'workload', id: 'load', title: 'Load' },
-      { kind: 'workforce', id: 'staff', title: 'Staff' },
       {
         kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'Body', authorId: 'ada', generatedAt: '2026-01-02T03:04:05.006Z',
         sources: ['visible', 'untitled', 'secret', 'absent'],
@@ -136,7 +133,6 @@ describe('dashboard card projection', () => {
         { id: '', name: '', open: 1, unassigned: true },
       ],
     })
-    expect(view.find(card => card.id === 'staff')).toMatchObject({ counts: [{ state: 'active', count: 2 }], status: 'ok' })
     const summary = view.find(card => card.id === 'sum')
     expect(summary).toMatchObject({ kind: 'agent-summary', authorId: 'ada', authorName: 'Ada' })
     if (summary?.kind !== 'agent-summary') throw new Error('summary card missing')
@@ -160,15 +156,13 @@ describe('dashboard card projection', () => {
     const view = projectCards(cards([
       { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
       { kind: 'line', id: 'line', title: 'Line', source: 'objectives' },
-      { kind: 'workforce', id: 'staff', title: 'Staff' },
       { kind: 'workload', id: 'load', title: 'Load' },
     ]), input({
-      objectivesStatus: 'unavailable', workforce: [], workforceStatus: 'unavailable',
+      objectivesStatus: 'unavailable',
       tasks: [], tasksTruncated: false, lanes: [],
     }), signal())
     expect(view.find(card => card.id === 'obj')).toMatchObject({ status: 'unavailable', value: null })
     expect(view.find(card => card.id === 'line')).toMatchObject({ status: 'unavailable', points: [], truncated: false })
-    expect(view.find(card => card.id === 'staff')).toMatchObject({ status: 'unavailable', counts: [] })
     expect(view.find(card => card.id === 'load')).toMatchObject({ lanes: [], truncated: false })
   })
 

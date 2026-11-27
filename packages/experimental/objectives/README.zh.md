@@ -105,7 +105,6 @@ kind: "package-reference"
 ## 延伸阅读
 
 - [`org`](../org/README.zh.md) 提供目标可归属的圈子 id。
-- [`rituals`](../rituals/README.zh.md) 安排月度目标会；它目前还不读取这棵树。
 
 <a id="model-experience"></a>
 ## 模型体验

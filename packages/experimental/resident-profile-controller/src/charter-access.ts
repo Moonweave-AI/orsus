@@ -1,13 +1,11 @@
 /** Resolve charter references and bind grants to the recorded human Inbox decisions. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { InboxItemId, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import {
   ResidentId, type ApprovalRef, type ApprovalVerdict, type CharterResolver, type PageRef, type ScopeRef,
 } from '@moonweaveai/dsh-experimental-resident'
-import type { RequisitionId, WorkforceProposalId } from '@moonweaveai/dsh-experimental-workforce'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 
@@ -38,9 +36,6 @@ const AGENT_UPDATE_TRIGGER = /^resident:update:([^:]+):([1-9]\d*)$/
 export function agentApprovalTrigger(operation: AgentOperation, residentId: string, revision?: number): string {
   return `resident:${operation}:${residentId}${revision === undefined ? '' : `:${revision}`}`
 }
-
-const REQUISITION_TRIGGER = /^workforce:(requisition|assembly-approval):([^:]+):([1-9]\d*)(:retry:[1-9]\d*)?$/
-const LIFECYCLE_TRIGGER = /^workforce:(offboarding|rehire):([^:]+)$/
 
 /** What direct agent management adds to the charter resolvers. */
 export interface AgentOperations {
@@ -111,20 +106,12 @@ function verifyApproval(
   const inbox = ctx.humanInbox
   const item = inbox.get(InboxItemId(approval.requestId))
   if (item === undefined) return undefined
-  const trigger = item.basis.trigger ?? ''
-  const requisition = REQUISITION_TRIGGER.exec(trigger)
-  const lifecycle = LIFECYCLE_TRIGGER.exec(trigger)
-  const agent = item.section === AGENT_APPROVAL_SECTION
   // Every grant this resolver accepts needs the organization owner, so a persona editor cannot change a charter.
-  if (!agent && requisition === null && lifecycle === null) return undefined
+  if (item.section !== AGENT_APPROVAL_SECTION) return undefined
   if (item.state !== 'approved' || !item.to.includes(approval.principal)
     || !inbox.audit(item.id).some(entry => entry.action === 'approved' && entry.actor.kind === 'human'
       && entry.actor.principal === approval.principal && entry.at === approval.at.getTime())) return 'request-not-granted'
-  if (agent) {
-    if (!agentApproval(ctx, item, trigger, persona, approval.principal, approvedPage)) return 'request-not-granted'
-  } else if (requisition !== null) {
-    if (!assemblyApproval(ctx, item, requisition, persona, approval.principal)) return 'request-not-granted'
-  } else if (lifecycle === null || !lifecycleApproval(ctx, item, lifecycle, persona, approval.principal)) {
+  if (!agentApproval(ctx, item, item.basis.trigger ?? '', persona, approval.principal, approvedPage)) {
     return 'request-not-granted'
   }
   return ownerVerdict(ctx, approval.principal, persona)
@@ -144,44 +131,6 @@ function agentApproval(
   const named = AGENT_TRIGGER.exec(trigger)
   if (named === null) return false
   return samePage(approvedPage(named[1] as 'create' | 'archive' | 'restore', ResidentId(String(named[2]))), persona)
-}
-
-function assemblyApproval(ctx: Context, item: HumanInboxItem, parts: RegExpExecArray, persona: PageRef, principal: string): boolean {
-  const key = parts[2]
-  if (key === undefined) return false
-  const id = brandString<RequisitionId>(key)
-  const workforce = ctx.get('workforce')
-  const row = workforce?.requisition(id)
-  const page = ctx.get('roleTemplates')?.personaForAssembly(id)
-  if (row?.state !== 'assembly' || row.approval.decision !== 'approved'
-    || row.approval.revision !== row.revision || row.request.revision !== row.revision || String(row.revision) !== parts[3]
-    || !samePage(page, persona) || workforce?.records().some(record => record.requisitionId === id) === true) return false
-  const registry = ctx.spaceRegistry
-  if (!row.scopes.every(({ scope, access }) => {
-    const target = scopePage(registry, scope)
-    return target?.spaceId === persona.spaceId && permitsPageAction(registry, target.id, principal, access)
-  })) return false
-  if (parts[1] === 'requisition') {
-    return parts[4] === undefined && item.kind === 'requisition' && row.request.inboxItemId === item.id
-      && row.approval.inboxItemId === item.id && row.approval.by.kind === 'human' && row.approval.by.principal === principal
-  }
-  return item.kind === 'approval' && row.approval.by.kind === 'agent' && item.from.kind === 'agent'
-    && row.approval.by.resident === item.from.resident && item.to.length === 1
-}
-
-function lifecycleApproval(ctx: Context, item: HumanInboxItem, parts: RegExpExecArray, persona: PageRef, principal: string): boolean {
-  const key = parts[2]
-  if (key === undefined) return false
-  const workforce = ctx.get('workforce')
-  const proposal = workforce?.proposal(brandString<WorkforceProposalId>(key))
-  if (item.kind !== 'approval' || proposal?.state !== 'executed' || proposal.type !== parts[1] || proposal.inboxItemId !== item.id) return false
-  const resident = ctx.residents.get(proposal.residentId)
-  const record = workforce?.record(proposal.residentId)
-  const state = proposal.type === 'offboarding' ? 'offboarding' : 'assembly'
-  const transition = record?.history[proposal.recordSeq]
-  return samePage(resident?.charter.personaPage, persona) && record?.state === state
-    && transition?.kind === 'transition' && transition.to === state && transition.approvalRequestId === item.id
-    && transition.by.kind === 'human' && transition.by.principal === principal
 }
 
 function samePage(page: PageRef | undefined, expected: PageRef): boolean {

@@ -3,6 +3,8 @@
  * messaging, duty, budget, and Workforce enforcement.
  */
 
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { OffboardingFenceOwner } from '@moonweaveai/dsh-experimental-resident'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
@@ -383,9 +385,30 @@ describe('archive and restore', () => {
     expect(await host.refusal('restoreAgent', { residentId })).toMatchObject({ code: 'resident-profile/lifecycle-conflict' })
   })
 
-  it('leaves an offboarding in progress to Workforce', async () => {
+  it('finishes a stored offboarding by archiving under the fence its approval owns', async () => {
     const { host, residentId, id } = await granted()
-    vi.spyOn(host.ctx.workforce, 'record').mockReturnValue({ state: 'offboarding' } as never)
+    const record = {
+      residentId: id, state: 'offboarding' as const, kind: 'standing' as const, role: 'worker', circleId: CircleId('c'),
+      requisitionId: 'req' as never, hiredAt: 0, since: 0, history: [{
+        kind: 'transition' as const, seq: 1, from: 'active' as const, to: 'offboarding' as const, at: 0,
+        by: { kind: 'human' as const, principal: 'owner' }, approvalRequestId: 'offboarding-approval',
+      }],
+    }
+    vi.spyOn(host.ctx.workforce, 'record').mockReturnValue(record)
+    const fence = brandString<OffboardingFenceOwner>('offboarding-approval')
+    await host.ctx.residentControls.fenceOffboarding(id, fence)
+    await host.must('archiveAgent', { residentId })
+    expect(host.ctx.residents.get(id)?.state).toBe('archived')
+    expect(await host.admits(residentId)).toBe(false)
+    // Restart reconciliation repeats this fence for the unchanged record.
+    await expect(host.ctx.residentControls.fenceOffboarding(id, fence)).resolves.toBeUndefined()
+    expect(await host.refusal('restoreAgent', { residentId }))
+      .toMatchObject({ details: { reason: 'workforce-refused' } })
+  })
+
+  it('refuses to archive an offboarding record without a recorded human approval', async () => {
+    const { host, residentId, id } = await granted()
+    vi.spyOn(host.ctx.workforce, 'record').mockReturnValue({ state: 'offboarding', history: [] } as never)
     expect(await host.refusal('archiveAgent', { residentId }))
       .toMatchObject({ code: 'resident-profile/lifecycle-conflict', details: { reason: 'offboarding' } })
     expect(host.ctx.residents.get(id)?.state).toBe('active')

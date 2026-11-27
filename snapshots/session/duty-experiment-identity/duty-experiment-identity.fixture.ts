@@ -7,7 +7,6 @@ import { Config as DutyConfig, createDutyPlugin, TriggerEventId, type TriggerEve
 import { Config as ResidentConfig, DutyId, apply as resident, residentIdentityFields } from '../../../packages/experimental/resident/src/index.ts'
 import { TopicKey } from '../../../packages/experimental/resident/src/types.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
-import { experimentAdmissionHook } from '../../../packages/experimental/workforce/src/experiments-admission.ts'
 
 const VERSIONS = [
   { variant: 'a', purpose: 'Triage telemetry alerts first.' },
@@ -15,7 +14,7 @@ const VERSIONS = [
 ] as const
 
 /**
- * Admit three duty triggers back to back. The trial hook amends the charter to the next version before each
+ * Admit three duty triggers back to back. The delivery hook amends the charter to the next version before each
  * trigger is queued, so a queued message must render its own version rather than the live charter.
  * @param ctx - scenario Host.
  */
@@ -53,21 +52,15 @@ export function apply(ctx: Context): void {
       eventId: event.id, dutyId, act: true,
     }))))
     const assigned = new Set<string>()
-    duties.beforeDelivery(experimentAdmissionHook({
-      async noteTrigger(trigger) {
-        const version = VERSIONS[assigned.size % 2]!
-        assigned.add(trigger.triggerId)
-        const current = residents.get(trigger.residentId)!
-        const amended = await residents.amendCharter(
-          trigger.residentId, { purpose: version.purpose }, current.charter.revision,
-        )
-        const now = clock.now().getTime()
-        return {
-          triggerId: trigger.triggerId, variant: version.variant, at: now, appliedAt: now,
-          identity: residentIdentityFields(amended),
-        }
-      },
-    }))
+    duties.beforeDelivery(async (trigger) => {
+      const version = VERSIONS[assigned.size % 2]!
+      assigned.add(trigger.event.id)
+      const current = residents.get(trigger.residentId)!
+      const amended = await residents.amendCharter(
+        trigger.residentId, { purpose: version.purpose }, current.charter.revision,
+      )
+      trigger.experiment = { variant: version.variant, ...residentIdentityFields(amended) }
+    })
     const stopped = Promise.withResolvers<void>()
     const cancel = () => stopped.reject(signal.reason)
     signal.addEventListener('abort', cancel, { once: true })

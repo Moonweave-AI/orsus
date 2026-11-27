@@ -188,7 +188,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
-| `@moonweaveai/dsh-experimental-a2a` | yes | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a peer client |
 | `@moonweaveai/dsh-experimental-agent-bus` | yes | Envelopes, threads, and delivery limits between resident agents, circles, and humans |
 | `@moonweaveai/dsh-experimental-agent-team` | yes | Implicit-root Agent Teams roster, direct peer messaging, and shared task DAG |
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |
@@ -208,8 +207,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
 | `@moonweaveai/dsh-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
-| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire |
-| `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |
+| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization page: team, role, agent and member graph, role list, roster, drawers, and organization safety controls |
+| `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web agent profile and creation: model, system prompt, and plugin permissions, with roles and work sessions |
 | `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
@@ -226,22 +225,19 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | yes | Host controller for resident profiles, memory corrections, and charter drafts |
-| `@moonweaveai/dsh-experimental-rituals` | yes | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective |
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
 | `@moonweaveai/dsh-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
-| `@moonweaveai/dsh-experimental-task-market` | yes | Task market: calls for proposals, bids, and compare-and-set awards on project-graph tasks |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | no | Model tools that send, read, and list agent-bus threads for the calling resident |
 | `@moonweaveai/dsh-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
 | `@moonweaveai/dsh-experimental-tool-memory` | yes | Experimental model tools memory_recall, memory_remember, and memory_request_forget over a resident's ctx.memory |
-| `@moonweaveai/dsh-experimental-tool-resident` | no | Model tools to read a resident charter and propose revisions |
-| `@moonweaveai/dsh-experimental-tool-workforce` | no | Model tools to draft requisitions, propose offboarding, and read workforce state |
+| `@moonweaveai/dsh-experimental-tool-resident` | no | Model tool to read a resident's applied charter |
 | `@moonweaveai/dsh-experimental-tool-worktree` | no | Model tool that creates and enters a new Git worktree |
 | `@moonweaveai/dsh-experimental-translator` | yes | Machine translation with reusable Session results |
 | `@moonweaveai/dsh-experimental-watchdog` | yes | Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend |
-| `@moonweaveai/dsh-experimental-workforce` | yes | Resident lifecycle state machine, requisitions, and owner approval guards |
+| `@moonweaveai/dsh-experimental-workforce` | yes | Resident admission, credential grant enforcement, access revocation, and stored lifecycle records |
 | `@moonweaveai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Cantilune interception seams |
 | `@moonweaveai/dsh-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the Cantilune interception seams |

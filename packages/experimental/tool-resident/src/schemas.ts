@@ -1,4 +1,4 @@
-/** Model-visible charter field and receipt schemas. */
+/** Model-visible charter field schemas. */
 
 import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS } from '@moonweaveai/dsh-experimental-resident'
 import type { ParameterSchemaSpec } from '@moonweaveai/dsh-tools'
@@ -69,17 +69,4 @@ export const READ_OUTPUT = object({
   ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { ...value, required: true } as const])),
   residentId: requiredText,
   revision: requiredInteger,
-})
-
-/** Charter field replacements and human-readable reason. */
-export const PROPOSE_PARAMETERS = {
-  patch: { ...object(fields), required: true, description: 'Replace only the specified charter fields.' },
-  reason: { ...requiredText, description: 'Why a human should approve the proposed change.' },
-} as const
-
-/** Receipt for a stored proposal. */
-export const PROPOSE_OUTPUT = object({
-  proposalId: requiredText,
-  baseRevision: requiredInteger,
-  state: { ...requiredText, const: 'draft' },
 })

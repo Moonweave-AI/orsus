@@ -1,4 +1,4 @@
-/** Persist a resident's guarded proposal and approval decisions through the shipped Headless profile with a keyless adapter. */
+/** Persist a resident's approval decisions through the shipped Headless profile with a keyless adapter. */
 
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,7 +11,6 @@ import { materializeProfilePatch } from '@moonweaveai/dsh-session-snapshot'
 import { descriptorOf } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import { expect, it } from 'vitest'
-import { inboxAuditEntrySchema, inboxItemDomainSpec, inboxItemSchema } from '../../human-inbox/src/schema.ts'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
 const repo = new URL('../../../../', import.meta.url)
@@ -39,20 +38,9 @@ async function seedResident(cwd: string): Promise<void> {
   }
 }
 
-async function assertStoredProposal(cwd: string, draftId: string, session: string): Promise<void> {
+async function assertCharterUnchanged(cwd: string): Promise<void> {
   const backend = new JsonStorageBackend(join(cwd, '.dsh', 'storages'))
   try {
-    const inbox = await backend.kv.open(descriptorOf(inboxItemDomainSpec))
-    const { tables: inboxTables } = await inbox.loadAll()
-    expect(inboxItemSchema.parse(inboxTables.items?.[draftId])).toMatchObject({
-      id: draftId, kind: 'draft', state: 'open', title: 'Draft: resident_charter_propose',
-      to: ['principal-owner'], from: { kind: 'agent', resident }, basis: { trigger: `session ${session}` },
-      body: expect.stringContaining('Arguments: {"patch":{"purpose":"Review project plans"},"reason":"Update responsibilities"}'),
-    })
-    const draftAudit = Object.values(inboxTables.inbox_audit ?? {})
-      .map(entry => inboxAuditEntrySchema.parse(entry))
-      .filter(entry => entry.itemId === draftId)
-    expect(draftAudit).toMatchObject([{ itemId: draftId, action: 'posted', actor: { kind: 'agent', resident } }])
     const residents = await backend.kv.open(descriptorOf(residentDomainSpec))
     const { tables: residentTables } = await residents.loadAll()
     expect(residentTables.charter_revisions).toEqual({
@@ -63,7 +51,7 @@ async function assertStoredProposal(cwd: string, draftId: string, session: strin
   }
 }
 
-it('stores a guarded proposal as an inbox draft and persists both approval outcomes', async () => {
+it('reads the charter and persists both approval outcomes', async () => {
   const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-org-profile-smoke-')))
   try {
     const patchDirectory = join(cwd, '.patches')
@@ -92,16 +80,11 @@ it('stores a guarded proposal as an inbox draft and persists both approval outco
       session: string
       memory: string
       charterRead: boolean
-      proposalCode: string
-      draftIds: string[]
       approvals: { type: string; id: string }[]
     }
-    expect(created).toMatchObject({ resident, memory: 'SqliteMemory', charterRead: true, proposalCode: 'AUTONOMY_DRAFTED' })
+    expect(created).toMatchObject({ resident, memory: 'SqliteMemory', charterRead: true })
     expect(created.session).not.toBe('')
-    const [draftId] = created.draftIds
-    expect(created.draftIds).toHaveLength(1)
-    if (draftId === undefined) throw new Error('Human Inbox did not return the posted draft ID')
-    await assertStoredProposal(cwd, draftId, created.session)
+    await assertCharterUnchanged(cwd)
     const [first, , second] = created.approvals
     expect(first?.id).toEqual(expect.any(String))
     expect(second?.id).toEqual(expect.any(String))

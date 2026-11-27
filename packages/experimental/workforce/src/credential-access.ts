@@ -15,7 +15,7 @@ import { residentBindingForSession, type ResidentBindingService } from '@moonwea
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { openChecked } from './assembly-open.ts'
+import { openChecked } from './domain-open.ts'
 import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
 
 /** The open grant domain, closed by the caller, and the ledger over it. */

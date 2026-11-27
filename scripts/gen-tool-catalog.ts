@@ -36,8 +36,6 @@ import { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
 import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
 import * as ToolResident from '@moonweaveai/dsh-experimental-tool-resident'
 import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
-import * as ToolWorkforce from '@moonweaveai/dsh-experimental-tool-workforce'
-import type { WorkforceService } from '@moonweaveai/dsh-experimental-workforce'
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
 import { AttachmentStore } from '@moonweaveai/dsh-attachment'
@@ -771,7 +769,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     dir: 'tool-resident',
     source: 'packages/experimental/tool-resident/src/index.ts',
     requires: ['ctx.tools', 'ctx.residentCharters', 'a calling Agent whose Session a resident owns'],
-    writes: ['tool/call', 'charter proposal records', 'tool/result'],
+    writes: ['tool/call', 'tool/result'],
     async mount(ctx) {
       const unavailable = (): never => { throw new Error('gen-tool-catalog: resident operations are unavailable during schema harvest') }
       ctx.provide('residentCharters', {
@@ -780,32 +778,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       } satisfies ResidentCharterService)
       await ctx.plugin(ToolResident)
     },
-    note: 'Explicit experimental composition. Reads the calling resident’s applied charter and stores proposed revisions for human review.',
-  },
-  {
-    pkg: '@moonweaveai/dsh-experimental-tool-workforce',
-    dir: 'tool-workforce',
-    source: 'packages/experimental/tool-workforce/src/index.ts',
-    requires: ['ctx.tools', 'ctx.workforce', 'ctx.residentBindings', 'a calling Agent whose Session a resident owns'],
-    writes: ['tool/call', 'requisition records', 'workforce proposals', 'human inbox items', 'tool/result'],
-    async mount(ctx) {
-      const unavailable = (): never => { throw new Error('gen-tool-catalog: workforce operations are unavailable during schema harvest') }
-      ctx.provide('workforce', {
-        draftRequisition: unavailable, reviseRequisition: unavailable, decide: unavailable, assemble: unavailable,
-        startProbation: unavailable, extendProbation: unavailable, endProbation: unavailable, completeProbation: unavailable,
-        startProbationImprovement: unavailable, startImprovement: unavailable, finishImprovement: unavailable, review: unavailable,
-        markDormant: unavailable, wake: unavailable, proposeOffboarding: unavailable, offboard: unavailable, rejectProposal: unavailable,
-        resumeOffboarding: unavailable, proposeRehire: unavailable, rehire: unavailable, requisition: unavailable,
-        requisitions: unavailable, record: unavailable, assembling: unavailable, records: unavailable, proposal: unavailable,
-        signals: unavailable, proposalSession: unavailable, proposalForSession: unavailable,
-        requisitionReviewSession: unavailable, requisitionForReviewSession: unavailable,
-        scanCapabilityGaps: unavailable, recordLoad: unavailable, onTransition: unavailable, registerAssembler: unavailable,
-        registerOffboarder: unavailable,
-      } satisfies WorkforceService)
-      ctx.provide('residentBindings', { boundResidentId: () => undefined })
-      await ctx.plugin(ToolWorkforce)
-    },
-    note: 'Explicit experimental composition. Drafts a requisition or an offboarding proposal for the owner to decide and reads workforce state. There is no decision operation.',
+    note: 'Explicit experimental composition. Reads the calling resident’s applied charter.',
   },
   {
     pkg: '@moonweaveai/dsh-experimental-tool-agent-bus',

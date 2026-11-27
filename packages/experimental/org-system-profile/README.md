@@ -1,5 +1,5 @@
 ---
-description: "Experimental bundle that mounts the organization system on a Web or Desktop profile: residents, org, workforce, duties, objectives, task market, rituals, automations, budgets, Space chat, and the Web pages that activate today."
+description: "Experimental bundle that mounts the organization system on a Web or Desktop profile: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the Web pages that activate today."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce enforcement, duties, objectives, automations, Space chat, and the bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no agent is created without a human, and no HTTP host is reachable from an automation.
 
 ## Table of Contents
 
@@ -52,7 +52,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 | Variable | Default | Effect |
 |---|---|---|
-| `DSH_ORG_OWNER_PRINCIPAL` | Local Space owner | Human principal that receives escalations from Org, Workforce, and Rituals. |
+| `DSH_ORG_OWNER_PRINCIPAL` | Local Space owner | Human principal that receives escalations from Org. |
 | `DSH_ORG_TRIAGE_MODEL` | `cantilune-official/deepseek-flash` | Low-cost model route that `duty` uses to triage events for a resident. Booting with no residents makes no model call. |
 | `DSH_WATCHDOG_TOKEN` | unset | The `watchdog` row stays disabled until this credential is set. Also set `DSH_WATCHDOG_TOKEN_EXPIRES_AT`; the [watchdog](../watchdog/README.md#use-this-package) row fails at load without a valid expiry. |
 
@@ -61,13 +61,13 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | Rows | Packages | Role |
 |---|---|---|
 | `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows; `autonomy` also sets `verifyHumanPrompts` | Residents, memory, human approvals, and the profile controller. |
-| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; requisitions, probation, scorecards, and offboarding. The assembler provisions approved hires in the bound Space using the selected role template. Approved offboarding hands off open work, creates a private draft for owner review, revokes access, and archives the resident. Limits: 2 hires a week, 12 members per circle. |
+| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
-| `objectives`, `task-market` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md) | Shared objectives, and bids and awards. |
-| `rituals`, `automations` | [`rituals`](../rituals/README.md), [`automations`](../automations/README.md) | Standups and reviews; rules with no allowed HTTP host. |
-| `budget`, `agent-bus`, `space-chat`, `a2a` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md), [`a2a`](../a2a/README.md) | Spend ledger and breaker with account backfill for existing residents (5 USD a day unless the charter sets a limit), bounded resident messaging (6 hops, 30 messages an hour per pair), Space channels, and an A2A client that requires Workforce admission, with no server, caller, or peer. |
+| `objectives` | [`objectives`](../objectives/README.md) | Shared objectives. |
+| `automations` | [`automations`](../automations/README.md) | Rules with no allowed HTTP host. |
+| `budget`, `agent-bus`, `space-chat` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md) | Spend ledger and breaker with account backfill for existing residents (5 USD a day unless the charter sets a limit), bounded resident messaging (6 hops, 30 messages an hour per pair), and Space channels. |
 | `watchdog` | [`watchdog`](../watchdog/README.md) | Host side of the independent monitor; off without `DSH_WATCHDOG_TOKEN`. |
-| `tool-workforce`, `tool-agent-bus` | [`tool-workforce`](../tool-workforce/README.md), [`tool-agent-bus`](../tool-agent-bus/README.md) | Model tools for workforce actions and bus messages. |
+| `tool-agent-bus` | [`tool-agent-bus`](../tool-agent-bus/README.md) | Model tools for bus messages. |
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.md) | Sidebar pages Home, Inbox, and Planner. |
 | `client-ui-space-views`, `client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.md), [`client-ui-command-palette`](../client-ui-command-palette/README.md) | Space saved-view renderers and the command palette. |
 

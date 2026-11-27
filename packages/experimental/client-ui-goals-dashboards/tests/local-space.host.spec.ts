@@ -40,7 +40,6 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   ctx.provide('verifiedSpaceMember', () => member)
   ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
-  ctx.provide('workforce', { records: () => [] } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('automations', { list: () => [], get: () => undefined, runs: () => [] } as never)
   const create = async (title: string): Promise<string> => {

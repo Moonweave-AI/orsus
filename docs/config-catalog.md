@@ -276,7 +276,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:153`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:154`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -1035,111 +1035,13 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-data-tree -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
-<a id="moonweaveaidsh-experimental-a2a"></a>
-
-## `@moonweaveai/dsh-experimental-a2a`
-
-- `inject`: `storageDomain` · `residents` · `agentBus`
-- `source`: [`packages/experimental/a2a/src/config.ts:65`](../packages/experimental/a2a/src/config.ts)
-
-```ts config-catalog
-/** Adapter configuration. Misconfiguration fails when the plugin loads. */
-export interface Config {
-  /** Bus budget account charged for tasks. */
-  readonly budgetRef: string
-  /**
-   * Serve a resident only when Workforce admission is mounted and allows it. While required and unavailable, every
-   * exposed resident is refused. Workforce is the only refusal of a resident whose probation failed or ended.
-   */
-  readonly requireWorkforceAdmission: boolean
-  /** Residents served over A2A. */
-  readonly residents: ExposedResident[]
-  /** Authorized callers. Required when `server` is set. */
-  readonly callers: CallerConfig[]
-  /** Longest accepted message text. */
-  readonly maxTextChars: number
-  /** Most messages one task keeps. */
-  readonly maxMessagesPerTask: number
-  /** Most non-terminal tasks one caller may hold. */
-  readonly maxOpenTasksPerCaller: number
-  /** `ListTasks` page size when the caller names none. */
-  readonly defaultPageSize: number
-  /** Largest `ListTasks` page size. */
-  readonly maxPageSize: number
-  /** HTTP listener of the A2A endpoint. Required when `residents` or `callers` are set. */
-  readonly server?: ServerConfig | undefined
-  /** Signs Agent Cards when set. */
-  readonly cardSigning?: CardSigningConfig | undefined
-  /** External agents the client may call. */
-  readonly peers: PeerConfig[]
-  /** Time one peer call may take. */
-  readonly peerTimeoutMs: number
-  /** Largest accepted peer response body. */
-  readonly peerMaxResponseBytes: number
-}
-
-/** One resident reachable over A2A. */
-export interface ExposedResident {
-  /** Resident id. The resident must exist when the plugin loads. */
-  readonly id: string
-  /** Card description; the charter purpose when absent. */
-  readonly description?: string | undefined
-}
-
-/** One external agent allowed to call the endpoint. */
-export interface CallerConfig {
-  /** Stable caller id matching {@link IDENTIFIER_PATTERN}. */
-  readonly id: string
-  /** Lowercase hex SHA-256 of the caller's bearer token. The token itself is never configured. */
-  readonly tokenSha256: string
-}
-
-/** The HTTP listener. Absent means the adapter serves in-process only. */
-export interface ServerConfig {
-  /** Interface the listener binds. The default accepts connections from this machine only. */
-  readonly host: string
-  /** TCP port; 0 asks the operating system for a free port. */
-  readonly port: number
-  /** Path prefix. The endpoint of resident `r` is `<basePath>/r`. */
-  readonly basePath: string
-  /** Externally reachable origin written into Agent Cards. */
-  readonly publicUrl: string
-  /** Largest accepted request body. */
-  readonly maxBodyBytes: number
-  /** Time a request may take to arrive completely. */
-  readonly requestTimeoutMs: number
-  /** Whether an Agent Card is served without authentication. */
-  readonly publicCard: boolean
-}
-
-/** Key file that signs Agent Cards. */
-export interface CardSigningConfig {
-  /** `kid` of the signature. */
-  readonly keyId: string
-  /** Path of a PEM-encoded P-256 private key, read once when the plugin loads. */
-  readonly privateKeyFile: string
-}
-
-/** One external A2A agent that this deployment may call. */
-export interface PeerConfig {
-  /** Name used by the caller of the client. */
-  readonly name: string
-  /** JSON-RPC endpoint. `https:` is required except for a loopback host. */
-  readonly url: string
-  /** Name of the environment variable that holds the peer's bearer token. */
-  readonly bearerTokenEnv?: string | undefined
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
-
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-bus -->
 <a id="moonweaveaidsh-experimental-agent-bus"></a>
 
 ## `@moonweaveai/dsh-experimental-agent-bus`
 
 - `inject`: `storageDomain` · `residents` · `humanInbox`
-- `source`: [`packages/experimental/agent-bus/src/index.ts:39`](../packages/experimental/agent-bus/src/index.ts)
+- `source`: [`packages/experimental/agent-bus/src/index.ts:42`](../packages/experimental/agent-bus/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the agent bus. Misconfiguration fails when the loader reads it. */
@@ -1630,48 +1532,16 @@ export interface KnowledgeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-org`
 
-- `source`: [`packages/experimental/client-ui-org/src/index.ts:42`](../packages/experimental/client-ui-org/src/index.ts)
+- `source`: [`packages/experimental/client-ui-org/src/chart/controller.ts:31`](../packages/experimental/client-ui-org/src/chart/controller.ts)
 
 ```ts config-catalog
-/** Organization-chart and Workforce tunables. */
-export type PluginConfig = OrgChartControllerConfig & WorkforceControllerConfig
-
-/** Plugin configuration after defaults are applied. */
-export interface OrgChartControllerConfig extends OrganizationAccessConfig {
-  /** Organization-chart data tunables. */
-  readonly orgChart: OrgChartConfig
-}
-
-/** Plugin configuration of this controller after defaults are applied. */
-export interface WorkforceControllerConfig extends OrganizationAccessConfig {
-  /** Workforce page tunables. */
-  readonly workforce: WorkforceConfig
-}
+/** Configuration accepted by the organization chart controller. */
+export type OrgChartControllerConfig = OrganizationAccessConfig
 
 /** Space selected by the Host operator for these organization pages. */
 export interface OrganizationAccessConfig {
   /** Exact Space id. A local profile may supply the binding when this is absent. */
   readonly spaceId?: string | null
-}
-
-/** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
-export interface OrgChartConfig {
-  /** Most duty ledger records checked per resident when a payer account is unavailable. */
-  ledgerReadLimit: number
-  /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
-  budgetNearPercent: number
-}
-
-/** Tunables of the Workforce page, set under `workforce` in the plugin configuration. */
-export interface WorkforceConfig {
-  /** Most inbox items scanned per call to find pending offboarding and rehire proposals. */
-  inboxScanLimit: number
-  /** Most requisitions returned by one list call. */
-  requisitionLimit: number
-  /** Longest accepted text field of a requisition or proposal, in UTF-16 code units. */
-  maxTextLength: number
-  /** Most entries accepted in one list field of a requisition. */
-  maxListItems: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
@@ -2327,7 +2197,7 @@ export interface EpisodeExtractionConfig {
 
 ## `@moonweaveai/dsh-experimental-resident-profile-controller`
 
-- `inject`: `spaceRegistry` · `residents` · `memory` · `residentCharters` · `storageDomain`
+- `inject`: `spaceRegistry` · `residents` · `memory` · `storageDomain`
 - `refs`: [`ActionClass`](subsystems/resident.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts)
 - `source`: [`packages/experimental/resident-profile-controller/src/config.ts:43`](../packages/experimental/resident-profile-controller/src/config.ts)
 
@@ -2358,47 +2228,6 @@ export interface AgentDefaults {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident-profile-controller -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
-<a id="moonweaveaidsh-experimental-rituals"></a>
-
-## `@moonweaveai/dsh-experimental-rituals`
-
-- `inject`: `storageDomain` · `humanInbox` · `duties` · `org` · `residents`
-- `source`: [`packages/experimental/rituals/src/index.ts:47`](../packages/experimental/rituals/src/index.ts)
-
-```ts config-catalog
-/** Configuration of the ritual engine. */
-export interface Config {
-  /** Human principal who receives an alert when a phase could not reach a member. */
-  ownerPrincipal: string
-  /** IANA zone of the template schedules. */
-  defaultTimeZone: string
-  /** Lines each stand-up participant writes. */
-  standupLines: number
-  /** Minutes from a stand-up or sprint occurrence to the facilitator phase. */
-  facilitatorDelayMinutes: number
-  /** Weeks in a sprint. */
-  sprintWeeks: number
-  /** Local `HH:mm` of the daily stand-up on working days. */
-  standupTime: string
-  /** Local `HH:mm` of the Friday weekly review. */
-  weeklyReviewTime: string
-  /** Local `HH:mm` of the monthly review on the first of the month. */
-  monthlyObjectivesTime: string
-  /** Local `HH:mm` of sprint planning on the first Monday of a sprint. */
-  sprintPlanningTime: string
-  /** Local `HH:mm` of sprint review on the last Friday of a sprint. */
-  sprintReviewTime: string
-  /** Local `HH:mm` of the retrospective on the last Friday of a sprint. */
-  retroTime: string
-  /** Minutes a missed occurrence is still run when the engine starts. */
-  catchUpMinutes: number
-  /** Most participants one ritual may have. */
-  maxParticipants: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 <a id="moonweaveaidsh-experimental-space-chat"></a>
@@ -2544,20 +2373,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text-sensevoice -->
 
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-task-market -->
-<a id="moonweaveaidsh-experimental-task-market"></a>
-
-## `@moonweaveai/dsh-experimental-task-market`
-
-- `inject`: `storageDomain` · `org` · `agentBus` · `projectGraph` · `tools` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/task-market/src/index.ts:46`](../packages/experimental/task-market/src/index.ts)
-
-```ts config-catalog
-/** Deployment settings of the task market. The award floor is a protocol constant, not a tunable. */
-export interface Config {}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-task-market -->
-
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-tool-agent-team -->
 <a id="moonweaveaidsh-experimental-tool-agent-team"></a>
 
@@ -2671,101 +2486,12 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-workforce`
 
-- `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:122`](../packages/experimental/workforce/src/index.ts)
+- `inject`: `storageDomain` · `residents`
+- `source`: [`packages/experimental/workforce/src/index.ts:55`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
-/** Configuration of the workforce plugin. */
-export interface Config {
-  /** Human principal who decides standing requisitions and every offboarding and rehire. */
-  ownerPrincipal: string
-  /** Days a resident may stay dormant before offboarding for dormancy is due. */
-  dormancyRetentionDays: number
-  /** Longest engagement of a temporary resident, in days. */
-  temporaryMaxDays: number
-  /** Highest daily cost limit a temporary requisition may request, in US dollars. */
-  temporaryMaxDailyCostUsd: number
-  /** Lowest probation pass rate, from 0 to 1, that activates a resident. */
-  probationPassRate: number
-  /** Hires and rehires allowed in any 7 days. */
-  maxHiresPerWeek: number
-  /** Non-archived residents allowed in one circle. */
-  maxHeadcountPerCircle: number
-  /** Active threads per member above which a circle counts as loaded for the day. */
-  overloadThreadsPerMember: number
-  /** Consecutive loaded days that raise an overload signal. */
-  overloadDays: number
-  /** Minutes between capability-gap scans when the task market is loaded. */
-  gapScanMinutes: number
-  /** Days in one scorecard review period. */
-  scorecardPeriodDays: number
-  /** Minutes between checks for a period without scorecards. */
-  scorecardCheckMinutes: number
-  /** Missed metrics, of seven, that make a scorecard below target. */
-  scorecardMinMissedMetrics: number
-  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
-  scorecardImprovementPeriods: number
-  /** Seconds a metric source may take to read one resident before that resident fails. */
-  scorecardSourceTimeoutSeconds: number
-  /** Lowest first-pass acceptance rate, from 0 to 1. */
-  scorecardMinFirstPassAcceptance: number
-  /** Highest cost per accepted task, in US dollars. */
-  scorecardMaxCostPerAcceptedTaskUsd: number
-  /** Lowest deadline adherence rate, from 0 to 1. */
-  scorecardMinDeadlineAdherence: number
-  /** Lowest useful-proactive rate, from 0 to 1. */
-  scorecardMinUsefulProactiveRate: number
-  /** Lowest positive share of peer feedback, from 0 to 1. */
-  scorecardMinPeerFeedback: number
-  /** Most safety events in one review period. */
-  scorecardMaxSafetyEvents: number
-  /** Fewest activations per week. */
-  scorecardMinWeeklyActivations: number
-  /** Days two charter or skill versions run on one duty before the trial keeps one. */
-  experimentDays: number
-  /** Minutes between duty-ledger reads and trial settlement. */
-  experimentCheckMinutes: number
-  /** Most duty-ledger rows read for one resident in one check. */
-  experimentLedgerLimit: number
-  /** Most triggers one trial records. */
-  experimentMaxAssignments: number
-  /** Fewest observations on each version before a metric can decide the winner. */
-  experimentMinSample: number
-  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
-  assembly?: AssemblyConfig | undefined
-  /** Execute approved offboarding through the live organization, Space and Session providers. */
-  offboarding?: OffboardingProfileConfig | undefined
-}
-
-/** Settings of resident assembly. The assembler is not registered while the block is absent. */
-export interface AssemblyConfig {
-  /** Space that receives persona pages. */
-  spaceId: string
-  /** Page under which persona pages are created; absent, they are created at the top of the Space. */
-  parentPageId?: string | undefined
-  /** A resident's monthly budget cap is its daily cap times this many days. */
-  monthlyDays: number
-  /** A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. */
-  breakerDailyFraction: number
-  /** Inbox items read per page when looking for an earlier provisioning approval item. */
-  inboxScanPageSize: number
-  /** Maximum total stored template versions, including seeds and historical versions. */
-  maxStoredTemplateVersions: number
-  /** Resume assembly automatically when the owner decides a provisioning approval item. */
-  resumeOnDecision: boolean
-}
-
-/** Settings for private knowledge drafts and memory reads in a real offboarding. */
-export interface OffboardingProfileConfig extends OffboardingHostConfig {
-  /** Space receiving private knowledge drafts, or `$local` to use the bound local organization Space. */
-  readonly spaceId: string
-}
-
-/** Deployment configuration for paginated knowledge export. */
-export interface OffboardingHostConfig {
-  /** Positive safe integer controlling facts read from memory per page. */
-  readonly factPageSize: number
-}
+/** Workforce has no settings. */
+export interface Config {}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 
@@ -6227,7 +5953,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
-| `@moonweaveai/dsh-experimental-tool-workforce` | `tools` · `workforce` · `residentBindings` | [`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@moonweaveai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@moonweaveai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |

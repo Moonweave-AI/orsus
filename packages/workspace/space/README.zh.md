@@ -167,7 +167,7 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 <a id="dashboard-page-documents"></a>
 ## 仪表盘页面文档
 
-仪表盘是普通内容页。它的 `kind` 仍是 `content`，卡片文档是修订正文，修订的 `mediaType` 为 `application/vnd.cantilune.dashboard+json`。这与已保存数据库视图类型 `dashboard` 不同，后者仍然不接受 `config`。`parseDashboardDocument` 拒绝非 JSON、不符合卡片模式或卡片 id 重复的正文。已存储的修订正文可能含有 `signal-radar` 卡片：解析器先校验它，再从结果中略去，不改动已存储的正文；`serializeDashboardDocument` 拒绝写入这类卡片。现有读者仍把 `mediaType` 当作开放字符串，因此一份仪表盘修订不会让旧读者拒绝页面记录。没有新增领域表或页面类型枚举，已声明的页面记录和修订记录也没有变化，所以这种存储不需要持久化类型确认。
+仪表盘是普通内容页。它的 `kind` 仍是 `content`，卡片文档是修订正文，修订的 `mediaType` 为 `application/vnd.cantilune.dashboard+json`。这与已保存数据库视图类型 `dashboard` 不同，后者仍然不接受 `config`。`parseDashboardDocument` 拒绝非 JSON、不符合卡片模式或卡片 id 重复的正文。已存储的修订正文可能含有 `signal-radar` 或 `workforce` 卡片：解析器先校验它，再从结果中略去，不改动已存储的正文；`serializeDashboardDocument` 拒绝写入这类卡片。现有读者仍把 `mediaType` 当作开放字符串，因此一份仪表盘修订不会让旧读者拒绝页面记录。没有新增领域表或页面类型枚举，已声明的页面记录和修订记录也没有变化，所以这种存储不需要持久化类型确认。
 
 <a id="member-properties"></a>
 ## 成员属性

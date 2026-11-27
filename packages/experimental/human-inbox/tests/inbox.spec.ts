@@ -864,3 +864,20 @@ it('expires only open resident-authored decisions and retains audit and waiter o
   expect(inbox.get(other.id)?.state).toBe('open')
   expect(inbox.get(settled.id)?.state).toBe('rejected')
 })
+
+it('expires open decisions of a removed request process and leaves other items', async () => {
+  const inbox = h.ctx.humanInbox
+  const retired = await inbox.post(draft({ kind: 'requisition', basis: { trigger: 'workforce:requisition:r1:1' } }))
+  const notice = await inbox.post(draft({ kind: 'brief', basis: { trigger: 'workforce:probation' } }))
+  const other = await inbox.post(draft({ kind: 'approval', basis: { trigger: 'other:request' } }))
+  const outcome = (inbox as HumanInboxProvider).awaitOutcome(retired.id)
+  await inbox.expireRetiredRequests('workforce:', 'process removed')
+  await inbox.expireRetiredRequests('workforce:', 'process removed')
+  expect(await outcome).toBe('rejected')
+  expect(inbox.audit(retired.id).map(entry => [entry.action, entry.note]))
+    .toEqual([['posted', undefined], ['expired', 'process removed']])
+  await expect(inbox.decide(retired.id, 'approved', alice)).rejects.toThrow()
+  expect(inbox.get(notice.id)?.state).toBe('open')
+  expect(inbox.get(other.id)?.state).toBe('open')
+  await expect(inbox.expireRetiredRequests('', 'x')).rejects.toBeInstanceOf(InboxItemInvalid)
+})

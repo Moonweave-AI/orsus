@@ -320,8 +320,6 @@ export interface RosterAgent {
   readonly model?: string
   /** Effective duty pause, when Duty is mounted. */
   readonly paused?: boolean
-  /** State of the agent's Workforce record, when one exists. */
-  readonly workforceState?: string
   readonly roles: readonly RosterRole[]
   readonly dailySpendUsd?: number
   readonly dailyBudgetUsd?: number

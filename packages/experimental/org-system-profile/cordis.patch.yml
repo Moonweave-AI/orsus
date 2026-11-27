@@ -4,7 +4,7 @@
 # (their row ids collide).
 #
 # A loopback-only Host binds organization data to its first authorized Space. Multi-user
-# deployments select the Space and its owner explicitly. Hiring requires human approval.
+# deployments select the Space and its owner explicitly.
 
 - insert:
     # ── resident stack (identical to org-profile) ───────────────────────────
@@ -127,27 +127,9 @@
 
     - id: workforce
       name: '@moonweaveai/dsh-experimental-workforce'
-      config:
-        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
-        assembly:
-          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
-        offboarding:
-          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
-          factPageSize: 100
-        maxHiresPerWeek: 2
-        maxHeadcountPerCircle: 12
 
     - id: objectives
       name: '@moonweaveai/dsh-experimental-objectives'
-
-    - id: task-market
-      name: '@moonweaveai/dsh-experimental-task-market'
-
-    - id: rituals
-      name: '@moonweaveai/dsh-experimental-rituals'
-      config:
-        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
-        defaultTimeZone: UTC
 
     - id: preset-automation-rule
       name: '@moonweaveai/dsh-agent-preset'
@@ -180,24 +162,11 @@
     - id: space-chat
       name: '@moonweaveai/dsh-experimental-space-chat'
 
-    - id: a2a
-      name: '@moonweaveai/dsh-experimental-a2a'
-      # Exposed residents are served only after Workforce can decide their eligibility.
-      inject: [workforceAdmission]
-      config:
-        requireWorkforceAdmission: true
-        residents: []
-        callers: []
-        peers: []
-
     - id: watchdog
       name: '@moonweaveai/dsh-experimental-watchdog'
       disabled: !!js "!process.env.DSH_WATCHDOG_TOKEN"
 
     # ── model tools ─────────────────────────────────────────────────────────
-    - id: tool-workforce
-      name: '@moonweaveai/dsh-experimental-tool-workforce'
-
     - id: tool-agent-bus
       name: '@moonweaveai/dsh-experimental-tool-agent-bus'
 

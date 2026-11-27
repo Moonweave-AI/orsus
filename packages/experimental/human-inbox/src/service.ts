@@ -446,6 +446,25 @@ export class HumanInboxProvider implements HumanInboxService {
     })
   }
 
+  /** @inheritDoc */
+  async expireRetiredRequests(triggerPrefix: string, reason: string): Promise<void> {
+    if (triggerPrefix.length === 0) throw new InboxItemInvalid('the trigger prefix is empty')
+    await this.serial(async () => {
+      const expired = await this.domain.transaction((tx) => {
+        const items: HumanInboxItem[] = []
+        const now = this.options.clock.now().getTime()
+        for (const [, item] of tx.table('items').entries()) {
+          if (item.state === 'open' && DECISION_KINDS.includes(item.kind)
+            && item.basis.trigger?.startsWith(triggerPrefix) === true) {
+            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, reason))
+          }
+        }
+        return items
+      })
+      for (const item of expired) this.publishSettlement(item)
+    })
+  }
+
   /** Expire every open item whose `expiresAt` has passed; also runs on the sweep timer. */
   expireDue(): Promise<void> {
     return this.serial(async () => {
