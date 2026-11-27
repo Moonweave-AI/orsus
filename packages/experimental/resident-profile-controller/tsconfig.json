@@ -22,6 +22,11 @@
     { "path": "../human-inbox" },
     { "path": "../workforce" },
     { "path": "../../skill/skill" },
-    { "path": "../../../vendor/loader" }
+    { "path": "../../../vendor/loader" },
+    { "path": "../agent-bus" },
+    { "path": "../org" },
+    { "path": "../../llm/llm" },
+    { "path": "../../core/tools" },
+    { "path": "../../storage/storage-domain" }
   ]
 }

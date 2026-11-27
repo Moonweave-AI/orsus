@@ -6,6 +6,12 @@ import { dashboardPageEndpoints } from './dashboard-endpoints.ts'
 
 /** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [
+  'residentProfile/pluginCatalog',
+  'residentProfile/listRoster',
+  'residentProfile/createAgent',
+  'residentProfile/updateAgent',
+  'residentProfile/archiveAgent',
+  'residentProfile/restoreAgent',
   'residentProfile/capabilityInventory',
   'residentProfile/openThread',
   'residentProfile/getProfile',

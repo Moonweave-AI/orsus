@@ -2324,6 +2324,43 @@ export interface EpisodeExtractionConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-resident-profile-controller -->
+<a id="moonweaveaidsh-experimental-resident-profile-controller"></a>
+
+## `@moonweaveai/dsh-experimental-resident-profile-controller`
+
+- `inject`: `spaceRegistry` · `residents` · `memory` · `residentCharters` · `storageDomain`
+- `refs`: [`ActionClass`](subsystems/resident.zh.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:43`](../packages/experimental/resident-profile-controller/src/config.ts)
+
+```ts config-catalog
+/** Configuration input; every field has a default. */
+export interface ConfigInput {
+  /** Deployment values of new agents; omitted fields take their documented defaults. */
+  readonly agentDefaults?: Partial<AgentDefaults>
+}
+
+/** Charter values a direct creation takes from the deployment; no Remote request can set them. */
+export interface AgentDefaults {
+  /** Agent preset of every directly created agent, and of the plugin catalog. */
+  readonly presetId: string
+  /**
+   * Autonomy limits of a new agent. A `write` plugin permission runs without a prompt only where the limit of the
+   * tool's action class allows it.
+   */
+  readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>
+  /** Daily model cost limit of a new agent in US dollars. */
+  readonly dailyCostLimitUsd: number
+  /** Monthly ledger limit as a multiple of the daily limit. */
+  readonly monthlyDays: number
+  /** Breaker window limit as a fraction of the daily limit. */
+  readonly breakerDailyFraction: number
+  /** Preset modules every plugin selection mounts without offering them as plugins. */
+  readonly supportPlugins: string[]
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident-profile-controller -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
 <a id="moonweaveaidsh-experimental-rituals"></a>
 
@@ -6189,7 +6226,6 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
-| `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |

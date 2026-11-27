@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/resident-profile-controller/README.md
 /:
-  en: 54b23fb6c55abe0d
-  zh: bfe9496a9930a86f
+  en: 5f3d7205ad2c407d
+  zh: 56afcd79766143dc
 /moonweaveai-dsh-experimental-resident-profile-controller:
   en: 27e3c43c9b58d5aa
   zh: eee18525cdbd7b12
 /moonweaveai-dsh-experimental-resident-profile-controller/summary:
-  en: 97476c405bd637c4
-  zh: 39eccc47ae81f25c
+  en: f98d37707e340e54
+  zh: f56b62129a4c9c1c
 /moonweaveai-dsh-experimental-resident-profile-controller/table-of-contents:
   en: 23386452a66b2fbd
   zh: 71f91fdbc8b50adf
@@ -18,11 +18,17 @@
   en: 2ddefac446ffcaa8
   zh: e0f0a8326354cb91
 /moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/minimal-configuration:
-  en: 866404819a2c514e
-  zh: 1de1d3661de562c8
+  en: ddf6848b83e90888
+  zh: 07a933461e44820d
+/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/manage-agents:
+  en: 596fa6c894fa22c0
+  zh: ce0fd42d2e6a40c9
+/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/agent-defaults:
+  en: 60f8df349e43125c
+  zh: 70e2d83f6ce6c0fd
 /moonweaveai-dsh-experimental-resident-profile-controller/understand-the-implementation:
-  en: 6b9290672714f184
-  zh: d663574097e0e257
+  en: 993455ff147eee02
+  zh: 960717c410b6c93d
 /moonweaveai-dsh-experimental-resident-profile-controller/further-exploration:
   en: b6c78e6ebbc98940
   zh: 1bffed5c11217d21
@@ -33,8 +39,8 @@
   en: 8f10b499ffa72fc5
   zh: 39ee7b9d0148e567
 /moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work:
-  en: 454947fed660ded8
-  zh: 0c39992d28ac7794
+  en: 302ccb2f50051889
+  zh: 8401a39214ef17d2
 /moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work/dev-note:
   en: b836f01bd0bceb4a
   zh: 8b999d990ef7ce29

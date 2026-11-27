@@ -4274,9 +4274,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Create an `active` resident whose charter starts at revision 1. Residents in the `archived` state do not count toward `maxResidents`.',
-        parameters: [{ name: 'request', description: 'name and initial charter.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
+        parameters: [{ name: 'request', description: 'name, initial charter, and optionally a caller-minted id and initial admission fence.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
         returns: 'the stored resident.',
-        throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
+        throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas, or `request.id` names a stored resident.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
       },
       {
         signature: 'validateCharter(draft: Omit<CharterDraft, \'role\' | \'personaPage\'>): Promise<void>',
@@ -4304,9 +4304,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the patched charter violates the stored record schemas.', 'CharterApprovalRequired when the patch changes a protected field and no approval is supplied.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterInvalid when a changed field names an unknown preset, skill, scope, or escalation target, or the charter exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.'],
       },
       {
-        signature: 'rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView>',
-        description: 'Change a resident\'s display name by compare-and-set on the charter revision. On success the next revision, which repeats the current charter, is appended with `approval` and the record takes the new name in one transaction, so a second writer holding the old revision is refused. Listeners receive `charter-amended`. A charter proposal based on the old revision becomes stale.',
-        parameters: [{ name: 'id', description: 'resident to rename.' }, { name: 'name', description: 'new display name; surrounding whitespace is removed.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'optional human approval, verified and recorded when present.' }],
+        signature: 'rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef, patch?: CharterPatch): Promise<ResidentView>',
+        description: 'Change a resident\'s display name by compare-and-set on the charter revision. On success the next revision, which repeats the current charter apart from the fields in `patch`, is appended with `approval` and the record takes the new name in one transaction, so a second writer holding the old revision is refused. Listeners receive `charter-amended`. A charter proposal based on the old revision becomes stale.',
+        parameters: [{ name: 'id', description: 'resident to rename.' }, { name: 'name', description: 'new display name; surrounding whitespace is removed.' }, { name: 'expectedRevision', description: 'the revision the caller read.' }, { name: 'approval', description: 'optional human approval, verified and recorded when present.' }, { name: 'patch', description: 'charter fields replaced by the same revision, judged as {@link ResidentService.amendCharter} judges them.' }],
         returns: 'the renamed resident at revision `expectedRevision + 1`.',
         throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when `expectedRevision` is not the current revision.', 'ResidentInputInvalid when the name is blank.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterVerificationFailed when the approval cannot be checked.'],
       },
@@ -8872,6 +8872,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['TypeError when the definition has no own `execute` function or already has an attestation.'],
       },
       {
+        signature: 'attestedEffect(definition: Readonly<ToolDefinition>): { readonly plugin: string readonly effect: \'read\' | \'write\' | \'varies\' readonly intrinsic: boolean } | undefined',
+        description: 'Describe the live attestation of a definition without judging a call, for listing which plugin provides it. Authorize calls with effectLease, never with this description.',
+        parameters: [{ name: 'definition', description: 'the exact definition the runtime resolved.' }],
+        returns: 'the providing plugin, whether it is intrinsic, and its effect, `varies` when the arguments decide it; `undefined` without an attestation or after its `execute` function changed.',
+      },
+      {
         signature: 'effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined',
         description: 'Resolve the live attestation of a definition for one call.',
         parameters: [{ name: 'definition', description: 'the exact definition the runtime resolved.' }, { name: 'args', description: 'the parsed arguments of the call.' }],
@@ -10932,10 +10938,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentSetupCommit',
     declaration: 'export interface AgentSetupCommit {\n    commit(): void;\n}',
-  },
-  {
-    name: 'AgentStatus',
-    declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
     name: 'AggregateOp',
@@ -14687,7 +14689,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProvisionRequest',
-    declaration: 'export interface ProvisionRequest {\n    readonly name: string;\n    readonly charter: CharterDraft;\n}',
+    declaration: 'export interface ProvisionRequest {\n    readonly name: string;\n    readonly charter: CharterDraft;\n    readonly id?: ResidentId | undefined;\n    readonly fence?: OffboardingFenceOwner | undefined;\n}',
   },
   {
     name: 'PrunedEntry',
@@ -17531,7 +17533,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRuntime',
-    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void;\n    effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined;\n    restrict(filter: ToolRestriction, options?: {\n        readonly includeLocal?: boolean;\n    }): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
+    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void;\n    attestedEffect(definition: Readonly<ToolDefinition>): {\n        readonly plugin: string;\n        readonly effect: \'read\' | \'write\' | \'varies\';\n        readonly intrinsic: boolean;\n    } | undefined;\n    effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined;\n    restrict(filter: ToolRestriction, options?: {\n        readonly includeLocal?: boolean;\n    }): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
   },
   {
     name: 'ToolRuntimeScheduler',

@@ -11,6 +11,7 @@ import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/
 import type { CharterResolver } from './charter-resolvers.ts'
 import type { ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
+import type { OffboardingFenceOwner } from './controls-types.ts'
 import type {
   ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentView, TopicKey,
 } from './types.ts'
@@ -21,6 +22,16 @@ export interface ProvisionRequest {
   readonly name: string
   /** Charter revision 1. */
   readonly charter: CharterDraft
+  /**
+   * Identity the caller minted and recorded before this call, so an interrupted creation can find its resident.
+   * Omitted, the registry mints one.
+   */
+  readonly id?: ResidentId | undefined
+  /**
+   * Admission fence committed in the same transaction as the resident. The resident refuses thread opens,
+   * Session use, and tools until this owner calls `releaseOffboardingFence`.
+   */
+  readonly fence?: OffboardingFenceOwner | undefined
 }
 
 /**
@@ -82,10 +93,11 @@ export interface ResidentService {
   /**
    * Create an `active` resident whose charter starts at revision 1. Residents in the
    * `archived` state do not count toward `maxResidents`.
-   * @param request - name and initial charter.
+   * @param request - name, initial charter, and optionally a caller-minted id and initial admission fence.
    * @param approval - the human approval for creating the resident, recorded on revision 1.
    * @returns the stored resident.
-   * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
+   * @throws ResidentInputInvalid when the name or charter violates the stored record schemas, or `request.id`
+   *   names a stored resident.
    * @throws CharterApprovalRejected when the approval's principal is not a human editor of the charter's persona page.
    * @throws CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target,
    *   or exceeds an autonomy cap.
@@ -144,13 +156,14 @@ export interface ResidentService {
 
   /**
    * Change a resident's display name by compare-and-set on the charter revision. On success the next
-   * revision, which repeats the current charter, is appended with `approval` and the record takes the
-   * new name in one transaction, so a second writer holding the old revision is refused.
+   * revision, which repeats the current charter apart from the fields in `patch`, is appended with `approval`
+   * and the record takes the new name in one transaction, so a second writer holding the old revision is refused.
    * Listeners receive `charter-amended`. A charter proposal based on the old revision becomes stale.
    * @param id - resident to rename.
    * @param name - new display name; surrounding whitespace is removed.
    * @param expectedRevision - the revision the caller read.
    * @param approval - optional human approval, verified and recorded when present.
+   * @param patch - charter fields replaced by the same revision, judged as {@link ResidentService.amendCharter} judges them.
    * @returns the renamed resident at revision `expectedRevision + 1`.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
@@ -159,7 +172,7 @@ export interface ResidentService {
    * @throws CharterApprovalRejected when the approval's principal is not a human editor of the persona page.
    * @throws CharterVerificationFailed when the approval cannot be checked.
    */
-  rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView>
+  rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef, patch?: CharterPatch): Promise<ResidentView>
 
   /**
    * Return the Agent of the resident's thread for a topic key. A stored thread

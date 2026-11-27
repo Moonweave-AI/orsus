@@ -553,6 +553,15 @@ register(definition: ToolDefinition): () => void
 attestEffect(definition: Readonly<ToolDefinition>, attestation: ToolEffectAttestation): () => void
 
 /**
+ * Describe the live attestation of a definition without judging a call, for listing which plugin provides it.
+ * Authorize calls with {@link effectLease}, never with this description.
+ * @param definition - the exact definition the runtime resolved.
+ * @returns the providing plugin, whether it is intrinsic, and its effect, `varies` when the arguments decide it;
+ * `undefined` without an attestation or after its `execute` function changed.
+ */
+attestedEffect(definition: Readonly<ToolDefinition>): { readonly plugin: string readonly effect: 'read' | 'write' | 'varies' readonly intrinsic: boolean } | undefined
+
+/**
  * Resolve the live attestation of a definition for one call.
  * @param definition - the exact definition the runtime resolved.
  * @param args - the parsed arguments of the call.

@@ -70,8 +70,8 @@ This package does not answer questions, search Sessions, recall memory, or creat
 
 | Call | Result |
 |---|---|
-| `provision({ name, charter }, approval)` | Validates the charter and `approval`, creates an `active` resident at charter revision 1, and records `approval` on it. |
-| `rename(id, name, expectedRevision, approval?)` | Changes the name only when `expectedRevision` is current, appending revision `expectedRevision + 1` that repeats the charter and records a supplied approval. Reports `charter-amended`; proposals based on the old revision become stale. |
+| `provision({ name, charter }, approval)` | Validates the charter and `approval`, creates an `active` resident at charter revision 1, and records `approval` on it. A caller can supply an unused `id`, and a `fence` that refuses admission from the transaction that stores the resident until its owner releases it. |
+| `rename(id, name, expectedRevision, approval?, patch?)` | Changes the name only when `expectedRevision` is current, appending revision `expectedRevision + 1` that repeats the charter apart from the fields of `patch`, judged like an amendment, and records a supplied approval. Reports `charter-amended`; proposals based on the old revision become stale. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
 | `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |

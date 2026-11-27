@@ -70,8 +70,8 @@ kind: "package-reference"
 
 | 调用 | 结果 |
 |---|---|
-| `provision({ name, charter }, approval)` | 校验章程与 `approval`，以章程修订 1 创建 `active` 状态的常驻 agent，并在其上记录 `approval`。 |
-| `rename(id, name, expectedRevision, approval?)` | 仅当 `expectedRevision` 是当前修订时改名，并追加修订 `expectedRevision + 1`：它重复当前章程，并记录所提供的审批。报告 `charter-amended`；基于旧修订的提案随之过期。 |
+| `provision({ name, charter }, approval)` | 校验章程与 `approval`，以章程修订 1 创建 `active` 状态的常驻 agent，并在其上记录 `approval`。调用者可提供未使用的 `id`，以及一个 `fence`：从保存常驻成员的事务起拒绝准入，直到其持有者解除。 |
+| `rename(id, name, expectedRevision, approval?, patch?)` | 仅当 `expectedRevision` 是当前修订时改名，并追加修订 `expectedRevision + 1`：除 `patch` 的字段（按章程修订的规则审核）外，它重复当前章程，并记录所提供的审批。报告 `charter-amended`；基于旧修订的提案随之过期。 |
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
 | `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |

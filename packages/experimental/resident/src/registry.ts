@@ -42,6 +42,18 @@ function storeApproval(approval: ApprovalRef): ApprovalRecord {
 }
 
 /**
+ * Normalize a new display name.
+ * @param name - caller's name.
+ * @returns the name without surrounding whitespace.
+ * @throws ResidentInputInvalid when nothing remains.
+ */
+function displayName(name: string): string {
+  const trimmed = name.trim()
+  if (trimmed === '') throw new ResidentInputInvalid([{ path: 'name', message: 'a name is required' }])
+  return trimmed
+}
+
+/**
  * Build the view of a resident.
  * @param record - the stored resident.
  * @param charter - the charter at `record.charterRevision`.
@@ -118,7 +130,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   async provision(request: ProvisionRequest, approval: ApprovalRef): Promise<ResidentView> {
-    const id = ResidentId(randomUUID())
+    const id = request.id ?? ResidentId(randomUUID())
     const now = Date.now()
     const resident = parseRecord(residentRecordSchema, {
       id, name: request.name, state: 'active', charterRevision: 1, createdAt: now,
@@ -134,9 +146,13 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     await this.validator.checkProvision(revision.charter, approval)
     const view = await this.domain.transaction((tx) => {
       const residents = tx.table('residents')
+      if (residents.get(id) !== undefined) {
+        throw new ResidentInputInvalid([{ path: 'id', message: 'a resident already has this id' }])
+      }
       let live = 0
       for (const [, record] of residents.entries()) if (record.state !== 'archived') live += 1
       if (live >= this.maxResidents) throw new ResidentLimitReached(this.maxResidents)
+      if (request.fence !== undefined) tx.table('offboarding_admission_fences').put(id, request.fence)
       tx.table('charter_revisions').put(charterRevisionKey(id, 1), revision)
       residents.put(id, resident)
       return toView(resident, revision.charter)
@@ -166,12 +182,10 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   /** @inheritDoc */
-  rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView> {
-    return this.serialized(id, async () => {
-      const renamed = name.trim()
-      if (renamed === '') throw new ResidentInputInvalid([{ path: 'name', message: 'a name is required' }])
-      return await this.amend(id, {}, expectedRevision, approval, renamed)
-    })
+  rename(
+    id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef, patch: CharterPatch = {},
+  ): Promise<ResidentView> {
+    return this.serialized(id, async () => await this.amend(id, patch, expectedRevision, approval, displayName(name)))
   }
 
   private async amend(

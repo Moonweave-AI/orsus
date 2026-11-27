@@ -145,3 +145,15 @@ describe('resident charter verification', () => {
     expect(verify()).toBe('request-not-granted')
   })
 })
+
+describe('direct agent management verification', () => {
+  it.each(['resident:create:agent-1', 'resident:rehire:agent-1'])(
+    'refuses %s while no such operation is in progress', async (trigger) => {
+      const { mount, values, verify } = setup()
+      await mount()
+      values.item = {
+        ...values.item, kind: 'draft', section: 'resident-lifecycle', basis: { trigger },
+      }
+      expect(verify()).toBe('request-not-granted')
+    })
+})

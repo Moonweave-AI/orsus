@@ -392,10 +392,11 @@ Failures are typed: see the `ResidentError` subclasses. Every failure that names
 /**
  * Create an `active` resident whose charter starts at revision 1. Residents in the
  * `archived` state do not count toward `maxResidents`.
- * @param request - name and initial charter.
+ * @param request - name, initial charter, and optionally a caller-minted id and initial admission fence.
  * @param approval - the human approval for creating the resident, recorded on revision 1.
  * @returns the stored resident.
- * @throws ResidentInputInvalid when the name or charter violates the stored record schemas.
+ * @throws ResidentInputInvalid when the name or charter violates the stored record schemas, or `request.id`
+ *   names a stored resident.
  * @throws CharterApprovalRejected when the approval's principal is not a human editor of the charter's persona page.
  * @throws CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target,
  *   or exceeds an autonomy cap.
@@ -449,13 +450,14 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
 
 /**
  * Change a resident's display name by compare-and-set on the charter revision. On success the next
- * revision, which repeats the current charter, is appended with `approval` and the record takes the
- * new name in one transaction, so a second writer holding the old revision is refused.
+ * revision, which repeats the current charter apart from the fields in `patch`, is appended with `approval`
+ * and the record takes the new name in one transaction, so a second writer holding the old revision is refused.
  * Listeners receive `charter-amended`. A charter proposal based on the old revision becomes stale.
  * @param id - resident to rename.
  * @param name - new display name; surrounding whitespace is removed.
  * @param expectedRevision - the revision the caller read.
  * @param approval - optional human approval, verified and recorded when present.
+ * @param patch - charter fields replaced by the same revision, judged as {@link ResidentService.amendCharter} judges them.
  * @returns the renamed resident at revision `expectedRevision + 1`.
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is archived.
@@ -464,7 +466,7 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @throws CharterApprovalRejected when the approval's principal is not a human editor of the persona page.
  * @throws CharterVerificationFailed when the approval cannot be checked.
  */
-rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef): Promise<ResidentView>
+rename(id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef, patch?: CharterPatch): Promise<ResidentView>
 
 /**
  * Return the Agent of the resident's thread for a topic key. A stored thread

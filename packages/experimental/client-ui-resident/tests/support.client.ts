@@ -14,6 +14,9 @@ export function profile(patch: Partial<ResidentProfileView> = {}): ResidentProfi
     residentId: RESIDENT,
     name: 'Analyst',
     state: 'active',
+    status: 'active',
+    roles: [],
+    canManage: false,
     revision: 3,
     charter: {
       residentId: RESIDENT, revision: 3, role: { title: 'Data analyst' }, purpose: 'Summarize weekly metrics',

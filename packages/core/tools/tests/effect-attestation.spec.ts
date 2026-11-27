@@ -72,4 +72,17 @@ describe('tool effect attestations', () => {
     await fiber.dispose()
     expect(ctx.tools.effectLease(definition, {})).toBeUndefined()
   })
+
+  it('describes the live attestation of a definition without a call, naming argument-dependent effects', async () => {
+    const ctx = await boot()
+    const fixed = tool('fixed')
+    const mixed = tool('mixed')
+    expect(ctx.tools.attestedEffect(fixed)).toBeUndefined()
+    ctx.tools.attestEffect(fixed, { plugin: 'pkg', effect: 'read', intrinsic: true })
+    ctx.tools.attestEffect(mixed, { plugin: 'pkg', effect: () => 'write' })
+    expect(ctx.tools.attestedEffect(fixed)).toEqual({ plugin: 'pkg', effect: 'read', intrinsic: true })
+    expect(ctx.tools.attestedEffect(mixed)).toEqual({ plugin: 'pkg', effect: 'varies', intrinsic: false })
+    fixed.execute = () => Promise.resolve('replaced')
+    expect(ctx.tools.attestedEffect(fixed)).toBeUndefined()
+  })
 })
