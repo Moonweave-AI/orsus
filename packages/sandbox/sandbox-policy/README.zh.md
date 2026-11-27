@@ -73,7 +73,7 @@ kind: "package-reference"
 
 `restrictReads` 允许一个所有者指定某个会话不得读取的路径；第二次注册会抛出错误。之后 `resolve` 在任何模式下都附加规范化的 `readDeny`，`readDenyOf` 向进程内读取方返回同一值。
 
-其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。
+其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`dsh-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取；位于所有主目录之外的 Host 工作目录 `.env` 同样可读。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。
 
 ### 逐会话存储
 

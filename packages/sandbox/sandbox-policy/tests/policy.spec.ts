@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
+import { isReadDenied } from '@moonweaveai/dsh-sandbox'
 import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/dsh-system-prompt'
@@ -266,6 +267,16 @@ describe('Host-secret protection of ordinary Sessions', () => {
     expect(resolved.hostSecretProtection).toEqual(ctx.sandboxPolicy.fileReadDenyOf(active))
     expect(resolved.hostSecretProtection?.roots.length).toBeGreaterThan(0)
     expect(ctx.sandboxPolicy.resolve().hostSecretProtection).toBeUndefined()
+  })
+
+  it("leaves the Host working directory's `.env` readable and keeps other credential files covered", async () => {
+    const workingEnv = resolve('.env')
+    const store = resolve(tmpdir(), 'credential-store.yaml')
+    const ctx = await mounted()
+    ctx.provide('credentials', { secretPaths: () => [store, workingEnv], replacedSecretPaths: () => [] } as never)
+    const protection = ctx.sandboxPolicy.fileReadDenyOf(session('sess-env', '/projects/env'))
+    expect(isReadDenied(workingEnv, protection)).toBe(false)
+    expect(isReadDenied(store, protection)).toBe(true)
   })
 
   it('never offers a restricted Session the protection that routes may drop', async () => {
