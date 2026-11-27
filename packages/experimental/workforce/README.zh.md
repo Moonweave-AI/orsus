@@ -80,7 +80,19 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为本包不注册任何模型工具、提示段落或消息。拒绝结果返回给被拒绝操作的调用者。
+### 被拒绝的常驻成员凭据读取
+
+#### 模型看到的内容
+
+本包不注册任何工具声明、提示段落或消息。当发起 Agent 代表某个常驻成员行事且授权台账拒绝某个凭据时，`ctx.credentials.resolve` 和 `readRecord` 不读取存储而返回 `undefined`，`modifyRecord` 抛出 `CredentialAccessDenied`。请求该凭据的工具决定模型读到的结果文本。准入拒绝则返回给被拒绝操作的调用者。
+
+#### Token 影响
+
+本包自身不增加任何 token。请求工具在 `ctx.credentials` 调用被拒绝后返回的结果，与其他工具结果一样计数。
+
+#### KV 缓存影响
+
+本包不改变任何请求前缀。拒绝之后的工具结果追加在既有历史之后。
 
 ## 已知限制与延期工作
 

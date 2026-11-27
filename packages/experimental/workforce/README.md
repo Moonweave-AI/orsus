@@ -80,7 +80,19 @@ A resident with no record is allowed, except that outside work is refused when a
 <a id="model-experience"></a>
 ## Model Experience
 
-None, because the package registers no model tool, prompt section, or message. A refusal reaches the caller of the refused operation.
+### Refused resident credential reads
+
+#### What the model sees
+
+The package registers no tool declaration, prompt section, or message. When the initiating Agent acts for a resident and the grant ledger refuses a credential, `ctx.credentials.resolve` and `readRecord` return `undefined` without reading the store, and `modifyRecord` throws `CredentialAccessDenied`. The tool that requested the credential owns the result text the model reads. An admission refusal returns to the caller of the refused operation.
+
+#### Token effect
+
+The package adds no tokens of its own. A result that the requesting tool returns after a refused `ctx.credentials` call counts like any other tool result.
+
+#### KV Cache effect
+
+The package changes no request prefix. A tool result after a refusal is appended after the existing history.
 
 ## Known Limitations and Deferred Work
 

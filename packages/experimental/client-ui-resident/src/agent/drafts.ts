@@ -97,6 +97,7 @@ export class AgentDrafts {
   }
 
   /**
+   * The editing state for one agent. It survives view unmounts while this owner lives.
    * @param residentId - agent.
    * @returns the agent's editing state, null until {@link AgentDrafts.adopt}.
    */

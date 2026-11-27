@@ -62,13 +62,7 @@ When the frame provides `sidePeek`, `layout`, `breadcrumbs`, and `uiSpaceMemberA
 | `create({ roleId? })` | Shows the create form in the side peek, preselecting a vacant role. An unfinished creation keeps its own fields. |
 | `subscribe(listener)` | Calls the listener after agent creation, configuration, pause, archive, restore, or role changes made through these views, including calls with an unknown outcome. Returns the disposer. |
 
-```ts
-ctx.inject(['uiResidentAgents'], (child) => {
-  child.effect(() => child.uiResidentAgents.subscribe(reload), 'my-page: agent changes')
-  openDrawer = (id) => child.uiResidentAgents.open(id)
-  createAgent = (roleId) => child.uiResidentAgents.create(roleId === undefined ? {} : { roleId })
-})
-```
+A consumer waits for the service with `ctx.inject(['uiResidentAgents'], …)` and registers the disposer that `subscribe` returns through `ctx.effect`, so unloading the consumer removes its listener.
 
 The package registers the side-peek kinds `resident` and `resident-new`, their `shell.peek` bodies, and the `resident-agent` main panel that the peek's expand command opens. These views show a sign-in message without Space access and remount when access changes. The `resident.profile` and `resident.profile.directory` slots render the same profile inside a page that owns its own access gate; both take `residentId`, and optionally `goBack`, `openSession`, `showInOrganization`, and `extraActions`. Their other owner props are ignored, and `resident.charter.creator` has no occupant.
 
