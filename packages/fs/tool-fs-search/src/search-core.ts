@@ -20,9 +20,11 @@
  */
 
 import { existsSync } from 'node:fs'
-import { isAbsolute, join, parse, relative, sep } from 'node:path'
+import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { HarnessError } from '@moonweaveai/dsh-llm'
+import { canonicalPath, isReadDenied } from '@moonweaveai/dsh-sandbox'
+import type {} from '@moonweaveai/dsh-sandbox-policy'
 import { ItemRetainer, TextRetainer } from '@moonweaveai/dsh-output-retention'
 import type { RetainedItems } from '@moonweaveai/dsh-output-retention'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
@@ -104,6 +106,8 @@ export interface RipgrepRun {
   noMatches: boolean
   /** The resolved working directory the command ran in (the display-relativization base). */
   workdir: string
+  /** Whether the calling Session may see one result path as `rg` printed it. */
+  mayShow: (path: string) => boolean
 }
 
 /**
@@ -234,10 +238,33 @@ export async function runRipgrep(
   const workdir = exec.agent === undefined
     ? process.cwd()
     : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+  // ripgrep runs unconfined, so a restricted Session's search root is checked here and every result
+  // path is checked again. Ripgrep does not follow symlinks it meets while walking a directory.
+  const deny = exec.agent === undefined ? undefined : ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session)
+  let searchArgv = argv
+  if (deny !== undefined) {
+    const separator = argv.indexOf('--')
+    const root = resolve(workdir, (separator === -1 ? undefined : argv[separator + 1]) ?? '.')
+    if (isReadDenied(root, deny)) {
+      throw new SearchError(`${toolName} may not search Harness secret or state files`, 'SEARCH_FAILED')
+    }
+    // Searching the resolved root keeps a symlinked root from being repointed through its spelled path.
+    if (separator !== -1) searchArgv = [...argv.slice(0, separator + 1), canonicalPath(root)]
+  }
+  const visible = new Map<string, boolean>()
+  const mayShow = (path: string): boolean => {
+    if (deny === undefined) return true
+    let shown = visible.get(path)
+    if (shown === undefined) {
+      shown = !isReadDenied(resolve(workdir, path), deny)
+      visible.set(path, shown)
+    }
+    return shown
+  }
   let handle: SubprocessHandle
   try {
     handle = ctx.subprocess.spawn({
-      argv: [await resolveRgPath(), '--no-config', ...argv],
+      argv: [await resolveRgPath(), '--no-config', ...searchArgv],
       cwd: workdir,
       stdio: {
         stdin: 'ignore',
@@ -283,7 +310,7 @@ export async function runRipgrep(
     throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy)
   }
   const text = completeStdout(toolName, stdout, rawOutputMaxBytes)
-  return { stdout: text, noMatches: outcome.exitCode === 1, workdir }
+  return { stdout: text, noMatches: outcome.exitCode === 1, workdir, mayShow }
 }
 
 /**

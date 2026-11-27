@@ -325,6 +325,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
 
       const all: GrepMatch[] = []
       for (const raw of parseGrepMatches(run.stdout)) {
+        if (!run.mayShow(raw.path)) continue
         const match: GrepMatch = {
           path: toWorkdirRelative(raw.path, run.workdir),
           lineNumber: raw.lineNumber,

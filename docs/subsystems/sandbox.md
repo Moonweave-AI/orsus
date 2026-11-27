@@ -61,6 +61,11 @@ interface SandboxExecutionPolicy {
    * for agentless calls, which fall back to per-call backend state.
    */
   sessionId?: SessionId
+  /**
+   * Host paths this execution must not read, in any mode. A provider or executor
+   * that cannot enforce it must refuse before the process starts.
+   */
+  readDeny?: SandboxReadDeny
 }
 ```
 
@@ -212,6 +217,24 @@ The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mo
  * @returns the fully resolved per-call mode and absolute workspace root.
  */
 resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy
+
+/**
+ * Install the owner of per-Session read restrictions. Every later
+ * {@link resolve} for a Session it restricts carries the denial in every
+ * mode, including an approved escalation.
+ * @param restriction - names the denied paths of one Session, or undefined when it is unrestricted.
+ * @returns the disposer; registration is also disposed with the calling plugin fiber.
+ * @throws when a restriction is already installed.
+ */
+restrictReads(restriction: SandboxReadRestriction): () => void
+
+/**
+ * Resolve the Host paths one Session must not read. In-process file readers
+ * check the result with `isReadDenied`.
+ * @param session - the calling Session.
+ * @returns the canonical denial, or undefined when the Session is unrestricted.
+ */
+readDenyOf(session: Session): SandboxReadDeny | undefined
 
 /**
  * Read the session override without applying the deployment default.

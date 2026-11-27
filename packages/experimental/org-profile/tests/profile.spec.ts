@@ -28,7 +28,9 @@ describe('organization profile bundle', () => {
     ])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual(inserted.map(entry => entry.name).sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
-    expect(inserted[0]!.config).toEqual({ maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: true })
+    expect(inserted[0]!.config).toEqual({
+      maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: true, requireReadIsolation: true,
+    })
     expect(inserted.find(entry => entry.id === 'memory-sqlite')?.config).toEqual({ consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
   })
 })

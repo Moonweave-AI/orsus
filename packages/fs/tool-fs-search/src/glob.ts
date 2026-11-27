@@ -342,6 +342,7 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
       const all: string[] = []
       for (const line of run.stdout.split('\n')) {
         if (line.length === 0) continue
+        if (!run.mayShow(line)) continue
         const displayPath = toWorkdirRelative(line, run.workdir)
         all.push(displayPath)
       }

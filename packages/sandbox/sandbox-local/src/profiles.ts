@@ -4,9 +4,11 @@
  * @module @moonweaveai/dsh-sandbox-local/profiles
  */
 
+import { existsSync, statSync } from 'node:fs'
+import { dirname, sep } from 'node:path'
 import { grantArgs as landlockGrantArgs } from '@moonweaveai/node-addon-system/landlock-run'
 import { writableRoots } from '@moonweaveai/dsh-sandbox'
-import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import type { SandboxPolicy, SandboxReadDeny } from '@moonweaveai/dsh-sandbox'
 
 /**
  * Build the bwrap profile arguments for one file-effect policy.
@@ -20,7 +22,95 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
     args.push('--tmpfs', '/tmp')
     args.push('--bind', policy.workspaceRoot, policy.workspaceRoot)
   }
+  if (policy.readDeny !== undefined) args.push(...bwrapReadDenyArgs(policy, policy.readDeny))
   return args
+}
+
+/**
+ * Overlay denied paths. Later mounts win, so these follow the workspace bind:
+ * an empty read-only tmpfs hides each denied directory, allow entries are bound
+ * back, and `/dev/null` hides each denied file. The per-user runtime directory
+ * is hidden because its service-manager sockets can start unconfined processes.
+ * Absent paths are skipped because bwrap cannot mount over them.
+ */
+function bwrapReadDenyArgs(policy: SandboxPolicy, deny: SandboxReadDeny): string[] {
+  const args: string[] = []
+  const roots = deny.roots.filter(root => existsSync(root))
+  for (const root of roots) args.push('--tmpfs', root)
+  const writable = writableRoots(policy)
+  for (const entry of deny.allow.filter(path => existsSync(path))) {
+    const rw = writable.some(root => entry === root || entry.startsWith(root + sep))
+    args.push(rw ? '--bind' : '--ro-bind', entry, entry)
+  }
+  for (const root of roots) args.push('--remount-ro', root)
+  for (const file of deny.files.filter(path => existsSync(path))) {
+    if (statSync(file).isDirectory()) args.push('--tmpfs', file, '--remount-ro', file)
+    else args.push('--ro-bind', '/dev/null', file)
+  }
+  const userRuntime = process.getuid === undefined ? undefined : `/run/user/${process.getuid()}`
+  if (userRuntime !== undefined && existsSync(userRuntime)) args.push('--tmpfs', userRuntime)
+  return args
+}
+
+/** Sysctl names common toolchains read; process-table and process-argument reads are not among them. */
+const SYSCTL_READ_PREFIXES = ['hw.', 'machdep.', 'vm.', 'sysctl.', 'security.']
+const SYSCTL_READ_NAMES = [
+  'kern.argmax', 'kern.boottime', 'kern.hostname', 'kern.iossupportversion', 'kern.maxfilesperproc',
+  'kern.ngroups', 'kern.osproductversion', 'kern.osrelease', 'kern.ostype', 'kern.osvariant_status',
+  'kern.osversion', 'kern.secure_kernel', 'kern.usrstack64', 'kern.version',
+]
+
+/**
+ * Seatbelt rules for a read denial; they follow the write grants because the
+ * last matching rule wins. Ancestors of denied paths cannot be renamed, which
+ * would move the paths out from under these rules. Other processes cannot be
+ * inspected: `KERN_PROCARGS2` stays readable unless both `process-info*` and
+ * `sysctl*` are denied. LaunchServices, Apple events, and launchd job creation
+ * are denied because they start processes outside this profile.
+ */
+function seatbeltReadDenyForms(deny: SandboxReadDeny, writable: readonly string[]): string[] {
+  const filter = (kind: 'literal' | 'subpath', paths: readonly string[]): string =>
+    paths.map(path => `(${kind} ${sbplString(path)})`).join(' ')
+  const forms: string[] = []
+  if (deny.roots.length > 0) {
+    forms.push(`(deny file-read* ${filter('subpath', deny.roots)})`, `(deny file-write* ${filter('subpath', deny.roots)})`)
+    // Path lookup into a re-opened subtree needs metadata of the directories above it.
+    const lookups = deny.allow.flatMap(entry => parents(entry))
+      .filter(path => deny.roots.some(root => path === root || path.startsWith(root + sep)))
+    if (lookups.length > 0) forms.push(`(allow file-read-metadata ${filter('literal', [...new Set(lookups)])})`)
+  }
+  if (deny.allow.length > 0) {
+    forms.push(`(allow file-read* ${filter('subpath', deny.allow)})`)
+    const rw = deny.allow.filter(entry => writable.some(root => entry === root || entry.startsWith(root + sep)))
+    if (rw.length > 0) forms.push(`(allow file-write* ${filter('subpath', rw)})`)
+  }
+  if (deny.files.length > 0) {
+    forms.push(`(deny file-read* ${filter('subpath', deny.files)})`, `(deny file-write* ${filter('subpath', deny.files)})`)
+  }
+  const pinned = [...new Set([...deny.roots, ...deny.files].flatMap(path => [path, ...parents(path)]))]
+  if (pinned.length > 0) forms.push(`(deny file-write-unlink ${filter('literal', pinned)})`)
+  forms.push(
+    '(deny lsopen)',
+    '(deny appleevent-send)',
+    '(deny job-creation)',
+    '(deny process-info*)',
+    '(allow process-info* (target same-sandbox))',
+    '(deny sysctl*)',
+    `(allow sysctl-read ${SYSCTL_READ_PREFIXES.map(name => `(sysctl-name-prefix "${name}")`).join(' ')} `
+    + `(sysctl-name ${SYSCTL_READ_NAMES.map(name => `"${name}"`).join(' ')}))`,
+  )
+  return forms
+}
+
+/** Every proper ancestor of an absolute path. */
+function parents(path: string): string[] {
+  const result: string[] = []
+  let current = path
+  while (dirname(current) !== current) {
+    current = dirname(current)
+    result.push(current)
+  }
+  return result
 }
 
 /**
@@ -56,5 +146,6 @@ export function seatbeltProfileArgs(policy: SandboxPolicy): string[] {
   if (roots.length > 0) {
     forms.push(`(allow file-write* ${roots.map(root => `(subpath ${sbplString(root)})`).join(' ')})`)
   }
+  if (policy.readDeny !== undefined) forms.push(...seatbeltReadDenyForms(policy.readDeny, roots))
   return ['-p', forms.join(' ')]
 }

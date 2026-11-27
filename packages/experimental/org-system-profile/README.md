@@ -73,6 +73,8 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads. The `resident` row sets `requireBudgetAdmission` and `requireWorkforceAdmission`, so residents are refused while either owner is absent. Application startup fails when the composed `budget` or `workforce` entry does not load.
 
+Resident Sessions cannot read Harness secret and state files, and their shell commands run only where the sandbox can enforce that: macOS, or Linux with bubblewrap. See [resident read isolation](../resident/README.md).
+
 ### Web pages
 
 On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals and Dashboards join an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).

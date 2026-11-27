@@ -196,6 +196,16 @@ export class CredentialAccessDenied extends Error {
  * one lock).
  */
 export abstract class CredentialProvider extends Service {
+  /**
+   * Host files that hold secrets this provider serves. Compositions that run
+   * restricted agents deny those Sessions read and write access to them. A
+   * provider that keeps secrets in files must name every one.
+   * @returns absolute Host paths; empty when the provider reads no files.
+   */
+  secretPaths(): readonly string[] {
+    return []
+  }
+
   private readonly accessGrants: CredentialAccessGrant[] = []
 
   constructor(ctx: Context) {

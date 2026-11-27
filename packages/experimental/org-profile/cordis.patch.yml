@@ -9,6 +9,8 @@
         maxResidents: 24
         threadIdleCloseMinutes: 120
         requireToolPolicy: true
+        # Refuse resident tool calls unless the sandbox policy enforces read isolation.
+        requireReadIsolation: true
 
     - id: autonomy
       name: '@moonweaveai/dsh-experimental-autonomy'

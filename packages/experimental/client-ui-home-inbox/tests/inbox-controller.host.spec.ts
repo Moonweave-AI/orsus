@@ -75,7 +75,7 @@ interface Options {
   readonly scanLimit?: number
   readonly invocation?: object | undefined
   readonly principals?: Record<string, { displayName: string } | undefined>
-  readonly residents?: Record<string, { name: string } | undefined>
+  readonly residents?: Record<string, { name: string; charter?: { personaPage: { spaceId: string } } } | undefined>
   readonly principalError?: Error
   readonly residentError?: Error
   readonly queuedDecision?: Promise<void>
@@ -109,7 +109,7 @@ function fixture(options: Options = {}) {
   const invocation = 'invocation' in options ? options.invocation : { peer: {} }
   ctx.root.accessor('invocation', { get: () => invocation })
   const principals = options.principals ?? { [ME]: { displayName: 'Me' }, [OTHER]: { displayName: 'Other Person' } }
-  const residents = options.residents ?? { 'res-1': { name: 'Analyst' } }
+  const residents = options.residents ?? { 'res-1': { name: 'Analyst', charter: { personaPage: { spaceId: SPACE } } } }
   const notices = new Map((options.notices ?? []).map(row => [row.id, { ...row }]))
   const resolveNotice = vi.fn(async (space: string, id: string, actor: string, authorize?: () => boolean) => {
     const row = notices.get(id)
@@ -122,7 +122,7 @@ function fixture(options: Options = {}) {
     listAddressedNotices: (_space: string, principal: string) => [...notices.values()]
       .filter(row => row.recipientPrincipalId === principal),
     resolveNotice,
-    listMembers: () => [],
+    listMembers: () => [{ principalId: ME, status: 'active', role: 'owner' }],
     getPrincipal: (id: string) => {
       if (options.principalError !== undefined) throw options.principalError
       return principals[id]
@@ -165,7 +165,7 @@ function fixture(options: Options = {}) {
   })
   let listener: InboxChangeListener | undefined
   const stop = vi.fn(() => { listener = undefined })
-  ctx.provide('humanInbox', { list, decide, onChange: (callback: InboxChangeListener) => { listener = callback; return stop } } as never)
+  ctx.provide('humanInbox', { list, decide, get: (id: string) => stored.get(id), onChange: (callback: InboxChangeListener) => { listener = callback; return stop } } as never)
   const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)

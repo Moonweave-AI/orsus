@@ -25,6 +25,7 @@ import type {
 } from '@moonweaveai/dsh-fs'
 import LocalFileSystem from '@moonweaveai/dsh-fs-local'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { resolveReadDeny } from '@moonweaveai/dsh-sandbox'
 import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import type {
   ToolExecution,
@@ -5899,6 +5900,34 @@ describe('workspace context inbox synchronization', () => {
       expect(blocksText(decision.messages[0]?.content)).toContain('old claimed rule')
       expect(blocksText(decision.messages[1]?.content)).toContain('new claimed rule with more detail')
       expect(agent.inbox.nextStep).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('never loads an instruction file that resolves to a path the Session must not read', async () => {
+    const root = await tempRepo()
+    const home = await tempRepo()
+    try {
+      await mkdir(join(root, '.git'), { recursive: true })
+      await write(join(home, 'credentials.json'), 'fixture-credential-marker')
+      await write(join(root, 'pkg/CLAUDE.md'), 'readable workspace rule')
+      await symlink(join(home, 'credentials.json'), join(root, 'AGENTS.md'))
+      const ctx = new Context()
+      provideWorkingDirectoryFixture(ctx)
+      pinHarnessHome(join(root, 'absent-home'))
+      ctx.provide('sandboxPolicy', {
+        readDenyOf: () => resolveReadDeny({ roots: [home], files: [], allow: [] }),
+      } as never)
+      await mountAgentInstructions(ctx, { maxBytes: 65536 })
+      const agent = await stubAgent(join(root, 'pkg'))
+
+      const text = blocksText((await syncedAgentInstructions(ctx, agent)).content)
+
+      expect(text).toContain('readable workspace rule')
+      expect(text).not.toContain('fixture-credential-marker')
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })

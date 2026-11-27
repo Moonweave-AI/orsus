@@ -7,6 +7,7 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import { HarnessError } from '@moonweaveai/dsh-llm'
+import type { SandboxReadDeny } from './read-deny.ts'
 import type { SessionId } from '@moonweaveai/dsh-session'
 
 export {
@@ -20,6 +21,8 @@ export {
 } from './escalation.ts'
 export type { EscalationApproval, EscalationApprover, EscalationOutcome, EscalationRequest } from './escalation.ts'
 export { canonicalPath, writableRoots } from './roots.ts'
+export { SandboxReadDenyUnenforceableError, assertReadDenyAbsent, isReadDenied, resolveReadDeny } from './read-deny.ts'
+export type { SandboxReadDeny, SandboxReadDenyRequest } from './read-deny.ts'
 
 /**
  * File-effect policy for confined processes. `read-only` permits only required
@@ -50,6 +53,11 @@ export interface SandboxExecutionPolicy {
    * for agentless calls, which fall back to per-call backend state.
    */
   sessionId?: SessionId
+  /**
+   * Host paths this execution must not read, in any mode. A provider or executor
+   * that cannot enforce it must refuse before the process starts.
+   */
+  readDeny?: SandboxReadDeny
 }
 
 /**

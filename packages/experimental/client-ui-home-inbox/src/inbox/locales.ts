@@ -66,6 +66,7 @@ export const zh = {
   'approval.refused': '有 {count} 项未能批准，请在收件箱中查看。',
   'approval.unknown': '无法确认批准是否已保存。请先在收件箱中核对，再决定是否重新批准。',
   'change.refused': '有 {count} 项收件箱更改未生效。',
+  'approval.roleRequired': '有 {count} 项未能批准：你当前的空间角色或页面权限不足以决定这些事项。',
   'change.unknown': '无法确认一项收件箱更改是否已保存，请在收件箱中核对。',
   'decision.reopen': '重新打开',
   'decision.reopened': '事项已重新打开',
@@ -130,6 +131,7 @@ export const zh = {
   'error.invalid': '无法提交这个决定',
   'error.generic': '无法加载收件箱，请稍后重试',
   'error.decide': '有 {count} 项未能决定',
+  'error.roleRequired': '有 {count} 项未能决定：你当前的空间角色或页面权限不足',
 } satisfies Record<string, string>
 
 /** Inbox page locale key union. */
@@ -198,6 +200,7 @@ export const en = {
   'approval.refused': 'Could not approve {count} items. Check them in the Inbox.',
   'approval.unknown': 'The approval may or may not have been saved. Check the Inbox before approving again.',
   'change.refused': '{count} Inbox changes did not take effect.',
+  'approval.roleRequired': 'Could not approve {count} items. Your current Space role or page access does not allow deciding them.',
   'change.unknown': 'An Inbox change may not have been saved. Check the item in the Inbox.',
   'decision.reopen': 'Reopen',
   'decision.reopened': 'Item reopened.',
@@ -262,4 +265,5 @@ export const en = {
   'error.invalid': 'That decision could not be sent.',
   'error.generic': 'Could not load Inbox. Try again later',
   'error.decide': 'Could not decide {count} items',
+  'error.roleRequired': 'Could not decide {count} items. Your current Space role or page access does not allow it',
 } satisfies Record<InboxKey, string>

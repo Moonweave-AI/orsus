@@ -160,9 +160,10 @@ export interface InboxReplyRequest {
 
 /**
  * Per-item refusal. Missing items and items outside the recipient's Inbox share `not-found`.
+ * `role-required` reports a recipient who no longer holds the role or page access that deciding the item needs.
  * `forbidden` remains accepted by the wire codec for older clients and servers.
  */
-export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed'
+export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed' | 'role-required'
 
 /** One id the service refused. */
 export interface InboxDecisionFailure {

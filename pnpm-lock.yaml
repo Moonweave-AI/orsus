@@ -7498,6 +7498,12 @@ importers:
       '@moonweaveai/dsh-llm-cantilune-api-key':
         specifier: workspace:*
         version: link:../../llm/llm-cantilune-api-key
+      '@moonweaveai/dsh-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -9438,6 +9444,9 @@ importers:
       '@moonweaveai/dsh-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
+      '@moonweaveai/dsh-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
@@ -11232,9 +11241,18 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -13042,6 +13060,12 @@ importers:
       '@moonweaveai/dsh-output-retention':
         specifier: workspace:*
         version: link:../../util/output-retention
+      '@moonweaveai/dsh-sandbox':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope

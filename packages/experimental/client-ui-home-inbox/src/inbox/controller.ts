@@ -7,6 +7,7 @@
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
 import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type {} from '@moonweaveai/dsh-experimental-automations'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -39,6 +40,15 @@ const SYSTEM_ALERT_ID = /^system-alert:([a-z][a-z0-9-]*):./u
 /** Host services the controller reads. Home's plugin inject already provides them. */
 export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember'] as const
 
+/** Marks a refusal for lost authority so the batch reports it apart from an absent item. */
+class InboxDecisionRoleRequired extends Error {
+  override readonly name = 'InboxDecisionRoleRequired'
+
+  constructor(id: InboxItemId) {
+    super(`the current member lacks the authority to decide inbox item '${id}'`)
+  }
+}
+
 /** Tunables the controller reads. Inbox uses Home's inbox scan limit. */
 export interface InboxControllerConfig {
   /** Home tunables. Only `inboxScanLimit` is read. */
@@ -52,6 +62,7 @@ function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
   switch (name) {
     case 'InboxItemNotFound':
     case 'InboxDecisionForbidden': return 'not-found'
+    case 'InboxDecisionRoleRequired': return 'role-required'
     case 'InboxItemNotOpen': return 'not-open'
     case 'InboxReopenInvalid': return 'invalid'
     case 'InboxItemInvalid':
@@ -177,8 +188,22 @@ export class InboxController extends TypertRemoteService {
         throw new RemoteError('inbox/identity-changed', 'The signed-in member changed. Nothing was decided.', {})
       }
     }
-    return this.applyToItems(parsed.ids, signal, (id, actor, authorize) =>
-      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize), parsed.decision === 'done')
+    return this.applyToItems(parsed.ids, signal, async (id, actor, authorize, member) => {
+      let roleRequired = false
+      try {
+        return await this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, () => {
+          if (!authorize()) return false
+          const item = this.ctx.humanInbox.get(id)
+          // The service reports missing items and non-recipients itself, so neither reveals an item's kind here.
+          if (item === undefined || !item.to.includes(member.principalId)) return true
+          roleRequired = !this.holdsDecisionAuthority(item, member)
+          return !roleRequired
+        })
+      } catch (error: unknown) {
+        if (roleRequired) throw new InboxDecisionRoleRequired(id)
+        throw error
+      }
+    }, parsed.decision === 'done')
   }
 
   /**
@@ -274,6 +299,39 @@ export class InboxController extends TypertRemoteService {
       }
     }
     return { settled, failed }
+  }
+
+  /**
+   * Whether the member may decide this item now. Being a recipient records who was asked when the item was posted, so
+   * each decision kind also needs the member's current authority. Acknowledgements need none.
+   */
+  private holdsDecisionAuthority(item: HumanInboxItem, member: VerifiedSpaceMember): boolean {
+    if (!DECISION_KINDS.includes(item.kind)) return true
+    // An automation asks its own authorizer, who needed write access to the rule's scope page to create the rule.
+    if (item.kind === 'approval' && item.from.kind === 'human') {
+      const automation = this.ctx.get('automations')?.approvalAuthority(item.id)
+      if (automation !== undefined) {
+        return automation.authorizer === member.principalId && this.canWritePage(automation.scopePage, member)
+      }
+    }
+    const registry = this.ctx.spaceRegistry
+    if (!registry.listMembers(member.spaceId).some(row =>
+      row.principalId === member.principalId && row.status === 'active' && row.role === 'owner')) return false
+    if (item.from.kind !== 'agent') return true
+    // An Agent's request is decided in the Space that holds its persona page.
+    return this.ctx.residents.get(item.from.resident)?.charter.personaPage.spaceId === member.spaceId
+  }
+
+  private canWritePage(pageId: string, member: VerifiedSpaceMember): boolean {
+    const registry = this.ctx.spaceRegistry
+    if (registry.getPage(pageId)?.spaceId !== member.spaceId) return false
+    try {
+      registry.assertPageAction(pageId, member.principalId, 'write')
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'SpaceStateError') return false
+      throw error
+    }
+    return true
   }
 
   private authorizePeer() {

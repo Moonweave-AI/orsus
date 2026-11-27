@@ -92,6 +92,8 @@ apiKeyEnv: CANTILUNE_API_KEY
 
 Requests that need the key use its current stored value, so rotating the key takes effect on the very next request — no restart and no configuration edit.
 
+`secretPaths()` returns the absolute files a provider stores or reads secrets in, so a read restriction can deny them. It defaults to an empty list; the local provider names its credential document and the working-directory and Harness-home `.env` files.
+
 ### What can go wrong
 
 - **A stored key outranks the launching environment** — while a value is stored, `CANTILUNE_API_KEY=… dsh` (or a CI secret, a container `-e`) does not apply; `unset` the stored key to use the exported one.

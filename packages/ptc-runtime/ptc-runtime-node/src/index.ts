@@ -6,7 +6,7 @@ import { Context } from '@moonweaveai/cordis'
 import { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
 import type { PtcBindingNamespace, PtcJsonValue, PtcRunFailure, PtcRunRequest, PtcRunResult, PtcRunSandbox, PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
 import { clampTimeout } from '@moonweaveai/dsh-timeout'
-import { SandboxUnavailableError, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
+import { SandboxUnavailableError, assertReadDenyAbsent, classifyRunnerFailure, isRunnerSpawnFailure } from '@moonweaveai/dsh-sandbox'
 import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
 import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
 import type {} from '@moonweaveai/dsh-sandbox-policy'
@@ -216,6 +216,7 @@ export class NodePtcRuntime extends PtcRuntime {
       const heapFlag = `--max-old-space-size=${this.config.maxOldGenerationSizeMb}`
       const argv = [executable, ...packaged ? [] : [heapFlag],
         ...bootstrapArgs(this.ctx.fs, this.config.launch, this.config.maxMessageBytes)]
+      if (policy.mode === 'danger-full-access') assertReadDenyAbsent(policy, 'danger-full-access mode')
       confined = policy.mode === 'danger-full-access' ? undefined : await this.ctx.sandbox.confine(argv, { ...policy, mode: policy.mode }, signal)
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Cancellation can settle during awaited confinement.
       if (settled) return await result.promise

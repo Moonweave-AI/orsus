@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { FsError } from '@moonweaveai/dsh-fs'
 import type { FsInfo, FsTarget, FsWriteIntent } from '@moonweaveai/dsh-fs'
 import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/dsh-output-retention'
-import { sandboxDenialMarker } from '@moonweaveai/dsh-sandbox'
+import { isReadDenied, sandboxDenialMarker } from '@moonweaveai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
 import type { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
 import { defineTool } from '@moonweaveai/dsh-tools'
@@ -90,13 +90,31 @@ class MutationPolicy {
 async function resolveTarget(
   ctx: Context,
   path: string,
-  signal: AbortSignal,
+  exec: ToolRunContext,
 ): Promise<FsTarget> {
   if (path.trim().length === 0) throw new Error('path must be a non-empty string')
   if (!isAbsolute(path)) {
     throw new Error(`The path ${path} is not an absolute path, it should start with \`/\`. Maybe you meant /${path}?`)
   }
-  return ctx.fs.resolve(path, { signal })
+  const target = await ctx.fs.resolve(path, { signal: exec.signal })
+  assertSessionMayAccess(ctx, target, exec)
+  return target
+}
+
+/** Whether the calling Session must not access this target. */
+function sessionDenied(ctx: Context, target: FsTarget, exec: ToolRunContext): boolean {
+  if (exec.agent === undefined) return false
+  const deny = ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session)
+  return deny !== undefined && isReadDenied(ctx.fs.processPath(target), deny)
+}
+
+function assertSessionMayAccess(ctx: Context, target: FsTarget, exec: ToolRunContext): void {
+  if (sessionDenied(ctx, target, exec)) {
+    throw new FsError(
+      `cannot access "${target.displayPath}": this Session may not access Harness secret or state files`,
+      'FS_SANDBOX_DENIED',
+    )
+  }
 }
 
 async function statExisting(
@@ -194,7 +212,8 @@ async function listDirectory(
     const entries = await ctx.fs.listDir(dir, exec.signal)
     const rows: string[] = []
     for (const entry of entries.filter(candidate =>
-      !candidate.name.startsWith('.')
+      !sessionDenied(ctx, candidate.target, exec)
+      && !candidate.name.startsWith('.')
       && candidate.name !== 'node_modules'
       && candidate.name !== '__pycache__')) {
       const type = entry.type === 'directory' ? 'd' : entry.type === 'file' ? 'f' : '?'
@@ -222,7 +241,7 @@ async function viewPath(
   maxOutputChars: number,
   exec: ToolRunContext,
 ): Promise<string> {
-  const target = await resolveTarget(ctx, path, exec.signal)
+  const target = await resolveTarget(ctx, path, exec)
   const info = await statExisting(ctx, target, 'view', exec)
   if (info.type === 'directory') {
     if (viewRange !== undefined) {
@@ -247,7 +266,7 @@ async function createFile(
 ): Promise<string> {
   const content = requiredForCommand(fileText, 'file_text', 'create')
   const sandboxPolicy = policy.resolve(exec)
-  const target = await resolveTarget(ctx, path, exec.signal)
+  const target = await resolveTarget(ctx, path, exec)
   if (await ctx.fs.stat(target, exec.signal) !== undefined) {
     throw new Error(`File already exists at: ${target.displayPath}. Cannot overwrite files using command \`create\`.`)
   }
@@ -285,7 +304,7 @@ async function replaceInFile(
     throw new Error('Parameter `new_str` must be omitted or contain a string for command: str_replace')
   }
   const sandboxPolicy = policy.resolve(exec)
-  const target = await resolveTarget(ctx, path, exec.signal)
+  const target = await resolveTarget(ctx, path, exec)
   const intent = await ctx.waterfall('fs/edit-intent', target, exec, () => undefined)
   const oldValue = requiredForCommand(oldStr, 'old_str', 'str_replace', false)
   const newValue = newStr ?? ''
@@ -338,7 +357,7 @@ async function insertInFile(
   if (insertLine === undefined) throw new Error('Parameter `insert_line` is required for command: insert')
   const value = requiredForCommand(newStr, 'new_str', 'insert')
   const sandboxPolicy = policy.resolve(exec)
-  const target = await resolveTarget(ctx, path, exec.signal)
+  const target = await resolveTarget(ctx, path, exec)
   const intent = await ctx.waterfall('fs/edit-intent', target, exec, () => undefined)
   const info = await statExisting(ctx, target, 'insert', exec)
   if (info.type !== 'file') {

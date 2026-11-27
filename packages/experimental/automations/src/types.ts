@@ -459,6 +459,12 @@ export interface RunQuery {
   readonly limit?: number | undefined
 }
 
+/** Who an external-action approval acts for, and the page that person must still be able to write. */
+export interface AutomationApprovalAuthority {
+  readonly authorizer: PrincipalId
+  readonly scopePage: string
+}
+
 /**
  * Space automation engine Service Definition. Providers store rules and runs and dispatch actions;
  * consumers edit rules, feed events, and read run history.
@@ -482,6 +488,13 @@ export interface AutomationsService {
    * @returns the committed decision, or undefined while undecided.
    */
   proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined
+  /**
+   * Find the authority behind an open external-action approval, so a decision surface can recheck it.
+   * @param itemId - Inbox approval item.
+   * @returns the rule's current authorizer and scope page; undefined when the item is not a pending approval of this
+   * service, its rule is gone, or the rule was reassigned after the request.
+   */
+  approvalAuthority(itemId: string): AutomationApprovalAuthority | undefined
   /**
    * Discard an undecided proposal for one reviewer.
    * @param proposalId - identity of the logged proposal.
