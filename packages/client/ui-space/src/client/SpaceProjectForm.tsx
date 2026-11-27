@@ -30,7 +30,8 @@ export function SpaceProjectForm({ snapshot, actorId, actions, t, error, plannin
 }) {
   const people = teamMembers(snapshot).filter(member => member.status === 'active')
   const humans = people.filter(member => member.kind === 'human')
-  const agents = people.filter(member => member.kind === 'ai')
+  // Project agent bindings name Space agent records.
+  const agents = people.filter(member => member.kind === 'ai' && member.directory !== true)
   const projectLead = humans.find(member => member.id === actorId)?.id
     ?? (actorId === 'owner' ? humans.find(member => member.permissions.role === 'owner')?.id : undefined)
   const [title, setTitle] = useState('')

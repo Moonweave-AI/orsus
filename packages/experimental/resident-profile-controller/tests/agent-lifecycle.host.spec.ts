@@ -445,3 +445,58 @@ describe('archive and restore', () => {
     expect([...journal!.table('lifecycles').entries()]).toEqual([])
   })
 })
+
+describe('agents as task assignees', () => {
+  const taskIn = async (host: Awaited<ReturnType<typeof boot>>, title: string) => (await host.ctx.spaceRegistry.createPage({
+    spaceId: host.identity.spaceId, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+    actorId: host.identity.owner.principalId,
+  })).page.id
+
+  it('assigns a created agent, stops new assignment once archived, keeps history, and resumes after restore', async () => {
+    const host = await boot(await makeDisk())
+    const { residentId } = await host.must<CreateAgentResult>('createAgent', host.creation())
+    const { spaceId, owner } = host.identity
+    const registry = host.ctx.spaceRegistry
+    const listed = () => registry.snapshot(spaceId, owner.principalId).directoryAgents
+    expect(listed()).toEqual([expect.objectContaining({ id: residentId, name: 'Nova', status: 'active' })])
+    expect(registry.listAgents(spaceId)).toEqual([])
+    const held = await taskIn(host, 'Earlier work')
+    await registry.assignTask(held, 1, residentId, owner.principalId)
+    expect(registry.listMembers(spaceId).some(row => row.principalId === residentId)).toBe(false)
+    expect(host.ctx.residents.get(ResidentId(residentId))?.charter.scopes).toEqual([])
+
+    await host.tick()
+    await host.must('archiveAgent', { residentId })
+    const next = await taskIn(host, 'Later work')
+    await expect(registry.assignTask(next, 1, residentId, owner.principalId)).rejects.toMatchObject({ code: 'page/forbidden' })
+    expect(registry.getPage(held)?.assigneeAgentId).toBe(residentId)
+    expect(listed()).toEqual([expect.objectContaining({ id: residentId, name: 'Nova', status: 'archived' })])
+
+    await host.tick()
+    await host.must('restoreAgent', { residentId })
+    await expect(registry.assignTask(next, 1, residentId, owner.principalId))
+      .resolves.toMatchObject({ ownerPrincipalId: residentId })
+  })
+
+  it('refuses an agent while its creation is unfinished and an agent of another Space', async () => {
+    const host = await boot(await makeDisk())
+    const { residentId } = await host.must<CreateAgentResult>('createAgent', host.creation())
+    const registry = host.ctx.spaceRegistry
+    const other = await registry.createSpace('Elsewhere')
+    const outsider = await registry.inviteMember(other.id, null, 'Otto', 'owner', 'password-otto')
+    const { page } = await registry.createPage({ spaceId: other.id, title: 'Their work', kind: 'task', bodyKind: 'prose',
+      mediaType: 'text/markdown', text: '', actorId: outsider.principalId })
+    await expect(registry.assignTask(page.id, 1, residentId, outsider.principalId))
+      .rejects.toMatchObject({ code: 'page/forbidden' })
+    expect(registry.snapshot(other.id, outsider.principalId).directoryAgents).toEqual([])
+
+    vi.spyOn(host.ctx.budget, 'createAccount').mockRejectedValueOnce(new Error('ledger offline'))
+    expect((await host.call('createAgent', host.creation({ requestId: 'create-2', name: 'Pending' }))).ok).toBe(false)
+    const unfinished = registry.snapshot(host.identity.spaceId, host.identity.owner.principalId).directoryAgents
+      ?.find(agent => agent.name === 'Pending')
+    expect(unfinished?.status).toBe('paused')
+    const mine = await taskIn(host, 'Local work')
+    await expect(registry.assignTask(mine, 1, unfinished?.id ?? '', host.identity.owner.principalId))
+      .rejects.toMatchObject({ code: 'page/forbidden' })
+  })
+})

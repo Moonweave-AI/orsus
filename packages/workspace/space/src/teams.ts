@@ -57,18 +57,31 @@ export interface TeamMember {
   readonly modelId: string | null
   readonly status: 'active' | 'paused' | 'archived'
   readonly collaboratorIds: readonly string[]
+  /**
+   * Present for an agent from {@link SpaceSnapshot.directoryAgents}. It can be assigned to tasks; it is not a Space
+   * member, so project bindings, team messages, and task runs refuse it.
+   */
+  readonly directory?: true
   readonly permissions: { readonly readableScope: 'space' | 'selected'; readonly writableScope: 'space' | 'selected'; readonly toolPreset: string | null; readonly role: MemberRole | null }
 }
 
 /**
  * Project members using the directory and AI configuration already filtered for this viewer.
  * @param snapshot - current authorized space snapshot.
- * @returns active humans and visible AI members, without duplicate identities.
+ * @returns active humans, visible AI members, and visible directory agents, without duplicate identities. An archived
+ * directory agent is listed only while a visible page or task agreement still names it.
  */
 export function teamMembers(snapshot: SpaceSnapshot): TeamMember[] {
   const agents = new Map(snapshot.agents.map(agent => [agent.id, agent]))
   const principals = new Map(snapshot.principals.map(principal => [principal.id, principal]))
-  return snapshot.members.filter(member => member.status === 'active').flatMap<TeamMember>((member) => {
+  const named = new Set([...snapshot.pages.map(page => page.assigneeAgentId),
+    ...snapshot.taskMeta.map(meta => meta.ownerPrincipalId)])
+  const directory = (snapshot.directoryAgents ?? []).filter(agent => agent.status !== 'archived' || named.has(agent.id))
+    .map((agent): TeamMember => ({ id: agent.id, kind: 'ai', name: agent.name, avatar: { kind: 'monogram' },
+      responsibility: '', roleDescription: '', instructions: null, modelId: null, status: agent.status,
+      collaboratorIds: [], directory: true,
+      permissions: { readableScope: 'selected', writableScope: 'selected', toolPreset: null, role: null } }))
+  const members = snapshot.members.filter(member => member.status === 'active').flatMap<TeamMember>((member) => {
     const ai = agents.get(member.principalId)
     const principal = principals.get(member.principalId)
     if (ai !== undefined) return [{ id: ai.id, kind: 'ai' as const, name: ai.name, avatar: ai.avatar, responsibility: ai.duty, roleDescription: ai.instructions,
@@ -80,6 +93,7 @@ export function teamMembers(snapshot: SpaceSnapshot): TeamMember[] {
       permissions: { readableScope: member.role === 'owner' ? 'space' as const : 'selected' as const,
         writableScope: member.role === 'owner' ? 'space' as const : 'selected' as const, toolPreset: null, role: member.role } }]
   })
+  return [...members, ...directory]
 }
 
 const active = (run: RunRecord): boolean => run.endedAt === null && (run.phase === 'starting' || run.phase === 'running')

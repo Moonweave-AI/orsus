@@ -20,6 +20,7 @@ import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { taskAssigneeCandidates, workDueOptions } from './SpaceWorkTaskForm.tsx'
+import { directoryAssignee } from './assignees.ts'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
 
@@ -73,7 +74,8 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const page = snapshot?.pages.find(item => item.id === taskId)
   const owner = snapshot?.agents.find(item => item.id === task?.assigneeId)
   const person = snapshot?.principals.find(item => item.id === task?.assigneeId)
-  const ownerName = owner?.name ?? person?.displayName ?? t('teams.none')
+  const listed = directoryAssignee(snapshot, task?.assigneeId)
+  const ownerName = owner?.name ?? listed?.name ?? person?.displayName ?? t('teams.none')
   const ownerAvatar = owner?.avatar ?? person?.avatar ?? { kind: 'monogram' as const }
   const agreement = snapshot?.taskMeta.find(item => item.pageId === taskId)
   const agreementDraft = screen.agreementDrafts[taskId]
@@ -99,8 +101,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
   const showHumanActions = task?.human === true && resource.status === 'live' && humanAction !== null
   const canManageRun = task?.human === false && resource.status === 'live' && canWrite
-  const showStartRun = canManageRun && activeRun === undefined && canStart
-  const showRetryPreparation = workLayout && tab === 'execution' && canManageRun && activeRun === undefined && page?.status === 'failed'
+  const showRunUnavailable = listed !== undefined && canManageRun && activeRun === undefined && (canStart || page?.status === 'failed')
+  const showStartRun = listed === undefined && canManageRun && activeRun === undefined && canStart
+  const showRetryPreparation = listed === undefined && workLayout && tab === 'execution' && canManageRun && activeRun === undefined
+    && page?.status === 'failed'
   const showManualReview = canManageRun && submittedRun !== null && (!workLayout || tab === 'execution')
   const advanceHuman = (): void => {
     if (humanAction === null) return
@@ -165,6 +169,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       void actions.prepareRecordRun(taskId).then((handled) => { setBlocked(!handled) }).finally(() => { setPending(false) })
     }}>{t('run.start')}</Button></div> : null}
     {blocked ? <p role="status" className={css.notice}>{t('record.unsaved')}</p> : null}
+    {showRunUnavailable ? <p role="status" className={css.notice}>{t('run.directoryAgent')}</p> : null}
   </>
   const runReview = task?.human !== false || resource.status !== 'live' || runs.length === 0 ? null : <div className={css.reviewArea}>
     <SpaceAiReview taskId={taskId} screen={screen} t={t} actions={actions} useResource={useResource}
@@ -177,7 +182,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
         : status == null ? t('teams.none') : <StatusChip tone={STATUS_DOT[status]}>{workLayout ? workStatus : teamTaskLabel(task, t)}</StatusChip>}</dd>
       <dt>{t('task.assignee')}</dt><dd>
         {!workLayout || !canWrite || !assignable || activeRun !== undefined || resource.status !== 'live'
-          ? <>{owner === undefined && person === undefined ? null
+          ? <>{owner === undefined && listed === undefined && person === undefined ? null
             : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
           <span>{ownerName}</span></>
           : <SpaceValuePicker t={t} label={t('task.assignee')} value={task.assigneeId ?? ''} locked={pending}
@@ -408,7 +413,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             <h3 className={css.cardTitle}>{t('native.manualAcceptance')}</h3>{reviewForm}</section>}</> : null}
       </>}
     </div>
-    {showHumanActions || (showManualReview && !workLayout) || showStartRun || blocked
+    {showHumanActions || (showManualReview && !workLayout) || showStartRun || showRunUnavailable || blocked
       ? <footer className={css.peekFooter}>{lifecycleActions}</footer> : null}
   </section>
 }

@@ -1225,7 +1225,8 @@ export class NativeProjectRuns extends Service {
     for (const taskId of taskIds) {
       const task = registry.getPage(taskId)
       const agreement = state.taskMeta.find(item => item.pageId === taskId)
-      const missing = [verificationSourceDigest === undefined && task?.assigneeAgentId == null ? 'executor' : null, !agreement?.objective.trim() ? 'objective' : null,
+      const executorMissing = task?.assigneeAgentId == null || registry.getAgent(task.assigneeAgentId) === undefined
+      const missing = [verificationSourceDigest === undefined && executorMissing ? 'executor' : null, !agreement?.objective.trim() ? 'objective' : null,
         !agreement?.acceptanceCriteria.trim() ? 'acceptance criteria' : null,
         (agreement?.expectedOutputs.length ?? 0) === 0 ? 'expected outputs' : null].filter(item => item !== null)
       if (missing.length > 0) throw new SpaceStateError('forbidden', `Task ${taskId} (${task?.title ?? 'unavailable'}) is missing: ${missing.join(', ')}.`)
@@ -1392,7 +1393,9 @@ export class NativeProjectRuns extends Service {
       await registry.bindDeliveryVerification(baseline.id, taskId, record.authorizer, authorize)
     }
     const task = registry.getPage(taskId)
-    if (task?.assigneeAgentId == null) throw new SpaceStateError('forbidden', 'The task needs an AI executor.')
+    if (task?.assigneeAgentId == null || registry.getAgent(task.assigneeAgentId) === undefined) {
+      throw new SpaceStateError('forbidden', 'The task needs an AI executor.')
+    }
     if (task.status === 'draft' || task.status === 'rework') await registry.transitionTask(taskId, 'queued', record.authorizer,
       { expectedStateRevision: pageMutationRevision(task), authorize: () =>{  this.assert(this.get(record.id)) } })
     const snapshot = registry.snapshot(record.spaceId, record.authorizer)

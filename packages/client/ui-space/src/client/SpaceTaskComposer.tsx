@@ -8,6 +8,7 @@ import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import css from './SpaceTaskComposer.module.css'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
 import { spacePagePath } from './page-location.ts'
+import { directoryAssignee } from './assignees.ts'
 
 /**
  * Keep user-authored requirements separate from the page body and review exact inputs before execution.
@@ -55,18 +56,21 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
   const upload = useRef<HTMLInputElement>(null)
   const agents = screen.snapshot?.agents.filter(item => item.status === 'active' && item.mayOwnTasks) ?? []
   const agentId = screen.executionSelection === null ? page?.assigneeAgentId : selectedAgent
+  const listed = directoryAssignee(screen.snapshot, agentId)
+  // Only a Space agent record has conversations a run can continue.
+  const sessionAgentId = listed === undefined ? agentId : undefined
   useEffect(() => {
     let active = true
     setSessions([])
     setSessionChoice(null)
     setSessionError(null)
-    setSessionLoading(Boolean(agentId))
-    if (agentId) void currentActions.current.taskSessions(agentId, true).then(
+    setSessionLoading(Boolean(sessionAgentId))
+    if (sessionAgentId) void currentActions.current.taskSessions(sessionAgentId, true).then(
       (value) => { if (active) setSessions(value) },
       (error: unknown) => { if (active) setSessionError(error instanceof Error ? error.message : String(error)) },
     ).finally(() => { if (active) setSessionLoading(false) })
     return () => { active = false }
-  }, [agentId, screen.actorId, screen.spaceId, reload, activeRun?.id, activeRun?.phase])
+  }, [sessionAgentId, screen.actorId, screen.spaceId, reload, activeRun?.id, activeRun?.phase])
   if (page === undefined) return null
   const idleSessions = sessions.filter(item => item.activeRunId === null && !item.running)
   const matchingSessions = idleSessions.filter(item => item.directoryMismatch !== true)
@@ -80,7 +84,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
     className={css.dialog ?? ''} contentClassName={css.scrollContent ?? ''} footer={showManagement ?
       <Button size="sm" variant="ghost" onClick={() => { setShowManagement(false) }}>{t('execution.backToCompose')}</Button> : <>
         <Button size="sm" variant="ghost" onClick={actions.dismissExecution}>{t('confirm.cancel')}</Button>
-        <Button size="sm" variant="primary" disabled={busy || blockedByLifecycle || (screen.executionSelection !== null && createdTask === undefined && !authorizedLocation) || sessionChoice === null || instruction.trim() === '' || !agentId || (command.trim() !== '' && mountId === '')}
+        <Button size="sm" variant="primary" disabled={busy || blockedByLifecycle || (screen.executionSelection !== null && createdTask === undefined && !authorizedLocation) || sessionChoice === null || instruction.trim() === '' || !agentId || listed !== undefined || (command.trim() !== '' && mountId === '')}
           onClick={() => {
             if (!agentId || sessionChoice === null) return
             setBusy(true)
@@ -125,11 +129,13 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
       </label>
       <div className={css.field}><span><IconAgentPresetOutlineRegular size={15} />{t('task.assignee')}</span>
         <SpaceValuePicker t={t} label={t('task.assignee')} value={agentId ?? ''} locked={busy}
-          options={agents.map(agent => ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))}
+          options={[...agents, ...(listed === undefined ? [] : [listed])]
+            .map(agent => ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))}
           onSelect={(id) => {
             if (screen.executionSelection === null) void actions.assign(page.id, id)
             else setSelectedAgent(id)
           }} />
+        {listed === undefined ? null : <small role="status">{t('run.directoryAgent')}</small>}
       </div>
       <div className={css.field}><span><IconNewChatOutlineRegular size={15} />{t('execution.session')}</span>
         <SpaceValuePicker t={t} label={t('execution.session')} value={sessionChoice === null ? '' : sessionChoice.kind === 'new' ? 'new' : `session:${sessionChoice.id}`} locked={busy}

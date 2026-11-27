@@ -426,7 +426,9 @@ export function apply(ctx: ClientContext): void {
     current: () => {
       const screen = store.getSnapshot()
       return screen.spaceId === null || screen.snapshot === null ? null
-        : { spaceId: screen.spaceId, actorId: screen.actorId ?? 'owner', members: teamMembers(screen.snapshot) }
+        // A team message goes to a Space member, so directory agents are not mention targets.
+        : { spaceId: screen.spaceId, actorId: screen.actorId ?? 'owner',
+          members: teamMembers(screen.snapshot).filter(member => member.directory !== true) }
     },
     send: async (request) => {
       const result = await ctx.remote.teams.sendMessage(request)

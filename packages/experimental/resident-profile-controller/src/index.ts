@@ -18,6 +18,7 @@ import {
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { registerAgentDirectory } from './agent-directory.ts'
 import { registerCharterAccess } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
@@ -101,6 +102,7 @@ export class ResidentProfileController extends TypertRemoteService {
       yield () => lifecycle.close()
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
+    registerAgentDirectory(this.ctx, resident => lifecycle.status(resident))
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
     this.ctx.effect(() => this.ctx.spaceRegistry.registerNavigationExclusion(
       creationRequestId => lifecycle.isPersonaCreation(creationRequestId)), 'agent persona pages outside Space navigation')
@@ -186,7 +188,7 @@ export class ResidentProfileController extends TypertRemoteService {
     assertBounded(request.model, 'model', MAX_ID_LENGTH)
     assertPrompt(request.systemPrompt)
     assertPermissions(request.pluginPermissions)
-    return await this.agents().create(actor, { ...request, name: request.name.trim() })
+    return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
   }
 
   /**
@@ -226,7 +228,7 @@ export class ResidentProfileController extends TypertRemoteService {
     signal?.throwIfAborted()
     const actor = this.manager()
     assertKeys(request, ['residentId'])
-    return await this.agents().archive(actor, this.managed(request.residentId).id)
+    return await this.refreshing(actor, this.agents().archive(actor, this.managed(request.residentId).id))
   }
 
   /**
@@ -241,7 +243,19 @@ export class ResidentProfileController extends TypertRemoteService {
     signal?.throwIfAborted()
     const actor = this.manager()
     assertKeys(request, ['residentId'])
-    return await this.agents().restore(actor, this.managed(request.residentId).id)
+    return await this.refreshing(actor, this.agents().restore(actor, this.managed(request.residentId).id))
+  }
+
+  /**
+   * Refresh the Space after a lifecycle operation settles: its last step writes only the journal, which decides whether
+   * the agent accepts assignments and emits no resident change.
+   */
+  private async refreshing<Result>(actor: AgentActor, operation: Promise<Result>): Promise<Result> {
+    try {
+      return await operation
+    } finally {
+      this.ctx.spaceRegistry.refreshAgentDirectory(actor.spaceId)
+    }
   }
 
   private agents(): AgentLifecycle {

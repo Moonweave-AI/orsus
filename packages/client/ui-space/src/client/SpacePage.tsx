@@ -2,6 +2,7 @@ import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/ds
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
+import { directoryAssignee, recordAssignees } from './assignees.ts'
 import { SpacePageActivity } from './SpaceTeamActivity.tsx'
 import { contentReferenceAccessKey } from './reference-access.ts'
 import type { ResolveLinkedContent } from './SpaceLinkedContent.tsx'
@@ -723,7 +724,7 @@ export function SpacePage({
                   cellDrafts={screen.cellDrafts}
                   onDiscardCell={store.discardCellDraft}
                   onCellDraft={store.updateCellDraft}
-                  assignment={{ agents: snapshot?.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks) ?? [],
+                  assignment={{ ...recordAssignees(snapshot),
                     avatars: screen.avatars, onAssign: store.assign, onExecute: store.prepareRecordRun }}
                   onTrashRow={store.trash}
                   canTrashRow={id => canManageSpace && snapshot?.creatableParentPageIds.includes(id) === true}
@@ -2950,7 +2951,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
       onDiscardCell={actions.discardCellDraft} onCellDraft={actions.updateCellDraft} onOpen={setSelectedId} t={t}
       onButton={(id, propertyId) => { void actions.executePropertyButton(id, propertyId) }}
       onAddRow={() => { void actions.addCollectionRow(parentId, t('database.untitled'), undefined, 'task') }}
-      assignment={{ agents: snapshot.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks),
+      assignment={{ ...recordAssignees(snapshot),
         avatars: screen.avatars, onAssign: actions.assign, onExecute: actions.prepareRecordRun }} />
     {tasks.length <= 5 ? null : <Button size="sm" variant="ghost" onClick={() => { setExpanded(value => !value) }}>
       {expanded ? t('task.showLess') : t('task.showMore', { count: tasks.length - 5 })}
@@ -3037,6 +3038,7 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
   const meta = snapshot?.taskMeta.find(item => item.pageId === page.id)
   const runs = (snapshot?.runs ?? []).filter(run => run.taskPageId === page.id).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
   const active = runs.find(run => run.endedAt === null)
+  const runUnavailable = directoryAssignee(snapshot, page.assigneeAgentId) !== undefined
   const items = (snapshot?.planItems ?? []).filter(item => item.taskPageId === page.id)
   const currentItems = items.filter(item => item.planRevision === meta?.planRevision && item.countable && item.state !== 'dropped')
   const total = currentItems.reduce((sum, item) => sum + item.weight, 0)
@@ -3044,12 +3046,13 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
   return <section className={css.homeTaskDetails} aria-label={t('home.taskInstructions')}>
     <header><h3>{page.title}</h3><Button size="sm" variant="ghost" onClick={() => { onOpen(page.id) }}>
       <IconDeliverDocRegular size={15} />{t('home.openRecord')}</Button>
-    <Button size="sm" variant="ghost" disabled={active !== undefined} onClick={() => {
+    <Button size="sm" variant="ghost" disabled={active !== undefined || runUnavailable} onClick={() => {
       void actions.prepareRecordRun(page.id).then((handled) => { setBlocked(!handled) })
     }}>
       <IconPlayOutlineRegular size={15} />{t('run.start')}</Button></header>
     <p className={css.note} aria-label={t('task.path')}>{spacePagePath(snapshot?.pages ?? [], page.id)}</p>
     {blocked ? <p role="status" className={css.note}>{t('record.unsaved')}</p> : null}
+    {runUnavailable ? <p role="status" className={css.note}>{t('run.directoryAgent')}</p> : null}
     {page.kind !== 'task' ? <p className={css.note}>{t('execution.placeholder')}</p> : <>
       <div className={css.managementFields}>
         <ManagementField label={t('database.status')} icon={<IconChecklistOutlineRegular size={15} />}>
