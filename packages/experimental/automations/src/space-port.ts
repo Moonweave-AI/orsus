@@ -14,7 +14,7 @@ import type {
 /** The Space registry methods the port calls. Tests may supply a narrower object. */
 export type SpaceFacade = Pick<SpaceRegistry,
   'recordSnapshot' | 'assertPageAction' | 'setProperty' | 'movePage' | 'updatePage' | 'createPage' | 'listSpaces' | 'listPropertyTriggers'
-  | 'listPages'>
+  | 'listPages' | 'listMembers'>
 
 function snapshot(record: SpaceRecordSnapshot): RecordSnapshot {
   const due = record.dueAt === null ? Number.NaN : Date.parse(record.dueAt)
@@ -87,6 +87,11 @@ export function createSpacePort(space: SpaceFacade): AutomationSpacePort {
           return { detail: created.page.id }
         }
       }
+    },
+    owners(pageId) {
+      const spaceId = space.recordSnapshot(pageId)?.spaceId
+      return spaceId === undefined ? [] : space.listMembers(spaceId)
+        .filter(member => member.status === 'active' && member.role === 'owner').map(member => member.principalId)
     },
     legacyTriggers() {
       const triggers: LegacyTrigger[] = []

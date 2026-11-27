@@ -390,6 +390,12 @@ export interface AutomationSpacePort {
    */
   execute(principal: PrincipalId, operation: DataOperation): Promise<DataReceipt>
   /**
+   * The current owners of the Space that holds a page. They receive the rule's pending approvals so they can reject them.
+   * @param pageId - the rule's scope page.
+   * @returns active owners; empty when the page does not exist.
+   */
+  owners(pageId: string): readonly PrincipalId[]
+  /**
    * List Space property automations and button triggers, for adaptation into rules.
    * @returns every stored legacy trigger.
    */

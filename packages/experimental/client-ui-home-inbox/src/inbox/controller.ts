@@ -7,12 +7,12 @@
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
 import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import type {} from '@moonweaveai/dsh-experimental-automations'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { decisionAuthority } from './authority.ts'
 import { INBOX_DECISIONS, isDecisionKind, sectionOf, type InboxDecisionName } from './sections.ts'
 import type {
   InboxBasisView,
@@ -95,6 +95,7 @@ export class InboxController extends TypertRemoteService {
    * @returns the viewer, the rows, and whether the limit left rows out.
    */
   @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async list(signal: AbortSignal): Promise<InboxView> {
     signal.throwIfAborted()
     const { member } = this.authorizePeer()
@@ -146,8 +147,9 @@ export class InboxController extends TypertRemoteService {
     let pending: InboxItemId | undefined
     let wake: (() => void) | undefined
     const onAbort = (): void => { wake?.() }
-    const stop = this.ctx.humanInbox.onChange(({ type, item }) => {
-      if (type !== 'posted' || item.from.kind !== 'agent' || item.state !== 'open'
+    const stop = this.ctx.humanInbox.onChange(({ type, item, added }) => {
+      const arrived = type === 'posted' || (type === 'rerouted' && added?.includes(member.principalId) === true)
+      if (!arrived || item.from.kind !== 'agent' || item.state !== 'open'
         || !DECISION_KINDS.includes(item.kind) || !item.to.includes(member.principalId)) return
       pending = item.id
       wake?.()
@@ -196,7 +198,8 @@ export class InboxController extends TypertRemoteService {
           const item = this.ctx.humanInbox.get(id)
           // The service reports missing items and non-recipients itself, so neither reveals an item's kind here.
           if (item === undefined || !item.to.includes(member.principalId)) return true
-          roleRequired = !this.holdsDecisionAuthority(item, member)
+          const authority = decisionAuthority(this.ctx, item, member)
+          roleRequired = parsed.decision === 'rejected' ? !authority.canReject : !authority.canApprove
           return !roleRequired
         })
       } catch (error: unknown) {
@@ -301,39 +304,6 @@ export class InboxController extends TypertRemoteService {
     return { settled, failed }
   }
 
-  /**
-   * Whether the member may decide this item now. Being a recipient records who was asked when the item was posted, so
-   * each decision kind also needs the member's current authority. Acknowledgements need none.
-   */
-  private holdsDecisionAuthority(item: HumanInboxItem, member: VerifiedSpaceMember): boolean {
-    if (!DECISION_KINDS.includes(item.kind)) return true
-    // An automation asks its own authorizer, who needed write access to the rule's scope page to create the rule.
-    if (item.kind === 'approval' && item.from.kind === 'human') {
-      const automation = this.ctx.get('automations')?.approvalAuthority(item.id)
-      if (automation !== undefined) {
-        return automation.authorizer === member.principalId && this.canWritePage(automation.scopePage, member)
-      }
-    }
-    const registry = this.ctx.spaceRegistry
-    if (!registry.listMembers(member.spaceId).some(row =>
-      row.principalId === member.principalId && row.status === 'active' && row.role === 'owner')) return false
-    if (item.from.kind !== 'agent') return true
-    // An Agent's request is decided in the Space that holds its persona page.
-    return this.ctx.residents.get(item.from.resident)?.charter.personaPage.spaceId === member.spaceId
-  }
-
-  private canWritePage(pageId: string, member: VerifiedSpaceMember): boolean {
-    const registry = this.ctx.spaceRegistry
-    if (registry.getPage(pageId)?.spaceId !== member.spaceId) return false
-    try {
-      registry.assertPageAction(pageId, member.principalId, 'write')
-    } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'SpaceStateError') return false
-      throw error
-    }
-    return true
-  }
-
   private authorizePeer() {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
@@ -377,6 +347,7 @@ export class InboxController extends TypertRemoteService {
       ...(snoozedUntil === undefined ? {} : { snoozedUntil }),
       ...(completion === undefined ? {} : { completion }),
       ...(canReply ? { canReply: true } : {}),
+      ...(item.state === 'open' && isDecisionKind(item.kind) ? { authority: decisionAuthority(this.ctx, item, viewer) } : {}),
       state: item.state,
       from: this.memberName(item.from),
       fromAgent: item.from.kind === 'agent',

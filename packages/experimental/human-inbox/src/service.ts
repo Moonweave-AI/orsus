@@ -18,7 +18,8 @@ import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, isPersonalAcknowledgement } from './types.ts'
 import type {
   HumanInboxService, InboxAuditAction, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
-  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
+  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
+  MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
   SystemAlertReceipt, ToolApprovalClaim, ToolApprovalDetail,
 } from './types.ts'
 
@@ -77,6 +78,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   private readonly listeners = new Set<InboxChangeListener>()
+  private readonly routers = new Set<InboxRecipientRouter>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
   private readonly urgencyMatchers: readonly { readonly original: string; readonly normalized: string }[]
   private readonly sweepTimer: TimerHandle
@@ -109,7 +111,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  post(item: NewInboxItem): Promise<HumanInboxItem> {
+  post(item: NewInboxItem, admit?: (posting: HumanInboxItem) => Promise<void>): Promise<HumanInboxItem> {
     const input = structuredClone(item)
     return this.serial(async () => {
       const now = this.options.clock.now().getTime()
@@ -132,11 +134,51 @@ export class HumanInboxProvider implements HumanInboxService {
         const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
         throw new InboxItemInvalid(`invalid fields (${fields})`)
       }
-      const stored = parsed.data
+      await admit?.(structuredClone(parsed.data))
+      const stored = this.routed(parsed.data)
       await this.domain.transaction(tx => this.store(tx, stored, stored.from, now))
       this.notify({ type: 'posted', item: stored })
       return structuredClone(stored)
     })
+  }
+
+  /** @inheritDoc */
+  registerRecipientRouter(router: InboxRecipientRouter): () => void {
+    this.routers.add(router)
+    void this.reroute().catch((error: unknown) => {
+      this.ctx.logger.warn(`human-inbox: adding recipients to stored open decisions failed: ${String(error)}`)
+    })
+    return () => { this.routers.delete(router) }
+  }
+
+  /**
+   * Apply the registered recipient routers to every stored open decision item. Call after ownership changes.
+   * Nothing is stored when one router fails, and the items keep their previous recipients.
+   * @returns after the added recipients are stored.
+   */
+  reroute(): Promise<void> {
+    return this.serial(async () => {
+      const rerouted = await this.domain.transaction((tx) => {
+        const changes: { readonly item: HumanInboxItem; readonly added: readonly PrincipalId[] }[] = []
+        for (const [, item] of tx.table('items').entries()) {
+          const next = this.routed(item)
+          if (next === item) continue
+          tx.table('items').put(next.id, next)
+          changes.push({ item: next, added: next.to.slice(item.to.length) })
+        }
+        return changes
+      })
+      for (const change of rerouted) this.notify({ type: 'rerouted', ...change })
+    })
+  }
+
+  /** The item with every routed recipient appended; the same object when there is none to add. */
+  private routed(item: HumanInboxItem): HumanInboxItem {
+    if (item.state !== 'open' || !DECISION_KINDS.includes(item.kind)) return item
+    const to = new Set(item.to)
+    for (const router of this.routers) for (const principal of router(structuredClone(item))) to.add(principal)
+    const added = [...to].filter(principal => !item.to.includes(principal))
+    return added.length === 0 ? item : { ...item, to: [...item.to, ...added] }
   }
 
   /** @inheritDoc */

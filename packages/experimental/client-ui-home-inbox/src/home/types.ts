@@ -4,6 +4,8 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/types
  */
 
+import type { InboxDecisionAuthority } from '../inbox/types.ts'
+
 /** Authorization state the Home page derives for one resident from live Host services. */
 export type ResidentHeartbeat = 'running' | 'idle' | 'warning'
 
@@ -53,6 +55,8 @@ export interface HomeAwaitingItem {
   readonly fromAgent: boolean
   /** Epoch milliseconds when the item was posted. */
   readonly createdAt: number
+  /** What the viewer may decide now. */
+  readonly authority?: InboxDecisionAuthority
   /** Present when approving runs a tool call. Home does not show the call, so it offers no Approve for the item. */
   readonly runsToolCall?: true
 }

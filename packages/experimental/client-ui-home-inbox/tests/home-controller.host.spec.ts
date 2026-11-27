@@ -129,7 +129,7 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
   })
   const snapshot = vi.fn(() => snapshotOf(options.tasks ?? [], options))
   const getPrincipal = (id: string) => principals[id]
-  ctx.provide('spaceRegistry', { snapshot, assertPageAction, getPrincipal } as never)
+  ctx.provide('spaceRegistry', { snapshot, assertPageAction, getPrincipal, listMembers: () => [] } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const residents = options.residents ?? []
   ctx.provide('residents', {

@@ -45,7 +45,7 @@ export interface AutomationsEngineOptions {
   readonly ids: () => string
   readonly space: AutomationSpacePort
   readonly duties: Pick<DutyService, 'deliver'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange' | 'registerRecipientRouter'>
   readonly limits: RuleLimits
   /** Most stored rules. */
   readonly maxRules: number
@@ -79,6 +79,8 @@ export interface AutomationsEngineOptions {
   /** Decides external actions from the authorizer's current autonomy allowance. */
   readonly autonomy: ExternalAutonomy
 }
+
+type AdmitPending = (itemId: string, row: PendingExternal, waiting: ActionReceipt) => Promise<void>
 
 const MINUTE_MS = 60_000
 const SECOND_MS = 1000
@@ -123,6 +125,7 @@ export class AutomationsEngine implements AutomationsService {
   private timer: TimerHandle | undefined
   private lastDueScan = 0
   private unsubscribeInbox: (() => void) | undefined
+  private unregisterRouter: (() => void) | undefined
   private readonly queues = new Map<string, Promise<void>>()
   private readonly inflight = new Set<Promise<unknown>>()
   private readonly controllers = new Set<AbortController>()
@@ -152,6 +155,12 @@ export class AutomationsEngine implements AutomationsService {
   private watchApprovals(): void {
     if (!this.isClosed() && this.unsubscribeInbox === undefined) {
       this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+      // A pending approval also reaches the rule page's Space owners, so one can reject it when the authorizer cannot.
+      this.unregisterRouter = this.options.inbox.registerRecipientRouter((item) => {
+        const row = this.runDomain.table('pending_external').get(item.id)
+        const rule = row === undefined ? undefined : this.ruleDomain.table('rules').get(row.ruleId)
+        return rule === undefined ? [] : this.options.space.owners(rule.scopePage)
+      })
     }
   }
 
@@ -174,9 +183,23 @@ export class AutomationsEngine implements AutomationsService {
     }
     // Decisions made while interrupted runs were being repaired are visible to the scan.
     this.watchApprovals()
-    for (const [itemId] of [...this.runDomain.table('pending_external').entries()]) {
-      await this.reconcileApproval(itemId)
+    for (const [itemId, row] of [...this.runDomain.table('pending_external').entries()]) {
+      if (this.options.inbox.get(itemId as Parameters<HumanInboxService['get']>[0]) === undefined) await this.dropUnposted(itemId, row)
+      else await this.reconcileApproval(itemId)
     }
+  }
+
+  /** Close a request whose record was stored before a restart that prevented its Inbox item. */
+  private async dropUnposted(itemId: string, row: PendingExternal): Promise<void> {
+    const run = this.runDomain.table('runs').get(row.runId)
+    if (run === undefined) {
+      await this.runDomain.table('pending_external').delete(itemId)
+      return
+    }
+    const receipt: ActionReceipt = {
+      index: row.index, kind: row.action.kind, status: 'failed', detail: 'the approval request was not posted before a restart',
+    }
+    await this.saveRun(this.settledRun(run, receipt), [itemId])
   }
 
   /** @inheritDoc */
@@ -415,6 +438,8 @@ export class AutomationsEngine implements AutomationsService {
     this.timer = undefined
     this.unsubscribeInbox?.()
     this.unsubscribeInbox = undefined
+    this.unregisterRouter?.()
+    this.unregisterRouter = undefined
     for (const controller of this.controllers) controller.abort()
     await Promise.allSettled([...this.inflight])
   }
@@ -482,14 +507,9 @@ export class AutomationsEngine implements AutomationsService {
     return result
   }
 
-  private async saveRun(
-    run: AutomationRun,
-    pending: readonly [string, PendingExternal][] = [],
-    settled: readonly string[] = [],
-  ): Promise<void> {
+  private async saveRun(run: AutomationRun, settled: readonly string[] = []): Promise<void> {
     await this.runDomain.transaction((tx) => {
       tx.table('runs').put(run.id, run)
-      for (const [itemId, row] of pending) tx.table('pending_external').put(itemId, row)
       for (const itemId of settled) tx.table('pending_external').delete(itemId)
       const rows = [...tx.table('runs').entries()].map(([, row]) => row)
       const removable = rows
@@ -585,7 +605,16 @@ export class AutomationsEngine implements AutomationsService {
     if (!evaluateCondition(rule.conditions, { record, event, now: startedAt })) return undefined
     await this.saveRun({ ...base, outcome: 'running', receipts: [] })
     const receipts: ActionReceipt[] = []
-    const pending: [string, PendingExternal][] = []
+    const pending: string[] = []
+    // Stores one request with its waiting receipt before the Inbox item exists, so the authorizer is known as soon as
+    // anyone can decide it, and a restart finds the run waiting on that item.
+    const admit: AdmitPending = async (itemId, row, waiting) => {
+      await this.runDomain.transaction((tx) => {
+        tx.table('runs').put(runId, { ...base, outcome: 'running', receipts: [...receipts, waiting] })
+        tx.table('pending_external').put(itemId, row)
+      })
+      pending.push(itemId)
+    }
     let stopped = false
     for (const [index, action] of rule.actions.entries()) {
       if (stopped || this.isClosed()) {
@@ -595,7 +624,7 @@ export class AutomationsEngine implements AutomationsService {
         })
         continue
       }
-      const receipt = await this.dispatch(rule, event, action, index, base.id, pending)
+      const receipt = await this.dispatch(rule, event, action, index, base.id, admit)
       receipts.push(receipt)
       stopped = receipt.status === 'failed' || receipt.status === 'denied'
     }
@@ -603,8 +632,8 @@ export class AutomationsEngine implements AutomationsService {
       ...base, outcome: outcomeOf(receipts), receipts,
       ...(receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
     }
-    await this.saveRun(finished, pending)
-    for (const [itemId] of pending) {
+    await this.saveRun(finished)
+    for (const itemId of pending) {
       if (!this.isClosed()) this.track(this.reconcileApproval(itemId))
     }
     return finished
@@ -616,13 +645,13 @@ export class AutomationsEngine implements AutomationsService {
     action: AutomationAction,
     index: number,
     runId: AutomationRunId,
-    pending: [string, PendingExternal][],
+    admit: AdmitPending,
   ): Promise<ActionReceipt> {
     const kind = action.kind
     try {
       const denial = this.dispatchDenial(rule, event.pageId)
       if (denial !== undefined) return { index, kind, status: 'denied', detail: denial }
-      if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, pending)
+      if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, admit)
       const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
       if (action.kind === 'ask-resident') return await this.dispatchAgent(rule, event, record, action, index)
       if (action.kind === 'notify') return await this.dispatchNotify(rule, event, record, action, index)
@@ -724,7 +753,7 @@ export class AutomationsEngine implements AutomationsService {
     action: ExternalAction,
     index: number,
     runId: AutomationRunId,
-    pending: [string, PendingExternal][],
+    admit: AdmitPending,
   ): Promise<ActionReceipt> {
     const standing = rule.externalApproval !== undefined && rule.externalApproval.by === rule.authorizer
       && rule.externalApproval.digest === externalDigest(rule.actions)
@@ -732,12 +761,22 @@ export class AutomationsEngine implements AutomationsService {
     if (decision.outcome === 'deny') return this.autonomyDenied(action.kind, index, decision)
     if (decision.outcome === 'approval') {
       const expiresAt = this.now() + this.options.approvalExpiryHours * HOUR_MS
-      const item = await this.options.inbox.post(approvalRequest(rule, event, action, expiresAt, PREVIEW_CHARS))
-      pending.push([item.id, {
-        runId, ruleId: rule.id, index, approver: rule.authorizer, action, at: this.now(), trust: event.trust,
-        ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
-      }])
-      return { index, kind: action.kind, status: 'pending-approval', inboxItem: item.id }
+      let admitted: string | undefined
+      const waiting = (inboxItem: string): ActionReceipt => ({ index, kind: action.kind, status: 'pending-approval', inboxItem })
+      try {
+        const item = await this.options.inbox.post(approvalRequest(rule, event, action, expiresAt, PREVIEW_CHARS), async (posting) => {
+          await admit(posting.id, {
+            runId, ruleId: rule.id, index, approver: rule.authorizer, action, at: this.now(), trust: event.trust,
+            ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
+          }, waiting(posting.id))
+          admitted = posting.id
+        })
+        return waiting(item.id)
+      } catch (error) {
+        // The request was recorded but its item was not stored, so nothing can ever decide it.
+        if (admitted !== undefined) await this.runDomain.table('pending_external').delete(admitted)
+        throw error
+      }
     }
     return await this.runExternal(rule, action, index, runId, event.pageId, this.mint())
   }
@@ -820,12 +859,14 @@ export class AutomationsEngine implements AutomationsService {
       const latest = this.runDomain.table('pending_external').get(itemId)
       if (latest === undefined) return
       const run = this.runDomain.table('runs').get(latest.runId)
+      // A run that is still dispatching reconciles its requests after it stores its final receipts.
+      if (run?.outcome === 'running') return
       if (run === undefined) {
         await this.runDomain.table('pending_external').delete(itemId)
         return
       }
       const receipt = await this.settle(itemId, latest, item.state, run)
-      await this.saveRun(this.settledRun(run, receipt), [], [itemId])
+      await this.saveRun(this.settledRun(run, receipt), [itemId])
     })
   }
 

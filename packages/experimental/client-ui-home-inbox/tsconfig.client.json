@@ -14,6 +14,7 @@
   ],
   "exclude": [
     "src/home/controller.ts",
+    "src/inbox/authority.ts",
     "src/inbox/controller.ts",
     "src/planner/block-storage.ts",
     "src/planner/proposal-tool.ts",

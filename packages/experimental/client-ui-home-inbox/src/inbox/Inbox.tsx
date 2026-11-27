@@ -5,7 +5,7 @@ import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { ToolCallDetail } from './ToolCallDetail.tsx'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
-import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, refusalKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
+import { authorityKey, avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, refusalKey, rowKindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
 import type { InboxDecisions, InboxDraft } from './pending-decisions.ts'
@@ -13,7 +13,7 @@ import type { InboxKey } from './locales.ts'
 import type { ShowDetailCrumb } from '../client/paths.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import {
-  INBOX_SECTIONS, accepts, actionsFor, applicableIds, moveFocus, readingKey, type InboxDecisionName, type InboxSection,
+  INBOX_SECTIONS, accepts, actionsFor, applicableIds, moveFocus, permits, readingKey, type InboxDecisionName, type InboxSection,
 } from './sections.ts'
 import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView, InboxViewer } from './types.ts'
 
@@ -804,10 +804,12 @@ function Batch({
 }): ReactNode {
   const [open, setOpen] = useState(false)
   const unreviewed = applicableIds(items, selected, 'approved').length - batchIds(items, selected, 'approved').length
+  const refused = items.filter(item => selected.includes(item.id) && item.authority?.limit !== undefined).length
   return (
     <span className={css.actions}>
       <span>{t('batch.count', { count: selected.length })}</span>
       {unreviewed > 0 && <span role="status">{t('batch.toolCalls', { count: unreviewed })}</span>}
+      {refused > 0 && <span role="status">{t('batch.authority', { count: refused })}</span>}
       <Button
         variant="outline"
         size="sm"
@@ -931,6 +933,7 @@ function Detail({
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
   const actions = actionsFor(item)
+  const limit = actions.length === 0 ? undefined : authorityKey(item.authority)
   const facts = item.basis.facts ?? []
   const state = settledLabel(item.state)
   return (
@@ -1023,6 +1026,7 @@ function Detail({
                 disabled={disabled || reply.trim() === ''}>{t('reply.send')}</Button>
             </div>
           </form>}
+          {limit !== undefined && <p id="inbox-authority" className={css.field}>{t(limit)}</p>}
           {actions.length > 0 && <label className={css.noteLabel}>
             {t('note.label')}
             <textarea className={css.note} value={note} disabled={disabled} onChange={(event) => { onNote(event.target.value) }} />
@@ -1031,7 +1035,8 @@ function Detail({
       </div>
       {(actions.length > 0 || onLater || onSnooze || onReopen) && <div className={css.decisionBar}>
         {actions.map(decision => <Button key={decision} type="button" size="sm"
-          variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled}
+          variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled || !permits(item, decision)}
+          {...(permits(item, decision) ? {} : { 'aria-describedby': 'inbox-authority' })}
           icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
           onClick={() => { onDecide(decision) }}>
           {t(actionKey(decision))}

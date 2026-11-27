@@ -733,7 +733,7 @@ describe('external actions', () => {
     const running = h.engine.ingest(event())
     try {
       await entered.promise
-      expect(h.runDomain.table('pending_external').size).toBe(0)
+      expect(h.runDomain.table('pending_external').size).toBe(1)
       h.inbox.settle('inbox-1', 'approved')
       expect(h.executors.calls).toEqual([])
     } finally {
@@ -867,8 +867,8 @@ describe('external actions', () => {
     const release = Promise.withResolvers<undefined>()
     // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored onto its owner.
     const post = h.inbox.service.post
-    vi.spyOn(h.inbox.service, 'post').mockImplementation(async (input) => {
-      const item = await post(input)
+    vi.spyOn(h.inbox.service, 'post').mockImplementation(async (input, admit) => {
+      const item = await post(input, admit)
       entered.resolve(undefined)
       await release.promise
       return item
@@ -987,6 +987,65 @@ describe('external actions', () => {
     await vi.waitFor(() => { expect(h.reported).toHaveLength(1) })
     expect((h.reported[0] as Error).message).toBe('disk full')
     await h.engine.close()
+  })
+
+  it('records who may decide before the request can be seen, while later actions still run', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    const rule = await createRule(h, { actions: [http, setStatus] })
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(h.space, 'execute').mockImplementation(async () => {
+      entered.resolve(undefined)
+      await release.promise
+      return {}
+    })
+    const running = h.engine.ingest(event())
+    await entered.promise
+    expect(h.engine.approvalAuthority('inbox-1')).toEqual({ authorizer: ada, scopePage: rule.scopePage })
+    expect(h.engine.runs()[0]).toMatchObject({ outcome: 'running', receipts: [{ status: 'pending-approval', inboxItem: 'inbox-1' }] })
+    // A decision made while the run is still dispatching settles after the run stores its receipts.
+    h.inbox.settle('inbox-1', 'rejected')
+    release.resolve(undefined)
+    await running
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.receipts.map(receipt => receipt.status)).toEqual(['denied', 'done']) })
+    await h.engine.close()
+  })
+
+  it('keeps a request that a crash interrupted decidable, and closes one whose item was never posted', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'posted' }))
+    await h.engine.ingest(event({ id: 'unposted' }))
+    for (const run of h.engine.runs()) {
+      const { finishedAt: _finishedAt, ...open } = run
+      await h.runDomain.table('runs').put(run.id, { ...open, outcome: 'running' })
+    }
+    h.inbox.items.delete('inbox-2')
+    await h.engine.recover()
+    const byEvent = (id: string) => h.engine.runs().find(run => run.eventId === id)
+    expect(byEvent('posted')).toMatchObject({ outcome: 'pending-approval', receipts: [{ status: 'pending-approval' }] })
+    expect(byEvent('unposted')).toMatchObject({ outcome: 'failed', receipts: [{ status: 'failed' }] })
+    expect([...h.runDomain.table('pending_external').entries()].map(([id]) => id)).toEqual(['inbox-1'])
+    await h.engine.close()
+  })
+
+  it('adds the rule page Space owners to its pending approvals only', async () => {
+    const h = await bootEngine()
+    vi.spyOn(h.space, 'owners').mockReturnValue(['olive'])
+    const routers: Parameters<typeof h.inbox.service.registerRecipientRouter>[0][] = []
+    vi.spyOn(h.inbox.service, 'registerRecipientRouter').mockImplementation((router) => {
+      routers.push(router)
+      return () => { routers.splice(routers.indexOf(router), 1) }
+    })
+    h.engine.arm()
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    const item = h.inbox.items.get('inbox-1')!
+    expect(routers[0]?.(item)).toEqual(['olive'])
+    expect(routers[0]?.({ ...item, id: 'unrelated' as never })).toEqual([])
+    await h.engine.close()
+    expect(routers).toEqual([])
   })
 
   it('records an approval failure when the inbox refuses the request', async () => {
@@ -1251,14 +1310,16 @@ describe('timers and restart', () => {
     expect(h.runDomain.table('pending_external').size).toBe(0)
   })
 
-  it('leaves pending approvals that are still open or unknown to the inbox', async () => {
+  it('keeps pending approvals that are still open and closes one unknown to the inbox at restart', async () => {
     const h = await bootEngine()
     await createRule(h, { actions: [http] })
     await h.engine.ingest(event())
     await h.engine.recover()
+    expect(h.runDomain.table('pending_external').size).toBe(1)
     h.inbox.items.delete('inbox-1')
     await h.engine.recover()
-    expect(h.runDomain.table('pending_external').size).toBe(1)
+    expect(h.runDomain.table('pending_external').size).toBe(0)
+    expect(h.engine.runs()[0]?.receipts[0]?.status).toBe('failed')
   })
 
   it('settles an expired approval found at restart as denied', async () => {

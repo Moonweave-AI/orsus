@@ -12,6 +12,9 @@
       "path": "../resident"
     },
     {
+      "path": "../../workspace/space"
+    },
+    {
       "path": "../memory"
     },
     {

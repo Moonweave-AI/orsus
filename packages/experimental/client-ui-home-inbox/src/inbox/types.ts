@@ -47,8 +47,26 @@ export interface InboxToolCallView {
   readonly arguments?: string
 }
 
+/**
+ * What the viewer may decide on one open decision item, as the Host's decision check computed it when the view was
+ * assembled. The Host checks again when it decides.
+ */
+export interface InboxDecisionAuthority {
+  /** Whether the viewer may approve. */
+  readonly canApprove: boolean
+  /** Whether the viewer may reject. */
+  readonly canReject: boolean
+  /**
+   * Why an action is refused. `owner`: it needs the current owner of the deciding Space. `authorizer`: approving an
+   * automation request needs its current authorizer with write access to the rule page.
+   */
+  readonly limit?: 'owner' | 'authorizer'
+}
+
 /** One inbox item as the page lists and opens it. */
 export interface InboxRow {
+  /** Present on an open decision item. */
+  readonly authority?: InboxDecisionAuthority
   /** Inbox item id. */
   readonly id: string
   /** Stored kind. */

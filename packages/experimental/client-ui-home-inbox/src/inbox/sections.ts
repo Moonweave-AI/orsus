@@ -6,7 +6,7 @@
 
 import {
   DECISION_KINDS, INBOX_DECISIONS, INBOX_SECTIONS,
-  type InboxDecisionName, type InboxSection,
+  type InboxDecisionAuthority, type InboxDecisionName, type InboxSection,
 } from './types.ts'
 
 export { DECISION_KINDS, INBOX_DECISIONS, INBOX_SECTIONS }
@@ -47,14 +47,32 @@ export function actionsFor(item: { readonly kind: string; readonly state: string
   return isDecisionKind(item.kind) ? ['approved', 'rejected'] : ['done']
 }
 
+/** The Host-projected authority of one item, when it has any. */
+interface Authorized {
+  readonly authority?: Pick<InboxDecisionAuthority, 'canApprove' | 'canReject'>
+}
+
 /**
- * Whether one item accepts a decision.
- * @param item - the kind and lifecycle state.
+ * Whether the Host's authority check lets the viewer send a decision.
+ * @param item - the item with its projected authority.
  * @param decision - the decision to apply.
- * @returns true when {@link actionsFor} includes it.
+ * @returns false when the projection refuses this approval or rejection.
  */
-export function accepts(item: { readonly kind: string; readonly state: string }, decision: InboxDecisionName): boolean {
-  return actionsFor(item).includes(decision)
+export function permits(item: Authorized, decision: InboxDecisionName): boolean {
+  if (decision === 'approved') return item.authority?.canApprove !== false
+  return decision !== 'rejected' || item.authority?.canReject !== false
+}
+
+/**
+ * Whether one item accepts a decision from the viewer.
+ * @param item - the kind, lifecycle state, and projected authority.
+ * @param decision - the decision to apply.
+ * @returns true when {@link actionsFor} includes it and {@link permits} allows it.
+ */
+export function accepts(
+  item: { readonly kind: string; readonly state: string } & Authorized, decision: InboxDecisionName,
+): boolean {
+  return actionsFor(item).includes(decision) && permits(item, decision)
 }
 
 /**
@@ -64,8 +82,8 @@ export function accepts(item: { readonly kind: string; readonly state: string },
  * @param decision - the decision the batch would send.
  * @returns the ids to send. Empty when none apply.
  */
-export function applicableIds(
-  items: readonly { readonly id: string; readonly kind: string; readonly state: string }[],
+export function applicableIds<Item extends { readonly id: string; readonly kind: string; readonly state: string } & Authorized>(
+  items: readonly Item[],
   selected: readonly string[],
   decision: InboxDecisionName,
 ): string[] {
