@@ -26,6 +26,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - Owner decision: the organization profile verifies prompts only when the Host owner submits them in a resident's own thread and that Session has never received unverified input. The code default stays off.
 - Owner decision: only the Space owner, or the current automation authorizer for automation approvals, decides approvals. Non-owner escalation and fallback approvers cannot decide.
 - Owner decision: resident agents call MCP like any other agent; the layer under every kind of agent is the same. A risk is not closed by removing a capability from one agent kind.
+- Owner decision: Host-secret read protection applies to every agent. It is enforced wherever the platform can enforce it; elsewhere the agent keeps its shell and the missing protection is shown.
 - Not built from the lab: the task "Discuss in Channel" link (carries no context) and the mock plugin bundle list.
 
 ## Owner's acceptance requirements
