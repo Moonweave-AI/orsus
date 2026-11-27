@@ -71,6 +71,20 @@ describe('direct creation', () => {
     } })
   })
 
+  it('keeps the persona page readable but out of Space navigation, beside ordinary pages', async () => {
+    const host = await boot(await makeDisk())
+    const created = await host.must<CreateAgentResult>('createAgent', host.creation())
+    const { spaceId, owner } = host.identity
+    const { page: document } = await host.ctx.spaceRegistry.createPage({
+      requestId: 'agent-persona:not-a-journaled-agent', actorId: owner.principalId, spaceId,
+      title: 'Nova', kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+    })
+    const snapshot = host.ctx.spaceRegistry.snapshot(spaceId, owner.principalId)
+    expect(snapshot.pages.map(page => page.id)).toContain(created.personaPageId)
+    expect(snapshot.navigationPageIds).not.toContain(created.personaPageId)
+    expect(snapshot.navigationPageIds).toContain(document.id)
+  })
+
   it('assigns a vacant role and returns the same agent when the request is repeated', async () => {
     const host = await boot(await makeDisk())
     const { roleId, circleId } = await host.vacantRole()

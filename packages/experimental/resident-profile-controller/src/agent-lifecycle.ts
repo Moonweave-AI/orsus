@@ -48,6 +48,9 @@ export interface AgentActor {
   standing(): void
 }
 
+/** Creation request prefix of the Space page that anchors a created agent's access grants. */
+const PERSONA_REQUEST_PREFIX = 'agent-persona:'
+
 /** The progress of agent operations over the `resident_agent_journal` domain. */
 export class AgentLifecycle {
   private readonly queue = new KeyedSerializer()
@@ -83,6 +86,17 @@ export class AgentLifecycle {
     if (row?.phase === 'archiving' || row?.phase === 'restoring') return row.phase
     if (resident.state === 'archived') return 'archived'
     return this.pendingCreation(resident.id) === undefined ? 'active' : 'creating'
+  }
+
+  /**
+   * Whether a page creation request is the persona page of an agent created here.
+   * The journal row is stored before the page, so the first snapshot that holds the page already matches.
+   * @param creationRequestId - the page's creation request identity.
+   * @returns true for the persona page of a journaled creation.
+   */
+  isPersonaCreation(creationRequestId: string): boolean {
+    return creationRequestId.startsWith(PERSONA_REQUEST_PREFIX)
+      && this.journal.table('creations').get(creationRequestId.slice(PERSONA_REQUEST_PREFIX.length)) !== undefined
   }
 
   /**
@@ -480,7 +494,7 @@ export class AgentLifecycle {
 
   private async createPersonaPage(actor: AgentActor, request: CreateAgentRequest): Promise<PageRef> {
     const { page } = await this.ctx.spaceRegistry.createPage({
-      requestId: `agent-persona:${request.requestId}`, actorId: actor.principal, spaceId: actor.spaceId,
+      requestId: `${PERSONA_REQUEST_PREFIX}${request.requestId}`, actorId: actor.principal, spaceId: actor.spaceId,
       title: request.name, kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
     }, () => { actor.standing() })
     return { spaceId: actor.spaceId, pageId: page.id }
