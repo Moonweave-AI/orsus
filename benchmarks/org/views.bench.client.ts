@@ -1,4 +1,4 @@
-/** Frame-time and main-thread measurements of the Inbox page (500 items) and the organization chart (120 circles); budgets are enforced only on a calibrated runner. */
+/** Frame-time and main-thread measurements of the Inbox page (500 items) and the organization page (120 circles); budgets are enforced only on a calibrated runner. */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -11,8 +11,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { recordTimings, type BenchmarkCase } from '../support/scaling-report.ts'
 import { median, nearestRank } from './view-support.client.ts'
 import { deriveViewBudgets, overBudget, ViewBudgetError, VIEW_BASELINES_MS, VIEW_BUDGETS_ENFORCED, VIEW_BUDGETS_MS, VIEW_METRICS, type ViewMetricName } from './view-budgets.client.ts'
+import { INBOX_KIND_KEYS, rowKindKey } from '../../packages/experimental/client-ui-home-inbox/src/inbox/model.ts'
 import { applicableIds } from '../../packages/experimental/client-ui-home-inbox/src/inbox/sections.ts'
-import { CIRCLE_COUNT, INBOX_IMPORTANT_COUNT, syntheticInbox } from './synthetic-views.client.ts'
+import { CIRCLE_COUNT, INBOX_IMPORTANT_COUNT, MEMBERS_PER_CIRCLE, syntheticInbox } from './synthetic-views.client.ts'
+import type { InboxRow } from '../../packages/experimental/client-ui-home-inbox/src/inbox/types.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 const INBOX = join(ROOT, 'packages', 'experimental', 'client-ui-home-inbox')
@@ -28,7 +30,7 @@ const WARMUP_STEPS = 10
 
 const CASE: BenchmarkCase = {
   id: 'org-views',
-  measures: 'Chromium on the shipped Inbox page over 500 synthetic items and the organization chart over 120 circles of 12 members: animation-frame intervals and main-thread task time while the reading cursor moves with trusted key presses, circles are selected with trusted clicks, and a 400-item batch decision settles and reloads the list.',
+  measures: 'Chromium on the shipped Inbox page over 500 synthetic items and the organization page role list over 120 circles of 12 roles: animation-frame intervals and main-thread task time while the reading cursor moves with trusted key presses, circles are opened in the team drawer with trusted clicks, and a 400-item batch decision settles and reloads the list.',
   affects: 'Working through a large human inbox from the keyboard, deciding it in bulk, and browsing circles of a large organization.',
 }
 
@@ -108,15 +110,23 @@ async function openHarness(page: Page, kind: 'inbox' | 'org-chart'): Promise<voi
   await page.evaluate((mounted) => { window.orgViewsHarness.mount(mounted) }, kind)
 }
 
+/** The default section's rows in the order the page lists them: grouped by kind, newest first within a group. */
+function queueRows(): InboxRow[] {
+  const important = syntheticInbox().filter(row => row.section === 'important')
+  return INBOX_KIND_KEYS.flatMap(kind => important.filter(row => rowKindKey(row) === kind))
+}
+
 /** Move the Inbox reading cursor down the section and back with trusted key presses. */
 async function navigateInbox(page: Page, session: CDPSession): Promise<Sample> {
   await openHarness(page, 'inbox')
-  await page.getByRole('tab', { name: /^Important/ }).waitFor()
-  // One checkbox per item plus the select-all box.
-  expect(await page.getByRole('checkbox').count()).toBe(INBOX_IMPORTANT_COUNT + 1)
+  await page.getByRole('tab', { name: /^Needs you/ }).waitFor()
+  expect(await page.getByRole('group', { name: 'Inbox items' }).getByRole('listitem').count()).toBe(INBOX_IMPORTANT_COUNT)
   await page.locator('article').focus()
-  const important = syntheticInbox().filter(row => row.section === 'important')
+  const queue = queueRows()
   const title = page.locator('#inbox-detail-title')
+  // The first `j` opens the first row.
+  await page.keyboard.press('j')
+  await expect.poll(() => title.textContent()).toBe(queue[0]?.title)
   // The reading cursor starts on row 0: `j` press n shows row n and the matching `k` presses return to row 0.
   const sweep = async (steps: number): Promise<number> => {
     let count = 0
@@ -126,7 +136,7 @@ async function navigateInbox(page: Page, session: CDPSession): Promise<Sample> {
         await nextFrames(page)
         count += 1
       }
-      const expected = key === 'j' ? important[steps] : important[0]
+      const expected = key === 'j' ? queue[steps] : queue[0]
       expect(expected).toBeDefined()
       expect(await title.textContent()).toBe(expected?.title)
     }
@@ -141,13 +151,17 @@ async function navigateInbox(page: Page, session: CDPSession): Promise<Sample> {
   return { frames: frameStats(frames), taskPerStep: busy / count, commitMs: 0 }
 }
 
-/** Select every visible Inbox item and approve the batch; the controller settles the applicable items and the page reloads. */
+/**
+ * Select every visible Inbox item and approve the batch. The approval is sent after the page's undo window, then the
+ * port settles the applicable items and the page reloads. Only the commit time after the send is judged.
+ */
 async function decideInbox(page: Page, session: CDPSession): Promise<Sample> {
   await openHarness(page, 'inbox')
-  await page.getByRole('tab', { name: /^Important/ }).waitFor()
+  await page.getByRole('tab', { name: /^Needs you/ }).waitFor()
   await nextFrames(page)
   await page.evaluate(() => { window.orgViewsHarness.startFrames() })
   const before = await taskMs(session)
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
   await page.getByLabel('Select all').check()
   await nextFrames(page)
   await page.getByRole('button', { name: 'Approve selected' }).click()
@@ -155,7 +169,7 @@ async function decideInbox(page: Page, session: CDPSession): Promise<Sample> {
   const busy = await taskMs(session) - before
   const result = await page.evaluate(() => window.orgViewsHarness.stopFrames())
   // Only items that accept approval are sent; the page then shows exactly the items that remain.
-  const important = syntheticInbox().filter(row => row.section === 'important')
+  const important = queueRows()
   const approvable = applicableIds(important, important.map(row => row.id), 'approved')
   const remaining = important.filter(row => !approvable.includes(row.id))
   expect(approvable.length).toBeGreaterThan(0)
@@ -167,18 +181,20 @@ async function decideInbox(page: Page, session: CDPSession): Promise<Sample> {
   return { frames: frameStats(result.frames), taskPerStep: busy / 3, commitMs: result.decisions[0]?.commitMs ?? 0 }
 }
 
-/** Select circles of the organization chart in order with trusted clicks. */
+/** Open circles of the organization role list in the team drawer, in order, with trusted clicks. */
 async function browseChart(page: Page, session: CDPSession): Promise<Sample> {
   await openHarness(page, 'org-chart')
-  await page.getByRole('button', { name: 'View Circle 0', exact: true }).waitFor()
-  expect(await page.getByRole('button', { name: /^View Circle/ }).count()).toBe(CIRCLE_COUNT)
+  const rows = page.locator('table tbody tr')
+  await rows.first().waitFor()
+  expect(await rows.count()).toBe(CIRCLE_COUNT * MEMBERS_PER_CIRCLE)
   const click = async (first: number, count: number): Promise<number> => {
     for (let index = first; index < first + count; index += 1) {
-      const row = page.getByRole('button', { name: `View Circle ${index}`, exact: true })
-      await row.click()
+      // The team link under the circle's first role. A positional selector keeps the lookup out of the task time.
+      const team = page.locator(`table tbody tr:nth-child(${index * MEMBERS_PER_CIRCLE + 1}) td:first-child button:nth-of-type(2)`)
+      await team.click()
       await nextFrames(page)
-      expect(await row.getAttribute('aria-current')).toBe('true')
-      expect(await page.getByRole('heading', { level: 2, name: `Circle ${index}`, exact: true }).count()).toBe(1)
+      expect(await team.textContent()).toBe(`Circle ${index}`)
+      expect(await page.locator('aside h2').textContent()).toBe(`Circle ${index}`)
     }
     return count
   }

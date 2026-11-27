@@ -8,7 +8,7 @@ import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import * as workforcePlugin from '../src/index.ts'
 import {
-  RequisitionId, requisitionSchema, roleTemplateDomainSpec, workforceRecordDomainSpec, type WorkforceRecord, type WorkforceState,
+  RequisitionId, requisitionSchema, roleTemplateDomainSpec, workforceRecordDomainSpec, type WorkforceRecord,
 } from '../src/index.ts'
 
 const contexts: Context[] = []
@@ -36,7 +36,7 @@ describe('stored lifecycle records', () => {
     ['stopped partway through offboarding', 'offboarding', false],
     ['still in probation', 'probation', true],
     ['still in assembly', 'assembly', true],
-  ] as const)('a resident %s takes no outside work', async (_case, state: WorkforceState, threads) => {
+  ] as const)('a resident %s takes no outside work', async (_case, state: WorkforceRecord['state'], threads) => {
     const disk = await makeDisk()
     const first = await bootHost(disk)
     const id = (await first.ctx.residents.provision(provisionRequest('Ada'), approval)).id

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
-import type { AutomationRun, AutomationRuleView } from '@moonweaveai/dsh-experimental-automations/types'
+import type { AutomationRulePatch, AutomationRun, AutomationRuleView } from '@moonweaveai/dsh-experimental-automations/types'
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import { Config, editorSpaceId } from '../src/automations/config.ts'
 import AutomationsController from '../src/automations/controller.ts'
@@ -80,12 +80,11 @@ function fixture(options: {
     get: vi.fn((id: string) => rules.find(rule => rule.id === id)),
     create: vi.fn(async (input: { authorizer: string; scopePage: string }) => ({ ...stored(), ...input, id: 'rule-new', revision: 1, updatedAt: 9 })),
     update: vi.fn(async (
-      _id: string, patch: Partial<AutomationRuleView>, _editor: { readonly approveExternal?: boolean }, _expectedRevision: number,
-    ) => {
+      _id: string, patch: Partial<Omit<AutomationRuleView, 'binding'>> & Pick<AutomationRulePatch, 'binding'>, _editor: { readonly approveExternal?: boolean }, _expectedRevision: number,
+    ): Promise<AutomationRuleView> => {
       // Like the engine, a null binding clears the stored one.
-      const next: Record<string, unknown> = { ...stored(), ...patch, revision: 3 }
-      if (next.binding === null) delete next.binding
-      return next as AutomationRuleView
+      const { binding, ...next } = { ...stored(), ...patch, revision: 3 }
+      return binding === null || binding === undefined ? next : { ...next, binding }
     }),
     remove: vi.fn(async () => undefined),
     test: vi.fn(() => ({ matched: true, conditionsPassed: true, wouldRun: ['set-property'], needsApproval: false })),

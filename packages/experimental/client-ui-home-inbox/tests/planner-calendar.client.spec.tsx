@@ -506,7 +506,7 @@ describe('what an interrupted write reports', () => {
       place: noAnswer,
       getView: vi.fn<PlannerPort['getView']>(() => { loads++; return Promise.resolve(ok(view({ personalTaskBlocks: true }))) }),
       listBlocks: vi.fn(() => Promise.resolve(ok<readonly PlannerBlock[]>(loads < 2 ? [] : [
-        { id: PlannerBlockId('placed'), title: 'Loose end', kind: 'task', taskId: 'loose', start: local(18, 9), end: local(18, 10) },
+        { id: PlannerBlockId('placed'), title: 'Loose end', kind: 'task', taskId: 'loose', start: local(18, 9), end: local(18, 10), revision: 1 },
       ]))),
     })
     await openMonth(scripted)

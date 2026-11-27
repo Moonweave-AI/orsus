@@ -4,6 +4,7 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import type { AutomationRuleFeed } from '@moonweaveai/dsh-client-ui-schedule/client'
 import { en, zh } from '../src/automations/locales.ts'
+import type { AutomationsPort } from '../src/automations/port.ts'
 import { createRuleSource, ruleRow } from '../src/automations/rule-source.ts'
 import { card, draft, fail, list, ok, port } from './automations.support.client.ts'
 
@@ -29,7 +30,10 @@ function access(initial: AbortSignal | undefined) {
   }
 }
 
-function setup(initial: AbortSignal | null = new AbortController().signal, scripted = port()) {
+function setup(
+  initial: AbortSignal | null = new AbortController().signal,
+  scripted: ReturnType<typeof port> & Pick<AutomationsPort, 'disable'> = port(),
+) {
   const member = access(initial ?? undefined)
   const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
   const heard = vi.fn()
