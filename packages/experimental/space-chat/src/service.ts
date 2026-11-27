@@ -6,8 +6,8 @@
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
-import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
-import type { AdmissionDecision, DirectMessageDecision, DutyService } from '@moonweaveai/dsh-experimental-duty/types'
+import { brandString } from '@moonweaveai/dsh-brand'
+import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
@@ -479,7 +479,7 @@ export class SpaceChat implements SpaceChatService {
 
   private triggerFor(message: ChatMessage, channel: ChatChannel, targets: readonly ResidentId[]): TriggerEvent {
     return {
-      id: TriggerEventId(`chat:${message.id}`),
+      id: brandString<TriggerEventId>(`chat:${message.id}`),
       kind: 'chat',
       origin: { source: 'space-chat', ref: channel.id },
       trust: message.author.kind === 'human' ? 'verified' : 'internal',
@@ -513,7 +513,7 @@ export class SpaceChat implements SpaceChatService {
       const direct = targetDutyId === undefined ? directRecipient(channel, message.author) : undefined
       if (direct?.resident === resident) {
         decision = await duties.deliverDirectMessage({
-          eventId: TriggerEventId(`chat:${message.id}:${resident}`),
+          eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}`),
           residentId: resident,
           sender: direct.sender,
           conversationId: channel.id,
@@ -543,7 +543,7 @@ export class SpaceChat implements SpaceChatService {
   }
 
   private triggerForResident(message: ChatMessage, channel: ChatChannel, resident: ResidentId): TriggerEvent {
-    return { ...this.triggerFor(message, channel, [resident]), id: TriggerEventId(`chat:${message.id}:${resident}`) }
+    return { ...this.triggerFor(message, channel, [resident]), id: brandString<TriggerEventId>(`chat:${message.id}:${resident}`) }
   }
 
   private async deliverDirect(message: ChatMessage, resident: ResidentId): Promise<ChatDelivery> {

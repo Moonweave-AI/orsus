@@ -59,17 +59,51 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
   '@moonweaveai/schemastery': ['default'],
 } as const satisfies HostDependencyExports
 
-/** Runtime exports that require every consumer to resolve the provider's shared peer instance. */
+/**
+ * Runtime exports that require every consumer to resolve the provider's shared peer instance.
+ * Consumers of these providers also call their Host services or catch their error classes,
+ * so the whole provider edge stays on one installed copy.
+ */
 const PEER_REQUIRED_HOST_EXPORTS = {
+  '@moonweaveai/dsh-experimental-agent-bus': ['BusError'],
   // `instanceof` checks need automations' own class instance.
-  '@moonweaveai/dsh-experimental-automations': ['AutomationError'],
+  '@moonweaveai/dsh-experimental-automations': [
+    'AutomationError', 'AutomationId', 'AutomationNotFound', 'AutomationRevisionConflict',
+  ],
+  '@moonweaveai/dsh-experimental-human-inbox': ['InboxItemId'],
+  '@moonweaveai/dsh-experimental-human-inbox/types': [
+    'DECISION_KINDS', 'INBOX_ITEM_STATES', 'inboxSnoozedUntil', 'isInboxDeferred', 'isPersonalAcknowledgement',
+  ],
+  '@moonweaveai/dsh-experimental-memory': ['FactId'],
+  '@moonweaveai/dsh-experimental-objectives': [
+    'KeyResultBound', 'KeyResultId', 'KeyResultNotFound', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE', 'MAX_TITLE_CHARS',
+    'MAX_UNIT_CHARS', 'OBJECTIVE_CONFIDENCES', 'OBJECTIVE_STATES', 'ObjectiveId', 'ObjectiveNotFound',
+    'ObjectivesInvalid', 'ObjectivesLimitExceeded', 'keyResultProgress',
+  ],
+  '@moonweaveai/dsh-experimental-org': [
+    'CircleId', 'OrgAssignmentInvalid', 'OrgCircleChangeRefused', 'OrgCircleNotFound', 'OrgInvalid', 'OrgRoleNotFound',
+    'RoleId',
+  ],
+  '@moonweaveai/dsh-experimental-resident': ['ResidentId'],
+  '@moonweaveai/dsh-experimental-resident/types': ['ResidentId'],
+  '@moonweaveai/dsh-experimental-space-chat': ['ChannelId', 'ChatMessageId', 'SpaceChatError', 'frameChatContext'],
+  '@moonweaveai/dsh-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
   // `instanceof` checks need the translator's own class instance.
   '@moonweaveai/dsh-experimental-translator': ['TranslationError'],
+  '@moonweaveai/dsh-host-webserver': ['isLoopbackHost'],
   '@moonweaveai/dsh-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
-  '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION'],
+  '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
   '@moonweaveai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],
+  '@moonweaveai/dsh-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
-  '@moonweaveai/dsh-space': ['SpaceStateError'],
+  '@moonweaveai/dsh-space': [
+    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'resolvePeerLogin',
+    'setAuthorizedSpaceProperty', 'spacePublicDocuments',
+  ],
+  '@moonweaveai/dsh-space/references': ['contentReferenceLink', 'parseContentReferenceLink'],
+  '@moonweaveai/dsh-storage-domain': ['defineDomain', 'domainTable'],
+  '@moonweaveai/dsh-tools': ['defineTool'],
+  '@moonweaveai/dsh-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */

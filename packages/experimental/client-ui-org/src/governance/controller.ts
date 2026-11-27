@@ -1,7 +1,7 @@
 /** Authenticated organization Bus topology, dispatch, and thread controls. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remote-access'
-import type { BusTarget, BusThread, BusThreadActivity, MemberRef, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
+import { BusError, type BusTarget, type BusThread, type BusThreadActivity, type MemberRef, type ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-org'
@@ -133,7 +133,7 @@ export class OrgGovernanceController extends TypertRemoteService {
       else await bus.unfreeze(thread.id, actor)
       return { threadId: thread.id }
     } catch (error: unknown) {
-      throw await busFailure(error)
+      throw busFailure(error)
     }
   }
 
@@ -219,7 +219,7 @@ export class OrgGovernanceController extends TypertRemoteService {
       await bus.handoff(key, actor, { act: 'handoff', to: recipient, threadId: thread.id, content: objective })
       return { threadId: thread.id }
     } catch (error: unknown) {
-      throw await busFailure(error)
+      throw busFailure(error)
     }
   }
 
@@ -283,8 +283,7 @@ function refused(reason: Refusal): RemoteError<'org-governance/refused'> {
   return new RemoteError('org-governance/refused', 'Organization governance operation refused.', { reason })
 }
 
-async function busFailure(error: unknown): Promise<unknown> {
-  const { BusError } = await import('@moonweaveai/dsh-experimental-agent-bus')
+function busFailure(error: unknown): unknown {
   if (!(error instanceof BusError)) return error
   if (error.code === 'delivery-failed') return refused('delivery-failed')
   if (error.code === 'content-invalid') return refused('invalid')

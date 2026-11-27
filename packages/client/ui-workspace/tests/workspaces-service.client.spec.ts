@@ -996,9 +996,9 @@ describe('UiWorkspaceService', () => {
         sessions: sessionState([summary(existing, { blank: true, cwd: '/w/a' }), summary(current)]),
       })
       b.sessions.create.mockResolvedValueOnce(sid('creator-draft'))
-      b.uiWorkspace.startSession(wid('a'), { prompt: 'Review this preset', agentPreset: 'cordis', fresh: true })
+      b.uiWorkspace.startSession(wid('a'), { prompt: 'Review this preset', agentPreset: 'creator', fresh: true })
       await vi.waitFor(() => {
-        expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'cordis' })
+        expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'creator' })
         expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
           b.sessions.retained.at(-1)?.reference.binding, { prompt: 'Review this preset' },
         )

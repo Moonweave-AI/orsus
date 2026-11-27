@@ -12,7 +12,7 @@ function setup(patch: Partial<SpaceScreen> = {}) {
     spaces: [{ id: 's1', title: 'Research' }],
     snapshot: { space: { id: 's1' }, pages: [page('a', null), page('b', 'a'), page('gone', null, 'trashed')] },
     ...patch,
-  } as unknown as SpaceScreen)
+  } as SpaceScreen)
   const locale = new Set<() => void>()
   let prefix = ''
   const open = vi.fn()
@@ -66,7 +66,7 @@ describe('Space breadcrumbs', () => {
 
   it('ignores a parent cycle', () => {
     const view = setup({ pageId: 'x',
-      snapshot: { space: { id: 's1' }, pages: [page('x', 'y'), page('y', 'x')] } as unknown as SpaceScreen['snapshot'] })
+      snapshot: { space: { id: 's1' }, pages: [page('x', 'y'), page('y', 'x')] } as SpaceScreen['snapshot'] })
     expect(view.labels()).toEqual(['Space', 'Research', 'Title y', 'Title x'])
   })
 

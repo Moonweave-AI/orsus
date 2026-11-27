@@ -23,12 +23,10 @@
       "default": "./lib/client.js"
     },
     "./types": {
-      "types": "./lib/types/chart/types.d.ts",
-      "default": "./lib/types/chart/types.js"
+      "types": "./lib/types/chart/types.d.ts"
     },
     "./governance-types": {
-      "types": "./lib/types/governance/types.d.ts",
-      "default": "./lib/types/governance/types.js"
+      "types": "./lib/types/governance/types.d.ts"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -63,7 +61,8 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "d3-force": "^3.0.0"
+    "d3-force": "^3.0.0",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -118,8 +117,6 @@
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts",
-    "lib/types/chart/types.js",
-    "lib/types/governance/types.js",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
@@ -127,9 +124,6 @@
   ],
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-api-remote-access": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-agent-bus": {
       "optional": true
     },
     "@moonweaveai/dsh-experimental-watchdog": {

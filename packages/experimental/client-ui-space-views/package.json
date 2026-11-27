@@ -31,8 +31,7 @@
       "default": "./lib/typert.remote-client.js"
     },
     "./types": {
-      "types": "./lib/types/form/types.d.ts",
-      "default": "./lib/types/form/types.js"
+      "types": "./lib/types/form/types.d.ts"
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
@@ -86,7 +85,6 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.js",
     "lib/types/**/*.d.ts",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",

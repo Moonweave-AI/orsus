@@ -30,7 +30,7 @@ function screenOf(patch: Partial<SpaceScreen> = {}, selection?: Partial<TeamWork
       taskRelations: [{ taskPageId: 'task', primaryProjectId: 'main' }],
     },
     ...patch,
-  } as unknown as SpaceScreen
+  } as SpaceScreen
 }
 
 describe('task preview identity', () => {

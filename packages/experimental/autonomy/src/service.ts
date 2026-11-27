@@ -8,7 +8,7 @@ import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session
 import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident/src/charter-types.ts'
+import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
 import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
