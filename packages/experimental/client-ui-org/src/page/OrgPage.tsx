@@ -1,8 +1,9 @@
 /** The organization page: one header and filter over the graph, role list, and roster. */
 
 import { useEffect, useId, useMemo, type ReactNode } from 'react'
+import type { Context } from '@moonweaveai/cordis'
 import {
-  Button, Input, SegmentedTabs, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
+  Button, EmptyState, Input, SegmentedTabs, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceMemberDirectory } from '@moonweaveai/dsh-client-ui-space/client'
 import type { HostObservable, InjectFace, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
@@ -34,12 +35,16 @@ export type OrgPageInjected = InjectFace<{
   reload: () => void
   setView: (patch: Partial<OrgViewState>) => void
   signIn: () => void
+  /** Open the Space home, where a Space is created or chosen. */
+  setupSpace: () => void
   show: (entity: OrgEntity) => void
   /** Show an agent in the agent drawer. */
   openAgent: (residentId: string) => void
   /** Show the agent creation drawer. */
   createAgent: () => void
   hooks: {
+    /** Whether the viewer currently holds member access to the Space. */
+    orgAccess: HostObservable<ReturnType<Context['uiSpaceMemberAccess']['getSnapshot']>>
     orgData: HostObservable<OrgData>
     orgDirectory: HostObservable<SpaceMemberDirectory>
     orgView: HostObservable<OrgViewState>
@@ -70,14 +75,15 @@ function Notice({ failure, reload, t }: {
  * @returns the page with its three views.
  */
 export function OrgPage({
-  t, watch, reload, setView, signIn, show, openAgent, createAgent, renderSlot,
-  useOrgData, useOrgDirectory, useOrgView, useOrgAgents,
+  t, watch, reload, setView, signIn, setupSpace, show, openAgent, createAgent, renderSlot,
+  useOrgAccess, useOrgData, useOrgDirectory, useOrgView, useOrgAgents,
 }: OrgPageProps): ReactNode {
   const id = useId()
   const data = useOrgData(value => value)
   const directory = useOrgDirectory(value => value)
   const view = useOrgView(value => value)
   const agentsAvailable = useOrgAgents(value => value !== null)
+  const signedIn = useOrgAccess(access => access.signal !== undefined && !access.signal.aborted)
   useEffect(() => watch(), [watch])
   const model = useMemo(() => buildOrgModel(data.chart.value, data.roster.value, directory.members),
     [data.chart.value, data.roster.value, directory.members])
@@ -102,14 +108,25 @@ export function OrgPage({
   const staleChart = chartReady && data.chart.failure !== undefined
     ? <Notice failure={data.chart.failure} reload={reload} t={t} /> : null
   const panelId = `${id}-panel`
+  if (directory.spaceId === null && directory.status !== 'loading') {
+    return <div className={css.page}>
+      <header className={css.header}><h1 className={css.title}>{t('panel')}</h1></header>
+      <EmptyState illustration="people" title={t('page.noSpace')} body={t('page.noSpaceBody')}
+        primary={<Button variant="accent" onClick={setupSpace}>{t('page.setupSpace')}</Button>} />
+    </div>
+  }
+  // A signed-in viewer is offered a change of member only when another person can sign in here.
+  const memberAction = !signedIn
+    ? 'page.signIn' as const
+    : directory.signedInName !== null || directory.members.some(member => member.human && !member.self && member.email !== undefined)
+      ? 'page.switchMember' as const
+      : undefined
   return <div className={css.page}>
     <header className={css.header}>
       <h1 className={css.title}>{t('panel')}</h1>
       <div className={css.actions}>
         {directory.signedInName !== null && <span className={css.muted}>{t('page.signedIn', { name: directory.signedInName })}</span>}
-        <Button size="sm" variant="ghost" onClick={signIn}>
-          {t(directory.signedInName === null ? 'page.signIn' : 'page.switchMember')}
-        </Button>
+        {memberAction !== undefined && <Button size="sm" variant="ghost" onClick={signIn}>{t(memberAction)}</Button>}
         <Button size="sm" variant="ghost" aria-label={t('page.refresh')} title={t('page.refresh')}
           icon={<IconRefreshOutlineRegular size={16} />} onClick={reload} />
         <Button size="sm" variant="ghost" aria-expanded={view.safety} onClick={() => { setView({ safety: !view.safety }) }}>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { channelTarget, resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
@@ -14,18 +14,29 @@ import type {
 } from './types.ts'
 import css from './SpaceChat.module.css'
 
+/** A quoted conversation for a work Session draft. */
+export interface ChatWorkReference {
+  /** The Host's model-facing frame, sent unchanged. */
+  readonly prompt: string
+  /** Localized text of the composer chip that stands for the frame. */
+  readonly label: string
+}
+
 /** Port supplied by the registration owner. */
 export interface SpaceChatInjected {
   /** The `chatPage` Remote namespace. */
   readonly port: SpaceChatPort
   /** Verified member access in a Space-aware Client. */
   readonly memberAccess?: Context['uiSpaceMemberAccess'] | undefined
+  /** Space directory and the Space home, which tell a missing Space apart from a missing sign-in. */
+  readonly spaces?: Context['uiSpaceMembers'] | undefined
+  readonly setupSpace?: (() => void) | undefined
   /** Open a canonical link with the current member's source permissions. */
   readonly openReference?: Context['uiSpaceOpenReference'] | undefined
   /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
   readonly onRead?: (() => void) | undefined
-  /** Open a new work Session with this unsent draft. Absent where the Client has no Workspace navigation. */
-  readonly startWorkSession?: ((prompt: string) => void) | undefined
+  /** Open a new work Session whose unsent draft holds this quotation. Absent where the Client cannot open one. */
+  readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
@@ -86,10 +97,24 @@ export function SpaceChat(props: SpaceChatProps): ReactNode {
 }
 
 function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Context['uiSpaceMemberAccess'] }) {
-  const { memberAccess, t } = props
+  const { memberAccess, spaces, setupSpace, t } = props
   const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
   const { revision, signal } = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
-  if (signal === undefined || signal.aborted) return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
+  const subscribeSpaces = useCallback((listener: () => void) => spaces?.subscribe(listener) ?? (() => {}), [spaces])
+  const missingSpace = useSyncExternalStore(subscribeSpaces, () => {
+    const directory = spaces?.getSnapshot()
+    return directory !== undefined && directory.spaceId === null && directory.status !== 'loading'
+  })
+  const blocked = signal === undefined || signal.aborted
+  // Read the Spaces once, so a Space that exists is not reported missing.
+  useEffect(() => { if (blocked) void spaces?.refresh() }, [blocked, spaces])
+  if (blocked) {
+    if (missingSpace && setupSpace !== undefined) {
+      return <EmptyState illustration="people" title={t('space.none')} body={t('space.noneBody')}
+        primary={<Button variant="accent" onClick={setupSpace}>{t('space.setup')}</Button>} />
+    }
+    return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
+  }
   return <ChatPanel {...props} accessSignal={signal} key={revision} />
 }
 
@@ -284,6 +309,11 @@ function ChatPanel({
             </section>
           ))}
         </nav>
+        {selected === undefined && <div className={css.threadPane}>
+          <div className={css.emptyState}>
+            <EmptyState illustration="people" compact title={t('thread.pick')} body={t('thread.pickBody')} />
+          </div>
+        </div>}
         {selected !== undefined && <>
           <div className={css.threadPane}>
             <Thread

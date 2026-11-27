@@ -1,7 +1,7 @@
 /** Pure chat model: times, failure notices, skip keys, tallies, and mentions. */
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { failureNotice, formatTime, insertMention, mentionRuns, skipKey, tally } from '../src/chat/model.ts'
+import { failureNotice, formatTime, insertMention, mentionRuns, skipKey } from '../src/chat/model.ts'
 import { ANALYST, ME } from './support.client.ts'
 
 describe('formatting', () => {
@@ -29,15 +29,6 @@ describe('deliveries', () => {
     expect(skipKey('paused')).toBe('skip.paused')
     expect(skipKey('duties-unavailable')).toBe('skip.duties-unavailable')
     expect(skipKey('something-new')).toBe('skip.other')
-  })
-
-  it('counts each status', () => {
-    expect(tally([
-      { status: 'delivered', resident: ANALYST, mode: 'steer' },
-      { status: 'skipped', resident: ANALYST, reason: 'paused' },
-      { status: 'failed', resident: ANALYST, phase: 'deliver', outcome: 'unknown', message: 'x' },
-      { status: 'failed', resident: ANALYST, phase: 'admission', outcome: 'not-delivered', message: 'y' },
-    ])).toEqual({ delivered: 1, skipped: 1, failed: 2 })
   })
 })
 

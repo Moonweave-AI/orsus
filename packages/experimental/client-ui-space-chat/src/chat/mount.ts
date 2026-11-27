@@ -3,6 +3,8 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+// Type-only: also pulls the optional `inputTriggers` service into this program.
+import type { InputTriggerSource } from '@moonweaveai/dsh-client-ui-input-trigger/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -25,6 +27,24 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 /** Main panel id of the chat page. */
 export const PANEL_ID = 'space-chat' as MainPanelId
 
+/** Composer reference source whose chip holds a quoted conversation. */
+export const CONTEXT_SOURCE = 'space-chat-context'
+
+/**
+ * The composer shows the quotation as one chip. The chip's reference id is the whole Host frame, so sending puts
+ * that frame, unchanged and on lines of its own, into the logged user message. The source offers no menu rows.
+ * @param clipboardText - localized text a copied chip yields; it holds no quoted content.
+ */
+function contextSource(clipboardText: () => string): InputTriggerSource {
+  return {
+    trigger: '@',
+    name: CONTEXT_SOURCE,
+    candidates: () => Promise.resolve([]),
+    onPick: () => undefined,
+    codec: { clipboardText, serialize: ref => Promise.resolve(`\n${ref}`) },
+  }
+}
+
 /** Required browser services: slots, localized copy, and the mounted `chatPage` Remote namespace. */
 export const inject = ['slots', 'locale', 'remote.chatPage']
 
@@ -36,16 +56,30 @@ export function registerSpaceChat(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-space-chat: dictionaries')
   const t = ctx.locale.bind(NS)
   const changes = new EventTarget()
+  let contextChips = false
+  ctx.inject(['inputTriggers'], (scope) => {
+    scope.effect(() => scope.inputTriggers.registerSource(contextSource(() => t('work.contextClipboard'))),
+      'client-ui-space-chat: work context chip')
+    scope.effect(() => {
+      contextChips = true
+      return () => { contextChips = false }
+    }, 'client-ui-space-chat: work context chip availability')
+  })
   // A fresh Session keeps the quoted conversation apart from any blank Session's existing draft.
   const startWorkSession = (): SpaceChatInjected['startWorkSession'] => {
     const workspace = ctx.get('uiWorkspace')
-    return workspace === undefined ? undefined
-      : (prompt) => { workspace.startSession(undefined, { prompt, clearPreviousDraft: true, fresh: true }) }
+    return workspace === undefined || !contextChips ? undefined : ({ prompt, label }) => {
+      const chip = { source: CONTEXT_SOURCE, ref: prompt, label, clipboardText: label, offset: 0, length: label.length }
+      workspace.startSession(undefined, { prompt: { text: label, references: [chip] }, clearPreviousDraft: true, fresh: true })
+    }
   }
+  const setupSpace = (): void => { ctx.get('uiSpaceNavigateSetup')?.('home') }
   const injected = (): SpaceChatInjected => ({
     port: ctx.remote.chatPage,
     startWorkSession: startWorkSession(),
     memberAccess: ctx.get('uiSpaceMemberAccess'),
+    spaces: ctx.get('uiSpaceMembers'),
+    setupSpace: ctx.get('uiSpaceNavigateSetup') === undefined ? undefined : setupSpace,
     openReference: ctx.get('uiSpaceOpenReference'),
     onRead: () => { changes.dispatchEvent(new Event('change')) },
   })

@@ -37,7 +37,7 @@ kind: "package-reference"
 
 | 方法 | 请求 | 结果 |
 | --- | --- | --- |
-| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件 |
+| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件；模块条目在本地元数据声明时带有软件包显示标题 `title` |
 | `listRoster` | 无 | `humans` 与 `agents`（各带零个或多个 `roles`）以及 `canManage` |
 | `createAgent` | `requestId`、`name`、`roleId?`、`model`、`systemPrompt`、`pluginPermissions` | `residentId`、`personaPageId`、`revision` |
 | `updateAgent` | `residentId`、`expectedRevision`，以及 `name`、`model`、`systemPrompt`、`pluginPermissions` 中至少一项 | `residentId`、`revision` |
@@ -84,6 +84,8 @@ Host 使用 TypeScript 已编译的 JavaScript 打包，使 Node 能在 profile 
 
 <details>
 <summary>实现细节</summary>
+
+`createAgent` 创建的每个智能体都有一个保存其访问授权的人设页面。控制器把这些页面排除在 Space 快照导航之外，因此 Space 目录树和概览不会列出它们；页面仍然保存并可读取。
 
 [控制器](src/index.ts) 使用 `@moonweaveai/dsh-experimental-space-peer-auth` 中的 `verifiedSpaceMember(invocation.peer)` 验证调用者身份；在只接受回环地址的 Host 上，该调用返回该空间唯一的人类所有者成员，远程 Host 仍需显式的 Space 登录。每个方法只接受固定的请求字段；任何其他字段（包括与调用者相同的 `actor` 或 `principal`）都会在认证之后、查找常驻成员之前以 `gateway/bad-request` 拒绝。未知的常驻成员与身份页位于其他 Space 的常驻成员返回相同的 `resident-profile/not-found` 错误。`listFacts` 的 `limit` 取值为 1 到 100（默认 20），其他值会被拒绝；`reason` 不得为空且最多 500 个字符。控制器验证常驻成员的身份页属于调用者所在的 Space，调用者为有效的人类 Space 成员，且该成员持有必需的页面操作权限（档案与事实查询需要 `'read'`；事实更正需要 `'write'`）。
 

@@ -337,11 +337,6 @@ button.back {
   line-height: 20px;
 }
 
-.deliverySummary {
-  margin: 0;
-  font-weight: 500;
-}
-
 .deliveryList {
   display: flex;
   flex-direction: column;

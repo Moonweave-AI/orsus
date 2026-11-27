@@ -67,10 +67,16 @@ export function registerInbox(
     name: 'shell.overlay', id: 'inbox-decisions', locale: NS,
     inject: () => ({ decisions, memberAccess: ctx.uiSpaceMemberAccess }),
   }, DecisionToasts))
+  const setupSpace = (): void => { ctx.get('uiSpaceNavigateSetup')?.('home') }
   const injected = () => {
     const layout = ctx.get('layout')
     const openPage = ctx.get('uiSpaceOpenPage')
+    const spaces = ctx.get('uiSpaceMembers')
+    const missingSpace = spaces === undefined || ctx.get('uiSpaceNavigateSetup') === undefined ? undefined : {
+      spaces, title: t('space.none'), body: t('space.noneBody'), action: t('space.setup'), setup: setupSpace,
+    }
     return {
+      missingSpace,
       formatLocale, decisions, takeInitialItem, port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
       showDetailCrumb,
       openTaskPeek: (pageId: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(pageId) }) },

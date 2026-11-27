@@ -59,6 +59,22 @@ export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
 export type { SettingsKey } from './locales.ts'
 
+/** Lets another page send the person to a settings section. */
+export interface SettingsNavigation {
+  /**
+   * Show a settings section.
+   * @param id - `settings.section` entry id, such as `models`.
+   */
+  openSection(id: string): void
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Settings pages, present while the settings shell is mounted; read it with `ctx.get`. */
+    settingsNavigation: SettingsNavigation
+  }
+}
+
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Shell chrome + shell-owned General section copy. */
@@ -242,6 +258,9 @@ export function apply(ctx: ClientContext): void {
       ctx.layout.selectPanel(settingsPanel)
     }
     openFromPalette = openPage
+    const withdrawNavigation = ctx.effect(
+      () => ctx.provide('settingsNavigation', { openSection: (id: string) => { openPage(id) } }),
+      'ui-settings-general: settings navigation')
     const disposeCommand = ctx.shortcuts.register({
       id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
       defaults: {
@@ -301,6 +320,7 @@ export function apply(ctx: ClientContext): void {
     }, SettingsRoot)
     return () => {
       if (openFromPalette === openPage) openFromPalette = undefined
+      void withdrawNavigation()
       disposeJump(); disposeJumpHelp(); disposeCommand(); disposeSlot()
     }
   })

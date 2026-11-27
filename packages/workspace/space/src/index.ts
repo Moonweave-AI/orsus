@@ -238,6 +238,12 @@ export interface CreatePageInput {
   readonly externalUri?: string | null
 }
 
+/**
+ * Whether snapshot navigation omits the page that this creation request made.
+ * @param creationRequestId - the `requestId` the page was created with.
+ */
+export type NavigationExclusion = (creationRequestId: string) => boolean
+
 /** Page fields that can change without a new body. */
 export interface UpdatePageInput {
   readonly title?: string
@@ -492,6 +498,7 @@ export default class SpaceRegistry extends Service {
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
   private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
+  private readonly navigationExclusions = new Set<NavigationExclusion>()
   private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
@@ -5669,6 +5676,24 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Omit pages a plugin keeps for its own records from snapshot navigation (tree, overview, and page search).
+   * The pages stay stored and readable through snapshots and direct links.
+   * @param excluded - decides from the page's creation request identity; runs for every page of every snapshot.
+   * @returns disposer that removes the exclusion; a producer registers inside `ctx.effect()`.
+   */
+  registerNavigationExclusion(excluded: NavigationExclusion): () => void {
+    const refresh = (): void => {
+      for (const [spaceId] of this.requireSpaces().entries()) this.changed(spaceId, 'navigation-exclusion')
+    }
+    this.navigationExclusions.add(excluded)
+    refresh()
+    return () => {
+      this.navigationExclusions.delete(excluded)
+      refresh()
+    }
+  }
+
+  /**
    * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
    * Without a registered reader every origin is omitted; with several, one acceptance suffices.
    * A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected.
@@ -6292,7 +6317,11 @@ export default class SpaceRegistry extends Service {
     })
     return {
       projects: this.listProjects(spaceId, viewerPrincipalId),
-      navigationPageIds: this.ordinaryNavigationPageIds(spaceId, viewerPrincipalId),
+      navigationPageIds: this.ordinaryNavigationPageIds(spaceId, viewerPrincipalId).filter((pageId) => {
+        const creationRequestId = this.requirePageMeta().get(pageId)?.creationRequest?.requestId
+        return creationRequestId === undefined
+          || ![...this.navigationExclusions].some(excluded => excluded(creationRequestId))
+      }),
       taskOutputs: visiblePages.filter(page => page.kind === 'task' && page.lifecycle === 'active')
         .flatMap(page => this.outputVersionRows(page.id, viewerPrincipalId, false, acceptanceFor(page.id))),
       structuredPlans: pages.filter(page => currentPageIds.has(page.id) && (page.kind === 'task'

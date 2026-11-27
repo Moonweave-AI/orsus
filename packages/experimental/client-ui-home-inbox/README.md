@@ -37,7 +37,7 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
       blockEndPropertyId: prop_end
 ```
 
-Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in.
+Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in. While no Space exists or is chosen, the Inbox instead offers Create or choose a Space, which opens the Space home.
 
 ### Configuration
 

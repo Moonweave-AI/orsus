@@ -67,7 +67,9 @@
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*"
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-settings-general": "workspace:*",
+    "@moonweaveai/dsh-package-manifest": "workspace:*"
   },
   "files": [
     "locale/*.json",

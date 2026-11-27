@@ -27,6 +27,8 @@
     { "path": "../org" },
     { "path": "../../llm/llm" },
     { "path": "../../core/tools" },
-    { "path": "../../storage/storage-domain" }
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../boot/app-boot" },
+    { "path": "../../util/package-manifest" }
   ]
 }

@@ -37,7 +37,7 @@ Call the endpoints through Typert Remote RPC using a client connection bound to 
 
 | Method | Request | Result |
 | --- | --- | --- |
-| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason |
+| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason; module entries carry the package display `title` when its local metadata declares one |
 | `listRoster` | none | `humans` and `agents`, each with zero or more `roles`, and `canManage` |
 | `createAgent` | `requestId`, `name`, `roleId?`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `personaPageId`, `revision` |
 | `updateAgent` | `residentId`, `expectedRevision`, and at least one of `name`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `revision` |
@@ -84,6 +84,8 @@ The Host bundle reads the JavaScript emitted by TypeScript so Node can load the 
 
 <details>
 <summary>Implementation internals</summary>
+
+Each agent that `createAgent` makes has a persona page that holds its access grants. The controller keeps those pages out of Space snapshot navigation, so the Space tree and overview do not list them; the pages stay stored and readable.
 
 The [controller](src/index.ts) verifies caller identity using `verifiedSpaceMember(invocation.peer)` from `@moonweaveai/dsh-experimental-space-peer-auth`; on a Host that accepts only loopback authorities that call answers with the Space's single human owner member, and a remote Host requires the explicit Space sign-in. Each method accepts an exact set of request fields; any other field, including `actor` or `principal` equal to the caller, is rejected with `gateway/bad-request` after authentication and before the resident lookup. An unknown resident and a resident whose persona page is in another Space return the same `resident-profile/not-found` error. `listFacts` takes `limit` from 1 to 100 (default 20) and rejects other values; `reason` must be non-empty and at most 500 characters. The controller verifies that the resident's persona page belongs to the caller's Space, that the caller is an active human Space member, and that the member holds the required page action (`'read'` for profile and facts; `'write'` for fact correction).
 

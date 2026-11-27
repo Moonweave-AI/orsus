@@ -51,6 +51,8 @@ export const MODELS: ModelChoices = {
   options: [{ id: 'provider/model', label: 'Provider · Model A' }, { id: 'provider/other', label: 'Provider · Model B' }],
 }
 
+export const resolveText = (text: string | { readonly en: string }): string => typeof text === 'string' ? text : text.en
+
 export const loadModels = (): Promise<ModelChoices> => Promise.resolve(MODELS)
 
 export function ok<T>(value: T): RemoteResult<T> {

@@ -101,6 +101,9 @@ export class ResidentProfileController extends TypertRemoteService {
       yield () => lifecycle.close()
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
+    // A persona page holds an agent's access grants; it is not a document people browse in the Space.
+    this.ctx.effect(() => this.ctx.spaceRegistry.registerNavigationExclusion(
+      creationRequestId => lifecycle.isPersonaCreation(creationRequestId)), 'agent persona pages outside Space navigation')
     this.ctx.inject(['residentRevocation', 'humanInbox'], () => { void lifecycle.resumeArchives() })
   }
 
