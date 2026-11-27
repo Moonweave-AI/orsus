@@ -27,6 +27,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - Owner decision: only the Space owner, or the current automation authorizer for automation approvals, decides approvals. Non-owner escalation and fallback approvers cannot decide.
 - Owner decision: resident agents call MCP like any other agent; the layer under every kind of agent is the same. A risk is not closed by removing a capability from one agent kind.
 - Owner decision: Host-secret read protection applies to every agent. It is enforced wherever the platform can enforce it; elsewhere the agent keeps its shell and the missing protection is shown.
+- Owner decision: run the desktop acceptance once the six fix branches are merged and the build passes; per-file coverage comes after it. Acceptance items touched by later code changes are checked again.
 - Not built from the lab: the task "Discuss in Channel" link (carries no context) and the mock plugin bundle list.
 
 ## Owner's acceptance requirements
