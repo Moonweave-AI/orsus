@@ -1,5 +1,6 @@
 import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import DataTree from '@moonweaveai/dsh-data-tree'
+import * as DataFiles from '@moonweaveai/dsh-data-files'
 import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 /** Space commands against production SQLite, JSONL persistence, and host files. */
 import { chmod, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
@@ -84,6 +85,7 @@ async function boot(config: Config = {}, withAgentLoop = false) {
   await ctx.plugin(DataTree)
   await ctx.plugin(ProjectGraph)
   ctx.effect(() => ctx.dataTree.register(spaceAdapter(ctx)))
+  await ctx.plugin(DataFiles)
   if (withAgentLoop) await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   else {
     await ctx.plugin(SystemPrompt, {})
@@ -2062,7 +2064,8 @@ it('creates linked-project files without overwriting, adopting, or leaving the r
   ] as const
   for (const [relativePath, text, code] of rejections) {
     await expect(controller.createProjectFile({ ...request, relativePath, text })).rejects.toMatchObject({ code,
-      details: code === 'space-project/too-large' ? { relativePath, limit: 32 } : { relativePath } })
+      details: code === 'space-project/too-large' ? { relativePath, limit: 32 }
+        : relativePath.includes('git') ? { relativePath, reason: 'repository-metadata' } : { relativePath } })
   }
   await expect(controller.createProjectFile({ ...request, relativePath: 'limit.md', text: 'x'.repeat(32) }))
     .resolves.toMatchObject({ byteSize: 32 })

@@ -133,7 +133,8 @@
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-subagent-spawn-in-process": "workspace:*",
-    "@moonweaveai/dsh-subagent-fork-in-process": "workspace:*"
+    "@moonweaveai/dsh-subagent-fork-in-process": "workspace:*",
+    "@moonweaveai/dsh-data-files": "workspace:*"
   },
   "dependencies": {
     "mime-types": "^3.0.2",

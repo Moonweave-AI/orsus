@@ -44,6 +44,15 @@ export class FilesAdapter implements DataAdapter {
     return this.query(async () => this.resolve(access, reference))
   }
 
+  locate(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>> {
+    return this.query(async () => {
+      const root = await this.root(access, scope, 'read')
+      const identity = await this.observeIdentity(scope.scopeId, root, path)
+      await this.root(access, this.target(identity), 'read')
+      return this.object(identity)
+    })
+  }
+
   list(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>> {
     return this.query(async () => {
       const root = await this.root(access, target, 'read')

@@ -152,6 +152,10 @@ export interface DataAdapter {
   list(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>
   /** Read at most maxBytes after offset in the requested immutable version. */
   read(access: DataAccess, reference: DataReference, options: DataReadOptions): Promise<DataResult<DataContent>>
+  /** Observe the object currently at a slash-separated path below a scope root, keeping the identity the source already
+   * assigned to it and assigning one when untracked. Links among the parent names are refused. Missing means the
+   * source addresses objects by identity only. */
+  locate?(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>>
   /** Query source-owned revisions and explicit metadata-only observations. */
   history(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataVersion>>>
   /** Apply once, checking authorization and preconditions at the actual source write. */
@@ -163,6 +167,11 @@ export interface DataAdapter {
   retain?(access: DataAccess, reference: DataReference, options?: { readonly maxBytes: number }): Promise<DataResult<DataObject>>
   /** Register reversible observation invalidation; the returned function releases all owned watchers. */
   observe?(listener: (observation: DataObservation) => void): () => void
+}
+/** Admission bounds that a Host caller states for content it has already bounded. Never populated from wire or model JSON. */
+export interface DataChangeLimits {
+  /** Maximum serialized request bytes; omission admits half the configured response budget. */
+  readonly maxRequestBytes: number
 }
 /** A durable request consisting of ordered, individually receipted writes. */
 export interface DataChangeRequest {

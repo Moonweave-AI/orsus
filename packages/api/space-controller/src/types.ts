@@ -628,6 +628,11 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'space-project/not-text': { readonly relativePath: string }
     /** The proposed text exceeds the inline editing limit. */
     'space-project/too-large': { readonly relativePath: string; readonly limit: number }
+    /**
+     * The Data Tree could not complete a save. `absent` published none of the text; `unknown` means the
+     * file or its history may have changed, so reload and inspect both before saving again.
+     */
+    'space-project/save-failed': { readonly relativePath: string; readonly outcome: 'absent' | 'unknown' }
     /** A file, directory, or link already occupies the new path; it was not changed. */
     'space-project/exists': { readonly relativePath: string }
     /** A parent directory of the new file does not exist; none is created. */

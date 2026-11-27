@@ -1805,6 +1805,9 @@ importers:
       '@moonweaveai/dsh-client-file-upload':
         specifier: workspace:*
         version: link:../../client/file-upload
+      '@moonweaveai/dsh-data-files':
+        specifier: workspace:*
+        version: link:../../workspace/data-files
       '@moonweaveai/dsh-data-sources':
         specifier: workspace:*
         version: link:../../workspace/data-sources
@@ -9402,12 +9405,12 @@ importers:
       '@moonweaveai/dsh-experimental-org':
         specifier: workspace:*
         version: link:../org
-      '@moonweaveai/dsh-experimental-space-chat':
-        specifier: workspace:*
-        version: link:../space-chat
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-space-chat':
+        specifier: workspace:*
+        version: link:../space-chat
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
