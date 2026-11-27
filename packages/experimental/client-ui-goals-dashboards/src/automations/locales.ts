@@ -7,6 +7,7 @@ export const NS = 'automations'
 export const zh = {
   'preview': '这条自动化的含义',
   'preview.conditions': '满足 {count} 个条件',
+  'preview.conditions.one': '满足 {count} 个条件',
   'triggerKind': '触发事件',
   'tabs.label': '自动化详情',
   'tabs.edit': '编辑',
@@ -231,6 +232,7 @@ export type AutomationsKey = keyof typeof zh
 export const en = {
   'preview': 'What this automation does',
   'preview.conditions': '{count} conditions',
+  'preview.conditions.one': '1 condition',
   'triggerKind': 'Trigger event',
   'tabs.label': 'Automation details',
   'tabs.edit': 'Edit',
