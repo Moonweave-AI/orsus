@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { channelTarget, resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
@@ -284,6 +284,11 @@ function ChatPanel({
             </section>
           ))}
         </nav>
+        {selected === undefined && <div className={css.threadPane}>
+          <div className={css.emptyState}>
+            <EmptyState illustration="people" compact title={t('thread.pick')} body={t('thread.pickBody')} />
+          </div>
+        </div>}
         {selected !== undefined && <>
           <div className={css.threadPane}>
             <Thread

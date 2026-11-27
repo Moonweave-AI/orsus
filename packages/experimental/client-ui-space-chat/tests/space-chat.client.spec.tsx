@@ -80,6 +80,7 @@ describe('channels', () => {
   it('says so when the member belongs to no channel', async () => {
     await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [] }))) }))
     expect(screen.getByText(en['page.empty'])).toBeTruthy()
+    expect(screen.getByText(en['thread.pick'])).toBeTruthy()
   })
 
   it('creates and opens a channel with only the members selected in the sheet', async () => {
