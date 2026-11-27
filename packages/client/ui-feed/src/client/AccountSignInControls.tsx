@@ -1,4 +1,5 @@
 /** Controls shared by the phone sign-in forms. */
+import type { ReactNode } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import css from './FeedPage.module.css'
@@ -21,6 +22,21 @@ export function ConnectedAccountActions({ account, busy, reconnect, onReconnect,
     <Button disabled={busy} onClick={onReconnect}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
     <Button disabled={busy} onClick={onDisconnect}>{t('disconnect')}</Button>
   </div>
+}
+
+/** Submit the trimmed phone number of a sign-in that replaces or adds an account.
+ * @param props - entered phone number, the submit gesture, and the form's fields and button.
+ * @returns the phone form.
+ */
+export function PhoneEntryForm({ phone, onSubmit, children }: {
+  phone: string
+  onSubmit: (phone: string) => void
+  children: ReactNode
+}) {
+  return <form className={css.form} onSubmit={(event) => {
+    event.preventDefault()
+    onSubmit(phone.trim())
+  }}>{children}</form>
 }
 
 interface SmsCodeProps extends PropsLocale<'feed'> {

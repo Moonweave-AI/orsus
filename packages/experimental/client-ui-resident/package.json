@@ -45,8 +45,7 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*"
+    "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",

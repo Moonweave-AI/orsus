@@ -5,7 +5,6 @@
 
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { Agent } from '@moonweaveai/dsh-agent'
 import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
@@ -14,6 +13,7 @@ import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { deliverToAgent } from './deliver.ts'
 import { BusError } from './errors.ts'
 import { dedupeMembers, envelopeSource, frameEnvelope, memberKey } from './frame.ts'
 import type { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
@@ -745,21 +745,6 @@ function repeatsEdge(chain: readonly BusEnvelope[], sender: MemberRef, recipient
 function addressedTo(envelope: BusEnvelope, sender: MemberRef): boolean {
   const key = memberKey(sender)
   return envelope.delivery.receipts.some(receipt => receipt.state === 'delivered' && memberKey(receipt.recipient) === key)
-}
-
-/**
- * Steer a running resident thread, or follow up an idle one so cold resume wakes.
- * @param agent - resident thread agent.
- * @param message - framed envelope.
- * @returns which inbox boundary accepted it.
- */
-function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessage>): 'steer' | 'followup' {
-  if (agent.status === 'running') {
-    agent.steer(message)
-    return 'steer'
-  }
-  agent.followup(message)
-  return 'followup'
 }
 
 function requireText(value: string, code: 'content-invalid' | 'topic-invalid', message: string): string {

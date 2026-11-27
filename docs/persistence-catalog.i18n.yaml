@@ -1683,8 +1683,8 @@
   en: 6a29f77282a28ea7
   zh: 7bab1976bd8a58b5
 /session-persistence-event-catalog/resolved-persistence-types/kind-chat:
-  en: c6e3fa5784cde14c
-  zh: 685c46c80b59ad4a
+  en: db9baea8fd234fea
+  zh: d010f0cec02a7fc6
 /session-persistence-event-catalog/resolved-persistence-types/kind-completed:
   en: e8f76b61a39ebeb0
   zh: e61a304be00b4490
@@ -1866,8 +1866,8 @@
   en: 2a97afe8321cc6a5
   zh: 0924c2a24a7c5873
 /session-persistence-event-catalog/resolved-persistence-types/kind-resident-extraction:
-  en: 3d3173cb0405e0fa
-  zh: 629c1cf8bf8fc001
+  en: 39ffa57a42b783a2
+  zh: c1888a5cc18fb823
 /session-persistence-event-catalog/resolved-persistence-types/kind-runtime-context:
   en: 68b5598e21cf8ba2
   zh: 95ef1685af64a5f4

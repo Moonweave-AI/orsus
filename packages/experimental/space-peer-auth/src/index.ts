@@ -154,7 +154,7 @@ declare module '@moonweaveai/cordis' {
      * @param spaceId - Restrict to a previously pinned Space, when supplied.
      * @returns Verified local owner if the deployment and current membership permit it.
      */
-    resolveLocalSpaceOwner: (spaceId?: string) => VerifiedSpaceMember | undefined
+    resolveLocalSpaceOwner(spaceId?: string): VerifiedSpaceMember | undefined
   }
 }
 

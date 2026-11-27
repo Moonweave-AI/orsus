@@ -83,6 +83,7 @@ This section explains the design decisions behind the contract and points at the
 | [`src/view.ts`](src/view.ts) | Client-safe leaf: `JobView`, `JobChunk`, `JobStatus`, and the merge-extensible `JobKindMap` |
 | [`src/brand.ts`](src/brand.ts) | the `JobId` branded identifier, importable without the agent dependency |
 | [`src/archive-admission.ts`](src/archive-admission.ts) | The `job` family of the Workspace registry's archive admission, installed by the seam's constructor for every implementation |
+| [`src/follow-registry.ts`](src/follow-registry.ts) | `followJobRegistry`: one producer registration that switches between its job-backed and foreground-only variants as `ctx.jobs` loads and unloads |
 
 ### Service operations
 

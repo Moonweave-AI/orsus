@@ -20,6 +20,7 @@ import type { ResidentThreadRecord } from './threads-types.ts'
 import { CHARTER_FIELDS } from './charter-types.ts'
 import type { CharterDraft } from './types.ts'
 import { CharterValidator } from './charter-validation.ts'
+import { serializeByKey } from './serialize.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentAdmissionChecks } from './admission.ts'
@@ -92,6 +93,10 @@ function parseRecord<T>(schema: ZodType<T>, value: unknown): T {
  */
 export class ResidentRegistry implements ResidentService, ResidentCharterService {
   private readonly listeners = new Set<ResidentChangeListener>()
+  /**
+   * Validation reads the charter before its transaction, so operations that
+   * change one resident must not interleave between that read and the commit.
+   */
   private readonly queues = new Map<ResidentId, Promise<undefined>>()
   private readonly charterOperations = new Set<Promise<unknown>>()
   private chartersClosed = false
@@ -191,14 +196,14 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     expectedRevision: number,
     approval?: ApprovalRef,
   ): Promise<ResidentView> {
-    return this.serialized(id, () => this.amend(id, patch, expectedRevision, approval))
+    return serializeByKey(this.queues, id, () => this.amend(id, patch, expectedRevision, approval))
   }
 
   /** @inheritDoc */
   rename(
     id: ResidentId, name: string, expectedRevision: number, approval?: ApprovalRef, patch: CharterPatch = {},
   ): Promise<ResidentView> {
-    return this.serialized(id, async () => await this.amend(id, patch, expectedRevision, approval, displayName(name)))
+    return serializeByKey(this.queues, id, async () => await this.amend(id, patch, expectedRevision, approval, displayName(name)))
   }
 
   private async amend(
@@ -255,28 +260,13 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     this.assertChartersOpen()
     const { id } = this.residentForSession(session)
     const proposal = parseRecord(charterProposalRequestSchema, request)
-    return await this.trackCharterOperation(this.serialized(id, async () => {
+    return await this.trackCharterOperation(serializeByKey(this.queues, id, async () => {
       signal?.throwIfAborted()
       const base = this.currentCharter(this.residentForSession(session))
       if (base.revision !== proposal.baseRevision) {
         throw new CharterRevisionConflict(id, proposal.baseRevision, base.revision)
       }
-      const draft = parseRecord(draftCharterRevisionSchema, {
-        state: 'draft',
-        id: CharterProposalId(randomUUID()),
-        residentId: id,
-        baseRevision: base.revision,
-        charter: { ...base, ...proposal.patch, revision: base.revision + 1 },
-        reason: proposal.reason,
-        proposer: { kind: 'agent', residentId: id, sessionId: session },
-        createdAt: Date.now(),
-      })
-      await this.validator.checkProposal(base, draft.charter)
-      await this.domain.transaction((tx) => {
-        signal?.throwIfAborted()
-        tx.table('charter_revisions').put(charterProposalKey(draft.id), draft)
-      })
-      return draft.id
+      return await this.storeCharterDraft(id, base, proposal, { kind: 'agent', residentId: id, sessionId: session }, signal)
     }))
   }
 
@@ -288,7 +278,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   ): Promise<CharterProposalId> {
     this.assertChartersOpen()
     const proposal = parseRecord(charterProposalRequestSchema, request)
-    return await this.trackCharterOperation(this.serialized(residentId, async () => {
+    return await this.trackCharterOperation(serializeByKey(this.queues, residentId, async () => {
       signal?.throwIfAborted()
       const record = this.domain.table('residents').get(residentId)
       if (record === undefined) throw new ResidentNotFound(residentId)
@@ -297,22 +287,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
       if (base.revision !== proposal.baseRevision) {
         throw new CharterRevisionConflict(residentId, proposal.baseRevision, base.revision)
       }
-      const draft = parseRecord(draftCharterRevisionSchema, {
-        state: 'draft',
-        id: CharterProposalId(randomUUID()),
-        residentId,
-        baseRevision: base.revision,
-        charter: { ...base, ...proposal.patch, revision: base.revision + 1 },
-        reason: proposal.reason,
-        proposer: { kind: 'human', principal: proposer.principal },
-        createdAt: Date.now(),
-      })
-      await this.validator.checkProposal(base, draft.charter)
-      await this.domain.transaction((tx) => {
-        signal?.throwIfAborted()
-        tx.table('charter_revisions').put(charterProposalKey(draft.id), draft)
-      })
-      return draft.id
+      return await this.storeCharterDraft(residentId, base, proposal, { kind: 'human', principal: proposer.principal }, signal)
     }))
   }
 
@@ -374,12 +349,12 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
 
 
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
-    return this.serialized(id, () => this.retire(id, approval))
+    return serializeByKey(this.queues, id, () => this.retire(id, approval))
   }
 
   /** @inheritdoc */
   activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation> {
-    return this.serialized(id, async () => {
+    return serializeByKey(this.queues, id, async () => {
       const result = await this.domain.transaction((tx) => {
         const residents = tx.table('residents')
         const record = residents.get(id)
@@ -406,7 +381,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   /** @inheritdoc */
   reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView> {
     const input = structuredClone(request)
-    return this.serialized(id, async () => {
+    return serializeByKey(this.queues, id, async () => {
       let view: ResidentView
       try {
         const record = this.domain.table('residents').get(id)
@@ -559,21 +534,28 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     this.resolvers.clear()
   }
 
-  /**
-   * Run an operation after earlier operations on the same resident settle.
-   * Validation reads the charter before its transaction, so operations that
-   * change one resident must not interleave between that read and the commit.
-   */
-  private async serialized<T>(id: ResidentId, run: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(id) ?? Promise.resolve()).then(run)
-    // A failure reaches the caller through `result`; the queue only orders the next operation.
-    const tail = result.then(() => undefined, (_failure: unknown) => undefined)
-    this.queues.set(id, tail)
-    try {
-      return await result
-    } finally {
-      if (this.queues.get(id) === tail) this.queues.delete(id)
-    }
+  /** Validate one proposed charter and store it as a draft. Nothing is stored once `signal` has aborted. */
+  private async storeCharterDraft(
+    residentId: ResidentId, base: Charter, proposal: CharterProposalRequest,
+    proposer: { readonly kind: 'agent'; readonly residentId: ResidentId; readonly sessionId: SessionId }
+      | { readonly kind: 'human'; readonly principal: string }, signal: AbortSignal | undefined,
+  ): Promise<CharterProposalId> {
+    const draft = parseRecord(draftCharterRevisionSchema, {
+      state: 'draft',
+      id: CharterProposalId(randomUUID()),
+      residentId,
+      baseRevision: base.revision,
+      charter: { ...base, ...proposal.patch, revision: base.revision + 1 },
+      reason: proposal.reason,
+      proposer,
+      createdAt: Date.now(),
+    })
+    await this.validator.checkProposal(base, draft.charter)
+    await this.domain.transaction((tx) => {
+      signal?.throwIfAborted()
+      tx.table('charter_revisions').put(charterProposalKey(draft.id), draft)
+    })
+    return draft.id
   }
 
   private isLive(id: ResidentId): boolean {

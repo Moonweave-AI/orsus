@@ -367,7 +367,7 @@ Host Remote through which a product surface records a Session-level remark.
  * @returns the recorded postcondition, or `session-not-found` when no live
  * Session carries the id.
  */
-@Remote('record') async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>
+@Remote('record') record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>
 ```
 
 Source: [`packages/feedback/command-feedback/src/index.ts`](../../packages/feedback/command-feedback/src/index.ts)

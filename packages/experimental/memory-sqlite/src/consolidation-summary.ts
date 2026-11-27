@@ -1,7 +1,7 @@
 /** Restricted maintenance turns that publish validated resident self-summaries. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import { omitPriorMaintenanceTurns } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-session-persistence'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { MemoryFact, ResidentId } from '@moonweaveai/dsh-experimental-memory'
@@ -77,15 +77,7 @@ export async function consolidateSummary(
         admitted = true
         const decision = await next()
         if (decision.kind === 'reject' || !matches(decision.messages)) return { kind: 'reject' }
-        const nodes = agent.session.surface.nodes
-        const prior = agent.session.hasSystemHead() ? nodes.slice(1) : nodes
-        const startSeq = prior[0]
-        const endSeq = prior.at(-1)
-        if (startSeq !== undefined && endSeq !== undefined) {
-          agent.session.append('user/message', createUserMessage({ source: { kind: 'resident-consolidation' },
-            content: [{ type: 'text', text: 'Prior maintenance turns omitted.' }],
-          }), { surfaceOp: { op: 'replace', startSeq, endSeq }, sourceEventSeqs: [...prior] })
-        }
+        omitPriorMaintenanceTurns(agent.session, { kind: 'resident-consolidation' })
         return decision
       }, { prepend: true })
       scope.on('tools/pre-execute', () => Promise.resolve({ kind: 'deny', reason: 'Memory consolidation cannot execute tools.' }),

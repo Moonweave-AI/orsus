@@ -70,7 +70,8 @@ describe('duty heartbeat source', () => {
     const clock = createFakeClock(START)
     const resident = ResidentId('alice')
     const emit = vi.fn()
-    const ledger: HeartbeatLedger = { recordNoop: vi.fn(async () => {}) }
+    const recordNoop = vi.fn<HeartbeatLedger['recordNoop']>(async () => {})
+    const ledger: HeartbeatLedger = { recordNoop }
 
     const emptyProvider: AgendaProvider = {
       name: 'empty-test',
@@ -95,11 +96,10 @@ describe('duty heartbeat source', () => {
 
     // oxlint-disable-next-line typescript/unbound-method -- The assertion inspects the spy and never calls it.
     expect(emptyProvider.collect).toHaveBeenCalledWith(resident, new Date('2026-11-10T10:10:00.000Z'))
-    // oxlint-disable-next-line typescript/unbound-method -- The assertion inspects the spy and never calls it.
-    expect(ledger.recordNoop).toHaveBeenCalledOnce()
+    expect(recordNoop).toHaveBeenCalledOnce()
     expect(emit).not.toHaveBeenCalled()
 
-    const [recordedResident, event]: readonly unknown[] = (ledger.recordNoop as ReturnType<typeof vi.fn>).mock.calls[0] ?? []
+    const [recordedResident, event] = recordNoop.mock.calls[0] ?? []
     expect(recordedResident).toBe(resident)
     expect(event).toMatchObject({
       id: `heartbeat:alice:${new Date('2026-11-10T10:10:00.000Z').getTime()}`,

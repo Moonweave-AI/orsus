@@ -1,11 +1,10 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { useState } from 'react'
 import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { FeedAccountResult, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
   YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import { usePhoneSignIn } from './account-requests.ts'
-import { ConnectedAccountActions, SmsCodeForm } from './AccountSignInControls.tsx'
+import { useReplaceablePhoneSignIn } from './account-requests.ts'
+import { ConnectedAccountActions, PhoneEntryForm, SmsCodeForm } from './AccountSignInControls.tsx'
 import { YangshipinTencentChallenge } from './YangshipinTencentChallenge.tsx'
 import css from './FeedPage.module.css'
 
@@ -26,27 +25,21 @@ interface Props extends PropsLocale<'feed'> {
  * @returns Phone, official verification and SMS controls with visible provider/storage failures.
  */
 export function YangshipinNativeLogin({ connection, begin, answer, finish, cancel, disconnect, onConnected, onUncertain, t }: Props) {
-  const [phone, setPhone] = useState('')
-  const [code, setCode] = useState('')
-  const [reconnect, setReconnect] = useState(false)
-  const { attempt, challengeVersion, view, discard, perform, busy, error, setError } =
-    usePhoneSignIn<YangshipinNativeAuthorization>(cancel, 'Yangshipin', onUncertain)
-  const clear = () => { view(undefined); setCode(''); setError(undefined) }
+  const { attempt, challengeVersion, view, discard, perform, busy, error, setError,
+    phone, setPhone, code, setCode, reconnect, setReconnect, clear, toggleReconnect } =
+    useReplaceablePhoneSignIn<YangshipinNativeAuthorization>(cancel, 'Yangshipin', onUncertain)
   return <div>
     {connection && <ConnectedAccountActions account={connection.account} busy={busy} reconnect={reconnect} t={t}
       onReconnect={() => {
-        const toggle = () => { clear(); setReconnect(value => !value) }
-        if (attempt) perform(() => cancel(attempt.state), (closed) => { if (closed) toggle(); else setError('accountUnavailable') })
-        else toggle()
+        if (attempt) perform(() => cancel(attempt.state), (closed) => { if (closed) toggleReconnect(); else setError('accountUnavailable') })
+        else toggleReconnect()
       }}
       onDisconnect={() => { perform(disconnect, (removed) => {
         if (removed) { clear(); setReconnect(false); onConnected(null) }
         else { onUncertain?.(); setError('accountStorage') }
       }) }} />}
     {(!connection || reconnect) && <>
-      {!attempt && <form className={css.form} onSubmit={(event) => {
-        event.preventDefault()
-        const entered = phone.trim()
+      {!attempt && <PhoneEntryForm phone={phone} onSubmit={(entered) => {
         perform(() => begin('86', entered, reconnect), (value) => { setPhone(''); view(value) }, discard)
       }}>
         <p>{t('yangshipinPhoneHelp')}</p>
@@ -57,7 +50,7 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
           <Input type="tel" autoComplete="tel-national" value={phone} onChange={(event) => { setPhone(event.currentTarget.value) }} />
         </label>
         <Button type="submit" disabled={busy || !/^\d{11}$/.test(phone.trim())}>{t('maimaiSendCode')}</Button>
-      </form>}
+      </PhoneEntryForm>}
       {attempt?.status === 'challenge' && attempt.challenge?.kind === 'tencent' && <YangshipinTencentChallenge
         key={`${attempt.state}:${challengeVersion}`} state={attempt.state} t={t}
         onVerified={(result) => { perform(() => answer(attempt.state, result), view, discard) }}

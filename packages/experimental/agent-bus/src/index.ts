@@ -23,6 +23,7 @@ export * from './errors.ts'
 export * from './schema.ts'
 export { dedupeMembers, frameEnvelope, frameJson, memberKey, publicMember, unicodeEscape } from './frame.ts'
 export { billableTokens } from './tokens.ts'
+export { deliverToAgent } from './deliver.ts'
 export { orgBusDirectory } from './org-directory.ts'
 
 declare module '@moonweaveai/cordis' {

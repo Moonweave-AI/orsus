@@ -112,7 +112,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-每个 agent 会话的当前运行时上下文快照中都有一项 `sandbox:policy` 贡献。它不枚举已挂载的能力。工具插件继续负责操作与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。
+每个 agent 会话的当前运行时上下文快照中都有一项 `sandbox:policy` 贡献。它不枚举已挂载的能力。工具插件继续负责操作与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。当不受限会话的 Shell 命令在没有 Host 机密保护的情况下运行时（包括所有 `danger-full-access` 会话），下方“缺少 Host 机密保护”中的文本会作为第二行追加。
 
 ##### 只读
 
@@ -133,8 +133,6 @@ Current DSH file policy: danger-full-access. The DSH file sandbox does not restr
 ```
 
 ##### 缺少 Host 机密保护
-
-当不受限会话的 Shell 命令在没有该保护的情况下运行时（包括所有 `danger-full-access` 会话），作为第二行追加。
 
 ```markdown
 Harness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.

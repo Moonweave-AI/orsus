@@ -4,6 +4,7 @@
  */
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 
+import { providerAuthorizationUrl } from './authorize-url.ts'
 import { newResetCode, resetDigest, resetPolicy, sendResetMail } from './password-recovery.ts'
 
 const FLOW_MS = 600_000
@@ -214,7 +215,7 @@ async function start(url: URL, env: AuthBrokerEnv, origin: string, now: number):
   const verifier = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)))
   const challenge = bytesToBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
   const flow: Flow = { kind: 'flow', provider, desktopState, returnOrigin, verifier, exp: now + FLOW_MS }
-  const location = authorizeLocation(provider, oauth.id, `${origin}/oauth/callback`, await sealJson(env.TICKET_KEY, flow), challenge)
+  const location = providerAuthorizationUrl(provider, oauth.id, `${origin}/oauth/callback`, await sealJson(env.TICKET_KEY, flow), challenge)
   return redirect(location)
 }
 
@@ -259,21 +260,6 @@ async function redeem(request: Request, env: AuthBrokerEnv, now: number): Promis
     provider: identity.provider, subject: identity.subject, email: identity.email, name: identity.name, state: identity.state,
     ...(identity.picture === undefined ? {} : { picture: identity.picture }),
   })
-}
-
-function authorizeLocation(provider: 'google' | 'github', clientId: string, redirectUri: string, state: string, challenge: string): string {
-  const url = new URL(provider === 'google' ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://github.com/login/oauth/authorize')
-  url.searchParams.set('client_id', clientId)
-  url.searchParams.set('redirect_uri', redirectUri)
-  url.searchParams.set('state', state)
-  url.searchParams.set('code_challenge', challenge)
-  url.searchParams.set('code_challenge_method', 'S256')
-  if (provider === 'google') {
-    url.searchParams.set('response_type', 'code')
-    url.searchParams.set('scope', 'openid email profile')
-    url.searchParams.set('prompt', 'select_account')
-  } else url.searchParams.set('scope', 'read:user user:email')
-  return url.href
 }
 
 async function identityOf(provider: 'google' | 'github', client: { id: string; secret: string }, redirectUri: string, code: string, verifier: string): Promise<Pick<BrokerIdentity, 'subject' | 'email' | 'name' | 'picture'>> {

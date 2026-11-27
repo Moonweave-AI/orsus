@@ -66,7 +66,19 @@ interface SandboxExecutionPolicy {
    * that cannot enforce it must refuse before the process starts.
    */
   readDeny?: SandboxReadDeny
+  /**
+   * Host-secret read protection of a Session that has no {@link readDeny}. A
+   * route that can enforce it applies it as a read denial; any other route runs
+   * the execution without it and reports the protection as absent. It never
+   * accompanies `readDeny`, whose refusals it does not change.
+   */
+  hostSecretProtection?: SandboxReadDeny
 }
+```
+
+```ts type-equiv
+/** Whether one execution route applies a policy's `hostSecretProtection`. */
+type HostSecretProtectionStatus = 'enforced' | 'absent'
 ```
 
 `ctx.sandboxPolicy.resolve()` accepts the active session and, for an approved retry, an explicit mode. The service owns precedence and root fallback so bash and fs do not repeat it.
@@ -157,6 +169,8 @@ interface ConfinedArgv {
    * command never ran, while denial means confinement worked and blocked it.
    */
   runnerFailureRules: readonly RunnerFailureRule[]
+  /** Present only when the policy carried `hostSecretProtection` without `readDeny`. */
+  hostSecretProtection?: HostSecretProtectionStatus
 }
 ```
 
@@ -196,6 +210,15 @@ Abstract process-sandbox service. confine must return enforcing argv or fail clo
  *   the selected backend achieves for it.
  */
 abstract confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv>
+
+/**
+ * Report whether {@link confine} would apply the policy's
+ * `hostSecretProtection`. A provider that overrides this applies the
+ * protection in `confine` exactly when it reports `enforced`.
+ * @param _policy - the confined policy about to run.
+ * @returns `absent` unless the provider overrides it.
+ */
+hostSecretProtectionStatus(_policy: SandboxPolicy): HostSecretProtectionStatus
 ```
 
 Source: [`packages/sandbox/sandbox/src/index.ts`](../../packages/sandbox/sandbox/src/index.ts)
@@ -235,6 +258,32 @@ restrictReads(restriction: SandboxReadRestriction): () => void
  * @returns the canonical denial, or undefined when the Session is unrestricted.
  */
 readDenyOf(session: Session): SandboxReadDeny | undefined
+
+/**
+ * Resolve the Host-secret read protection of a Session that no read
+ * restriction covers. A restricted Session never receives it, so it cannot
+ * reach a route that runs without the protection.
+ * @param session - the calling Session.
+ * @returns the canonical protection, or undefined when the Session is restricted.
+ */
+protectionOf(session: Session): SandboxReadDeny | undefined
+
+/**
+ * Resolve the Host paths in-process file readers must refuse for one Session:
+ * its read restriction, otherwise its Host-secret protection.
+ * @param session - the calling Session.
+ * @returns the canonical denial to check with `isReadDenied`.
+ */
+fileReadDenyOf(session: Session): SandboxReadDeny
+
+/**
+ * Report whether a shell command under this policy gets the Host-secret read
+ * protection from the mounted sandbox provider. An executor that never calls
+ * the provider is outside this report.
+ * @param policy - a policy from {@link resolve}.
+ * @returns the status, or undefined when the policy carries no protection.
+ */
+shellProtectionOf(policy: SandboxExecutionPolicy): HostSecretProtectionStatus | undefined
 
 /**
  * Read the session override without applying the deployment default.

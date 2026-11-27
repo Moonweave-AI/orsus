@@ -207,11 +207,13 @@ describe.skipIf(process.platform === 'win32')('terminal-bash real shell', () => 
   it('wraps the exact shell argv under confined policy and unregisters on reload', async () => {
     const { ctx, root, agent, fiber, sandbox } = await harness('workspace-write')
     const created = await ctx.terminals.spawn(agent, { type: 'shell' })
+    // The resolved host-secret protection varies with the machine running the test.
+    const anyProtection: unknown = expect.anything()
     expect(sandbox.calls).toEqual([{
       argv: ['/bin/bash', '--noprofile', '--norc', '-i'],
       policy: {
         mode: 'workspace-write', workspaceRoot: root, sessionId: 'agent-workspace-write',
-        hostSecretProtection: expect.anything(),
+        hostSecretProtection: anyProtection,
       },
     }])
     await fiber.dispose()

@@ -5,7 +5,7 @@
 
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
-import { dedupeMembers, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
+import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
@@ -625,15 +625,6 @@ function directRef(pair: readonly MemberRef[]): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function deliverToAgent(agent: Agent, message: ReturnType<typeof createUserMessage>): 'steer' | 'followup' {
-  if (agent.status === 'running') {
-    agent.steer(message)
-    return 'steer'
-  }
-  agent.followup(message)
-  return 'followup'
 }
 
 function requireText(value: string, code: 'content-invalid' | 'scope-invalid', message: string): string {

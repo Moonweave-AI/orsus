@@ -28,6 +28,7 @@ import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
 import { ResidentThreadFrozen } from './controls-errors.ts'
 import { ResidentAdmissionDenied, ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
+import { serializeByKey } from './serialize.ts'
 import type { ResidentTriageRequest } from './service.ts'
 import { ResidentTriageOwned } from './threads-errors.ts'
 import { threadKindOf } from './threads-schema.ts'
@@ -319,7 +320,7 @@ export class ResidentThreads {
     managed?.signal.throwIfAborted()
     this.assertOpen()
     const kind = threadKindOf(topicKey)
-    return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
+    return await serializeByKey(this.queues, JSON.stringify([residentId, topicKey]), async () => {
       managed?.signal.throwIfAborted()
       this.assertOpen()
       this.assertAdmitted(residentId)
@@ -664,7 +665,7 @@ export class ResidentThreads {
     const record = this.options.domain.table('resident_thread').get(sessionId)
     if (record?.state !== 'open') return
     const key = JSON.stringify([record.residentId, record.topicKey])
-    this.serialized(key, async () => {
+    serializeByKey(this.queues, key, async () => {
       const current = this.options.domain.table('resident_thread').get(sessionId)
       if (current?.state !== 'open' || this.options.ctx.get('agents')?.get(sessionId) !== agent) return
       await this.write({ ...current, lastActivityAt: this.options.clock.now().getTime() })
@@ -694,7 +695,7 @@ export class ResidentThreads {
   private async expire(record: ResidentThreadRecord): Promise<void> {
     this.timers.delete(record.sessionId)
     try {
-      await this.serialized(JSON.stringify([record.residentId, record.topicKey]), async () => {
+      await serializeByKey(this.queues, JSON.stringify([record.residentId, record.topicKey]), async () => {
         const current = this.options.domain.table('resident_thread').get(record.sessionId)
         /* v8 ignore next -- a timer belongs to an open row; closing the row cancels its timer. */
         if (current?.state !== 'open') return
@@ -714,18 +715,6 @@ export class ResidentThreads {
     } catch (error: unknown) {
       this.options.ctx.logger.warn(`resident thread '${record.sessionId}': idle close failed: ${String(error)}`)
       this.schedule({ ...record, lastActivityAt: this.options.clock.now().getTime() })
-    }
-  }
-
-  /** Run `run` after earlier calls with the same key settle; a failure reaches only its own caller. */
-  private async serialized<T>(key: string, run: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(key) ?? Promise.resolve()).then(run)
-    const tail = result.then(() => undefined, (_failure: unknown) => undefined)
-    this.queues.set(key, tail)
-    try {
-      return await result
-    } finally {
-      if (this.queues.get(key) === tail) this.queues.delete(key)
     }
   }
 }

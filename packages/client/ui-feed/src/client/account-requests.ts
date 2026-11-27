@@ -1,5 +1,5 @@
 /** Request state shared by the native account sign-in forms: one request at a time, ignored once superseded. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/dsh-feed-collector/types'
 import type { FeedKey } from './locales.ts'
 
@@ -10,6 +10,52 @@ const failures: Record<FeedAccountFailureCode, FeedKey> = {
   'rate-limited': 'accountRateLimited', storage: 'accountStorage',
 }
 
+interface PhoneAttempt<State> { readonly state: State; readonly status: string }
+
+/** The shown phone sign-in attempt, its request state, and the operations that change them. */
+export interface PhoneSignIn<A> {
+  readonly attempt: A | undefined
+  /** Increments whenever a challenge view is shown, so a provider widget can be remounted. */
+  readonly challengeVersion: number
+  readonly view: (value: A | undefined) => void
+  readonly discard: (value: A) => void
+  /** Run one request unless another is pending; `abandoned` receives a successful reply that arrives after it was superseded. */
+  readonly perform: <T>(
+    operation: () => Promise<FeedAccountResult<T>>, accept: (value: T) => void, abandoned?: (value: T) => void,
+  ) => void
+  readonly busy: boolean
+  readonly error: FeedKey | undefined
+  readonly setError: Dispatch<SetStateAction<FeedKey | undefined>>
+}
+
+/** A phone sign-in that can replace a connected account, with the entered phone number and SMS code. */
+export interface ReplaceablePhoneSignIn<A> extends PhoneSignIn<A> {
+  readonly phone: string
+  readonly setPhone: Dispatch<SetStateAction<string>>
+  readonly code: string
+  readonly setCode: Dispatch<SetStateAction<string>>
+  readonly reconnect: boolean
+  readonly setReconnect: Dispatch<SetStateAction<boolean>>
+  /** Remove the shown attempt, the entered code, and the error. */
+  readonly clear: () => void
+  /** Call {@link clear}, then open or close the replacement sign-in. */
+  readonly toggleReconnect: () => void
+}
+
+/** State of one cancellable account request at a time. */
+export interface CancellableAccountRequest {
+  readonly busy: boolean
+  readonly closing: boolean
+  readonly error: FeedKey | undefined
+  readonly setError: Dispatch<SetStateAction<FeedKey | undefined>>
+  readonly pending: MutableRefObject<boolean>
+  readonly active: MutableRefObject<AbortController | undefined>
+  readonly run: <T>(
+    operation: () => Promise<FeedAccountResult<T>>, accept: (value: T) => void, controller?: AbortController,
+  ) => void
+  readonly abort: () => void
+}
+
 /**
  * Own the multi-step phone sign-in attempt of one form. Unmounting, or a new `cancel` operation, cancels the
  * shown attempt and discards late results.
@@ -18,9 +64,9 @@ const failures: Record<FeedAccountFailureCode, FeedKey> = {
  * @param onUncertain - called when a failure leaves the stored account unknown.
  * @returns the shown attempt, request state, and the operations that change them.
  */
-export function usePhoneSignIn<A extends { readonly state: unknown; readonly status: string }>(
+export function usePhoneSignIn<A extends PhoneAttempt<unknown>>(
   cancel: (state: A['state']) => Promise<unknown>, platform: string, onUncertain?: () => void,
-) {
+): PhoneSignIn<A> {
   const [attempt, setAttempt] = useState<A>()
   const [challengeVersion, setChallengeVersion] = useState(0)
   const [error, setError] = useState<FeedKey>()
@@ -61,12 +107,33 @@ export function usePhoneSignIn<A extends { readonly state: unknown; readonly sta
 }
 
 /**
+ * Own a phone sign-in whose connected account can be replaced.
+ * @param cancel - cancels one attempt by its state value.
+ * @param platform - platform name used in the cancellation warning.
+ * @param onUncertain - called when a failure leaves the stored account unknown.
+ * @returns the state of {@link usePhoneSignIn} with the form fields and the replacement toggle.
+ */
+export function useReplaceablePhoneSignIn<A extends PhoneAttempt<unknown>>(
+  cancel: (state: A['state']) => Promise<unknown>, platform: string, onUncertain?: () => void,
+): ReplaceablePhoneSignIn<A> {
+  const [phone, setPhone] = useState('')
+  const [code, setCode] = useState('')
+  const [reconnect, setReconnect] = useState(false)
+  const signIn = usePhoneSignIn<A>(cancel, platform, onUncertain)
+  const clear = () => { signIn.view(undefined); setCode(''); signIn.setError(undefined) }
+  const toggleReconnect = () => { clear(); setReconnect(value => !value) }
+  return { ...signIn, phone, setPhone, code, setCode, reconnect, setReconnect, clear, toggleReconnect }
+}
+
+/**
  * Own one cancellable account request at a time. Unmounting aborts the running request and discards its result.
  * @param onUncertain - called when a failure, or a cancelled request, leaves the stored account unknown.
  * @param skipCancelled - when true, do not start an operation that is already cancelled and do not report its rejection.
  * @returns request state, `run` to start a request, and `abort` to cancel the running one.
  */
-export function useCancellableAccountRequest(onUncertain: (() => void) | undefined, skipCancelled: boolean) {
+export function useCancellableAccountRequest(
+  onUncertain: (() => void) | undefined, skipCancelled: boolean,
+): CancellableAccountRequest {
   const [busy, setBusy] = useState(false)
   const [closing, setClosing] = useState(false)
   const [error, setError] = useState<FeedKey>()

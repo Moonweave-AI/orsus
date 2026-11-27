@@ -1,6 +1,7 @@
 /** SMS one-time-password attempt lifecycle shared by the native mobile accounts. */
 import { randomUUID } from 'node:crypto'
 import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import {
   nativeRevision, NativeGrantAccount, type NativeAttempt, type NativeGrantSource,
@@ -29,12 +30,41 @@ export type OtpAttempt<Challenge> = NativeAttempt & OtpAttemptBase & {
   view: { readonly state: string; readonly expiresAt: string; readonly status: string; readonly challenge?: Challenge }
 }
 
-/** Provider settlement of a delivered code: a grant to store, or a rejection returned to the owner unchanged. */
-export type OtpVerification<Grant, Rejected> = { grant: Grant } | { rejected: Rejected }
+/** A first-party requirement that settles a delivered code without a grant, returned to the owner unchanged. */
+export type OtpRejection = { kind: 'registration-required' } | { kind: 'verification-required' }
+
+/** Provider operation that settles a delivered code. */
+export interface OtpVerifier {
+  verify(mobile: string, code: string, deviceId: string, signal: AbortSignal):
+  Promise<{ kind: 'granted'; grant: { account: string } } | OtpRejection>
+}
+
+function holdsGrant<Stored extends OtpStoredGrant>(
+  stored: Stored,
+): stored is Stored & { grant: NonNullable<Stored['grant']> } {
+  return stored.grant !== undefined
+}
+
+/**
+ * Validate the deployment's client identity and request bounds before an account is constructed.
+ * @param schema - Owning account's client schema.
+ * @param client - Configured client identity.
+ * @param requestTimeoutMs - Bound of one provider request.
+ * @param attemptTimeoutMs - Lifetime of one sign-in attempt.
+ * @returns The parsed client; an invalid client or a bound that is not a positive safe integer throws `invalid-input`.
+ */
+export function parseOtpClient<T>(schema: z.ZodType<T>, client: unknown, requestTimeoutMs: number, attemptTimeoutMs: number): T {
+  const parsed = schema.safeParse(client)
+  if (!parsed.success || !Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0
+    || !Number.isSafeInteger(attemptTimeoutMs) || attemptTimeoutMs <= 0) {
+    throw new FeedAccountError('invalid-input')
+  }
+  return parsed.data
+}
 
 /** One native account connected through an owner-entered SMS code. */
 export abstract class OtpNativeAccount<
-  Challenge, SendResult, Rejected, Stored extends OtpStoredGrant, Pending extends OtpAttempt<Challenge>,
+  Challenge, SendResult, Stored extends OtpStoredGrant, Pending extends OtpAttempt<Challenge>,
 > extends NativeGrantAccount<Stored, Pending> {
   private beginning: AbortController | undefined
   private busy = false
@@ -84,16 +114,16 @@ export abstract class OtpNativeAccount<
    * Cancellation after a completed credential write settles as connected; a storage failure requires rereading connection state
    * before retrying. A grant replaces the stored record only if the generation the attempt started from is still stored.
    */
-  async finish(state: string, code: string): Promise<Rejected | { kind: 'connected'; connection: { account: string } }> {
+  async finish(state: string, code: string): Promise<OtpRejection | { kind: 'connected'; connection: { account: string } }> {
     const pending = this.idleAttempt(state)
     if (pending.view.status !== 'otp-sent') throw new FeedAccountError('invalid-input')
     this.busy = true
     try {
-      const reply = await this.verifyCode(pending, code, this.timed(pending.signal))
+      const reply = await this.protocol.verify(pending.mobile, code, pending.deviceId, this.timed(pending.signal))
       pending.signal.throwIfAborted()
-      if ('rejected' in reply) {
+      if (reply.kind !== 'granted') {
         this.clear()
-        return reply.rejected
+        return reply
       }
       const nextRevision = nativeRevision()
       pending.committing = true
@@ -129,10 +159,8 @@ export abstract class OtpNativeAccount<
   /** Apply a delivery or challenge reply to the attempt's view. */
   protected abstract setSendResult(pending: Pending, result: SendResult): void
 
-  /** Ask the provider to settle the delivered code. */
-  protected abstract verifyCode(
-    pending: Pending, code: string, signal: AbortSignal,
-  ): Promise<OtpVerification<{ account: string }, Rejected>>
+  /** Provider protocol that settles delivered codes. */
+  protected abstract readonly protocol: OtpVerifier
 
   /** Create an attempt, request delivery, and publish it only after the provider replies. */
   protected async startAttempt(
@@ -178,6 +206,41 @@ export abstract class OtpNativeAccount<
   /** Whether a read started in this epoch may still publish its result. */
   protected readActive(epoch: AbortSignal, signal?: AbortSignal): boolean {
     return this.grantCurrent(epoch) && !this.lifetime.aborted && !signal?.aborted
+  }
+
+  /**
+   * Run one bounded provider request with the stored grant and publish its reply only while that generation stays stored.
+   * Resolves to null without a request when the read is inactive, no grant is stored, or `expectedKey` names another
+   * generation. A request or publication failure resolves to null when `superseded` reports that the read was replaced;
+   * otherwise it rejects.
+   */
+  protected async readStoredGrant<Reply, Result>(
+    gate: {
+      /** Caller cancellation, joined with the current read epoch to bound the request. */
+      signal: AbortSignal
+      /** Cancellation that also stops the read before its request starts. */
+      stopBeforeRequest?: AbortSignal
+      expectedKey: string | undefined
+      superseded: (epoch: AbortSignal) => boolean
+    },
+    request: (grant: NonNullable<Stored['grant']>, deviceId: string, abort: AbortSignal) => Promise<Reply>,
+    publish: (reply: Reply) => Result,
+  ): Promise<Result | null> {
+    const epoch = this.readEpoch.signal
+    if (!this.readActive(epoch, gate.stopBeforeRequest)) return null
+    const stored = await this.stored()
+    if (!this.readActive(epoch, gate.stopBeforeRequest) || !stored || !holdsGrant(stored)
+      || gate.expectedKey !== undefined && stored.revision !== gate.expectedKey) return null
+    const abort = this.timed(AbortSignal.any([gate.signal, epoch]))
+    try {
+      const reply = await request(stored.grant, stored.deviceId, abort)
+      if (stored.revision !== await this.accountKey()) return null
+      abort.throwIfAborted()
+      return publish(reply)
+    } catch (error) {
+      if (gate.superseded(epoch)) return null
+      throw error
+    }
   }
 
   private idleAttempt(state: string): Pending {

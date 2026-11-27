@@ -34,6 +34,9 @@ function session(id: string, cwd?: string): Session {
   })
 }
 
+/** Matches any resolved host-secret protection; its contents vary with the machine running the test. */
+const anyProtection: unknown = expect.anything()
+
 function agentFor(activeSession: Session): Agent {
   return { session: activeSession } as Agent
 }
@@ -86,13 +89,13 @@ describe('SandboxPolicyService', () => {
       mode: 'workspace-write',
       workspaceRoot: '/projects/first',
       sessionId: 'sess-first',
-      hostSecretProtection: expect.anything(),
+      hostSecretProtection: anyProtection,
     })
     expect(ctx.sandboxPolicy.resolve({ session: second })).toEqual({
       mode: 'read-only',
       workspaceRoot: '/projects/second',
       sessionId: 'sess-second',
-      hostSecretProtection: expect.anything(),
+      hostSecretProtection: anyProtection,
     })
     expect(ctx.sandboxPolicy.overrideOf(first)).toBeUndefined()
     expect(ctx.sandboxPolicy.overrideOf(second)).toBe('read-only')
@@ -119,7 +122,7 @@ describe('SandboxPolicyService', () => {
         mode: 'workspace-write',
         workspaceRoot: cwd,
         sessionId: 'sess-symlink-parent',
-        hostSecretProtection: expect.anything(),
+        hostSecretProtection: anyProtection,
       })
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -134,7 +137,7 @@ describe('SandboxPolicyService', () => {
       mode: 'danger-full-access',
       workspaceRoot: '/projects/approved',
       sessionId: 'sess-approved',
-      hostSecretProtection: expect.anything(),
+      hostSecretProtection: anyProtection,
     })
   })
 

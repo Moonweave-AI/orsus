@@ -59,18 +59,16 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-space": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -96,10 +94,10 @@
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "@moonweaveai/dsh-util-crypto": "workspace:*"
   },
   "files": [
     "locale/*.json",

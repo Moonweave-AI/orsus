@@ -5,10 +5,10 @@ import { FeedAccountError } from './account-errors.ts'
 import { maimaiNativeClientSchema, maimaiNativeGrantSchema, maimaiNativeMobile, MaimaiNativeProtocol,
   type MaimaiNativeChallengeAnswer, type MaimaiNativeClient, type MaimaiNativeCollection,
   type MaimaiNativeSendResult } from './maimai-native-protocol.ts'
-import type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion } from './maimai-native-types.ts'
+import type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState } from './maimai-native-types.ts'
 import { maimaiNativeFirstPage, parseMaimaiNativePage } from './maimai-native-collections.ts'
 import { nativeRevision, parseStoredGrant, type NativeGrantRecords } from './native-grant-account.ts'
-import { OtpNativeAccount, type OtpAttemptBase, type OtpVerification } from './otp-native-account.ts'
+import { OtpNativeAccount, parseOtpClient, type OtpAttemptBase } from './otp-native-account.ts'
 import type { ParsedFeedItem } from './types.ts'
 export type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion, MaimaiNativeConnection } from './maimai-native-types.ts'
 
@@ -17,8 +17,6 @@ const revisionSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 const storedSchema = z.object({ version: z.literal(1), revision: revisionSchema, deviceId: z.uuid(),
   grant: maimaiNativeGrantSchema.optional() })
 type Stored = z.infer<typeof storedSchema>
-type Grant = z.infer<typeof maimaiNativeGrantSchema>
-type Rejected = Exclude<MaimaiNativeCompletion, { kind: 'connected' }>
 
 interface Pending extends OtpAttemptBase {
   view: MaimaiNativeAuthorization
@@ -31,19 +29,15 @@ function storedOf(record: CredentialRecord | undefined): Stored | undefined {
 
 /** Own one Maimai native grant. All network operations are bounded; reconnect preserves the previous grant until the new OTP succeeds. */
 export class MaimaiNativeAccount extends OtpNativeAccount<
-  NonNullable<MaimaiNativeAuthorization['challenge']>, MaimaiNativeSendResult, Rejected, Stored, Pending
+  NonNullable<MaimaiNativeAuthorization['challenge']>, MaimaiNativeSendResult, Stored, Pending
 > {
-  private readonly protocol: MaimaiNativeProtocol
+  protected readonly protocol: MaimaiNativeProtocol
 
   constructor(records: NativeGrantRecords, lifetime: AbortSignal, client: MaimaiNativeClient,
     requestTimeoutMs: number, attemptTimeoutMs: number, fetcher: typeof fetch) {
-    const parsed = maimaiNativeClientSchema.safeParse(client)
-    if (!parsed.success || !Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0
-      || !Number.isSafeInteger(attemptTimeoutMs) || attemptTimeoutMs <= 0) {
-      throw new FeedAccountError('invalid-input')
-    }
+    const parsed = parseOtpClient(maimaiNativeClientSchema, client, requestTimeoutMs, attemptTimeoutMs)
     super({ records, key, parse: storedOf }, lifetime, { requestTimeoutMs, attemptTimeoutMs })
-    this.protocol = new MaimaiNativeProtocol(parsed.data, fetcher)
+    this.protocol = new MaimaiNativeProtocol(parsed, fetcher)
   }
 
   /** Start an explicitly requested OTP delivery attempt. Calling this method may send an SMS; it is never invoked by feed refresh.
@@ -81,20 +75,8 @@ export class MaimaiNativeAccount extends OtpNativeAccount<
    */
   async read(collection: MaimaiNativeCollection, parameters: Readonly<Record<string, string>>, signal: AbortSignal,
     expectedKey?: string): Promise<Readonly<Record<string, unknown>> | null> {
-    const epoch = this.readEpoch.signal
-    if (this.readCancelled(epoch)) return null
-    const stored = await this.stored()
-    if (this.readCancelled(epoch) || !stored?.grant || expectedKey !== undefined && stored.revision !== expectedKey) return null
-    const abort = this.timed(AbortSignal.any([signal, epoch]))
-    try {
-      const reply = await this.protocol.read(collection, parameters, stored.grant, stored.deviceId, abort)
-      if (stored.revision !== await this.accountKey()) return null
-      abort.throwIfAborted()
-      return reply
-    } catch (error) {
-      if (epoch.aborted || this.disconnecting) return null
-      throw error
-    }
+    return this.readStoredGrant({ signal, expectedKey, superseded: epoch => this.superseded(epoch) },
+      (grant, deviceId, abort) => this.protocol.read(collection, parameters, grant, deviceId, abort), reply => reply)
   }
 
   /** Collect one native page using the exact account generation selected by the Feed controller.
@@ -123,24 +105,8 @@ export class MaimaiNativeAccount extends OtpNativeAccount<
   }
 
   private async subscriptionActive(signal: AbortSignal, expectedKey: string): Promise<boolean | null> {
-    const epoch = this.readEpoch.signal
-    if (this.readCancelled(epoch)) return null
-    const stored = await this.stored()
-    if (this.readCancelled(epoch) || !stored?.grant || stored.revision !== expectedKey) return null
-    const abort = this.timed(AbortSignal.any([signal, epoch]))
-    try {
-      const active = await this.protocol.hasJobSubscription(stored.grant, stored.deviceId, abort)
-      if (expectedKey !== await this.accountKey()) return null
-      abort.throwIfAborted()
-      return active
-    } catch (error) {
-      if (epoch.aborted || this.disconnecting) return null
-      throw error
-    }
-  }
-  protected async verifyCode(pending: Pending, code: string, signal: AbortSignal): Promise<OtpVerification<Grant, Rejected>> {
-    const reply = await this.protocol.verify(pending.mobile, code, pending.deviceId, signal)
-    return reply.kind === 'granted' ? { grant: reply.grant } : { rejected: reply }
+    return this.readStoredGrant({ signal, expectedKey, superseded: epoch => this.superseded(epoch) },
+      (grant, deviceId, abort) => this.protocol.hasJobSubscription(grant, deviceId, abort), active => active)
   }
 
   protected setSendResult(pending: Pending, result: MaimaiNativeSendResult): void {
@@ -148,5 +114,5 @@ export class MaimaiNativeAccount extends OtpNativeAccount<
     pending.view = { state: pending.view.state, expiresAt: pending.view.expiresAt,
       ...(result.kind === 'sent' ? { status: 'otp-sent' } : { status: 'challenge', challenge: result.challenge }) }
   }
-  private readCancelled(epoch: AbortSignal): boolean { return !this.readActive(epoch) }
+  private superseded(epoch: AbortSignal): boolean { return epoch.aborted || this.disconnecting }
 }

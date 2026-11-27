@@ -112,7 +112,7 @@ Start with the subsystem reference for the shared vocabulary, then the seam cont
 
 #### What the model sees
 
-One `sandbox:policy` contribution in the current runtime-context snapshot for every agent session. It does not enumerate mounted capabilities. Tool plugins retain operation and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section.
+One `sandbox:policy` contribution in the current runtime-context snapshot for every agent session. It does not enumerate mounted capabilities. Tool plugins retain operation and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section. Whenever shell commands of an unrestricted Session run without Host-secret protection, which includes every `danger-full-access` Session, the text under Absent Host-secret protection below is appended as a second line.
 
 ##### Read-only
 
@@ -133,8 +133,6 @@ Current DSH file policy: danger-full-access. The DSH file sandbox does not restr
 ```
 
 ##### Absent Host-secret protection
-
-Appended as a second line whenever shell commands of an unrestricted Session run without the protection, which includes every `danger-full-access` Session.
 
 ```markdown
 Harness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.

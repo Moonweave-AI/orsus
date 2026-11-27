@@ -89,7 +89,7 @@ The audit events are log-only and do not enter the model transcript. Model-visib
 
 ## Resident approvals
 
-The experimental [human inbox](../../packages/experimental/human-inbox/README.md) answers requests from durably bound resident Sessions. It sends the request to human recipients and checks the resident's binding and status again before returning approval. The approval service continues to own the Session audit events.
+The experimental [human inbox](../../packages/experimental/human-inbox/README.md) answers requests from durably bound resident Sessions. It sends the request to human recipients and checks the resident's binding and status again before returning approval. The approval service continues to own the Session audit events. Other packages register an `InboxRecipientRouter` to add recipients to open decision items; being a recipient does not grant the authority to decide.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -181,11 +181,22 @@ describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
 /**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
  * @param item - the item to queue.
+ * @param admit - records what the poster needs to judge a decision on this item. It runs with the item before
+ * anyone can read or decide it; when it fails, nothing is posted. A later storage failure leaves its record behind.
+ * It must not call an inbox method that changes items.
  * @returns the stored open item.
  * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
  * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
  */
-post(item: NewInboxItem): Promise<HumanInboxItem>
+post(item: NewInboxItem, admit?: (posting: HumanInboxItem) => Promise<void>): Promise<HumanInboxItem>
+
+/**
+ * Add recipients to open decision items. The router applies to each decision posted afterwards, to the stored open
+ * decisions right after registration, and again whenever the provider reroutes after an ownership change.
+ * @param router - names the additional recipients of one open decision item.
+ * @returns disposer that removes the router; recipients already added remain.
+ */
+registerRecipientRouter(router: InboxRecipientRouter): () => void
 
 /**
  * Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans,

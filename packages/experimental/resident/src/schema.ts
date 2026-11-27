@@ -32,7 +32,8 @@ const autonomyLevel: z.ZodType<AutonomyLevel> = z.union([
   z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4),
 ])
 
-const memberRef: z.ZodType<MemberRef> = z.discriminatedUnion('kind', [
+/** Schema of a stored {@link MemberRef}. */
+export const memberRefSchema: z.ZodType<MemberRef> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
   z.object({ kind: z.literal('agent'), resident: residentId }),
 ])
@@ -120,7 +121,7 @@ const charterFields = z.strictObject({
   autonomy: autonomyMatrix,
   budget: budgetPolicy,
   scopes: z.array(scopeGrant),
-  escalation: z.array(memberRef),
+  escalation: z.array(memberRefSchema),
   quietHours: z.array(cronWindow),
   presetId: z.string().min(1),
   personaPage: pageRef,

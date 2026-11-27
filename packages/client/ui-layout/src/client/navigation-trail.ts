@@ -41,13 +41,13 @@ export class NavigationTrail {
    * Read the current path.
    * @returns The stable snapshot until history changes.
    */
-  readonly getSnapshot = (): readonly NavigationDestination[] => this.entries.getSnapshot()
+  readonly getSnapshot: () => readonly NavigationDestination[] = () => this.entries.getSnapshot()
   /**
    * Observe path changes.
    * @param listener - Change callback.
    * @returns Unsubscribe function.
    */
-  readonly subscribe = (listener: () => void): (() => void) => this.entries.subscribe(listener)
+  readonly subscribe: (listener: () => void) => () => void = listener => this.entries.subscribe(listener)
   private restoration: { readonly id: string; invoking: boolean } | undefined
   private dismissing = false
 

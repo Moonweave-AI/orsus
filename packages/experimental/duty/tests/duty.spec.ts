@@ -681,7 +681,6 @@ describe('Duty Admission Subsystem', () => {
     ]
 
     for (const bad of invalidCases) {
-      // oxlint-disable-next-line typescript/unbound-method -- The saved method is restored or invoked with its original receiver.
       // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply supplies the service receiver.
       const decision: unknown = await Reflect.apply(ctx.duties.deliver, ctx.duties, [bad])
       expect(decision).toMatchObject({ decision: 'dropped', reason: 'invalid-event' })

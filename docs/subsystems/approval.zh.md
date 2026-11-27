@@ -89,7 +89,7 @@ interface ApprovalRequest extends ApprovalRequestEvent {
 
 ## 常驻 Agent 审批
 
-实验性的[人类收件箱](../../packages/experimental/human-inbox/README.zh.md)负责处理已有持久化常驻绑定的 Session 发出的请求。它将请求交给人类收件人，并在返回批准结果前再次检查常驻绑定与状态。Session 审计事件仍由审批服务负责。
+实验性的[人类收件箱](../../packages/experimental/human-inbox/README.zh.md)负责处理已有持久化常驻绑定的 Session 发出的请求。它将请求交给人类收件人，并在返回批准结果前再次检查常驻绑定与状态。Session 审计事件仍由审批服务负责。其他包可注册 `InboxRecipientRouter`，为尚未处理的决策条目添加收件人；成为收件人并不授予决定权。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -181,11 +181,22 @@ describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
 /**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
  * @param item - the item to queue.
+ * @param admit - records what the poster needs to judge a decision on this item. It runs with the item before
+ * anyone can read or decide it; when it fails, nothing is posted. A later storage failure leaves its record behind.
+ * It must not call an inbox method that changes items.
  * @returns the stored open item.
  * @throws InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.
  * @throws InboxUrgencyRejected when an `approval` item's title or body contains a configured urgency phrase.
  */
-post(item: NewInboxItem): Promise<HumanInboxItem>
+post(item: NewInboxItem, admit?: (posting: HumanInboxItem) => Promise<void>): Promise<HumanInboxItem>
+
+/**
+ * Add recipients to open decision items. The router applies to each decision posted afterwards, to the stored open
+ * decisions right after registration, and again whenever the provider reroutes after an ownership change.
+ * @param router - names the additional recipients of one open decision item.
+ * @returns disposer that removes the router; recipients already added remain.
+ */
+registerRecipientRouter(router: InboxRecipientRouter): () => void
 
 /**
  * Queue the alert of a system service once per incident. The item is an `alert` addressed to the given humans,

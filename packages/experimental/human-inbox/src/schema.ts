@@ -8,7 +8,7 @@ import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { memberRefSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   INBOX_AUDIT_ACTIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, InboxItemId,
 } from './types.ts'
@@ -17,17 +17,12 @@ import type { InboxAuditEntry, HumanInboxItem } from './types.ts'
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
 
-const memberRef = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
-  z.object({ kind: z.literal('agent'), resident: z.string().min(1).transform(value => ResidentId(value)) }),
-])
-
 /** Schema of a stored {@link HumanInboxItem}. */
 export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   id: itemId,
   kind: z.enum(INBOX_ITEM_KINDS),
   to: z.array(z.string().min(1)).min(1),
-  from: memberRef,
+  from: memberRefSchema,
   title: z.string().min(1),
   body: z.string(),
   basis: z.object({
@@ -57,7 +52,7 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   seq: z.number().int().positive(),
   itemId,
   action: z.enum(INBOX_AUDIT_ACTIONS),
-  actor: z.union([memberRef, z.object({ kind: z.literal('system'), source: z.string().min(1).optional() })]),
+  actor: z.union([memberRefSchema, z.object({ kind: z.literal('system'), source: z.string().min(1).optional() })]),
   at: epochMs,
   note: z.string().optional(),
   restoredCompletion: z.number().int().positive().optional(),

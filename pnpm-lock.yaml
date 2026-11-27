@@ -5286,6 +5286,9 @@ importers:
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../locale
+      '@moonweaveai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../store
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
@@ -9274,15 +9277,18 @@ importers:
 
   packages/experimental/client-ui-goals-dashboards:
     dependencies:
-      '@moonweaveai/dsh-util-crypto':
+      '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
-        version: link:../../util/crypto
+        version: link:../../typert/protocol
       '@moonweaveai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -9371,9 +9377,9 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
-      '@moonweaveai/dsh-typert-protocol':
+      '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
-        version: link:../../typert/protocol
+        version: link:../../util/crypto
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
@@ -9389,6 +9395,12 @@ importers:
 
   packages/experimental/client-ui-home-inbox:
     dependencies:
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -9411,9 +9423,6 @@ importers:
       '@moonweaveai/dsh-api-remotes':
         specifier: workspace:*
         version: link:../../api/remotes
-      '@moonweaveai/dsh-brand':
-        specifier: workspace:*
-        version: link:../../util/brand
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
@@ -9468,9 +9477,6 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
@@ -9486,9 +9492,9 @@ importers:
 
   packages/experimental/client-ui-knowledge:
     dependencies:
-      '@moonweaveai/dsh-brand':
+      '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
-        version: link:../../util/brand
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -9505,6 +9511,9 @@ importers:
       '@moonweaveai/dsh-api-remotes':
         specifier: workspace:*
         version: link:../../api/remotes
+      '@moonweaveai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
@@ -9553,9 +9562,6 @@ importers:
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -9622,12 +9628,12 @@ importers:
 
   packages/experimental/client-ui-org:
     dependencies:
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      d3-force:
-        specifier: ^3.0.0
-        version: 3.0.0
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -9704,9 +9710,6 @@ importers:
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
@@ -9719,6 +9722,9 @@ importers:
       '@types/d3-force':
         specifier: ^3.0.10
         version: 3.0.10
+      d3-force:
+        specifier: ^3.0.0
+        version: 3.0.0
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -9791,12 +9797,15 @@ importers:
 
   packages/experimental/client-ui-space-chat:
     dependencies:
-      '@moonweaveai/dsh-util-crypto':
+      '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
-        version: link:../../util/crypto
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -9867,9 +9876,9 @@ importers:
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
-      '@moonweaveai/dsh-typert-protocol':
+      '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
-        version: link:../../typert/protocol
+        version: link:../../util/crypto
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -9882,9 +9891,15 @@ importers:
 
   packages/experimental/client-ui-space-views:
     dependencies:
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -9919,9 +9934,6 @@ importers:
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
@@ -11594,6 +11606,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -11643,9 +11658,6 @@ importers:
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
-      '@moonweaveai/dsh-typert-protocol':
-        specifier: workspace:*
-        version: link:../../typert/protocol
       '@moonweaveai/dsh-typert-registry':
         specifier: workspace:*
         version: link:../../typert/registry

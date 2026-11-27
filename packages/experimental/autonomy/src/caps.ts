@@ -7,6 +7,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type { ApprovalRef, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import { serializeByKey } from '@moonweaveai/dsh-experimental-resident'
 import { AutonomyCapsClosed, AutonomyCapStale, AutonomyNotCapped } from './errors.ts'
 import type { autonomyCapDomainSpec } from './caps-schema.ts'
 import type { AutonomyCapReceipt, AutonomyCapRecord, AutonomyCapService, LowerAutonomyRequest } from './caps-types.ts'
@@ -42,7 +43,7 @@ export class AutonomyCaps implements AutonomyCapService {
   /** @inheritdoc */
   async lower(request: LowerAutonomyRequest): Promise<AutonomyCapReceipt> {
     this.assertOpen()
-    return this.serialized(request.residentId, async () => {
+    return serializeByKey(this.queues, request.residentId, async () => {
       this.assertOpen()
       const { residentId, sessionId } = request
       const resident = this.options.resident(residentId)
@@ -67,7 +68,7 @@ export class AutonomyCaps implements AutonomyCapService {
   /** @inheritdoc */
   async release(residentId: ResidentId, approval: ApprovalRef): Promise<AutonomyCapRecord> {
     this.assertOpen()
-    return this.serialized(residentId, async () => {
+    return serializeByKey(this.queues, residentId, async () => {
       this.assertOpen()
       const cap = this.options.domain.table('autonomy_caps').get(residentId)
       if (cap === undefined) throw new AutonomyNotCapped(residentId)
@@ -85,17 +86,5 @@ export class AutonomyCaps implements AutonomyCapService {
 
   private assertOpen(): void {
     if (this.closed) throw new AutonomyCapsClosed()
-  }
-
-  /** Run `run` after earlier calls for the same resident settle; a failure reaches only its own caller. */
-  private async serialized<T>(key: ResidentId, run: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(key) ?? Promise.resolve()).then(run)
-    const tail = result.then(() => undefined, (_failure: unknown) => undefined)
-    this.queues.set(key, tail)
-    try {
-      return await result
-    } finally {
-      if (this.queues.get(key) === tail) this.queues.delete(key)
-    }
   }
 }

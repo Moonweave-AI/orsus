@@ -1,6 +1,6 @@
 /** Spend-against-limit bar shared by the Home and Planner pages. */
 
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 /**
  * Render a limited budget as a labelled progress bar followed by its text.
@@ -26,7 +26,7 @@ export function BudgetMeter({ percent, over, label, text, classes, fillProperty 
         aria-valuenow={percent}
         aria-valuetext={text}
       >
-        <span className={classes.fill} data-over={over ? 'true' : undefined} style={{ [fillProperty]: `${percent}%` } as CSSProperties} />
+        <span className={classes.fill} data-over={over ? 'true' : undefined} style={{ [fillProperty]: `${percent}%` }} />
       </span>
       <span className={classes.amount}>{text}</span>
     </span>

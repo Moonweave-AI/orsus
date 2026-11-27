@@ -50,5 +50,5 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
   ctx.plugin(HomeController, { ...config, blocks })
   ctx.plugin(InboxController, config)
   ctx.plugin(PlannerController, { ...config, blocks })
-  ctx.inject(['tools'], child => registerPlannerProposalTool(child, blocks))
+  ctx.inject(['tools'], (child) => { registerPlannerProposalTool(child, blocks) })
 }

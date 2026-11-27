@@ -1043,7 +1043,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-agent-bus`
 
 - `inject`: `storageDomain` · `residents` · `humanInbox`
-- `source`: [`packages/experimental/agent-bus/src/index.ts:42`](../packages/experimental/agent-bus/src/index.ts)
+- `source`: [`packages/experimental/agent-bus/src/index.ts:43`](../packages/experimental/agent-bus/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the agent bus. Misconfiguration fails when the loader reads it. */
@@ -1508,7 +1508,7 @@ export interface HomeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-knowledge`
 
-- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:6`](../packages/experimental/client-ui-knowledge/src/types.ts)
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:7`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
 ```ts config-catalog
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -1689,7 +1689,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:41`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:43`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -2155,7 +2155,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:67`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:70`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -3887,7 +3887,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-sandbox-local`
 
-- `source`: [`packages/sandbox/sandbox-local/src/index.ts:45`](../packages/sandbox/sandbox-local/src/index.ts)
+- `source`: [`packages/sandbox/sandbox-local/src/index.ts:49`](../packages/sandbox/sandbox-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -3923,7 +3923,7 @@ export interface Config {
 
 - `inject`: `sessionProjections`
 - `refs`: [`SandboxMode`](subsystems/sandbox.zh.md)
-- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:72`](../packages/sandbox/sandbox-policy/src/index.ts)
+- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:78`](../packages/sandbox/sandbox-policy/src/index.ts)
 
 ```ts config-catalog
 /**

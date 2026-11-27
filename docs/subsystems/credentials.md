@@ -325,6 +325,13 @@ A CredentialKey answers "what credential does this plugin hold for this id". Not
 secretPaths(): readonly string[]
 
 /**
+ * Secret files this provider rewrites through sibling temporaries and locks
+ * named `<file>.*`. Restricted Sessions are denied those siblings too.
+ * @returns absolute Host paths; empty when the provider rewrites no files.
+ */
+replacedSecretPaths(): readonly string[]
+
+/**
  * Register a caller check for {@link resolve}, {@link readRecord}, and {@link modifyRecord}.
  * With no registration, those methods keep their previous behavior. Every registration must allow the credential.
  * A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading

@@ -1,6 +1,7 @@
 /** Browser OAuth for Google, GitHub, and Apple. The platform grant is obtained after this proof. */
 import { createSign } from 'node:crypto'
 import { z } from 'zod'
+import { providerAuthorizationUrl } from './authorize-url.ts'
 
 /** Providers the sign-in form can start. */
 export type OAuthProvider = 'google' | 'github' | 'apple'
@@ -48,24 +49,7 @@ export function authorizationUrl(
   provider: OAuthProvider, client: OAuthClient, redirectUri: string, state: string, challenge: string,
 ): string {
   if (client.clientId === '') throw new Error('oauth: client')
-  const url = new URL(authorizeEndpoint(provider))
-  url.searchParams.set('client_id', client.clientId)
-  url.searchParams.set('redirect_uri', redirectUri)
-  url.searchParams.set('state', state)
-  url.searchParams.set('code_challenge', challenge)
-  url.searchParams.set('code_challenge_method', 'S256')
-  if (provider === 'google') {
-    url.searchParams.set('response_type', 'code')
-    url.searchParams.set('scope', 'openid email profile')
-    url.searchParams.set('prompt', 'select_account')
-  } else if (provider === 'github') {
-    url.searchParams.set('scope', 'read:user user:email')
-  } else {
-    url.searchParams.set('response_type', 'code')
-    url.searchParams.set('response_mode', 'form_post')
-    url.searchParams.set('scope', 'name email')
-  }
-  return url.href
+  return providerAuthorizationUrl(provider, client.clientId, redirectUri, state, challenge)
 }
 
 /**
@@ -101,12 +85,6 @@ export function appleClientSecret(client: OAuthClient, now = Math.floor(Date.now
   const data = `${header}.${payload}`
   const signature = createSign('SHA256').update(data).sign({ key: client.privateKey, dsaEncoding: 'ieee-p1363' })
   return `${data}.${base64url(signature)}`
-}
-
-function authorizeEndpoint(provider: OAuthProvider): string {
-  if (provider === 'google') return 'https://accounts.google.com/o/oauth2/v2/auth'
-  if (provider === 'github') return 'https://github.com/login/oauth/authorize'
-  return 'https://appleid.apple.com/auth/authorize'
 }
 
 async function redeemGoogle(

@@ -83,6 +83,7 @@ kind: "package-reference"
 | [`src/view.ts`](src/view.ts) | 客户端安全叶子：`JobView`、`JobChunk`、`JobStatus` 与可合并扩展的 `JobKindMap` |
 | [`src/brand.ts`](src/brand.ts) | 带类型标记的 `JobId` 标识符，无需 agent 依赖即可导入 |
 | [`src/archive-admission.ts`](src/archive-admission.ts) | Workspace 注册表归档准入中的 `job` 族，由接缝构造函数为每个实现安装 |
+| [`src/follow-registry.ts`](src/follow-registry.ts) | `followJobRegistry`：一项生产方注册，随 `ctx.jobs` 的加载与卸载在任务支持版本与仅前台版本之间切换 |
 
 ### 服务操作
 

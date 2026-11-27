@@ -14,6 +14,7 @@ import type {
   FreezeReceipt, FreezeThreadRequest, OffboardingFenceOwner, ResidentControlService, ThreadFreezeRecord,
 } from './controls-types.ts'
 import type { residentDomainSpec } from './schema.ts'
+import { serializeByKey } from './serialize.ts'
 import type { ApprovalRef, PrincipalId, ResidentId, ResidentView } from './types.ts'
 
 /** Cancel reason recorded in the `turn/end` of a turn stopped by a freeze. */
@@ -81,7 +82,7 @@ export class ResidentControls implements ResidentControlService {
   async fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
     this.assertOpen()
     if (this.options.resident(residentId) === undefined) throw new ResidentNotFound(residentId)
-    await this.serialized(this.residentQueues, residentId, async () => {
+    await serializeByKey(this.residentQueues, residentId, async () => {
       this.assertOpen()
       await this.options.domain.transaction((tx) => {
         const fences = tx.table('offboarding_admission_fences')
@@ -96,7 +97,7 @@ export class ResidentControls implements ResidentControlService {
   /** @inheritdoc */
   async releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
     this.assertOpen()
-    await this.serialized(this.residentQueues, residentId, async () => {
+    await serializeByKey(this.residentQueues, residentId, async () => {
       this.assertOpen()
       await this.release(residentId, (tx) => {
         const fences = tx.table('offboarding_admission_fences')
@@ -162,7 +163,7 @@ export class ResidentControls implements ResidentControlService {
   /** @inheritdoc */
   async freezeThread(request: FreezeThreadRequest): Promise<FreezeReceipt> {
     this.assertOpen()
-    return this.serialized(this.threadQueues, request.sessionId, async () => {
+    return serializeByKey(this.threadQueues, request.sessionId, async () => {
       this.assertOpen()
       const { sessionId, residentId } = request
       const resident = this.options.resident(residentId)
@@ -188,7 +189,7 @@ export class ResidentControls implements ResidentControlService {
   /** @inheritdoc */
   async releaseThread(sessionId: SessionId, approval: ApprovalRef): Promise<ThreadFreezeRecord> {
     this.assertOpen()
-    return this.serialized(this.threadQueues, sessionId, async () => {
+    return serializeByKey(this.threadQueues, sessionId, async () => {
       this.assertOpen()
       const freeze = this.options.domain.table('thread_freezes').get(sessionId)
       if (freeze === undefined) throw new ThreadNotFrozen(sessionId)
@@ -243,17 +244,5 @@ export class ResidentControls implements ResidentControlService {
 
   private assertOpen(): void {
     if (this.closed) throw new ResidentControlsClosed()
-  }
-
-  /** Run `run` after earlier calls for the same owner settle; a failure reaches only its own caller. */
-  private async serialized<K, T>(queues: Map<K, Promise<undefined>>, key: K, run: () => Promise<T>): Promise<T> {
-    const result = (queues.get(key) ?? Promise.resolve()).then(run)
-    const tail = result.then(() => undefined, (_failure: unknown) => undefined)
-    queues.set(key, tail)
-    try {
-      return await result
-    } finally {
-      if (queues.get(key) === tail) queues.delete(key)
-    }
   }
 }

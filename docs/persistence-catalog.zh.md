@@ -6961,7 +6961,7 @@ SHA-256: `3bca35d1e0f32908d64e11af14710d2e9a2f29a8a529a20d75e2f635cef6f6cf`
 
 SHA-256: `c6849e19b8ef6989ee1039afea073f3e171efc88ba55cb843077407f82fd831d`
 
-来源：[`packages/experimental/space-chat/src/frame.ts:16`](../packages/experimental/space-chat/src/frame.ts)
+来源：[`packages/experimental/space-chat/src/frame.ts:15`](../packages/experimental/space-chat/src/frame.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7687,7 +7687,7 @@ SHA-256: `0c0ef6166bd7eeabdc15977a466d2bcb2bef5911877ba3928ff3f8f50d854d81`
 
 SHA-256: `bbde9bc2b53cee17d330e78e2563d191f27054ea204d0ceb13c031f3413a1b7d`
 
-来源：[`packages/experimental/resident/src/episodes.ts:26`](../packages/experimental/resident/src/episodes.ts)
+来源：[`packages/experimental/resident/src/episodes.ts:27`](../packages/experimental/resident/src/episodes.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

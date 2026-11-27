@@ -16,6 +16,7 @@ import type { PreToolDecision } from '@moonweaveai/dsh-tools'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import type { ExtractionJob } from './episodes-schema.ts'
+import { omitPriorMaintenanceTurns } from './maintenance-history.ts'
 import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentThreads } from './threads.ts'
@@ -329,16 +330,7 @@ export class ResidentEpisodes {
       const decision = await next()
       if (decision.kind === 'reject') return decision
       if (!admits(decision.messages, expected)) return { kind: 'reject' }
-      const nodes = agent.session.surface.nodes
-      const prior = agent.session.hasSystemHead() ? nodes.slice(1) : nodes
-      const startSeq = prior[0]
-      const endSeq = prior.at(-1)
-      if (startSeq !== undefined && endSeq !== undefined) {
-        agent.session.append('user/message', createUserMessage({
-          source: { kind: 'resident-extraction' },
-          content: [{ type: 'text', text: 'Prior maintenance turns omitted.' }],
-        }), { surfaceOp: { op: 'replace', startSeq, endSeq }, sourceEventSeqs: [...prior] })
-      }
+      omitPriorMaintenanceTurns(agent.session, { kind: 'resident-extraction' })
       return decision
     }, { prepend: true })
     agentCtx.on('agent/request', async (_payload, next): Promise<LlmCallConfig> => ({

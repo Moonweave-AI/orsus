@@ -61,23 +61,16 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "d3-force": "^3.0.0",
-    "zod": "4.4.3"
+    "zod": "4.4.3",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/dsh-space": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -101,7 +94,6 @@
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -110,7 +102,8 @@
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
-    "@types/d3-force": "^3.0.10"
+    "@types/d3-force": "^3.0.10",
+    "d3-force": "^3.0.0"
   },
   "files": [
     "locale/*.json",
@@ -121,13 +114,5 @@
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
     "lib/typert.remote-client.d.ts"
-  ],
-  "peerDependenciesMeta": {
-    "@moonweaveai/dsh-api-remote-access": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-experimental-watchdog": {
-      "optional": true
-    }
-  }
+  ]
 }

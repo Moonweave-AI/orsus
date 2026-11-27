@@ -22,12 +22,12 @@
 
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type {} from '@moonweaveai/dsh-working-directory'
-import { FiberState } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { defineTool, TOOL_ABORTED } from '@moonweaveai/dsh-tools'
 import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/dsh-tools'
 import { HarnessError } from '@moonweaveai/dsh-llm'
+import { followJobRegistry } from '@moonweaveai/dsh-jobs'
 import type { JobId, JobRegistry, JobView } from '@moonweaveai/dsh-jobs'
 import type {} from '@moonweaveai/dsh-shell-env'
 import type {} from '@moonweaveai/dsh-user-approval'
@@ -627,23 +627,5 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }
 
-  // The background surface follows the registry. The foreground-only variant
-  // registers now unless a registry is already composed, the job-backed
-  // variant replaces it for as long as `ctx.jobs` is present, and the
-  // foreground-only one returns when the registry unloads while this plugin
-  // stays. Both registrations belong to this plugin's own fiber.
-  if (!backgroundEnabled) {
-    register(undefined)
-    return
-  }
-  let foregroundOnly = ctx.get('jobs') === undefined ? register(undefined) : undefined
-  ctx.inject(['jobs'], (jobCtx) => {
-    foregroundOnly?.()
-    foregroundOnly = undefined
-    const unregister = register(jobCtx.jobs)
-    jobCtx.effect(() => () => {
-      unregister()
-      if (ctx.fiber.state === FiberState.ACTIVE) foregroundOnly = register(undefined)
-    })
-  })
+  followJobRegistry(ctx, backgroundEnabled, register)
 }

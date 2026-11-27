@@ -16,7 +16,7 @@ import type { GenericCallView, SearchResultView, ToolResult } from '@moonweaveai
 import type { SpillRef } from '@moonweaveai/dsh-spill'
 import { runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
 import { globSearchMeta, searchViewFromMeta } from './presentation.ts'
-import { acceptedDirectCallValue } from './direct-call.ts'
+import { registerSearchTool } from './direct-call.ts'
 
 /**
  * Default cap on paths retained inline by one `glob` call (the `globMaxResults`
@@ -351,20 +351,11 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     presentCall: presentGlobCall,
     presentResult: presentGlobResult,
   })
-  ctx.tools.register(tool)
-  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
-
-  ctx.on('tools/post-execute', async (exec, result, next) => {
-    const decision = await next()
-    const value = acceptedDirectCallValue(ctx, tool, exec, result, decision) as { root: string; paths: string[] } | undefined
-    if (value === undefined) return decision
+  registerSearchTool(ctx, tool, async (accepted, exec) => {
+    const value = accepted as { root: string; paths: string[] }
     const paths = value.paths
-    if (paths.length <= caps.maxResults) return decision
+    if (paths.length <= caps.maxResults) return undefined
     const spillRef = await trySaveFormattedResult(ctx, exec, 'glob-results.txt', paths.join('\n'))
-    return {
-      kind: 'accept',
-      content: [{ type: 'text', text: renderGlobPaths(paths, caps, value.root, spillRef) }],
-      ...decision.additionalContexts !== undefined ? { additionalContexts: decision.additionalContexts } : {},
-    }
+    return [{ type: 'text', text: renderGlobPaths(paths, caps, value.root, spillRef) }]
   })
 }

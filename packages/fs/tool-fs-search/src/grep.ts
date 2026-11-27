@@ -19,7 +19,8 @@ import type { SpillRef } from '@moonweaveai/dsh-spill'
 import type { GrepMatch } from './search-core.ts'
 import { SearchError, previewLine, retainGrepMatches, runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
 import { grepSearchMeta, searchViewFromMeta } from './presentation.ts'
-import { acceptedDirectCallValue } from './direct-call.ts'
+import { registerSearchTool } from './direct-call.ts'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
 /**
  * Default cap on flat matches retained inline by one `grep` call (the
@@ -338,15 +339,9 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
     presentCall: presentGrepCall,
     presentResult: presentGrepResult,
   })
-  ctx.tools.register(tool)
-  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
-
-  ctx.on('tools/post-execute', async (exec, result, next) => {
-    const decision = await next()
-    const value = acceptedDirectCallValue(ctx, tool, exec, result, decision) as { matches: GrepMatch[] } | undefined
-    if (value === undefined) return decision
-    const matches = value.matches
-    if (matches.length <= caps.maxMatches) return decision
+  registerSearchTool(ctx, tool, async (accepted, exec) => {
+    const { matches } = accepted as JsonValue & { matches: GrepMatch[] }
+    if (matches.length <= caps.maxMatches) return undefined
     // The spill artifact holds the COMPLETE result: preview each line, but keep
     // every match (no inline cap), so the recovery file is the full search.
     const previewedAll = matches.map(match => ({ ...match, line: previewLine(match.line, caps.maxLineBytes) }))
@@ -356,13 +351,9 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
       'grep-results.txt',
       `Found ${matches.length} ${matchNoun(matches.length)}\n\n${formatGrepMatches(previewedAll)}`,
     )
-    return {
-      kind: 'accept',
-      content: [{
-        type: 'text',
-        text: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef),
-      }],
-      ...decision.additionalContexts !== undefined ? { additionalContexts: decision.additionalContexts } : {},
-    }
+    return [{
+      type: 'text',
+      text: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef),
+    }]
   })
 }

@@ -218,19 +218,27 @@ export async function currentAppleNewsUser(signal: AbortSignal): Promise<UserInf
 /** The consent operations every purpose-specific cache account exposes. */
 export abstract class AppleNewsConsentAccount<C extends AppleNewsCacheFailureConnection> {
   constructor(protected readonly consent: AppleNewsCacheConsent<C>) {}
-  /** @returns Whether the OS supports the bundled data carrier. */
+  /** Report platform support.
+   * @returns Whether the OS supports the bundled data carrier.
+   */
   available(): boolean { return this.consent.available() }
-  /** @returns Authoritative durable consent state for this purpose. */
+  /** Read the consent state of this purpose.
+   * @returns Authoritative durable consent state for this purpose.
+   */
   connection(): Promise<'connected' | 'disconnected' | C> { return this.consent.connection() }
-  /** @param signal - Explicit owner authorization cancellation.
+  /** Request the owner's consent for this purpose.
+   * @param signal - Explicit owner authorization cancellation.
    * @returns Connection state; storage uncertainty rejects without replacing the old grant.
    */
   connect(signal: AbortSignal): Promise<'connected' | 'disconnected' | C> { return this.consent.connect(signal) }
-  /** @returns Whether only this purpose's consent was durably revoked. */
+  /** Revoke the consent of this purpose.
+   * @returns Whether only this purpose's consent was durably revoked.
+   */
   disconnect(): Promise<boolean> { return this.consent.disconnect() }
   /** Cancel work on shutdown while preserving persisted consent. */
   dispose(): void { this.consent.dispose() }
-  /** @param signal - Ownership-check cancellation.
+  /** Resolve the grant generation that scopes collected data.
+   * @param signal - Ownership-check cancellation.
    * @returns Current purpose-specific durable revision, or null after revocation/replacement.
    */
   accountKey(signal: AbortSignal): Promise<AppleNewsCacheAccountKey | null> { return this.consent.accountKey(signal) }

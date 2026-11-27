@@ -15,6 +15,7 @@ import { installJobArchiveAdmission } from './archive-admission.ts'
 import type { JobEvents, JobId, JobOutputRead, JobRead, JobSpec, JobView } from './types.ts'
 
 export { JobId } from './types.ts'
+export { followJobRegistry } from './follow-registry.ts'
 export type {
   JobAppendOptions,
   JobChannel,

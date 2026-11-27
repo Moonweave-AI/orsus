@@ -6959,7 +6959,7 @@ Sources: [`packages/experimental/agent-bus/src/frame.ts:15`](../packages/experim
 
 SHA-256: `c6849e19b8ef6989ee1039afea073f3e171efc88ba55cb843077407f82fd831d`
 
-Sources: [`packages/experimental/space-chat/src/frame.ts:16`](../packages/experimental/space-chat/src/frame.ts)
+Sources: [`packages/experimental/space-chat/src/frame.ts:15`](../packages/experimental/space-chat/src/frame.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7685,7 +7685,7 @@ Sources: [`packages/experimental/memory-sqlite/src/consolidation-summary.ts:12`]
 
 SHA-256: `bbde9bc2b53cee17d330e78e2563d191f27054ea204d0ceb13c031f3413a1b7d`
 
-Sources: [`packages/experimental/resident/src/episodes.ts:26`](../packages/experimental/resident/src/episodes.ts)
+Sources: [`packages/experimental/resident/src/episodes.ts:27`](../packages/experimental/resident/src/episodes.ts)
 
 | Property | Presence | Type |
 |---|---|---|

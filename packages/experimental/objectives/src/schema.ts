@@ -7,7 +7,7 @@
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { memberRefSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
   MAX_CHECK_IN_NOTE_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
@@ -23,13 +23,8 @@ const magnitude = z.number().min(-MAX_MAGNITUDE).max(MAX_MAGNITUDE)
 const bindingText = z.string().min(1).max(MAX_BINDING_TEXT_CHARS)
 const title = z.string().min(1).max(MAX_TITLE_CHARS)
 
-const memberRef = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
-  z.object({ kind: z.literal('agent'), resident: z.string().min(1).transform(value => ResidentId(value)) }),
-])
-
 const owner = z.union([
-  memberRef,
+  memberRefSchema,
   z.object({ kind: z.literal('circle'), circle: z.string().min(1).transform(value => CircleId(value)) }),
 ])
 
@@ -78,7 +73,7 @@ const historyPoint = z.object({
   at: epochMs,
   value: z.number(),
   state: z.enum(KEY_RESULT_STATES),
-  by: z.union([z.literal('binding'), memberRef]),
+  by: z.union([z.literal('binding'), memberRefSchema]),
   note: z.string().min(1).max(MAX_CHECK_IN_NOTE_CHARS).optional(),
 })
 
@@ -88,7 +83,7 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   parent: z.string().min(1).transform(value => ObjectiveId(value)).optional(),
   title,
   owner,
-  participants: z.array(memberRef).optional(),
+  participants: z.array(memberRefSchema).optional(),
   period: z.object({ startsAt: epochMs, endsAt: epochMs }),
   state: z.enum(OBJECTIVE_STATES),
   confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),
@@ -107,7 +102,7 @@ export const keyResultSchema: z.ZodType<KeyResult> = z.object({
   binding: bindingSchema,
   current: z.number(),
   state: z.enum(KEY_RESULT_STATES),
-  setBy: memberRef,
+  setBy: memberRefSchema,
   lastSampledAt: epochMs.optional(),
   lastRefreshStartedAt: epochMs.optional(),
   lastRefreshSeq: epochMs.optional(),
@@ -130,7 +125,7 @@ export const retainedNorthStarSchema: z.ZodType<RetainedNorthStar> = z.object({
   title,
   statement: z.string().min(1).max(RETAINED_STATEMENT_CHARS),
   metric: title.optional(),
-  setBy: memberRef,
+  setBy: memberRefSchema,
   updatedAt: epochMs,
 })
 

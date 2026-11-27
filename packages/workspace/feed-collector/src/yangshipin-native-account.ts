@@ -5,10 +5,10 @@ import { FeedAccountError } from './account-errors.ts'
 import { yangshipinNativeClientSchema, yangshipinNativeGrantSchema, yangshipinNativeMobile, YangshipinNativeProtocol,
   type YangshipinNativeClient,
   type YangshipinNativeSendResult } from './yangshipin-native-protocol.ts'
-import type { YangshipinNativeChallengeAnswer, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeCompletion } from './yangshipin-native-types.ts'
+import type { YangshipinNativeChallengeAnswer, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState } from './yangshipin-native-types.ts'
 import { parseYangshipinNativePage } from './yangshipin-native-collections.ts'
 import { nativeRevision, parseStoredGrant, type NativeGrantRecords } from './native-grant-account.ts'
-import { OtpNativeAccount, type OtpAttemptBase, type OtpVerification } from './otp-native-account.ts'
+import { OtpNativeAccount, parseOtpClient, type OtpAttemptBase } from './otp-native-account.ts'
 import type { ParsedFeedItem } from './types.ts'
 export type { YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeCompletion, YangshipinNativeConnection } from './yangshipin-native-types.ts'
 
@@ -17,8 +17,6 @@ const revisionSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 const storedSchema = z.object({ version: z.literal(1), revision: revisionSchema, deviceId: z.uuid(),
   grant: yangshipinNativeGrantSchema.optional() })
 type Stored = z.infer<typeof storedSchema>
-type Grant = z.infer<typeof yangshipinNativeGrantSchema>
-type Rejected = Exclude<YangshipinNativeCompletion, { kind: 'connected' }>
 
 interface Pending extends OtpAttemptBase {
   view: YangshipinNativeAuthorization
@@ -33,19 +31,15 @@ function storedOf(record: CredentialRecord | undefined): Stored | undefined {
  * succeeds.
  */
 export class YangshipinNativeAccount extends OtpNativeAccount<
-  NonNullable<YangshipinNativeAuthorization['challenge']>, YangshipinNativeSendResult, Rejected, Stored, Pending
+  NonNullable<YangshipinNativeAuthorization['challenge']>, YangshipinNativeSendResult, Stored, Pending
 > {
-  private readonly protocol: YangshipinNativeProtocol
+  protected readonly protocol: YangshipinNativeProtocol
 
   constructor(records: NativeGrantRecords, lifetime: AbortSignal, client: YangshipinNativeClient,
     requestTimeoutMs: number, attemptTimeoutMs: number, fetcher: typeof fetch) {
-    const parsed = yangshipinNativeClientSchema.safeParse(client)
-    if (!parsed.success || !Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0
-      || !Number.isSafeInteger(attemptTimeoutMs) || attemptTimeoutMs <= 0) {
-      throw new FeedAccountError('invalid-input')
-    }
+    const parsed = parseOtpClient(yangshipinNativeClientSchema, client, requestTimeoutMs, attemptTimeoutMs)
     super({ records, key, parse: storedOf }, lifetime, { requestTimeoutMs, attemptTimeoutMs })
-    this.protocol = new YangshipinNativeProtocol(parsed.data, fetcher)
+    this.protocol = new YangshipinNativeProtocol(parsed, fetcher)
   }
 
   /** Start an explicitly requested OTP delivery attempt. Calling this method may send an SMS; it is never invoked by feed refresh.
@@ -82,25 +76,9 @@ export class YangshipinNativeAccount extends OtpNativeAccount<
    */
   async collect(signal: AbortSignal, expectedKey: string, maxItems: number): Promise<ParsedFeedItem[] | null> {
     if (!Number.isSafeInteger(maxItems) || maxItems <= 0) throw new FeedAccountError('invalid-input')
-    const epoch = this.readEpoch.signal
-    if (!this.readActive(epoch, signal)) return null
-    const stored = await this.stored()
-    if (!this.readActive(epoch, signal) || !stored?.grant || stored.revision !== expectedKey) return null
-    const abort = this.timed(AbortSignal.any([signal, epoch]))
-    try {
-      const reply = await this.protocol.following(stored.grant, stored.deviceId, abort)
-      if (expectedKey !== await this.accountKey()) return null
-      abort.throwIfAborted()
-      return parseYangshipinNativePage(reply, maxItems)
-    } catch (error) {
-      if (epoch.aborted) return null
-      throw error
-    }
-  }
-
-  protected async verifyCode(pending: Pending, code: string, signal: AbortSignal): Promise<OtpVerification<Grant, Rejected>> {
-    const reply = await this.protocol.verify(pending.mobile, code, pending.deviceId, signal)
-    return reply.kind === 'granted' ? { grant: reply.grant } : { rejected: reply }
+    return this.readStoredGrant({ signal, stopBeforeRequest: signal, expectedKey, superseded: epoch => epoch.aborted },
+      (grant, deviceId, abort) => this.protocol.following(grant, deviceId, abort),
+      reply => parseYangshipinNativePage(reply, maxItems))
   }
 
   protected setSendResult(pending: Pending, result: YangshipinNativeSendResult): void {

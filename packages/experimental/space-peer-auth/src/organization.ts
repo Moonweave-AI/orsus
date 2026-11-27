@@ -64,7 +64,7 @@ async function bindLocalSpace(
     const refresh = (): Promise<void> => {
       const next = pending.then(async () => {
         if (closing || completed || !isLoopbackOnlyHost(local)) return
-        const spaceId = await bind(local, domain, local.resolveLocalSpaceOwner)
+        const spaceId = await bind(local, domain, spaceId => local.resolveLocalSpaceOwner(spaceId))
         if (isClosing() || spaceId === undefined || local.resolveLocalSpaceOwner(spaceId)?.spaceId !== spaceId) return
         await mount(local, spaceId)
         if (isClosing()) return

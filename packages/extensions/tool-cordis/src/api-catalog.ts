@@ -2492,11 +2492,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'post(item: NewInboxItem): Promise<HumanInboxItem>',
+        signature: 'post(item: NewInboxItem, admit?: (posting: HumanInboxItem) => Promise<void>): Promise<HumanInboxItem>',
         description: 'Queue an item for its recipients and append a `posted` audit entry in the same transaction.',
-        parameters: [{ name: 'item', description: 'the item to queue.' }],
+        parameters: [{ name: 'item', description: 'the item to queue.' }, { name: 'admit', description: 'records what the poster needs to judge a decision on this item. It runs with the item before anyone can read or decide it; when it fails, nothing is posted. A later storage failure leaves its record behind. It must not call an inbox method that changes items.' }],
         returns: 'the stored open item.',
         throws: ['InboxItemInvalid when the fields violate the stored item schema, the title is blank, or `expiresAt` is not in the future.', 'InboxUrgencyRejected when an `approval` item\'s title or body contains a configured urgency phrase.'],
+      },
+      {
+        signature: 'registerRecipientRouter(router: InboxRecipientRouter): () => void',
+        description: 'Add recipients to open decision items. The router applies to each decision posted afterwards, to the stored open decisions right after registration, and again whenever the provider reroutes after an ownership change.',
+        parameters: [{ name: 'router', description: 'names the additional recipients of one open decision item.' }],
+        returns: 'disposer that removes the router; recipients already added remain.',
       },
       {
         signature: 'postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>',
@@ -4406,7 +4412,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'shellProtectionOf(policy: SandboxExecutionPolicy): HostSecretProtectionStatus | undefined',
         description: 'Report whether a shell command under this policy gets the Host-secret read protection from the mounted sandbox provider. An executor that never calls the provider is outside this report.',
-        parameters: [{ name: 'policy', description: 'a policy from resolve.' }],
+        parameters: [{ name: 'policy', description: 'a policy from {@link resolve}.' }],
         returns: 'the status, or undefined when the policy carries no protection.',
       },
       {
@@ -4663,7 +4669,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Host Remote through which a product surface records a Session-level remark.',
     methods: [
       {
-        signature: '@Remote(\'record\') async record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
+        signature: '@Remote(\'record\') record(request: SessionFeedbackRecordRequest): Promise<SessionFeedbackRecordResult>',
         description: 'Record one remark on a live Session.',
         parameters: [{ name: 'request', description: 'target Session plus the optional text and category.' }],
         returns: 'the recorded postcondition, or `session-not-found` when no live Session carries the id.',
@@ -10974,7 +10980,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConfinedArgv',
-    declaration: 'export interface ConfinedArgv {\n    argv: string[];\n    enforcement: SandboxEnforcement;\n    denialSignatures: readonly string[];\n    runnerFailureRules: readonly RunnerFailureRule[];\n}',
+    declaration: 'export interface ConfinedArgv {\n    argv: string[];\n    enforcement: SandboxEnforcement;\n    denialSignatures: readonly string[];\n    runnerFailureRules: readonly RunnerFailureRule[];\n    hostSecretProtection?: HostSecretProtectionStatus;\n}',
   },
   {
     name: 'ConfinedSandboxMode',
@@ -11542,11 +11548,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DispatchDecisions',
-    declaration: 'export class DispatchDecisions {\n    constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number);\n    dispose(): Promise<void>;\n    decide(request: DispatchDecisionRequest): Promise<DispatchChoice>;\n}',
+    declaration: 'export class DispatchDecisions extends DisposableOwner {\n    constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number);\n    decide(request: DispatchDecisionRequest): Promise<DispatchChoice>;\n}',
   },
   {
     name: 'DispatchGovernanceRequest',
     declaration: 'export interface DispatchGovernanceRequest {\n    readonly residentId: ResidentId;\n    readonly objective: string;\n    readonly requestKey: string;\n}',
+  },
+  {
+    name: 'DisposableOwner',
+    declaration: 'export abstract class DisposableOwner {\n    dispose(): Promise<void>;\n}',
   },
   {
     name: 'Domain',
@@ -11762,7 +11772,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecutionSessions',
-    declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+    declaration: 'export class ExecutionSessions extends DisposableOwner {\n    constructor(private readonly ctx: Context);\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
   },
   {
     name: 'ExternalAction',
@@ -12105,6 +12115,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n    scopeStandaloneUnaryPeer(endpoints: readonly string[], resolve: ConnectionStandaloneUnaryResolver): () => Promise<void>;\n}',
   },
   {
+    name: 'HostSecretProtectionStatus',
+    declaration: 'export type HostSecretProtectionStatus = \'enforced\' | \'absent\';',
+  },
+  {
     name: 'HumanInboxItem',
     declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n}',
   },
@@ -12154,7 +12168,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxChange',
-    declaration: 'export interface InboxChange {\n    readonly type: \'posted\' | \'decided\' | \'expired\' | \'reopened\';\n    readonly item: HumanInboxItem;\n}',
+    declaration: 'export interface InboxChange {\n    readonly type: \'posted\' | \'decided\' | \'expired\' | \'reopened\' | \'rerouted\';\n    readonly item: HumanInboxItem;\n    readonly added?: readonly PrincipalId[] | undefined;\n}',
   },
   {
     name: 'InboxChangeListener',
@@ -12183,6 +12197,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxPageResult',
     declaration: 'export interface InboxPageResult {\n    readonly items: readonly HumanInboxItem[];\n    readonly total: number;\n}',
+  },
+  {
+    name: 'InboxRecipientRouter',
+    declaration: 'export type InboxRecipientRouter = (item: HumanInboxItem) => readonly PrincipalId[];',
   },
   {
     name: 'InboxToolCall',
@@ -12442,7 +12460,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeAnswer',
-    declaration: 'export interface KnowledgeAnswer {\n    readonly spaceId: import(\'@moonweaveai/dsh-experimental-space-peer-auth\').VerifiedSpaceMember[\'spaceId\'];\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n    readonly sessionSearchDisabled?: true;\n}',
+    declaration: 'export interface KnowledgeAnswer {\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n    readonly sessionSearchDisabled?: true;\n}',
   },
   {
     name: 'KnowledgeAskRequest',
@@ -14214,7 +14232,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxExecutionPolicy',
-    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    sessionId?: SessionId;\n    readDeny?: SandboxReadDeny;\n}',
+    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    sessionId?: SessionId;\n    readDeny?: SandboxReadDeny;\n    hostSecretProtection?: SandboxReadDeny;\n}',
   },
   {
     name: 'SandboxMode',
@@ -14230,7 +14248,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxReadDeny',
-    declaration: 'export interface SandboxReadDeny {\n    readonly roots: readonly string[];\n    readonly files: readonly string[];\n    readonly allow: readonly string[];\n}',
+    declaration: 'export interface SandboxReadDeny {\n    readonly roots: readonly string[];\n    readonly files: readonly string[];\n    readonly allow: readonly string[];\n    readonly replaced?: readonly string[];\n}',
   },
   {
     name: 'SandboxReadDenyRequest',
@@ -14430,7 +14448,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Session',
-    declaration: 'export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SurfaceEventType>(type: T, data: SessionEventMap[T], opts: SurfaceIntent<T>): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: SurfaceIntent | {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | unde /* …truncated — full shape in source */',
+    declaration: 'export class Session {\n    get surface(): SessionSurface;\n    hasSystemHead(): boolean;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    append<T extends SurfaceEventType>(type: T, data: SessionEventMap[T], opts: SurfaceIntent<T>): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], opts?: SurfaceIntent | {\n        readonly ignorable?: true;\n    }): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestCo /* …truncated — full shape in source */',
   },
   {
     name: 'SessionAccess',
@@ -15186,7 +15204,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceAgentRequest',
-    declaration: 'export interface SpaceAgentRequest {\n    readonly spaceId: string;\n    readonly actorId: string;\n    readonly agentId?: string;\n    readonly expectedName?: string;\n    readonly name: string;\n    readonly duty: string;\n    readonly instructions: string;\n    readonly modelId: string;\n    readonly toolPreset: string;\n    readonly mayOwnTasks: boolean;\n    readonly readableScope?: AgentRecord[\'readableScope\'];\n    readonly writableScope?: AgentRecord[\'writableScope\'];\n    readonly collaboratorIds?: readonly string[];\n    readonly access?: AgentRecord[\'access\'];\n    readonly avatar: AgentRecord[\'avatar\'];\n    readonly shareLevel?: AgentRecord[\'shareLevel\'];\n}',
+    declaration: 'export interface SpaceAgentRequest extends UpsertAgentInput {\n    readonly actorId: string;\n}',
   },
   {
     name: 'SpaceAgentValue',
@@ -15226,7 +15244,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceCommentRequest',
-    declaration: 'export interface SpaceCommentRequest {\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly anchor: string;\n    readonly anchorUnit?: \'block\' | \'char\' | \'line\' | \'cell\' | \'rect\' | \'page\' | \'time\' | \'none\';\n    readonly body: string;\n    readonly authorId: string;\n    readonly parentId?: string | null;\n    readonly attachments?: readonly CommentRecord[\'attachments\'][number][];\n    readonly mentionedPrincipalIds?: readonly string[];\n    readonly selection?: {\n        readonly quote: string;\n        readonly ranges: readonly {\n            readonly blockId: string;\n            readonly start: number;\n            readonly end: number;\n        }[];\n    } | null | undefined;\n}',
+    declaration: 'export type SpaceCommentRequest = AddCommentInput;',
   },
   {
     name: 'SpaceCommentValue',
@@ -16639,10 +16657,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerificationTargetView',
     declaration: 'export interface VerificationTargetView {\n    readonly id: VerificationTargetId;\n    readonly projectId: string;\n    readonly kind: \'milestone\' | \'delivery\';\n    readonly milestoneId: string | null;\n    readonly pageId: string;\n    readonly title: string;\n    readonly currentCaseId: VerificationCaseId | null;\n    readonly currentCase: {\n        readonly id: VerificationCaseId;\n        readonly state: \'unverified\' | \'approved\' | \'blocked\';\n        readonly historicallyApproved: boolean;\n        readonly planVersion: number;\n        readonly decisionId: string | null;\n        readonly reportRefs: readonly {\n            readonly pageId: string;\n            readonly revisionId: string;\n        }[];\n    } | null;\n}',
-  },
-  {
-    name: 'VerifiedSpaceMember',
-    declaration: 'export interface VerifiedSpaceMember {\n    readonly kind: \'space-member\';\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly principalId: Branded<\'SpacePrincipalId\'>;\n}',
   },
   {
     name: 'VerifiedWebhookDelivery',

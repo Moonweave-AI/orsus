@@ -1,6 +1,7 @@
 /** Shared top-level-call post-policy selection for search result spill. @module dsh-tool-fs-search/direct-call */
 
 import type { Context } from '@moonweaveai/cordis'
+import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { PostToolDecision, ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
@@ -14,7 +15,7 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
  * @param decision - the composed downstream post-policy decision.
  * @returns the canonical value to project, or `undefined` when spill must defer.
  */
-export function acceptedDirectCallValue(
+function acceptedDirectCallValue(
   ctx: Context,
   tool: ToolDefinition,
   exec: ToolExecution,
@@ -25,4 +26,32 @@ export function acceptedDirectCallValue(
     || exec.parent !== undefined || exec.name !== tool.name || result.isError
     || ctx.tools.get(exec.name, exec.agent) !== tool) return undefined
   return result.value
+}
+
+/**
+ * Register one read-only search tool and replace the content of its accepted oversized direct-call results.
+ * @param ctx - the tool plugin context that owns both registrations.
+ * @param tool - search definition, attested as a read.
+ * @param overflowContent - content for an accepted canonical value over the inline cap, or `undefined` to keep the decision.
+ */
+export function registerSearchTool(
+  ctx: Context,
+  tool: ToolDefinition,
+  overflowContent: (value: JsonValue, exec: ToolExecution) => Promise<ContentBlock[] | undefined>,
+): void {
+  ctx.tools.register(tool)
+  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
+
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const decision = await next()
+    const value = acceptedDirectCallValue(ctx, tool, exec, result, decision)
+    if (value === undefined) return decision
+    const content = await overflowContent(value, exec)
+    if (content === undefined) return decision
+    return {
+      kind: 'accept',
+      content,
+      ...decision.additionalContexts !== undefined ? { additionalContexts: decision.additionalContexts } : {},
+    }
+  })
 }

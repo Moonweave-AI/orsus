@@ -191,7 +191,8 @@ export class InboxController extends TypertRemoteService {
       }
     }
     return this.applyToItems(parsed.ids, signal, async (id, actor, authorize, member) => {
-      let roleRequired = false
+      // A property, so the catch below reads what the authorization callback wrote.
+      const refusal = { roleRequired: false }
       try {
         return await this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, () => {
           if (!authorize()) return false
@@ -199,11 +200,11 @@ export class InboxController extends TypertRemoteService {
           // The service reports missing items and non-recipients itself, so neither reveals an item's kind here.
           if (item === undefined || !item.to.includes(member.principalId)) return true
           const authority = decisionAuthority(this.ctx, item, member)
-          roleRequired = parsed.decision === 'rejected' ? !authority.canReject : !authority.canApprove
-          return !roleRequired
+          refusal.roleRequired = parsed.decision === 'rejected' ? !authority.canReject : !authority.canApprove
+          return !refusal.roleRequired
         })
       } catch (error: unknown) {
-        if (roleRequired) throw new InboxDecisionRoleRequired(id)
+        if (refusal.roleRequired) throw new InboxDecisionRoleRequired(id)
         throw error
       }
     }, parsed.decision === 'done')
