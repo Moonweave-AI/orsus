@@ -24,6 +24,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - Conversational rule creation loses its entry point; its review code stays while stored Sessions may hold pending proposals.
 - Autonomy caps and untrusted-input limits still apply to `write`. No per-assignment autonomy and no standing or temporary role kind.
 - Owner decision: the organization profile verifies prompts only when the Host owner submits them in a resident's own thread and that Session has never received unverified input. The code default stays off.
+- Owner decision: only the Space owner, or the current automation authorizer for automation approvals, decides approvals. Non-owner escalation and fallback approvers cannot decide.
 - Not built from the lab: the task "Discuss in Channel" link (carries no context) and the mock plugin bundle list.
 
 ## Owner's acceptance requirements
@@ -94,4 +95,4 @@ Each item is open.
 - Cleanup: the navigation trail stays because Space, Workspace, Sidebar and Home still call it; without production callers but not deleted: `activateProbation`, `proposeCharter`, `CommitmentLedger`, bus and org handoffs, `space.handoffTask` and the `requisition` Inbox kind; no shipped caller issues new credential grants; `a2a-call` automation rules still parse and fail without peers.
 - Peer proof: App Center calls still go without a member proof and run with the Host owner authority on loopback; confirm a signed-in non-owner member cannot use them. The dark-theme scrim changed from 60% to 16%; check it visually.
 - Resident isolation residual risks: resident shell network stays open; same-user sockets and services (Docker, tmux, SSH to localhost), resident-granted MCP servers, `~/.ssh`, browser and desktop data, external storage roots, temp files beside an external credential file and unscrubbed env secrets are not covered; a symlink can be swapped between check and open; Linux bubblewrap denial is untested on Linux and misses paths that do not yet exist; Landlock, Windows, SSH and unconfined modes refuse resident shells.
-- Approvals: only the Space owner (or the current automation authorizer) can decide; non-owner escalation and fallback approvers can no longer decide. Confirm this with the owner.
+- Approvals: confirm no decidable Inbox item reaches only non-owners, and no one is offered a decision that will be refused.
