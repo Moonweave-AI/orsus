@@ -102,8 +102,8 @@ declare module '@moonweaveai/cordis' {
     uiSpaceNewTask: (title?: string) => Promise<boolean>
     /** Open the active Space's Work project creation sheet without creating a record. */
     uiSpaceNewProject: () => Promise<boolean>
-    /** Open the owning setup page in the active Space. */
-    uiSpaceNavigateSetup: (destination: 'members' | 'settings' | 'project' | 'mounts') => void
+    /** Open the owning setup page in the active Space; `home` is where a person creates or chooses a Space. */
+    uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void
     /** Members of the active Space and the membership commands offered to the viewer. */
     uiSpaceMembers: UiSpaceMembers
     /** Current verified member access for protected Client content. */

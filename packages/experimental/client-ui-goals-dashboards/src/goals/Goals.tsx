@@ -591,7 +591,7 @@ function PeriodFields({ period, t }: { readonly period: GoalsNode['period']; rea
         {previousEnd === undefined || presets.some(preset => preset.end === previousEnd) ? null : (
           <option value={previousEnd}>{previousEnd}</option>
         )}
-        {presets.map(preset => <option key={preset.days} value={preset.end}>{t(preset.days === 1 ? 'period.days.one' : 'period.days', { days: preset.days })}</option>)}
+        {presets.map(preset => <option key={preset.days} value={preset.end}>{t('period.days', { days: preset.days })}</option>)}
         <option value="custom">{t('period.custom')}</option>
       </select>
     </label>

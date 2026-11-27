@@ -131,6 +131,7 @@ function organizationPage(): ReactNode {
   const useOrgData = bindSnapshotSelector(data.state)
   const useOrgDirectory = bindSnapshotSelector(members)
   const useOrgView = bindSnapshotSelector(view)
+  const useOrgAccess = bindSnapshotSelector(createSnapshotStore({ signal: new AbortController().signal, revision: 0 }))
   const useOrgAgents = bindSnapshotSelector({ getSnapshot: () => null, subscribe: () => () => {} })
   const drafts = createOrgDrafts()
   const watch = (): (() => void) => data.watch()
@@ -141,9 +142,10 @@ function organizationPage(): ReactNode {
     return <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
       <div style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
         <OrgPage t={t} watch={watch} reload={() => { void data.reload() }}
-          setView={(patch) => { view.set({ ...view.getSnapshot(), ...patch }) }} signIn={() => {}} show={show}
+          setView={(patch) => { view.set({ ...view.getSnapshot(), ...patch }) }} signIn={() => {}} setupSpace={() => {}} show={show}
           openAgent={() => {}} createAgent={() => {}} renderSlot={() => null}
-          useOrgData={useOrgData} useOrgDirectory={useOrgDirectory} useOrgView={useOrgView} useOrgAgents={useOrgAgents} />
+          useOrgData={useOrgData} useOrgDirectory={useOrgDirectory} useOrgView={useOrgView} useOrgAgents={useOrgAgents}
+          useOrgAccess={useOrgAccess} />
       </div>
       {selected !== undefined && <aside style={{ width: 360, overflow: 'auto' }}>
         <OrgDrawer id={selected} t={t} watch={watch} reload={data.reload} write={data.write} candidates={data.candidates}
