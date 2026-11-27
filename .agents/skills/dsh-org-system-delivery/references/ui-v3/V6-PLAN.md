@@ -88,3 +88,4 @@ Each item is open.
 - Project graph: no message-assignee action or expand-all; Gantt details remain; the UI no longer calls `graphInspect`; the graph keeps ECharts; confirm older builds do not drop `teamId` and `objectiveIds` when rewriting a project.
 - Files: add the upgrade guide for the removed `ctx.spaceFiles`; no focused tests cover the sidebar tree, breadcrumbs or session wiring.
 - Files: `saveProject` now requires data-files, caps a save near 1 MiB under default budgets, and refuses backslash or reserved-trash names; check these against the editor limit and the upgrade guide.
+- Security review: the Host-only `DataAccess.assertDelegatedGrant` lets a page grant replace the files source role check (the adapter then authorizes the mount as `owner`); confirm no wire or model path can set it, that delegated reads stay internal, and that page saves now obey the files-source limits and no longer recreate a missing file.

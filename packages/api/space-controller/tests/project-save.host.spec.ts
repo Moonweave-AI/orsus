@@ -249,3 +249,77 @@ it('names repository metadata when refusing to create inside it', async () => {
   await expect(f.controller.createProjectFile({ ...f.request, relativePath: '.git/config', text: 'x' }))
     .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { relativePath: '.git/config', reason: 'repository-metadata' } })
 })
+
+it.each(['saveMount', 'restore'] as const)('continues the file identity and history through %s', async (operation) => {
+  const f = await boot()
+  const adopted = await f.controller.adopt({ spaceId: f.space.id, relativePath: f.request.relativePath, title: 'Notes', actorId: 'owner' })
+  const page = { pageId: adopted.page.id, actorId: 'owner' }
+  let head = adopted.revision.id
+  if (operation === 'restore') {
+    const saved = await f.controller.saveMount({ ...page, expectedHeadId: head, text: 'Page edit' })
+    head = saved.revision!.id
+  }
+  const before = await listed(f, mountOf(f), 'area/notes.md')
+  if (operation === 'saveMount') await f.controller.saveMount({ ...page, expectedHeadId: head, text: 'Page edit' })
+  else await f.controller.restore({ ...page, expectedHeadId: head, revisionId: adopted.revision.id })
+  const after = await listed(f, mountOf(f), 'area/notes.md')
+  expect(after.target).toEqual(before.target)
+  expect(after.version.parentVersionId).toBe(before.version.versionId)
+})
+
+async function memberPage(f: Fixture) {
+  const member = await f.ctx.spaceRegistry.inviteMember(f.space.id, 'owner', 'Member', 'member', 'project-password')
+  const adopted = await f.controller.adopt({ spaceId: f.space.id, relativePath: f.request.relativePath, title: 'Notes', actorId: 'owner' })
+  const grant = { pageId: adopted.page.id, granteePrincipalId: member.principalId, actions: ['read', 'write'] as const,
+    expiresAt: null, actorId: 'owner' }
+  const previewId = await f.ctx.spaceRegistry.share({ ...grant, previewId: null })
+  if (previewId !== null) await f.ctx.spaceRegistry.share({ ...grant, previewId })
+  return { actorId: member.principalId, pageId: adopted.page.id, expectedHeadId: adopted.revision.id }
+}
+
+it('receipts a page-granted member save under the member without granting linked-project access', async () => {
+  const f = await boot()
+  const page = await memberPage(f)
+  const before = await listed(f, mountOf(f), 'area/notes.md')
+  const apply = vi.spyOn(f.ctx.dataTree, 'apply')
+  await f.controller.saveMount({ ...page, text: 'Member edit' })
+  const receipt = value(await apply.mock.results[0]!.value as Awaited<ReturnType<DataTree['apply']>>)
+  expect(receipt).toMatchObject({ actorId: page.actorId, status: 'complete' })
+  expect((await listed(f, mountOf(f), 'area/notes.md')).target).toEqual(before.target)
+  const access = apply.mock.calls[0]![0]
+  const other: DataTarget = { ...before.target, objectId: 'root' }
+  expect(await f.ctx.dataTree.apply(access, { requestId: 'beyond-the-page', operations: [{ operationId: 'create', type: 'create',
+    target: other, name: 'extra.txt', content: 'x' }] })).toMatchObject({ status: 'forbidden' })
+  await expect(f.controller.readProject({ ...f.request, actorId: page.actorId })).rejects.toMatchObject({ code: 'space-project/forbidden' })
+})
+
+it('writes nothing when the page grant is revoked or the disk changes before publication', async () => {
+  const f = await boot()
+  const page = await memberPage(f)
+  const apply = f.ctx.dataTree.apply.bind(f.ctx.dataTree)
+  const spy = vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async (...args) => {
+    await writeFile(join(f.folder, 'area', 'notes.md'), 'External editor change')
+    return apply(...args)
+  })
+  await expect(f.controller.saveMount({ ...page, text: 'Draft' })).rejects.toMatchObject({ name: 'SpaceRevisionConflictError' })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('External editor change')
+  await writeFile(join(f.folder, 'area', 'notes.md'), 'Initial source')
+  spy.mockImplementationOnce(async (...args) => {
+    await f.ctx.spaceRegistry.removeMember(f.space.id, 'owner', page.actorId)
+    return apply(...args)
+  })
+  await expect(f.controller.saveMount({ ...page, text: 'Denied' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  expect(f.ctx.spaceRegistry.listRevisions(page.pageId)).toHaveLength(1)
+})
+
+it.each(['unknown', 'absent'] as const)('keeps the page head when a mounted save outcome is %s', async (outcome) => {
+  const f = await boot(outcome === 'absent' ? { files: null } : {})
+  const page = await memberPage(f)
+  vi.spyOn(f.ctx.logger, 'error').mockImplementation(() => {})
+  publication.rename = () => Promise.reject(new Error('rename failed'))
+  await expect(f.controller.saveMount({ ...page, text: 'Draft' }))
+    .rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome } })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  expect(f.ctx.spaceRegistry.listRevisions(page.pageId)).toHaveLength(1)
+})

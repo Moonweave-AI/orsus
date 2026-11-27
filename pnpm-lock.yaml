@@ -1735,9 +1735,6 @@ importers:
 
   packages/api/space-controller:
     dependencies:
-      '@moonweaveai/dsh-atomic-write':
-        specifier: workspace:*
-        version: link:../../util/atomic-write
       '@moonweaveai/dsh-cantilune-tools':
         specifier: workspace:*
         version: link:../../workspace/cantilune-tools

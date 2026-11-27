@@ -4,7 +4,7 @@ import { renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside, writeProjectText,
+import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside,
   createProjectText, isProjectText, projectCreateTarget, type ProjectCreateHooks } from '../src/mount.ts'
 
 const directories: string[] = []
@@ -47,19 +47,6 @@ it('returns original bytes for media and unknown downloads within the response b
   })
   expect(await readProjectFile(path, 'video/mp4', content.length - 1)).toEqual({ kind: 'unavailable', reason: 'too-large' })
 })
-
-it('replaces complete text while preserving executable permissions and removes temporary siblings', async () => {
-  const root = await directory()
-  const path = join(root, 'script.py')
-  await writeFile(path, 'old')
-  await chmod(path, 0o700)
-  const digest = await writeProjectText(path, 'print("完成")\n')
-  expect(await readFile(path, 'utf8')).toBe('print("完成")\n')
-  expect(digest).toBe(await digestProjectFile(path))
-  if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o700)
-  expect(await readdir(root)).toEqual(['script.py'])
-})
-
 
 it('bounds linked project listings and content while retaining complete source digests', async () => {
   const root = await directory()

@@ -1,5 +1,5 @@
 /**
- * Project-file reads and writes for mounted pages.
+ * Project-file reads and creation for mounted pages.
  * The host that serves the directory is the writer. Callers pass a relative path.
  * @module @moonweaveai/dsh-api-space-controller/src/mount
  */
@@ -9,7 +9,6 @@ import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'no
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
 import type { SpaceProjectDirectoryValue } from './types.ts'
-import { writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
 import { namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
 
 /** A project file the page renderer can show. */
@@ -122,24 +121,6 @@ export async function readProjectFile(absolute: string, mediaType: string, maxIn
   } finally {
     await file.close()
   }
-}
-
-/**
- * Write text into a project file and return its digest.
- * @param absolute - destination inside the project.
- * @param text - next file text.
- * @returns sha256 hex of the bytes just written.
- */
-export async function writeProjectText(absolute: string, text: string): Promise<string> {
-  const bytes = Buffer.from(text, 'utf8')
-  let mode = 0o600
-  try {
-    mode = (await stat(absolute)).mode & 0o777
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
-  }
-  await writeFileAtomic(absolute, bytes, { mode })
-  return digestOf(bytes)
 }
 
 /**
