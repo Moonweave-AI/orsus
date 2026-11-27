@@ -80,3 +80,7 @@ Each item is open. The first two must be closed before release.
 - Inbox: `ask` approvals must show the call's plugin, tool and full arguments before release. The stored item carries them in `toolCall`.
 - Resident main thread: a Space or Teams send injects native context and permanently ends prompt verification for that thread. Show the reason or offer a clean thread.
 - Verification residual risks: tool results never lower trust; keep the trusted Host-context sources under review, bump the input-trust projection version with any rule change, and drop the owner mark when a mod rewrites prompt text.
+- Agent Remotes: review `agentApproval` in the controller's `charter-access.ts`, the resolver disposer ordering, and whether a resident shell that can read the local owner credential can call the owner Remotes.
+- Agent Remotes: a creation that fails before the resident is stored can orphan a persona page; a trashed persona page blocks archive and restore approval; only unfinished archives resume at startup; org-assigned role titles are absent from the model identity.
+- Agent Remotes: a custom composition without `storageDomain` no longer starts the controller; confirm the upgrade guide and the persistence declaration for storage domain `resident_agent_journal`.
+- Channel duty end-to-end: the "Open Inbox" notification never appears and no `watchApprovals` frame arrives.
