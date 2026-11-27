@@ -199,7 +199,7 @@ export function Inbox({
     call: (signal: AbortSignal) => Promise<RemoteResult<InboxDecisionReport>>,
     complete?: (ids: readonly string[], hasFailures: boolean) => void,
   ): void {
-    if (inFlight.current || decisions.getSnapshot().pending.length > 0 || load.status !== 'ready' || load.refreshing) return
+    if (inFlight.current || load.status !== 'ready' || load.refreshing) return
     if (accessSignal?.aborted === true) return
     inFlight.current = true
     setDeciding(true)
@@ -240,14 +240,21 @@ export function Inbox({
     })
   }
 
-  function submit(ids: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
+  /** Drop items whose approval is still unanswered; they cannot be changed again until it is. */
+  function unheld(ids: readonly string[]): readonly string[] {
+    const held = new Set(decisions.getSnapshot().pending.flatMap(approval => approval.ids))
+    return ids.filter(id => !held.has(id))
+  }
+
+  function submit(requested: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
+    const ids = unheld(requested)
     if (ids.length === 0 || load.status !== 'ready') return
     const author = load.view.viewer
     const only = ids.length === 1 ? ids[0] : undefined
     const trimmed = withNote && only !== undefined ? decisions.draft(author, only).note.trim() : ''
     const request: InboxDecisionRequest = { ids, decision, ...(trimmed === '' ? {} : { note: trimmed }) }
     if (decision === 'approved') {
-      if (deciding || pending.length > 0 || load.refreshing || accessSignal?.aborted === true) return
+      if (deciding || load.refreshing || accessSignal?.aborted === true) return
       setFeedback(undefined)
       setLaterUndo([])
       setCompletionUndo(undefined)
@@ -264,7 +271,8 @@ export function Inbox({
     })
   }
 
-  function moveLater(ids: readonly string[], later: boolean): void {
+  function moveLater(requested: readonly string[], later: boolean): void {
+    const ids = unheld(requested)
     if (port.setLater === undefined || ids.length === 0) return
     const setLater = port.setLater.bind(port)
     mutate(signal => setLater({ ids, later }, signal), (settled) => {
@@ -274,7 +282,8 @@ export function Inbox({
     })
   }
 
-  function snooze(ids: readonly string[], until: number): void {
+  function snooze(requested: readonly string[], until: number): void {
+    const ids = unheld(requested)
     if (port.snooze === undefined || ids.length === 0) return
     const snoozeItems = port.snooze.bind(port)
     mutate(signal => snoozeItems({ ids, until }, signal), (settled) => {
@@ -343,7 +352,8 @@ export function Inbox({
       note={draft?.note ?? ''}
       reply={draft?.reply ?? ''}
       feedback={feedback}
-      cancellable={pending.findLast(approval => approval.phase !== 'sending')?.key}
+      cancellable={pending.findLast(approval => approval.phase === 'window')?.key}
+      held={pending.flatMap(approval => approval.ids)}
       onUndoApproval={() => { decisions.undo() }}
       laterUndo={laterUndo}
       onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
@@ -354,7 +364,7 @@ export function Inbox({
       onReplyChange={(author, id, text) => { writeDraft(author, id, { reply: text }) }}
       onReply={port.reply ? sendReply : undefined}
       onLater={port.setLater ? moveLater : undefined}
-      deciding={deciding || pending.length > 0}
+      deciding={deciding}
       reload={reload}
       threshold={threshold}
       onSection={(next) => {
@@ -391,7 +401,7 @@ function belongsToSection(item: InboxRow, section: InboxSection): boolean {
 function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
   laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview, cancellable, onUndoApproval,
-  deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
+  held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
   detailItem, showDetailCrumb, links,
 }: {
   readonly detailItem: string | undefined
@@ -410,6 +420,8 @@ function Loaded({
   /** Key of the newest approval that can still be undone. */
   readonly cancellable: number | undefined
   readonly onUndoApproval: () => void
+  /** Items with an unanswered approval; their own actions are disabled. */
+  readonly held: readonly string[]
   readonly onFeedbackDone: () => void
   readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterUndo: readonly string[]
@@ -621,7 +633,7 @@ function Loaded({
       laterMenuOpen={laterMenuOpen}
       setLaterMenuOpen={setLaterMenuOpen}
       laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
-      disabled={busy}
+      disabled={busy || held.includes(item.id)}
       onNote={(text) => { onNote(view.viewer, item.id, text) }}
       navigation={detailItem !== undefined ? undefined : {
         hasPrevious: focusIndex > 0,

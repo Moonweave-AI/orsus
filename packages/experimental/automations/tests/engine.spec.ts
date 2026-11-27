@@ -1581,6 +1581,45 @@ describe('failed runs reach the authorizer\'s Inbox', () => {
     await h.engine.close()
   })
 
+  it('raises a new alert for a failure after the member resolved the previous one', async () => {
+    const h = await bootEngine()
+    let message = 'remote refused'
+    h.engine.registerExecutor('http', { run: () => Promise.reject(new Error(message)) })
+    await createRule(h, { actions: [http] }, true)
+    await h.engine.ingest(event())
+    const open = (): string[] => [...h.inbox.items.values()].filter(item => item.state === 'open').map(item => item.body)
+    const first = [...h.inbox.items.keys()][0]!
+    h.inbox.settle(first, 'done')
+    message = 'certificate expired'
+    await h.engine.ingest({ ...event(), id: 'second', pageId: undefined, scopePage: undefined })
+    expect(open()).toEqual(['http: certificate expired'])
+    h.inbox.settle([...h.inbox.items.values()].find(item => item.state === 'open')!.id, 'done')
+    await h.engine.ingest({ ...event(), id: 'third', pageId: undefined, scopePage: undefined })
+    await h.engine.ingest({ ...event(), id: 'fourth', pageId: undefined, scopePage: undefined })
+    expect(open()).toEqual(['http: certificate expired'])
+    expect(h.inbox.items.size).toBe(3)
+    await h.engine.close()
+  })
+
+  it('keeps one open alert per cause and rule revision, ignoring request ids and times in the cause', async () => {
+    const h = await bootEngine()
+    let message = 'refused 401, request 7f3a9c1e-1111-4222-8333-944455556666 at 2026-01-02T03:04:05.006Z'
+    h.engine.registerExecutor('http', { run: () => Promise.reject(new Error(message)) })
+    const rule = await createRule(h, { actions: [http] }, true)
+    const fail = (id: string) => h.engine.ingest({ ...event(), id, pageId: undefined, scopePage: undefined })
+    await fail('one')
+    message = 'refused 401, request 0b1c2d3e-9999-4aaa-8bbb-ccccddddeeee at 2026-01-02T09:08:07Z'
+    await fail('two')
+    expect(h.inbox.items.size).toBe(1)
+    message = 'refused 500, request 123456789'
+    await fail('three')
+    expect(h.inbox.items.size).toBe(2)
+    await h.engine.update(rule.id, { name: 'Renamed rule' }, { principal: ada, approveExternal: true }, rule.revision)
+    await fail('four')
+    expect(h.inbox.items.size).toBe(3)
+    await h.engine.close()
+  })
+
   it('posts an alert when an approved external action fails', async () => {
     const h = await bootEngine()
     h.engine.arm()

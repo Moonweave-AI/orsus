@@ -721,6 +721,7 @@ export default class SpaceRegistry extends Service {
           reviewedInputs: decision?.reviewedInputs ?? [] }
       },
       changed: (spaceId) => { this.changed(spaceId, 'verification-case') },
+      ownerChanged: (spaceId, taskId, owner, previous) => this.settleAssignment(spaceId, taskId, { owner, previous }),
       fail: (code, message) => { throw new SpaceStateError(code, message) },
     })
     for (const [commentId, comment] of this.comments.entries()) {

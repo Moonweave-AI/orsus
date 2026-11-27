@@ -1268,7 +1268,7 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
-  /** Minutes in which repeated failed runs of one rule share one Inbox alert. */
+  /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
   failureAlertWindowMinutes: number
   /** Hostnames an `http` action may call. Empty denies every host. */
   httpAllowedHosts: string[]

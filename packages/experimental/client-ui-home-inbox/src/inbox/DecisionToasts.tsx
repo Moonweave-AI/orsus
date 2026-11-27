@@ -19,14 +19,18 @@ export interface DecisionToastsProps {
 }
 
 /**
- * Show the newest unanswered approval, or else the oldest result.
+ * Show, in this order: the newest approval that can be undone, the oldest result that stays until dismissed, the
+ * newest approval being sent, and the oldest fading result.
  * @param props - the owner, member access and the translator.
  * @returns one banner, or nothing.
  */
 export function DecisionToasts({ decisions, memberAccess, t }: DecisionToastsProps): ReactNode {
   const { pending, notices } = useSyncExternalStore(decisions.subscribe, decisions.getSnapshot)
   const signal = useSyncExternalStore(memberAccess.subscribe, () => memberAccess.getSnapshot().signal)
-  const approval = pending.at(-1)
+  const fades = (candidate: DecisionNotice): boolean => candidate.kind === 'approved' || candidate.kind === 'cancelled'
+  const undoable = pending.findLast(candidate => candidate.phase === 'window')
+  const kept = notices.find(candidate => !fades(candidate))
+  const approval = undoable ?? (kept === undefined ? pending.at(-1) : undefined)
   if (approval !== undefined) {
     return <Toast
       key={`${String(approval.key)}-${approval.phase}`}
@@ -34,35 +38,29 @@ export function DecisionToasts({ decisions, memberAccess, t }: DecisionToastsPro
       holdMs={approval.phase === 'window' ? APPROVAL_UNDO_MS : UNTIL_DISMISSED_MS}
       onDone={() => {}}
       {...(approval.phase === 'sending' ? {} : {
-        actions: [{
-          label: t(approval.phase === 'window' ? 'later.undo' : 'approval.cancel'), prefix: ' ',
-          onClick: () => { decisions.undo() },
-        }],
+        actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => { decisions.undo() } }],
       })}
     />
   }
-  const notice = notices[0]
+  const notice = kept ?? notices[0]
   if (notice === undefined) return null
   const dismiss = (): void => { decisions.dismiss(notice.key) }
-  const fades = notice.kind === 'approved' || notice.kind === 'cancelled'
   return <Toast
     key={notice.key}
     text={noticeText(notice, t)}
     {...(notice.kind === 'approved' ? { tone: 'success' as const } : {})}
-    holdMs={fades ? APPROVAL_UNDO_MS : UNTIL_DISMISSED_MS}
+    holdMs={fades(notice) ? APPROVAL_UNDO_MS : UNTIL_DISMISSED_MS}
     onDone={dismiss}
-    {...(fades ? {} : { actions: [{ label: t('approval.dismiss'), prefix: ' ', onClick: dismiss }] })}
+    {...(fades(notice) ? {} : { actions: [{ label: t('approval.dismiss'), prefix: ' ', onClick: dismiss }] })}
   />
 }
 
-function pendingText({ phase, count, title }: PendingApproval, accessible: boolean, t: InboxTranslate): string {
-  switch (phase) {
-    case 'waiting': return t('approval.waiting', { count })
-    case 'sending': return t('approval.sending', { count })
-    case 'window': return title === undefined || !accessible
-      ? t('decision.approvalPending', { count })
-      : t('decision.approvalPendingNamed', { title })
-  }
+function pendingText({ phase, ids, title }: PendingApproval, accessible: boolean, t: InboxTranslate): string {
+  const count = ids.length
+  if (phase === 'sending') return t('approval.sending', { count })
+  return title === undefined || !accessible
+    ? t('decision.approvalPending', { count })
+    : t('decision.approvalPendingNamed', { title })
 }
 
 function noticeText(notice: DecisionNotice, t: InboxTranslate): string {

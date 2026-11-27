@@ -426,7 +426,7 @@ describe('placing a block', () => {
     await expect(second.controller.place(request(), signal())).rejects.toMatchObject({ details: { previewId: 'preview-2' } })
     const offline = await fixture({ setProperty: () => Promise.reject(new Error('registry offline')) })
     await expect(offline.controller.place(request(), signal())).rejects.toThrow('registry offline')
-    const odd = await fixture({ setProperty: () => Promise.reject('boom') })
+    const odd = await fixture({ setProperty: vi.fn().mockRejectedValue('boom') })
     await expect(odd.controller.place(request(), signal())).rejects.toBe('boom')
   })
 

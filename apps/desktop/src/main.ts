@@ -1233,6 +1233,20 @@ async function main(): Promise<void> {
       window.on('show', () => { sessionEnding = false })
     }
     window.on('closed', () => { if (mainWindow === window) mainWindow = undefined })
+    // The page cancels unloading while it holds unsaved work. Electron then keeps the page without telling the user,
+    // which would leave a quit or install stuck after the Host has stopped.
+    window.webContents.on('will-prevent-unload', (event) => {
+      if (isQuitting() || shuttingDown || shellInstallerOwnsQuit || sessionEnding || recovery.active) {
+        event.preventDefault()
+        return
+      }
+      const { messages } = currentDesktopLocale()
+      const choice = dialog.showMessageBoxSync(window, {
+        type: 'warning', title: messages.aboutProduct, message: messages.unsavedLeaveTitle, detail: messages.unsavedLeaveDetail,
+        buttons: [messages.unsavedLeave, messages.unsavedStay], defaultId: 1, cancelId: 1, noLink: true,
+      })
+      if (choice === 0) event.preventDefault()
+    })
     window.webContents.on('console-message', (details) => {
       if (details.level !== 'error') return
       rendererConsole.push(`${details.sourceId}:${String(details.lineNumber)} ${details.message}`)

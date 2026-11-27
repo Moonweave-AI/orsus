@@ -57,6 +57,19 @@ async function boot() {
     reviewerId: reviewer.principalId, capabilities }
 }
 
+it('sends an assignment notice to another member, and none to the member the Agent acts for', async () => {
+  const { registry, spaceId, ownerId, reviewerId, capabilities } = await boot()
+  const execution = await capabilities(ownerId)
+  const noticed = (principalId: string) =>
+    registry.listAddressedNotices(spaceId, principalId).filter(row => row.kind === 'assignment')
+  const create = (requestId: string, principalId: string) => execution.taskApply(
+    { spaceId, action: 'create', requestId, task: { title: requestId }, assignee: { principalId } }, signal)
+  await create('for-reviewer', reviewerId)
+  await create('for-authorizer', ownerId)
+  expect(noticed(reviewerId)).toHaveLength(1)
+  expect(noticed(ownerId)).toEqual([])
+})
+
 it('creates and assigns one task, preserves expected outputs, and replays the exact create result', async () => {
   const { registry, spaceId, ownerId, capabilities } = await boot()
   const work = await capabilities(ownerId)

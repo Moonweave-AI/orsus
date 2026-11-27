@@ -9,16 +9,25 @@ import type { InboxDecisionReport, InboxDecisionRequest, InboxViewer } from './t
 /** How long an approval can be undone before it is sent. */
 export const APPROVAL_UNDO_MS = 8000
 
+/**
+ * Latest time after the click at which an approval is still sent: the undo window plus 7 seconds for a delayed timer.
+ * A timer that runs later, after a suspended device or a throttled tab, sends nothing. This is a fixed safety limit.
+ */
+export const APPROVAL_SEND_DEADLINE_MS = 15_000
+
+/** How long a sent approval may stay unanswered before its outcome is reported as unknown. A fixed safety limit. */
+export const APPROVAL_SEND_TIMEOUT_MS = 30_000
+
 /** One approval that has not been answered by the Host. */
 export interface PendingApproval {
   /** Identifies the approval within this owner. */
   readonly key: number
-  /** Number of items approved together. */
-  readonly count: number
+  /** Items approved together; they cannot be decided again while the approval is unanswered. */
+  readonly ids: readonly string[]
   /** Title of a single approved item; absent for a batch. */
   readonly title: string | undefined
-  /** `window` can be undone, `waiting` can be cancelled and waits for member access, `sending` has left the page. */
-  readonly phase: 'window' | 'waiting' | 'sending'
+  /** `window` can be undone; `sending` has left the page. */
+  readonly phase: 'window' | 'sending'
 }
 
 /**
@@ -86,8 +95,10 @@ export interface InboxDecisions {
    */
   readonly subscribe: (listener: () => void) => () => void
   /**
-   * Send an approval after the undo window, whatever the member navigates to meanwhile. When member access is
-   * unavailable at that time the approval waits for it. The Host refuses it if another member is signed in.
+   * Send an approval after the undo window, whatever the member navigates to meanwhile. It is cancelled with a
+   * `not-sent` notice when the member access it was made under is withdrawn or replaced before it is sent, because
+   * sign-out, a connection reset and a permission refresh cannot be told apart, and when the send deadline has passed.
+   * The Host refuses it if another member is signed in.
    * @param request - approval bound to the member who made it.
    * @param title - title of a single approved item.
    */
@@ -119,7 +130,7 @@ export interface InboxDecisions {
 interface Entry {
   approval: PendingApproval
   readonly request: InboxDecisionRequest & { readonly viewer: InboxViewer }
-  /** Cancels the timer or the access subscription that would send the approval. */
+  /** Stops the timer and the access observation that precede sending. */
   cancel: () => void
 }
 
@@ -167,14 +178,30 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
     else drafts.set(draftKey(viewer, id), next)
   }
 
+  async function answer(request: InboxDecisionRequest): Promise<RemoteResult<InboxDecisionReport> | undefined> {
+    const deadline = new AbortController()
+    const expired = Promise.withResolvers<undefined>()
+    const timer = setTimeout(() => {
+      deadline.abort()
+      expired.resolve(undefined)
+    }, APPROVAL_SEND_TIMEOUT_MS)
+    try {
+      return await Promise.race([options.send(request, AbortSignal.any([lifetime.signal, deadline.signal])), expired.promise])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async function send(entry: Entry): Promise<void> {
     entry.approval = { ...entry.approval, phase: 'sending' }
     publish()
     let notice: DecisionNotice
     let settled: readonly string[] = []
     try {
-      const result = await options.send(entry.request, lifetime.signal)
-      if (result.ok) {
+      const result = await answer(entry.request)
+      if (result === undefined) {
+        notice = numbered({ kind: 'unknown' })
+      } else if (result.ok) {
         settled = result.value.settled
         notice = result.value.failed.length === 0
           ? numbered({ kind: 'approved' })
@@ -197,21 +224,11 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
     if (settled.length > 0) options.onSettled()
   }
 
-  const accessible = (): boolean => options.memberAccess.getSnapshot().signal?.aborted === false
-
-  function due(entry: Entry): void {
-    if (accessible()) {
-      void send(entry)
-      return
-    }
-    entry.approval = { ...entry.approval, phase: 'waiting' }
-    const stop = options.memberAccess.subscribe(() => {
-      if (!accessible()) return
-      stop()
-      void send(entry)
-    })
-    entry.cancel = stop
-    publish()
+  /** Drop an approval that has not been sent and say what happened to it. */
+  function drop(entry: Entry, kind: 'cancelled' | 'not-sent'): void {
+    entry.cancel()
+    entries.delete(entry.approval.key)
+    publish({ notices: [...snapshot.notices, numbered({ kind })] })
   }
 
   return {
@@ -221,22 +238,41 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
       return () => { listeners.delete(listener) }
     },
     approve: (request, title) => {
+      const signal = options.memberAccess.getSnapshot().signal
+      const notices = snapshot.notices.filter(notice => notice.kind !== 'approved' && notice.kind !== 'cancelled')
+      if (signal === undefined || signal.aborted) {
+        publish({ notices: [...notices, numbered({ kind: 'not-sent' })] })
+        return
+      }
+      const clickedAt = Date.now()
       const key = ++sequence
-      const timer = setTimeout(() => { due(entry) }, APPROVAL_UNDO_MS)
+      const held = (): boolean => !signal.aborted && options.memberAccess.getSnapshot().signal === signal
+      const withdrawn = (): void => { if (!held()) drop(entry, 'not-sent') }
+      const timer = setTimeout(() => {
+        if (!held() || Date.now() - clickedAt > APPROVAL_SEND_DEADLINE_MS) {
+          drop(entry, 'not-sent')
+          return
+        }
+        entry.cancel()
+        void send(entry)
+      }, APPROVAL_UNDO_MS)
+      const stop = options.memberAccess.subscribe(withdrawn)
+      signal.addEventListener('abort', withdrawn, { once: true })
       const entry: Entry = {
-        approval: { key, count: request.ids.length, title, phase: 'window' },
+        approval: { key, ids: request.ids, title, phase: 'window' },
         request,
-        cancel: () => { clearTimeout(timer) },
+        cancel: () => {
+          clearTimeout(timer)
+          stop()
+          signal.removeEventListener('abort', withdrawn)
+        },
       }
       entries.set(key, entry)
-      publish({ notices: snapshot.notices.filter(notice => notice.kind !== 'approved' && notice.kind !== 'cancelled') })
+      publish({ notices })
     },
     undo: () => {
-      const entry = [...entries.values()].findLast(candidate => candidate.approval.phase !== 'sending')
-      if (entry === undefined) return
-      entry.cancel()
-      entries.delete(entry.approval.key)
-      publish({ notices: [...snapshot.notices, numbered({ kind: 'cancelled' })] })
+      const entry = [...entries.values()].findLast(candidate => candidate.approval.phase === 'window')
+      if (entry !== undefined) drop(entry, 'cancelled')
     },
     report: (notice, settled) => {
       publish({

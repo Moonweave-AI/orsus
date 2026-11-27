@@ -8,6 +8,7 @@ import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { DecisionToasts } from '../src/inbox/DecisionToasts.tsx'
 import { Inbox, type InboxProps } from '../src/inbox/Inbox.tsx'
 import { en } from '../src/inbox/locales.ts'
+import { APPROVAL_SEND_DEADLINE_MS, APPROVAL_SEND_TIMEOUT_MS, APPROVAL_UNDO_MS } from '../src/inbox/pending-decisions.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { InboxDecisionReport, InboxRow, InboxViewer } from '../src/inbox/types.ts'
 import { GENERATED_AT, fail, ok } from './support.client.ts'
@@ -132,41 +133,158 @@ describe('an approval after its view is gone', () => {
   })
 })
 
-describe('an approval due while member access is unavailable', () => {
-  it('waits without showing the title, and is sent when access returns', async () => {
+describe('an approval whose member access is withdrawn', () => {
+  it.each<readonly [string, AbortSignal | undefined]>([
+    ['sign-out leaves no verified member', undefined],
+    ['sign-out or a connection reset replaces the access', new AbortController().signal],
+  ])('is cancelled inside the undo window when %s, and stays unsent', async (_name, next) => {
     const port = scripted()
     const { open, access } = await shell(port)
+    ;(await open()).unmount()
     const view = await open()
     approve()
     view.unmount()
-    act(() => { access.set(undefined) })
+    await flush(2000)
+    act(() => { access.set(next) })
+    expect(banner()).toContain(en['approval.notSent'])
     expect(banner()).not.toContain('Approve the purchase')
-    await flush(60_000)
-    expect(port.decide).not.toHaveBeenCalled()
-    expect(banner()).toContain('are not sent yet')
-    expect(unload()).toBe(true)
-    const lapsed = new AbortController()
-    lapsed.abort()
-    act(() => { access.set(lapsed.signal) })
-    expect(port.decide).not.toHaveBeenCalled()
+    expect(unload()).toBe(false)
     act(() => { access.set(new AbortController().signal) })
-    await flush()
-    expect(port.decide).toHaveBeenCalledOnce()
+    await flush(5 * 3_600_000)
+    expect(port.decide).not.toHaveBeenCalled()
+    expect(banner()).toContain(en['approval.notSent'])
     expect(access.listeners.size).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: en['approval.dismiss'] }))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('can be cancelled while it waits', async () => {
+  it('is cancelled as soon as the access it was made under aborts', async () => {
+    const lease = new AbortController()
     const port = scripted()
-    const { open, access } = await shell(port)
+    const access = memberAccess(lease.signal)
+    const { open, decisions } = await shell(port, { access })
     await open()
     approve()
-    act(() => { access.set(undefined) })
+    // A notification that keeps the same access changes nothing.
+    act(() => { access.set(lease.signal) })
+    expect(decisions.getSnapshot().pending).toHaveLength(1)
+    act(() => { lease.abort() })
+    expect(decisions.getSnapshot().pending).toEqual([])
     await flush(8000)
-    fireEvent.click(screen.getByRole('button', { name: en['approval.cancel'] }))
-    expect(banner()).toContain(en['decision.approvalCancelled'])
-    act(() => { access.set(new AbortController().signal) })
-    await flush()
     expect(port.decide).not.toHaveBeenCalled()
+  })
+
+  it('is not accepted while no member is verified', async () => {
+    const port = scripted()
+    const lapsed = new AbortController()
+    lapsed.abort()
+    for (const signal of [undefined, lapsed.signal]) {
+      const access = memberAccess()
+      access.set(signal)
+      const owner = inboxOwner(port, { memberAccess: access })
+      owner.approve({ ids: ['a1'], decision: 'approved', viewer: VIEWER }, undefined)
+      expect(owner.getSnapshot()).toMatchObject({ pending: [], notices: [{ kind: 'not-sent' }] })
+    }
+    await flush(8000)
+    expect(port.decide).not.toHaveBeenCalled()
+  })
+})
+
+describe('an approval with a deadline', () => {
+  it.each([[APPROVAL_SEND_DEADLINE_MS - APPROVAL_UNDO_MS, 1], [APPROVAL_SEND_DEADLINE_MS - APPROVAL_UNDO_MS + 1, 0], [5 * 3_600_000, 0]])(
+    'sends a timer that fires %i ms late %i times', async (late, calls) => {
+      const port = scripted()
+      const { open } = await shell(port)
+      await open()
+      approve()
+      // A suspended device or a throttled tab advances the clock without running the timer.
+      vi.setSystemTime(Date.now() + late)
+      await flush(APPROVAL_UNDO_MS)
+      expect(port.decide).toHaveBeenCalledTimes(calls)
+      if (calls === 0) expect(banner()).toContain(en['approval.notSent'])
+      expect(unload()).toBe(false)
+    })
+
+  it('reports an unknown outcome when the send never settles, and releases the unload warning', async () => {
+    const port = scripted()
+    const answer = Promise.withResolvers<Answer>()
+    port.decide.mockReturnValue(answer.promise)
+    const onSettled = vi.fn()
+    const { open, decisions } = await shell(port, { onSettled })
+    ;(await open()).unmount()
+    const view = await open()
+    approve()
+    view.unmount()
+    await flush(APPROVAL_UNDO_MS + APPROVAL_SEND_TIMEOUT_MS - 1)
+    expect(unload()).toBe(true)
+    const reloads = decisions.getSnapshot().completed.sequence
+    await flush(1)
+    expect(unload()).toBe(false)
+    expect(port.decide.mock.calls[0]?.[1]?.aborted).toBe(true)
+    expect(banner()).toContain(en['approval.unknown'])
+    expect(decisions.getSnapshot().completed.sequence).toBe(reloads + 1)
+    await act(async () => { answer.resolve(settled()) })
+    await flush()
+    expect(onSettled).not.toHaveBeenCalled()
+    expect(decisions.getSnapshot().notices.map(notice => notice.kind)).toEqual(['unknown'])
+    fireEvent.click(screen.getByRole('button', { name: en['approval.dismiss'] }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('other items while an approval is unanswered', () => {
+  const SECOND: InboxRow = { ...ITEM, id: 'a2', title: 'Second' }
+  const button = (name: string): HTMLButtonElement =>
+    screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^${name}`) })
+
+  it('can be approved and rejected, while the pending item cannot be decided again', async () => {
+    const port = scripted({ items: [ITEM, SECOND] })
+    const { open } = await shell(port)
+    const first = await open()
+    approve()
+    expect(button(en['action.approve']).disabled).toBe(true)
+    expect(button(en['action.reject']).disabled).toBe(true)
+    first.unmount()
+    const second = await open({ detailItem: 'a2' })
+    expect(button(en['action.reject']).disabled).toBe(false)
+    expect(button(en['action.approve']).disabled).toBe(false)
+    fireEvent.click(button(en['action.reject']))
+    await flush()
+    expect(port.decide).toHaveBeenCalledExactlyOnceWith({ ids: ['a2'], decision: 'rejected' }, expect.any(AbortSignal))
+    approve()
+    second.unmount()
+    await flush(APPROVAL_UNDO_MS)
+    expect(port.decide.mock.calls.map(call => call[0].ids)).toEqual([['a2'], ['a1'], ['a2']])
+  })
+
+  it('are the only ones a batch includes', async () => {
+    const port = scripted({ items: [ITEM, SECOND] })
+    const { open } = await shell(port)
+    const peek = await open()
+    approve()
+    peek.unmount()
+    await open({ detailItem: undefined })
+    fireEvent.click(screen.getByRole('button', { name: en['list.selectMode'] }))
+    fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
+    // Every selected item is already pending now, so a second click adds nothing.
+    fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
+    await flush(APPROVAL_UNDO_MS)
+    expect(port.decide.mock.calls.map(call => call[0].ids)).toEqual([['a1'], ['a2']])
+  })
+
+  it('keeps a not-sent notice visible while another approval is sending', async () => {
+    const port = scripted()
+    port.decide.mockReturnValue(Promise.withResolvers<Answer>().promise)
+    const { access, decisions } = await shell(port)
+    act(() => { decisions.approve({ ids: ['a1'], decision: 'approved', viewer: VIEWER }, undefined) })
+    act(() => { access.set(new AbortController().signal) })
+    act(() => { decisions.approve({ ids: ['a2'], decision: 'approved', viewer: VIEWER }, undefined) })
+    expect(banner()).toContain('Approval for 1 items')
+    await flush(APPROVAL_UNDO_MS)
+    expect(banner()).toContain(en['approval.notSent'])
+    fireEvent.click(screen.getByRole('button', { name: en['approval.dismiss'] }))
+    expect(banner()).toBe('Sending 1 approvals…')
   })
 })
 
@@ -277,6 +395,19 @@ describe('changes the page refuses to send twice or after access ended', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en['action.reject']}`) }))
     await flush()
     expect(screen.getByRole('alert').textContent).toBe(en['error.generic'])
+  })
+
+  it('sends one change when a second one arrives before the page redraws', async () => {
+    const port = scripted()
+    port.decide.mockReturnValue(Promise.withResolvers<Answer>().promise)
+    const { open } = await shell(port)
+    await open()
+    const reject = screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^${en['action.reject']}`) })
+    act(() => {
+      reject.click()
+      reject.click()
+    })
+    expect(port.decide).toHaveBeenCalledOnce()
   })
 
   it('sends nothing once the view\'s access has ended', async () => {

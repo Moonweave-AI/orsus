@@ -97,6 +97,19 @@ it('coalesces concurrent project executions into one target page and exact case'
   expect(await registry.ensureVerificationCase(input, () => {})).toEqual(first)
 })
 
+it('closes the assignment notice of a person whose verification task returns to the verifier', async () => {
+  const { registry, input, space } = await fixture()
+  const { taskId } = await registry.ensureVerificationCase(input, () => {})
+  const member = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')
+  const meta = registry.snapshot(space.id).taskMeta.find(item => item.pageId === taskId)
+  await registry.saveTask(taskId, meta?.revision ?? 1, { ownerPrincipalId: member.principalId })
+  const assignments = () => registry.listAddressedNotices(space.id, member.principalId).filter(row => row.kind === 'assignment')
+  expect(assignments()).toHaveLength(1)
+  await registry.ensureVerificationCase({ ...input, projectRunId: 'execution-b' }, () => {})
+  expect(registry.snapshot(space.id).taskMeta.find(item => item.pageId === taskId)?.ownerPrincipalId).toBe(input.spec.assigneeAgentId)
+  expect(assignments().filter(row => row.archivedAt === null)).toEqual([])
+})
+
 it('restores ordered reader visits without exposing verification descendants in ordinary navigation', async () => {
   const { registry, input, ctx, root, space, project, business } = await fixture()
   const reader = await registry.inviteMember(space.id, 'owner', 'Reader', 'member', 'fixture-password')

@@ -31,6 +31,8 @@ export interface VerificationHost {
     readonly reportRefs: readonly { readonly pageId: string; readonly revisionId: string }[]
     readonly reviewedInputs: readonly { readonly pageId: string; readonly revisionId: string }[] }
   changed(spaceId: string): void
+  /** Called after a stored change moves a task's agreement ownership, so notices to the previous owner close. */
+  ownerChanged(spaceId: string, taskId: string, owner: string, previous: string): Promise<void>
   fail(code: 'page/not-found' | 'page/revision-conflict' | 'page/forbidden' | 'task/active-run', message: string): never
 }
 
@@ -202,8 +204,10 @@ export class Verifications {
           { kind: 'verification-case', caseId, taskId }, { createdAt: now, createdBy: input.actorId })
         }
         const assigned = tx.table('pages').get(taskId), agreement = tx.table('task_meta').get(taskId)
+        let movedFrom: string | null = null
         if (assigned?.assigneeAgentId === spec.assigneeAgentId && agreement !== undefined
           && agreement.ownerPrincipalId !== spec.assigneeAgentId) {
+          movedFrom = agreement.ownerPrincipalId
           tx.table('task_meta').put(taskId, { ...agreement, ownerPrincipalId: spec.assigneeAgentId, revision: agreement.revision + 1 })
         }
         tx.table('verification_targets').put(targetId, { projectId: input.projectId, spaceId: project.spaceId,
@@ -216,9 +220,14 @@ export class Verifications {
             && row.state === 'active') tx.table('verification_attachments').put(id, { ...row, state: 'superseded' })
         }
         tx.table('verification_attachments').put(attachmentId, receipt)
-        return { receipt: { id: attachmentId, ...receipt }, changed: true, spaceId: project.spaceId }
+        return { receipt: { id: attachmentId, ...receipt }, changed: true, spaceId: project.spaceId,
+          reassigned: movedFrom === null ? undefined : { taskId, owner: spec.assigneeAgentId, previous: movedFrom } }
       })
       if (result.changed) this.host.changed(result.spaceId)
+      if (result.reassigned !== undefined) {
+        const { taskId, owner, previous } = result.reassigned
+        await this.host.ownerChanged(result.spaceId, taskId, owner, previous)
+      }
       return structuredClone(result.receipt)
     } finally { if (changingCase) this.switching.delete(targetId) }
   }
