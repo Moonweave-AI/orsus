@@ -19,7 +19,7 @@ kind: "package-reference"
 - [延伸阅读](#further-exploration)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
-- [开发笔记](#dev-note)
+- [开发备注](#dev-note)
 
 -----
 
@@ -62,13 +62,7 @@ kind: "package-reference"
 | `create({ roleId? })` | 在侧边预览中显示新建表单，并预选一个空缺角色。尚未完成的创建保留其原有字段。 |
 | `subscribe(listener)` | 在通过这些视图新建、配置、暂停、归档、恢复智能体或变更其角色之后调用监听器，包括结果未知的调用。返回销毁函数。 |
 
-```ts
-ctx.inject(['uiResidentAgents'], (child) => {
-  child.effect(() => child.uiResidentAgents.subscribe(reload), 'my-page: agent changes')
-  openDrawer = (id) => child.uiResidentAgents.open(id)
-  createAgent = (roleId) => child.uiResidentAgents.create(roleId === undefined ? {} : { roleId })
-})
-```
+使用方用 `ctx.inject(['uiResidentAgents'], …)` 等待该服务，并通过 `ctx.effect` 注册 `subscribe` 返回的销毁函数，这样卸载使用方时会移除其监听器。
 
 本包注册侧边预览类型 `resident` 和 `resident-new`、它们的 `shell.peek` 主体，以及预览展开命令所打开的 `resident-agent` 主面板。这些视图在没有 Space 访问权限时显示登录提示，访问权限变化时重新挂载。`resident.profile` 和 `resident.profile.directory` 插槽在自行控制访问的页面内渲染同一档案；两者接收 `residentId`，并可选接收 `goBack`、`openSession`、`showInOrganization` 和 `extraActions`。其他所有者属性会被忽略，`resident.charter.creator` 没有占用者。
 
@@ -128,7 +122,7 @@ ctx.inject(['uiResidentAgents'], (child) => {
 - **记忆** —— 档案不显示记忆事实。控制器的 `listFacts` 和 `correctFact` 没有浏览器调用方。
 
 <a id="dev-note"></a>
-### 开发笔记
+### 开发备注
 
 <details>
 <summary>维护者工作背景——点击展开</summary>

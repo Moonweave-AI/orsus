@@ -33,8 +33,20 @@
   en: de60d5d78268b3b6
   zh: e6fb7e407e7bc1ea
 /moonweaveai-dsh-experimental-workforce/model-experience:
-  en: 1e4b41296ba55285
-  zh: cf2c178b6619b231
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads:
+  en: ee279f75760b264a
+  zh: 5f1b772bbf10340b
+/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/what-the-model-sees:
+  en: 88cd974896d0e677
+  zh: e74dc71fa0a6d25f
+/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/token-effect:
+  en: d76e24712f06bc0d
+  zh: b62cff11229de411
+/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/kv-cache-effect:
+  en: ee7c5a74aeadeb44
+  zh: 9e2a6ded074f10ef
 /moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work:
   en: 574c3207b792a1b2
   zh: bf8316e88671c7eb
