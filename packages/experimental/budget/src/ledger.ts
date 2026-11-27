@@ -35,6 +35,37 @@ export function limitsFromDaily(
 }
 
 /**
+ * Move an account to a new daily limit without loosening a limit that was set apart from the old one. A monthly
+ * limit or breaker rate that the old daily limit derives follows the new one. Any other value, such as one given
+ * to `createAccount` or derived with other ratios, becomes a ceiling that later daily changes never exceed.
+ * @param account - stored account.
+ * @param dailyUsd - new daily limit in US dollars.
+ * @param ratios - monthly days and breaker fraction.
+ * @returns the account under the new daily limit, or `undefined` when {@link limitsFromDaily} cannot derive it.
+ */
+export function followDailyLimit(account: BudgetAccount, dailyUsd: number, ratios: DailyLimitRatios): BudgetAccount | undefined {
+  const next = limitsFromDaily(dailyUsd, ratios)
+  if (next === undefined) return undefined
+  const derived = limitsFromDaily(account.daily / 1_000_000, ratios)
+  const ceiling = (field: 'monthly' | 'breakerRate') =>
+    account.ceilings?.[field] ?? (account[field] === derived?.[field] ? undefined : account[field])
+  const monthly = ceiling('monthly')
+  const breakerRate = ceiling('breakerRate')
+  return {
+    ...account,
+    daily: next.daily,
+    monthly: Math.min(next.monthly, monthly ?? next.monthly),
+    breakerRate: Math.min(next.breakerRate, breakerRate ?? next.breakerRate),
+    ...monthly === undefined && breakerRate === undefined ? {} : {
+      ceilings: {
+        ...monthly === undefined ? {} : { monthly },
+        ...breakerRate === undefined ? {} : { breakerRate },
+      },
+    },
+  }
+}
+
+/**
  * Convert a US dollar amount to micros.
  * @param usd - amount in US dollars.
  * @returns the rounded amount, which may exceed the safe integer range.

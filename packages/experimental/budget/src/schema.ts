@@ -28,6 +28,7 @@ export const budgetAccountSchema: z.ZodType<BudgetAccount> = z.object({
   id: accountId,
   owner: ownerSchema,
   closed: z.boolean().optional(),
+  ceilings: z.object({ monthly: count.optional(), breakerRate: count.optional() }).optional(),
   daily: count,
   monthly: count,
   breakerRate: count,

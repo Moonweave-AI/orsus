@@ -1194,6 +1194,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   DutyLifecycleAdmission: 'duty.md',
   DutyLedgerRange: 'duty.md',
   DutyLedgerRecord: 'duty.md',
+  DutyTurnUsage: 'duty.md',
   AgentBusService: 'agent-bus.md',
   IntakeResult: 'workforce.md',
   CredentialGrantId: 'workforce.md',

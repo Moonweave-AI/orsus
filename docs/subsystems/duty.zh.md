@@ -33,7 +33,7 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 2. **route。** `targets` 非空时只考虑这些常驻 agent；否则考虑所有未归档的常驻 agent。当 duty 的某个触发规格的 `kind` 等于事件 kind，且规格 `config` 中的每个 `source`、`ref` 与 `topicHint` 键分别等于事件的 origin source、origin ref 与 topic hint 时，该 duty 成为候选。`config` 的其他键被忽略。没有候选则以 `no-route` 丢弃事件。管线只评估第一个候选；其余候选没有阶段记录，也没有账本条目。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **rule-filter。** 对（常驻 agent，duty）这一对依次检查：同一 `dedupeKey` 在 duty 的 `cooldownMs` 内已被准入，以 `duplicate` 丢弃；任何准入发生在 `cooldownMs` 内，以 `cooldown` 丢弃；时刻落在章程静默时段窗口内，则推迟；`maxActivationsPerDay` 与已配置的 `globalDailyActivationCap` 以 `daily-cap` 丢弃。上限为 0 表示关闭该检查。日期按 UTC 日期计算。
 4. **triage。** 没有通过 `setTriageHandler` 注册处理器时，该阶段为 `skip`。否则处理器收到一个 `TriageCandidate`，服务读取返回的第一个 `TriageDecision`。`act: false`，或处理器抛出异常，以 `triage-noop` 丢弃。返回的 `topicKey` 取代 duty 模板生成的键。
-5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。服务从不记录 token 用量，因此不会产生 `token-cap`。
+5. **admission。** 依次检查：`'all'` 或该常驻 agent 存在已存储的暂停记录，以 `paused` 丢弃；章程 `budget.dailyTokenLimit` 已用尽，以 `token-cap` 丢弃；打开的工作线程数已达 `maxConcurrentThreads`，以 `concurrency-limit` 丢弃。Token 用量来自[已记录的轮次用量](../../packages/experimental/duty/README.zh.md#usage-recording)。
 6. **execute。** 主题键是 triage 返回的键，或把 `{dutyId}`、`{kind}`、`{topicHint}` 与 `{dedupeKey}` 代入后的 duty `topicKey.template`。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行，同一常驻成员和职责一次只投递一个触发。钩子返回后，服务再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。复查失败时丢弃或推迟该事件，写入该决定，且不打开线程。线程打开并召回记忆之后、`followup` 之前，服务会再运行一次相同检查；未通过的触发会被丢弃或推迟，写入账本，且不入队。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。`openThread` 打开或恢复线程。当该 Agent 空闲且 `ctx.memory` 可用时，服务按 payload 中各文本块拼接后的文本召回最多 `memoryRecallLimit` 条事实，并把它们作为一条以 `[resident:memory]` 开头的用户消息注入。召回失败会被忽略，也不会被记录。服务通过 `followup` 将[带有固定格式的触发消息](../../packages/experimental/duty/README.zh.md#trigger-framing)排入队列。Agent 正在运行时得到 `coalesced`，空闲时得到 `activated`。两者都会记录去重时间与第 3 阶段读取的激活计数。
 
 <a id="trigger-message"></a>
@@ -59,7 +59,7 @@ Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 
 
 ## 账本
 
-`duty_ledger` 领域（版本 3）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。可选字段 `triageRef` 和 `cost` 未设置。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
+`duty_ledger` 领域（版本 3）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。`triageRef` 在可用时链接已记录的分流响应。可选字段 `usage` 和 `cost` 保存[已记录的轮次用量](../../packages/experimental/duty/README.zh.md#usage-recording)。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
 
 `ledger(resident, range)` 按从新到旧返回该常驻 agent 的记录，范围由可选的 `since`、`until` 与 `limit`（默认 100）限定。没有常驻 agent 的记录（例如 `invalid-event` 或 `no-route` 丢弃）不会被任何常驻 agent 查询返回。
 
@@ -144,6 +144,15 @@ deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>
  * @returns matching ledger records, ordered newest first.
  */
 ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+/**
+ * Read the turn usage recorded on a resident's ledger rows, direct-message rows included, by the time the
+ * usage was reported rather than the time of the triggering event.
+ * @param resident - resident whose usage to read.
+ * @param since - earliest usage time to return.
+ * @returns matching turn usage in no particular order.
+ */
+usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
 /**
  * Pause admissions for a target.

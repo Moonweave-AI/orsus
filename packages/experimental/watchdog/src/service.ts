@@ -191,7 +191,7 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
   }
 
   /**
-   * Compare each resident's recorded cost in the window with its daily cost budget.
+   * Compare the fees Duty recorded for each resident's turns in the window with its daily cost budget.
    * @param params - window length.
    * @returns one entry per resident with a daily cost budget; empty without the resident or duty services.
    */
@@ -199,23 +199,23 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     const residents = this.ctx.get('residents')
     const duties = this.ctx.get('duties')
     if (residents === undefined || duties === undefined) return []
-    const range = this.ledgerRange(params.windowMinutes, WATCHDOG_LEDGER_LIMIT)
+    const { since } = this.ledgerRange(params.windowMinutes, WATCHDOG_LEDGER_LIMIT)
     const rates: ResidentSpendRate[] = []
     for (const resident of residents.list()) {
       const dailyBudget = resident.charter.budget.dailyCostLimitUsd
       if (dailyBudget === undefined) continue
-      const records = await duties.ledger(resident.id, range)
-      let subtotal: number | null = records.length === 0 ? 0 : null
+      const turns = await duties.usageSince(resident.id, since)
+      let subtotal: number | null = turns.length === 0 ? 0 : null
       let unmeasuredRecords = 0
-      for (const record of records.slice(0, WATCHDOG_LEDGER_LIMIT)) {
-        if (record.cost === undefined) unmeasuredRecords++
-        else subtotal = (subtotal ?? 0) + record.cost
+      for (const turn of turns) {
+        if (turn.costUsd === undefined) unmeasuredRecords++
+        else subtotal = (subtotal ?? 0) + turn.costUsd
       }
       rates.push({
         residentId: resident.id,
         spendInWindow: subtotal,
         unmeasuredRecords,
-        truncated: records.length > WATCHDOG_LEDGER_LIMIT,
+        truncated: false,
         dailyBudget,
       })
     }

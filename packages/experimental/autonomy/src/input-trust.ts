@@ -61,6 +61,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
  */
 export const residentInputTrustProjection = {
   key: 'residentInputTrust',
+  // Increase whenever `inputTrustOf` classifies any message differently, so stored state is folded again.
   stateVersion: 1,
   stateSchema: z.object({ unverified: z.boolean() }),
   init: () => ({ unverified: false }),

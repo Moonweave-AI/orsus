@@ -257,6 +257,18 @@ describe('ticket-mod: a mod-registered tool, prompt context, and a turn.complete
     ])
     expect(toolResult(agent)).toBeUndefined()
   })
+
+  it('drops the owner mark from a prompt it edits, because the mark covers only the submitted text', async () => {
+    const adapter = new MockAdapter([textResponse('ok')])
+    const h = await harness(['ticket-mod'], adapter)
+    const agent = await h.agent()
+    // The Session Controller records the field on prompts the owner submits; this package does not declare it.
+    const source = { kind: 'user' as const, rpcId: 'request-1', ownerEntry: true }
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'open a PR' }], source }))
+    await agent.whenIdle()
+    const prompts = events(agent).flatMap(e => e.type === 'user/message' && e.data.source.kind === 'user' ? [e.data.source] : [])
+    expect(prompts).toEqual([{ kind: 'user', rpcId: 'request-1' }])
+  })
 })
 
 describe('prompt.submit: rewrite and drop', () => {

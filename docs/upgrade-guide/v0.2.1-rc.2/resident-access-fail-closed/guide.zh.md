@@ -11,7 +11,7 @@ description: "没有开放预算账户的常驻智能体被拒绝，A2A 默认�
 
 - 挂载预算后，没有开放账户的常驻智能体不能打开或使用线程、接收职责工作、运行步骤、发送模型请求，也不能担任离职接任者或 A2A 常驻智能体。此前版本在账户缺失时跳过检查。常驻线程的子智能体与分叉 Session 同样接受检查。
 - 当账户花费超过日限额或月限额、或速率熔断已触发时，新的常驻工作同样被拒绝（`BUDGET_LIMIT_EXCEEDED`）；重新开放账户不会清除二者。它们不是硬上限：花费在轮次结束时入账，且只计提供方报告的 `costUsd`（LLM 提供方中只有 `llm-cantilune` 设置它）。子智能体与分叉轮次现在记入常驻账户。
-- 常驻账户现在跟随章程的 `dailyCostLimitUsd`（加载时亦然）；日限额改变时，月限额与熔断限额由它推导。
+- 常驻账户现在跟随章程，因此升级后生效限额可能提高；见[花费限额](../resident-spend-limits/guide.zh.md)。
 - 预算配置拒绝未知键和 `null` 键。
 - `budget` 与 `workforce` 条目在启动时是必需的。组织系统 profile 设置新的常驻键 `requireBudgetAdmission` 和 `requireWorkforceAdmission`（默认 `false`），在对应所有者缺席时拒绝常驻智能体。
 - 离职对账失败时，Workforce 保持挂载、记录错误，并继续拒绝所有常驻智能体。

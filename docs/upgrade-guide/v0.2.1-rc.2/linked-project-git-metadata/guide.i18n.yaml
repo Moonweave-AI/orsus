@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/linked-project-git-metadata/guide.md
+/:
+  en: 2d5636f702e5f700
+  zh: d215c26c4a180286
+/linked-projects-refuse-git-metadata-writes:
+  en: 09595beb108a0653
+  zh: 469ea3bc11915b7e
+/linked-projects-refuse-git-metadata-writes/change:
+  en: 805af671ca9861c0
+  zh: 5ac6cf9ff8ebc66b
+/linked-projects-refuse-git-metadata-writes/migration:
+  en: 39fb4f9c9ecef18c
+  zh: 43618a41e3c78f74

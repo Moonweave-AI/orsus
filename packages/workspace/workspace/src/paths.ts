@@ -55,3 +55,23 @@ export async function realpathNormalize(path: string): Promise<string> {
   }
   return await realpath(path)
 }
+
+// HFS+ ignores these format characters anywhere in a name.
+const hfsIgnorable = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
+
+// Besides HFS+, Windows resolves trailing dots, trailing spaces, stream suffixes, and the short name to `.git`.
+function isRepositoryMetadata(name: string): boolean {
+  const base = name.replace(hfsIgnorable, '').replace(/:.*$/su, '').replace(/[. ]+$/u, '').toLowerCase()
+  return base === '.git' || base === 'git~1'
+}
+
+/**
+ * Whether any segment of a relative path names Git metadata on some supported filesystem: `.git` in
+ * any letter case, with code points HFS+ ignores, or as a Windows alias. Both `/` and `\` separate
+ * segments. The check is lexical, so callers that follow links also pass the resolved relative path.
+ * @param relativePath - path below a project root.
+ * @returns true when a project write through this path must be refused.
+ */
+export function namesRepositoryMetadata(relativePath: string): boolean {
+  return relativePath.split(/[\\/]/u).some(isRepositoryMetadata)
+}

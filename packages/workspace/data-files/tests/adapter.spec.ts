@@ -136,6 +136,31 @@ it.skipIf(process.platform === 'win32')('never follows linked directory entries 
   }
 })
 
+it('refuses to create, edit, move, or delete Git metadata', async () => {
+  const f = await fixture()
+  await mkdir(join(f.project, '.git')); await writeFile(join(f.project, '.git', 'config'), 'original')
+  await writeFile(join(f.project, 'plain.txt'), 'plain')
+  const children = await f.children()
+  const metadata = children.find(item => item.path === '.git')!
+  const plain = children.find(item => item.path === 'plain.txt')!
+  const config = (await f.children(metadata.target))[0]!
+  const root = await f.stat(f.root)
+  const attempts = [
+    { operationId: 'edit', type: 'edit' as const, target: config.target, expectedVersion: config.version.versionId, content: 'changed' },
+    { operationId: 'delete', type: 'delete' as const, target: metadata.target,
+      expectedVersion: (await f.stat(metadata.target)).version.versionId },
+    { operationId: 'create', type: 'create' as const, target: f.root, objectKind: 'container' as const,
+      expectedVersion: root.version.versionId, name: '.G\u200cit' },
+    { operationId: 'rename', type: 'rename' as const, target: plain.target, expectedVersion: plain.version.versionId, name: 'GIT~1' },
+  ]
+  for (const operation of attempts) {
+    const receipt = await f.adapter.apply(f.access, operation, operation.operationId)
+    expect(receipt, operation.operationId).toMatchObject({ status: 'failed', failure: { status: 'forbidden' } })
+  }
+  expect(await readFile(join(f.project, '.git', 'config'), 'utf8')).toBe('original')
+  expect(await readFile(join(f.project, 'plain.txt'), 'utf8')).toBe('plain')
+})
+
 it('reports bounded retention failure without pretending historical bytes were retained', async () => {
   const f = await fixture({ maxRetainedFileBytes: 3 })
   await writeFile(join(f.project, 'large.txt'), 'four')

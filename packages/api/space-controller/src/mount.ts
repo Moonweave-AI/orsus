@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { lookup } from 'mime-types'
 import type { SpaceProjectDirectoryValue } from './types.ts'
 import { writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
+import { namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
 
 /** A project file the page renderer can show. */
 export type ProjectBody =
@@ -54,6 +55,18 @@ export async function resolveInside(root: string, relativePath: string): Promise
     throw new Error('path must stay inside the project')
   }
   return target
+}
+
+/**
+ * Whether a write must be refused because the requested path, or the file it resolves to through
+ * in-project links, is Git metadata.
+ * @param root - project directory.
+ * @param relativePath - path the caller requested.
+ * @param absolute - resolved destination from {@link resolveInside}.
+ * @returns true for Git metadata.
+ */
+export async function isProtectedProjectPath(root: string, relativePath: string, absolute: string): Promise<boolean> {
+  return namesRepositoryMetadata(relativePath) || namesRepositoryMetadata(relative(await realpath(root), absolute))
 }
 
 /**
@@ -258,15 +271,6 @@ export interface ProjectCreateHooks {
 // Encoding replaces an unpaired surrogate with U+FFFD, which would change the requested name or content.
 const unpairedSurrogate = /\p{Surrogate}/u
 
-// HFS+ ignores these format characters anywhere in a name.
-const hfsIgnorable = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
-
-// Besides HFS+, Windows resolves trailing dots, trailing spaces, stream suffixes, and the short name to `.git`.
-function isRepositoryMetadata(name: string): boolean {
-  const base = name.replace(hfsIgnorable, '').replace(/:.*$/su, '').replace(/[. ]+$/u, '').toLowerCase()
-  return base === '.git' || base === 'git~1'
-}
-
 /**
  * Admit a relative path for a new file. Every segment must name an entry literally, so `.`, `..`,
  * empty segments, backslashes, absolute paths, NUL, unpaired surrogates, and `.git` entries, including
@@ -278,7 +282,7 @@ function isRepositoryMetadata(name: string): boolean {
 export async function projectCreateTarget(root: string, relativePath: string): Promise<ProjectCreateTarget> {
   const names = relativePath.split('/')
   if (isAbsolute(relativePath) || relativePath.includes('\0') || relativePath.includes('\\') || unpairedSurrogate.test(relativePath)
-    || names.some(name => name === '' || name === '.' || name === '..' || isRepositoryMetadata(name))) {
+    || names.some(name => name === '' || name === '.' || name === '..' || namesRepositoryMetadata(name))) {
     throw new ProjectCreateError('invalid-path')
   }
   let rootReal: string

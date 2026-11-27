@@ -87,6 +87,7 @@ export async function boot(options: {
     onChange: () => () => undefined,
   }
   const duties: DutyService = {
+    usageSince: () => Promise.resolve([]),
     registerSource: () => () => undefined,
     deliverDirectMessage: () => Promise.reject(new Error('Rituals deliver trigger events.')),
     deliver: async (event) => {
@@ -105,6 +106,7 @@ export async function boot(options: {
     validateCharter: async () => undefined,
     provision: vi.fn<ResidentService['provision']>(),
     get: id => known.has(id) ? { id, name: `Name ${id}` } as ResidentView : undefined,
+    lastNamedDailyCostLimitUsd: () => undefined,
     list: () => [],
     amendCharter: vi.fn<ResidentService['amendCharter']>(),
     openThread: vi.fn<ResidentService['openThread']>(),

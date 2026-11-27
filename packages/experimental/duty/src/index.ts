@@ -28,6 +28,7 @@ export * from './quiet-hours.ts'
 export * from './routing.ts'
 export * from './rule-filter.ts'
 export * from './admission.ts'
+export * from './usage.ts'
 export * from './execution.ts'
 export * from './service.ts'
 export * from './triage.ts'
@@ -197,6 +198,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       await triage.close()
       await service.drain()
     }
+    yield ctx.on('session/event', (session, event) => { void service.observeUsage(session, event) })
     let dispatchReady = Promise.resolve()
     if (ctx.get('scheduleDispatch') === undefined) {
       const scheduler = ctx.plugin(ScheduleDispatchService)

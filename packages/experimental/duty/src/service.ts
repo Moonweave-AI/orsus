@@ -8,8 +8,9 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import { classifyTopicKey, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { classifyTopicKey, residentBindingForSession, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
@@ -18,9 +19,10 @@ import { evaluateDirectMessageRule, evaluateRuleFilter, type DutyRuleState, type
 import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.ts'
 import { deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
+import { TurnUsageFold } from './usage.ts'
 import type {
   AdmissionDecision, AdmittedTrigger, DirectMessage, DirectMessageDecision, DirectMessageDropped, DropReason, DroppedDecision,
-  DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
+  DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyTurnUsage,
   DutyLifecycleAdmission, DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
@@ -79,7 +81,9 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly pendingActivations = new Set<PendingActivation>()
   private readonly admissionHooks = new Set<DutyAdmissionHook>()
   private readonly admissionTails = new Map<string, Promise<void>>()
-  private readonly residentTokensUsed = new Map<string, number>()
+  private readonly turnUsage = new TurnUsageFold()
+  /** Orders the read and write that add one turn's usage to a ledger row. */
+  private usageWrites: Promise<void> = Promise.resolve()
   private readonly deferredTimers = new Map<string, TimerHandle>()
   private readonly deliveries = new Set<Promise<unknown>>()
   /** Direct messages already queued, keyed by resident and message id. */
@@ -117,9 +121,79 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     this.sources.clear()
   }
 
-  /** Wait for accepted deliveries to finish their ledger writes before closing storage. */
+  /** Wait for accepted deliveries and observed turn usage to finish their ledger writes before closing storage. */
   async drain(): Promise<void> {
     await Promise.allSettled(this.deliveries)
+    await this.usageWrites
+  }
+
+  /**
+   * Record the usage a committed Session event reports on the delivery that its work thread is serving.
+   * Sessions outside a thread that a delivery reached are ignored. A failed write is logged; the daily token
+   * limit and the spending rate then miss that turn until a later sample of it is stored.
+   * @param session - Session that committed the event.
+   * @param event - committed event.
+   * @returns after the write settles, or immediately when the event reports nothing.
+   */
+  observeUsage(session: Session, event: SessionEvent): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    if (event.type === 'turn/end') this.turnUsage.forget(session.id)
+    const usage = this.turnUsage.observe(session.id, event)
+    if (usage === undefined) return Promise.resolve()
+    // A turn can report usage before the delivery that queued it has written its row.
+    const delivering = [...this.deliveries]
+    this.usageWrites = this.usageWrites.then(async () => {
+      await Promise.allSettled(delivering)
+      await this.storeUsage(session, usage)
+    }).catch((error: unknown) => {
+      this.ctx.logger.error(`duty: usage of session '${usage.sessionId}' turn ${usage.turn} was not recorded; `
+        + 'the daily token limit and the spending rate do not include it.', error)
+    })
+    return this.usageWrites
+  }
+
+  /** @inheritDoc */
+  usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]> {
+    const results: DutyTurnUsage[] = []
+    for (const [, record] of this.domain.table('ledger').entries()) {
+      if (record.residentId !== resident) continue
+      for (const usage of record.usage ?? []) if (usage.at >= since.getTime()) results.push(usage)
+    }
+    return Promise.resolve(results)
+  }
+
+  private async storeUsage(session: Session, usage: DutyTurnUsage): Promise<void> {
+    const bindings = this.ctx.get('residentBindings')
+    const threadId: SessionId = bindings === undefined ? session.id
+      : residentBindingForSession(bindings, session, id => this.ctx.get('sessions')?.get(id))?.sessionId ?? session.id
+    const table = this.domain.table('ledger')
+    const sameTurn = (other: DutyTurnUsage) => other.sessionId === usage.sessionId && other.turn === usage.turn
+    let latest: DutyLedgerRecord | undefined
+    let charged: DutyLedgerRecord | undefined
+    for (const [, record] of table.entries()) {
+      const { decision } = record
+      if ((decision.decision !== 'activated' && decision.decision !== 'coalesced') || decision.sessionId !== threadId) continue
+      if (record.usage?.some(sameTurn)) charged = record
+      if (latest === undefined || record.createdAt >= latest.createdAt) latest = record
+    }
+    const row = charged ?? latest
+    if (row === undefined) return
+    const turns = [...(row.usage ?? []).filter(other => !sameTurn(other)), usage]
+    const fees = turns.flatMap(turn => turn.costUsd === undefined ? [] : [turn.costUsd])
+    await table.put(row.id, {
+      ...row, usage: turns, ...fees.length === 0 ? {} : { cost: fees.reduce((sum, fee) => sum + fee, 0) },
+    })
+  }
+
+  private tokensUsed(residentId: ResidentId, dayKey: string): number {
+    let tokens = 0
+    for (const [, record] of this.domain.table('ledger').entries()) {
+      if (record.residentId !== residentId) continue
+      for (const usage of record.usage ?? []) {
+        if (new Date(usage.at).toISOString().startsWith(dayKey)) tokens += usage.tokens
+      }
+    }
+    return tokens
   }
 
   // --- DutyRuleState interface methods ---
@@ -192,7 +266,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     return evaluateAdmissionCheck(
       residentId, charter, id => this.isPaused(id), this.residents, this.options.maxConcurrentThreads,
-      this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0, { topicKey, pendingTopics }, triggerBudget,
+      charter.budget.dailyTokenLimit === undefined ? 0 : this.tokensUsed(residentId, dayKey),
+      { topicKey, pendingTopics }, triggerBudget,
     )
   }
 

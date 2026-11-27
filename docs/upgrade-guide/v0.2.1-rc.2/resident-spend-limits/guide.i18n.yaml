@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/resident-spend-limits/guide.md
+/:
+  en: 02f588e8e51cb54a
+  zh: 4f7a420a3ca499f1
+/resident-spend-and-token-limits-take-effect:
+  en: 6769883b1bb7032e
+  zh: 80ee6d1f7d0b1343
+/resident-spend-and-token-limits-take-effect/change:
+  en: fbae3eeeb852d2f9
+  zh: aabce6a7b063fbef
+/resident-spend-and-token-limits-take-effect/migration:
+  en: 720b2c0d9001f783
+  zh: c4a2d13d28a55224

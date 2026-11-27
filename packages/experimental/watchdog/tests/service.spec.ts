@@ -151,28 +151,28 @@ describe('WatchdogHostServiceImpl', () => {
   it('sums ledger cost in the window for residents with a daily cost budget', async () => {
     const { ctx, service } = await hostHarness()
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([])
-    const ledger = vi.fn(async () => [{ cost: 0.5 }, { cost: undefined }, { cost: 1.5 }])
+    const usageSince = vi.fn(async () => [{ costUsd: 0.5 }, {}, { costUsd: 1.5 }])
     ctx.provide('residents', { list: () => [resident('r1', 96), resident('r2')] } as never)
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([])
-    ctx.provide('duties', { ledger } as never)
+    ctx.provide('duties', { usageSince } as never)
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([
       { residentId: ResidentId('r1'), spendInWindow: 2, unmeasuredRecords: 1, truncated: false, dailyBudget: 96 },
     ])
-    expect(ledger).toHaveBeenCalledWith(ResidentId('r1'), { since: new Date(START - 15 * 60_000), until: new Date(START), limit: 101, directMessages: true })
+    expect(usageSince).toHaveBeenCalledWith(ResidentId('r1'), new Date(START - 15 * 60_000))
   })
 
-  it('distinguishes a fully unmeasured window, a complete empty window, and a truncated subtotal', async () => {
+  it('distinguishes a fully unmeasured window, a complete empty window, and many measured turns', async () => {
     const { ctx, service } = await hostHarness()
     ctx.provide('residents', { list: () => [resident('unknown', 96), resident('empty', 96), resident('busy', 96)] } as never)
-    ctx.provide('duties', { ledger: async (id: ResidentId) => {
-      if (id === 'unknown') return [{ cost: undefined }]
+    ctx.provide('duties', { usageSince: async (id: ResidentId) => {
+      if (id === 'unknown') return [{ tokens: 5 }]
       if (id === 'empty') return []
-      return Array.from({ length: 101 }, () => ({ cost: 1 }))
+      return Array.from({ length: 101 }, () => ({ costUsd: 1 }))
     } } as never)
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([
       { residentId: 'unknown', spendInWindow: null, unmeasuredRecords: 1, truncated: false, dailyBudget: 96 },
       { residentId: 'empty', spendInWindow: 0, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
-      { residentId: 'busy', spendInWindow: 100, unmeasuredRecords: 0, truncated: true, dailyBudget: 96 },
+      { residentId: 'busy', spendInWindow: 101, unmeasuredRecords: 0, truncated: false, dailyBudget: 96 },
     ])
   })
 

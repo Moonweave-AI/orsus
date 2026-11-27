@@ -617,7 +617,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     /** The caller cannot access the linked project or this host does not own its mount. */
     'space-project/forbidden': { readonly spaceId: string; readonly mountId: string | null }
     /** The path leaves its linked root or no longer identifies a regular source file. */
-    'space-project/invalid-path': { readonly relativePath: string }
+    'space-project/invalid-path': { readonly relativePath: string; readonly reason?: 'repository-metadata' }
     /** A download cannot finish because its source no longer matches the loaded file. */
     'space-project/changed': {}
     /** This Host has no available native desktop opener. */

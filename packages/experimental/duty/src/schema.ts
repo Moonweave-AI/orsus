@@ -153,6 +153,13 @@ export const dutyLedgerRecordSchema: z.ZodType<DutyLedgerRecord> = z.object({
   // The direct-message schema comes first: the duty schema would strip `route` from a dropped record.
   decision: z.union([directMessageDecisionSchema, admissionDecisionSchema]),
   cost: z.number().nonnegative().optional(),
+  usage: z.array(z.object({
+    sessionId,
+    turn: z.number().int().nonnegative(),
+    at: epochMs,
+    tokens: z.number().int().nonnegative(),
+    costUsd: z.number().nonnegative().optional(),
+  })).optional(),
   createdAt: epochMs,
 })
 

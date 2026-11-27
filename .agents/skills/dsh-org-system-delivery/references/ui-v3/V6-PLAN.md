@@ -70,13 +70,9 @@ These fail without the batch-2 changes, so final gates must fix them. The list c
 - Session snapshots: `cordis-inspect-resident` and `resident-identity`.
 
 ## Follow-ups found in review
-Each item is open. The first two must be closed before release.
+Each item is open.
 
-- `auto-review` gives the quoted chat context of an escalated work session the human-instruction role, so quoted text can authorize a medium-risk call when a user enables that optional reviewer. Give the quoted segment the fact role, and cover a delegated child prompt that copies the quote.
-- `space.saveProject` has no repository-metadata filter, so a mount writer can rewrite `.git` content through it.
-- Budget: a failed limit write followed by an approved removal restores the older stored limit; a daily-limit change re-derives monthly and breaker limits from default ratios, which can loosen stricter ones; the upgrade guide must say an effective limit can rise on upgrade.
 - Budget: limits are charged at turn end, only providers that report a cost are counted, and compaction, title and review calls appear uncharged. Add per-step charging or keep documenting these as soft limits.
-- Duty rows record no cost or token use, so the daily token limit and the watchdog spending-rate breaker cannot trip.
 - Approval cancellation (fixed after the owner authorized it): a clicked approval now follows the member identity, not the permission-refresh signal. It is cancelled on sign-out, another member or Space, a lost lease, a new connection generation, a refused, failed, empty or different local-owner lookup, lost availability, or disposal; the 15 s limit stays. The Client can send while a permission refresh is still pending, so the Host's membership and recipient checks are what refuse a decision after permission loss.
 - Approval text: an item's title and body render without the invisible-character marking used for tool-call arguments; `list` returns full arguments for settled rows too; check the approval shown for the controller's own `inbox.decide` call.
 - Resident main thread: a Space or Teams send injects native context and permanently ends prompt verification for that thread. Show the reason or offer a clean thread.
@@ -88,3 +84,4 @@ Each item is open. The first two must be closed before release.
 - Automations: acknowledge the persisted `binding` rule field; review the added `automationsPage/disable` peer endpoint; rules have only a dry run, not a run-now action; a rule is toggled through the editor and Save; `TaskManagerPage.tsx` keeps an unused split-pane path.
 - Agent profile: three archive and restore tests fail with a session flush error, possibly because dependencies were installed without build scripts (unverified); confirm after a full build.
 - Agent profile: `resident_charter_propose` proposals have no apply path; memory correction has no browser caller (`listFacts`, `correctFact`); sending a message from the profile waits for a direct-channel seam; role assignment keeps a narrow race; a reload loses drafts and pending retries.
+- Budget: effective limits can still rise on upgrade (a stricter stored daily limit yields to the charter); no API raises a persisted ceiling; with no charter limit a looser hand-created account falls back to the last named value. Duty usage excludes triage, threads without deliveries, pre-upgrade turns and pruned rows.

@@ -241,6 +241,19 @@ export interface DirectMessageDropped extends DirectMessageRoute {
 export type DirectMessageDecision =
   | DirectMessageActivated | DirectMessageCoalesced | DirectMessageDeferred | DirectMessageDropped
 
+/** Model usage that one turn of a resident work thread, or of a Session descended from it, recorded. */
+export interface DutyTurnUsage {
+  /** Session that ran the turn. */
+  readonly sessionId: SessionId
+  readonly turn: number
+  /** Time of the latest usage sample (epoch milliseconds). */
+  readonly at: number
+  /** Provider-reported uncached input, cache read, cache write, and output tokens. */
+  readonly tokens: number
+  /** Provider-reported fee in US dollars; absent when no sample of the turn reports one. */
+  readonly costUsd?: number | undefined
+}
+
 /** Stored duty admission record in the duty ledger. */
 export interface DutyLedgerRecord {
   /** Unique id for this ledger entry. */
@@ -265,8 +278,13 @@ export interface DutyLedgerRecord {
   readonly triageRef?: string | undefined
   /** Final admission decision. A direct-message decision carries `route` and no duty id. */
   readonly decision: AdmissionDecision | DirectMessageDecision
-  /** Model or execution cost when known. */
+  /** Sum in US dollars of the fees in `usage`; absent while none of them reports a fee. */
   readonly cost?: number | undefined
+  /**
+   * Turns charged to this delivery: each turn of its work thread and of that thread's descendants is
+   * charged to the latest delivery recorded for the thread when the turn first reports usage.
+   */
+  readonly usage?: readonly DutyTurnUsage[] | undefined
   /** When this ledger record was written (epoch milliseconds). */
   readonly createdAt: number
 }
@@ -405,6 +423,15 @@ export interface DutyService {
    * @returns matching ledger records, ordered newest first.
    */
   ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+  /**
+   * Read the turn usage recorded on a resident's ledger rows, direct-message rows included, by the time the
+   * usage was reported rather than the time of the triggering event.
+   * @param resident - resident whose usage to read.
+   * @param since - earliest usage time to return.
+   * @returns matching turn usage in no particular order.
+   */
+  usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
   /**
    * Pause admissions for a target.
