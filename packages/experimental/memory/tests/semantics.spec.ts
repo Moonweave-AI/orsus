@@ -16,7 +16,7 @@ function fact(id: string, validFrom: number, extra: Partial<MemoryFact> = {}): M
 function item(id: string, score: number, validFrom = 1, extra: Partial<MemoryFact> = {}): MemoryItem {
   return { ...fact(id, validFrom, extra), score, untrustedMarker: extra.trust === 'untrusted' }
 }
-const spec = (extra: Partial<RecallSpec> = {}): RecallSpec => ({ resident, text: '', entities: [], asOf: at(10), limit: 10, minTrust: 'untrusted', ...extra })
+const spec = (extra: Partial<RecallSpec> = {}): RecallSpec => ({ resident, text: '', entities: [], asOf: at(10), limit: 10, minTrust: 'untrusted', recordUse: true, ...extra })
 
 describe('isCurrentAt', () => {
   it('holds from validFrom inclusive until invalidAt exclusive', () => {
@@ -59,11 +59,11 @@ describe('trust', () => {
 describe('resolveRecallQuery', () => {
   const now = at(12)
   it('fills every omitted field explicitly', () => {
-    expect(resolveRecallQuery({ resident, text: 'q', limit: 3 }, now)).toEqual({ resident, text: 'q', entities: [], asOf: now, limit: 3, minTrust: 'untrusted' })
+    expect(resolveRecallQuery({ resident, text: 'q', limit: 3 }, now)).toEqual({ resident, text: 'q', entities: [], asOf: now, limit: 3, minTrust: 'untrusted', recordUse: true })
   })
   it('keeps supplied fields', () => {
-    expect(resolveRecallQuery({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified' }, now))
-      .toEqual({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified' })
+    expect(resolveRecallQuery({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified', recordUse: false }, now))
+      .toEqual({ resident, text: 'q', entities: ['x'], asOf: at(2), limit: 1, minTrust: 'verified', recordUse: false })
   })
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])('rejects limit %s', (limit) => {
     expect(() => resolveRecallQuery({ resident, text: 'q', limit }, now)).toThrow(expect.objectContaining({ code: 'MEMORY_INVALID_REQUEST' }))

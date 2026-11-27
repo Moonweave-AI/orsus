@@ -6,8 +6,10 @@
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/dsh-api-session-controller/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-working-directory'
@@ -17,6 +19,7 @@ import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
+import { residentInputTrustProjection } from './input-trust.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import type { AutonomyService } from './types.ts'
 
@@ -27,6 +30,7 @@ export * from './classifier.ts'
 export * from './enforcement.ts'
 export * from './errors.ts'
 export * from './inbox.ts'
+export * from './input-trust.ts'
 export * from './service.ts'
 export * from './types.ts'
 
@@ -46,6 +50,17 @@ export interface Config {
   fallbackApprovers: string[]
   /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
   maxArgumentChars: number
+  /**
+   * Longest JSON text of a call's arguments a human can approve. An approval item carries the whole text,
+   * so a longer call is refused instead of being approved unseen.
+   */
+  maxApprovalArgumentChars: number
+  /**
+   * Whether a prompt the Host owner submits in a resident's own thread lifts the untrusted-input limit for
+   * that turn, while the Session log holds no unverified input. When false, only a Host producer that calls
+   * `noteInput` lifts it.
+   */
+  verifyHumanPrompts: boolean
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -56,6 +71,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   mergeDeployPatterns: z.array(z.string().min(1)).default([...DEFAULT_MERGE_DEPLOY_PATTERNS]),
   fallbackApprovers: z.array(z.string().min(1)).default([]),
   maxArgumentChars: z.number().step(1).min(16).default(2000),
+  maxApprovalArgumentChars: z.number().step(1).min(16).default(100_000),
+  verifyHumanPrompts: z.boolean().default(false),
 })
 
 /** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
@@ -136,6 +153,11 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     config.mergeDeployPatterns,
     session => ctx.sessions.get(session.id) === session,
     resident => caps.capOf(resident),
+    // A delegated child takes its prompt from the parent Agent, so only the resident's own thread qualifies.
+    session => config.verifyHumanPrompts && session.header.parentSession === undefined
+      && session.header.origin !== 'subagent' && ctx.residentBindings.boundResidentId(session.id) !== undefined,
+    // Without the projection registry nothing shows that the log is clean, so no prompt verifies.
+    session => ctx.get('sessionProjections')?.stateOf(session, 'residentInputTrust')?.unverified !== false,
   )
   ctx.effect(function* () {
     yield () => domain.close()
@@ -146,7 +168,12 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
       return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
     }).dispose
-    yield registerAutonomyEnforcement(ctx, service)
+    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars })
+    yield ctx.inject(['sessionProjections'], (projectionCtx) => {
+      projectionCtx.sessionProjections.register(residentInputTrustProjection)
+    }).dispose
+    // Recorded whether or not prompts verify, so turning verification on does not reject earlier owner prompts.
+    yield ctx.on('api-session/records-owner-prompt', (sessionId, next) => ctx.residentBindings.boundResidentId(sessionId) !== undefined || next())
     yield ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
     yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
     yield ctx.provide('autonomy', service)

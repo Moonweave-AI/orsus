@@ -46,7 +46,7 @@ kind: "package-reference"
 
 ### 工具的行为
 
-- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。
+- **`memory_recall { query, limit? }`** 按匹配程度从高到低返回调用时刻成立的事实，每条带有来源 Session 事件、可信等级、`untrusted` 标记和取整后的分数。`limit` 参数的描述写明配置中的默认值与最大值。结果写明所用的 limit。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。查询仍会发送给提供方，提供方可能把它发送给嵌入服务。
 - **`memory_remember { statement, entities, validFrom? }`** 为调用方 resident 存入一条事实。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源，并始终写入 `internal` 可信等级。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
 - **`memory_request_forget { factId, reason }`** 请 `ctx.residentMemory` 记录一条待处理请求。它从不使事实失效。对同一事实的重复请求会报告 `already-pending`。
 

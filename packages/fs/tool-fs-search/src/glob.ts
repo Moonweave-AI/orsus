@@ -351,6 +351,7 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     presentResult: presentGlobResult,
   })
   ctx.tools.register(tool)
+  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()

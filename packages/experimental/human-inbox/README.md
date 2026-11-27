@@ -58,8 +58,11 @@ The provider exposes a copy of its configured phrases through the optional read-
 | `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects invalid fields, blank titles, expiries that are due or past, and pressured approvals. |
 | `decide(id, decision, actor, note?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to. |
 | `get(id)` / `list(principal, section, page)` | Read one item, or list a human's items newest first with an optional section and state filter. |
+| `describeToolApproval(detail)` | Attaches the plugin and arguments to the approval item of one call and returns a claim: `approved()` is true once a human approved that item; `release()` drops the description. |
 | `audit(id)` | Reads the item's audit entries in append order. |
 | `onChange(listener)` | Observes `posted`, `decided`, and `expired` changes; returns a disposer. |
+
+An `approval` item posted by the answerer carries `toolCall`: `sessionId`, `callId`, `toolName`, and, when the requesting policy described the call with `describeToolApproval`, `pluginId` and `arguments` (the complete argument JSON text). An approval UI shows these fields and settles the item with `decide(id, 'approved' | 'rejected', { kind: 'human', principal })`; the decision applies to that call only. The urgency check does not scan `arguments`.
 
 Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assignment`, `reminder`, `brief`, and `alert`. The first four are decided with `approved` or `rejected`; the others are acknowledged with `done`. An item carries `to` (recipient principals), `from` (a member), `title`, `body`, `basis`, `section` (default: the kind), `state` (`open`, `approved`, `rejected`, `done`, or `expired`), `createdAt`, and optional `expiresAt`. `basis` holds the evidence shown beside the item: `trigger`, `triage`, `facts` (fact ids), and `diff`.
 
@@ -88,7 +91,7 @@ A timer sweeps open items every `expirySweepSeconds`, and `decide` checks the ex
 
 ### Approval answerer
 
-The `approval/request` listener runs before ordinary approval listeners. It delegates only Agents whose Session has no durable resident binding. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome. It checks the resident before posting and rechecks the binding and resident before returning `allowed-once`.
+The `approval/request` listener runs before ordinary approval listeners. It delegates only Agents whose Session chain has no durable resident binding, so a child or fork Session of a resident asks the resident's humans. For a bound resident it posts an `approval` item to the humans in the charter escalation or `fallbackApprovers` and waits for the outcome. It checks the resident before posting and rechecks the binding and resident before returning `allowed-once`.
 
 | Event | Answer |
 |---|---|
@@ -120,7 +123,7 @@ This package contributes no prompt text or tool declarations, so it has no KV ca
 
 These are current package constraints, not a task backlog:
 
-- An approval waiting in a stopped process is not resumed after a restart; its item stays open until it expires, and a decision then has no waiting tool call.
+- A tool call waiting for approval when the Host stops is not resumed. At the next start the inbox expires each open `approval` item that has a `toolCall`, with a `system` audit entry, so it cannot be approved afterwards. The model must issue the call again.
 - Recipients are fixed at post time; a later change of charter escalation does not re-address open items.
 - Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.
 

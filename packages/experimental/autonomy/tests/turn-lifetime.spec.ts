@@ -19,7 +19,7 @@ async function loopHost(emitRead = false) {
     execute: read,
   }
   ctx.tools.register(tool)
-  host.service.registerReadTool(tool)
+  host.ctx.tools.attestEffect(tool, { plugin: '@test/read', effect: 'read' })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)

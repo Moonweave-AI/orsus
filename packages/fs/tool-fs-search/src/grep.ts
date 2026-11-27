@@ -338,6 +338,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
     presentResult: presentGrepResult,
   })
   ctx.tools.register(tool)
+  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()

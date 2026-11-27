@@ -68,7 +68,7 @@ describe('autonomy over the real human inbox', () => {
       execute: () => { host.calls.push('inspect'); return Promise.resolve('ok') },
     }
     host.ctx.tools.register(definition)
-    host.service.registerReadTool(definition)
+    host.ctx.tools.attestEffect(definition, { plugin: '@test/read', effect: 'read' })
     expect((await host.run(agent, 'inspect')).isError).toBe(false)
     const { items } = host.inbox.list('alice', 'reports', { limit: 10 })
     expect(items).toHaveLength(1)

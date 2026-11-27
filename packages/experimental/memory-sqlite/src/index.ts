@@ -416,7 +416,7 @@ export class SqliteMemory extends MemoryService {
       recallWeight: candidate.recallWeight,
     }), this.config.untrustedRecallWeight))
     const selected = selectRecall(items, spec)
-    this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
+    if (spec.recordUse) this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
     return selected
   }
 

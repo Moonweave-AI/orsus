@@ -69,8 +69,13 @@
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-persona": "workspace:*",
     "@moonweaveai/dsh-skill-filesystem": "workspace:*",
+    "@moonweaveai/dsh-tool-bash": "workspace:*",
+    "@moonweaveai/dsh-tool-fs": "workspace:*",
+    "@moonweaveai/dsh-tool-fs-search": "workspace:*",
+    "@moonweaveai/dsh-tool-pwsh": "workspace:*",
     "@moonweaveai/dsh-tool-skill": "workspace:*",
-    "@moonweaveai/dsh-tool-todo": "workspace:*"
+    "@moonweaveai/dsh-tool-todo": "workspace:*",
+    "@moonweaveai/dsh-tool-web": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

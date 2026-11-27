@@ -46,7 +46,7 @@ A `defaultRecallLimit` above `maxRecallLimit` fails at load with `MEMORY_TOOL_IN
 
 ### What the tools do
 
-- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` marker, and a rounded score. The `limit` description states the default and maximum from the configuration. The result states the limit applied.
+- **`memory_recall { query, limit? }`** returns the facts that hold at the call instant, best match first, each with its source Session event, trust level, an `untrusted` marker, and a rounded score. The `limit` description states the default and maximum from the configuration. The result states the limit applied. `memory_recall` is attested as a read: unless the resident's permission for this plugin is `write`, the call asks the provider not to record the use, so recalled facts do not gain protection from decay. The query still goes to the provider, which can send it to its embedding service.
 - **`memory_remember { statement, entities, validFrom? }`** stores one fact for the calling resident. The tool fills the source from the calling Session and the `tool/call` event that carries the call, and always writes trust `internal`. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
 - **`memory_request_forget { factId, reason }`** asks `ctx.residentMemory` to record a pending request. It never invalidates a fact. A repeated request for the same fact reports `already-pending`.
 

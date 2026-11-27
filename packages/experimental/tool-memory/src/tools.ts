@@ -30,6 +30,11 @@ export interface MemoryToolDeps {
   /** Read at each call, so a provider that restarts is used from its next call. */
   readonly services: { readonly memory: MemoryService; readonly residentMemory: ResidentMemoryLink }
   readonly limits: MemoryToolLimits
+  /**
+   * Whether a recall by this resident may record the use of the returned facts, which postpones their decay.
+   * `memory_recall` is attested as a read, so it records nothing unless the resident may write this plugin.
+   */
+  readonly recordsUse: (resident: ResidentId) => boolean
   /** Where each call's `tool/call` event position is read; the plugin feeds it Session events. */
   readonly sources: CallSources
   /** The current instant; replaceable so tests control time. */
@@ -130,7 +135,7 @@ function recalledItem(item: MemoryItem) {
  * @param deps - services, limits, and clock.
  * @returns the three tool definitions, in registration order.
  */
-export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
+export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDefinition, ToolDefinition] {
   const { services, limits, sources, now } = deps
 
   const recall = defineTool({
@@ -149,7 +154,7 @@ export function createMemoryTools(deps: MemoryToolDeps): ToolDefinition[] {
       const limit = checkRecallLimit(args.limit, limits)
       const resident = await residentOf(deps, agent)
       exec.signal.throwIfAborted()
-      const items = await services.memory.recall({ resident, text: query, asOf: now(), limit })
+      const items = await services.memory.recall({ resident, text: query, asOf: now(), limit, recordUse: deps.recordsUse(resident) })
       return { limit, count: items.length, items: items.map(recalledItem) }
     },
     presentCall: presentRecallCall,

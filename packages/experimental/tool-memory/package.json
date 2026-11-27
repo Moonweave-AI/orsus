@@ -32,6 +32,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
@@ -44,6 +45,7 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
@@ -52,5 +54,10 @@
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    }
   }
 }

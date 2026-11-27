@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers.
+The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, shell, file, file search and web tools, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers, and [plugin permissions](../autonomy/README.md) decide which calls run.
 
 The automation rule creator uses a dedicated persona to draft the event, conditions and actions. The user reviews the proposal and selects its Space before enabling it.
 
@@ -60,7 +60,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 | Rows | Packages | Role |
 |---|---|---|
-| `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows, unchanged | Residents, memory, human approvals, and the profile controller. |
+| `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows; `autonomy` also sets `verifyHumanPrompts` | Residents, memory, human approvals, and the profile controller. |
 | `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; requisitions, probation, scorecards, and offboarding. The assembler provisions approved hires in the bound Space using the selected role template. Approved offboarding hands off open work, creates a private draft for owner review, revokes access, and archives the resident. Limits: 2 hires a week, 12 members per circle. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives`, `task-market` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md) | Shared objectives, and bids and awards. |

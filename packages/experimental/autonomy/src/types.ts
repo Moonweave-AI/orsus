@@ -8,7 +8,8 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
+import type { ToolApprovalClaim, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, ResidentId,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -185,6 +186,12 @@ export interface AutonomyInboxPort {
    * @param record - the invoked action.
    */
   postReport(record: AutonomyActionRecord): Promise<void>
+  /**
+   * Describe a call before requesting its approval, so the human reviews the plugin and the whole arguments.
+   * @param detail - identity and complete argument JSON of the call.
+   * @returns the claim that reports whether a human approved this call's inbox item.
+   */
+  describeApproval(detail: ToolApprovalDetail): ToolApprovalClaim
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */
@@ -208,21 +215,6 @@ export interface AutonomyService {
    * @returns an idempotent disposer for this registration.
    */
   registerWriteScope(resolver: WriteScopeResolver): () => void
-  /**
-   * Register one exact definition whose body only observes local state. The
-   * provider must perform its own read authorization and must not launch code,
-   * write, or contact an external endpoint through this definition.
-   * @param tool - the same definition registered with the tool runtime.
-   * @returns an idempotent disposer for this registration.
-   * @throws TypeError when the definition lacks an own execution function.
-   */
-  registerReadTool(tool: Readonly<ToolDefinition>): () => void
-  /**
-   * Read the current identity of a registered read tool.
-   * @param tool - the exact definition resolved by the tool runtime.
-   * @returns the process-local registration identity, if present.
-   */
-  readToolLease(tool: Readonly<ToolDefinition>): symbol | undefined
   /**
    * Provide the inbox operations; at most one provider is active.
    * @param port - the inbox operations.
@@ -270,12 +262,13 @@ export interface AutonomyService {
    * @param toolName - registered tool name.
    * @param input - parsed model arguments.
    * @param charter - the calling resident's charter.
-   * @param readTool - whether a live lease attests the exact resolved definition as read-only.
+   * @param effect - the provider-attested effect of this call. `read` classifies it as a read; `write` never
+   * classifies as a read; absent leaves classification to the declarations and classifiers.
    * @param tool - the definition the Agent resolves for the name, when known.
    * @returns every level that went into the result.
    */
   evaluate(
-    agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>,
+    agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>,
   ): AutonomyEvaluation
   /**
    * Decide an external action from the authorizer's allowance and the policy cap.

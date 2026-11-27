@@ -44,7 +44,7 @@ Host consumers can use `ctx.memoryExtractionEvidence.verifyCommittedExtraction(e
 
 ### Facts and time
 
-A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom` is when the statement became true, not when it was written. `recall` evaluates at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`, so `recall` with a past `asOf` returns facts that have since been invalidated. Results are ordered by descending `score`; ties rank the later `validFrom` first, then the smaller `FactId`.
+A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom` is when the statement became true, not when it was written. With `recordUse: false`, a provider changes no stored state for the call; the default records that the returned facts were used. `recall` evaluates at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`, so `recall` with a past `asOf` returns facts that have since been invalidated. Results are ordered by descending `score`; ties rank the later `validFrom` first, then the smaller `FactId`.
 
 `invalidate` sets `invalidAt` and keeps the row. `at` may be in the past or the future and must not precede the fact's `validFrom`. A fact is invalidated once; the first invalidation is kept. A write that carries `supersedes` invalidates the named fact at the new fact's `validFrom` in the same step, with the system actor `supersession`.
 

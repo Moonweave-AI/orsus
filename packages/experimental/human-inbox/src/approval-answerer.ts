@@ -4,8 +4,9 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import type { PrincipalId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
@@ -20,11 +21,11 @@ export interface ApprovalAnswererOptions {
 }
 
 /**
- * Answer `approval/request` for resident Agents by posting an `approval` item to the humans in the resident's
+ * Answer `approval/request` for resident Agents and their descendant Sessions by posting an `approval` item to the humans in the resident's
  * charter escalation (or the configured fallback) and waiting for a human decision, expiry, or cancellation.
  * This answerer runs before ordinary approval listeners. It delegates unbound Agents with `next()`.
  * A missing or archived resident, missing human recipient, or storage failure returns `unavailable`.
- * A human approval grants access only if the same Session is still bound to a current, non-archived resident.
+ * A human approval grants access only if the same Session still resolves to the same current, non-archived resident.
  * An urgency-pressured request returns `rejected`. A resident request already cancelled at admission creates no item.
  * @param ctx - context owning the listener; it is removed with the context.
  * @param inbox - inbox the items are posted to.
@@ -40,9 +41,17 @@ export function registerApprovalAnswerer(
   bindings: ResidentBindingService,
   options: ApprovalAnswererOptions,
 ): () => void {
+  const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
   return ctx.on('approval/request', async (req, next) => {
-    const session = req.agent.id
-    const resident = bindings.boundResidentId(session)
+    const session = req.agent.session
+    const owningSession = (): ResidentId | undefined => residentBindingForSession(bindings, session, getSession)?.residentId
+    let resident: ResidentId | undefined
+    try {
+      resident = owningSession()
+    } catch (error) {
+      ctx.logger.warn(`human-inbox: resident lookup for Session '${session.id}' failed: ${String(error)}`)
+      return next()
+    }
     if (resident === undefined) return next()
     if (req.signal?.aborted) return 'cancelled'
     const currentOwner = (): ResidentView | undefined => {
@@ -59,7 +68,7 @@ export function registerApprovalAnswerer(
     }
     const reason = req.reason ?? `Tool '${req.toolName}' needs approval.`
     try {
-      const item = await inbox.post({
+      const item = await inbox.postToolApproval({
         kind: 'approval',
         to,
         from: { kind: 'agent', resident },
@@ -68,9 +77,9 @@ export function registerApprovalAnswerer(
         basis: req.callId === undefined ? {} : { trigger: `tool call ${req.callId}` },
         section: 'approvals',
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
-      })
+      }, { sessionId: session.id, toolName: req.toolName, callId: req.callId })
       const outcome = await inbox.awaitOutcome(item.id, req.signal)
-      if (outcome === 'allowed-once' && (bindings.boundResidentId(session) !== resident || currentOwner() === undefined)) {
+      if (outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
         return 'unavailable'
       }
       return outcome

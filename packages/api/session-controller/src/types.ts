@@ -411,11 +411,13 @@ export type SessionRequestId = Branded<'session-request-id'>
 declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
     /**
-     * Browser prompt correlation, optional Host-validated time zone, and the
-     * caller that submitted the prompt. `principal` is written only for a
-     * caller other than the owner, so an absent `principal` means the owner.
+     * Prompt correlation, optional Host-validated time zone, and the caller that
+     * submitted the prompt. `principal` is written only for a caller other than
+     * the owner. An absent `principal` does not show that a person sent the
+     * prompt: Host code calls the same method in process. `ownerEntry` shows
+     * that; see the `api-session/records-owner-prompt` event.
      */
-    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string; principal?: Principal }
+    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string; principal?: Principal; ownerEntry?: true }
   }
 }
 
@@ -600,6 +602,15 @@ export type SessionControlFrame =
 
 declare module '@moonweaveai/cordis' {
   interface Events {
+    /**
+     * Ask whether a prompt for this Session records `ownerEntry` on its source. It is asked only when an
+     * unrestricted owner Peer calls the `session/prompt` Remote method directly. Return true to record it;
+     * otherwise delegate to `next()`. Without such a listener the source is unchanged.
+     * @mode waterfall
+     * @param sessionId - Session that receives the prompt.
+     * @param next - the remaining listeners; the last answer is false.
+     */
+    'api-session/records-owner-prompt'(sessionId: SessionId, next: () => boolean): boolean
     /**
      * A Session became visible or its Agent was created or disposed.
      * Consumers upsert the summary and replace its current running and availability state.

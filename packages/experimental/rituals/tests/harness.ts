@@ -65,6 +65,7 @@ export async function boot(options: {
   }
   const inbox: HumanInboxService = {
     revokeResident: async () => undefined,
+    describeToolApproval: () => ({ approved: () => false, release: () => {} }),
     post: async (item) => {
       if (harness.failInbox) throw new Error('inbox down')
       posts.push(structuredClone(item))

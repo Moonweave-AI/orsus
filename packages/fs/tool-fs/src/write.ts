@@ -70,7 +70,7 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
         + '.',
   })
 
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'write',
     description: 'Create or fully replace a UTF-8 text file.',
     parameters: {
@@ -149,5 +149,7 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
         ?? [{ path: pathFromMeta(result.meta) ?? args.file_path, oldText: null, newText: args.content }]
       return { card: 'diff', title: `Write ${args.file_path}`, diffs }
     },
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'write' })
 }

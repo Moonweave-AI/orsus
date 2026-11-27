@@ -132,7 +132,7 @@ export function apply(ctx: Context, config: Config): void {
     wire: { viewSchema: todosProjectionSchema, view: state => state },
     stateVersion: 2,
   })
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'todo_write',
     description: describe(allowParallel),
     parameters: {
@@ -208,5 +208,7 @@ export function apply(ctx: Context, config: Config): void {
       })
     },
     presentCall: args => ({ card: 'generic', title: 'Update todo list', kind: 'other', rawInput: args.todos }),
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-todo', effect: 'write' })
 }

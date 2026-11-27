@@ -14,7 +14,7 @@ import TypertGatewayService from '@moonweaveai/dsh-api-gateway'
 import type { RemoteAccessBinding, RemoteAccessRole } from '@moonweaveai/dsh-api-remote-access'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { remoteMethods, type PeerId, type PeerScope, type Principal, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { remoteMethods, restrictPeerToUnary, type PeerId, type PeerScope, type Principal, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type SessionController from '../src/index.ts'
@@ -207,6 +207,54 @@ describe('Session Controller access', () => {
       { kind: 'user', rpcId: 'guest-1', principal: GUEST },
       { kind: 'user', rpcId: 'owner-1' },
     ])
+  })
+
+  it('marks only a prompt the owner submitted through session/prompt itself, in Sessions that ask for it', async () => {
+    const { ctx, controller, shared, hidden, as } = await harness()
+    ctx.on('api-session/records-owner-prompt', (sessionId, next) => sessionId === SHARED || next())
+    const signal = new AbortController().signal
+    const request = (requestId: string, sessionId = SHARED) => ({
+      sessionId, requestId: requestId as SessionRequestId, mode: 'queue' as const, content: [{ type: 'text' as const, text: 'save' }],
+    })
+    await as(OWNER, 'prompt').sessionController.prompt(request('direct'), signal)
+    // Host code calls the same method in process, outside any Remote call or inside another one.
+    await controller.prompt(request('in-process'), signal)
+    await as(OWNER, 'reply').sessionController.prompt(request('inside-another-remote'), signal)
+    await as(GUEST, 'prompt').sessionController.prompt(request('guest'), signal)
+    const restricted = as(OWNER, 'prompt')
+    const invocation = restricted.invocation
+    if (invocation === undefined) throw new Error('test needs an invocation')
+    restrictPeerToUnary(invocation.peer, ['session/prompt'])
+    await restricted.sessionController.prompt(request('restricted-sign-in'), signal)
+    await as(OWNER, 'prompt').sessionController.prompt(request('unasked', PRIVATE), signal)
+    const sources = (agent: Agent) => agent.session.snapshotEvents()
+      .flatMap(event => event.type === 'agent/inbox/spliced' ? event.data.inserted.map(item => item.source) : [])
+    expect(sources(shared)).toEqual([
+      { kind: 'user', rpcId: 'direct', ownerEntry: true },
+      { kind: 'user', rpcId: 'in-process' },
+      { kind: 'user', rpcId: 'inside-another-remote' },
+      { kind: 'user', rpcId: 'guest', principal: GUEST },
+      { kind: 'user', rpcId: 'restricted-sign-in' },
+    ])
+    expect(sources(hidden)).toEqual([{ kind: 'user', rpcId: 'unasked' }])
+  })
+
+  it('drops the owner mark from a queued prompt that other code rewrites', async () => {
+    const { controller, shared, as } = await harness()
+    // Appending directly keeps the item queued; no turn starts to take it.
+    shared.inbox.append('next-turn', createUserMessage({
+      content: [{ type: 'text', text: 'first' }], source: { kind: 'user', rpcId: 'queued' as SessionRequestId, ownerEntry: true },
+    }))
+    const pending = () => {
+      const item = shared.inbox.nextTurn[0]
+      if (item === undefined) throw new Error('test needs a queued prompt')
+      return item
+    }
+    const edit = (text: string) => ({ sessionId: SHARED, itemId: pending().id, action: { kind: 'edit' as const, content: [{ type: 'text' as const, text }] } })
+    await as(OWNER, 'updateQueue').sessionController.updateQueue(edit('owner edit'))
+    expect(pending().source).toMatchObject({ ownerEntry: true })
+    await controller.updateQueue(edit('host edit'))
+    expect(pending().source).toEqual({ kind: 'user', rpcId: 'queued' })
   })
 
   it('lets a non-owner read projections only in a Session its Session role names', async () => {

@@ -20,6 +20,8 @@
 
     - id: autonomy
       name: '@moonweaveai/dsh-experimental-autonomy'
+      config:
+        verifyHumanPrompts: true
 
     - id: human-inbox
       name: '@moonweaveai/dsh-experimental-human-inbox'
@@ -66,6 +68,22 @@
                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-agent-preset/package.json')), 'skills')
           - id: tool-skill
             name: '@moonweaveai/dsh-tool-skill'
+          - id: tool-bash
+            name: '@moonweaveai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@moonweaveai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@moonweaveai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@moonweaveai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@moonweaveai/dsh-tool-web'
+            config:
+              fetch: true
           - id: tool-todo
             name: '@moonweaveai/dsh-tool-todo'
             config:

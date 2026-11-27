@@ -1314,6 +1314,28 @@ Types: [SessionId](core.zh.md)
 
 Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 
+<a id="api-sessionrecords-owner-prompt--waterfall"></a>
+
+#### `api-session/records-owner-prompt` — waterfall
+
+Ask whether a prompt for this Session records `ownerEntry` on its source. It is asked only when an unrestricted owner Peer calls the `session/prompt` Remote method directly. Return true to record it; otherwise delegate to `next()`. Without such a listener the source is unchanged.
+
+```ts cordis-catalog
+/**
+ * Ask whether a prompt for this Session records `ownerEntry` on its source. It is asked only when an
+ * unrestricted owner Peer calls the `session/prompt` Remote method directly. Return true to record it;
+ * otherwise delegate to `next()`. Without such a listener the source is unchanged.
+ * @mode waterfall
+ * @param sessionId - Session that receives the prompt.
+ * @param next - the remaining listeners; the last answer is false.
+ */
+'api-session/records-owner-prompt'(sessionId: SessionId, next: () => boolean): boolean
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
+
 <a id="api-sessionremoved--emit"></a>
 
 #### `api-session/removed` — emit

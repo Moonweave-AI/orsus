@@ -19,7 +19,7 @@ import { DECISION_KINDS, InboxItemId, isPersonalAcknowledgement } from './types.
 import type {
   HumanInboxService, InboxAuditAction, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
   InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
-  SystemAlertReceipt,
+  SystemAlertReceipt, ToolApprovalClaim, ToolApprovalDetail,
 } from './types.ts'
 
 /** Options of {@link HumanInboxProvider}. */
@@ -44,6 +44,19 @@ const OUTCOME_OF_STATE: Readonly<Record<InboxItemState, ApprovalOutcome>> = {
 /** Author recorded on a system alert: the source service, in the member form that every item carries. */
 const SYSTEM_AUTHOR = (source: string): MemberRef => ({ kind: 'agent', resident: ResidentId(source) })
 
+/** Audit note of a tool approval whose waiting call belonged to an earlier Host process. */
+const ORPHANED_APPROVAL = 'the waiting tool call ended with the previous Host process'
+
+interface DescribedApproval {
+  readonly detail: ToolApprovalDetail
+  posting?: boolean
+  itemId?: InboxItemId
+}
+
+function callKey(session: string, call: string): string {
+  return JSON.stringify([session, call])
+}
+
 /** Allowed spelling of a system alert source. */
 const SYSTEM_SOURCE = /^[a-z][a-z0-9-]*$/
 
@@ -67,6 +80,8 @@ export class HumanInboxProvider implements HumanInboxService {
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
   private readonly urgencyMatchers: readonly { readonly original: string; readonly normalized: string }[]
   private readonly sweepTimer: TimerHandle
+  /** Calls that a tool policy described and is waiting on, keyed by Session and call id. */
+  private readonly described = new Map<string, DescribedApproval>()
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
 
@@ -110,6 +125,7 @@ export class HumanInboxProvider implements HumanInboxService {
         section: input.section ?? input.kind,
         state: 'open',
         createdAt: now,
+        ...input.toolCall === undefined ? {} : { toolCall: input.toolCall },
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
       })
       if (!parsed.success) {
@@ -120,6 +136,70 @@ export class HumanInboxProvider implements HumanInboxService {
       await this.domain.transaction(tx => this.store(tx, stored, stored.from, now))
       this.notify({ type: 'posted', item: stored })
       return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
+  describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim {
+    const key = callKey(detail.sessionId, detail.callId)
+    if (this.described.has(key)) throw new InboxItemInvalid('its tool call already waits for an approval')
+    const entry: DescribedApproval = { detail: { ...detail } }
+    this.described.set(key, entry)
+    return {
+      approved: () => entry.itemId !== undefined && this.domain.table('items').get(entry.itemId)?.state === 'approved',
+      release: () => {
+        if (this.described.get(key) === entry) this.described.delete(key)
+      },
+    }
+  }
+
+  /**
+   * Post the approval item of one tool call, adding the plugin and arguments its policy described.
+   * @param item - the approval item without its tool call.
+   * @param call - identity of the call the approval request names.
+   * @returns the stored open item.
+   */
+  async postToolApproval(
+    item: NewInboxItem, call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName'> & { readonly callId?: ToolApprovalDetail['callId'] | undefined },
+  ): Promise<HumanInboxItem> {
+    const entry = call.callId === undefined ? undefined : this.described.get(callKey(call.sessionId, call.callId))
+    // A second request for a described call cannot borrow its description or satisfy its claim.
+    const detail = entry?.itemId === undefined && entry?.posting !== true && entry?.detail.toolName === call.toolName ? entry : undefined
+    if (detail !== undefined) detail.posting = true
+    const stored = await this.post({
+      ...item,
+      toolCall: {
+        sessionId: call.sessionId,
+        toolName: call.toolName,
+        ...call.callId === undefined ? {} : { callId: call.callId },
+        ...detail === undefined ? {} : {
+          arguments: detail.detail.arguments,
+          ...detail.detail.pluginId === undefined ? {} : { pluginId: detail.detail.pluginId },
+        },
+      },
+    })
+    if (detail !== undefined) detail.itemId = stored.id
+    return stored
+  }
+
+  /**
+   * Expire open approvals of tool calls left by an earlier Host process. Their waiting calls ended with
+   * that process, so a later decision could not run anything. Call once, before any approval is posted.
+   * @returns after the expiries and their audit entries are stored.
+   */
+  expireOrphanedToolApprovals(): Promise<void> {
+    return this.serial(async () => {
+      const expired = await this.domain.transaction((tx) => {
+        const now = this.options.clock.now().getTime()
+        const items: HumanInboxItem[] = []
+        for (const [, item] of tx.table('items').entries()) {
+          if (item.state === 'open' && item.kind === 'approval' && item.toolCall !== undefined) {
+            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, ORPHANED_APPROVAL))
+          }
+        }
+        return items
+      })
+      for (const item of expired) this.publishSettlement(item)
     })
   }
 

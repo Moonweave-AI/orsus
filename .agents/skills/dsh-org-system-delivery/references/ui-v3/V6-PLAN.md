@@ -23,6 +23,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - `a2a`, `rituals`, `task-market` and `org-profile` are removed from compositions first; package deletion follows only when nothing imports them.
 - Conversational rule creation loses its entry point; its review code stays while stored Sessions may hold pending proposals.
 - Autonomy caps and untrusted-input limits still apply to `write`. No per-assignment autonomy and no standing or temporary role kind.
+- Owner decision: the organization profile verifies prompts only when the Host owner submits them in a resident's own thread and that Session has never received unverified input. The code default stays off.
 - Not built from the lab: the task "Discuss in Channel" link (carries no context) and the mock plugin bundle list.
 
 ## Owner's acceptance requirements
@@ -76,3 +77,6 @@ Each item is open. The first two must be closed before release.
 - Budget: a failed limit write followed by an approved removal restores the older stored limit; a daily-limit change re-derives monthly and breaker limits from default ratios, which can loosen stricter ones; the upgrade guide must say an effective limit can rise on upgrade.
 - Budget: limits are charged at turn end, only providers that report a cost are counted, and compaction, title and review calls appear uncharged. Add per-step charging or keep documenting these as soft limits.
 - Duty rows record no cost or token use, so the daily token limit and the watchdog spending-rate breaker cannot trip.
+- Inbox: `ask` approvals must show the call's plugin, tool and full arguments before release. The stored item carries them in `toolCall`.
+- Resident main thread: a Space or Teams send injects native context and permanently ends prompt verification for that thread. Show the reason or offer a clean thread.
+- Verification residual risks: tool results never lower trust; keep the trusted Host-context sources under review, bump the input-trust projection version with any rule change, and drop the owner mark when a mod rewrites prompt text.

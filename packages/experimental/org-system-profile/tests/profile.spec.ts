@@ -60,7 +60,10 @@ describe('organization system profile bundle', () => {
     const preset = row('preset-resident')
     expect(preset.config).toMatchObject({ id: 'resident', plugins: [
       { name: '@moonweaveai/dsh-skill-filesystem', config: { includeDefaultRoots: false } },
-      { name: '@moonweaveai/dsh-tool-skill' }, { name: '@moonweaveai/dsh-tool-todo' },
+      { name: '@moonweaveai/dsh-tool-skill' },
+      { name: '@moonweaveai/dsh-tool-bash' }, { name: '@moonweaveai/dsh-tool-pwsh' },
+      { name: '@moonweaveai/dsh-tool-fs' }, { name: '@moonweaveai/dsh-tool-fs-search' },
+      { name: '@moonweaveai/dsh-tool-web', config: { fetch: true } }, { name: '@moonweaveai/dsh-tool-todo' },
     ] })
     const presetRows = preset.config?.plugins ?? []
     expect(todoConfig(presetRows.find(entry => entry.id === 'tool-todo')?.config as Parameters<typeof todoConfig>[0])).toEqual({ allowParallelInProgress: false })
@@ -76,6 +79,8 @@ describe('organization system profile bundle', () => {
     const residentStack = load('../../org-profile/cordis.patch.yml')
     const shared = rows.slice(0, residentStack.length).map((row) => {
       if (row.id === 'space-peer-auth') return { id: row.id, name: row.name }
+      // This bundle also verifies owner prompts, which needs the Web profile's Session prompt Remote.
+      if (row.id === 'autonomy') return { id: row.id, name: row.name }
       if (row.id !== 'resident') return row
       // This bundle also requires the budget and Workforce gates that org-profile does not mount.
       const { requireBudgetAdmission: _budget, requireWorkforceAdmission: _workforce, ...config } = row.config as object & {
@@ -85,6 +90,7 @@ describe('organization system profile bundle', () => {
       return { ...row, config }
     })
     expect(shared).toEqual(residentStack)
+    expect(row('autonomy').config).toEqual({ verifyHumanPrompts: true })
     expect(evaluate(row('space-peer-auth').config, {})).toEqual({ localOwner: { spaceId: undefined, bindOrganization: true, waitForOrganizationPages: true } })
   })
 

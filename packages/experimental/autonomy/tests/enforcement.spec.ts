@@ -15,6 +15,8 @@ import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, boot, charter, mountCapOwners, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
 
+const describeApproval = () => ({ approved: () => false, release: () => {} })
+
 function inboxPort() {
   const drafts: AutonomyActionRecord[] = []
   const reports: AutonomyActionRecord[] = []
@@ -22,6 +24,7 @@ function inboxPort() {
     drafts,
     reports,
     port: {
+      describeApproval,
       postReport: (record: AutonomyActionRecord) => {
         reports.push(record)
         return Promise.resolve()
@@ -50,7 +53,7 @@ function registerRead(ctx: Context, name = 'inspect_local') {
     execute: ran,
   }
   const unregister = ctx.tools.register(definition)
-  const revoke = ctx.autonomy.registerReadTool(definition)
+  const revoke = ctx.tools.attestEffect(definition, { plugin: '@test/read', effect: 'read' })
   return { definition, ran, unregister, revoke }
 }
 
@@ -238,7 +241,7 @@ describe('drafts, scopes, and trust', () => {
     const agent = resident(host, { read: 1 })
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
     const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
-    host.service.registerInbox({ postDraft: () => Promise.reject(new Error('disk full')), postReport: () => Promise.resolve() })
+    host.service.registerInbox({ postDraft: () => Promise.reject(new Error('disk full')), postReport: () => Promise.resolve(), describeApproval })
     expect((await host.run(agent, local.definition.name)).error?.info?.code).toBe('AUTONOMY_DRAFT_FAILED')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('disk full'))
     expect(local.ran).not.toHaveBeenCalled()
@@ -324,7 +327,7 @@ describe('drafts, scopes, and trust', () => {
         host.service.noteInput(session, token, 'verified'),
         host.service.bindTurn(session, token, { taskOverride: 4 }),
       ]
-      observed = host.service.evaluate(agent, local.definition.name, {}, charter(), true)
+      observed = host.service.evaluate(agent, local.definition.name, {}, charter(), 'read')
       pending = host.run(agent, local.definition.name)
     }, { prepend: true })
 
@@ -508,7 +511,7 @@ describe('approval', () => {
     const approved = await approvalHost('allowed-once')
     approved.ctx.on('tools/execute', (_exec, next) => {
       approved.revoke()
-      approved.ctx.autonomy.registerReadTool(approved.definition)
+      approved.ctx.tools.attestEffect(approved.definition, { plugin: '@test/read', effect: 'read' })
       return next()
     })
     expect(textOf(await approved.execute())).toContain('needs a current approval')
@@ -567,7 +570,7 @@ describe('approval', () => {
     it('keeps the tool result and states when the report could not be stored', async () => {
       const host = await boot()
       const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => undefined)
-      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')) })
+      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')), describeApproval })
       const local = registerRead(host.ctx)
       const agent = resident(host, { read: 3 })
       const result = await host.run(agent, local.definition.name)
@@ -607,7 +610,7 @@ describe('approval', () => {
     it('logs a loud failure when the report of a skipped post-execute cannot be stored', async () => {
       const host = await boot()
       const error = vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => undefined)
-      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')) })
+      host.service.registerInbox({ postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.reject(new Error('disk full')), describeApproval })
       const local = registerRead(host.ctx)
       const agent = resident(host, { read: 3 })
       host.ctx.on('tools/execute', async (_exec, next) => {
@@ -619,7 +622,7 @@ describe('approval', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('disk full'))
     })
 
-    it('reaches L3 execution only through a registered read lease', async () => {
+    it('reaches L3 execution only through a live effect lease', async () => {
       const host = await boot()
       const inbox = inboxPort()
       host.service.registerInbox(inbox.port)

@@ -3,11 +3,15 @@
  * @module @moonweaveai/dsh-experimental-autonomy/enforcement
  */
 
+import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolExecution } from '@moonweaveai/dsh-tools'
+import { pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import {
+  RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
+  type ToolExecution,
+} from '@moonweaveai/dsh-tools'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyActionRecord, AutonomyEvaluation, AutonomyService } from './types.ts'
 
@@ -16,10 +20,31 @@ const UNSUPPORTED = 'This tool has no verified execution capability for the resi
 const REPORT_FAILED = 'AUTONOMY_REPORT_FAILED'
 const APPROVAL_REQUIRED = 'The resident needs a current approval for this tool invocation.'
 
+/** Settings of the resident tool policy. */
+export interface AutonomyEnforcementConfig {
+  /** Longest argument JSON text a human can be asked to approve. */
+  readonly maxApprovalArgumentChars: number
+}
+
+/** The access the resident's plugin permissions give one attested call. */
+interface Access {
+  /** `read` for a tool of the resident's own records, which no plugin permission governs. */
+  readonly permission: PluginPermission
+  readonly effect: ToolEffect
+  readonly lease: ToolEffectLease
+}
+
+interface Refusal {
+  readonly code: AutonomyDenialCode
+  readonly reason: string
+}
+
 interface ApprovalReceipt {
   readonly revision: number
   readonly evaluation: AutonomyEvaluation
-  readonly lease: symbol
+  readonly access: Access
+  /** The call and the exact arguments this grant covers. */
+  readonly call: string
   /** Whether the invocation is reported to the inbox after the body ran. */
   readonly report: boolean
   consumed: boolean
@@ -28,6 +53,38 @@ interface ApprovalReceipt {
 /** Build a denial whose reason reaches the model and whose code reaches handlers. */
 function deny(code: AutonomyDenialCode, reason: string): PreToolDecision {
   return { kind: 'deny', reason, info: { name: AUTONOMY_DENIAL_NAME, code, reason } }
+}
+
+/** Apply the resident's plugin permissions to one attested call. */
+function accessOf(toolName: string, charter: Charter, lease: ToolEffectLease): Access | Refusal {
+  const permission = lease.intrinsic ? 'read' : pluginPermission(charter.capabilities, lease.plugin)
+  if (permission === undefined) {
+    return {
+      code: 'AUTONOMY_PLUGIN_UNAVAILABLE',
+      reason: `Not allowed: '${toolName}' belongs to plugin '${lease.plugin}', which this agent does not have.`,
+    }
+  }
+  if (permission === 'read' && lease.effect === 'write') {
+    return {
+      code: 'AUTONOMY_PLUGIN_READ_ONLY',
+      reason: `Not allowed: this call of '${toolName}' writes, and this agent's access to plugin '${lease.plugin}' is read-only.`,
+    }
+  }
+  return { permission, effect: lease.effect, lease }
+}
+
+function needsHumanApproval(access: Access): boolean {
+  return access.permission === 'ask' && access.effect === 'write'
+}
+
+/** Identity of one call and its parsed arguments. */
+function callOf(exec: ToolExecution, argumentsJson: string): string {
+  return JSON.stringify([exec.callId, exec.name, createHash('sha256').update(argumentsJson).digest('hex')])
+}
+
+function argumentsOf(exec: ToolExecution): string {
+  // Arguments are parsed JSON; `undefined` only stands for a call without any.
+  return JSON.stringify(exec.arguments ?? null)
 }
 
 /** Describe a deferred action for human review. */
@@ -45,12 +102,15 @@ function recordOf(exec: ToolExecution, agent: Agent, evaluation: AutonomyEvaluat
 }
 
 /**
- * Register resident policy and check authority again at the actual tool body.
+ * Register resident policy and check authority again at the actual tool body. A resident call runs only for a
+ * definition that holds a live effect lease from its provider, within the resident's plugin permission and
+ * autonomy level. Sessions without a resident binding are not affected.
  * @param ctx - Host context with the tool runtime and resident services.
  * @param service - the autonomy service.
+ * @param config - policy settings.
  * @returns a disposer that removes the policy registrations.
  */
-export function registerAutonomyEnforcement(ctx: Context, service: AutonomyService): () => void {
+export function registerAutonomyEnforcement(ctx: Context, service: AutonomyService, config: AutonomyEnforcementConfig): () => void {
   const approvals = new WeakMap<ToolExecution, ApprovalReceipt>()
 
   /** Undefined means ordinary Agent. Null means a recorded binding without confirmed authority. */
@@ -69,6 +129,53 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
   }
 
+  /** Request one approval; with an inbox the request carries the whole call and reports who answered. */
+  async function requestApproval(
+    exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
+  ): Promise<PreToolDecision | undefined> {
+    const required = needsHumanApproval(access)
+    const inbox = service.inbox()
+    if (required && inbox === undefined) {
+      return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
+    }
+    const approval = ctx.get('approval')
+    if (approval === undefined) return { kind: 'deny', reason }
+    if (inbox !== undefined && argumentsJson.length > config.maxApprovalArgumentChars) {
+      return deny(
+        'AUTONOMY_APPROVAL_UNREVIEWABLE',
+        `Not executed: ${where} needs a human approval, and its ${argumentsJson.length} characters of arguments exceed the `
+        + `${config.maxApprovalArgumentChars} a human can review. Split the action into smaller calls.`,
+      )
+    }
+    const claim = inbox?.describeApproval({
+      sessionId: agent.id, callId: exec.callId, toolName: exec.name, pluginId: access.lease.plugin, arguments: argumentsJson,
+    })
+    try {
+      const outcome = await approval.request({
+        agent,
+        toolName: exec.name,
+        callId: exec.callId,
+        reason,
+        displayReason: { en: `A resident needs approval for ${where}.` },
+        signal: exec.signal,
+      })
+      if (outcome === 'allowed-once') {
+        // `ask` means a human decided this call's inbox item; another answerer's grant does not count.
+        if (!required || claim?.approved() === true) return undefined
+        return { kind: 'deny', reason: `tool "${exec.name}" requires a human approval of this call in the inbox` }
+      }
+      if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
+      const refusal = {
+        rejected: `the user rejected tool "${exec.name}"`,
+        cancelled: `approval for tool "${exec.name}" was cancelled`,
+        unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
+      }
+      return { kind: 'deny', reason: refusal[outcome] }
+    } finally {
+      claim?.release()
+    }
+  }
+
   const disposeGate = ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const agent = exec.agent
     if (agent === undefined) return next()
@@ -77,18 +184,20 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (charter === null) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
 
-    const definition = ctx.tools.get(exec.name, agent)
-    const lease = definition === undefined ? undefined : service.readToolLease(definition)
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, lease !== undefined, definition)
+    const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    const lease = definition === undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
+    const access = lease === undefined ? undefined : accessOf(exec.name, charter, lease)
+    if (access !== undefined && 'code' in access) return deny(access.code, access.reason)
+    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access?.effect, definition)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
     if (classification.kind === 'scope-violation') return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
     const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
     if (level === 0) return deny('AUTONOMY_L0', `Not allowed: ${where}.`)
-    if (level === 1 || lease === undefined) {
+    if (level === 1 || access === undefined) {
       const inbox = service.inbox()
       if (inbox === undefined) {
-        return lease === undefined
+        return access === undefined
           ? deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
           : deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human, and no inbox is available.`)
       }
@@ -103,35 +212,23 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (record.untrusted && record.actionClass === 'external-send') ctx.emit('autonomy/untrusted-send-drafted', record.residentId, record.session, record.toolName)
       return deny('AUTONOMY_DRAFTED', `Not executed: ${where}. It was saved as inbox draft ${draft} for a human to decide.`)
     }
-    if (level === 4) return next()
-    if (level === 3) {
-      if (service.inbox() === undefined) return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
-      approvals.set(exec, { revision: charter.revision, evaluation, lease, report: true, consumed: false })
-      return next()
+    const approve = level === 2 || needsHumanApproval(access)
+    const report = level === 3
+    if (!approve && !report) return next()
+    if (report && service.inbox() === undefined) {
+      return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
     }
-
-    const approval = ctx.get('approval')
-    const reason = `Autonomy requires approval for ${where}.`
-    if (approval === undefined) return { kind: 'deny', reason }
-    const outcome = await approval.request({
-      agent,
-      toolName: exec.name,
-      callId: exec.callId,
-      reason,
-      displayReason: { en: `A resident needs approval for ${where}.` },
-      signal: exec.signal,
-    })
-    if (outcome === 'allowed-once') {
-      approvals.set(exec, { revision: charter.revision, evaluation, lease, report: false, consumed: false })
-      return next()
+    const argumentsJson = argumentsOf(exec)
+    const call = callOf(exec, argumentsJson)
+    if (approve) {
+      const reason = needsHumanApproval(access)
+        ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
+        : `Autonomy requires approval for ${where}.`
+      const refused = await requestApproval(exec, agent, reason, where, access, argumentsJson)
+      if (refused !== undefined) return refused
     }
-    if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
-    const refusal = {
-      rejected: `the user rejected tool "${exec.name}"`,
-      cancelled: `approval for tool "${exec.name}" was cancelled`,
-      unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
-    }
-    return { kind: 'deny', reason: refusal[outcome] }
+    approvals.set(exec, { revision: charter.revision, evaluation, access, call, report, consumed: false })
+    return next()
   }, { prepend: true })
 
   /** Post the report of an entered L3 body; resolves to a failure description, or undefined when posted. */
@@ -176,14 +273,22 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (charter === null) return UNAVAILABLE
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED
 
-    const lease = service.readToolLease(definition)
+    // The body check repeats the permission decision, so a skipped or overridden gate cannot widen access.
+    const lease = ctx.tools.effectLease(definition, exec.arguments)
     if (lease === undefined) return UNSUPPORTED
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, true)
+    const access = accessOf(exec.name, charter, lease)
+    if ('code' in access) return access.reason
+    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
     if (!evaluation.available) return UNAVAILABLE
     const receipt = approvals.get(exec)
-    if (receipt === undefined) return evaluation.effectiveLevel === 4 ? undefined : APPROVAL_REQUIRED
+    if (receipt === undefined) {
+      return evaluation.effectiveLevel === 4 && !needsHumanApproval(access) ? undefined : APPROVAL_REQUIRED
+    }
     if (receipt.consumed
-      || receipt.lease !== lease
+      || receipt.access.lease.lease !== lease.lease
+      || receipt.access.effect !== access.effect
+      || receipt.access.permission !== access.permission
+      || receipt.call !== callOf(exec, argumentsOf(exec))
       || receipt.revision !== charter.revision
       || receipt.evaluation.residentId !== evaluation.residentId
       || receipt.evaluation.authority !== evaluation.authority

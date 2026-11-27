@@ -95,7 +95,7 @@ describe('AutonomyServiceImpl', () => {
       execute: () => Promise.resolve('ok'),
     }
     service.classify(agent, 't', {}, charter({}, 'bob'), tool)
-    service.evaluate(agent, 't', {}, charter({}, 'bob'), false, tool)
+    service.evaluate(agent, 't', {}, charter({}, 'bob'), undefined, tool)
     service.classify(agent, 't', {}, charter())
     expect(seen).toEqual([
       { residentId: 'bob', tool }, { residentId: 'bob', tool }, { residentId: 'ada', tool: undefined },
@@ -119,32 +119,10 @@ describe('AutonomyServiceImpl', () => {
     expect(level()).toBe(4)
   })
 
-  it('keeps read leases tied to exact registrations and their original execution function', () => {
-    const service = make()
-    const definition: ToolDefinition = {
-      name: 'inspect', description: 'Inspect local state', parameters: {},
-      output: { schema: { type: 'string' }, render: () => [] },
-      execute: () => Promise.resolve('original'),
-    }
-    const first = service.registerReadTool(definition)
-    const firstLease = service.readToolLease(definition)
-    const replacement = service.registerReadTool(definition)
-    const nextLease = service.readToolLease(definition)
-    expect(nextLease).toBeDefined()
-    expect(nextLease).not.toBe(firstLease)
-    first()
-    expect(service.readToolLease(definition)).toBe(nextLease)
-    expect(service.readToolLease({ ...definition })).toBeUndefined()
-    definition.execute = () => Promise.resolve('changed')
-    expect(service.readToolLease(definition)).toBeUndefined()
-    replacement()
-    expect(service.readToolLease(definition)).toBeUndefined()
-    expect(() => service.registerReadTool({ ...definition, get execute() { return definition.execute } })).toThrow(TypeError)
-  })
-
   it('keeps one inbox provider and frees the slot on dispose', () => {
     const service = make()
-    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.resolve() }
+    const port = { postDraft: () => Promise.resolve(AutonomyDraftId('d')), postReport: () => Promise.resolve(),
+      describeApproval: () => ({ approved: () => false, release: () => {} }) }
     expect(service.inbox()).toBeUndefined()
     const dispose = service.registerInbox(port)
     expect(service.inbox()).toBe(port)

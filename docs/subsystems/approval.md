@@ -162,6 +162,14 @@ Human inbox Service Definition. Providers store items and the audit log; consume
 revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
 
 /**
+ * Describe a tool call before its policy asks for approval, so the approval item carries the whole call.
+ * @param detail - identity and arguments of the call about to ask.
+ * @returns the claim that reports whether a human approved the item of this call.
+ * @throws InboxItemInvalid when the same Session and call id is already described.
+ */
+describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+
+/**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
  * @param item - the item to queue.
  * @returns the stored open item.

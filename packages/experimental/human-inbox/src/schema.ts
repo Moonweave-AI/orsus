@@ -5,6 +5,8 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { SessionId } from '@moonweaveai/dsh-session/types'
+import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
@@ -35,6 +37,13 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     diff: z.string().optional(),
   }),
   section: z.string().min(1),
+  toolCall: z.object({
+    sessionId: z.string().min(1).transform(value => SessionId(value)),
+    callId: z.string().min(1).transform(value => ToolCallId(value)).optional(),
+    toolName: z.string().min(1),
+    pluginId: z.string().min(1).optional(),
+    arguments: z.string().optional(),
+  }).optional(),
   deferredFor: z.array(z.string().min(1)).optional(),
   snoozedFor: z.array(z.object({ principal: z.string().min(1), until: epochMs })).optional(),
   completion: z.number().int().positive().optional(),

@@ -82,7 +82,7 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
       : 'Read a file before editing it (the default fs-observation-policy requires it), unless you just created or edited it in this session.',
   })
 
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'edit',
     description: 'Edit an existing UTF-8 text file by replacing literal text.',
     parameters: {
@@ -165,5 +165,7 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
       if (diffs === undefined) return undefined
       return { card: 'diff', title: `Edit ${args.file_path}`, diffs }
     },
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'write' })
 }

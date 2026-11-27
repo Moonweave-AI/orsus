@@ -7,6 +7,8 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
 import type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 
 export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
@@ -61,6 +63,37 @@ export interface InboxBasis {
   readonly diff?: string | undefined
 }
 
+/** What the calling policy knows about a tool call beyond its approval request. */
+export interface ToolApprovalDetail {
+  readonly sessionId: SessionId
+  readonly callId: ToolCallId
+  readonly toolName: string
+  /** Plugin whose permission requires the approval. */
+  readonly pluginId?: string | undefined
+  /** Complete JSON text of the call's arguments. */
+  readonly arguments: string
+}
+
+/** The one tool call an `approval` item decides. The decision applies to no other call. */
+export interface InboxToolCall {
+  readonly sessionId: SessionId
+  /** Absent when the approval request carried no call id. */
+  readonly callId?: ToolCallId | undefined
+  readonly toolName: string
+  /** Absent when the requesting policy did not describe the call. */
+  readonly pluginId?: string | undefined
+  /** Complete JSON text of the call's arguments; absent when the requesting policy did not describe the call. */
+  readonly arguments?: string | undefined
+}
+
+/** Held by a tool policy while one described call waits for approval. */
+export interface ToolApprovalClaim {
+  /** Whether a human approved the inbox item posted for this call. */
+  approved(): boolean
+  /** Drop the description. */
+  release(): void
+}
+
 /** One stored inbox item. */
 export interface HumanInboxItem {
   readonly id: InboxItemId
@@ -82,6 +115,8 @@ export interface HumanInboxItem {
   readonly state: InboxItemState
   /** Epoch milliseconds. */
   readonly createdAt: number
+  /** Present on an `approval` item that decides one tool call. */
+  readonly toolCall?: InboxToolCall | undefined
   /** Epoch milliseconds after which an open item becomes `expired`. */
   readonly expiresAt?: number | undefined
 }
@@ -134,6 +169,8 @@ export interface NewInboxItem {
   readonly section?: string | undefined
   /** Epoch milliseconds; must lie after the posting time. */
   readonly expiresAt?: number | undefined
+  /** The call an `approval` item decides. */
+  readonly toolCall?: InboxToolCall | undefined
 }
 
 /**
@@ -224,6 +261,14 @@ export interface HumanInboxService {
    * @param resident - author whose pending approval, draft, requisition and proposal to revoke.
    */
   revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+
+  /**
+   * Describe a tool call before its policy asks for approval, so the approval item carries the whole call.
+   * @param detail - identity and arguments of the call about to ask.
+   * @returns the claim that reports whether a human approved the item of this call.
+   * @throws InboxItemInvalid when the same Session and call id is already described.
+   */
+  describeToolApproval(detail: ToolApprovalDetail): ToolApprovalClaim
 
   /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
   readonly urgencyPhrases?: readonly string[] | undefined

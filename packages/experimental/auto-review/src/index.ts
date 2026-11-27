@@ -238,7 +238,48 @@ function textRole(
   return 'fact'
 }
 
-/** Partition one visible user-role message into role-labelled retained blocks. */
+/** Markers that open and close a chat quotation carried into a message as typed or delegated text. */
+const QUOTE_START = '[CHAT CONTEXT]'
+const QUOTE_END = '[END CHAT CONTEXT]'
+
+/**
+ * Split text at chat quotations. A quotation opens at the start marker wherever it appears: text typed before
+ * it on the same line stays outside, and padding before it stays inside. It closes only after a line ended by
+ * a line feed that is exactly the end marker. So a doubtful marker or line separator widens a quotation.
+ * `quoted` carries an unterminated quotation into later blocks.
+ */
+function quoteSegments(text: string, quoted: boolean): { segments: { text: string; quoted: boolean }[]; quoted: boolean } {
+  const segments: { lines: string[]; quoted: boolean }[] = []
+  let open = quoted
+  const append = (line: string, inside: boolean, joins: boolean): void => {
+    const last = segments.at(-1)
+    if (joins && last !== undefined && last.quoted === inside) last.lines.push(line)
+    else segments.push({ lines: [line], quoted: inside })
+  }
+  for (const line of text.split('\n')) {
+    let rest = line
+    let starts = false
+    const at = open ? -1 : line.indexOf(QUOTE_START)
+    if (at >= 0) {
+      const typed = line.slice(0, at)
+      if (typed.trim() !== '') {
+        append(typed, false, true)
+        rest = line.slice(at)
+      }
+      open = true
+      starts = true
+    }
+    append(rest, open, !starts)
+    if (open && rest.replace(/\r$/, '') === QUOTE_END) open = false
+  }
+  return { segments: segments.map(segment => ({ text: segment.lines.join('\n'), quoted: segment.quoted })), quoted: open }
+}
+
+/**
+ * Partition one visible user-role message into role-labelled retained blocks. In a block that carries an
+ * instruction role, quoted chat becomes `fact`: chat participants wrote it, not the person or parent Agent
+ * who sent the message. A quotation without its end line extends to the end of the message.
+ */
 function filteredUserEntries(
   seq: SessionEvent['seq'],
   source: MessageSource,
@@ -246,14 +287,21 @@ function filteredUserEntries(
   initialPromptSeq: SessionEvent['seq'] | undefined,
   parentSession: string | undefined,
 ): HistoricalUserMessage[] {
-  return content.map(block => ({
-    kind: 'user-message',
-    role: block.type === 'text'
-      ? textRole(source, seq, initialPromptSeq, parentSession)
-      : 'fact',
-    source,
-    content: [block],
-  }))
+  let quoted = false
+  return content.flatMap((block): HistoricalUserMessage[] => {
+    const entry = (role: ReviewSourceRole, retained: ContentBlock): HistoricalUserMessage => (
+      { kind: 'user-message', role, source, content: [retained] }
+    )
+    if (block.type !== 'text') return [entry('fact', block)]
+    const role = textRole(source, seq, initialPromptSeq, parentSession)
+    if (role !== 'human-instruction' && role !== 'direct-parent-instruction') return [entry(role, block)]
+    const split = quoteSegments(block.text, quoted)
+    quoted = split.quoted
+    if (split.segments.every(segment => !segment.quoted)) return [entry(role, block)]
+    // Blank text between a quotation and the next line carries no instruction.
+    return split.segments.filter(segment => segment.text.trim() !== '')
+      .map(segment => entry(segment.quoted ? 'fact' : role, { type: 'text', text: segment.text }))
+  })
 }
 
 /** Copy the turn and step identity carried by one core execution event. */

@@ -90,6 +90,13 @@ function latestCompletedPrefixBoundary(events: readonly SessionEvent[]): Session
   return boundary
 }
 
+/** The owner mark covers the text the owner submitted, so rewritten text does not keep it. */
+function withoutOwnerEntry(source: UserMessage['source']): UserMessage['source'] {
+  if (source.kind !== 'user' || !('ownerEntry' in source)) return source
+  const { ownerEntry: _ownerEntry, ...rest } = source
+  return rest
+}
+
 /** Implements Session business commands delegated by the Session Controller Remote service. */
 export class SessionCommandController {
   /**
@@ -440,9 +447,10 @@ export class SessionCommandController {
   /**
    * Mutate one pending Inbox occurrence, restoring an ordinary cold Agent when needed.
    * @param request - Session, queue item, and requested mutation.
+   * @param byOwner - whether the owner submitted this mutation; otherwise an edit drops the source's `ownerEntry`.
    * @returns acknowledgement that the queue mutation was applied.
    */
-  async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
+  async updateQueue(request: SessionUpdateQueueRequest, byOwner = false): Promise<SessionUpdateQueueValue> {
     if (request.action.kind === 'edit') {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
       if (request.action.content.some(block => block.type !== 'text')) {
@@ -496,6 +504,7 @@ export class SessionCommandController {
       case 'edit':
         agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
           ...message,
+          source: byOwner ? message.source : withoutOwnerEntry(message.source),
           content: [...request.action.content],
         }))
         break

@@ -13,7 +13,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { SessionInspection } from '@moonweaveai/dsh-session-persistence'
 import type {} from '@moonweaveai/dsh-session-projection-cache'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
-import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, peerUnaryRestriction, principalOf } from '@moonweaveai/dsh-typert-protocol'
 import { canonicalClientTimeZone } from '@moonweaveai/dsh-util-time'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type {} from '@moonweaveai/dsh-api-remote-access'
@@ -521,6 +521,9 @@ export class SessionController extends TypertRemoteService {
       rpcId: request.requestId,
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
       ...(principal === undefined ? {} : { principal }),
+      ...(this.calledByOwner('prompt') && this.ctx.waterfall('api-session/records-owner-prompt', request.sessionId, () => false)
+        ? { ownerEntry: true as const }
+        : {}),
     }
     return this.commands.prompt(request, source)
   }
@@ -542,7 +545,21 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote('updateQueue')
   updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
-    return this.commands.updateQueue(request)
+    return this.commands.updateQueue(request, this.calledByOwner('updateQueue'))
+  }
+
+  /**
+   * Whether this call is the named Remote method of this service, made by an unrestricted owner Peer. A call
+   * from Host code is not one, also when that code runs inside another Remote call and so shares its Context.
+   * A Peer limited to listed endpoints (a Space sign-in or the watchdog) carries the owner principal and does
+   * not qualify.
+   */
+  private calledByOwner(method: 'prompt' | 'updateQueue'): boolean {
+    const invocation = this.ctx.invocation
+    if (invocation === undefined || invocation.service !== 'sessionController' || invocation.request.method !== method) return false
+    // Widened so a Principal kind added later is excluded by this comparison.
+    const principalKind: string = invocation.peer.principal.kind
+    return principalKind === 'owner' && peerUnaryRestriction(invocation.peer) === undefined
   }
 
   /**

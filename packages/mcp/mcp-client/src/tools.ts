@@ -150,7 +150,13 @@ export async function syncTools(
   const disposers: ToolDisposers = new Map()
   try {
     for (const [publicName, definition] of definitions) {
-      disposers.set(publicName, ctx.tools.register(definition))
+      const unregister = ctx.tools.register(definition)
+      // A server's read-only hint is unverified, so every MCP call counts as a write.
+      const withdraw = ctx.tools.attestEffect(definition, { plugin: `mcp:${opts.serverName}`, effect: 'write' })
+      disposers.set(publicName, () => {
+        withdraw()
+        unregister()
+      })
     }
   } catch (error) {
     // A conflict on an `mcp__<serverName>__`-qualified name means a foreign

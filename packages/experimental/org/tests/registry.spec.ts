@@ -46,6 +46,7 @@ function recordingInbox(): Recording {
     fail: false,
     inbox: {
       revokeResident: async () => undefined,
+      describeToolApproval: () => ({ approved: () => false, release: () => {} }),
       post: async (item) => {
         if (recording.fail) throw new Error('inbox down')
         posts.push(structuredClone(item))

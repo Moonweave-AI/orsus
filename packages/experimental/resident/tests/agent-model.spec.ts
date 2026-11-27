@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   CharterApprovalRejected, CharterApprovalRequired, CharterRevisionConflict, residentIdentityFields,
-  resolvePluginPermissions, ResidentAdmissionDenied, ResidentArchived, ResidentId, ResidentInputInvalid, ResidentNotFound,
+  pluginPermission, resolvePluginPermissions, ResidentAdmissionDenied, ResidentArchived, ResidentId, ResidentInputInvalid, ResidentNotFound,
   selectedPluginIds, SKILL_PLUGIN_ID, TopicKey,
 } from '../src/index.ts'
 import type { AgentCapabilityConfig, CharterDraft, ResidentChange } from '../src/index.ts'
@@ -21,14 +21,16 @@ function rolelessCharter(): CharterDraft {
 }
 
 describe('plugin permissions', () => {
-  it('gives every selected plugin read unless the charter stores another level', () => {
+  it('reads every plugin without a stored map, and only the listed plugins with one', () => {
     expect(selectedPluginIds({ plugins: ['a', 'a'], mcpServers: ['b'] })).toEqual(['a', 'mcp:b'])
     expect(resolvePluginPermissions(capabilities))
       .toEqual({ '@moonweaveai/dsh-tool-todo': 'read', 'mcp:library': 'read' })
-    expect(resolvePluginPermissions({ ...capabilities, pluginPermissions: { 'mcp:library': 'write' } }))
-      .toEqual({ '@moonweaveai/dsh-tool-todo': 'read', 'mcp:library': 'write' })
-    expect(resolvePluginPermissions({ ...capabilities, plugins: ['constructor'], mcpServers: [] }))
-      .toEqual({ constructor: 'read' })
+    const stored = { ...capabilities, pluginPermissions: { 'mcp:library': 'write' as const } }
+    expect(resolvePluginPermissions(stored)).toEqual({ 'mcp:library': 'write' })
+    expect(pluginPermission(stored, '@moonweaveai/dsh-tool-todo')).toBeUndefined()
+    expect(pluginPermission(stored, 'constructor')).toBeUndefined()
+    expect(pluginPermission(undefined, 'anything')).toBe('read')
+    expect(pluginPermission(capabilities, 'anything')).toBe('read')
   })
 
   it('stores a permission map, requires approval to change it, and refuses unknown ids and levels', async () => {

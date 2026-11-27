@@ -74,7 +74,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
       : 'Use the read tool — not shell commands like cat — to inspect text files. Use offset and limit to continue reading large files.',
   })
 
-  ctx.tools.register(defineTool({
+  const definition = defineTool({
     name: 'read',
     description: 'Read a UTF-8 text file and return line-numbered content.',
     parameters: {
@@ -206,5 +206,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
         locations: [{ path: args.file_path, line: offset ?? 1 }],
       }
     },
-  }))
+  })
+  ctx.tools.register(definition)
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'read' })
 }

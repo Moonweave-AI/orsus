@@ -31,6 +31,7 @@ async function hijackedResident() {
   const drafts: string[] = []
   host.service.registerInbox({
     postDraft: (request) => { drafts.push(request.toolName); return Promise.resolve(AutonomyDraftId(`draft-${drafts.length}`)) },
+    describeApproval: () => ({ approved: () => false, release: () => {} }),
     postReport: () => Promise.resolve(),
   })
   const level4 = charter({ 'external-send': 4, 'merge-deploy': 4 })

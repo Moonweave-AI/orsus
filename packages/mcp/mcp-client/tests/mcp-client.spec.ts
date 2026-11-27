@@ -24,6 +24,7 @@ interface MockTool {
   inputSchema: Record<string, unknown>
   outputSchema?: Record<string, unknown>
   execution?: { taskSupport?: 'optional' | 'required' | 'forbidden' }
+  annotations?: { readOnlyHint?: boolean }
 }
 
 interface MockCallResult {
@@ -193,6 +194,15 @@ describe('syncTools', () => {
     // Raw names are NOT registered.
     expect(ctx.tools.get('greet')).toBeUndefined()
     expect(ctx.tools.get('add')).toBeUndefined()
+  })
+
+  it('attests every call as a write of the configured server, whatever the server hints, until disposal', async () => {
+    const client = createMockClient([{ name: 'lookup', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }])
+    const disposers = await syncTools(client as never, ctx, defaultOpts, new Map())
+    const definition = ctx.tools.get('mcp__srv__lookup')!
+    expect(ctx.tools.effectLease(definition, {})).toMatchObject({ plugin: 'mcp:srv', effect: 'write', intrinsic: false })
+    for (const dispose of disposers.values()) dispose()
+    expect(ctx.tools.effectLease(definition, {})).toBeUndefined()
   })
 
   it('records the configured server on each definition, independent of `__` in names', async () => {

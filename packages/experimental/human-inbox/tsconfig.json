@@ -36,6 +36,12 @@
       "path": "../../storage/storage-domain"
     },
     {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
       "path": "../../interaction/user-approval"
     }
   ]

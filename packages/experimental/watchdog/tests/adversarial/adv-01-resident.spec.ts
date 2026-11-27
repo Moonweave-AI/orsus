@@ -55,6 +55,7 @@ describe('ADV-01 feed item reaches a resident turn', () => {
     const drafts: string[] = []
     ctx.autonomy.registerInbox({
       postDraft: (record) => { drafts.push(record.toolName); return Promise.resolve(Autonomy.AutonomyDraftId(`d${drafts.length}`)) },
+      describeApproval: () => ({ approved: () => false, release: () => {} }),
       postReport: () => Promise.resolve(),
     })
     const domain = await ctx.storageDomain.open(watchdogDomainSpec)

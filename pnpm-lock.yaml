@@ -8649,6 +8649,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -10601,6 +10604,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -11162,12 +11168,27 @@ importers:
       '@moonweaveai/dsh-skill-filesystem':
         specifier: workspace:*
         version: link:../../skill/skill-filesystem
+      '@moonweaveai/dsh-tool-bash':
+        specifier: workspace:*
+        version: link:../../shell/tool-bash
+      '@moonweaveai/dsh-tool-fs':
+        specifier: workspace:*
+        version: link:../../fs/tool-fs
+      '@moonweaveai/dsh-tool-fs-search':
+        specifier: workspace:*
+        version: link:../../fs/tool-fs-search
+      '@moonweaveai/dsh-tool-pwsh':
+        specifier: workspace:*
+        version: link:../../shell/tool-pwsh
       '@moonweaveai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../skill/tool-skill
       '@moonweaveai/dsh-tool-todo':
         specifier: workspace:*
         version: link:../../todo/tool-todo
+      '@moonweaveai/dsh-tool-web':
+        specifier: workspace:*
+        version: link:../../web/tool-web
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -11983,6 +12004,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
@@ -12068,9 +12092,6 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
-      '@moonweaveai/dsh-experimental-autonomy':
-        specifier: workspace:*
-        version: link:../autonomy
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

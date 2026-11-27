@@ -110,7 +110,7 @@ describe('Autonomy with the Resident tool policy in Loader composition', () => {
       output: { schema: { type: 'string' }, render: () => [] },
     }
     ctx.tools.register(read)
-    const revoke = ctx.autonomy.registerReadTool(read)
+    const revoke = ctx.tools.attestEffect(read, { plugin: '@test/read', effect: 'read' })
     const run = (id: string) => ctx.tools.execute({
       agent, name: read.name, arguments: {}, callId: ToolCallId(id), signal: new AbortController().signal,
     })
@@ -121,7 +121,7 @@ describe('Autonomy with the Resident tool policy in Loader composition', () => {
     })
     expect((await run('revoked')).error?.message).toContain('no verified execution capability')
     unwrap()
-    ctx.autonomy.registerReadTool(read)
+    ctx.tools.attestEffect(read, { plugin: '@test/read', effect: 'read' })
     await plugin.dispose()
     expect(ctx.get('autonomy')).toBeUndefined()
     expect((await run('unloaded')).error?.message).toContain('Resident tool policy is unavailable')

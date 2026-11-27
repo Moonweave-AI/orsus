@@ -14,6 +14,7 @@
     { "path": "../../core/agent" },
     { "path": "../../core/tools" },
     { "path": "../memory" },
-    { "path": "../resident" }
+    { "path": "../resident" },
+    { "path": "../autonomy" }
   ]
 }

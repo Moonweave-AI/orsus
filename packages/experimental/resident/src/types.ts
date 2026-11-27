@@ -209,8 +209,8 @@ export interface AgentCapabilityConfig {
   readonly plugins: readonly string[]
   /**
    * Permission per selected plugin id: a module name in `plugins`, or {@link MCP_PLUGIN_PREFIX}
-   * followed by a name in `mcpServers`. A selected id without an entry has `read`.
-   * Read it through {@link resolvePluginPermissions}.
+   * followed by a name in `mcpServers`. An agent stored without this map reads every plugin; with the map,
+   * a plugin id without an entry is unavailable. Read it through {@link pluginPermission}.
    */
   readonly pluginPermissions?: Readonly<Record<string, PluginPermission>> | undefined
 }
@@ -225,13 +225,27 @@ export function selectedPluginIds(config: Pick<AgentCapabilityConfig, 'plugins' 
 }
 
 /**
- * Give every selected plugin its permission.
+ * Read the permission an agent has for one plugin.
+ * @param config - the charter's capability selection; absent for an agent stored without one.
+ * @param pluginId - a module name, or {@link MCP_PLUGIN_PREFIX} followed by an MCP server name.
+ * @returns `read` without a stored map; otherwise the stored entry, or undefined when the plugin is unavailable.
+ */
+export function pluginPermission(config: AgentCapabilityConfig | undefined, pluginId: string): PluginPermission | undefined {
+  const stored = config?.pluginPermissions
+  if (stored === undefined) return 'read'
+  return Object.hasOwn(stored, pluginId) ? stored[pluginId] : undefined
+}
+
+/**
+ * Give every available selected plugin its permission.
  * @param config - a stored or proposed capability selection.
- * @returns one entry per selected plugin id; an id without a stored permission has `read`.
+ * @returns one entry per selected plugin id that {@link pluginPermission} makes available.
  */
 export function resolvePluginPermissions(config: AgentCapabilityConfig): Readonly<Record<string, PluginPermission>> {
-  const stored = new Map(Object.entries(config.pluginPermissions ?? {}))
-  return Object.fromEntries(selectedPluginIds(config).map(id => [id, stored.get(id) ?? 'read']))
+  return Object.fromEntries(selectedPluginIds(config).flatMap((id) => {
+    const permission = pluginPermission(config, id)
+    return permission === undefined ? [] : [[id, permission] as const]
+  }))
 }
 
 /** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */

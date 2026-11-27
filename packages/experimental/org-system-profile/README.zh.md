@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具与会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务。
+岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具、命令行、文件、文件搜索与网页工具，以及会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务，由[插件权限](../autonomy/README.zh.md)决定哪些调用可以执行。
 
 自动化规则创建会话使用专用提示词起草事件、条件和动作。用户审核提案并选择适用的 Space 后即可启用规则。
 
@@ -60,7 +60,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 | 行 | 包 | 作用 |
 |---|---|---|
-| `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行，保持不变 | 常驻 agent、记忆、人工审批和档案控制器。 |
+| `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行；`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、记忆、人工审批和档案控制器。 |
 | `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；需求单、试用期、记分卡和离职。人力服务使用所选岗位模板在已绑定 Space 中创建获批的常驻成员。获批后，离职流程交接未完成的工作、创建由所有者审阅的私有草稿、撤销访问权限并归档成员。限制：每周 2 次雇用，每个圈子 12 名成员。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives`、`task-market` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md) | 共享目标，以及投标与授予。 |

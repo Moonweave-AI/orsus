@@ -6,7 +6,10 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-experimental-memory'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
+import type {} from '@moonweaveai/dsh-experimental-resident'
+import { pluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-tools'
 import { assertConsistentLimits } from './limits.ts'
 import { createCallSources, createMemoryTools } from './tools.ts'
@@ -54,7 +57,21 @@ export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
   const sources = createCallSources()
   ctx.on('session/event', (session, event) => { sources.observe(session, event) })
-  for (const tool of createMemoryTools({ services: ctx, limits: config, sources, now: () => new Date() })) {
-    ctx.tools.register(tool)
+  const plugin = '@moonweaveai/dsh-experimental-tool-memory'
+  // Without the resident registry the permission is unknown, so a recall records nothing.
+  const recordsUse = (resident: ResidentId): boolean => {
+    const view = ctx.get('residents')?.get(resident)
+    return view !== undefined && pluginPermission(view.charter.capabilities, plugin) === 'write'
   }
+  const [recall, ...writes] = createMemoryTools({ services: ctx, limits: config, sources, now: () => new Date(), recordsUse })
+  ctx.tools.register(recall)
+  ctx.tools.attestEffect(recall, { plugin, effect: 'read' })
+  for (const tool of writes) {
+    ctx.tools.register(tool)
+    ctx.tools.attestEffect(tool, { plugin, effect: 'write' })
+  }
+  // The writes change the resident's own memory pages and requests; they send nothing outside the Host.
+  ctx.inject(['autonomy'], (scope) => {
+    for (const tool of writes) scope.effect(() => scope.autonomy.declare(tool.name, 'write-domain'))
+  })
 }
