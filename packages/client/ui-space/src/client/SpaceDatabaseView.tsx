@@ -82,8 +82,15 @@ type ButtonConfiguration = {
   readonly triggers?: readonly { propertyId: string; agentId: string }[]
 }
 type Translate = (key: SpaceKey, values?: Record<string, string | number>) => string
+type AssignmentAgent = Member & {
+  readonly avatar: AgentRecord['avatar']
+  /** False for an agent that can hold a record and cannot execute it. */
+  readonly runnable?: false
+}
 type Assignment = {
-  readonly agents: readonly (Member & { avatar: AgentRecord['avatar'] })[]
+  readonly agents: readonly AssignmentAgent[]
+  /** Agents that accept no new assignment, listed only on a record they still hold. */
+  readonly former?: readonly AssignmentAgent[]
   readonly avatars: Readonly<Record<string, string>>
   readonly onAssign: (pageId: string, agentId: string | null) => Promise<void>
   readonly onExecute: (pageId: string) => Promise<boolean>
@@ -1114,10 +1121,14 @@ function RowGroup({
 function RecordAssignment({ row, assignment, t }: { row: Row; assignment: Assignment; t: Translate }) {
   const [saving, setSaving] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  const former = assignment.former?.find(agent => agent.id === row.assigneeAgentId)
+  const choices = former === undefined ? assignment.agents : [...assignment.agents, former]
+  const unrunnable = choices.find(agent => agent.id === row.assigneeAgentId)?.runnable === false
+  const runLabel = t(unrunnable ? 'run.directoryAgent' : 'record.execute')
   return <div className={css.assignment}>
     <SpaceValuePicker label={t('task.assignee')} value={row.assigneeAgentId ?? ''} locked={saving} t={t}
       options={[{ id: '', label: t('agent.unassigned'), icon: <IconAgentPresetOutlineRegular /> },
-        ...assignment.agents.map(agent => ({ id: agent.id, label: agent.name, icon: <span className={css.assigneeAvatar} aria-hidden="true">
+        ...choices.map(agent => ({ id: agent.id, label: agent.name, icon: <span className={css.assigneeAvatar} aria-hidden="true">
           {agent.avatar.kind === 'emoji' ? <SpaceIconValue value={agent.avatar.value} size={16} /> : agent.avatar.kind === 'image' && assignment.avatars[agent.avatar.blobId] !== undefined
             ? <img src={assignment.avatars[agent.avatar.blobId]} alt="" /> : agent.name.slice(0, 1)}
         </span> }))]}
@@ -1125,8 +1136,8 @@ function RecordAssignment({ row, assignment, t }: { row: Row; assignment: Assign
         setSaving(true)
         void assignment.onAssign(row.id, id === '' ? null : id).finally(() => { setSaving(false) })
       }} />
-    <Tooltip label={t('record.execute')}><button type="button" className={css.iconButton} aria-label={t('record.execute')}
-      disabled={saving || row.assigneeAgentId === null} onClick={() => {
+    <Tooltip label={runLabel}><button type="button" className={css.iconButton} aria-label={runLabel}
+      disabled={saving || row.assigneeAgentId === null || unrunnable} onClick={() => {
         void assignment.onExecute(row.id).then((accepted) => { setBlocked(!accepted) })
       }}>
       <IconPlayOutlineRegular size={15} />
@@ -1439,7 +1450,8 @@ function systemValue(row: Row | undefined, field: string | null): string | undef
 }
 function systemLabel(row: Row, field: string | null, assignment: Assignment | undefined, t: Translate): string {
   if (field === databaseSystemFields.assignee)
-    return assignment?.agents.find(agent => agent.id === row.assigneeAgentId)?.name ?? t('agent.unassigned')
+    return [...assignment?.agents ?? [], ...assignment?.former ?? []].find(agent => agent.id === row.assigneeAgentId)?.name
+      ?? t('agent.unassigned')
   return row.status === null ? t('db.none') : t(`status.${row.status}`)
 }
 function isComputed(type: string) {

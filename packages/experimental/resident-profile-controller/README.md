@@ -64,6 +64,8 @@ A failed call can have stored part of its work, and the agent stays refused unti
 
 Archiving requires the Human Inbox and Workforce's revocation service; restoring also requires agent messaging and Duty. Restore returns no credential grant, scope, or role. Workforce still refuses an agent whose probation failed or whose enrollment ended.
 
+Agents are also the Space [agent directory](../../workspace/space/README.md), so a task can be assigned to one. A finished, unarchived agent without a pause freeze is assignable in the Space of its persona page. An archived agent keeps the tasks it holds and accepts no new one. Assignment grants the agent no page access, tool permission, or approval authority.
+
 ### Agent defaults
 
 Every field of `agentDefaults` is optional.
@@ -130,6 +132,7 @@ The model request prefix stays unchanged until a resident turn recalls a correct
 - A role assigned through the organization appears in the agent's model identity only if a package registers role titles.
 - Restoring an agent clears its duty pause, including a pause set before the archive. If its persona page is in the trash, archive and restore cannot record an approval.
 - A direct archive leaves an existing Workforce enrollment record unchanged.
+- Start run is not available for a task assigned to one of these agents. A Space run binds the session to task pages through a Space agent record, and connecting that to an agent's own threads would give them page access beyond the agent's scopes. The task also offers no manual start or submit actions while the agent holds it; reassign it to a person to move it forward.
 - Fact correction is currently limited to marking facts invalid; superseding fact creation is handled by subsequent resident memory turns.
 
 <a id="dev-note"></a>

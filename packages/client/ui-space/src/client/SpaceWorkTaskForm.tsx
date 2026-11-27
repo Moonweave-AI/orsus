@@ -29,8 +29,8 @@ export function workDueOptions(now: Date, dueAt: string | null, t: SpaceTranslat
 }
 
 /**
- * List the principals the Space accepts as a task assignee: active non-guest people, then every readable active
- * Space agent that may own tasks, whether or not it belongs to a team or project.
+ * List the principals the Space accepts as a task assignee: active non-guest people, every readable active Space agent
+ * that may own tasks, whether or not it belongs to a team or project, then every readable active directory agent.
  * @param snapshot - current authorized Space snapshot.
  * @returns assignable identities for the create form and the task detail.
  */
@@ -39,7 +39,9 @@ export function taskAssigneeCandidates(snapshot: NonNullable<SpaceScreen['snapsh
     : [{ id: person.id, kind: 'human' as const, name: person.name, avatar: person.avatar }])
   const agents = snapshot.agents.flatMap(agent => agent.status !== 'active' || !agent.mayOwnTasks ? []
     : [{ id: agent.id, kind: 'ai' as const, name: agent.name, avatar: agent.avatar }])
-  return [...people, ...agents]
+  const directory = (snapshot.directoryAgents ?? []).flatMap(agent => agent.status !== 'active' ? []
+    : [{ id: agent.id, kind: 'ai' as const, name: agent.name, avatar: { kind: 'monogram' as const } }])
+  return [...people, ...agents, ...directory]
 }
 
 /** @param props - authorized create targets, members, mutation callback and form feedback. @returns the task creation sheet. */

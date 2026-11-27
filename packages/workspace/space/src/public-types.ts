@@ -205,6 +205,30 @@ export type RemovePropertyDefinitionResult = { readonly previewId: string; reado
 export type PropertyValueResult = { readonly previewId: string; readonly stored: false }
   | { readonly previewId: null; readonly stored: true }
 
+/**
+ * An agent whose identity another service owns, such as a resident created in the organization. Space stores only its id
+ * as a task or record assignee and reads these facts from the registered {@link SpaceAgentDirectory} on each use.
+ */
+export interface SpaceDirectoryAgent {
+  /** Identity stored as `assigneeAgentId`; it differs from every Space `AgentRecord` id. */
+  readonly id: string
+  readonly name: string
+  /** Page anchoring the agent in its Space. Read access to it gates listing the agent and assigning it. */
+  readonly pageId: string
+  /** Only an `active` agent accepts a new assignment; the others stay listed so earlier assignments keep their name. */
+  readonly status: 'active' | 'paused' | 'archived'
+}
+
+/** Owner of agent identities that Space does not store. */
+export interface SpaceAgentDirectory {
+  /**
+   * Read the current agents of one Space. Space calls this synchronously during reads and writes, so it must be cheap.
+   * @param spaceId - Space whose agents to list.
+   * @returns every agent belonging to that Space, archived ones included.
+   */
+  list(spaceId: string): readonly SpaceDirectoryAgent[]
+}
+
 /** One space as a client renders it. */
 export interface SpaceSnapshot {
   /** Exact selected outputs, filtered by current revision access; history is paged separately. */
@@ -219,6 +243,8 @@ export interface SpaceSnapshot {
   /** Readable heads and displayed fixed revisions; pageRevisions supplies complete historical metadata. */
   readonly revisions: (RevisionRecord & { readonly id: string })[]
   readonly agents: (AgentRecord & { readonly id: string })[]
+  /** Agents owned by another service whose anchor page the viewer can read; they have no `AgentRecord` here. */
+  readonly directoryAgents?: readonly SpaceDirectoryAgent[]
   readonly comments: (CommentRecord & { readonly id: string })[]
   readonly references: ReferenceView[]
   /** Incoming canonical relations grouped once per visible source and target. */

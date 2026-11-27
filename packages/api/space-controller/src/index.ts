@@ -1075,6 +1075,12 @@ export class SpaceController extends TypertRemoteService {
   async updatePage(request: SpacePageUpdateRequest): Promise<SpacePageMutationValue> {
     const { pageId, actorId, expectedHeadId, expectedTitle, previewId: previousPreview, ...fields } = request
     const before = this.requirePage(pageId)
+    const next = fields.assigneeAgentId
+    // The registry update carries no actor, so a directory agent's anchor-page visibility is checked here.
+    if (next != null && next !== before.assigneeAgentId && this.registry.getAgent(next) === undefined
+      && !this.registry.directoryAgents(before.spaceId, actorId).some(agent => agent.id === next)) {
+      throw new SpaceStateError('forbidden', 'this agent cannot own the record')
+    }
     const { tags, ...plainFields } = fields
     const previewId = await this.registry.previewOperation({ pageId, actorId, expectedHeadId,
       op: fields.parentId !== undefined || fields.beforePageId !== undefined ? 'move' : 'edit',
@@ -1082,7 +1088,9 @@ export class SpaceController extends TypertRemoteService {
         ...(tags === undefined ? {} : { tags: [...tags] }) }, previewId: previousPreview ?? null })
     if (previewId !== null) return { page: null, previewId }
     const page = await this.registry.updatePage(pageId, fields, expectedHeadId, expectedTitle)
-    if (before.sessionId != null && fields.assigneeAgentId != null && fields.assigneeAgentId !== before.assigneeAgentId) {
+    // Conversation identity bindings name Space agent records, so an assignee without one adds none.
+    if (before.sessionId != null && fields.assigneeAgentId != null && fields.assigneeAgentId !== before.assigneeAgentId
+      && this.registry.getAgent(fields.assigneeAgentId) !== undefined) {
       await this.registry.stampAssignment(before.sessionId, fields.assigneeAgentId, this.sessionSeq(before.sessionId) ?? 0)
     }
     return { page, previewId: null }
@@ -2764,7 +2772,8 @@ export class SpaceController extends TypertRemoteService {
     if (previewId !== null) return { revision: null, previewId }
     const saved = await this.registry.assignTask(request.pageId, request.expectedRevision, request.assigneePrincipalId, actorId)
     const assigned = this.requirePage(request.pageId).assigneeAgentId
-    if (before.sessionId != null && assigned !== null && assigned !== before.assigneeAgentId) {
+    if (before.sessionId != null && assigned !== null && assigned !== before.assigneeAgentId
+      && this.registry.getAgent(assigned) !== undefined) {
       await this.registry.stampAssignment(before.sessionId, assigned, this.sessionSeq(before.sessionId) ?? 0)
     }
     return { revision: saved.revision, previewId: null }

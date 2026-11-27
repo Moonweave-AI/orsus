@@ -531,7 +531,9 @@ export class DashboardsController extends TypertRemoteService {
       ...objectives,
       lanes: [...roster].map(([id, name]) => ({ id, name: name ?? id })),
       page: pageId => this.pageAccess(member, pageId),
-      memberName: id => registry.getPrincipal(id)?.displayName ?? id,
+      // Directory agents have no Space principal; the directory names the ones this member can read.
+      memberName: id => registry.getPrincipal(id)?.displayName
+        ?? registry.directoryAgents(member.spaceId, member.principalId).find(agent => agent.id === id)?.name ?? id,
       summaryAuthorName: id => roster.get(id),
     }
   }

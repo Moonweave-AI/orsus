@@ -105,6 +105,8 @@ import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTas
 import { databaseSystemFields } from './public-types.ts'
 import type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 export type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
+import type { SpaceAgentDirectory, SpaceDirectoryAgent } from './public-types.ts'
+export type { SpaceAgentDirectory, SpaceDirectoryAgent } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
@@ -390,6 +392,8 @@ export class SpaceRevisionConflictError extends Error {
 }
 
 const invitationHashPrefix = 'invite:'
+const DIRECTORY_AGENT_RUN_REFUSAL = 'task runs are not available for this assignee: it has no Space agent record, '
+  + 'and its own runtime is not connected to task execution'
 
 /** A task transition is not allowed. */
 export class SpaceStateError extends Error {
@@ -499,6 +503,7 @@ export default class SpaceRegistry extends Service {
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
   private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
   private readonly navigationExclusions = new Set<NavigationExclusion>()
+  private readonly agentDirectories = new Set<SpaceAgentDirectory>()
   private readonly viewKinds = new ViewKindRegistry()
   private planItems?: KvTable<string, PlanItemRecord>
   private dependencies?: KvTable<string, DependencyRecord>
@@ -621,7 +626,13 @@ export default class SpaceRegistry extends Service {
       participant: (spaceId, principalId, actorId) => {
         const member = this.requireMembers().get(`${spaceId}\0${principalId}`)
         const viewer = this.requireMembers().get(`${spaceId}\0${actorId}`)
-        if (member?.status !== 'active' || actorId !== 'owner' && viewer?.status !== 'active' && actorId !== principalId) return null
+        if (actorId !== 'owner' && viewer?.status !== 'active' && actorId !== principalId) return null
+        const listed = this.directoryAgent(spaceId, principalId)
+        if (listed !== undefined) {
+          return listed.status === 'archived' || this.getPage(listed.pageId)?.lifecycle !== 'active'
+            ? null : { kind: 'ai', pageId: listed.pageId }
+        }
+        if (member?.status !== 'active') return null
         const principal = this.getPrincipal(principalId)
         if (principal?.kind === 'local-user' || principal?.kind === 'account') return { kind: 'human', pageId: null }
         const agent = this.getAgent(principalId)
@@ -988,7 +999,9 @@ export default class SpaceRegistry extends Service {
           await this.requireTaskMeta().put(pageId, { ...this.emptyTask(), ...input.plannedTask })
         }
         const validateAssignee = (actorId: string): void => {
-          if (input.assigneeAgentId != null) {
+          const listed = input.assigneeAgentId == null ? undefined : this.directoryAgent(input.spaceId, input.assigneeAgentId)
+          if (listed !== undefined) this.assertDirectoryAssignable(listed, actorId)
+          else if (input.assigneeAgentId != null) {
             const agent = this.requireAgent(input.assigneeAgentId)
             this.assertPageAction(agent.pageId, actorId, 'read')
             if (agent.spaceId !== input.spaceId || agent.status !== 'active' || !agent.mayOwnTasks) {
@@ -1050,12 +1063,20 @@ export default class SpaceRegistry extends Service {
           throw new SpaceStateError('page/not-found', 'page file bytes are unavailable')
         }
         if (input.assigneeAgentId != null) {
-          const assigned = this.requireAgent(input.assigneeAgentId)
-          if ((input.kind !== 'content' && input.kind !== 'task') || assigned.spaceId !== input.spaceId
-            || assigned.status !== 'active' || !assigned.mayOwnTasks) {
-            throw new SpaceStateError('page/forbidden', 'the selected member cannot own this record')
+          const listed = this.directoryAgent(input.spaceId, input.assigneeAgentId)
+          if (listed !== undefined) {
+            if (input.kind !== 'content' && input.kind !== 'task') {
+              throw new SpaceStateError('page/forbidden', 'the selected member cannot own this record')
+            }
+            this.assertDirectoryAssignable(listed, input.actorId ?? 'owner')
+          } else {
+            const assigned = this.requireAgent(input.assigneeAgentId)
+            if ((input.kind !== 'content' && input.kind !== 'task') || assigned.spaceId !== input.spaceId
+              || assigned.status !== 'active' || !assigned.mayOwnTasks) {
+              throw new SpaceStateError('page/forbidden', 'the selected member cannot own this record')
+            }
+            this.assertPageAction(assigned.pageId, input.actorId ?? 'owner', 'read')
           }
-          this.assertPageAction(assigned.pageId, input.actorId ?? 'owner', 'read')
         }
         if (input.kind === 'task' && input.bodyKind !== 'prose') throw new Error('tasks are prose pages')
         const relativePath = input.mountRelativePath ?? null
@@ -1239,8 +1260,10 @@ export default class SpaceRegistry extends Service {
         if (parentId !== null && this.wouldCycle(pageId, parentId)) throw new SpaceStateError('page/cycle', 'parent would create a cycle')
         if (input.assigneeAgentId != null) {
           const owner = this.getAgent(input.assigneeAgentId)
-          if (owner === undefined || owner.spaceId !== page.spaceId || owner.status !== 'active' || !owner.mayOwnTasks
-            || (page.kind !== 'content' && page.kind !== 'task')) {
+          const eligible = owner === undefined
+            ? this.directoryAgent(page.spaceId, input.assigneeAgentId)?.status === 'active'
+            : owner.spaceId === page.spaceId && owner.status === 'active' && owner.mayOwnTasks
+          if (!eligible || (page.kind !== 'content' && page.kind !== 'task')) {
             throw new SpaceStateError('forbidden', 'this agent cannot own the record')
           }
         }
@@ -3210,6 +3233,9 @@ export default class SpaceRegistry extends Service {
             throw new SpaceStateError('illegal-transition', 'the task must be prepared for another attempt before execution')
           }
           if (page.assigneeAgentId === null) throw new SpaceStateError('page/forbidden', 'select a responsible AI member before execution')
+          if (this.directoryAgent(page.spaceId, page.assigneeAgentId) !== undefined) {
+            throw new SpaceStateError('page/forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+          }
           const owner = this.requireAgent(page.assigneeAgentId)
           this.assertPageAction(owner.pageId, input.actorId, 'read')
           if (owner.spaceId !== page.spaceId || owner.status !== 'active' || !owner.mayOwnTasks) {
@@ -3407,6 +3433,11 @@ export default class SpaceRegistry extends Service {
       throw new SpaceStateError('forbidden', 'human assignments use manual task actions; select an AI member for native execution')
     }
     const ownerAgent = this.getAgent(input.ownerPrincipalId)
+    // A run for an assignee without an agent record would hold a work set that no agent configuration or limit confines.
+    if (ownerAgent === undefined && (page.assigneeAgentId === input.ownerPrincipalId
+      || this.directoryAgent(page.spaceId, input.ownerPrincipalId) !== undefined)) {
+      throw new SpaceStateError('forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+    }
     if (ownerAgent !== undefined && (ownerAgent.status === 'paused' || ownerAgent.status === 'archived')) {
       throw new SpaceStateError('forbidden', 'a paused or archived agent cannot start a run')
     }
@@ -5694,6 +5725,62 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks
+   * and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record.
+   * Starting a run for such an agent is refused.
+   * @param directory - synchronous reader of the owner's current agents.
+   * @returns disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.
+   */
+  registerAgentDirectory(directory: SpaceAgentDirectory): () => void {
+    const refresh = (): void => {
+      for (const [spaceId] of this.requireSpaces().entries()) this.changed(spaceId, 'agent-directory')
+    }
+    this.agentDirectories.add(directory)
+    refresh()
+    return () => {
+      this.agentDirectories.delete(directory)
+      refresh()
+    }
+  }
+
+  /**
+   * Tell readers of one Space that a registered directory's agents changed. An unknown Space is ignored.
+   * @param spaceId - Space whose directory agents changed.
+   */
+  refreshAgentDirectory(spaceId: string): void {
+    if (this.getSpace(spaceId) !== undefined) this.changed(spaceId, 'agent-directory')
+  }
+
+  /**
+   * List the directory agents of a Space that a viewer may see: those whose anchor page is in this Space and readable.
+   * @param spaceId - Space of the agents.
+   * @param viewerPrincipalId - principal whose current access to each anchor page filters the list.
+   * @returns detached agent facts, archived agents included.
+   */
+  directoryAgents(spaceId: string, viewerPrincipalId: string): SpaceDirectoryAgent[] {
+    return this.spaceDirectoryAgents(spaceId).filter(agent => this.principalCan(agent.pageId, viewerPrincipalId, 'read'))
+  }
+
+  /** Directory agents anchored in this Space, before viewer filtering. A Space agent's id always takes precedence. */
+  private spaceDirectoryAgents(spaceId: string): SpaceDirectoryAgent[] {
+    return [...this.agentDirectories].flatMap(directory => directory.list(spaceId))
+      .filter(agent => this.getAgent(agent.id) === undefined && this.requirePages().get(agent.pageId)?.spaceId === spaceId)
+      .map(agent => ({ id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status }))
+  }
+
+  private directoryAgent(spaceId: string, agentId: string): SpaceDirectoryAgent | undefined {
+    return this.spaceDirectoryAgents(spaceId).find(agent => agent.id === agentId)
+  }
+
+  /** Refuse a directory agent that may not take a new assignment, or whose anchor page the actor cannot read. */
+  private assertDirectoryAssignable(agent: SpaceDirectoryAgent, actorId: string): void {
+    if (agent.status !== 'active' || this.requirePages().get(agent.pageId)?.lifecycle !== 'active') {
+      throw new SpaceStateError('page/forbidden', 'this agent is not active and cannot take a new assignment')
+    }
+    this.assertPageAction(agent.pageId, actorId, 'read')
+  }
+
+  /**
    * Register the read-time check that lets activity rows expose their resident ledger entry and Session event.
    * Without a registered reader every origin is omitted; with several, one acceptance suffices.
    * A reader that throws is treated as a rejection for that row only, so other rows and callers are unaffected.
@@ -6338,6 +6425,7 @@ export default class SpaceRegistry extends Service {
       pages,
       revisions,
       agents,
+      directoryAgents: this.directoryAgents(spaceId, viewerPrincipalId),
       comments,
       references,
       referenceSources: groupReferenceSources(references, id => this.requirePage(id).title),
@@ -8172,7 +8260,8 @@ export default class SpaceRegistry extends Service {
   /**
    * Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change
    * in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the
-   * task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned
+   * task, an active Agent of this Space that may own tasks, or an active agent of this Space from a registered
+   * {@link SpaceAgentDirectory}. Assigning an agent grants it nothing. Tasks with an open run, awaiting review, closed, or owned
    * by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human
    * assignee receives an assignment notice unless they are the actor.
    * @param pageId - task page.
@@ -8192,7 +8281,8 @@ export default class SpaceRegistry extends Service {
       const current = this.requireTaskMeta().get(pageId)
       if ((current?.revision ?? 1) !== expectedRevision) throw new SpaceStateError('page/revision-conflict', 'task revision is stale')
       const previous = current ?? this.emptyTask()
-      const agentId = assigneePrincipalId !== null && this.getAgent(assigneePrincipalId) !== undefined ? assigneePrincipalId : null
+      const agentId = assigneePrincipalId !== null && (this.getAgent(assigneePrincipalId) !== undefined
+        || this.directoryAgent(page.spaceId, assigneePrincipalId) !== undefined) ? assigneePrincipalId : null
       const previousOwner = previous.ownerPrincipalId ?? page.assigneeAgentId
       if (previousOwner === assigneePrincipalId && page.assigneeAgentId === agentId) return previous
       if (page.lifecycle !== 'active') throw new SpaceStateError('forbidden', 'restore the task before changing its assignee')
@@ -8212,6 +8302,8 @@ export default class SpaceRegistry extends Service {
       const status = assigneePrincipalId !== null && agentId === null && page.status === 'draft' ? 'queued' : page.status
       const next = { ...previous, ownerPrincipalId: assigneePrincipalId, revision: previous.revision + 1 }
       await this.requireDomain().transaction((tx) => {
+        // A directory owner can archive its agent while this write waits for the store.
+        if (agentId !== null) this.assertAssignable(page.spaceId, pageId, agentId, actorId)
         tx.table('pages').put(pageId, { ...this.requirePage(pageId), assigneeAgentId: agentId, status, updatedAt: new Date().toISOString() })
         tx.table('task_meta').put(pageId, next)
       })
@@ -8234,6 +8326,11 @@ export default class SpaceRegistry extends Service {
         throw new SpaceStateError('page/forbidden', 'this AI member cannot own the task')
       }
       this.assertPageAction(agent.pageId, actorId, 'read')
+      return
+    }
+    const listed = this.directoryAgent(spaceId, principalId)
+    if (listed !== undefined) {
+      this.assertDirectoryAssignable(listed, actorId)
       return
     }
     const kind = this.getPrincipal(principalId)?.kind

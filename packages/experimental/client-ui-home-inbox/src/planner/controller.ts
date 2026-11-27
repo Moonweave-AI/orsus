@@ -92,6 +92,7 @@ interface SnapshotRows {
   }[]
   readonly taskRelations: readonly { readonly taskPageId: string; readonly primaryProjectId: string | null }[]
   readonly principals: readonly { readonly id: string; readonly kind: string; readonly displayName: string }[]
+  readonly directoryAgents?: readonly { readonly id: string; readonly name: string }[]
   readonly propertyValues: readonly { readonly pageId: string; readonly propertyId: string; readonly text: string }[]
   readonly pageMeta: readonly {
     readonly pageId: string
@@ -521,13 +522,14 @@ function taskSummary(spaceId: string, snapshot: SnapshotRows, page: PageRow & { 
   const projectId = snapshot.taskRelations.find(row => row.taskPageId === page.id)?.primaryProjectId
   const project = snapshot.projects.find(row => row.projectId === projectId && row.purpose !== 'inbox')
   const ownerId = snapshot.taskMeta.find(row => row.pageId === page.id)?.ownerPrincipalId
-  const owner = snapshot.principals.find(row => row.id === ownerId)
+  const ownerName = snapshot.principals.find(row => row.id === ownerId)?.displayName
+    ?? snapshot.directoryAgents?.find(row => row.id === ownerId)?.name
   const due = dueInstant(page.dueAt)
   return {
     id: page.id, spaceId, title: page.title, status: page.status,
     ...(due === undefined ? {} : { due }),
     ...(project === undefined ? {} : { projectTitle: project.title }),
-    ...(owner === undefined ? {} : { ownerName: owner.displayName }),
+    ...(ownerName === undefined ? {} : { ownerName }),
   }
 }
 
