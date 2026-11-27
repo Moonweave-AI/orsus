@@ -21,6 +21,8 @@
     { "path": "../../client/ui-space" },
     { "path": "../../client/ui-workspace" },
     { "path": "../../util/brand" },
-    { "path": "../../util/crypto" }
+    { "path": "../../util/crypto" },
+    { "path": "../../client/ui-settings-general/tsconfig.client.json" },
+    { "path": "../../util/package-manifest" }
   ]
 }

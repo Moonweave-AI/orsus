@@ -37,7 +37,7 @@ Call the endpoints through Typert Remote RPC using a client connection bound to 
 
 | Method | Request | Result |
 | --- | --- | --- |
-| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason |
+| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason; module entries carry the package display `title` when its local metadata declares one |
 | `listRoster` | none | `humans` and `agents`, each with zero or more `roles`, and `canManage` |
 | `createAgent` | `requestId`, `name`, `roleId?`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `personaPageId`, `revision` |
 | `updateAgent` | `residentId`, `expectedRevision`, and at least one of `name`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `revision` |

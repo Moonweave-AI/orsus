@@ -41,6 +41,8 @@ In Desktop, the account-row update control shows availability, progress, verific
 
 The account menu presents the effective Settings binding from the shortcut catalog. Desktop uses `Mod+,` and Windows/macOS Web uses `Mod+Alt+,`. Press `g` then `,` to open Settings from the page. Compositions with a command palette also offer Settings under Navigate. Escape closes the Settings page or the topmost dialog, and Arrow Up, Arrow Down, Home, and End navigate the section list.
 
+Another browser plugin can send the person to a section with `ctx.get('settingsNavigation')?.openSection(id)`; the service exists while the settings shell is mounted.
+
 ### The General section
 
 Use **Week starts on** to set the Planner week’s first day to Monday or Sunday. The choice is stored in the active Host profile.

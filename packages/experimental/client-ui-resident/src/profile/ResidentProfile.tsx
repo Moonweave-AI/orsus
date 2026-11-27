@@ -10,6 +10,7 @@ import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../cli
 import type { ResidentProfileOwnerProps } from '../client/slots.ts'
 import { AgentConfigEditor, AgentConfigSummary } from '../agent/AgentConfigEditor.tsx'
 import { isDirty, type AgentDrafts } from '../agent/drafts.ts'
+import { modelName, pluginName, type ResolveText } from '../agent/names.ts'
 import { useChoices } from '../agent/use-choices.ts'
 import { useRead } from '../agent/use-read.ts'
 import { EMPTY_VALUES } from '../agent/values.ts'
@@ -28,6 +29,10 @@ export interface ResidentProfileInjected {
   readonly drafts: AgentDrafts
   /** Read the Host model catalog. Must be stable across renders. */
   readonly loadModels: () => Promise<ModelChoices>
+  /** Resolve plugin display titles in the current language. Must be stable across renders. */
+  readonly resolveText: ResolveText
+  /** Show the model provider settings; absent when the frame has no settings pages. */
+  readonly openModelSettings?: (() => void) | undefined
   /** Open a native Session when the owner supplies no `openSession`. */
   readonly workspaceSession?: ((id: string) => void) | undefined
 }
@@ -84,13 +89,17 @@ type Action = 'pause' | 'resume' | 'open' | 'archive' | 'restore'
 
 function Loaded({
   profile, readFailure, reload, port, roles, drafts, loadModels, accessSignal, goBack, openSession, workspaceSession,
-  showInOrganization, extraActions, t,
+  showInOrganization, extraActions, resolveText, openModelSettings, t,
 }: ResidentProfileProps & {
   readonly profile: ResidentProfileView
   readonly readFailure: FailureMessage | undefined
   readonly reload: () => void
 }): ReactNode {
   const { residentId, status, canManage } = profile
+  // The header and the configuration tab name ids from the same two Host lists.
+  const choices = useChoices(port, loadModels, accessSignal)
+  const models = choices.models.value
+  const catalog = choices.catalog.value
   const id = useId()
   const [tab, setTab] = useState<Tab>('config')
   const [menu, setMenu] = useState(false)
@@ -199,10 +208,13 @@ function Loaded({
           <div className={css.identityText}>
             <div className={css.chips}>
               <Tag tone={status === 'active' && profile.paused !== true ? 'success' : 'neutral'}>{stateLabel}</Tag>
-              {profile.config !== undefined && <Tag>{profile.config.model}</Tag>}
+              {profile.config !== undefined && (models !== undefined || choices.models.failed === true)
+                && <Tag>{modelName(profile.config.model, models)}</Tag>}
             </div>
             {plugins.length > 0 && <ul className={css.chips} aria-label={t('plugins.title')}>
-              {plugins.map(([plugin, level]) => <li key={plugin}><Tag tone="quiet">{plugin} · {t(`permission.${level}`)}</Tag></li>)}
+              {plugins.map(([plugin, level]) => <li key={plugin}>
+                <Tag tone="quiet">{pluginName(plugin, catalog, resolveText)} · {t(`permission.${level}`)}</Tag>
+              </li>)}
             </ul>}
           </div>
         </div>
@@ -210,11 +222,12 @@ function Loaded({
           label={t('profile.label')} className={css.tabs} />
         <div role="tabpanel" id={`${id}-panel-config`} aria-labelledby={`${id}-tab-config`} hidden={tab !== 'config'}>
           {canManage
-            ? <ConfigTab profile={profile} port={port} drafts={drafts} loadModels={loadModels}
-              accessSignal={accessSignal} reload={reload} t={t} />
+            ? <ConfigTab profile={profile} port={port} drafts={drafts} choices={choices} resolveText={resolveText}
+              openModelSettings={openModelSettings} reload={reload} t={t} />
             : profile.config === undefined
               ? <p className={css.empty}>{t('config.none')}</p>
-              : <AgentConfigSummary value={profile.config} t={t} />}
+              : <AgentConfigSummary value={profile.config} models={models} catalog={catalog}
+                resolveText={resolveText} t={t} />}
         </div>
         <div role="tabpanel" id={`${id}-panel-roles`} aria-labelledby={`${id}-tab-roles`} hidden={tab !== 'roles'}>
           {tab === 'roles' && <RolesAndSessions profile={profile} roles={roles} accessSignal={accessSignal}
@@ -231,12 +244,13 @@ function Loaded({
   )
 }
 
-function ConfigTab({ profile, port, drafts, loadModels, accessSignal, reload, t }: {
+function ConfigTab({ profile, port, drafts, choices, resolveText, openModelSettings, reload, t }: {
   readonly profile: ResidentProfileView
   readonly port: ResidentProfilePort
   readonly drafts: AgentDrafts
-  readonly loadModels: () => Promise<ModelChoices>
-  readonly accessSignal: AbortSignal | undefined
+  readonly choices: ReturnType<typeof useChoices>
+  readonly resolveText: ResolveText
+  readonly openModelSettings: (() => void) | undefined
   readonly reload: () => void
   readonly t: ProfileTranslate
 }): ReactNode {
@@ -244,7 +258,7 @@ function ConfigTab({ profile, port, drafts, loadModels, accessSignal, reload, t 
   const source = drafts.edit(residentId)
   const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source])
   const edit = useSyncExternalStore(subscribe, () => source.getSnapshot())
-  const { models, catalog } = useChoices(port, loadModels, accessSignal)
+  const { models, catalog } = choices
   if (edit === null) return null
   const editable = profile.status === 'active'
   const dirty = isDirty(edit)
@@ -254,6 +268,7 @@ function ConfigTab({ profile, port, drafts, loadModels, accessSignal, reload, t 
       {!editable && <p className={css.secondary}>{t('config.lockedByStatus')}</p>}
       <AgentConfigEditor value={edit.draft} held={edit.base?.pluginPermissions ?? EMPTY_VALUES.pluginPermissions}
         disabled={!editable || edit.saving} models={models} catalog={catalog} agentName={profile.name} t={t}
+        resolveText={resolveText} openModelSettings={openModelSettings}
         onChange={(draft) => { drafts.change(residentId, draft) }} />
       <div className={css.footer}>
         {edit.conflict !== undefined && <div className={css.notice} role="alert">

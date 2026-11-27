@@ -3,6 +3,7 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-settings-general/client'
 import type { UiWorkspace } from '@moonweaveai/dsh-client-ui-workspace/client'
 import { AgentDrafts } from '../agent/drafts.ts'
 import { ResidentProfile, type ResidentProfileInjected } from '../profile/ResidentProfile.tsx'
@@ -32,6 +33,8 @@ export function registerResidentProfile(ctx: ClientContext): void {
   const port = ctx.get('remote.residentProfile') as ResidentProfilePort
   const drafts = new AgentDrafts()
   const models = () => loadModels(ctx)
+  const resolveText: ResidentProfileInjected['resolveText'] = text => ctx.locale.resolveText(text)
+  const openModelSettings = (): void => { ctx.get('settingsNavigation')?.openSection('models') }
   const chart = () => ctx.get('remote.orgChart') as ResidentRolePort | undefined
   const roles: ResidentRolePort = {
     getChart: signal => (chart() as ResidentRolePort).getChart(signal),
@@ -44,7 +47,8 @@ export function registerResidentProfile(ctx: ClientContext): void {
   }
   // Every function and object here keeps its identity, because views reread when a service changes.
   const shared = (): ResidentProfileInjected => ({
-    port, drafts, loadModels: models,
+    port, drafts, loadModels: models, resolveText,
+    openModelSettings: ctx.get('settingsNavigation') === undefined ? undefined : openModelSettings,
     roles: chart() === undefined ? undefined : roles,
     workspaceSession: ctx.get('uiWorkspace') === undefined ? undefined : openSession,
   })

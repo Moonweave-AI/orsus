@@ -37,7 +37,7 @@ kind: "package-reference"
 
 | 方法 | 请求 | 结果 |
 | --- | --- | --- |
-| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件 |
+| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件；模块条目在本地元数据声明时带有软件包显示标题 `title` |
 | `listRoster` | 无 | `humans` 与 `agents`（各带零个或多个 `roles`）以及 `canManage` |
 | `createAgent` | `requestId`、`name`、`roleId?`、`model`、`systemPrompt`、`pluginPermissions` | `residentId`、`personaPageId`、`revision` |
 | `updateAgent` | `residentId`、`expectedRevision`，以及 `name`、`model`、`systemPrompt`、`pluginPermissions` 中至少一项 | `residentId`、`revision` |

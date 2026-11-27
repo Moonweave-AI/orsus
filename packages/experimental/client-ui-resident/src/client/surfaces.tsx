@@ -74,7 +74,8 @@ function Creator(props: SurfaceProps): ReactNode {
   return (
     <MemberScope memberAccess={props.memberAccess} t={props.t}>
       {accessSignal => <AgentCreator port={props.port} roles={props.roles} drafts={props.drafts}
-        loadModels={props.loadModels} accessSignal={accessSignal} showAgent={props.showAgent} t={props.t} />}
+        loadModels={props.loadModels} resolveText={props.resolveText} openModelSettings={props.openModelSettings}
+        accessSignal={accessSignal} showAgent={props.showAgent} t={props.t} />}
     </MemberScope>
   )
 }
@@ -177,8 +178,11 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
   const injected = (showAgent: (residentId: string) => void): SurfaceInjected => {
     const services = shared()
     const openSession = services.workspaceSession
+    const openModels = services.openModelSettings
     return {
       ...services,
+      // The settings page replaces the main panel, so the peek closes; the draft owner keeps the form.
+      openModelSettings: openModels === undefined ? undefined : () => { ctx.sidePeek.close(); openModels() },
       workspaceSession: openSession === undefined ? undefined : (id) => { ctx.sidePeek.close(); openSession(id) },
       memberAccess: ctx.uiSpaceMemberAccess, rename, showAgent,
     }

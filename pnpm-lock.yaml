@@ -9758,6 +9758,9 @@ importers:
       '@moonweaveai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer
+      '@moonweaveai/dsh-client-ui-settings-general':
+        specifier: workspace:*
+        version: link:../../client/ui-settings-general
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
@@ -9773,6 +9776,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident-profile-controller':
         specifier: workspace:*
         version: link:../resident-profile-controller
+      '@moonweaveai/dsh-package-manifest':
+        specifier: workspace:*
+        version: link:../../util/package-manifest
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -11320,6 +11326,9 @@ importers:
       '@moonweaveai/dsh-api-remote-access':
         specifier: workspace:*
         version: link:../../api/remote-access
+      '@moonweaveai/dsh-app-boot':
+        specifier: workspace:*
+        version: link:../../boot/app-boot
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -11365,6 +11374,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-package-manifest':
+        specifier: workspace:*
+        version: link:../../util/package-manifest
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill

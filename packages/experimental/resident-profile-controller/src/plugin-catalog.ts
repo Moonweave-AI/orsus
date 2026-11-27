@@ -7,9 +7,11 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import type {} from '@moonweaveai/dsh-app-boot'
 import { MCP_PLUGIN_PREFIX, type PluginPermission } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-tools'
 import { agentUnavailable } from './errors.ts'
+import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
 import type { AgentPluginView, PluginCatalog, UngrantablePlugin } from './types.ts'
 
 const MCP_CLIENT_MODULE = '@moonweaveai/dsh-mcp-client'
@@ -26,7 +28,8 @@ interface PluginTools {
  * @param ctx - Host context with `agentPresets` and `tools`.
  * @param presetId - preset every directly created agent uses.
  * @param supportModules - preset modules every selection mounts; they are not offered.
- * @returns grantable plugins and the plugins that cannot be granted, each ordered by id.
+ * @returns grantable plugins and the plugins that cannot be granted, each ordered by id. A plugin module whose
+ * package declares a display title carries it, from the same local metadata the plugin pages read.
  * @throws RemoteError `resident-profile/agent-unavailable` without the preset or the tool registry.
  */
 export async function readPluginCatalog(
@@ -62,10 +65,16 @@ export async function readPluginCatalog(
     }
   }
 
+  const packages = ctx.get('pluginPackages')
+  const titled = (module: string): { readonly title?: LocalizedText } => {
+    const title = ctx.baseUrl === undefined ? undefined : packages?.metaOf(module, ctx.baseUrl)?.title
+    return title === undefined ? {} : { title }
+  }
+
   const modules = new Set(preset.rows.filter(row => row.enabled !== false).map(row => row.moduleName))
   for (const module of modules) {
     if (attested.has(module) || intrinsic.has(module) || supportModules.includes(module)) continue
-    unavailable.set(module, { id: module, kind: 'preset', reason: 'no-attested-tools' })
+    unavailable.set(module, { id: module, kind: 'preset', reason: 'no-attested-tools', ...titled(module) })
   }
   for (const server of configuredMcpServers(ctx)) {
     const id = `${MCP_PLUGIN_PREFIX}${server}`
@@ -82,6 +91,7 @@ export async function readPluginCatalog(
       id,
       kind: mcp ? 'mcp' : modules.has(id) ? 'preset' : 'host',
       label: mcp ? id.slice(MCP_PLUGIN_PREFIX.length) : id,
+      ...mcp ? {} : titled(id),
       readTools: [...entry.readTools].sort(),
       writeTools: [...entry.writeTools].sort(),
       permissions,

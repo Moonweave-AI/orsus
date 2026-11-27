@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-resident-profile-controller/types
  */
 
+import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
 import type { Branded, BrandedNumber } from '@moonweaveai/dsh-brand'
 import type { Trust } from '@moonweaveai/dsh-experimental-memory'
 import type {
@@ -272,6 +273,8 @@ export interface AgentPluginView {
   readonly kind: 'preset' | 'host' | 'mcp'
   /** MCP server name, or the plugin id. */
   readonly label: string
+  /** Package display title as the plugin pages show it; absent for MCP servers and modules without metadata. */
+  readonly title?: LocalizedText
   /** Tools that can run with `read`. A tool whose effect depends on its arguments is in both lists. */
   readonly readTools: readonly string[]
   /** Tools that change something; they need `ask` or `write`. */
@@ -286,6 +289,8 @@ export interface UngrantablePlugin {
   readonly id: string
   readonly kind: 'tool' | 'preset' | 'mcp'
   readonly reason: 'unattested-tool' | 'no-attested-tools' | 'mcp-not-connected'
+  /** Package display title of a preset module. */
+  readonly title?: LocalizedText
 }
 
 /** Grantable plugins of the preset that directly created agents use. */

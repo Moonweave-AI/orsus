@@ -63,7 +63,9 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~",
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/dsh-package-manifest": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -95,7 +97,9 @@
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
     "@moonweaveai/dsh-token-meter": "workspace:*",
-    "@moonweaveai/dsh-tool-todo": "workspace:*"
+    "@moonweaveai/dsh-tool-todo": "workspace:*",
+    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/dsh-package-manifest": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-budget": {
@@ -126,6 +130,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-tools": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-app-boot": {
       "optional": true
     }
   },

@@ -30,7 +30,7 @@ Enable the package as a Web Client plugin on a Host that mounts [`resident-profi
 
 ### Profile
 
-The header has the agent's name and roles, Pause or Resume when the Host allows it, Open work session, and a menu with Show in organization chart (when the owning page supplies it) and Archive. Archive asks for confirmation and states what it revokes. A flat summary shows the avatar, status, model, and plugin permissions, followed by two tabs.
+The header has the agent's name and roles, Pause or Resume when the Host allows it, Open work session, and a menu with Show in organization chart (when the owning page supplies it) and Archive. Archive asks for confirmation and states what it revokes. A flat summary shows the avatar, status, model, and plugin permissions, followed by two tabs. Models carry the names of the Host model catalog. Plugins carry the package display titles the plugin pages show; a module without a title is shown without its package scope and `dsh-` prefix, an MCP server by its name, and a tool without a plugin by its tool name.
 
 | Tab | Content |
 |---|---|
@@ -45,7 +45,7 @@ Save sends only the changed parts with the revision the editor read; the permiss
 
 ### Create an agent
 
-The form takes a name, an optional vacant role, and the three configuration parts; the Host default model is preselected and no plugin is. After an outcome that may have stored part of the agent, the fields lock and Retry repeats the same request id and fields, which resumes the creation. A refusal that stored nothing unlocks the form. Start over abandons the pending request and may leave an agent with an incomplete creation, which can be archived from its profile.
+The form takes a name, an optional vacant role, and the three configuration parts; the Host default model is preselected and no plugin is. While Create is disabled, the form says whether a name or a model is missing. When the catalog offers no model, the editor says so, offers Reload models, and, when the settings shell is mounted, Open model settings; the form keeps its fields while the settings page is open. After an outcome that may have stored part of the agent, the fields lock and Retry repeats the same request id and fields, which resumes the creation. A refusal that stored nothing unlocks the form. Start over abandons the pending request and may leave an agent with an incomplete creation, which can be archived from its profile.
 
 Every error code of the controller has a localized message that names the next action. A call without an answer is reported as an unknown outcome and the page rereads the agent.
 
@@ -84,6 +84,7 @@ One draft owner per plugin registration holds unsaved edits and the pending crea
 | [`src/agent/drafts.ts`](src/agent/drafts.ts) | Unsaved edits and the resumable creation |
 | [`src/agent/values.ts`](src/agent/values.ts) | Rebase, changed-field, and permission-choice rules |
 | [`src/agent/AgentConfigEditor.tsx`](src/agent/AgentConfigEditor.tsx) | Configuration editor and read-only summary |
+| [`src/agent/names.ts`](src/agent/names.ts) | Model and plugin display names |
 | [`src/agent/AgentCreator.tsx`](src/agent/AgentCreator.tsx) | Create form |
 | [`src/profile/ResidentProfile.tsx`](src/profile/ResidentProfile.tsx) | Profile, lifecycle actions, and tabs |
 | [`src/profile/RolesAndSessions.tsx`](src/profile/RolesAndSessions.tsx) | Role bindings and work sessions |

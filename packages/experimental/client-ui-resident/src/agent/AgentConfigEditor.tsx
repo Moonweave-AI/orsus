@@ -5,6 +5,7 @@ import { Button, Checkbox, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AgentPluginPermission, PluginCatalog } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { ModelChoices } from '../client/port.ts'
 import type { ProfileTranslate } from '../profile/model.ts'
+import { modelName, pluginName, type ResolveText } from './names.ts'
 import {
   initialPermission, MAX_PROMPT_LENGTH, permissionChoices, withPermission, type AgentValues, type PluginPermissions,
 } from './values.ts'
@@ -30,6 +31,10 @@ export interface AgentConfigEditorProps {
   readonly catalog: EditorChoices<PluginCatalog>
   /** Agent name used by the local prompt template. */
   readonly agentName: string
+  /** Resolve plugin display titles in the current language. */
+  readonly resolveText: ResolveText
+  /** Show the model provider settings; absent when the frame has no settings pages. */
+  readonly openModelSettings?: (() => void) | undefined
   readonly t: ProfileTranslate
 }
 
@@ -41,14 +46,17 @@ interface PluginRow {
   readonly reason?: PluginCatalog['unavailable'][number]['reason'] | undefined
 }
 
-function pluginRows(catalog: PluginCatalog | undefined, selected: PluginPermissions, held: PluginPermissions): PluginRow[] {
+function pluginRows(
+  catalog: PluginCatalog | undefined, selected: PluginPermissions, held: PluginPermissions, resolveText: ResolveText,
+): PluginRow[] {
+  const label = (id: string): string => pluginName(id, catalog, resolveText)
   const offered = new Map(catalog?.plugins.map(plugin => [plugin.id, plugin]))
   const refused = new Map(catalog?.unavailable.map(entry => [entry.id, entry.reason]))
   const stored = [...new Set([...Object.keys(held), ...Object.keys(selected)])].filter(id => !offered.has(id)).sort()
   return [
-    ...[...offered.values()].map(plugin => ({ id: plugin.id, label: plugin.label, plugin })),
-    ...stored.map(id => ({ id, label: id, reason: refused.get(id) })),
-    ...[...refused].filter(([id]) => !stored.includes(id)).map(([id, reason]) => ({ id, label: id, reason })),
+    ...[...offered.values()].map(plugin => ({ id: plugin.id, label: label(plugin.id), plugin })),
+    ...stored.map(id => ({ id, label: label(id), reason: refused.get(id) })),
+    ...[...refused].filter(([id]) => !stored.includes(id)).map(([id, reason]) => ({ id, label: label(id), reason })),
   ]
 }
 
@@ -58,12 +66,12 @@ function pluginRows(catalog: PluginCatalog | undefined, selected: PluginPermissi
  * @returns the three configuration fields.
  */
 export function AgentConfigEditor({
-  value, held, onChange, disabled = false, models, catalog, agentName, t,
+  value, held, onChange, disabled = false, models, catalog, agentName, resolveText, openModelSettings, t,
 }: AgentConfigEditorProps): ReactNode {
   const id = useId()
   const options = models.value?.options ?? []
   const listed = options.some(option => option.id === value.model)
-  const rows = pluginRows(catalog.value, value.pluginPermissions, held)
+  const rows = pluginRows(catalog.value, value.pluginPermissions, held, resolveText)
   const select = (plugin: string, level: AgentPluginPermission | undefined): void => {
     onChange({ ...value, pluginPermissions: withPermission(value.pluginPermissions, plugin, level) })
   }
@@ -83,6 +91,15 @@ export function AgentConfigEditor({
           </select>
         </label>
         <ChoicesStatus choices={models} loading={t('config.modelsLoading')} failure={t('config.modelsFailed')} t={t} />
+        {models.value !== undefined && options.length === 0 && <div className={css.notice} role="status">
+          <p>{t('config.noModels')}</p>
+          <div className={css.actions}>
+            {openModelSettings !== undefined && <Button size="sm" variant="primary" onClick={openModelSettings}>
+              {t('config.openModelSettings')}
+            </Button>}
+            <Button size="sm" variant="outline" onClick={models.retry}>{t('config.reloadModels')}</Button>
+          </div>
+        </div>}
         <label className={css.field}>
           <span>{t('config.prompt')}</span>
           <textarea className={css.prompt} rows={8} maxLength={MAX_PROMPT_LENGTH} value={value.systemPrompt} disabled={disabled}
@@ -160,20 +177,28 @@ function ChoicesStatus({ choices, loading, failure, t }: {
 
 /**
  * Show a configuration to a viewer who cannot change it.
- * @param props - stored configuration and translator.
+ * @param props - stored configuration, the Host lists that name its ids, and translator.
  * @returns the three configuration parts as text.
  */
-export function AgentConfigSummary({ value, t }: { readonly value: AgentValues; readonly t: ProfileTranslate }): ReactNode {
+export function AgentConfigSummary({ value, models, catalog, resolveText, t }: {
+  readonly value: AgentValues
+  readonly models: ModelChoices | undefined
+  readonly catalog: PluginCatalog | undefined
+  readonly resolveText: ResolveText
+  readonly t: ProfileTranslate
+}): ReactNode {
   const entries = Object.entries(value.pluginPermissions).sort(([left], [right]) => left.localeCompare(right))
   return (
     <section className={css.section}>
       <p className={css.secondary}>{t('config.readOnly')}</p>
       <dl className={css.fields}>
-        <dt>{t('config.model')}</dt><dd>{value.model}</dd>
+        <dt>{t('config.model')}</dt><dd>{modelName(value.model, models)}</dd>
         <dt>{t('config.prompt')}</dt><dd className={css.promptText}>{value.systemPrompt || t('config.emptyPrompt')}</dd>
         <dt>{t('plugins.title')}</dt>
         <dd>{entries.length === 0 ? t('plugins.nothingSelected') : <ul className={css.list}>
-          {entries.map(([plugin, level]) => <li key={plugin}>{plugin} · {t(`permission.${level}`)}</li>)}
+          {entries.map(([plugin, level]) => <li key={plugin}>
+            {pluginName(plugin, catalog, resolveText)} · {t(`permission.${level}`)}
+          </li>)}
         </ul>}</dd>
       </dl>
     </section>

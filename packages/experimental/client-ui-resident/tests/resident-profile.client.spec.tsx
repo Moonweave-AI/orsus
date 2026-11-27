@@ -9,7 +9,7 @@ import { AgentCreator } from '../src/agent/AgentCreator.tsx'
 import { AgentDrafts } from '../src/agent/drafts.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { ResidentProfile, type ResidentProfileProps } from '../src/profile/ResidentProfile.tsx'
-import { CONFIG, conflict, loadModels, ok, port, profile, RESIDENT, rolePort } from './support.client.ts'
+import { CATALOG, CONFIG, conflict, loadModels, ok, port, profile, resolveText, RESIDENT, rolePort } from './support.client.ts'
 
 afterEach(cleanup)
 
@@ -18,7 +18,7 @@ const t = makeTranslate(en)
 function open(props: Partial<ResidentProfileProps> = {}) {
   const scripted = port()
   const all: ResidentProfileProps = {
-    residentId: RESIDENT, port: scripted, drafts: new AgentDrafts(), loadModels, t, ...props,
+    residentId: RESIDENT, port: scripted, drafts: new AgentDrafts(), loadModels, resolveText, t, ...props,
   }
   const view = render(<ResidentProfile {...all} />)
   return { view, scripted, props: all }
@@ -43,7 +43,7 @@ describe('agent profile', () => {
     const { scripted } = open()
     fireEvent.click(await screen.findByRole('checkbox', { name: 'search' }))
     expect(screen.getByText(en['plugins.reason.mcp-not-connected'])).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: 'mcp:docs' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('checkbox', { name: 'docs' })).toHaveProperty('disabled', true)
     const files = within(screen.getByRole('group', { name: 'Permission for files' }))
     expect(files.queryByRole('button', { name: en['permission.write'] })).toBeNull()
     fireEvent.click(files.getByRole('button', { name: en['permission.read'] }))
@@ -75,7 +75,40 @@ describe('agent profile', () => {
     expect(screen.queryByRole('button', { name: en['config.save'] })).toBeNull()
     expect(screen.queryByRole('button', { name: en['profile.actions'] })).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(scripted.pluginCatalog).not.toHaveBeenCalled()
+    expect(await screen.findByText('Provider · Model A', { selector: 'dd' })).toBeTruthy()
+  })
+
+  it('names the model and the plugins as their catalogs do, not by id', async () => {
+    const config = { ...CONFIG, pluginPermissions: { '@moonweaveai/dsh-tool-bash': 'ask' as const, '@x/dsh-files': 'read' as const } }
+    const titled = {
+      ...CATALOG,
+      plugins: [{
+        id: '@moonweaveai/dsh-tool-bash', kind: 'preset' as const, label: '@moonweaveai/dsh-tool-bash',
+        title: { en: 'Bash' }, readTools: [], writeTools: ['bash'], permissions: ['ask' as const, 'write' as const],
+      }],
+    }
+    const scripted = port({
+      getProfile: () => Promise.resolve(ok(profile({ config }))),
+      pluginCatalog: () => Promise.resolve(ok(titled)),
+    })
+    open({ port: scripted })
+    expect(await screen.findByRole('checkbox', { name: 'Bash' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'files' })).toBeTruthy()
+    expect(screen.getByText(`Bash · ${en['permission.ask']}`)).toBeTruthy()
+    expect(screen.queryByText(CONFIG.model)).toBeNull()
+    expect(screen.queryByText(/@moonweaveai/)).toBeNull()
+  })
+
+  it('says why no model can be chosen and leads to the model settings', async () => {
+    const openModelSettings = vi.fn()
+    render(<AgentCreator port={port()} drafts={new AgentDrafts()}
+      loadModels={() => Promise.resolve({ default: 'provider/model', options: [] })}
+      resolveText={resolveText} openModelSettings={openModelSettings} showAgent={vi.fn()} t={t} />)
+    expect(await screen.findByText(en['config.noModels'])).toBeTruthy()
+    expect(screen.getByText(en['create.needsNameAndModel'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['create.submit'] })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: en['config.openModelSettings'] }))
+    expect(openModelSettings).toHaveBeenCalledOnce()
   })
 
   it('archives after confirmation, then offers restore', async () => {
@@ -121,7 +154,8 @@ describe('agent profile', () => {
 describe('agent creation', () => {
   it('refuses a member who cannot manage agents', async () => {
     const scripted = port({ listRoster: () => Promise.resolve(ok({ humans: [], agents: [], canManage: false })) })
-    render(<AgentCreator port={scripted} drafts={new AgentDrafts()} loadModels={loadModels} showAgent={vi.fn()} t={t} />)
+    render(<AgentCreator port={scripted} drafts={new AgentDrafts()} loadModels={loadModels} resolveText={resolveText}
+      showAgent={vi.fn()} t={t} />)
     expect(await screen.findByText(en['create.ownerOnly'])).toBeTruthy()
   })
 
@@ -130,7 +164,8 @@ describe('agent creation', () => {
     const drafts = new AgentDrafts()
     drafts.prepare('role-free')
     const showAgent = vi.fn()
-    render(<AgentCreator port={scripted} roles={rolePort()} drafts={drafts} loadModels={loadModels} showAgent={showAgent} t={t} />)
+    render(<AgentCreator port={scripted} roles={rolePort()} drafts={drafts} loadModels={loadModels}
+      resolveText={resolveText} showAgent={showAgent} t={t} />)
     fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
     await screen.findByDisplayValue('Provider · Model A')
     fireEvent.click(screen.getByRole('button', { name: en['create.submit'] }))

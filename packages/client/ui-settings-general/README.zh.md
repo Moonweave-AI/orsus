@@ -41,6 +41,8 @@ kind: "package-reference"
 
 账号菜单显示快捷键目录中的当前设置绑定。Desktop 使用 `Mod+,`，Windows/macOS Web 使用 `Mod+Alt+,`。在页面上先按 `g` 再按 `,` 也可打开设置。启用命令面板时，可在导航分类中打开设置。Escape 关闭设置页或最上层弹窗，上下方向键、Home 和 End 可在分区列表中导航。
 
+其他浏览器插件可调用 `ctx.get('settingsNavigation')?.openSection(id)` 将用户带到某个分区；该服务在设置外壳挂载期间存在。
+
 ### 「通用」分区
 
 使用“每周开始于”选择周一或周日作为规划周视图的第一天。偏好保存在当前 Host 配置中。
