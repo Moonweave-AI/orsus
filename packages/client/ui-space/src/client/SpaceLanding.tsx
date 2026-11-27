@@ -155,10 +155,8 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onCreate, onCrea
         {visibleDatabases.map(page => <button key={page.id} type="button" className={css.record} onClick={() => { onOpen(page.id) }}>
           <span className={css.tileIcon}><RecordIcon page={page} /></span>
           <span className={css.tileText}><strong>{page.title}</strong>
-            <span className={css.muted}>{t('space.homeDatabaseCounts', {
-              rows: pages.filter(row => row.parentId === page.id).length,
-              views: snapshot.views.filter(view => view.databasePageId === page.id).length,
-            })}</span>
+            <span className={css.muted}>{databaseCounts(t, pages.filter(row => row.parentId === page.id).length,
+              snapshot.views.filter(view => view.databasePageId === page.id).length)}</span>
           </span>
           <IconChevronRightOutlineRegular size={14} />
         </button>)}
@@ -170,4 +168,9 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onCreate, onCrea
       return created
     }} onClose={() => { setDefining(false) }} />}
   </section>
+}
+
+function databaseCounts(t: SpaceTranslate, rows: number, views: number): string {
+  return [t(rows === 1 ? 'db.rows.one' : 'db.rows', { count: rows }),
+    t(views === 1 ? 'space.viewCount.one' : 'space.viewCount', { count: views })].join(' · ')
 }

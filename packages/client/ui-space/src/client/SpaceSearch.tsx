@@ -113,7 +113,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
       {filtered ? <Button size="sm" variant="ghost" onClick={() => { setCreator(''); setParent(''); setAfter(''); setBefore(''); setSelected(0) }}>{t('search.clearFilters')}</Button> : null}
     </div>
     <div className={css.resultHeading} aria-live="polite">
-      {normalized === '' ? t('shell.recent') : t('search.results', { count: matching.length })}
+      {normalized === '' ? t('shell.recent') : t(matching.length === 1 ? 'search.results.one' : 'search.results', { count: matching.length })}
       {pending ? <span>{t('search.indexing')}</span> : null}
     </div>
     {failed ? <div className={css.error} role="alert">{screen.error}<Button size="sm" variant="ghost" onClick={() => { search(query) }}><IconRefreshOutlineRegular />{t('editor.retry')}</Button></div> : null}

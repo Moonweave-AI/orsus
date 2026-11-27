@@ -74,7 +74,8 @@ function PeekPanel({ view, target, backPeek, closePeek, expandPeek, guardPeek, r
               <IconFullscreenOutlineRegular size={14} />
             </button>
           </Tooltip>
-          <button type="button" className={css.control} aria-label={t('peek.close')} onClick={closePeek}>
+          {/* Initial focus lands on Close: focusing Expand raises its tooltip over this button. */}
+          <button type="button" data-modal-autofocus className={css.control} aria-label={t('peek.close')} onClick={closePeek}>
             <IconCloseOutlineRegular size={14} />
           </button>
         </div>

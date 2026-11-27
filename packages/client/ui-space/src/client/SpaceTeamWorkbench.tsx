@@ -59,6 +59,13 @@ export function SpaceTeamWorkbench(props: WorkbenchProps) {
   return <Workbench key={identity} {...props} />
 }
 
+function workTaskSubtitle(t: WorkbenchProps['t'], tasks: number, projects: number): string {
+  return t('work.page.taskSubtitle', {
+    tasks: t(tasks === 1 ? 'work.page.openTaskCount.one' : 'work.page.openTaskCount', { count: tasks }),
+    projects: t(projects === 1 ? 'work.page.subtitleProjects.one' : 'work.page.subtitleProjects', { count: projects }),
+  })
+}
+
 function Workbench(props: WorkbenchProps) {
   const { t, actions, navigate, openSession } = props
   const screen = props.useSpace(value => value)
@@ -269,8 +276,9 @@ function Workbench(props: WorkbenchProps) {
         {project === undefined ? <>
           <header className={pageCss.header} data-window-drag>
             <div><h1>{t('teams.panel')}</h1><p>{taskMode
-              ? t('work.page.taskSubtitle', { tasks: tasks.filter(workTaskOpen).length, projects: activeProjects.length })
-              : t('work.page.projectSubtitle', { count: activeProjects.length })}</p></div>
+              ? workTaskSubtitle(t, tasks.filter(workTaskOpen).length, activeProjects.length)
+              : t(activeProjects.length === 1 ? 'work.page.projectSubtitle.one' : 'work.page.projectSubtitle',
+                { count: activeProjects.length })}</p></div>
             <div className={pageCss.actions}>{taskMode ? <>
               {restoreTask === undefined || purgeTask === undefined ? null : <Button variant="ghost" onClick={() => { actions.setTeamSelection({ trash: true, taskId: null }) }}>
                 <IconTrashOutlineRegular size={14} />{t('work.page.trashCount', { count: trashedTasks.length })}</Button>}
@@ -591,7 +599,8 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
                     {t(`workbench.health.${health}`)}</Pill>)}
                 </div>}
                 <AvatarStack people={stack} label={t('workbench.participantsLabel', { names: stack.map(person => person.name).join(', ') })} />
-                <span>{t('workbench.projectParticipantCount', { count: project.participantCounts.total })}</span>
+                <span>{t(project.participantCounts.total === 1 ? 'workbench.projectParticipantCount.one' : 'workbench.projectParticipantCount',
+                  { count: project.participantCounts.total })}</span>
                 {linkedTeam === null ? null : <span>{projectLinkLabel(links?.teams, linkedTeam, t)}</span>}
                 {linkedObjectives.map(id => <span key={id}>{projectLinkLabel(links?.objectives, id, t)}</span>)}
                 {project.milestones.find(item => item.acceptedAt === null) === undefined ? null :

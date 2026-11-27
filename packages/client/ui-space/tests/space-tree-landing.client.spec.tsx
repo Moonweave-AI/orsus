@@ -234,7 +234,7 @@ it('opens member management from settings with and without loaded Space data', a
   const openMembers = vi.fn()
   const browse = vi.fn()
   const settings = (space: NonNullable<ReturnType<SpaceScreenStore['getSnapshot']>['snapshot']>['space'] | undefined) =>
-    <SpaceSettings space={space} actions={createSpaceActions(store)} t={t} canManage={false} folders={null}
+    <SpaceSettings space={space} actions={createSpaceActions(store)} t={t} canManage={false} folders={null} folderCount={1}
       onExit={() => {}} onOpenMembers={openMembers} onBrowseFiles={browse} />
   const view = render(settings(store.getSnapshot().snapshot!.space))
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))

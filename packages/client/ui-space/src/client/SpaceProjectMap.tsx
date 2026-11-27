@@ -43,7 +43,8 @@ export function SpaceProjectMap({ project, tasks, plan, relations, pages, t, onT
   const labelId = useId()
   return <section className={css.root} aria-labelledby={labelId}>
     <header className={css.header}><div className={css.heading}><h2 id={labelId}>{t('workbench.projectMap.title')}</h2>
-      {project.progress.planned === 0 ? null : <span>{t('workbench.acceptedProgress', { accepted: project.progress.accepted, planned: project.progress.planned })}</span>}</div>
+      {project.progress.planned === 0 ? null : <span>{t(project.progress.planned === 1 ? 'workbench.acceptedProgress.one' : 'workbench.acceptedProgress',
+        { accepted: project.progress.accepted, planned: project.progress.planned })}</span>}</div>
     </header>
     {lockedView === undefined ? <div className={css.views} role="group" aria-label={t('workbench.projectMap.title')}>
       <button type="button" aria-pressed={view === 'gantt'} onClick={() => { setView('gantt'); setSelected(null) }}>
@@ -61,7 +62,8 @@ export function SpaceProjectMap({ project, tasks, plan, relations, pages, t, onT
           onTask={onTask} onClose={() => { setSelected(null) }} />}
       </>}
     {model.unavailable === 0 || view === 'graph' ? null
-      : <p className={css.hint} role="status">{t('workbench.projectMap.unavailable', { count: model.unavailable })}</p>}
+      : <p className={css.hint} role="status">{t(model.unavailable === 1 ? 'workbench.projectMap.unavailable.one' : 'workbench.projectMap.unavailable',
+        { count: model.unavailable })}</p>}
   </section>
 }
 

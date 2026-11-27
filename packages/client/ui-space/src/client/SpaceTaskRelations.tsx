@@ -90,6 +90,7 @@ export function WorkDependencyGroups({ snapshot, taskIds, t, onTask }: Pick<Spac
       </div>
     })}
     {visible.length === dependencies.size ? null
-      : <p>{t('workbench.projectMap.unavailable', { count: dependencies.size - visible.length })}</p>}
+      : <p>{t(dependencies.size - visible.length === 1 ? 'workbench.projectMap.unavailable.one' : 'workbench.projectMap.unavailable',
+        { count: dependencies.size - visible.length })}</p>}
   </section>
 }

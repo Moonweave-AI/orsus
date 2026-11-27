@@ -35,7 +35,7 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
   const matches = spaces.filter(space => space.archived === (tab === 'archived')
     && [space.title, space.settings.purpose ?? ''].some(text => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
   return <section className={css.content}>
-    <SpaceLandingHeading title={t('space.all')} subtitle={t('space.allCount', { count: activeCount })}
+    <SpaceLandingHeading title={t('space.all')} subtitle={t(activeCount === 1 ? 'space.allCount.one' : 'space.allCount', { count: activeCount })}
       actions={<Button size="sm" variant="accent" onClick={onCreate} icon={<IconPlusOutlineRegular size={16} />}>{t('create.title')}</Button>} />
     <div className={css.filters} data-align="start">
       <Input type="search" aria-label={t('space.search')} placeholder={t('space.search')}

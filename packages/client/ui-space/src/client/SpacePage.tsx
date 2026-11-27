@@ -1133,7 +1133,8 @@ export function SpacePage({
             {t('space.shareDone')}
           </Button> } : {})}
           {...(panel === 'share' ? { description: page.title } : panel === 'history' && screen.revisionHistory?.pageId === page.id
-            ? { description: t('space.revisionCount', { count: screen.revisionHistory.items.length }) } : {})}
+            ? { description: t(screen.revisionHistory.items.length === 1 ? 'space.revisionCount.one' : 'space.revisionCount',
+                { count: screen.revisionHistory.items.length }) } : {})}
           className={panel === 'history' ? landingCss.historyDrawer ?? '' : panel === 'share' ? '' : css.managementModal ?? ''}
           contentClassName={css.managementPanel ?? ''}
         >
@@ -2564,12 +2565,12 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
 }) {
   const [path, setPath] = useState('')
   const [syncResult, setSyncResult] = useState<boolean>()
-  const [directory, setDirectory] = useState('')
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof load>>>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detachId, setDetachId] = useState<string>()
   const detach = mounts.find(mount => mount.id === detachId)
+  const unlinked = choices.filter(item => !mounts.some(mount => mount.directoryWorkspaceId === item.id))
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
@@ -2617,26 +2618,19 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
     }}>
       <label><span>{t('space.folderPath')}</span><Input value={path} onChange={(event) => { setPath(event.target.value) }}
         placeholder={t('space.folderExample')} disabled={!canManage || busy} /></label>
-      <Button size="sm" variant="primary" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
+      <Button variant="primary" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
+      <Button variant="ghost" type="button" icon={<IconFolderOpenOutlineRegular size={15} />} disabled={!canManage || busy}
+        onClick={() => { void browse() }}>{t('mount.browse')}</Button>
     </form>
-    <ManagementField label={t('mount.existing')} icon={<IconFolderOpenOutlineRegular size={15} />}>
-      <SpaceValuePicker label={t('mount.existing')} value={directory} locked={busy || !canManage} t={t}
-        options={choices.filter(item => !mounts.some(mount => mount.directoryWorkspaceId === item.id))
-          .map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
-        onSelect={setDirectory} />
-    </ManagementField>
-    <div className={css.managementActions}>
-      <Button size="sm" disabled={busy || !canManage || directory === ''} onClick={() => {
-        const label = choices.find(item => item.id === directory)?.title ?? null
-        setBusy(true)
-        void store.mountDirectory(directory, label).then((added) => {
-          if (added) setDirectory('')
-        }).finally(() => { setBusy(false) })
-      }}><IconPlusOutlineRegular size={15} />{t('space.attachExistingFolder')}</Button>
-      <Button size="sm" variant="ghost" disabled={busy || !canManage} onClick={() => { void browse() }}>
-        <IconFolderOpenOutlineRegular size={15} />{t('mount.browse')}
-      </Button>
-    </div>
+    {unlinked.length === 0 ? null : <div className={landingCss.mountExisting}>
+      <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
+        options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
+        onSelect={(id) => {
+          setBusy(true)
+          void store.mountDirectory(id, unlinked.find(item => item.id === id)?.title ?? null)
+            .finally(() => { setBusy(false) })
+        }} />
+    </div>}
     {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}
       title={t('space.detachConfirm', { name: detach.label
         ?? choices.find(item => item.id === detach.directoryWorkspaceId)?.title ?? detach.directoryWorkspaceId })}

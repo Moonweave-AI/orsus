@@ -73,7 +73,8 @@ function BacklinkBody({ groups, t, openContentReference, controls }: Pick<SpaceI
               .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : t('reference.openFailed')) })
           }}>{group.title}</Button>
           <Button variant="ghost" size="sm" aria-expanded={expanded === key} onClick={() => { setExpanded(value => value === key ? null : key); setRelationLimit(5) }}>
-            {t('page.referenceCount', { count: group.relations.length })}
+            {t(group.relations.length === 1 ? 'page.referenceCount.one' : 'page.referenceCount',
+              { count: group.relations.length })}
             {expanded === key ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />}
           </Button>
         </div>
@@ -85,7 +86,8 @@ function BacklinkBody({ groups, t, openContentReference, controls }: Pick<SpaceI
               .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : t('reference.openFailed')) })
           }}>{t(`page.relation.${relation.kind}`)} · {relation.pin === 'head' ? t('page.followHead')
             : t('outputs.version', { version: relation.pin.slice(0, 8) })}
-          {' · '}{t('page.registrationCount', { count: relation.claims.length })}
+          {' · '}{t(relation.claims.length === 1 ? 'page.registrationCount.one' : 'page.registrationCount',
+            { count: relation.claims.length })}
           {relation.claims.some(claim => claim.owner.kind === 'legacy') ? ` · ${t('page.referenceLegacy')}` : ''}
           {relation.anchor === null ? '' : ` · ${t('page.referenceAnchor', { anchor: relation.anchor.slice(0, 12) })}`}</Button>)}
         {relationLimit >= group.relations.length ? null : <Button variant="ghost" size="sm"

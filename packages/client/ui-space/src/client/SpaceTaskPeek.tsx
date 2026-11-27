@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
-  IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { teamMembers, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
+  IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -19,7 +19,7 @@ import { SpaceComments, type SpaceCommentContext } from './SpaceComments.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
-import { workDueOptions } from './SpaceWorkTaskForm.tsx'
+import { taskAssigneeCandidates, workDueOptions } from './SpaceWorkTaskForm.tsx'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
 
@@ -93,9 +93,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const canWrite = snapshot?.creatableParentPageIds.includes(taskId) === true && page?.locked !== true
   const assignable = page?.status !== 'review' && page?.status !== 'done' && page?.status !== 'cancelled'
     && agreement?.verificationFor == null
-  const candidates = snapshot === null ? [] : teamMembers(snapshot).filter(member => member.kind === 'human'
-    ? member.permissions.role !== 'guest'
-    : snapshot.agents.some(agent => agent.id === member.id && agent.status === 'active' && agent.mayOwnTasks))
+  const candidates = snapshot === null ? [] : taskAssigneeCandidates(snapshot)
   const canStart = page?.status === 'draft' || page?.status === 'queued' || page?.status === 'rework'
   const humanAction = task?.humanActions.includes('submit') === true ? 'submit'
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
@@ -178,26 +176,26 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
         ? <TaskStatusField page={page} hasRun={activeRun !== undefined} actions={actions} t={t} />
         : status == null ? t('teams.none') : <StatusChip tone={STATUS_DOT[status]}>{workLayout ? workStatus : teamTaskLabel(task, t)}</StatusChip>}</dd>
       <dt>{t('task.assignee')}</dt><dd>
-        {owner === undefined && person === undefined ? null
-          : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
         {!workLayout || !canWrite || !assignable || activeRun !== undefined || resource.status !== 'live'
-          ? <span>{ownerName}</span>
-          : <select className={css.propertyInput} aria-label={t('task.assignee')} value={task.assigneeId ?? ''} disabled={pending}
-            onChange={(event) => {
+          ? <>{owner === undefined && person === undefined ? null
+            : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
+          <span>{ownerName}</span></>
+          : <SpaceValuePicker t={t} label={t('task.assignee')} value={task.assigneeId ?? ''} locked={pending}
+            options={[{ id: '', label: t('work.page.unassigned'), icon: null },
+              ...candidates.map(member => ({ id: member.id, label: member.name,
+                icon: member.kind === 'ai' ? <IconAgentPresetOutlineRegular size={15} />
+                  : <Avatar avatar={member.avatar} name={member.name}
+                    src={member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined} /> })),
+              ...(task.assigneeId === null || candidates.some(member => member.id === task.assigneeId) ? []
+                : [{ id: task.assigneeId, label: ownerName, icon: null }])]}
+            onSelect={(id) => {
+              if (id === (task.assigneeId ?? '')) return
               setPending(true)
               setActionError(null)
-              void actions.assignTask(taskId, event.target.value || null).catch((cause: unknown) => {
+              void actions.assignTask(taskId, id || null).catch((cause: unknown) => {
                 setActionError(cause instanceof Error ? cause.message : t('teams.saveFailed'))
               }).finally(() => { setPending(false) })
-            }}>
-            <option value="">{t('teams.none')}</option>
-            {(['human', 'ai'] as const).map(kind => <optgroup key={kind} label={t(kind === 'human' ? 'workbench.humans' : 'workbench.agents')}>
-              {candidates.filter(member => member.kind === kind).map(member =>
-                <option key={member.id} value={member.id}>{member.name}</option>)}
-            </optgroup>)}
-            {task.assigneeId === null || candidates.some(member => member.id === task.assigneeId) ? null
-              : <option value={task.assigneeId}>{ownerName}</option>}
-          </select>}</dd>
+            }} />}</dd>
       <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? workLayout ? <SpaceValuePicker t={t}
         label={t('teams.peek.due')} value={page.dueAt ?? ''} options={workDueOptions(new Date(now), page.dueAt, t)}
         locked={pending} onSelect={(value) => { void actions.setDue(value || null, taskId) }} />
@@ -467,10 +465,11 @@ ResourceReader & Pick<SpaceInjected, 't'> & {
   if (acceptedAt !== undefined) activity.push({ kind: 'accepted', label: t('teams.timeline.accepted'), at: new Date(acceptedAt) })
   return <>
     <div className={css.runMetrics}>
-      {metrics.startedSteps === 0 ? null : <p>{t('work.task.runSteps', { started: metrics.startedSteps, completed: metrics.completedSteps })}</p>}
+      {metrics.startedSteps === 0 ? null : <p>{t(metrics.completedSteps === 1 ? 'work.task.runSteps.one' : 'work.task.runSteps',
+        { started: metrics.startedSteps, completed: metrics.completedSteps })}</p>}
       {latest === null || latest.elapsedMs === null && !executing ? null : <RunDuration t={t} step
         start={latest.startedAt} end={latest.elapsedMs === null ? null : latest.startedAt + latest.elapsedMs} />}
-      {metrics.tokens === null ? null : <p>{t('work.task.runTokens', { count: metrics.tokens.toLocaleString() })}</p>}
+      {metrics.tokens === null ? null : <p>{t(metrics.tokens === 1 ? 'work.task.runTokens.one' : 'work.task.runTokens', { count: metrics.tokens.toLocaleString() })}</p>}
       {metrics.costUsd === null ? null : <p>{t('work.task.runCost', { cost: new Intl.NumberFormat(undefined, {
         style: 'currency', currency: 'USD', maximumSignificantDigits: 6,
       }).format(metrics.costUsd) })}</p>}
