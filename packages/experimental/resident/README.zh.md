@@ -58,7 +58,7 @@ kind: "package-reference"
 
 `requireReadIsolation`（默认 `false`；随附的组织配置设为 `true`；需要 `requireToolPolicy`）在没有沙箱策略执行读取隔离时拒绝所有常驻代理的工具调用。
 
-当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`DSH_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `dsh-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
+当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`DSH_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `dsh-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。凭据提供方所改写文件的 `<file>.*` 同级文件同样被拒绝。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
 
 该限制不覆盖这些路径之外的文件（例如 `~/.ssh`、浏览器配置目录或桌面应用数据）、配置在主目录之外的存储根目录、可通过套接字或网络访问的同一用户服务（容器守护进程、终端复用器、到本机的 SSH）、授予常驻代理且运行在 Host 进程环境中的 MCP 服务器，以及子进程清理规则无法识别名称的环境变量。网络访问不受限制，且不依赖自主级别分类器对联网命令的识别。
 

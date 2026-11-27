@@ -7,7 +7,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, sep } from 'node:path'
 import { grantArgs as landlockGrantArgs } from '@moonweaveai/node-addon-system/landlock-run'
-import { writableRoots } from '@moonweaveai/dsh-sandbox'
+import { SandboxReadDenyUnenforceableError, writableRoots } from '@moonweaveai/dsh-sandbox'
 import type { SandboxPolicy, SandboxReadDeny } from '@moonweaveai/dsh-sandbox'
 
 /**
@@ -27,7 +27,9 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
 }
 
 /**
- * Overlay denied paths. Later mounts win, so these follow the workspace bind:
+ * Overlay denied paths. A mount cannot match a name pattern, so the directory of
+ * a replaced file outside the denied roots is hidden whole.
+ * Later mounts win, so these follow the workspace bind:
  * an empty read-only tmpfs hides each denied directory, allow entries are bound
  * back, and `/dev/null` hides each denied file. The per-user runtime directory
  * is hidden because its service-manager sockets can start unconfined processes.
@@ -38,18 +40,38 @@ function bwrapReadDenyArgs(policy: SandboxPolicy, deny: SandboxReadDeny): string
   const roots = deny.roots.filter(root => existsSync(root))
   for (const root of roots) args.push('--tmpfs', root)
   const writable = writableRoots(policy)
+  const hidden = siblingDirectories(policy, deny)
   for (const entry of deny.allow.filter(path => existsSync(path))) {
     const rw = writable.some(root => entry === root || entry.startsWith(root + sep))
     args.push(rw ? '--bind' : '--ro-bind', entry, entry)
   }
   for (const root of roots) args.push('--remount-ro', root)
-  for (const file of deny.files.filter(path => existsSync(path))) {
+  for (const directory of hidden) args.push('--tmpfs', directory, '--remount-ro', directory)
+  for (const file of deny.files.filter(path => existsSync(path) && !hidden.includes(dirname(path)))) {
     if (statSync(file).isDirectory()) args.push('--tmpfs', file, '--remount-ro', file)
     else args.push('--ro-bind', '/dev/null', file)
   }
   const userRuntime = process.getuid === undefined ? undefined : `/run/user/${process.getuid()}`
   if (userRuntime !== undefined && existsSync(userRuntime)) args.push('--tmpfs', userRuntime)
   return args
+}
+
+/**
+ * The directories bubblewrap hides to cover sibling temporaries of replaced
+ * files. A file under a denied root needs none.
+ * @throws SandboxReadDenyUnenforceableError when hiding one would hide a path the Session uses, or it does not exist yet.
+ */
+function siblingDirectories(policy: SandboxPolicy, deny: SandboxReadDeny): string[] {
+  const within = (path: string, root: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+  const used = [policy.workspaceRoot, ...deny.allow]
+  const directories = (deny.replaced ?? []).filter(file => !deny.roots.some(root => within(file, root)
+    && !deny.allow.some(entry => within(file, entry)))).map(file => dirname(file))
+  for (const directory of directories) {
+    if (!existsSync(directory) || used.some(path => within(path, directory))) {
+      throw new SandboxReadDenyUnenforceableError(`bubblewrap, for the temporary siblings of a secret file in ${directory},`)
+    }
+  }
+  return [...new Set(directories)]
 }
 
 /** Sysctl names common toolchains read; process-table and process-argument reads are not among them. */
@@ -87,6 +109,11 @@ function seatbeltReadDenyForms(deny: SandboxReadDeny, writable: readonly string[
   if (deny.files.length > 0) {
     forms.push(`(deny file-read* ${filter('subpath', deny.files)})`, `(deny file-write* ${filter('subpath', deny.files)})`)
   }
+  const replaced = deny.replaced ?? []
+  if (replaced.length > 0) {
+    const siblings = replaced.map(path => `(regex ${sbplRegex(`^${escapeRegex(path)}[.]`)})`).join(' ')
+    forms.push(`(deny file-read* ${siblings})`, `(deny file-write* ${siblings})`)
+  }
   const pinned = [...new Set([...deny.roots, ...deny.files].flatMap(path => [path, ...parents(path)]))]
   if (pinned.length > 0) forms.push(`(deny file-write-unlink ${filter('literal', pinned)})`)
   forms.push(
@@ -100,6 +127,15 @@ function seatbeltReadDenyForms(deny: SandboxReadDeny, writable: readonly string[
     + `(sysctl-name ${SYSCTL_READ_NAMES.map(name => `"${name}"`).join(' ')}))`,
   )
   return forms
+}
+
+function escapeRegex(text: string): string {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+}
+
+/** Quote one pattern as an SBPL raw regex literal; a `"` would end the literal, so it matches any character. */
+function sbplRegex(pattern: string): string {
+  return `#"${pattern.replaceAll('"', '.')}"`
 }
 
 /** Every proper ancestor of an absolute path. */

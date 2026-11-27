@@ -21,8 +21,9 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md']
  * denied, including the default home when `DSH_HOME` moves it, because it holds
  * the credential store, Session logs, and organization state. The credential
  * provider names its files, which stay denied even inside a readable entry or
- * workspace. The Session's original workspace is readable when it lies strictly
- * inside the home.
+ * workspace, as do the temporary siblings of files the provider rewrites. The
+ * Session's original workspace is readable when it lies strictly inside the
+ * home.
  * @param ctx - Host context; `credentials` is read when mounted.
  * @param session - the resident or descendant Session.
  * @returns the uncanonicalized denial.
@@ -32,6 +33,7 @@ export function residentReadDeny(ctx: Context, session: Session): SandboxReadDen
   return {
     roots: homes,
     files: [...ctx.get('credentials')?.secretPaths() ?? []],
+    replaced: [...ctx.get('credentials')?.replacedSecretPaths() ?? []],
     allow: [
       ...homes.flatMap(home => READABLE_HOME_ENTRIES.map(entry => join(home, entry))),
       ...session.header.cwd === undefined ? [] : [session.header.cwd],

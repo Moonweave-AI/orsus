@@ -194,6 +194,33 @@ describe('resident read isolation', () => {
     expect(allowed.exitCode).toBe(0)
   })
 
+  it('refuses Host process state to every in-process reader and to searches', async () => {
+    const owner = await agent(RESIDENT_SESSION)
+    symlinkSync('/proc/self/environ', join(work, 'environ'))
+    for (const [tool, args] of [
+      ['grep', { pattern: '.', path: '/proc/self/environ' }],
+      ['grep', { pattern: '.', path: '/proc' }],
+      ['grep', { pattern: '.', path: join(work, 'environ') }],
+      ['glob', { pattern: '*', path: '/proc/self' }],
+      ['read', { file_path: '/proc/self/environ' }],
+      ['read', { file_path: join(work, 'environ') }],
+      ['read', { file_path: '/dev/fd/0' }],
+      ['str_replace_editor', view('/proc/self/environ')],
+    ] as const) {
+      const result = await call(owner, tool, args)
+      expect(result.isError, `${tool} ${JSON.stringify(args)}`).toBe(true)
+      expect(result.text).toMatch(/Harness secret or state files/)
+    }
+  })
+
+  it('refuses the temporary sibling of the credential store', async () => {
+    const temporary = join(home, 'credentials.json.0a1b2c3d4e5f.tmp')
+    writeFileSync(temporary, MARKER)
+    const owner = await agent(RESIDENT_SESSION)
+    expect(ctx.sandboxPolicy.readDenyOf(owner.session)?.replaced).toEqual([join(home, 'credentials.json')])
+    expect((await call(owner, 'read', { file_path: temporary })).text).not.toContain(MARKER)
+  })
+
   it('cannot fetch a file or loopback URL that would reach local secrets', async () => {
     const provider = new HttpFetchProvider({
       maxResponseBytes: 1000, maxBodyChars: 1000, timeoutMs: 1000, maxRedirects: 0, userAgent: 'test',

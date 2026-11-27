@@ -84,7 +84,8 @@ git 通过 `subprocess` 能力运行，使用净化后的环境、`GIT_CONFIG_CO
 <a id="known-limitations-and-deferred-work"></a>
 
 - 摘要、快照树与捕获的副本只在本 Host 进程内随其 Session 存活；Host 重启后重新打开的对话，先前轮次既没有卡片也没有对比。这是既定行为：Host 已经打不开内容的卡片不显示。
-- 有两个 git 功能在快照期间仍会写入仓库自己的 git 目录：`core.splitIndex` 会写 `sharedindex.*` 文件，git-lfs 会对改动文件运行 clean 过滤器并把对象存到 `.git/lfs` 下。
+- 快照期间 `core.splitIndex` 仍会向仓库自己的 git 目录写入 `sharedindex.*` 文件。
+- 快照的 git 命令不运行仓库配置指定的任何钩子、文件系统监视器、过滤器、外部差异程序、文本转换或传输，包括记录为 gitlink 的嵌套仓库中的配置。发生改动的过滤文件（例如 git-lfs 文件）按工作树字节比较。过滤器或索引条目列表超过输出上限时放弃本轮，超大仓库可能受影响。这不涵盖用户、IDE 或代理 Shell 运行的 git，也不涵盖在列出配置与快照之间发生的配置改动。
 - 需要 git 2.13 或更高版本以支持 `rev-parse --absolute-git-dir`；不支持的仓库格式或其他 git 失败会带着警告放弃本轮，而不是被当成普通目录。
 - Session 的首次快照会把工作树里所有未跟踪且未被忽略的文件写进 Session 的临时目录；没有 `.gitignore` 却带着大体积构建产物的仓库，在 Session 释放前会占用同等的临时空间。
 - 用户在轮次进行中自己做的编辑会被算到该轮。

@@ -562,6 +562,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     return [this.spec.filename, resolve('.env'), join(resolveDshHome(this.config.dshHome), '.env')]
   }
 
+  /** The managed document, which every write replaces through a temporary sibling under a sibling lock. */
+  override replacedSecretPaths(): readonly string[] {
+    return [this.spec.filename]
+  }
+
   /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
   private inherited(ref: CredentialRef): string | undefined {
     const entry = launchEnvironmentOf(this.ctx).getFrom(ref, ['process'])

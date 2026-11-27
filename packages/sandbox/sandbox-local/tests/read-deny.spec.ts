@@ -153,3 +153,69 @@ describe('backends without read-denial enforcement', () => {
     if (config.runnerCommand !== undefined) await expect(sandbox.confine(['true'], open)).resolves.toBeDefined()
   })
 })
+
+describe.skipIf(!seatbeltUsable)('real Seatbelt denial of replaced secret files', () => {
+  let tree: string
+  let store: string
+
+  beforeEach(() => {
+    tree = join(base, 'tree')
+    store = join(tree, 'store.yaml')
+    mkdirSync(tree)
+    writeFileSync(store, MARKER)
+    writeFileSync(`${store}.0a1b2c3d4e5f.tmp`, MARKER)
+  })
+
+  async function run(command: string) {
+    const sandbox = ctx === undefined
+      ? await provider({}, { probeBwrap: () => false, probeLandlock: () => 'unusable' })
+      : ctx.sandbox as LocalSandboxProvider
+    const readDeny = resolveReadDeny({ roots: [home], files: [], allow: [], replaced: [store] })
+    const confined = await sandbox.confine(['/bin/bash', '-c', command], { mode: 'workspace-write', workspaceRoot: tree, readDeny })
+    return spawnSync(confined.argv[0] as string, confined.argv.slice(1), { timeout: 30_000, encoding: 'utf8', cwd: tree })
+  }
+
+  it.each([
+    ['reading an existing temporary', 'cat store.yaml.0a1b2c3d4e5f.tmp'],
+    ['reading temporaries by pattern', 'cat store.yaml.*.tmp'],
+    ['creating a sibling', 'echo x > store.yaml.ffffffffffff.tmp'],
+    ['creating the lock', 'echo 1 > store.yaml.lock'],
+    ['reading the file itself', 'cat store.yaml'],
+  ])('refuses %s', async (_name, command) => {
+    const result = await run(command)
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).not.toContain(MARKER)
+  })
+
+  it('keeps neighboring files writable', async () => {
+    const result = await run('echo s > store.yml && cat store.yml')
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toBe('s\n')
+  })
+})
+
+describe('bubblewrap process state and replaced files', () => {
+  it('runs in its own process namespace with a new /proc, so Host processes are not exposed', () => {
+    expect(bwrapProfileArgs(policy()).join(' ')).toContain('--unshare-pid --proc /proc')
+  })
+
+  it('hides the directory of a replaced file, and refuses when that would hide the workspace', () => {
+    const vault = join(base, 'vault')
+    mkdirSync(vault)
+    writeFileSync(join(vault, 'store.yaml'), MARKER)
+    const build = (store: string) => bwrapProfileArgs({
+      ...policy(), readDeny: resolveReadDeny({ roots: [home], files: [], allow: [join(home, 'skills'), work], replaced: [store] }),
+    }).join(' ')
+    const args = build(join(vault, 'store.yaml'))
+    expect(args).toContain(`--tmpfs ${vault} --remount-ro ${vault}`)
+    expect(args).not.toContain(`/dev/null ${join(vault, 'store.yaml')}`)
+    expect(build(join(home, 'credentials.json'))).toContain(`--tmpfs ${home}`)
+    expect(() => build(join(base, 'store.yaml'))).toThrow(/temporary siblings of a secret file/)
+    const tree = join(base, 'tree')
+    mkdirSync(tree)
+    const inWorkspace = resolveReadDeny({ roots: [home], files: [], allow: [], replaced: [join(tree, 'store.yaml')] })
+    expect(() => bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: tree, readDeny: inWorkspace }))
+      .toThrow(/temporary siblings of a secret file/)
+    expect(() => build(join(base, 'absent', 'store.yaml'))).toThrow(/temporary siblings of a secret file/)
+  })
+})

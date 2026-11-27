@@ -75,7 +75,7 @@ When no backend can enforce the requested mode, the call fails with `SANDBOX_UNA
 
 -----
 
-A policy may carry `readDeny`, the canonical Host paths one Session must not read in any mode. `resolveReadDeny` builds it and `isReadDenied` checks one path for an in-process reader, matching symlinks, case and Unicode spellings, and hard links. A provider or executor that cannot enforce it calls `assertReadDenyAbsent`, which throws `SandboxReadDenyUnenforceableError` (`SANDBOX_UNAVAILABLE`) before any process starts. A `danger-full-access` run, including an approved escalation, is such a route.
+A policy may carry `readDeny`, the canonical Host paths one Session must not read in any mode. `resolveReadDeny` builds it and `isReadDenied` checks one path for an in-process reader, matching symlinks (including dangling ones), case and Unicode spellings, and hard links. `isReadDenied` always refuses process state, such as `/proc` and `/dev/fd`, because an in-process reader would disclose the Host's own. `replaced` names files their owner rewrites through siblings; every `<file>.*` sibling is denied too. A provider or executor that cannot enforce it calls `assertReadDenyAbsent`, which throws `SandboxReadDenyUnenforceableError` (`SANDBOX_UNAVAILABLE`) before any process starts. A `danger-full-access` run, including an approved escalation, is such a route.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

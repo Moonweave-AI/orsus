@@ -5,7 +5,7 @@
  * @module dsh-sandbox/read-deny
  */
 
-import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync, statfsSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { SandboxExecutionPolicy } from './index.ts'
@@ -18,6 +18,11 @@ export interface SandboxReadDeny {
   readonly files: readonly string[]
   /** Readable subtrees, each strictly inside a denied root. */
   readonly allow: readonly string[]
+  /**
+   * Files that their owner replaces through siblings. Every sibling named
+   * `<file>.*`, such as an atomic-write temporary or a writer lock, is denied too.
+   */
+  readonly replaced?: readonly string[]
 }
 
 /** Uncanonicalized denial named by the owners of the protected paths. */
@@ -49,14 +54,31 @@ export function assertReadDenyAbsent(policy: SandboxExecutionPolicy | undefined,
   if (policy?.readDeny !== undefined) throw new SandboxReadDenyUnenforceableError(route)
 }
 
-/** Resolve symlinks through the deepest existing ancestor and keep the missing suffix. */
-function canonicalTarget(path: string): string {
+/** Linux and macOS bound symlink chains near this depth; a longer chain cannot be opened. */
+const MAX_LINK_HOPS = 40
+
+function linkTarget(path: string): string | undefined {
+  try {
+    return readlinkSync(path)
+  } catch (_notALink) {
+    return undefined
+  }
+}
+
+/**
+ * Resolve symlinks through the deepest existing ancestor and keep the missing
+ * suffix. A dangling link is followed, because a write through it creates its
+ * target.
+ */
+function canonicalTarget(path: string, hops = 0): string {
   const missing: string[] = []
   let current = resolve(path)
   while (true) {
     try {
       return join(realpathSync.native(current), ...missing)
     } catch (_unresolvableSuffix) {
+      const target = hops < MAX_LINK_HOPS ? linkTarget(current) : undefined
+      if (target !== undefined) return canonicalTarget(join(resolve(dirname(current), target), ...missing), hops + 1)
       const parent = dirname(current)
       if (parent === current) return resolve(path)
       missing.unshift(basename(current))
@@ -113,6 +135,48 @@ function linkedChildren(root: string): string[] {
 }
 
 /**
+ * Paths that expose the memory, arguments, environment, or open files of the
+ * reading process. An in-process reader and an unconfined search run as the
+ * Host, so these paths would disclose the Host's own state.
+ */
+const PROCESS_STATE_PATHS = ['/proc', '/dev/fd', '/dev/stdin', '/dev/stdout', '/dev/stderr', '/dev/mem', '/dev/kmem', '/dev/port']
+
+/** `statfs` type of the Linux process filesystem, which can be mounted outside `/proc`. */
+const PROC_SUPER_MAGIC = 0x9fa0
+
+function onProcessFilesystem(path: string): boolean {
+  if (process.platform !== 'linux') return false
+  for (const candidate of ancestors(path)) {
+    try {
+      return statfsSync(candidate).type === PROC_SUPER_MAGIC
+    } catch (_absentCandidate) {
+      continue
+    }
+  }
+  return false
+}
+
+/** Whether the spelled path, any symlink hop of it, or its target names process state. */
+function namesProcessState(path: string, target: string): boolean {
+  if (process.platform === 'win32') return false
+  const spellings = [resolve(path), target]
+  let current = resolve(path)
+  for (let hops = 0; hops < MAX_LINK_HOPS; hops += 1) {
+    const next = linkTarget(current)
+    if (next === undefined) break
+    current = resolve(dirname(current), next)
+    spellings.push(current)
+  }
+  return spellings.some(spelling => PROCESS_STATE_PATHS.some(root => foldedUnder(spelling, root)))
+    || onProcessFilesystem(target)
+}
+
+/** A replaced file keeps its spelled name when its directory is resolved, because a rename replaces a link itself. */
+function replacedSpellings(path: string): string[] {
+  return [join(canonicalTarget(dirname(resolve(path))), basename(path)), canonicalTarget(path)]
+}
+
+/**
  * Canonicalize a denial against the filesystem. Symlinked direct children of a
  * denied root add their targets. An allow entry survives only when it lies
  * strictly inside a denied root and contains no denied root or file, so a
@@ -122,19 +186,23 @@ function linkedChildren(root: string): string[] {
  */
 export function resolveReadDeny(request: SandboxReadDenyRequest): SandboxReadDeny {
   const unique = (paths: readonly string[]): string[] => [...new Set(paths)]
-  const named = unique(request.roots.map(canonicalTarget))
-  const files = unique(request.files.map(canonicalTarget))
-  const allow = unique(request.allow.map(canonicalTarget)).filter(entry =>
+  const named = unique(request.roots.map(path => canonicalTarget(path)))
+  const replaced = unique((request.replaced ?? []).flatMap(replacedSpellings))
+  const files = unique([...request.files.map(path => canonicalTarget(path)), ...replaced])
+  const allow = unique(request.allow.map(path => canonicalTarget(path))).filter(entry =>
     named.some(root => entry !== root && entry.startsWith(root + sep))
     && ![...named, ...files].some(denied => foldedUnder(denied, entry)))
-  const linked = named.flatMap(linkedChildren).map(canonicalTarget)
+  const linked = named.flatMap(linkedChildren).map(path => canonicalTarget(path))
     .filter(target => !allow.some(entry => foldedUnder(target, entry)) && !named.some(root => foldedUnder(root, target)))
-  return { roots: unique([...named, ...linked]), files, allow }
+  return {
+    roots: unique([...named, ...linked]), files, allow,
+    ...request.replaced === undefined ? {} : { replaced },
+  }
 }
 
 /**
- * Decide whether an in-process reader must refuse a Host path. Symlinks are
- * resolved. Case, Unicode normalization, firmlink, and hard-link aliases of a
+ * Decide whether an in-process reader must refuse a Host path. Process state,
+ * such as `/proc`, is always refused. Symlinks are resolved. Case, Unicode normalization, firmlink, and hard-link aliases of a
  * denied file are matched by filesystem identity or folded spelling.
  * @param path - absolute Host path about to be read, written, or listed.
  * @param deny - the Session's canonical denial.
@@ -142,6 +210,8 @@ export function resolveReadDeny(request: SandboxReadDenyRequest): SandboxReadDen
  */
 export function isReadDenied(path: string, deny: SandboxReadDeny): boolean {
   const target = canonicalTarget(path)
+  if (namesProcessState(path, target)) return true
+  if ((deny.replaced ?? []).some(file => fold(target).startsWith(`${fold(file)}.`))) return true
   const chain = ancestors(target)
   const chainIds = chain.map(identityOf)
   for (const file of deny.files) {

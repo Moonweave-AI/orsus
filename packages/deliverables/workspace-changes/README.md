@@ -84,7 +84,8 @@ Nothing here enters a model request, so provider cache reuse is unaffected.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Summaries, snapshot trees, and captured copies live only as long as their Session in this Host process; earlier turns of a conversation reopened after a Host restart have no card and no comparison. This is the decided behavior: a card whose content the Host can no longer open is not shown.
-- Two git features still write into the repository's own git directory during a snapshot: `core.splitIndex` writes `sharedindex.*` files, and git-lfs runs its clean filter on changed files and stores their objects under `.git/lfs`.
+- `core.splitIndex` still writes `sharedindex.*` files into the repository's own git directory during a snapshot.
+- Snapshot git commands run no hook, filesystem monitor, filter, external diff, text conversion, or transport that repository configuration names, including in nested repositories recorded as gitlinks. A changed filtered file, such as a git-lfs file, is compared by its work-tree bytes. A listing of filters or index entries beyond the output cap abandons the turn, which can affect very large repositories. This does not cover git run by the user, an IDE, or an agent shell, nor configuration changed between the listing and the snapshot.
 - git 2.13 or later is required for `rev-parse --absolute-git-dir`; an unsupported repository format or another git failure abandons the turn with a warning rather than being treated as a plain directory.
 - The first snapshot of a Session writes every untracked, non-ignored file of the work tree into the Session's temporary directory; a repository without a `.gitignore` that carries large build outputs costs that much temporary space until the Session is disposed.
 - Edits the user makes during a turn are attributed to that turn.

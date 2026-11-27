@@ -148,25 +148,34 @@ export class WorktreeService extends Service {
     try {
       await runCommand(this.ctx, this.config, policy, repositoryRoot,
         [this.config.nodeCommand, '--input-type=module', '-e', PREPARE_DIRECTORY, poolPath, path], signal)
-      await run(repositoryRoot, ['--work-tree', repositoryRoot, 'worktree', 'add', '--no-checkout', '-b', branch, '--', path, baseCommit])
-      const configured = await run(path, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], [0, 1])
-      const drivers = new Set<string>()
-      for (const key of configured.stdout.split('\0')) {
-        const separator = key.lastIndexOf('.')
-        if (separator > 'filter.'.length && ['clean', 'smudge', 'process', 'required'].includes(key.slice(separator + 1))) {
-          drivers.add(key.slice('filter.'.length, separator))
+      // Hooks named in configuration run despite `core.hooksPath`, including the ref hooks of `worktree add`.
+      const disablePrograms = async (directory: string): Promise<NodeJS.ProcessEnv> => {
+        const configured = await run(directory, ['config', '--null', '--name-only', '--get-regexp', '^(filter|hook)\\.'], [0, 1])
+        const settings = new Map<string, string>()
+        for (const key of configured.stdout.split('\0')) {
+          const separator = key.lastIndexOf('.')
+          const section = key.slice(0, key.indexOf('.'))
+          const subsection = key.slice(section.length + 1, separator)
+          if (separator <= section.length) continue
+          if (section === 'hook') settings.set(`hook.${subsection}.enabled`, 'false')
+          else if (['clean', 'smudge', 'process', 'required'].includes(key.slice(separator + 1))) {
+            for (const attribute of ['clean', 'smudge', 'process', 'required']) {
+              settings.set(`filter.${subsection}.${attribute}`, attribute === 'required' ? 'false' : '')
+            }
+          }
         }
-      }
-      const overrides: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(drivers.size * 4) }
-      let index = 0
-      for (const driver of drivers) {
-        for (const attribute of ['clean', 'smudge', 'process', 'required']) {
-          overrides[`GIT_CONFIG_KEY_${index}`] = `filter.${driver}.${attribute}`
-          overrides[`GIT_CONFIG_VALUE_${index}`] = attribute === 'required' ? 'false' : ''
+        const overrides: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(settings.size) }
+        let index = 0
+        for (const [key, value] of settings) {
+          overrides[`GIT_CONFIG_KEY_${index}`] = key
+          overrides[`GIT_CONFIG_VALUE_${index}`] = value
           index++
         }
+        return overrides
       }
-      await run(path, ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit], undefined, overrides)
+      await run(repositoryRoot, ['--work-tree', repositoryRoot, 'worktree', 'add', '--no-checkout', '-b', branch, '--', path, baseCommit],
+        undefined, await disablePrograms(repositoryRoot))
+      await run(path, ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit], undefined, await disablePrograms(path))
       const canonicalPath = await this.ctx.workingDirectory.set(agent, path, signal)
       return { path: canonicalPath, branch, baseCommit, repositoryRoot }
     } catch (error) {

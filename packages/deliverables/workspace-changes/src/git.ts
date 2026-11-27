@@ -1,5 +1,5 @@
 /** Git working-tree snapshots, tree diffs, and ignore checks through the subprocess capability. */
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
 import { parseNumstat, type NumstatEntry } from './numstat.ts'
@@ -9,6 +9,17 @@ import { canonicalPath, isInside, toPosix } from './paths.ts'
 const TERMINATE_GRACE_MS = 2_000
 /** Retained stderr tail for diagnostics. */
 const STDERR_TAIL_BYTES = 16 * 1024
+
+/**
+ * Settings every command runs under, above repository configuration. A
+ * repository can name programs in its configuration, and a confined agent may
+ * have written the repository, so hooks, the filesystem monitor, implicit bare
+ * repositories, and every transport are off. Git hands command-line and
+ * environment settings to the git processes it starts in submodules.
+ */
+const SAFE_CONFIG = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit']
+/** An empty protocol allow list outranks `protocol.*.allow`, and lazy fetch would start a transport. */
+const SAFE_ENV = { GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1' }
 
 /** Settled git command facts; a nonzero exit is a result, not an exception. */
 export interface GitRunResult {
@@ -56,7 +67,7 @@ export class GitRunner {
     const timeout = AbortSignal.timeout(this.limits.timeoutMs)
     const signal = AbortSignal.any([options.signal, timeout])
     const handle = this.subprocess.spawn({
-      argv: [this.executable, ...args],
+      argv: [this.executable, ...SAFE_CONFIG, ...args],
       cwd: options.cwd,
       stdio: {
         stdin: options.stdin === undefined ? 'ignore' : { data: options.stdin },
@@ -66,7 +77,7 @@ export class GitRunner {
       graceMs: TERMINATE_GRACE_MS,
       signal,
       // The subprocess credential scrub removes ambient GIT_CONFIG_KEY_n entries.
-      env: { GIT_CONFIG_COUNT: '0', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', ...options.env },
+      env: { GIT_CONFIG_COUNT: '0', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', ...SAFE_ENV, ...options.env },
     })
     const outcome = await handle.done
     if (signal.aborted) {
@@ -141,6 +152,59 @@ export async function locateGitWorkspace(
 }
 
 /**
+ * Collect the filter drivers and configured hooks that the repository at
+ * `directory` and the repositories nested in its index name. `git add` runs the
+ * filters of a nested repository when it checks that repository for changes.
+ */
+async function collectConfiguredPrograms(
+  git: GitRunner, directory: string, found: { filters: Set<string>; hooks: Set<string> },
+  env: Readonly<Record<string, string>> | undefined, signal: AbortSignal,
+): Promise<void> {
+  const configured = await git.run(['config', '--null', '--name-only', '--get-regexp', '^(filter|hook)\\.'], { cwd: directory, signal })
+  if (configured.exitCode !== 1) ok(configured, `git config in ${directory}`)
+  if (configured.truncated) throw new Error(`git config in ${directory} exceeded the configured output cap`)
+  for (const key of configured.stdout.split('\0')) {
+    const first = key.indexOf('.')
+    const last = key.lastIndexOf('.')
+    if (last > first) (key.startsWith('filter.') ? found.filters : found.hooks).add(key.slice(first + 1, last))
+  }
+  const listed = ok(await git.run(['ls-files', '-z', '--stage'], { cwd: directory, env, signal }), 'git ls-files')
+  // A partial listing could omit a nested repository whose programs would then run.
+  if (listed.truncated) throw new Error(`git ls-files in ${directory} exceeded the configured output cap`)
+  for (const entry of listed.stdout.split('\0')) {
+    if (!entry.startsWith('160000 ')) continue
+    const nested = join(directory, entry.slice(entry.indexOf('\t') + 1))
+    // Without its own `.git`, Git does not open the directory as a repository.
+    if (await lstat(join(nested, '.git')).then(() => true, (error: unknown) => {
+      if (isMissing(error)) return false
+      throw error
+    })) await collectConfiguredPrograms(git, nested, found, undefined, signal)
+  }
+}
+
+/**
+ * Environment settings that disable every filter driver and configured hook the
+ * snapshot could run. A disabled filter stores work-tree bytes unchanged.
+ */
+async function disableConfiguredPrograms(
+  git: GitRunner, workspace: GitWorkspace, signal: AbortSignal,
+): Promise<Record<string, string>> {
+  const found = { filters: new Set<string>(), hooks: new Set<string>() }
+  await collectConfiguredPrograms(git, workspace.root, found, workspace.env, signal)
+  const settings: [string, string][] = [
+    ...[...found.filters].flatMap((driver): [string, string][] => [
+      [`filter.${driver}.clean`, ''], [`filter.${driver}.smudge`, ''],
+      [`filter.${driver}.process`, ''], [`filter.${driver}.required`, 'false'],
+    ]),
+    ...[...found.hooks].map((hook): [string, string] => [`hook.${hook}.enabled`, 'false']),
+  ]
+  return Object.fromEntries([
+    ['GIT_CONFIG_COUNT', String(settings.length)],
+    ...settings.flatMap(([key, value], index) => [[`GIT_CONFIG_KEY_${index}`, key], [`GIT_CONFIG_VALUE_${index}`, value]]),
+  ]) as Record<string, string>
+}
+
+/**
  * Write the complete work tree, including untracked and modified files but
  * not ignored ones, as a tree object through a private index seeded from the
  * repository's index. New blobs and the tree land in the private object store;
@@ -159,7 +223,7 @@ export async function snapshotTree(git: GitRunner, workspace: GitWorkspace, sign
     await copyFile(join(workspace.gitDir, 'index'), index).catch((error: unknown) => {
       if (!isMissing(error)) throw error
     })
-    const env = { ...workspace.env, GIT_INDEX_FILE: index }
+    const env = { ...workspace.env, ...await disableConfiguredPrograms(git, workspace, signal), GIT_INDEX_FILE: index }
     // `--ignore-errors` skips unreadable files and reports them through exit code 1; the index is still complete.
     const pathspec = workspace.excludes.length === 0 ? [] : ['--', '.', ...workspace.excludes.map(path => `:(exclude)${path}`)]
     const added = await git.run(['add', '--all', '--ignore-errors', ...pathspec], { cwd: workspace.root, env, signal })
@@ -232,7 +296,7 @@ export async function diffTrees(
   git: GitRunner, workspace: GitWorkspace, before: string, after: string, signal: AbortSignal,
 ): Promise<NumstatEntry[]> {
   if (before === after) return []
-  const result = ok(await git.run(['diff-tree', '-r', '-M', '-z', '--numstat', before, after], {
+  const result = ok(await git.run(['diff-tree', '-r', '-M', '-z', '--numstat', '--no-ext-diff', '--no-textconv', before, after], {
     cwd: workspace.root, env: workspace.env, signal,
   }), 'git diff-tree')
   if (result.truncated) throw new Error('git diff-tree output exceeded the configured cap')
