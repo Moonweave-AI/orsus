@@ -37,6 +37,16 @@ export interface InboxBasisView {
 /** Lifecycle states the human inbox stores. */
 export type InboxItemStateName = 'open' | 'approved' | 'rejected' | 'done' | 'expired'
 
+/** The one tool call an approval item decides, as the page shows it before Approve. */
+export interface InboxToolCallView {
+  /** Tool the agent will run. */
+  readonly toolName: string
+  /** Plugin whose permission requires the approval, when the requesting policy described the call. */
+  readonly pluginId?: string
+  /** Complete stored argument JSON text; absent when the requesting policy did not describe the call. */
+  readonly arguments?: string
+}
+
 /** One inbox item as the page lists and opens it. */
 export interface InboxRow {
   /** Inbox item id. */
@@ -71,6 +81,8 @@ export interface InboxRow {
   readonly expiresAt?: number
   /** Evidence shown in the basis panel. */
   readonly basis: InboxBasisView
+  /** Present when approving the item runs a tool call. */
+  readonly toolCall?: InboxToolCallView
   /** Service that raised a system alert, such as `automations` or `watchdog`. Absent for other items. */
   readonly alertSource?: string
   /**

@@ -438,7 +438,8 @@ function Loaded({
               <ul className={css.list}>{awaiting.slice(0, 4).map(item =>
                 <AwaitingRow key={item.id} item={item} day={view.generatedAt} locale={locale} t={t}
                   disabled={readOnly || pending !== undefined || load.refreshing} decide={inbox === undefined ? undefined : decide}
-                  open={openInboxItem === undefined ? undefined : () => openInboxItem(item.id)} />)}</ul>}
+                  open={openInboxItem === undefined ? undefined : () => openInboxItem(item.id)}
+                  openInbox={openPanel === undefined ? undefined : () => openPanel('inbox')} />)}</ul>}
             {remaining > Math.min(awaiting.length, 4) && <p className={css.more}>{t('today.awaitingMore', { count: remaining - Math.min(awaiting.length, 4) })}</p>}
           </section>
           <section className={css.block} data-span="2" aria-labelledby="home-plan">
@@ -560,7 +561,7 @@ function TaskRow({ task, day, locale, t, open }: {
   )
 }
 
-function AwaitingRow({ item, day, locale, t, disabled, decide, open }: {
+function AwaitingRow({ item, day, locale, t, disabled, decide, open, openInbox }: {
   readonly item: HomeAwaitingItem
   readonly day: number
   readonly locale: string | undefined
@@ -568,7 +569,10 @@ function AwaitingRow({ item, day, locale, t, disabled, decide, open }: {
   readonly disabled: boolean
   readonly decide: ((id: string, result: 'approved' | 'rejected') => Promise<void>) | undefined
   readonly open: (() => void) | undefined
+  /** Fallback route to the Inbox page when the item cannot be opened directly. */
+  readonly openInbox: (() => void) | undefined
 }): ReactNode {
+  const review = open ?? openInbox
   return (
     <li className={css.row}>
       <span className={css.needIcon}><IconArchiveCheckOutlineRegular size={16} /></span>
@@ -578,13 +582,15 @@ function AwaitingRow({ item, day, locale, t, disabled, decide, open }: {
           <span>{t(`kind.${item.kind}`)}</span>
           <span>{t('today.awaitingFrom', { from: item.from })}</span>
           <span>{formatTime(item.createdAt, day, locale)}</span>
+          {item.runsToolCall && review === undefined && <span>{t('today.reviewInInbox')}</span>}
         </p>
       </div>
       <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={24} />
-      {(decide || open) && <div className={css.actions}>
+      {(decide || open || (item.runsToolCall && review)) && <div className={css.actions}>
+        {item.runsToolCall && review && <Button variant="ghost" size="sm" onClick={review}>{t('today.reviewCall')}</Button>}
         {decide && <>
-          <Button variant="ghost" size="sm" disabled={disabled} icon={<IconCheckOutlineRegular size={14} />}
-            onClick={() => { void decide(item.id, 'approved') }}>{t('today.approve')}</Button>
+          {!item.runsToolCall && <Button variant="ghost" size="sm" disabled={disabled} icon={<IconCheckOutlineRegular size={14} />}
+            onClick={() => { void decide(item.id, 'approved') }}>{t('today.approve')}</Button>}
           <Button variant="ghost" size="sm" disabled={disabled} onClick={() => { void decide(item.id, 'rejected') }}>{t('today.reject')}</Button>
         </>}
         {open && <Tooltip label={t('today.details')} side="bottom">

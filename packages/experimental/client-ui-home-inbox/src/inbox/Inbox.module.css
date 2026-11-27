@@ -197,7 +197,14 @@
 }
 .detailStatus[data-state='open'] { color: var(--dsx-warn); background: var(--dsx-warn-soft); }
 .body { margin: 12px 0 0; font: var(--dsx-type-body); overflow-wrap: anywhere; white-space: pre-wrap; }
-.basis, .timeline, .reviewLink { margin-block-start: 20px; }
+.toolCall, .basis, .timeline, .reviewLink { margin-block-start: 20px; }
+.toolCallLabel { margin: 4px 0; color: var(--dsx-text-3); font: var(--dsx-type-meta); }
+.toolCallWarning { margin: 4px 0; padding: 8px; border-radius: 8px; background: var(--dsx-warn-soft); color: var(--dsx-warn); font: var(--dsx-type-meta); }
+/* No clipping or height limit: the block grows and the detail scrolls. */
+.toolCallArguments { margin: 0; padding: 8px; border-radius: 8px; background: var(--dsx-sunken); font: var(--dsx-type-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Characters keep their stored order, so right-to-left letters cannot rearrange a command. */
+.inert { min-width: 0; direction: ltr; unicode-bidi: isolate-override; overflow-wrap: anywhere; }
+.hiddenCharacter { margin-inline: 1px; padding: 0 2px; border: 1px solid var(--dsx-warn); border-radius: 4px; background: var(--dsx-warn-soft); color: var(--dsx-warn); }
 .basisTitle { margin: 0 0 8px; font: var(--dsx-type-card); }
 .field, .timelineRow { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 6px 0; overflow-wrap: anywhere; }
 .fieldName { flex: none; width: 76px; color: var(--dsx-text-3); font: var(--dsx-type-meta); }

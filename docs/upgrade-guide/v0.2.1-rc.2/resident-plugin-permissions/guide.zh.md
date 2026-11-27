@@ -21,4 +21,4 @@ description: "常驻 agent 的工具调用现在由基于提供方效果租约�
 1. 在每个提供方中把 `registerReadTool(tool)` 换成 `ctx.tools.attestEffect(tool, { plugin: '<包名>', effect: 'read' })`，并在你自己对这两个接口的实现中添加新成员。
 2. 对每个必须写入的常驻 agent，经审批修改章程，加入 `pluginPermissions` 映射。列出它使用的每个插件，包括只读插件：遗漏的插件会变为不可用。记忆插件须以 `@moonweaveai/dsh-experimental-tool-memory` 同时写入 `plugins` 和映射。
 3. 如果要让你自己的提示按章程级别运行常驻 agent 工具，在配置的 autonomy 行上设置以下内容，然后新建常驻 agent 线程：`config: { verifyHumanPrompts: true }`。自定义记忆提供方在 `recordUse` 为 false 时必须保持已存事实不变。
-4. 确认只读常驻 agent 的写入返回 `AUTONOMY_PLUGIN_READ_ONLY`，且 `ask` 写入只在你批准其收件箱事项后运行。在收件箱页面显示调用的插件、工具和参数之前，不要向用户授予 `ask` 权限。
+4. 确认只读常驻 agent 的写入返回 `AUTONOMY_PLUGIN_READ_ONLY`，且 `ask` 写入只在你批准其收件箱事项后运行。

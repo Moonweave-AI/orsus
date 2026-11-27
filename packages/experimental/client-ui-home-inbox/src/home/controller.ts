@@ -299,6 +299,7 @@ export class HomeController extends TypertRemoteService {
       from: this.memberName(item.from),
       fromAgent: item.from.kind === 'agent',
       createdAt: item.createdAt,
+      ...(item.toolCall === undefined ? {} : { runsToolCall: true as const }),
     }
   }
 

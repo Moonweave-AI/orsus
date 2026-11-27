@@ -53,6 +53,8 @@ export interface HomeAwaitingItem {
   readonly fromAgent: boolean
   /** Epoch milliseconds when the item was posted. */
   readonly createdAt: number
+  /** Present when approving runs a tool call. Home does not show the call, so it offers no Approve for the item. */
+  readonly runsToolCall?: true
 }
 
 /** The newest brief addressed to the viewer. */
