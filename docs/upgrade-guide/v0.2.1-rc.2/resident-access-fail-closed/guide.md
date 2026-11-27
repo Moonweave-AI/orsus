@@ -11,7 +11,7 @@ English | [中文](guide.zh.md)
 
 - With budget mounted, a resident without an open account cannot open or use a thread, receive duty work, run a step, send a model request, or be an offboarding successor or A2A resident. Earlier releases skipped this. Subagent and fork Sessions of a resident thread are checked too.
 - New resident work is also refused (`BUDGET_LIMIT_EXCEEDED`) when its account spent more than the daily or monthly limit or its rate breaker is tripped; reopening clears neither. These are not hard caps: spend is charged at turn end, and only reported `costUsd` counts (only `llm-cantilune` among LLM providers sets it). Subagent and fork turns are now charged to the resident.
-- A resident account now follows the charter's `dailyCostLimitUsd`, including at load; a changed daily limit rederives monthly and breaker limits.
+- A resident account now follows the charter, so an effective limit can rise on upgrade; see [spend limits](../resident-spend-limits/guide.md).
 - Budget config rejects unknown and `null` keys.
 - `budget` and `workforce` entries are required at startup. The organization system profile sets the new resident keys `requireBudgetAdmission` and `requireWorkforceAdmission` (default `false`), which refuse residents while that owner is absent.
 - If offboarding reconciliation fails, Workforce stays mounted, logs the error, and keeps every resident refused.

@@ -9,7 +9,7 @@ import { hostname } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { WorkspaceId } from '@moonweaveai/dsh-workspace'
+import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import type { DataAccess, DataAdapter, DataCapabilities, DataContent, DataFailure, DataListOptions, DataObject, DataOperation,
   DataOperationReceipt, DataPage, DataReadOptions, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree'
@@ -167,6 +167,7 @@ export class FilesAdapter implements DataAdapter {
         const root = await this.root(access, operation.target, 'write')
         if (operation.target.objectId === 'root' && operation.type !== 'create') throw new FileSourceError('invalid_request', 'The mount root cannot be changed.')
         const current = await this.current(operation.target, root)
+        this.refuseRepositoryMetadata(current.path)
         const creating = operation.type === 'create'
         if (current.deleted && operation.type !== 'restore') throw new FileSourceError('conflict', 'Restore the trashed object before changing it.')
         if (operation.expectedVersion === undefined || operation.expectedVersion !== current.version) throw new FileSourceError('conflict', 'Supply the current project object version before changing it.')
@@ -178,6 +179,7 @@ export class FilesAdapter implements DataAdapter {
           if (current.kind !== 'container') throw new FileSourceError('invalid_request', 'Create requires a directory target.')
           const name = this.basename(operation.name)
           destination = current.path === '' ? name : `${current.path}/${name}`
+          this.refuseRepositoryMetadata(destination)
           const absent = await inspect(root, destination, true)
           if (absent.info !== undefined) throw new FileSourceError('conflict', 'The destination already exists.')
           next = { id: randomUUID(), scope: current.scope, path: destination, kind: operation.objectKind === 'container' ? 'container' : 'file', token: '', version: '', deleted: false, confidence: 'confirmed' }
@@ -199,6 +201,7 @@ export class FilesAdapter implements DataAdapter {
           const parentPath = parent?.path ?? (posix.dirname(current.path) === '.' ? '' : posix.dirname(current.path))
           destination = parentPath === '' ? this.basename(operation.name ?? posix.basename(current.path)) : `${parentPath}/${this.basename(operation.name ?? posix.basename(current.path))}`
           if (destination === current.path || destination.startsWith(`${current.path}/`)) throw new FileSourceError('invalid_request', 'The destination must differ and cannot be inside the moved directory.')
+          this.refuseRepositoryMetadata(destination)
           const absent = await inspect(root, destination, true)
           if (absent.info !== undefined) throw new FileSourceError('conflict', 'The destination already exists.')
           kind = 'move'; next = { ...current, path: destination, confidence: 'confirmed' }
@@ -257,6 +260,12 @@ export class FilesAdapter implements DataAdapter {
         return { operationId: operation.operationId, status: 'failed', failure }
       }
     })
+  }
+
+  // The lexical path suffices: parents may not be links, and a mutation replaces a final link without following it.
+  private refuseRepositoryMetadata(path: string): void {
+    if (namesRepositoryMetadata(path)) throw new FileSourceError('forbidden',
+      'Git metadata (.git) cannot be changed from the linked project. Nothing was changed; use Git to change it.')
   }
 
   reconcile(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt> {

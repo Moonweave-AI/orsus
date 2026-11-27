@@ -421,6 +421,14 @@ validateCharter(draft: Omit<CharterDraft, 'role' | 'personaPage'>): Promise<void
 get(id: ResidentId): ResidentView | undefined
 
 /**
+ * The daily cost limit of the newest applied charter revision that names one, which can be older than the
+ * current revision. A ledger uses it to keep an approved limit after a later revision stops naming one.
+ * @param id - resident to read.
+ * @returns the limit in US dollars, or `undefined` for an unknown resident or when no revision named one.
+ */
+lastNamedDailyCostLimitUsd(id: ResidentId): number | undefined
+
+/**
  * Read every resident, archived ones included.
  * @returns residents ordered by creation time, then id.
  */

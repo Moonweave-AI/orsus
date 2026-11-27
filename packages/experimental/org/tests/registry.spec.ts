@@ -104,6 +104,7 @@ async function boot(options: {
       validateCharter: async () => undefined,
       provision: vi.fn<ResidentService['provision']>(),
       get: () => undefined,
+      lastNamedDailyCostLimitUsd: () => undefined,
       list: () => [],
       amendCharter: vi.fn<ResidentService['amendCharter']>(),
       openThread: vi.fn<ResidentService['openThread']>(),

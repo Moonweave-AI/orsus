@@ -270,6 +270,7 @@ describe('schedule event routing', () => {
   const residents: ResidentService = {
     validateCharter: async () => undefined,
     get: () => view,
+    lastNamedDailyCostLimitUsd: () => undefined,
     list: () => [view],
     provision: unused,
     amendCharter: unused,

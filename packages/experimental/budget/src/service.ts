@@ -17,13 +17,29 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
-import { dailyMicros, DEFAULT_LIMIT_RATIOS, limitsFromDaily, limitState, ownerKey } from './ledger.ts'
+import { dailyMicros, DEFAULT_LIMIT_RATIOS, followDailyLimit, limitsFromDaily, limitState, ownerKey } from './ledger.ts'
 import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
 import type {
   BudgetAccount, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
   BudgetOwner, BudgetService, BudgetUsage, ResidentAccountTerms,
 } from './types.ts'
 import { beginTurn, noteRetry, noteSample, turnCharge, type OpenTurn, type UsageTotals } from './usage.ts'
+
+/** Daily cost limits that resident charters approved, in US dollars. */
+export interface CharterDailyLimits {
+  /**
+   * Read the current charter's limit.
+   * @param residentRef - resident id.
+   * @returns the limit, or `undefined` when the current charter names none.
+   */
+  current(residentRef: string): number | undefined
+  /**
+   * Read the limit of the newest charter revision that names one.
+   * @param residentRef - resident id.
+   * @returns the limit, or `undefined` when no revision named one.
+   */
+  lastNamed(residentRef: string): number | undefined
+}
 
 /** Where a missing token-usage projection or a rejected turn is reported. */
 export interface BudgetLog {
@@ -70,7 +86,7 @@ export class BudgetServiceImpl implements BudgetService {
   private readonly sources: BudgetAttribution[] = []
   private readonly pending = new Set<Promise<void>>()
   private readonly backfill: ResidentAccountTerms | undefined
-  private charterDailyUsd: ((residentRef: string) => number | undefined) | undefined
+  private charterLimits: CharterDailyLimits | undefined
   private closed = false
 
   /**
@@ -97,14 +113,15 @@ export class BudgetServiceImpl implements BudgetService {
 
   /**
    * Enforce the daily cost limit of each resident's current charter on that resident's account. Every read and
-   * admission applies it at once; {@link storeCharterLimits} makes the stored row match.
-   * @param dailyUsd - the charter daily cost limit in US dollars, or `undefined` when the charter names none, which
-   *   leaves the stored limits in force.
+   * admission applies it at once; {@link storeCharterLimits} makes the stored row match. When the current charter
+   * names none, each limit is the stricter of the stored one and the one the last named value gives, so a limit
+   * that was approved but not yet stored stays in force.
+   * @param limits - charter daily cost limits by resident.
    * @returns a disposer that returns to the stored limits.
    */
-  followCharterLimits(dailyUsd: (residentRef: string) => number | undefined): () => void {
-    this.charterDailyUsd = dailyUsd
-    return () => { this.charterDailyUsd = undefined }
+  followCharterLimits(limits: CharterDailyLimits): () => void {
+    this.charterLimits = limits
+    return () => { this.charterLimits = undefined }
   }
 
   /**
@@ -327,16 +344,20 @@ export class BudgetServiceImpl implements BudgetService {
 
   /**
    * One stored account under its resident's charter. While the charter's daily limit equals the stored one, the
-   * stored monthly limit and breaker rate stand; otherwise all three derive from the charter. The same object is
-   * returned when nothing changes.
+   * stored limits stand; otherwise they follow the charter as {@link followDailyLimit} describes. The same object
+   * is returned when nothing changes.
    */
   private underCharter(account: BudgetAccount): { readonly account: BudgetAccount; readonly unusable: boolean } {
-    const usd = account.owner.kind === 'resident' ? this.charterDailyUsd?.(account.owner.ref) : undefined
+    if (account.owner.kind !== 'resident') return { account, unusable: false }
+    const ratios = this.backfill ?? DEFAULT_LIMIT_RATIOS
+    const current = this.charterLimits?.current(account.owner.ref)
+    const usd = current ?? this.charterLimits?.lastNamed(account.owner.ref)
     if (usd === undefined || dailyMicros(usd) === account.daily) return { account, unusable: false }
-    const limits = limitsFromDaily(usd, this.backfill ?? DEFAULT_LIMIT_RATIOS)
-    return limits === undefined
-      ? { account, unusable: true }
-      : { account: { ...account, ...limits }, unusable: false }
+    const followed = followDailyLimit(account, usd, ratios)
+    if (current !== undefined) {
+      return followed === undefined ? { account, unusable: true } : { account: followed, unusable: false }
+    }
+    return { account: followed === undefined ? account : stricter(account, followed), unusable: false }
   }
 
   private async setAccountClosed(id: BudgetAccountId, closed: boolean): Promise<BudgetAccount> {
@@ -602,6 +623,16 @@ export class BudgetServiceImpl implements BudgetService {
   private assertOpen(): void {
     if (this.closed) throw new BudgetError('budget service is closed', 'BUDGET_CLOSED')
   }
+}
+
+/** Each limit's lower value; `stored` itself when `followed` lowers none. */
+function stricter(stored: BudgetAccount, followed: BudgetAccount): BudgetAccount {
+  const daily = Math.min(stored.daily, followed.daily)
+  const monthly = Math.min(stored.monthly, followed.monthly)
+  const breakerRate = Math.min(stored.breakerRate, followed.breakerRate)
+  return daily === stored.daily && monthly === stored.monthly && breakerRate === stored.breakerRate
+    ? stored
+    : { ...followed, daily, monthly, breakerRate }
 }
 
 function missing(id: BudgetAccountId): BudgetError {

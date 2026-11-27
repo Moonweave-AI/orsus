@@ -37,10 +37,23 @@ export type BudgetOwner =
  */
 export type BudgetEntryReason = 'model-usage' | 'human-reset'
 
+/** Upper bounds, in micros, that derived limits keep. */
+export interface BudgetCeilings {
+  /** Highest monthly limit a charter change may leave. */
+  readonly monthly?: number | undefined
+  /** Highest breaker rate a charter change may leave. */
+  readonly breakerRate?: number | undefined
+}
+
 /** One budget account. Amounts are integer millionths of one US dollar. */
 export interface BudgetAccount {
   /** Account id. */
   readonly id: BudgetAccountId
+  /**
+   * Monthly limit and breaker rate set apart from the daily limit. A charter daily limit change never raises
+   * either above its ceiling. Absent until such a change meets a limit that its daily limit does not derive.
+   */
+  readonly ceilings?: BudgetCeilings | undefined
   /** Closed accounts reject new spending admission; absent means open for existing records. */
   readonly closed?: boolean | undefined
   /** Payer this account belongs to. */

@@ -166,6 +166,19 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     return record === undefined ? undefined : toView(record, this.currentCharter(record))
   }
 
+  /** @inheritdoc */
+  lastNamedDailyCostLimitUsd(id: ResidentId): number | undefined {
+    const record = this.domain.table('residents').get(id)
+    if (record === undefined) return undefined
+    const revisions = this.domain.table('charter_revisions')
+    for (let revision = record.charterRevision; revision >= 1; revision -= 1) {
+      const limit = requireRevision(revisions.get(charterRevisionKey(id, revision)), id, revision)
+        .charter.budget.dailyCostLimitUsd
+      if (limit !== undefined) return limit
+    }
+    return undefined
+  }
+
   list(): readonly ResidentView[] {
     const records = [...this.domain.table('residents').entries()].map(([, record]) => record)
     records.sort((a, b) => a.createdAt - b.createdAt || Number(a.id > b.id) - Number(a.id < b.id))

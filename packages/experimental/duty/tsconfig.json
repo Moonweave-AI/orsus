@@ -51,6 +51,9 @@
       "path": "../../llm/llm"
     },
     {
+      "path": "../../llm/llm-retry"
+    },
+    {
       "path": "../../storage/storage"
     },
     {

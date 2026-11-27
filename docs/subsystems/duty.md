@@ -33,7 +33,7 @@ Every `space/changed` event gets its own `dedupeKey`, so two changes of one page
 2. **route.** With non-empty `targets`, only those residents are considered; otherwise every non-archived resident is. A duty is a candidate when one of its trigger specs has `kind` equal to the event kind and every `source`, `ref`, and `topicHint` key in the spec's `config` equals the event's origin source, origin ref, and topic hint. Other `config` keys are ignored. No candidate drops the event with `no-route`. The pipeline evaluates only the first candidate; later candidates get no stage records and no ledger entry. `targetDutyId` requires exactly one explicit resident in `targets` and restricts admission to that duty. A missing or nonmatching duty returns `no-route`; there is no fallback to another duty.
 3. **rule-filter.** For the (resident, duty) pair, in order: the same `dedupeKey` admitted within the duty's `cooldownMs` drops with `duplicate`; any admission within `cooldownMs` drops with `cooldown`; an instant inside a charter quiet-hours window defers; `maxActivationsPerDay` and the configured `globalDailyActivationCap` drop with `daily-cap`. A zero limit disables that check. Days are UTC dates.
 4. **triage.** Without a handler registered through `setTriageHandler` the stage is `skip`. Otherwise the handler receives one `TriageCandidate`, and the service reads the first returned `TriageDecision`. `act: false`, or a handler that throws, drops with `triage-noop`. A returned `topicKey` replaces the duty's template key.
-5. **admission.** In order: a stored pause for `'all'` or for the resident drops with `paused`; a charter `budget.dailyTokenLimit` already used up drops with `token-cap`; as many open work threads as `maxConcurrentThreads` drops with `concurrency-limit`. The service never records token use, so `token-cap` is not produced.
+5. **admission.** In order: a stored pause for `'all'` or for the resident drops with `paused`; a charter `budget.dailyTokenLimit` already used up drops with `token-cap`; as many open work threads as `maxConcurrentThreads` drops with `concurrency-limit`. Token use comes from the [recorded turn usage](../../packages/experimental/duty/README.md#usage-recording).
 6. **execute.** The topic key is the triage key or the duty's `topicKey.template` with `{dutyId}`, `{kind}`, `{topicHint}`, and `{dedupeKey}` substituted. Registered `beforeDelivery` hooks run after the admission check and before `openThread`, one delivery at a time for the same resident and duty. After the hooks return, the service checks pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and that the resident and duty still exist. A charter revision change by itself does not drop the trigger. A hook may set `trigger.experiment`; the queued message source keeps that identity. A failed recheck drops or defers the event, writes that decision, and does not open a thread. The service runs the same checks once more after `openThread` and memory recall, immediately before `followup`; a trigger that fails them is dropped or deferred, written to the ledger, and not queued. A hook rejection drops the event with `admission-hook`, writes that drop, and does not open a thread. `openThread` opens or resumes the thread. When that Agent is idle and `ctx.memory` is available, the service recalls up to `memoryRecallLimit` facts for the concatenated text blocks of the payload and injects them as one user message that starts with `[resident:memory]`. A recall failure is ignored and is not recorded. The service queues the [framed trigger](../../packages/experimental/duty/README.md#trigger-framing) with `followup`. A running Agent yields `coalesced`; an idle one yields `activated`. Both record the dedupe time and the activation counts that stage 3 reads.
 
 <a id="trigger-message"></a>
@@ -59,7 +59,7 @@ A person's direct message does not enter these stages. `deliverDirectMessage` ad
 
 ## Ledger
 
-The `duty_ledger` domain (version 3) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. The optional `triageRef` and `cost` fields are unset. A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
+The `duty_ledger` domain (version 3) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. `triageRef` links the recorded triage response when one is available. The optional `usage` and `cost` fields hold [recorded turn usage](../../packages/experimental/duty/README.md#usage-recording). A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
 
 `ledger(resident, range)` returns that resident's records newest first, bounded by optional `since`, `until`, and `limit` (default 100). A record without a resident, such as an `invalid-event` or `no-route` drop, is returned by no resident query.
 
@@ -144,6 +144,15 @@ deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>
  * @returns matching ledger records, ordered newest first.
  */
 ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>
+
+/**
+ * Read the turn usage recorded on a resident's ledger rows, direct-message rows included, by the time the
+ * usage was reported rather than the time of the triggering event.
+ * @param resident - resident whose usage to read.
+ * @param since - earliest usage time to return.
+ * @returns matching turn usage in no particular order.
+ */
+usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
 /**
  * Pause admissions for a target.

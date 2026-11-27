@@ -36,7 +36,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'space/changed': true
   }
 }
-import { WorkspaceId, realpathNormalize } from '@moonweaveai/dsh-workspace'
+import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
 import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, transitionTask } from '@moonweaveai/dsh-space'
 import type { CommentMentioned } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
@@ -49,7 +49,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
-  resolveInside, writeProjectText, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError } from './mount.ts'
+  resolveInside, writeProjectText, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
 import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/dsh-data-tree/types'
@@ -1107,7 +1107,7 @@ export class SpaceController extends TypertRemoteService {
       op: 'edit', payload: { text: request.text }, previewId: request.previewId ?? null })
     if (previewId !== null) return { revision: null, previewId }
     this.assertPageMountWriter(page.id)
-    const absolute = await resolveInside(this.projectRoot(page.spaceId, this.pageMount(page.id)), page.mountRelativePath)
+    const absolute = await this.writablePagePath(page.spaceId, page.id, page.mountRelativePath)
     const revision = await this.registry.appendRevision(page.id, request.expectedHeadId, { text: request.text }, {
       mountId: this.pageMount(page.id), authorPrincipalId: request.actorId,
       writeMountedFile: () => this.withProjectWrite(absolute, async () => {
@@ -1490,8 +1490,9 @@ export class SpaceController extends TypertRemoteService {
     const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
     signal?.throwIfAborted()
     await this.projectLocation(request)
+    const metadata = await isProtectedProjectPath(this.authorizedProjectRoot(request), request.relativePath, absolute)
     return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
-      writable: body.kind === 'text', desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
+      writable: body.kind === 'text' && !metadata, desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
   }
 
   /**
@@ -1556,7 +1557,12 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('saveProject')
   async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue> {
+    const root = this.authorizedProjectRoot(request)
+    if (namesRepositoryMetadata(request.relativePath)) throw this.repositoryMetadataRefusal(request.relativePath)
     const absolute = await this.projectLocation(request)
+    if (await isProtectedProjectPath(root, request.relativePath, absolute)) {
+      throw this.repositoryMetadataRefusal(request.relativePath)
+    }
     return this.withProjectWrite(absolute, async () => {
       const resolved = await this.projectLocation(request)
       if (resolved !== absolute) throw new RemoteError('space-project/invalid-path', 'The project path changed while saving.',
@@ -1639,6 +1645,19 @@ export class SpaceController extends TypertRemoteService {
       /* v8 ignore next -- exhaustive over ProjectCreateFailure */
       default: return assertNever(cause.reason)
     }
+  }
+
+  private repositoryMetadataRefusal(relativePath: string): Error {
+    return new RemoteError('space-project/invalid-path',
+      'Git metadata (.git) cannot be changed from the linked project. Your text was not saved; use Git to change it.',
+      { relativePath, reason: 'repository-metadata' })
+  }
+
+  private async writablePagePath(spaceId: string, pageId: string, relativePath: string): Promise<string> {
+    const root = this.projectRoot(spaceId, this.pageMount(pageId))
+    const absolute = await resolveInside(root, relativePath)
+    if (await isProtectedProjectPath(root, relativePath, absolute)) throw this.repositoryMetadataRefusal(relativePath)
+    return absolute
   }
 
   private authorizedProjectRoot(request: SpaceProjectPathRequest): string {
@@ -1995,7 +2014,7 @@ export class SpaceController extends TypertRemoteService {
       || page.mountRelativePath === null) throw new Error('this mounted revision has no retained text to restore')
     const text = source.text
     const head = this.registry.listRevisions(page.id).find(revision => revision.id === page.headRevisionId)
-    const absolute = await resolveInside(this.projectRoot(page.spaceId, this.pageMount(page.id)), page.mountRelativePath)
+    const absolute = await this.writablePagePath(page.spaceId, page.id, page.mountRelativePath)
     return { revision: await this.registry.restoreRevision(page.id, source.id, {
       mountId: this.pageMount(page.id), expectedHeadId: request.expectedHeadId,
       writeMountedFile: () => this.withProjectWrite(absolute, async () => {
@@ -3378,7 +3397,7 @@ export class SpaceController extends TypertRemoteService {
     const previewId = await this.registry.deleteExternalOriginal(request.pageId, request.actorId, request.previewId, async () => {
       this.assertPageMountWriter(page.id)
       if (page.mountRelativePath === null) throw new Error('this page has no mounted source file')
-      const absolute = await resolveInside(this.projectRoot(page.spaceId, this.pageMount(page.id)), page.mountRelativePath)
+      const absolute = await this.writablePagePath(page.spaceId, page.id, page.mountRelativePath)
       await rm(absolute)
     })
     return { previewId }

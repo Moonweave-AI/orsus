@@ -1765,6 +1765,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'matching ledger records, ordered newest first.',
       },
       {
+        signature: 'usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>',
+        description: 'Read the turn usage recorded on a resident\'s ledger rows, direct-message rows included, by the time the usage was reported rather than the time of the triggering event.',
+        parameters: [{ name: 'resident', description: 'resident whose usage to read.' }, { name: 'since', description: 'earliest usage time to return.' }],
+        returns: 'matching turn usage in no particular order.',
+      },
+      {
         signature: 'pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void>',
         description: 'Pause admissions for a target.',
         parameters: [{ name: 'target', description: 'resident, circle, or \'all\'.' }, { name: 'reason', description: 'human-readable pause reason.' }, { name: 'actor', description: 'member who commanded the pause.' }],
@@ -4289,6 +4295,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one resident with its current charter.',
         parameters: [{ name: 'id', description: 'resident to read.' }],
         returns: 'the resident, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'lastNamedDailyCostLimitUsd(id: ResidentId): number | undefined',
+        description: 'The daily cost limit of the newest applied charter revision that names one, which can be older than the current revision. A ledger uses it to keep an approved limit after a later revision stops naming one.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: 'the limit in US dollars, or `undefined` for an unknown resident or when no revision named one.',
       },
       {
         signature: 'list(): readonly ResidentView[]',
@@ -11325,7 +11337,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BudgetAccount',
-    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly closed?: boolean | undefined;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly ceilings?: BudgetCeilings | undefined;\n    readonly closed?: boolean | undefined;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
   },
   {
     name: 'BudgetAccountId',
@@ -11338,6 +11350,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BudgetAttribution',
     declaration: 'export interface BudgetAttribution {\n    circleOf(residentId: ResidentId): string | undefined;\n    projectOf(sessionId: SessionId, turn: number): string | undefined;\n}',
+  },
+  {
+    name: 'BudgetCeilings',
+    declaration: 'export interface BudgetCeilings {\n    readonly monthly?: number | undefined;\n    readonly breakerRate?: number | undefined;\n}',
   },
   {
     name: 'BudgetEntry',
@@ -12405,7 +12421,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DutyLedgerRecord',
-    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision | DirectMessageDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
+    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision | DirectMessageDecision;\n    readonly cost?: number | undefined;\n    readonly usage?: readonly DutyTurnUsage[] | undefined;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'DutyLifecycleAdmission',
@@ -12422,6 +12438,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutyTriggerExperiment',
     declaration: 'export interface DutyTriggerExperiment extends ResidentIdentityFields {\n    readonly variant: \'a\' | \'b\';\n}',
+  },
+  {
+    name: 'DutyTurnUsage',
+    declaration: 'export interface DutyTurnUsage {\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokens: number;\n    readonly costUsd?: number | undefined;\n}',
   },
   {
     name: 'DynamicCordisPackage',

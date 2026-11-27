@@ -122,6 +122,15 @@ function appendContext(prompt: readonly UserMessage[], context: readonly string[
   return [...prompt.slice(0, -1), { ...last, content: [...last.content, ...blocks] }]
 }
 
+/**
+ * The `ownerEntry` mark covers the text the owner submitted, so a message a mod edited does not keep it.
+ */
+function withoutOwnerEntry(message: UserMessage): UserMessage {
+  if (!('ownerEntry' in message.source)) return message
+  const { ownerEntry: _ownerEntry, ...source } = message.source
+  return { ...message, source }
+}
+
 /** Keep only the fields of a `prompt.submit` result a mod may set, each with its declared type. */
 function acceptPromptSubmit(result: PromptSubmitResult, original: string): PromptSubmitResult {
   if (typeof result.drop === 'string') return { drop: result.drop }
@@ -375,7 +384,10 @@ export class ClaudeCodeMods extends TypertRemoteService {
       let edited = submitted.text === text ? [...prompt] : rewritePromptText(prompt, submitted.text)
       if (context.length > 0) edited = appendContext(edited, context)
       const rewritten = new Map<UserMessage, UserMessage>()
-      edited.forEach((message, index) => { rewritten.set(prompt[index] as UserMessage, message) })
+      edited.forEach((message, index) => {
+        const original = prompt[index] as UserMessage
+        rewritten.set(original, message === original ? message : withoutOwnerEntry(message))
+      })
       return { ...downstream, messages: downstream.messages.map(message => rewritten.get(message) ?? message) }
     })
 

@@ -10427,6 +10427,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-llm-retry':
+        specifier: workspace:*
+        version: link:../../llm/llm-retry
       '@moonweaveai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule

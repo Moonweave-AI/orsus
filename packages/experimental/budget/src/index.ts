@@ -170,7 +170,10 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
   await ctx.inject(['residents'], async (scope) => {
     scope.effect(function* () {
       // Charter budget changes need a human editor's approval in the registry; the ledger only follows them.
-      yield service.followCharterLimits(ref => scope.residents.get(ResidentId(ref))?.charter.budget.dailyCostLimitUsd)
+      yield service.followCharterLimits({
+        current: ref => scope.residents.get(ResidentId(ref))?.charter.budget.dailyCostLimitUsd,
+        lastNamed: ref => scope.residents.lastNamedDailyCostLimitUsd(ResidentId(ref)),
+      })
       yield scope.residents.onChange(change => service.storeCharterLimits(change.resident.id))
       yield scope.residents.registerAdmissionPrecondition(admission, 'budget')
     })

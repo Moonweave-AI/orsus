@@ -1637,6 +1637,40 @@ it('browses and edits linked sources without materializing pages and rejects sta
   expect(space.snapshot(created.space.id).revisions).toHaveLength(0)
 })
 
+it('refuses every project write that reaches Git metadata, directly, by alias, or through a link', async () => {
+  const { ctx, root, controller, space } = await boot()
+  const folder = join(root, 'repository')
+  await mkdir(join(folder, '.git'), { recursive: true })
+  await mkdir(join(folder, 'nested', '.GIT'), { recursive: true })
+  await writeFile(join(folder, '.git', 'config'), 'original')
+  await writeFile(join(folder, 'nested', '.GIT', 'config'), 'original')
+  await writeFile(join(folder, '.gitignore'), 'original')
+  await symlink(join(folder, '.git'), join(folder, 'metadata'))
+  await symlink(join(folder, '.git', 'config'), join(folder, 'settings.txt'))
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Repository')
+  const created = await controller.createSpace({ title: 'Repository protection', mountWorkspaceId: workspace.id })
+  const request = { spaceId: created.space.id, mountId: null, actorId: 'owner' }
+  const { digest } = await controller.readProject({ ...request, relativePath: '.gitignore' })
+  for (const relativePath of ['.git/config', '.GIT/config', '.g\u200cit/config', 'git~1/config', '.git./config',
+    '.git::$INDEX_ALLOCATION/config', 'nested/../.git/config', 'nested/.GIT/config', 'metadata/config', 'settings.txt']) {
+    await expect(controller.saveProject({ ...request, relativePath, expectedDigest: digest, text: 'changed' }), relativePath)
+      .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { relativePath, reason: 'repository-metadata' } })
+  }
+  for (const relativePath of ['.git/config', 'metadata/config', 'settings.txt']) {
+    await expect(controller.readProject({ ...request, relativePath })).resolves.toMatchObject({ writable: false })
+    const adopted = await controller.adopt({ spaceId: created.space.id, relativePath, title: relativePath, actorId: 'owner' })
+    await expect(controller.saveMount({ pageId: adopted.page.id, expectedHeadId: adopted.revision.id, actorId: 'owner', text: 'changed' }))
+      .rejects.toMatchObject({ code: 'space-project/invalid-path' })
+    await expect(controller.restore({ pageId: adopted.page.id, revisionId: adopted.revision.id,
+      expectedHeadId: adopted.revision.id, actorId: 'owner' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  }
+  expect(await readFile(join(folder, '.git', 'config'), 'utf8')).toBe('original')
+  expect(await readFile(join(folder, 'nested', '.GIT', 'config'), 'utf8')).toBe('original')
+  await expect(controller.saveProject({ ...request, relativePath: '.gitignore', expectedDigest: digest, text: 'dist' }))
+    .resolves.toMatchObject({ byteSize: 4 })
+  expect(space.snapshot(created.space.id).revisions).toHaveLength(3)
+})
+
 it('authorizes each linked-project operation against membership and the serving mount', async () => {
   const { ctx, root, controller, space } = await boot()
   const folder = join(root, 'linked')

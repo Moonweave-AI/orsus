@@ -71,6 +71,7 @@ async function boot(
         },
       },
     } : undefined,
+    lastNamedDailyCostLimitUsd: () => undefined,
     provision: vi.fn<ResidentService['provision']>(),
     list: vi.fn<ResidentService['list']>(),
     amendCharter: vi.fn<ResidentService['amendCharter']>(),

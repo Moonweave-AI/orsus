@@ -69,6 +69,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的职责账本记录，范围由 `since`、`until` 或 `limit` 限定。`directMessages: true` 时同时返回私信记录。 |
+| `usageSince(resident, since)` | 返回该常驻智能体工作线程中最新样本不早于 `since` 的已记录轮次用量。提供方未报告费用时没有 `costUsd`。 |
 | `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
 | `registerLifecycleAdmission(check)` | 注册一个检查，可在路由前拒绝所有投递（`denyAll`），并在规则过滤前拒绝已选中的单个常驻智能体（`deny`）。拒绝时返回原因为 `lifecycle` 的 `dropped`，并写入账本。第一个拒绝生效，空原因同样是拒绝。返回移除该检查的函数；服务销毁后调用会抛出 `DUTY_CLOSED` 的 `DutyError`。它不是逐次投递的钩子。 |
 | `beforeDelivery(hook)` | 注册一个钩子，在准入检查通过之后、触发投递之前运行，并返回清理函数。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后会再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。钩子拒绝时以 `admission-hook` 丢弃该事件，且不打开线程。复查失败时丢弃或推迟该事件，且不打开线程。线程打开并召回记忆之后、触发入队之前，会再运行一次相同检查；未通过的触发会被丢弃或推迟，且不入队。 |
@@ -85,7 +86,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | 检查 | 私信路由 |
 |---|---|
 | 关停、常驻智能体状态、员工准入（`registerLifecycleAdmission`）、常驻智能体暂停、部署暂停、线程冻结、线程绑定 | 与职责相同。 |
-| 打开的工作线程上限与每日 token 检查 | 与职责相同。每日 token 检查目前不起作用：没有任何环节记录 token 用量，因此 `dailyTokenLimit` 不会拒绝任何请求。 |
+| 打开的工作线程上限与每日 token 检查 | 与职责相同。 |
 | 自主级别 | 不安装触发上限。该轮次是未经验证的输入，因此自主服务施加其不可信输入上限和持久上限。 |
 | 重复 | 每个进程中，一个消息 id 只到达一个常驻智能体一次。 |
 | 速率 | 每个常驻智能体受 `directMessagesPerDay` 限制，每条消息还计入 `globalDailyActivationCap`。 |
@@ -128,8 +129,12 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 2. **路由 (Route)：** 事件按 duty 触发器 kind 匹配显式目标，或所有未归档的常驻智能体。只评估第一个候选。 `targetDutyId` 要求 `targets` 显式指定且仅指定一个常驻成员，并把准入限制在该职责。职责缺失或不匹配时返回 `no-route`，不会回退到其他职责。
 3. **规则过滤 (Rule Filter)：** 应用去重、冷却、静默时段（推迟到窗口结束）以及 duty 与全局每日激活上限。
 4. **分流。** 常驻 agent 的每日受限 Session 批量接收候选项，并为每个确切的事件和 duty 返回决定。响应无效时重试一次。没有可用响应、重试耗尽或队列已满时，以 `triage-noop` 丢弃候选项。如果有已记录的 assistant 事件，台账会保存其引用。
-5. **准入检查。** 应用暂停规则和打开的工作线程数上限。Token 统计见[已知限制与延期工作](#known-limitations-and-deferred-work)。
+5. **准入检查。** 应用暂停规则、章程 `dailyTokenLimit` 和打开的工作线程数上限。见[用量记录](#usage-recording)。
 6. **执行。** 通过 `ctx.residents.openThread` 打开或恢复常驻工作线程。线程空闲且记忆服务可用时召回记忆，并通过 `agent.followup` 将带有固定格式的触发消息排入队列。已注册的 `beforeDelivery` 钩子在准入检查之后、`openThread` 之前运行。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后，一次投递检查会按钩子之后的章程核对；常驻成员或职责已不在，或暂停、预算、并发、安静时段、去重、冷却、上限规则失败时，不投递该触发。钩子造成的章程修订号变化不会拦截。钩子可以设置 `trigger.experiment`，入队的 `duty-trigger` 来源会保留这份身份，`resident:identity` 为该消息渲染它。钩子拒绝时以 `admission-hook` 丢弃该事件，写入这次丢弃，且不打开线程。检查失败会写入自己的丢弃或推迟，且不打开线程。`openThread` 和记忆召回之后、召回的记忆或触发消息入队之前会再运行一次相同检查；这次最后检查还会核对章程版本和线程冻结状态并安装触发限制，未通过的触发会写入自己的丢弃或推迟，且不入队任何消息。
+
+<a id="usage-recording"></a>
+
+**用量记录。** 插件记录工作线程及其后代 Session 中 `assistant/message` 与 `assistant/attempt` 事件报告的用量。每个轮次存入已持有它的账本行，否则存入该线程最新的 activated 或 coalesced 行。Token 数为输入、输出、缓存读取与缓存写入 token 之和，计入最新样本所在的 UTC 日。`cost` 只合计提供方报告的费用。每日 token 上限在准入时检查，因此运行中的轮次可能越过它。用量写入失败会记入日志，该上限与花费速率会漏掉这一轮次。
 
 <a id="trigger-framing"></a>
 
@@ -157,7 +162,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 这些限制适用于 Duty 准入插件。
 
 - **日程触发丢失。** Session 刷盘成功后，确认可能在 agent 循环从内存收件箱追加排队触发之前推进。此窗口内崩溃可能丢失触发；这一已接受的至多一次限制与 Session 提醒相同。刷盘确认的是当前 Session 状态，而非触发已持久投递。
-- **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
+- **用量覆盖范围。** 分流 Session 以及没有任何投递到达的线程没有用量记录，被保留期清理的行上的用量会丢失。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
 - **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。Host 可以订阅运行工作集第一版创建的 `run-work-set-created`、Space 删除的 `space-deleted` 和保存视图删除的 `view-deleted`。心跳议程文本不可信。
 
 <a id="dev-note"></a>

@@ -129,6 +129,54 @@ describe('approved charter limit changes', () => {
     expect(host.ctx.budget.getAccount(accountId(resident.id))).toMatchObject(own)
   })
 
+  it('never raises a stricter monthly limit or breaker rate when the daily limit changes', async () => {
+    const disk = await makeDisk()
+    const host = await boot(disk)
+    const resident = await host.ctx.residents.provision(
+      provisionRequest('Ada', { charter: charterDraft({ budget: { dailyCostLimitUsd: 5 } }) }), approval)
+    vi.spyOn(host.ctx.logger, 'error').mockImplementation(() => {})
+    const fiber = await mount(host, {})
+    const id = accountId(resident.id)
+    const own = { daily: 5_000_000, monthly: 7_000_000, breakerRate: 1_000_000 }
+    await host.ctx.budget.createAccount({ id, owner: { kind: 'resident', ref: resident.id }, ...own })
+    const raised = await host.ctx.residents.amendCharter(resident.id, { budget: { dailyCostLimitUsd: 20 } }, 1, approval)
+    expect(host.ctx.budget.getAccount(id)).toMatchObject({ daily: 20_000_000, monthly: 7_000_000, breakerRate: 1_000_000 })
+    const lowered = await setLimit({ ctx: host.ctx } as Hired, raised, 0.1)
+    expect(host.ctx.budget.getAccount(id)).toMatchObject(limits(0.1))
+    await setLimit({ ctx: host.ctx } as Hired, lowered, 40)
+    await host.ctx.budget.drain()
+    const expected = { daily: 40_000_000, monthly: 7_000_000, breakerRate: 1_000_000 }
+    expect(host.ctx.budget.getAccount(id)).toMatchObject(expected)
+    expect(await storedAccount({ ctx: host.ctx, fiber, id } as Hired)).toMatchObject(expected)
+  })
+
+  it('keeps an approved lower limit after its write fails and a later change removes it, across a restart', async () => {
+    const disk = await makeDisk()
+    const host = await boot(disk)
+    const resident = await host.ctx.residents.provision(
+      provisionRequest('Ada', { charter: charterDraft({ budget: { dailyCostLimitUsd: 5 } }) }), approval)
+    const opened = vi.spyOn(host.ctx.storageDomain, 'open')
+    const fiber = await mount(host)
+    const accounts = await opened.mock.results[0]?.value as Awaited<ReturnType<typeof openAccounts>>
+    const h: Hired = { disk, host, ctx: host.ctx, fiber, resident, id: accountId(resident.id) }
+    await vi.waitFor(() => { expect(h.ctx.budget.getAccount(h.id)).toBeDefined() })
+    await h.ctx.budget.drain()
+    vi.spyOn(h.ctx.logger, 'error').mockImplementation(() => {})
+    const write = vi.spyOn(accounts, 'transaction').mockRejectedValue(new Error('disk full'))
+    const lowered = await setLimit(h, h.resident, 1)
+    await setLimit(h, lowered, undefined)
+    await h.ctx.budget.drain()
+    expect(h.ctx.budget.getAccount(h.id)).toMatchObject(limits(1))
+    write.mockRestore()
+    await h.fiber.dispose()
+    await h.ctx.fiber.dispose()
+    const second = await boot(disk)
+    const again = await mount(second)
+    await vi.waitFor(() => { expect(second.ctx.budget.getAccount(h.id)).toMatchObject(limits(1)) })
+    await second.ctx.budget.drain()
+    expect(await storedAccount({ ...h, ctx: second.ctx, fiber: again })).toMatchObject(limits(1))
+  })
+
   it('refuses a resident whose new limit cannot be enforced, and admits again after a usable one', async () => {
     const h = await hired({ dailyCostLimitUsd: 5 })
     const huge = await setLimit(h, h.resident, 1e12)

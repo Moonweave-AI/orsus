@@ -1,12 +1,12 @@
 /** The built-in route that admits a person's direct message to a resident without a stored duty. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId, type Session } from '@moonweaveai/dsh-session'
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
+import { createMessage, createUserMessage, type TokenUsage, type UserMessage } from '@moonweaveai/dsh-llm'
 import { DutyId, ResidentId, type Charter, type CronWindow, type DutySpec, type TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import type { ResidentControlService, ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
@@ -19,7 +19,10 @@ const ada = ResidentId('res-ada')
 const mika = { kind: 'human', principal: 'mika' } as const
 const contexts: Context[] = []
 
-afterEach(async () => { await Promise.all(contexts.splice(0).map(context => context.fiber.dispose())) })
+afterEach(async () => {
+  vi.useRealTimers()
+  await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
+})
 
 interface Host {
   ctx: Context
@@ -103,6 +106,14 @@ function direct(id: string): DirectMessage {
   }
 }
 
+function answer(session: Session, turn: number, step: number, usage: TokenUsage): void {
+  session.append('assistant/message', {
+    turn, step,
+    message: createMessage({ role: 'assistant', content: [], source: { kind: 'model', provider: 'mock', model: 'mock' } }),
+    stream: [{ type: 'chunk', time: 0, chunk: { type: 'usage', usage } }], usage,
+  }, { surfaceOp: 'append' })
+}
+
 describe('direct-message route', () => {
   it('queues exactly the given message on the conversation thread of a resident without duties', async () => {
     const h = await boot()
@@ -160,13 +171,32 @@ describe('direct-message route', () => {
     expect(h.queued).toEqual([])
   })
 
-  it('refuses a resident whose daily token limit is used up', async () => {
+  it('records each turn of a reached work thread once and refuses further work at the daily token limit', async () => {
     const h = await boot()
-    // Nothing in this package reports token use yet, so the test writes the admission counter.
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'activated' })
     const service = h.ctx.duties as DutyServiceImpl
-    service['residentTokensUsed'].set(`${ada}:2026-11-10`, 100)
-    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'dropped', reason: 'token-cap' })
-    expect(h.queued).toEqual([])
+    const thread = h.ctx.sessions.create(SessionId('session-chat:c1'))
+    const other = h.ctx.sessions.create(SessionId('unrelated'))
+    // Session events are stamped from the wall clock, which admission here reads from the fake clock.
+    vi.useFakeTimers({ toFake: ['Date'], now: h.clock.now() })
+    answer(other, 1, 1, { inputTokens: 500, outputTokens: 500, costUsd: 9 })
+    answer(thread, 1, 1, { inputTokens: 30, outputTokens: 10, cacheReadTokens: 5, costUsd: 0.25 })
+    answer(thread, 1, 1, { inputTokens: 30, outputTokens: 20, cacheReadTokens: 5, costUsd: 0.5 })
+    answer(thread, 1, 2, { inputTokens: 1, outputTokens: 1 })
+    thread.append('llm/retry-started', { turn: 1, step: 2, retry: 1, maxRetries: 2, delayMs: 0, reason: 'overloaded' } as never)
+    answer(thread, 1, 2, { inputTokens: 2, outputTokens: 1 })
+    await service.drain()
+    const [row, ...rest] = await h.ctx.duties.ledger(ada, { directMessages: true })
+    expect(rest).toEqual([])
+    expect(row).toMatchObject({ cost: 0.5, usage: [{ sessionId: thread.id, turn: 1, tokens: 60, costUsd: 0.5 }] })
+    await expect(h.ctx.duties.usageSince(ada, new Date('2026-11-10T00:00:00.000Z'))).resolves.toHaveLength(1)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'activated' })
+    answer(thread, 2, 1, { inputTokens: 30, outputTokens: 10 })
+    await service.drain()
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m3'))).resolves.toMatchObject({ decision: 'dropped', reason: 'token-cap' })
+    const unpriced = (await h.ctx.duties.usageSince(ada, new Date('2026-11-10T00:00:00.000Z'))).find(turn => turn.turn === 2)
+    expect(unpriced).toEqual({ sessionId: thread.id, turn: 2, tokens: 40, at: unpriced?.at })
+    expect(h.queued).toHaveLength(2)
   })
 
   it('applies workforce admission, globally and per resident', async () => {
