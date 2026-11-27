@@ -11,7 +11,7 @@ import type { SpaceScreenStore } from './store.ts'
  * @returns the access projection and its disposer.
  */
 export function createSpaceMemberAccess(
-  store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'memberPeerSignal'>,
+  store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'memberPeerSignal' | 'memberPeerLeaseSignal'>,
   localOwner?: SpaceLocalOwnerBinding,
 ): UiSpaceMemberAccess & { dispose(): void } {
   const initial = store.getSnapshot()
@@ -32,7 +32,27 @@ export function createSpaceMemberAccess(
   const observed = (): AbortSignal | undefined => current === undefined ? undefined : AbortSignal.any([current, authorization.signal])
   const access = createSnapshotStore<SpaceMemberAccess>({ signal: observed(), revision: 0,
     ...(presentation === undefined ? {} : { presentationRevision }) })
+  let identityScope = ''
+  let identitySource: AbortSignal | undefined
+  let identityEnd = new AbortController()
+  let identity: AbortSignal | undefined
+  const followIdentity = (): void => {
+    const state = store.getSnapshot()
+    const scope = JSON.stringify([state.spaceId, state.actorId])
+    const lease = state.spaceId === null ? undefined
+      : state.actorId !== null ? store.memberPeerLeaseSignal()
+        : localOwner?.getIdentity === undefined ? localOwner?.getSnapshot(state.spaceId) : localOwner.getIdentity(state.spaceId)
+    const next = live(lease)
+    if (scope === identityScope && next === identitySource) return
+    identityScope = scope
+    identitySource = next
+    identityEnd.abort()
+    identityEnd = new AbortController()
+    identity = next === undefined ? undefined : AbortSignal.any([next, identityEnd.signal])
+  }
+  followIdentity()
   const refresh = (): void => {
+    followIdentity()
     const state = store.getSnapshot()
     const next = source(state)
     const nextPresentation = display(state)
@@ -51,10 +71,13 @@ export function createSpaceMemberAccess(
   const stops = [store.subscribe(refresh), ...localOwner === undefined ? [] : [localOwner.subscribe(refresh)]]
   return {
     getSnapshot: access.getSnapshot,
+    getIdentity: () => identity,
     subscribe: access.subscribe,
     dispose: () => {
       for (const stop of stops) stop()
       authorization.abort()
+      identityEnd.abort()
+      identity = undefined
       access.set({ signal: undefined, revision: access.getSnapshot().revision + 1 })
     },
   }
@@ -82,6 +105,7 @@ export function createLocalOwnerSwitch(): LocalOwnerSwitch {
   return {
     getSnapshot: spaceId => bound?.getSnapshot(spaceId),
     getPrincipalId: spaceId => bound?.getPrincipalId?.(spaceId),
+    getIdentity: spaceId => bound?.getIdentity === undefined ? bound?.getSnapshot(spaceId) : bound.getIdentity(spaceId),
     getPresentation: spaceId => bound?.getPresentation?.(spaceId),
     subscribe: (listener) => {
       listeners.add(listener)

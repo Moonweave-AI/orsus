@@ -18,21 +18,31 @@ export function disposeInboxOwners(): void {
   for (const owner of owners.splice(0)) owner.dispose()
 }
 
-/** Controllable member access: `set` publishes a new signal, as the Space lease does. */
+/**
+ * Controllable member access. `set` replaces the signed-in identity and its access signal; `refresh` replaces only the
+ * access signal, as a permission refresh does.
+ */
 export function memberAccess(initial: AbortSignal | undefined = new AbortController().signal) {
   let snapshot: { signal: AbortSignal | undefined } = { signal: initial }
+  let identity = initial
   const listeners = new Set<() => void>()
+  const publish = (signal: AbortSignal | undefined): void => {
+    snapshot = { signal }
+    for (const listener of [...listeners]) listener()
+  }
   return {
     listeners,
     getSnapshot: () => snapshot,
+    getIdentity: () => identity,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
     set: (signal: AbortSignal | undefined) => {
-      snapshot = { signal }
-      for (const listener of [...listeners]) listener()
+      identity = signal
+      publish(signal)
     },
+    refresh: publish,
   }
 }
 

@@ -69,6 +69,11 @@ const EMPTY_DRAFT: InboxDraft = { note: '', reply: '' }
 export interface MemberAccessSource {
   /** Current access; its signal is absent or aborted while no member is verified. */
   readonly getSnapshot: () => { readonly signal: AbortSignal | undefined }
+  /**
+   * @returns who is signed in, as a signal that permission refreshes keep. Absent while nobody is verified; without
+   * it no approval is sent.
+   */
+  readonly getIdentity?: () => AbortSignal | undefined
   /** @returns a disposer that stops calling `listener` after changes. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -96,9 +101,9 @@ export interface InboxDecisions {
   readonly subscribe: (listener: () => void) => () => void
   /**
    * Send an approval after the undo window, whatever the member navigates to meanwhile. It is cancelled with a
-   * `not-sent` notice when the member access it was made under is withdrawn or replaced before it is sent, because
-   * sign-out, a connection reset and a permission refresh cannot be told apart, and when the send deadline has passed.
-   * The Host refuses it if another member is signed in.
+   * `not-sent` notice when the member identity it was made under ends before it is sent (sign-out, another member or
+   * Space, a lost lease, or a connection reset), and when the send deadline has passed. Permission refreshes keep it.
+   * The Host refuses it if another member is signed in or the item is no longer theirs.
    * @param request - approval bound to the member who made it.
    * @param title - title of a single approved item.
    */
@@ -238,7 +243,7 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
       return () => { listeners.delete(listener) }
     },
     approve: (request, title) => {
-      const signal = options.memberAccess.getSnapshot().signal
+      const signal = options.memberAccess.getIdentity?.()
       const notices = snapshot.notices.filter(notice => notice.kind !== 'approved' && notice.kind !== 'cancelled')
       if (signal === undefined || signal.aborted) {
         publish({ notices: [...notices, numbered({ kind: 'not-sent' })] })
@@ -246,7 +251,7 @@ export function createPendingDecisions(options: PendingDecisionsOptions): InboxD
       }
       const clickedAt = Date.now()
       const key = ++sequence
-      const held = (): boolean => !signal.aborted && options.memberAccess.getSnapshot().signal === signal
+      const held = (): boolean => !signal.aborted && options.memberAccess.getIdentity?.() === signal
       const withdrawn = (): void => { if (!held()) drop(entry, 'not-sent') }
       const timer = setTimeout(() => {
         if (!held() || Date.now() - clickedAt > APPROVAL_SEND_DEADLINE_MS) {
