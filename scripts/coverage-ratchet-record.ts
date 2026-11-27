@@ -214,13 +214,6 @@ export const coverageRatchetRecord: readonly CoverageRatchetEntry[] = [
     lines: 58.62,
   },
   {
-    path: 'packages/api/space-controller/src/saml.ts',
-    statements: 94.54,
-    branches: 96.15,
-    functions: 100,
-    lines: 95.34,
-  },
-  {
     path: 'packages/api/space-controller/src/session-reply.ts',
     statements: 66.98,
     branches: 74.57,
@@ -541,13 +534,6 @@ export const coverageRatchetRecord: readonly CoverageRatchetEntry[] = [
     branches: 55.81,
     functions: 45.85,
     lines: 58.7,
-  },
-  {
-    path: 'packages/client/ui-space/src/client/SpaceTeams.tsx',
-    statements: 34.69,
-    branches: 27.64,
-    functions: 22.4,
-    lines: 38.34,
   },
   {
     path: 'packages/client/ui-space/src/client/VerificationHistory.tsx',
