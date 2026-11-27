@@ -5,12 +5,11 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import remote from '@moonweaveai/dsh-experimental-resident-profile-controller/remote'
 import { inject as mountInject, registerResidentProfile } from './mount.ts'
 
-export type { ResidentProfilePort } from './port.ts'
+export type { ResidentProfilePort, ResidentRolePort } from './port.ts'
+export type { ResidentAgents } from './seam.ts'
 export type { ResidentProfileOwnerProps } from './slots.ts'
 export type { ResidentProfileKey } from './locales.ts'
 export { ResidentProfile, type ResidentProfileInjected, type ResidentProfileProps } from '../profile/ResidentProfile.tsx'
-
-export type { LoadCapabilityOptions } from './capability-options.ts'
 
 /** Services used to mount the generated methods and register the slot occupant. */
 export const inject = ['remote', 'slots', 'locale']

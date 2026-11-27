@@ -1,5 +1,5 @@
 /**
- * Host controller for resident profiles, memory corrections, and charter drafts.
+ * Host controller for agent management, resident profiles, and memory corrections.
  * Authenticates callers through Space member peer bindings and verifies persona page grants.
  * @module @moonweaveai/dsh-experimental-resident-profile-controller
  */
@@ -10,16 +10,15 @@ import type {} from '@moonweaveai/dsh-experimental-duty'
 import { Context, Service } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-budget'
-import { InboxItemId, InboxItemNotOpen } from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import {
-  CharterProposalId, CharterRevisionConflict, MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, resolvePluginPermissions,
-  type CharterPatch, type ResidentView,
+  MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, resolvePluginPermissions, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { CHARTER_APPROVAL_SECTION, charterApprovalTrigger, registerCharterAccess } from './charter-access.ts'
+import { registerCharterAccess } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
 import { Config, type ConfigInput } from './config.ts'
@@ -30,7 +29,6 @@ import {
   factNotFound,
   forbidden,
   residentNotFound,
-  revisionConflict,
   unauthenticated,
 } from './errors.ts'
 import type {
@@ -46,18 +44,13 @@ import type {
   RosterAgent,
   UpdateAgentRequest,
   UpdateAgentResult,
-  ApplyCharterProposalRequest,
-  ApplyCharterProposalResult,
   CapabilityInventory,
   CorrectFactRequest,
   CorrectFactResult,
-  DraftCharterRequest,
-  DraftCharterResult,
   GetProfileRequest,
   ListFactsRequest,
   OpenResidentThreadRequest,
   OpenResidentThreadResult,
-  PendingCharterDraft,
   ResidentFactPage,
   ResidentFactView,
   ResidentProfileRun,
@@ -72,11 +65,11 @@ export * from './config.ts'
 export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 
 /** The services required by {@link ResidentProfileController}. */
-export const inject = ['spaceRegistry', 'residents', 'memory', 'residentCharters', 'storageDomain']
+export const inject = ['spaceRegistry', 'residents', 'memory', 'storageDomain']
 
 /**
- * Controller exposing Typert Remote RPC endpoints for agent management, the member roster, resident profiles,
- * memory facts, and charter revision drafts under the `residentProfile` namespace.
+ * Controller exposing Typert Remote RPC endpoints for agent management, the member roster, resident profiles, and
+ * memory facts under the `residentProfile` namespace.
  */
 export class ResidentProfileController extends TypertRemoteService {
   static readonly inject = inject
@@ -321,7 +314,6 @@ export class ResidentProfileController extends TypertRemoteService {
     const member = this.authenticate()
     assertKeys(request, ['residentId'])
     const resident = this.resolve(member, request.residentId, 'read')
-    const pendingCharter = this.pendingCharter(member, resident)
     const duties = this.ctx.get('duties')
     const threads = this.ctx.residents.threads(resident.id)
     const now = new Date()
@@ -351,7 +343,6 @@ export class ResidentProfileController extends TypertRemoteService {
       }),
       revision: resident.charterRevision,
       charter: resident.charter,
-      ...(pendingCharter === undefined ? {} : { pendingCharter }),
       duties: resident.charter.duties,
       autonomy: resident.charter.autonomy,
       threads,
@@ -520,63 +511,6 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 
   /**
-   * Create a draft charter revision without applying it.
-   * @param request - Draft revision request including base revision and patch.
-   * @param signal - Optional cancellation signal.
-   * @returns Staged charter proposal result.
-   */
-  @Remote
-  async draftCharter(request: DraftCharterRequest, signal?: AbortSignal): Promise<DraftCharterResult> {
-    signal?.throwIfAborted()
-    const member = this.authenticate()
-    assertKeys(request, ['residentId', 'baseRevision', 'patch', 'reason'])
-    if (!Number.isSafeInteger(request.baseRevision) || request.baseRevision < 0) {
-      throw badRequest('baseRevision must be a non-negative safe integer')
-    }
-    const patch: unknown = request.patch
-    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
-      throw badRequest('patch must be an object')
-    }
-    assertReason(request.reason)
-    const resident = this.resolve(member, request.residentId, 'write')
-    const proposer = { kind: 'human' as const, principal: member.principalId }
-    try {
-      const proposalId = await this.ctx.residentCharters.draftCharter(
-        resident.id,
-        {
-          baseRevision: request.baseRevision,
-          patch: request.patch as CharterPatch,
-          reason: request.reason,
-        },
-        proposer,
-        signal,
-      )
-      const inbox = this.ctx.get('humanInbox')
-      if (inbox === undefined) return { proposalId, state: 'draft' }
-      const current = this.authenticate()
-      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
-        throw unauthenticated('authenticated Space member peer changed')
-      }
-      this.resolve(current, resident.id, 'write')
-      const item = await inbox.post({
-        kind: 'draft',
-        from: proposer,
-        to: [member.principalId],
-        title: resident.name,
-        body: request.reason,
-        section: CHARTER_APPROVAL_SECTION,
-        basis: { trigger: charterApprovalTrigger(resident.id, proposalId), diff: JSON.stringify(request.patch, null, 2) },
-      })
-      return { proposalId, state: 'draft', approvalId: item.id }
-    } catch (error: unknown) {
-      if (error instanceof CharterRevisionConflict) {
-        throw revisionConflict(resident.id, error.expected, error.current)
-      }
-      throw error
-    }
-  }
-
-  /**
    * Open the main resident thread for an authorized persona-page editor.
    * @param request - resident to contact.
    * @param signal - optional cancellation signal.
@@ -590,83 +524,6 @@ export class ResidentProfileController extends TypertRemoteService {
     const resident = this.resolve(member, request.residentId, 'write')
     const agent = await this.ctx.residents.openThread(resident.id, MAIN_TOPIC_KEY)
     return { sessionId: agent.session.id }
-  }
-
-  /**
-   * Apply a staged charter proposal under the caller's human approval reference.
-   * @param request - Resident id, staged proposal id, and approval reference id.
-   * @param signal - Optional cancellation signal.
-   * @returns Applied resident id and new charter revision number.
-   */
-  @Remote
-  async applyCharterProposal(
-    request: ApplyCharterProposalRequest,
-    signal?: AbortSignal,
-  ): Promise<ApplyCharterProposalResult> {
-    signal?.throwIfAborted()
-    const member = this.authenticate()
-    assertKeys(request, ['residentId', 'proposalId', 'approvalId'])
-    assertString(request.proposalId, 'proposalId')
-    assertString(request.approvalId, 'approvalId')
-    const resident = this.resolve(member, request.residentId, 'write')
-    const proposalId = CharterProposalId(request.proposalId)
-    const approvalId = InboxItemId(request.approvalId)
-    const inbox = this.ctx.get('humanInbox')
-    const item = inbox?.get(approvalId)
-    const proposal = this.ctx.residentCharters.getCharterProposal(proposalId, resident.id)
-    if (inbox === undefined || proposal === undefined || item?.kind !== 'draft'
-      || item.section !== CHARTER_APPROVAL_SECTION || item.basis.trigger !== charterApprovalTrigger(resident.id, proposalId)
-      || !item.to.includes(member.principalId)) throw forbidden('no matching charter approval was found')
-    if (proposal.baseRevision !== resident.charterRevision) {
-      throw revisionConflict(resident.id, proposal.baseRevision, resident.charterRevision)
-    }
-    if (item.state === 'open') {
-      try {
-        await inbox.decide(approvalId, 'approved', { kind: 'human', principal: member.principalId }, undefined, () => {
-          this.resolve(member, resident.id, 'write')
-          return true
-        })
-      } catch (error: unknown) {
-        if (!(error instanceof InboxItemNotOpen)) throw error
-      }
-    }
-    const decision = inbox.audit(approvalId).find(entry => entry.action === 'approved'
-      && entry.actor.kind === 'human' && entry.actor.principal === member.principalId)
-    if (decision === undefined) throw forbidden('the charter proposal has not been approved by this editor')
-    this.resolve(member, resident.id, 'write')
-    try {
-      const updated = await this.ctx.residentCharters.applyCharterProposal(
-        proposalId,
-        { kind: 'human', principal: member.principalId, at: new Date(decision.at), requestId: approvalId },
-        resident.id,
-      )
-      return { residentId: updated.id, revision: updated.charterRevision }
-    } catch (error: unknown) {
-      if (error instanceof CharterRevisionConflict) {
-        throw revisionConflict(resident.id, error.expected, error.current)
-      }
-      throw error
-    }
-  }
-
-  private pendingCharter(member: VerifiedSpaceMember, resident: ResidentView): PendingCharterDraft | undefined {
-    const inbox = this.ctx.get('humanInbox')
-    if (inbox === undefined) return undefined
-    const prefix = `charter:${encodeURIComponent(resident.id)}:`
-    const limit = CHARTER_APPROVAL_PAGE_SIZE
-    for (let offset = 0; ; offset += limit) {
-      const page = inbox.list(member.principalId, CHARTER_APPROVAL_SECTION, { offset, limit, states: ['open', 'approved'] })
-      for (const item of page.items) {
-        const trigger = item.basis.trigger
-        if (item.kind !== 'draft' || !trigger?.startsWith(prefix)) continue
-        const proposalId = CharterProposalId(trigger.slice(prefix.length))
-        const proposal = this.ctx.residentCharters.getCharterProposal(proposalId, resident.id)
-        if (proposal?.baseRevision === resident.charterRevision) {
-          return { proposalId, approvalId: item.id, state: 'draft', charter: proposal.charter, reason: proposal.reason }
-        }
-      }
-      if (offset + limit >= page.total) return undefined
-    }
   }
 
   private authenticate(): VerifiedSpaceMember {
@@ -725,7 +582,6 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 }
 
-const CHARTER_APPROVAL_PAGE_SIZE = 100
 const PROFILE_RUN_LIMIT = 100
 const PROFILE_HISTORY_DAYS = 30
 
@@ -758,7 +614,7 @@ export const DEFAULT_FACT_PAGE_SIZE = 20
 /** Largest `limit` a `listFacts` request may ask for. */
 export const MAX_FACT_PAGE_SIZE = 100
 
-/** Longest accepted `reason` for fact corrections and charter drafts, in UTF-16 code units. */
+/** Longest accepted `reason` for fact corrections, in UTF-16 code units. */
 export const MAX_REASON_LENGTH = 500
 
 function badRequest(message: string): RemoteError<'gateway/bad-request'> {

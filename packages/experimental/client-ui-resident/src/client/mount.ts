@@ -3,11 +3,13 @@
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import { loadCapabilityOptions, loadHostModel } from './capability-options.ts'
-import { ResidentProfile } from '../profile/ResidentProfile.tsx'
-import { CharterCreator } from '../profile/CharterCreator.tsx'
+import type { UiWorkspace } from '@moonweaveai/dsh-client-ui-workspace/client'
+import { AgentDrafts } from '../agent/drafts.ts'
+import { ResidentProfile, type ResidentProfileInjected } from '../profile/ResidentProfile.tsx'
 import { en, NS, zh, type ResidentProfileKey } from './locales.ts'
-import type { ResidentProfilePort } from './port.ts'
+import { loadModels } from './models.ts'
+import type { ResidentProfilePort, ResidentRolePort } from './port.ts'
+import { inject as surfaceInject, registerAgentSurfaces } from './surfaces.tsx'
 import './slots.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
@@ -21,19 +23,33 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const inject = ['slots', 'locale', 'remote.residentProfile']
 
 /**
- * Register the dictionaries and the profile occupants for each owning panel.
+ * Register the dictionaries, the profile occupants for each owning panel, and, where the frame offers a side
+ * peek and Space access, the agent drawers and the `uiResidentAgents` service.
  * @param ctx - Client Context carrying the injected services.
  */
 export function registerResidentProfile(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-resident: dictionaries')
-  const injected = () => ({
-    port: ctx.get('remote.residentProfile') as ResidentProfilePort,
-    loadCapabilities: (signal: AbortSignal, presetId: string) => loadCapabilityOptions(ctx, signal, presetId),
-    loadDefaultModel: () => loadHostModel(ctx),
+  const port = ctx.get('remote.residentProfile') as ResidentProfilePort
+  const drafts = new AgentDrafts()
+  const models = () => loadModels(ctx)
+  const chart = () => ctx.get('remote.orgChart') as ResidentRolePort | undefined
+  const roles: ResidentRolePort = {
+    getChart: signal => (chart() as ResidentRolePort).getChart(signal),
+    assign: (input, signal) => (chart() as ResidentRolePort).assign(input, signal),
+    endAssignment: (input, signal) => (chart() as ResidentRolePort).endAssignment(input, signal),
+  }
+  const openSession = (id: string): void => {
+    const workspace = ctx.get('uiWorkspace') as UiWorkspace | undefined
+    workspace?.openSession(id as Parameters<UiWorkspace['openSession']>[0])
+  }
+  // Every function and object here keeps its identity, because views reread when a service changes.
+  const shared = (): ResidentProfileInjected => ({
+    port, drafts, loadModels: models,
+    roles: chart() === undefined ? undefined : roles,
+    workspaceSession: ctx.get('uiWorkspace') === undefined ? undefined : openSession,
   })
   for (const name of ['resident.profile', 'resident.profile.directory'] as const) {
-    ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, inject: injected }, ResidentProfile))
+    ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, inject: shared }, ResidentProfile))
   }
-  const charterSlot = 'resident.charter.creator'
-  ctx.slots.inject(charterSlot, () => ctx.slots.register({ name: charterSlot, locale: NS, inject: injected }, CharterCreator))
+  ctx.inject(surfaceInject, (surfaces) => { registerAgentSurfaces(surfaces, shared) })
 }

@@ -15,6 +15,12 @@
     { "path": "../../typert/protocol" },
     { "path": "../resident" },
     { "path": "../resident-profile-controller" },
-    { "path": "../../client/ui-primitives" }
+    { "path": "../../client/ui-primitives" },
+    { "path": "../../client/store" },
+    { "path": "../../client/ui-layout" },
+    { "path": "../../client/ui-space" },
+    { "path": "../../client/ui-workspace" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/crypto" }
   ]
 }

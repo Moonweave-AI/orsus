@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the resident profile slot occupant. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as nodeApply } from '../src/index.ts'
@@ -19,27 +19,15 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup(withEntrypoint = false, strictRemote = false) {
+async function setup(withEntrypoint = false) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
-  const scripted = port({ listFacts: () => Promise.resolve({ ok: true, value: { items: [] } }) })
-  const modelCatalog = vi.fn(async () => ok({ groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model A' }] }] }))
-  const pluginInventory = vi.fn(async () => ok({ agentPresets: [{ id: 'default', rows: [{ enabled: true, moduleName: 'review-tool' }] }] }))
-  const capabilityInventory = vi.fn(async () => ok({
-    skills: [{ id: 'review', label: 'Review skill' }], mcpServers: [{ id: 'docs', label: 'Docs server' }],
+  const scripted = port()
+  const modelCatalog = vi.fn(async () => ok({
+    default: { provider: 'provider', model: 'model' },
+    groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model A' }] }],
   }))
-  runtime.remote.provideNamespaces({
-    residentProfile: { ...scripted, capabilityInventory }, session: { modelCatalog }, pluginInventory: { list: pluginInventory },
-  })
-  if (strictRemote) {
-    const namespaces = new Set(['session', 'pluginInventory', 'residentProfile'])
-    runtime.ctx.set('remote', new Proxy(runtime.remote, {
-      get(target, property, receiver) {
-        if (typeof property === 'string' && namespaces.has(property)) throw new Error(`Read remote.${property} as a mounted service`)
-        return Reflect.get(target, property, receiver)
-      },
-    }) as never)
-  }
+  runtime.remote.provideNamespaces({ residentProfile: scripted, session: { modelCatalog } })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -57,7 +45,19 @@ async function setup(withEntrypoint = false, strictRemote = false) {
   const handle = withEntrypoint
     ? await runtime.mount({ inject: clientInject, apply: mountClient })
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted, modelCatalog, pluginInventory, capabilityInventory }
+  return { runtime, handle, scripted, modelCatalog }
+}
+
+function frameServices(runtime: SlotTestRuntime) {
+  const sidePeek = { register: vi.fn(() => () => {}), open: vi.fn(() => true), close: vi.fn(() => true) }
+  const layout = { selectPanel: vi.fn() }
+  const breadcrumbs = { register: vi.fn(() => () => {}) }
+  const access = { revision: 1, signal: new AbortController().signal }
+  runtime.ctx.provide('sidePeek', sidePeek as never)
+  runtime.ctx.provide('layout', layout as never)
+  runtime.ctx.provide('breadcrumbs', breadcrumbs as never)
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} } as never)
+  return { sidePeek, layout, breadcrumbs }
 }
 
 describe('resident profile browser plugin', () => {
@@ -91,21 +91,27 @@ describe('resident profile browser plugin', () => {
     expect(runtime.slots.entries('resident.profile.directory')).toHaveLength(0)
   })
 
-  it('loads charter options through mounted namespaces and retains model choices when inventory fails', async () => {
-    const { runtime, modelCatalog, pluginInventory, capabilityInventory } = await setup(false, true)
-    pluginInventory.mockRejectedValueOnce(new Error('Inventory unavailable'))
+  it('reads the Host model catalog for the editor', async () => {
+    const { runtime, modelCatalog } = await setup()
     const slot = runtime.renderSlot('resident.profile.directory', { residentId: RESIDENT })
-    fireEvent.click(await slot.view.findByRole('button', { name: en['charter.edit'] }))
-    expect(await screen.findByRole('option', { name: 'Provider · Model A' })).toHaveProperty('value', 'provider/model')
-    expect(await screen.findByText(en['capabilities.unavailable'])).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: 'Review skill' })).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: 'Docs server' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en['profile.retry'] }))
-    expect(await screen.findByRole('checkbox', { name: 'review-tool' })).toBeTruthy()
-    expect(modelCatalog).toHaveBeenCalledTimes(2)
-    expect(pluginInventory).toHaveBeenCalledTimes(2)
-    expect(capabilityInventory).toHaveBeenCalledTimes(2)
-    expect(screen.queryByText(en['capabilities.unavailable'])).toBeNull()
+    expect(await slot.view.findByRole('option', { name: 'Provider · Model A' })).toHaveProperty('value', 'provider/model')
+    expect(modelCatalog).toHaveBeenCalledOnce()
+  })
+
+  it('provides the agent seam once the frame services exist, and withdraws it on dispose', async () => {
+    const { runtime, handle } = await setup()
+    expect(runtime.ctx.get('uiResidentAgents')).toBeUndefined()
+    const { sidePeek, breadcrumbs } = frameServices(runtime)
+    await vi.waitFor(() => { expect(runtime.ctx.get('uiResidentAgents')).toBeDefined() })
+    expect(sidePeek.register.mock.calls.map(call => (call as unknown[])[0])).toEqual(['resident', 'resident-new'])
+    expect(breadcrumbs.register).toHaveBeenCalledOnce()
+    const agents = runtime.ctx.get('uiResidentAgents')!
+    expect(agents.open(RESIDENT)).toBe(true)
+    expect(agents.create({ roleId: 'role-free' })).toBe(true)
+    expect(sidePeek.open.mock.calls.map(call => (call as unknown[])[0]))
+      .toEqual([{ kind: 'resident', id: RESIDENT }, { kind: 'resident-new', id: 'new' }])
+    await handle.dispose()
+    expect(runtime.ctx.get('uiResidentAgents')).toBeUndefined()
   })
 
   it('keeps the node half inert', () => {

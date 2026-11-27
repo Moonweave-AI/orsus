@@ -21,7 +21,6 @@ import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
 import ResidentProfileController from '../src/index.ts'
 
 const roots: Context[] = []
@@ -391,12 +390,7 @@ describe('ResidentProfileController', () => {
         revokedAt: null,
       })
 
-      const { body } = await invokeRpc(proof, 'draftCharter', {
-        residentId: ada.id,
-        baseRevision: 1,
-        patch: { purpose: 'New purpose' },
-        reason: 'Update',
-      })
+      const { body } = await invokeRpc(proof, 'openThread', { residentId: ada.id })
       expect(body.result.ok).toBe(false)
       if (!body.result.ok) {
         expect(body.result.error.code).toBe('resident-profile/forbidden')
@@ -481,18 +475,6 @@ describe('ResidentProfileController', () => {
       }
     })
 
-    it('rejects invalid draftCharter parameters', async () => {
-      const { bindAlice, invokeRpc, ada } = await bootHarness()
-      const proof = await bindAlice()
-      const { body } = await invokeRpc(proof, 'draftCharter', {
-        residentId: ada.id,
-        baseRevision: 'one',
-      })
-      expect(body.result.ok).toBe(false)
-      if (!body.result.ok) {
-        expect(body.result.error.code).toBe('gateway/bad-request')
-      }
-    })
   })
 
   describe('request validation', () => {
@@ -526,19 +508,6 @@ describe('ResidentProfileController', () => {
 
     it('rejects a non-string factId', async () => {
       await bad('correctFact', { factId: 1, reason: 'r' })
-    })
-
-    it.each([-1, 1.5, '1', null])('rejects draftCharter baseRevision %j', async (baseRevision) => {
-      await bad('draftCharter', { baseRevision, patch: {}, reason: 'r' })
-    })
-
-    it.each([null, [], 'patch', 3])('rejects draftCharter patch %j', async (patch) => {
-      await bad('draftCharter', { baseRevision: 1, patch, reason: 'r' })
-    })
-
-    it('rejects a draftCharter reason that is empty or too long', async () => {
-      await bad('draftCharter', { baseRevision: 1, patch: {}, reason: '' })
-      await bad('draftCharter', { baseRevision: 1, patch: {}, reason: 'x'.repeat(501) })
     })
 
     it('rejects a non-string residentId', async () => {
@@ -696,7 +665,6 @@ describe('ResidentProfileController', () => {
       await expect(controller.getProfile({ residentId: ada.id }, ac.signal)).rejects.toThrow()
       await expect(controller.listFacts({ residentId: ada.id }, ac.signal)).rejects.toThrow()
       await expect(controller.correctFact({ residentId: ada.id, factId: FactId('f1'), reason: 'r' }, ac.signal)).rejects.toThrow()
-      await expect(controller.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }, ac.signal)).rejects.toThrow()
     })
   })
 
@@ -787,68 +755,6 @@ describe('ResidentProfileController', () => {
       expect(inactiveRes.body.result.ok).toBe(false)
       if (!inactiveRes.body.result.ok) {
         expect(inactiveRes.body.result.error.code).toBe('resident-profile/fact-not-found')
-      }
-    })
-  })
-
-  describe('charter drafting', () => {
-    it('creates draft charter revision without changing active revision or applied charter', async () => {
-      const { ctx, bindAlice, invokeRpc, ada, alice } = await bootHarness()
-      const proof = await bindAlice()
-
-      const patch = { purpose: 'Expanded research purpose' }
-      const { body } = await invokeRpc(proof, 'draftCharter', {
-        residentId: ada.id,
-        baseRevision: 1,
-        patch,
-        reason: 'Human proposal for expanded scope',
-      })
-
-      expect(body.result.ok).toBe(true)
-      if (body.result.ok) {
-        const val = body.result.value as { proposalId: string; state: string }
-        expect(val.state).toBe('draft')
-        expect(val.proposalId).toBeDefined()
-      }
-
-      // Verify active resident charter and revision are UNCHANGED
-      const current = ctx.residents.get(ada.id)
-      expect(current?.charterRevision).toBe(1)
-      expect(current?.charter.purpose).toBe('Analyze data')
-
-      const domain = ctx.storageDomain.get(residentDomainSpec.name)!
-      const stored = await domain.table('charter_revisions').get(`draft:${(body.result as { value: { proposalId: string } }).value.proposalId}`)
-      expect(stored).toMatchObject({
-        state: 'draft',
-        residentId: ada.id,
-        baseRevision: 1,
-        proposer: { kind: 'human', principal: alice.principalId },
-      })
-    })
-
-    it('rejects stale baseRevision with resident-profile/revision-conflict', async () => {
-      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
-      const proof = await bindAlice()
-
-      // Amend charter to revision 2
-      await ctx.residents.amendCharter(ada.id, { purpose: 'Revision 2 purpose' }, 1, testApproval)
-
-      // Submit draft with stale baseRevision 1
-      const { body } = await invokeRpc(proof, 'draftCharter', {
-        residentId: ada.id,
-        baseRevision: 1,
-        patch: { purpose: 'Attempted draft on stale base' },
-        reason: 'Stale base test',
-      })
-
-      expect(body.result.ok).toBe(false)
-      if (!body.result.ok) {
-        expect(body.result.error.code).toBe('resident-profile/revision-conflict')
-        expect(body.result.error.details).toMatchObject({
-          residentId: ada.id,
-          expectedRevision: 1,
-          currentRevision: 2,
-        })
       }
     })
   })
@@ -944,67 +850,5 @@ describe('ResidentProfileController', () => {
       await expect(service.listFacts({ residentId: ada.id })).rejects.toThrow('disk full')
     })
 
-    it('propagates unexpected draft error', async () => {
-      const { ctx, ada, alice } = await bootHarness()
-      vi.spyOn(ctx.residentCharters, 'draftCharter').mockRejectedValueOnce(new Error('custom draft error'))
-
-      const fakePeer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
-      vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
-        kind: 'space-member',
-        spaceId: ada.charter.personaPage.spaceId as Branded<'SpaceId'>,
-        principalId: alice.principalId as Branded<'SpacePrincipalId'>,
-      })
-      const callCtx = ctx.extend({
-        invocation: {
-          peer: fakePeer,
-          signal: new AbortController().signal,
-          request: { namespace: 'residentProfile', method: 'draftCharter', args: {} },
-        } as never,
-      })
-      const service = callCtx.get('residentProfile') as ResidentProfileController
-      await expect(service.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }))
-        .rejects.toThrow('custom draft error')
-    })
-
-  })
-
-  it('binds a charter proposal to its audited Inbox approval and rejects stale revisions', async () => {
-    const { ctx, ada, alice, bindAlice, invokeRpc } = await bootHarness()
-    const proof = await bindAlice()
-    const draft = async (purpose: string) => {
-      const { body } = await invokeRpc(proof, 'draftCharter', {
-        residentId: ada.id, baseRevision: 1, patch: { purpose, budget: { dailyCostLimitUsd: 20 } }, reason: purpose,
-      })
-      expect(body.result.ok).toBe(true)
-      if (!body.result.ok) throw new Error(body.result.error.message)
-      return body.result.value as { proposalId: string; approvalId: string }
-    }
-    const first = await draft('Analyze weekly metrics')
-    expect((await invokeRpc(proof, 'getProfile', { residentId: ada.id })).body.result).toMatchObject({
-      ok: true, value: { pendingCharter: { ...first, charter: { purpose: 'Analyze weekly metrics' } } },
-    })
-    const second = await draft('Analyze daily metrics')
-    const approve = (proposalId: string, approvalId: string) =>
-      invokeRpc(proof, 'applyCharterProposal', { residentId: ada.id, proposalId, approvalId })
-    const itemId = humanInbox.InboxItemId(first.approvalId)
-    expect(ctx.humanInbox.get(itemId)?.state).toBe('open')
-    expect((await approve(first.proposalId, 'forged')).body.result).toMatchObject({
-      ok: false, error: { code: 'resident-profile/forbidden' },
-    })
-    expect((await approve(second.proposalId, first.approvalId)).body.result).toMatchObject({
-      ok: false, error: { code: 'resident-profile/forbidden' },
-    })
-    expect(ctx.humanInbox.get(itemId)?.state).toBe('open')
-    expect((await approve(first.proposalId, first.approvalId)).body.result).toMatchObject({
-      ok: true, value: { residentId: ada.id, revision: 2 },
-    })
-    expect(ctx.humanInbox.audit(itemId)).toContainEqual(expect.objectContaining({
-      action: 'approved', actor: { kind: 'human', principal: alice.principalId },
-    }))
-    expect(ctx.residents.get(ada.id)?.charter.purpose).toBe('Analyze weekly metrics')
-    expect((await approve(second.proposalId, second.approvalId)).body.result).toMatchObject({
-      ok: false, error: { code: 'resident-profile/revision-conflict' },
-    })
-    expect(ctx.humanInbox.get(humanInbox.InboxItemId(second.approvalId))?.state).toBe('open')
   })
 })

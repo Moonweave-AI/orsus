@@ -1,512 +1,280 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, PageFrame, SegmentedTabs } from '@moonweaveai/dsh-client-ui-primitives'
+/** Two-tab agent profile: configuration, and roles with work sessions. */
+
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, Modal, PageFrame, SegmentedTabs, Tag,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import type { ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
-import type { LoadCapabilityOptions } from '../client/capability-options.ts'
-import type { ResidentProfilePort } from '../client/port.ts'
-import type { ResidentActivationPending, ResidentProfileOwnerProps } from '../client/slots.ts'
-import { Activity } from './Activity.tsx'
-import { CharterDraft, type CharterDraftSection } from './CharterDraft.tsx'
-import { Facts } from './Facts.tsx'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../client/port.ts'
+import type { ResidentProfileOwnerProps } from '../client/slots.ts'
+import { AgentConfigEditor, AgentConfigSummary } from '../agent/AgentConfigEditor.tsx'
+import { isDirty, type AgentDrafts } from '../agent/drafts.ts'
+import { useChoices } from '../agent/use-choices.ts'
+import { useRead } from '../agent/use-read.ts'
+import { EMPTY_VALUES } from '../agent/values.ts'
 import { Failure } from './Failure.tsx'
-import { failureMessage, formatTime, matrixRows, type FailureMessage, type ProfileTranslate } from './model.ts'
+import { RolesAndSessions } from './RolesAndSessions.tsx'
+import { failureMessage, TRANSPORT_FAILURE, type FailureMessage, type ProfileTranslate } from './model.ts'
 import css from './ResidentProfile.module.css'
 
-/** Port supplied by the registration owner. */
+/** Services supplied by the registration owner. */
 export interface ResidentProfileInjected {
   /** The `residentProfile` Remote namespace. */
   readonly port: ResidentProfilePort
-  /** Fetch the Host-provided choices used in the capability editor. */
-  readonly loadCapabilities?: LoadCapabilityOptions | undefined
-  /** Read the Host default model independently from the charter's current override. */
-  readonly loadDefaultModel?: (() => Promise<string | null>) | undefined
+  /** Organization chart calls; without them roles are listed but not changed. */
+  readonly roles?: ResidentRolePort | undefined
+  /** Unsaved edits that outlive this view. */
+  readonly drafts: AgentDrafts
+  /** Read the Host model catalog. Must be stable across renders. */
+  readonly loadModels: () => Promise<ModelChoices>
+  /** Open a native Session when the owner supplies no `openSession`. */
+  readonly workspaceSession?: ((id: string) => void) | undefined
 }
 
-/** Props of the occupant of `resident.profile`: the owner props, the injected port, and the translator. */
+/** Props of the profile: the owner props, the injected services, and the translator. */
 export interface ResidentProfileProps extends ResidentProfileOwnerProps, ResidentProfileInjected {
+  /** Space access lifetime of a surface that this package gates itself. */
+  readonly accessSignal?: AbortSignal | undefined
+  /** Name the agent in the surrounding heading once it has been read. */
+  readonly onName?: ((name: string) => void) | undefined
   /** Translate in the resident profile namespace. */
   readonly t: ProfileTranslate
 }
 
-type Load =
-  | { readonly status: 'loading'; readonly residentId: string }
-  | { readonly status: 'failed'; readonly residentId: string; readonly message: FailureMessage }
-  | { readonly status: 'ready'; readonly residentId: string; readonly profile: ResidentProfileView }
-
 /**
- * Show the charter, duties, autonomy matrix, threads, and current facts of one resident, and send fact corrections
- * and charter drafts through the controller.
- * @param props - the resident id, the Remote port, and the translator.
- * @returns the profile page, or an in-place loading or failure notice.
+ * Show one agent and let the organization owner configure, pause, archive, and restore it.
+ * @param props - agent id, services, and translator.
+ * @returns the profile, or an in-place loading or failure notice.
  */
-export function ResidentProfile({
-  residentId, port, t, openSession, openDraft, loadCapabilities, loadDefaultModel, goBack, circleName, initialTab,
-  showInOrganization, openOffboarding, lifecycle, loadActivation, extraActions,
-}: ResidentProfileProps): ReactNode {
-  const [load, setLoad] = useState<Load>({ status: 'loading', residentId })
-  const [attempt, setAttempt] = useState(0)
-  const [selection, setSelection] = useState<{ readonly residentId: string; readonly tab: ProfileTab }>()
-  const tab = selection?.residentId === residentId ? selection.tab : initialTab ?? 'charter'
-  const selectTab = (next: ProfileTab): void => { setSelection({ residentId, tab: next }) }
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoad({ status: 'loading', residentId })
-    void port.getProfile({ residentId }, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
-      setLoad(result.ok
-        ? { status: 'ready', residentId, profile: result.value }
-        : { status: 'failed', residentId, message: failureMessage(result.error) })
-    }, () => {
-      if (!controller.signal.aborted) setLoad({ status: 'failed', residentId, message: { key: 'error.transport' } })
-    })
-    return () => { controller.abort() }
-  }, [port, residentId, attempt])
-  const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
-  // A result for the previous resident is never drawn under the new prop, not even for the commit before the effect runs.
-  if (load.residentId !== residentId || load.status === 'loading') return <div className={css.status} data-loading role="status" aria-label={t('profile.loading')}>
-    <span className={css.srOnly}>{t('profile.loading')}</span>
-    <span /><span /><span />
-  </div>
-  if (load.status === 'failed') {
+export function ResidentProfile(props: ResidentProfileProps): ReactNode {
+  return <Profile key={props.residentId} {...props} />
+}
+
+function Profile(props: ResidentProfileProps): ReactNode {
+  const { residentId, port, drafts, accessSignal, onName, t } = props
+  const read = useCallback(async (signal: AbortSignal) => {
+    const result = await port.getProfile({ residentId }, signal)
+    // The draft owner takes the read before the page draws it, so the editor never pairs it with an older base.
+    if (!signal.aborted && result.ok && result.value.canManage) {
+      drafts.adopt(residentId, result.value.config, result.value.revision)
+    }
+    return result
+  }, [port, residentId, drafts])
+  const profile = useRead(read, accessSignal)
+  const { reload, value } = profile
+  useEffect(() => drafts.subscribe(reload), [drafts, reload])
+  const name = value?.name
+  useEffect(() => { if (name !== undefined) onName?.(name) }, [name, onName])
+  if (value === undefined) {
+    if (profile.failure === undefined) return <p className={css.status} role="status">{t('profile.loading')}</p>
     return (
       <div className={css.status}>
-        <Failure t={t} message={load.message} />
-        <button type="button" className={css.button} onClick={retry}>{t('profile.retry')}</button>
+        <Failure t={t} message={profile.failure} />
+        <Button size="sm" variant="outline" onClick={reload}>{t('profile.retry')}</Button>
       </div>
     )
   }
-  return <Loaded key={load.profile.residentId} profile={load.profile} port={port} t={t}
-    openSession={openSession} openDraft={openDraft} onReload={retry} showInOrganization={showInOrganization}
-    openOffboarding={openOffboarding} lifecycle={lifecycle ?? load.profile.state}
-    loadActivation={loadActivation} extraActions={extraActions}
-    loadCapabilities={loadCapabilities} loadDefaultModel={loadDefaultModel} goBack={goBack} circleName={circleName}
-    tab={tab} setTab={selectTab} />
+  return <Loaded {...props} profile={value} readFailure={profile.failure} reload={reload} />
 }
 
-interface LoadedProps extends ResidentProfileInjected {
-  readonly profile: ResidentProfileView
-  readonly openSession: ResidentProfileOwnerProps['openSession']
-  readonly openDraft: ResidentProfileOwnerProps['openDraft']
-  readonly showInOrganization: ResidentProfileOwnerProps['showInOrganization']
-  readonly openOffboarding: ResidentProfileOwnerProps['openOffboarding']
-  readonly lifecycle: NonNullable<ResidentProfileOwnerProps['lifecycle']>
-  readonly loadActivation: ResidentProfileOwnerProps['loadActivation']
-  readonly extraActions: ResidentProfileOwnerProps['extraActions']
-  readonly goBack: ResidentProfileOwnerProps['goBack']
-  readonly circleName: ResidentProfileOwnerProps['circleName']
-  readonly tab: ProfileTab
-  readonly setTab: (tab: ProfileTab) => void
-  readonly onReload: () => void
-  readonly t: ProfileTranslate
-}
+type Tab = 'config' | 'roles'
 
-const PROFILE_TABS = ['charter', 'config', 'duties', 'autonomy', 'memory', 'threads'] as const
-type ProfileTab = typeof PROFILE_TABS[number]
+type Action = 'pause' | 'resume' | 'open' | 'archive' | 'restore'
 
 function Loaded({
-  profile, port, t, openSession, openDraft, onReload, loadCapabilities, loadDefaultModel, goBack, circleName, tab, setTab,
-  showInOrganization, openOffboarding, lifecycle, loadActivation, extraActions,
-}: LoadedProps): ReactNode {
-  const { charter } = profile
+  profile, readFailure, reload, port, roles, drafts, loadModels, accessSignal, goBack, openSession, workspaceSession,
+  showInOrganization, extraActions, t,
+}: ResidentProfileProps & {
+  readonly profile: ResidentProfileView
+  readonly readFailure: FailureMessage | undefined
+  readonly reload: () => void
+}): ReactNode {
+  const { residentId, status, canManage } = profile
   const id = useId()
-  const [editing, setEditing] = useState<CharterDraftSection>()
-  const [showActions, setShowActions] = useState(false)
-  const [pendingActivation, setPendingActivation] = useState<ResidentActivationPending | null>(null)
-  const [activationFailure, setActivationFailure] = useState<'read' | 'retry'>()
-  const [activationBusy, setActivationBusy] = useState(false)
-  const activating = useRef<AbortController>()
-  const runtimeOnProbation = profile.state === 'probation'
-  const awaitingActivation = runtimeOnProbation && (pendingActivation !== null || lifecycle === 'active')
-  const visibleLifecycle = awaitingActivation ? 'probation' : lifecycle
+  const [tab, setTab] = useState<Tab>('config')
+  const [menu, setMenu] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState<Action>()
+  const [failure, setFailure] = useState<FailureMessage>()
+  const running = useRef(false)
+  const alive = useRef(new AbortController())
   useEffect(() => {
-    if (!runtimeOnProbation || loadActivation === undefined) return
     const controller = new AbortController()
-    setActivationFailure(undefined)
-    void loadActivation(controller.signal).then((value) => {
-      if (!controller.signal.aborted) setPendingActivation(value)
-    }, () => {
-      if (!controller.signal.aborted) setActivationFailure('read')
-    })
-    return () => {
-      controller.abort()
-      activating.current?.abort()
-    }
-  }, [loadActivation, runtimeOnProbation])
-  const retryActivation = async (): Promise<void> => {
-    if (pendingActivation?.retry === undefined || activating.current !== undefined) return
-    const controller = new AbortController()
-    activating.current = controller
-    setActivationBusy(true)
-    setActivationFailure(undefined)
-    try {
-      const succeeded = await pendingActivation.retry(controller.signal)
-      if (controller.signal.aborted) return
-      if (succeeded) onReload()
-      else setActivationFailure('retry')
-    } catch (_error) {
-      if (!controller.signal.aborted) setActivationFailure('retry')
-    } finally {
-      if (activating.current === controller) activating.current = undefined
-      if (!controller.signal.aborted) setActivationBusy(false)
-    }
-  }
-  const [hostModel, setHostModel] = useState<string | null>()
-  const [modelAttempt, setModelAttempt] = useState(0)
-  const showConfig = tab === 'config'
-  useEffect(() => {
-    if (!showConfig || loadDefaultModel === undefined) return
-    const controller = new AbortController()
-    setHostModel(undefined)
-    void loadDefaultModel().then((value) => {
-      if (!controller.signal.aborted) setHostModel(value)
-    }, () => {
-      if (!controller.signal.aborted) setHostModel(null)
-    })
+    alive.current = controller
     return () => { controller.abort() }
-  }, [showConfig, loadDefaultModel, modelAttempt])
-  const stagedDraft = useRef(false)
-  const closeEditor = (): void => {
-    setEditing(undefined)
-    if (stagedDraft.current) {
-      stagedDraft.current = false
-      onReload()
-    }
-  }
-  const [pause, setPause] = useState(profile.paused)
-  const [pauseBusy, setPauseBusy] = useState(false)
-  const [pauseFailure, setPauseFailure] = useState<FailureMessage | null>(null)
-  const requestedPause = useRef<AbortController>()
-  const [opening, setOpening] = useState(false)
-  const requestedThread = useRef<AbortController>()
-  useEffect(() => () => {
-    requestedThread.current?.abort()
-    requestedPause.current?.abort()
   }, [])
-  const [openFailure, setOpenFailure] = useState<FailureMessage | null>(null)
-  const rows = matrixRows(profile.autonomy)
-  const highest = rows.reduce((level, row) => row.level > level ? row.level : level, 0 as (typeof rows)[number]['level'])
-  const lastActivity = profile.threads.reduce<number | undefined>((latest, thread) =>
-    latest === undefined || thread.lastActivityAt > latest ? thread.lastActivityAt : latest, undefined)
-  const dateTime = lastActivity === undefined ? undefined : new Date(lastActivity).toISOString()
-  const usd = charter.budget.dailyCostLimitUsd
-  const tokens = charter.budget.dailyTokenLimit
-  const spend = profile.spend
-  const activity = profile.activity
-  const submitted = activity?.recentRuns.filter(run => run.phase === 'submitted').length
-  const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
-  const budgetUse = usd === undefined || usd === 0 || spend === undefined ? undefined : Math.round(spend.dailyUsd / usd * 100)
-  const main = profile.threads.find(thread => thread.kind === 'main' && thread.state === 'open')
-  const message = async (): Promise<void> => {
-    if (openSession === undefined || requestedThread.current !== undefined) return
-    if (main !== undefined) { openSession(main.sessionId); return }
-    if (port.openThread === undefined) return
-    const controller = new AbortController()
-    requestedThread.current = controller
-    setOpenFailure(null)
-    setOpening(true)
+  const show = openSession ?? workspaceSession
+  const run = async <T,>(
+    action: Action, call: () => Promise<RemoteResult<T>>, done?: (value: T) => void,
+  ): Promise<void> => {
+    if (running.current) return
+    running.current = true
+    const lifetime = alive.current.signal
+    setBusy(action)
+    setFailure(undefined)
     try {
-      const result = await port.openThread({ residentId: profile.residentId }, controller.signal)
-      if (controller.signal.aborted) return
-      if (result.ok) openSession(result.value.sessionId)
-      else setOpenFailure(failureMessage(result.error))
-    } catch (_error) {
-      if (!controller.signal.aborted) setOpenFailure({ key: 'error.transport' })
+      const result = await call()
+      if (lifetime.aborted) return
+      if (result.ok) done?.(result.value)
+      else setFailure(failureMessage(result.error))
+    } catch (_error: unknown) {
+      // The outcome is unknown; the reread below shows what the Host stored.
+      if (!lifetime.aborted) setFailure(TRANSPORT_FAILURE)
     } finally {
-      requestedThread.current = undefined
-      if (!controller.signal.aborted) setOpening(false)
+      running.current = false
+      if (!lifetime.aborted) setBusy(undefined)
+      // A failed call can have stored part of its work, so every outcome rereads.
+      if (action !== 'open') drafts.changed()
     }
   }
-  const togglePause = async (): Promise<void> => {
-    if (port.setPaused === undefined || requestedPause.current !== undefined) return
-    const controller = new AbortController()
-    requestedPause.current = controller
-    setPauseBusy(true)
-    setPauseFailure(null)
-    try {
-      const result = await port.setPaused({ residentId: profile.residentId, paused: !pause }, controller.signal)
-      if (controller.signal.aborted) return
-      if (result.ok) {
-        setPause(result.value.paused)
-        if (pause && result.value.paused) setPauseFailure({ key: 'error.pauseStillActive' })
-      } else setPauseFailure(failureMessage(result.error))
-    } catch (_error) {
-      if (!controller.signal.aborted) setPauseFailure({ key: 'error.transport' })
-    } finally {
-      requestedPause.current = undefined
-      if (!controller.signal.aborted) setPauseBusy(false)
-    }
+  const open = profile.threads.find(thread => thread.kind === 'main' && thread.state === 'open')
+  const startSession = show === undefined || status !== 'active' ? undefined : (): void => {
+    if (open !== undefined) { show(open.sessionId); return }
+    void run('open', () => port.openThread({ residentId }, alive.current.signal), (result) => { show(result.sessionId) })
   }
-  const capabilities = charter.capabilities
-  const canPause = profile.canSetPaused && port.setPaused !== undefined
-  const canMessage = openSession !== undefined && (main !== undefined || port.openThread !== undefined)
-  const tabItem = (value: ProfileTab) => ({
-    value, label: t(`tab.${value}`), id: `${id}-tab-${value}`, panelId: `${id}-panel-${value}`,
-  })
-  const editor = editing === undefined ? null : <CharterDraft profile={profile} port={port} t={t}
-    section={editing} openDraft={editing === 'all' ? openDraft : undefined} loadCapabilities={loadCapabilities}
-    onClose={closeEditor} onStaged={() => { stagedDraft.current = true }}
-    onApplied={() => { setEditing(undefined); onReload() }} />
-  function openTabFromActions(value: ProfileTab): void {
-    setShowActions(false)
-    setTab(value)
+  const togglePause = (): void => {
+    const paused = profile.paused !== true
+    void run(paused ? 'pause' : 'resume', () => port.setPaused({ residentId, paused }), (result) => {
+      if (!paused && result.paused) setFailure({ key: 'error.pauseStillActive' })
+    })
   }
+  const archive = (): void => {
+    setConfirming(false)
+    void run('archive', () => port.archiveAgent({ residentId }))
+  }
+  const restore = (): void => { void run('restore', () => port.restoreAgent({ residentId })) }
+  const canArchive = canManage && (status === 'active' || status === 'creating')
+  const subtitle = profile.roles.length > 0
+    ? profile.roles.map(role => `${role.circle} · ${role.role}`).join(' / ')
+    : t(canManage ? 'profile.standalone' : 'roles.noneVisible')
+  const plugins = Object.entries(profile.config?.pluginPermissions ?? {}).sort(([left], [right]) => left.localeCompare(right))
+  const stateLabel = status === 'active' && profile.paused === true ? t('profile.paused') : t(`status.${status}`)
+  const tabItem = (value: Tab) => ({ value, label: t(`tab.${value}`), id: `${id}-tab-${value}`, panelId: `${id}-panel-${value}` })
   return (
     <article aria-label={t('profile.label')}>
-      <PageFrame title={profile.name} subtitle={[charter.role?.title, circleName].filter(Boolean).join(' · ')} width="full"
+      <PageFrame title={profile.name} subtitle={subtitle} width="full"
         breadcrumb={goBack !== undefined && <nav className={css.breadcrumb} aria-label={t('profile.breadcrumb')}>
-          <Button size="sm" variant="ghost" onClick={goBack}>{t('profile.members')}</Button>
+          <Button size="sm" variant="ghost" onClick={goBack}>{t('profile.organization')}</Button>
           <span aria-hidden="true">›</span>
           <span aria-current="page">{profile.name}</span>
         </nav>}
         actions={<>
           {extraActions}
-          {canMessage
-            && <Button variant="accent" disabled={opening} onClick={() => { void message() }}>{t('profile.message')}</Button>}
-          <Menu open={showActions} portal autoFocus onClose={() => { setShowActions(false) }} anchor={
-            <Button variant="outline" icon={<IconEllipsisOutlineRegular />} aria-label={t('profile.actions')}
-              aria-haspopup="menu" aria-expanded={showActions} onClick={() => { setShowActions(open => !open) }} />
-          }>
-            {showInOrganization !== undefined && <MenuItemButton onSelect={() => {
-              setShowActions(false)
-              showInOrganization()
-            }}>{t('profile.inOrganization')}</MenuItemButton>}
-            <MenuItemButton onSelect={() => { openTabFromActions('config') }}>{t('tab.config')}</MenuItemButton>
-            <MenuItemButton onSelect={() => { openTabFromActions('autonomy') }}>{t('tab.autonomy')}</MenuItemButton>
-            <MenuItemButton onSelect={() => { openTabFromActions('memory') }}>{t('tab.memory')}</MenuItemButton>
-            {canPause && <MenuItemButton separatorBefore disabled={pauseBusy} onSelect={() => {
-              setShowActions(false)
-              void togglePause()
-            }}>{t(pause ? 'profile.resume' : 'profile.pause')}</MenuItemButton>}
-            {!awaitingActivation && openOffboarding !== undefined && <MenuItemButton danger separatorBefore onSelect={() => {
-              setShowActions(false)
-              openOffboarding(profile.name)
-            }}>{t('profile.offboard')}</MenuItemButton>}
-          </Menu>
+          {profile.canSetPaused === true && status === 'active' && <Button variant="outline" disabled={busy !== undefined}
+            onClick={togglePause}>{t(profile.paused === true ? 'profile.resume' : 'profile.pause')}</Button>}
+          {startSession !== undefined && <Button variant="accent" disabled={busy !== undefined} onClick={startSession}>
+            {t(busy === 'open' ? 'sessions.opening' : 'profile.openSession')}
+          </Button>}
+          {(canArchive || showInOrganization !== undefined) && <Menu open={menu} portal autoFocus
+            onClose={() => { setMenu(false) }} anchor={
+              <Button variant="outline" icon={<IconEllipsisOutlineRegular />} aria-label={t('profile.actions')}
+                aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(value => !value) }} />
+            }>
+            {showInOrganization !== undefined && <MenuItemButton onSelect={() => { setMenu(false); showInOrganization() }}>
+              {t('profile.inOrganization')}
+            </MenuItemButton>}
+            {canArchive && <MenuItemButton danger disabled={busy !== undefined} onSelect={() => { setMenu(false); setConfirming(true) }}>
+              {t('archive.action')}
+            </MenuItemButton>}
+          </Menu>}
         </>}
       >
-        {pauseFailure !== null && <Failure t={t} message={pauseFailure} />}
-        {openFailure !== null && <Failure t={t} message={openFailure} />}
-        {awaitingActivation && <div className={css.notice}>
-          <p role="status">{t('profile.activationPending')}</p>
-          {pendingActivation?.retry !== undefined
-            && <Button variant="outline" size="sm" disabled={activationBusy} onClick={() => { void retryActivation() }}>
-              {t('profile.activationRetry')}
-            </Button>}
+        {readFailure !== undefined && <div className={css.failureRow}>
+          <Failure t={t} message={readFailure} />
+          <Button size="sm" variant="outline" onClick={reload}>{t('profile.retry')}</Button>
         </div>}
-        {activationFailure !== undefined && <p className={css.notice} role="alert">
-          {t(activationFailure === 'read' ? 'profile.activationReadFailed' : 'profile.activationFailed')}
-        </p>}
-        <div className={css.hero}>
-          <div className={css.heroBand} aria-hidden="true" />
-          <div className={css.heroBody}>
-            <Avatar kind="agent" size={72} name={profile.name} />
-            <div className={css.heroContent}>
-              <div className={css.identityLine}>
-                <span className={css.stateTag} data-state={visibleLifecycle}>{t(pause ? 'profile.paused' : `profile.state.${visibleLifecycle}`)}</span>
-                {capabilities !== undefined && <span className={css.stateTag}>{capabilities.model}</span>}
-              </div>
-              <dl className={css.heroFacts}>
-                <div><dt>{t('charter.role')}</dt><dd>{charter.role?.title ?? t('charter.none')}</dd></div>
-                {circleName !== undefined && <div><dt>{t('profile.circle')}</dt><dd>{circleName}</dd></div>}
-                <div><dt>{t('summary.autonomy')}</dt><dd>{t(`level.${highest}`)}</dd></div>
-              </dl>
-              {lastActivity !== undefined && <span className={css.secondary}>
-                {t('threads.lastActivity', { time: formatTime(lastActivity) })}
-              </span>}
+        {failure !== undefined && <Failure t={t} message={failure} />}
+        {status !== 'active' && <div className={css.notice}>
+          <p role="status">{t(`notice.${status}`)}</p>
+          {canManage && (status === 'archived' || status === 'restoring') && <Button size="sm" variant="outline"
+            disabled={busy !== undefined} onClick={restore}>
+            {t(status === 'archived' ? 'restore.action' : 'restore.finish')}
+          </Button>}
+          {canManage && status === 'archiving' && <Button size="sm" variant="outline" disabled={busy !== undefined}
+            onClick={() => { void run('archive', () => port.archiveAgent({ residentId })) }}>{t('archive.finish')}</Button>}
+        </div>}
+        <div className={css.identity}>
+          <Avatar kind="agent" size={56} name={profile.name} />
+          <div className={css.identityText}>
+            <div className={css.chips}>
+              <Tag tone={status === 'active' && profile.paused !== true ? 'success' : 'neutral'}>{stateLabel}</Tag>
+              {profile.config !== undefined && <Tag>{profile.config.model}</Tag>}
             </div>
-            {budgetUse !== undefined && spend !== undefined && usd !== undefined && <div className={css.gauge}>
-              <div className={css.gaugeArc} style={{ background: `conic-gradient(var(--dsw-alias-brand-accent) ${Math.min(budgetUse, 100)}%, var(--dsw-alias-bg-layer-2) 0)` }}>
-                <span>{budgetUse}% <small>{t('summary.budgetUsed')}</small></span>
-              </div>
-              <small>{currency.format(spend.dailyUsd)} / {currency.format(usd)}</small>
-            </div>}
+            {plugins.length > 0 && <ul className={css.chips} aria-label={t('plugins.title')}>
+              {plugins.map(([plugin, level]) => <li key={plugin}><Tag tone="quiet">{plugin} · {t(`permission.${level}`)}</Tag></li>)}
+            </ul>}
           </div>
         </div>
-        <dl className={css.summary}>
-          {submitted === undefined
-            ? <div><dt>{t('summary.activity')}</dt><dd>{lastActivity === undefined
-              ? t('summary.noActivity')
-              : <time dateTime={dateTime}>{formatTime(lastActivity)}</time>}</dd></div>
-            : <div><dt>{t('summary.submitted')}</dt><dd>{activity?.truncated === true ? t('summary.atLeast', { count: submitted }) : submitted}</dd></div>}
-          <div><dt>{t('summary.budget')}</dt><dd>
-            {usd === undefined ? t('summary.noCostLimit') : t('summary.cost', { usd: usd.toLocaleString() })}
-            {tokens === undefined ? null : <small>{t('summary.tokens', { tokens: tokens.toLocaleString() })}</small>}
-          </dd></div>
-          {spend !== undefined && <div><dt>{t('summary.cost30')}</dt><dd>{currency.format(spend.last30DaysUsd)}</dd></div>}
-          <div><dt>{t('summary.openThreads')}</dt><dd>{profile.threads.filter(thread => thread.state === 'open').length}</dd></div>
-        </dl>
-        <Activity profile={profile} t={t} id={id} />
-        <div className={css.tabCard}>
-          <SegmentedTabs
-            items={[tabItem('charter'), ...PROFILE_TABS.slice(1).map(tabItem)]}
-            value={tab}
-            onChange={setTab}
-            appearance="line"
-            label={t('profile.label')}
-            className={css.tabs}
-          />
-          <div className={css.tabPanels}>
-            <div role="tabpanel" id={`${id}-panel-charter`} aria-labelledby={`${id}-tab-charter`} hidden={tab !== 'charter'}>
-              <section className={css.section} aria-labelledby={`${id}-charter`}>
-                <div className={css.sectionHead}>
-                  <h3 id={`${id}-charter`} className={css.heading}>{t('charter.title')}</h3>
-                  <span className={css.secondary}>{t('profile.revision', { revision: profile.revision })}</span>
-                  {openDraft !== undefined && <Button size="sm" variant="outline" onClick={() => {
-                    openDraft(t('draft.nativePrompt', {
-                      name: profile.name, role: charter.role?.title ?? t('charter.none'), purpose: charter.purpose, responsibilities: charter.accountabilities.join('\n'),
-                    }), charter.presetId)
-                  }}>{t('draft.native')}</Button>}
-                  <button type="button" className={css.ghost} aria-expanded={editing === 'all'}
-                    onClick={() => { if (editing === 'all') closeEditor(); else setEditing('all') }}>{t(editing === 'all' ? 'charter.closeEditor' : 'charter.edit')}</button>
-                </div>
-                <dl className={css.fields}>
-                  <dt>{t('charter.role')}</dt>
-                  <dd>{charter.role?.title ?? t('charter.none')}</dd>
-                  <dt>{t('charter.purpose')}</dt>
-                  <dd>{charter.purpose === '' ? t('charter.none') : charter.purpose}</dd>
-                  <dt>{t('charter.accountabilities')}</dt>
-                  <dd>
-                    {charter.accountabilities.length === 0
-                      ? t('charter.none')
-                      : <ul className={css.list}>{charter.accountabilities.map((line, index) => <li key={`${index}:${line}`}>{line}</li>)}</ul>}
-                  </dd>
-                  <dt>{t('charter.preset')}</dt>
-                  <dd>{charter.presetId === '' ? t('charter.none') : charter.presetId}</dd>
-                  <dt>{t('charter.domains')}</dt>
-                  <dd>{charter.domains.length === 0 ? t('charter.none') : charter.domains.join(', ')}</dd>
-                  <dt>{t('charter.scopes')}</dt>
-                  <dd>{charter.scopes.length === 0 ? t('charter.none') : charter.scopes.map(grant => `${grant.access} ${grant.scope.kind}:${grant.scope.id}`).join(', ')}</dd>
-                </dl>
-                {profile.pendingCharter !== undefined && editing === undefined && <p className={css.notice} role="status">{t('draft.pending')}</p>}
-              </section>
-            </div>
-            <div role="tabpanel" id={`${id}-panel-config`} aria-labelledby={`${id}-tab-config`} hidden={tab !== 'config'}>
-              <section className={css.section} aria-labelledby={`${id}-config`}>
-                <div className={css.sectionHead}>
-                  <h3 id={`${id}-config`} className={css.heading}>{t('config.model')}</h3>
-                  <Button size="sm" variant="outline" onClick={() => { setEditing('capabilities') }}>{t('config.editModel')}</Button>
-                </div>
-                <dl className={css.fields}>
-                  <dt>{t('capabilities.model')}</dt><dd>{capabilities?.model ?? hostModel ?? t('config.hostModel')}</dd>
-                  <dt>{t('config.modelSelection')}</dt><dd>{t(capabilities === undefined ? 'config.modelDefault' : 'config.modelOverride')}</dd>
-                  {loadDefaultModel !== undefined && <><dt>{t('config.hostModel')}</dt><dd>
-                    {hostModel === undefined ? t('config.modelLoading') : hostModel === null
-                      ? <>{t('config.modelUnavailable')} <Button size="sm" variant="ghost" onClick={() => { setModelAttempt(value => value + 1) }}>{t('profile.retry')}</Button></>
-                      : hostModel}
-                  </dd></>}
-                  <dt>{t('capabilities.prompt')}</dt><dd className={css.prompt}>{capabilities?.systemPrompt || t('capabilities.empty')}</dd>
-                </dl>
-              </section>
-              <section className={css.section} aria-labelledby={`${id}-runtime`}>
-                <div className={css.sectionHead}>
-                  <h3 id={`${id}-runtime`} className={css.heading}>{t('config.runtime')}</h3>
-                  {canPause && <Button size="sm" variant="outline" disabled={pauseBusy} onClick={() => { void togglePause() }}>
-                    {t(pause ? 'profile.resume' : 'profile.pause')}
-                  </Button>}
-                </div>
-                <dl className={css.fields}>
-                  <dt>{t('charter.preset')}</dt><dd>{charter.presetId}</dd>
-                  {pause !== undefined && <><dt>{t('config.admission')}</dt>
-                    <dd>{t(pause ? 'config.admissionPaused' : 'config.admissionOpen')}</dd></>}
-                  <dt>{t('config.quietHours')}</dt>
-                  <dd>{charter.quietHours.length === 0 ? t('charter.none') : <ul className={css.list}>
-                    {charter.quietHours.map((window, index) => <li key={index}>{t('config.quietWindow', {
-                      cron: window.cron, duration: window.durationMinutes, timeZone: window.timeZone ?? t('config.hostTimezone'),
-                    })}</li>)}
-                  </ul>}</dd>
-                  <dt>{t('capabilities.skills')}</dt><dd>{capabilities === undefined ? t('config.fromPreset') : capabilities.skills.join(', ') || t('capabilities.empty')}</dd>
-                  <dt>{t('capabilities.mcp')}</dt><dd>{capabilities === undefined ? t('config.fromPreset') : capabilities.mcpServers.join(', ') || t('capabilities.empty')}</dd>
-                  <dt>{t('capabilities.plugins')}</dt><dd>{capabilities === undefined ? t('config.fromPreset') : capabilities.plugins.join(', ') || t('capabilities.empty')}</dd>
-                  <dt>{t('autonomy.class.external-send')}</dt>
-                  <dd>{t(`level.${profile.autonomy['external-send']}`)}</dd>
-                </dl>
-                <div className={css.actions}>
-                  <Button size="sm" variant="outline" onClick={() => { setEditing('runtime') }}>{t('draft.runtimeTitle')}</Button>
-                  <Button size="sm" variant="outline" onClick={() => { setTab('autonomy') }}>{t('autonomy.title')}</Button>
-                  <Button size="sm" variant="outline" onClick={() => { setEditing('autonomy') }}>{t('config.editAutonomy')}</Button>
-                </div>
-              </section>
-            </div>
-            <div role="tabpanel" id={`${id}-panel-duties`} aria-labelledby={`${id}-tab-duties`} hidden={tab !== 'duties'}>
-              <section className={css.section} aria-labelledby={`${id}-duties`}>
-                <h3 id={`${id}-duties`} className={css.heading}>{t('duties.title')}</h3>
-                {profile.duties.length === 0
-                  ? <p className={css.empty}>{t('duties.empty')}</p>
-                  : (
-                    <ul className={css.list}>
-                      {profile.duties.map(duty => (
-                        <li key={duty.id} className={css.row}>
-                          <span className={css.primary}>{duty.id}</span>
-                          <span className={css.secondary}>
-                            {t('duties.meta', { kind: t(`duties.kind.${duty.kind}`), output: t(`duties.output.${duty.output}`), max: duty.maxActivationsPerDay })}
-                          </span>
-                          <span className={css.level}>{t(`level.${duty.autonomy}`)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-              </section>
-            </div>
-            <div role="tabpanel" id={`${id}-panel-autonomy`} aria-labelledby={`${id}-tab-autonomy`} hidden={tab !== 'autonomy'}>
-              <section className={css.section} aria-labelledby={`${id}-autonomy`}>
-                <div className={css.sectionHead}>
-                  <h3 id={`${id}-autonomy`} className={css.heading}>{t('autonomy.title')}</h3>
-                  <Button size="sm" variant="outline" onClick={() => { setEditing('autonomy') }}>{t('config.editAutonomy')}</Button>
-                </div>
-                <div className={css.scroll} role="group" tabIndex={0} aria-labelledby={`${id}-autonomy`}>
-                  <table className={css.matrix}>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('autonomy.action')}</th>
-                        <th scope="col">{t('autonomy.level')}</th>
-                        <th scope="col">{t('autonomy.cap')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map(row => (
-                        <tr key={row.action}>
-                          <th scope="row">{t(`autonomy.class.${row.action}`)}</th>
-                          <td>{t(`level.${row.level}`)}</td>
-                          <td>
-                            {row.cap === undefined ? t('autonomy.noCap') : t(`level.${row.cap}`)}
-                            {row.level === row.cap ? <span className={css.badge}>{t('autonomy.atCap')}</span> : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </div>
-            <div role="tabpanel" id={`${id}-panel-threads`} aria-labelledby={`${id}-tab-threads`} hidden={tab !== 'threads'}>
-              <section className={css.section} aria-labelledby={`${id}-threads`}>
-                <h3 id={`${id}-threads`} className={css.heading}>{t('threads.title')}</h3>
-                {profile.threads.length === 0
-                  ? <p className={css.empty}>{t('threads.empty')}</p>
-                  : (
-                    <ul className={css.list}>
-                      {profile.threads.map(thread => (
-                        <li key={thread.sessionId} className={css.row}>
-                          <span className={css.primary}>{openSession === undefined ? thread.topicKey
-                            : <Button size="sm" variant="ghost" onClick={() => { openSession(thread.sessionId) }}>{thread.topicKey}</Button>}</span>
-                          <span className={css.secondary}>
-                            {t(`threads.kind.${thread.kind}`)} · {t(`threads.state.${thread.state}`)}
-                          </span>
-                          <span className={css.secondary}>
-                            {t('threads.lastActivity', { time: formatTime(thread.lastActivityAt) })}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-              </section>
-            </div>
-            <div role="tabpanel" id={`${id}-panel-memory`} aria-labelledby={`${id}-tab-memory`} hidden={tab !== 'memory'}>
-              {tab === 'memory' && <Facts residentId={profile.residentId} port={port} t={t} />}
-            </div>
-          </div>
+        <SegmentedTabs items={[tabItem('config'), tabItem('roles')]} value={tab} onChange={setTab} appearance="line"
+          label={t('profile.label')} className={css.tabs} />
+        <div role="tabpanel" id={`${id}-panel-config`} aria-labelledby={`${id}-tab-config`} hidden={tab !== 'config'}>
+          {canManage
+            ? <ConfigTab profile={profile} port={port} drafts={drafts} loadModels={loadModels}
+              accessSignal={accessSignal} reload={reload} t={t} />
+            : profile.config === undefined
+              ? <p className={css.empty}>{t('config.none')}</p>
+              : <AgentConfigSummary value={profile.config} t={t} />}
         </div>
-        {editor}
+        <div role="tabpanel" id={`${id}-panel-roles`} aria-labelledby={`${id}-tab-roles`} hidden={tab !== 'roles'}>
+          {tab === 'roles' && <RolesAndSessions profile={profile} roles={roles} accessSignal={accessSignal}
+            openSession={show} startSession={startSession} starting={busy !== undefined}
+            onChanged={() => { drafts.changed() }} t={t} />}
+        </div>
       </PageFrame>
+      <Modal open={confirming} onClose={() => { setConfirming(false) }} title={t('archive.title', { name: profile.name })}
+        description={t('archive.consequences')} closeLabel={t('archive.cancel')} footer={<>
+          <Button variant="outline" onClick={() => { setConfirming(false) }}>{t('archive.cancel')}</Button>
+          <Button variant="primary" disabled={busy !== undefined} onClick={archive}>{t('archive.action')}</Button>
+        </>} />
     </article>
+  )
+}
+
+function ConfigTab({ profile, port, drafts, loadModels, accessSignal, reload, t }: {
+  readonly profile: ResidentProfileView
+  readonly port: ResidentProfilePort
+  readonly drafts: AgentDrafts
+  readonly loadModels: () => Promise<ModelChoices>
+  readonly accessSignal: AbortSignal | undefined
+  readonly reload: () => void
+  readonly t: ProfileTranslate
+}): ReactNode {
+  const { residentId } = profile
+  const source = drafts.edit(residentId)
+  const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source])
+  const edit = useSyncExternalStore(subscribe, () => source.getSnapshot())
+  const { models, catalog } = useChoices(port, loadModels, accessSignal)
+  if (edit === null) return null
+  const editable = profile.status === 'active'
+  const dirty = isDirty(edit)
+  return (
+    <>
+      {edit.base === undefined && <p className={css.notice} role="status">{t('config.incomplete')}</p>}
+      {!editable && <p className={css.secondary}>{t('config.lockedByStatus')}</p>}
+      <AgentConfigEditor value={edit.draft} held={edit.base?.pluginPermissions ?? EMPTY_VALUES.pluginPermissions}
+        disabled={!editable || edit.saving} models={models} catalog={catalog} agentName={profile.name} t={t}
+        onChange={(draft) => { drafts.change(residentId, draft) }} />
+      <div className={css.footer}>
+        {edit.conflict !== undefined && <div className={css.notice} role="alert">
+          <p>{t('error.conflict', { revision: edit.conflict })}</p>
+          <div className={css.actions}>
+            <Button size="sm" variant="outline" onClick={() => { drafts.discard(residentId); reload() }}>{t('conflict.discard')}</Button>
+            <Button size="sm" variant="primary" onClick={reload}>{t('conflict.keep')}</Button>
+          </div>
+        </div>}
+        {edit.conflict === undefined && edit.failure !== undefined && <Failure t={t} message={edit.failure} />}
+        {edit.rebased && dirty && <p className={css.warning} role="status">{t('conflict.rebased', { revision: edit.revision })}</p>}
+        {edit.saved && <p className={css.secondary} role="status">{t('config.saved')}</p>}
+        <div className={css.actions}>
+          {dirty && <span className={css.secondary}>{t('config.unsaved')}</span>}
+          {dirty && <Button variant="ghost" disabled={edit.saving} onClick={() => { drafts.discard(residentId) }}>
+            {t('config.discard')}
+          </Button>}
+          <Button variant="primary" disabled={!editable || !dirty || edit.saving || edit.draft.model === ''}
+            onClick={() => { void drafts.save(port, residentId) }}>{t(edit.saving ? 'config.saving' : 'config.save')}</Button>
+        </div>
+      </div>
+    </>
   )
 }

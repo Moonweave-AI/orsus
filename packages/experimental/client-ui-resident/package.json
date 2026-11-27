@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-resident",
-  "description": "Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections",
+  "description": "Web agent profile and creation: model, system prompt, and plugin permissions, with roles and work sessions",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -31,8 +31,10 @@
       "inject": [
         "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-primitives"
+        "@moonweaveai/dsh-client-ui-primitives",
+        "@moonweaveai/dsh-client-ui-space"
       ],
       "platform": "web"
     }
@@ -43,10 +45,17 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
+    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",

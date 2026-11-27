@@ -7,7 +7,6 @@ import type { Branded, BrandedNumber } from '@moonweaveai/dsh-brand'
 import type { Trust } from '@moonweaveai/dsh-experimental-memory'
 import type {
   Charter,
-  CharterPatch,
   ResidentState,
   ResidentThreadRecord,
   TriggerSpec,
@@ -55,8 +54,6 @@ export interface ResidentProfileView {
   readonly duties: Unbranded<Charter['duties']>
   /** Effective autonomy matrix. */
   readonly autonomy: Unbranded<Charter['autonomy']>
-  /** Latest applicable charter proposal addressed to the member. */
-  readonly pendingCharter?: PendingCharterDraft
   /** Lifecycle status shown to people. */
   readonly status: AgentStatus
   /** Current roles in circles the viewer may read. */
@@ -169,36 +166,6 @@ export interface CorrectFactResult {
   readonly ok: true
 }
 
-/** Request payload to draft a charter proposal without applying it. */
-export interface DraftCharterRequest {
-  /** The resident whose charter to draft changes for. */
-  readonly residentId: string
-  /** Base revision the patch applies over. */
-  readonly baseRevision: number
-  /** Changes to the resident charter. */
-  readonly patch: Unbranded<CharterPatch>
-  /** Explanation for the proposed charter revision. */
-  readonly reason: string
-}
-
-/** Result of drafting a charter revision. */
-export interface DraftCharterResult {
-  /** Staged charter revision proposal identifier. */
-  readonly proposalId: string
-  /** Proposal status. */
-  readonly state: 'draft'
-  /** Inbox approval attached to the draft when the Human Inbox is available. */
-  readonly approvalId?: string
-}
-
-/** Stored charter proposal and approval used to restore an interrupted review. */
-export interface PendingCharterDraft extends DraftCharterResult {
-  /** Proposed next charter. */
-  readonly charter: Unbranded<Charter>
-  /** Original reason for the change. */
-  readonly reason: string
-}
-
 /** Host-registered capabilities selected by stable id. */
 export interface CapabilityInventory {
   /** Skills available in the unscoped Host skill registry. */
@@ -217,24 +184,6 @@ export interface OpenResidentThreadRequest {
 export interface OpenResidentThreadResult {
   /** Session id to open in Workspace. */
   readonly sessionId: string
-}
-
-/** Request payload to apply an approved charter proposal. */
-export interface ApplyCharterProposalRequest {
-  /** The resident whose charter is updated. */
-  readonly residentId: string
-  /** Staged charter proposal identifier to apply. */
-  readonly proposalId: string
-  /** Approval reference recording the human decision. */
-  readonly approvalId: string
-}
-
-/** Result of applying a charter proposal. */
-export interface ApplyCharterProposalResult {
-  /** Resident id whose charter was updated. */
-  readonly residentId: string
-  /** Newly applied charter revision number. */
-  readonly revision: number
 }
 
 /** A Host service group that an agent operation depends on. */
@@ -451,7 +400,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'resident-profile/agent-limit': {
       readonly limit: number
     }
-    /** The charter draft conflicted with the current applied revision. */
+    /** The charter changed after the editor read the revision it asked to update. */
     'resident-profile/revision-conflict': {
       readonly residentId: string
       readonly expectedRevision: number

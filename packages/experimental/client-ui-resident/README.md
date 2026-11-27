@@ -1,5 +1,5 @@
 ---
-description: "Show a resident agent's charter, duties, autonomy matrix with caps, threads, and current memory facts, and send fact corrections and charter drafts through the resident profile controller."
+description: "Create and configure agents in the browser: model, system prompt, and plugin permissions, with role bindings, work sessions, archive, and restore, and a Cordis service that opens these drawers from other pages."
 kind: "package-reference"
 ---
 
@@ -9,11 +9,12 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package renders one resident agent's profile and memory in the Org chart and in Members & Agents. The page shows the applied charter, the standing duties, the autonomy matrix next to the cap of each action category, the current threads, and the paged current memory facts. A member with write access can mark a flawed fact wrong or submit a charter draft through the Host controller `residentProfile`. The Host supplies the acting member and the time.
+This package renders one agent's profile and the form that creates an agent. An agent is configured by exactly three things: a model, a system prompt, and plugin permissions. The organization owner creates, configures, pauses, archives, and restores agents through the Host controller `residentProfile`; other members see a read-only profile. Other pages open these views through the `uiResidentAgents` service.
 
 ## Table of Contents
 
 - [Use this package](#use-this-package)
+- [Reuse from another page](#reuse-from-another-page)
 - [Understand the implementation](#understand-the-implementation)
 - [Further Exploration](#further-exploration)
 - [Model Experience](#model-experience)
@@ -25,36 +26,51 @@ This package renders one resident agent's profile and memory in the Org chart an
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package as a Web Client plugin on a Host that mounts [`resident-profile-controller`](../resident-profile-controller/README.md); the Host export is inert and the package has no configuration fields. The Client entry mounts the controller's generated `residentProfile` Remote contribution, then waits for the `remote.residentProfile` service, so the slot stays unoccupied on a Host without the controller.
+Enable the package as a Web Client plugin on a Host that mounts [`resident-profile-controller`](../resident-profile-controller/README.md); the Host export is inert and the package has no configuration fields. The Client entry mounts the controller's generated `residentProfile` Remote contribution, then waits for the `remote.residentProfile` service, so nothing is registered on a Host without the controller.
 
-### Show a profile
+### Profile
 
-The Org chart owns `resident.profile`, and Members & Agents owns `resident.profile.directory`. Both slots take a resident id. The page that opens the profile can also supply its circle label and a return action.
+The header has the agent's name and roles, Pause or Resume when the Host allows it, Open work session, and a menu with Show in organization chart (when the owning page supplies it) and Archive. Archive asks for confirmation and states what it revokes. A flat summary shows the avatar, status, model, and plugin permissions, followed by two tabs.
 
-| Part | Behavior |
+| Tab | Content |
 |---|---|
-| Overview | Agent avatar, lifecycle state, model, role, budget use, and recent authorized task executions when the Host provides them. |
-| Charter | Role, purpose, and accountabilities of the applied revision. |
-| Agent config | Model, system prompt, skills, MCP servers, and plugins. |
-| Standing duties | Each duty with its kind, output, daily limit, and autonomy level. |
-| Autonomy matrix | A horizontally scrollable table with one row per action category with the level the charter grants and the cap for that category. A row at its cap is marked. The caps (external send, merge and deploy, and spend L2; workforce L1) are policy constants, not settings. |
-| Current threads | Topic key, kind, state, and last activity of each thread. |
-| Current facts | Facts in recall order, 20 per page, with validity start, trust, and entities. Load more continues after the last loaded fact. A failed page shows its error with a Retry button that repeats the same request, on the first page too. |
+| Prompt & plugin permissions | Model from the Host model catalog, system prompt with an optional local template while the prompt is blank, and one row per plugin. A selected plugin takes Read, Ask before writing, or Write, limited to what the Host offers. A stored permission the Host no longer offers can be lowered or removed. Unavailable catalog entries show their reason and cannot be granted. |
+| Roles & work sessions | Held roles with Unbind, assignment of a vacant role when the organization chart Remote is mounted, and the agent's threads. An agent can hold no role or several. |
 
-When the host page supplies session navigation, the Message button opens the resident’s main Session. The Host opens it on first contact when the caller can edit the persona page. When the Host mounts Duty, the Space owner can pause or resume duty admission for an unarchived resident from the profile actions menu or the Runtime and permissions section. The profile shows applied charter, agent config, duties, autonomy, memory, and threads in separate tabs. Agent config shows the active charter override and the current Host default from the model catalog. Runtime shows the applied Agent preset, duty admission, quiet hours and per-action permissions. From resident actions, show a visible role assignment in the chart or open a native offboarding draft for an eligible resident. If a saved probation pass is still awaiting runtime activation, the profile shows the pending state and authorized owners can retry the same evaluation. Use Edit runtime preset to stage a compatible registered preset. Filter loaded memory facts by their text or entities. Each fact shows the source Session and event number.
+An agent whose creation, archive, or restore did not finish shows that state. The owner finishes an archive or restore by repeating it. A member without management rights (`canManage` false) sees the configuration as text, with no editing or lifecycle controls.
 
-### Mark a fact wrong
+### Edit and save
 
-Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirming calls `correctFact`. The Host sets the invalidation time to its current time and records the member as the actor, so the fact stops being current at once: the page removes it, and a fresh read no longer lists it. Focus moves to the reason field when the form opens, and to the next fact (or the notice, for the last one) after a confirmation; Escape or Cancel returns focus to the fact's button. A fact that is already inactive is removed with a notice. A member without write access sees the refusal in place and the fact stays.
+Save sends only the changed parts with the revision the editor read; the permission map is sent whole. An agent stored without a configuration saves model, prompt, and permissions together. Unsaved edits survive tab changes, closing the drawer, navigation, and failed saves for as long as the page is loaded. On a revision conflict the draft stays: Keep my draft rereads the agent and moves unedited parts to the new revision, and Discard my draft and load latest drops it.
 
-### Submit a charter draft
+### Create an agent
 
-Choose Edit charter to open the side sheet. Edit purpose, accountabilities, autonomy levels, daily budget, and Agent capability configuration. The capability editor reads models, skills, MCP servers, and plugins from the Host and preserves line breaks in the system prompt. Submit stages the changed fields against the current charter revision. The editor compares the changed fields in the saved proposal with the active revision. Draft with DSH opens a native Conversation with the same draft and approval controls. The profile can recover a pending proposal after restarting the Client. With Human Inbox available, an authorized editor can approve and apply the saved proposal. The Host refuses a stale revision and reports the current revision.
+The form takes a name, an optional vacant role, and the three configuration parts; the Host default model is preselected and no plugin is. After an outcome that may have stored part of the agent, the fields lock and Retry repeats the same request id and fields, which resumes the creation. A refusal that stored nothing unlocks the form. Start over abandons the pending request and may leave an agent with an incomplete creation, which can be archived from its profile.
 
+Every error code of the controller has a localized message that names the next action. A call without an answer is reported as an unknown outcome and the page rereads the agent.
 
-### Accessibility and responsive behavior
+-----
 
-The profile tabs support arrow-key navigation. Sections are labelled regions, and the autonomy matrix is a focusable scroll group. On narrow screens the tab strip scrolls and the summary reflows into two columns.
+<a id="reuse-from-another-page"></a>
+## Reuse from another page
+
+When the frame provides `sidePeek`, `layout`, `breadcrumbs`, and `uiSpaceMemberAccess`, the package provides the `uiResidentAgents` service. A consumer injects it and imports only the `ResidentAgents` type from `./client`.
+
+| Method | Behavior |
+|---|---|
+| `open(residentId)` | Shows the profile in the side peek. Returns false when the right side or an unsaved sheet refuses. |
+| `create({ roleId? })` | Shows the create form in the side peek, preselecting a vacant role. An unfinished creation keeps its own fields. |
+| `subscribe(listener)` | Calls the listener after agent creation, configuration, pause, archive, restore, or role changes made through these views, including calls with an unknown outcome. Returns the disposer. |
+
+```ts
+ctx.inject(['uiResidentAgents'], (child) => {
+  child.effect(() => child.uiResidentAgents.subscribe(reload), 'my-page: agent changes')
+  openDrawer = (id) => child.uiResidentAgents.open(id)
+  createAgent = (roleId) => child.uiResidentAgents.create(roleId === undefined ? {} : { roleId })
+})
+```
+
+The package registers the side-peek kinds `resident` and `resident-new`, their `shell.peek` bodies, and the `resident-agent` main panel that the peek's expand command opens. These views show a sign-in message without Space access and remount when access changes. The `resident.profile` and `resident.profile.directory` slots render the same profile inside a page that owns its own access gate; both take `residentId`, and optionally `goBack`, `openSession`, `showInOrganization`, and `extraActions`. Their other owner props are ignored, and `resident.charter.creator` has no occupant.
 
 -----
 
@@ -64,20 +80,20 @@ The profile tabs support arrow-key navigation. Sections are labelled regions, an
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client export registers its dictionary and one profile occupant per slot through Cordis effects. The occupant reads and writes resident data through the `residentProfile` Remote namespace. The charter editor reads the Host model catalog and the selected preset's plugin inventory separately, so a catalog failure leaves other available choices visible and offers a retry. Reads are cancelled when the page unmounts or shows another resident. A submitted correction or draft runs to completion.
-
-The action categories and caps copy `ACTION_CLASSES` and `AUTONOMY_CAPS` from [`resident`](../resident/README.md), because a value import from another plugin cannot enter the browser bundle. A test fails when either copy drifts.
+One draft owner per plugin registration holds unsaved edits and the pending creation, so views can unmount without losing them. A newer read rebases a draft per part: unedited parts take the stored value. Reads are cancelled when a view unmounts or Space access ends; a failed reread keeps the shown value unless the Host refuses access or no longer finds the agent. Role calls go to the `orgChart` Remote, declared structurally in [`port.ts`](src/client/port.ts). The model list comes from the Session Remote's model catalog.
 
 | File | Role |
 |---|---|
-| [`src/client/mount.ts`](src/client/mount.ts) | Dictionary and slot registration |
-| [`src/client/slots.ts`](src/client/slots.ts) | Profile slot declarations |
-| [`src/client/port.ts`](src/client/port.ts) | Typed view of the `residentProfile` Remote namespace |
-| [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
-| [`src/profile/ResidentProfile.tsx`](src/profile/ResidentProfile.tsx) | Profile loading, charter, duties, autonomy matrix, and threads |
-| [`src/profile/Facts.tsx`](src/profile/Facts.tsx) | Paged current facts and fact corrections |
-| [`src/profile/CharterDraft.tsx`](src/profile/CharterDraft.tsx) | Charter draft form |
-| [`src/profile/model.ts`](src/profile/model.ts) | Pure caps, draft patch, reason check, and failure messages |
+| [`src/client/mount.ts`](src/client/mount.ts) | Dictionary, slot occupants, and shared services |
+| [`src/client/surfaces.tsx`](src/client/surfaces.tsx) | Side peeks, full page, headings, and the service |
+| [`src/client/seam.ts`](src/client/seam.ts) | `uiResidentAgents` service type |
+| [`src/agent/drafts.ts`](src/agent/drafts.ts) | Unsaved edits and the resumable creation |
+| [`src/agent/values.ts`](src/agent/values.ts) | Rebase, changed-field, and permission-choice rules |
+| [`src/agent/AgentConfigEditor.tsx`](src/agent/AgentConfigEditor.tsx) | Configuration editor and read-only summary |
+| [`src/agent/AgentCreator.tsx`](src/agent/AgentCreator.tsx) | Create form |
+| [`src/profile/ResidentProfile.tsx`](src/profile/ResidentProfile.tsx) | Profile, lifecycle actions, and tabs |
+| [`src/profile/RolesAndSessions.tsx`](src/profile/RolesAndSessions.tsx) | Role bindings and work sessions |
+| [`src/profile/model.ts`](src/profile/model.ts) | Failure messages |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
 
 </details>
@@ -88,8 +104,7 @@ The action categories and caps copy `ACTION_CLASSES` and `AUTONOMY_CAPS` from [`
 ## Further Exploration
 
 - [Resident profile controller](../resident-profile-controller/README.md) — the Host endpoints, authorization, and error codes.
-- [Resident](../resident/README.md) — charters, autonomy caps, and threads.
-- [Memory](../memory/README.md) — valid-time facts and corrections.
+- [Resident](../resident/README.md) — agent records and threads.
 - [Experimental packages](../README.md) — incubation status and publication policy.
 
 -----
@@ -97,7 +112,7 @@ The action categories and caps copy `ACTION_CLASSES` and `AUTONOMY_CAPS` from [`
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this browser plugin registers no model-facing input.
+None, as this browser plugin registers no model-facing input. The system prompt saved here reaches the agent through the Host controller.
 
 #### KV Cache effect
 
@@ -107,10 +122,11 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Remote namespace** — `remote.residentProfile` is served by the controller package's generated `./remote` contribution. The Client entry mounts it before registering the slot occupant; the typed view in `src/client/port.ts` is declared here by hand.
-- **Draft review** — closing the editor after saving reloads the proposal linked to Human Inbox. Reopen the editor to review and apply that proposal.
-- **Draft fields** — use the editor to change the Agent capability configuration, charter purpose, accountabilities, autonomy levels, and daily budget limits.
-- **Corrections only invalidate** — the page marks a fact wrong but does not write a replacement fact.
+- **Page reload** — unsaved edits and a pending creation request are held in memory. After a reload, an incomplete creation can only be archived from its profile.
+- **Role assignment** — assigning ends the role's open assignment. The form offers vacant roles and rereads the chart before writing, so a concurrent assignment between those two calls is still replaced.
+- **Direct messages** — the profile has no Message action, and the form has no create-and-message action, because no seam opens a specific direct channel.
+- **Memory** — the profile shows no memory facts. The controller's `listFacts` and `correctFact` have no browser caller.
+- **Requisition options** — `ResidentProfilePort.capabilityInventory` remains for the organization requisition editor.
 
 <a id="dev-note"></a>
 ### Dev Note

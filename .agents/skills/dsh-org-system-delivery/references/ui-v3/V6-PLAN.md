@@ -86,3 +86,5 @@ Each item is open. The first two must be closed before release.
 - Agent Remotes: a custom composition without `storageDomain` no longer starts the controller; confirm the upgrade guide and the persistence declaration for storage domain `resident_agent_journal`.
 - Channel duty end-to-end: the "Open Inbox" notification never appears and no `watchApprovals` frame arrives.
 - Automations: acknowledge the persisted `binding` rule field; review the added `automationsPage/disable` peer endpoint; rules have only a dry run, not a run-now action; a rule is toggled through the editor and Save; `TaskManagerPage.tsx` keeps an unused split-pane path.
+- Agent profile: three archive and restore tests fail with a session flush error, possibly because dependencies were installed without build scripts (unverified); confirm after a full build.
+- Agent profile: `resident_charter_propose` proposals have no apply path; memory correction has no browser caller (`listFacts`, `correctFact`); sending a message from the profile waits for a direct-channel seam; role assignment keeps a narrow race; a reload loses drafts and pending retries.

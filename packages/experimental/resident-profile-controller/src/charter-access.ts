@@ -5,14 +5,11 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { InboxItemId, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import {
-  CharterProposalId, ResidentId, type ApprovalRef, type ApprovalVerdict, type CharterResolver, type PageRef, type ScopeRef,
+  ResidentId, type ApprovalRef, type ApprovalVerdict, type CharterResolver, type PageRef, type ScopeRef,
 } from '@moonweaveai/dsh-experimental-resident'
 import type { RequisitionId, WorkforceProposalId } from '@moonweaveai/dsh-experimental-workforce'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
-
-/** Human Inbox section holding proposals to change an existing charter. */
-export const CHARTER_APPROVAL_SECTION = 'resident-charter'
 
 /** Human Inbox section holding the recorded decisions behind direct agent management. */
 export const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
@@ -44,15 +41,6 @@ export function agentApprovalTrigger(operation: AgentOperation, residentId: stri
 
 const REQUISITION_TRIGGER = /^workforce:(requisition|assembly-approval):([^:]+):([1-9]\d*)(:retry:[1-9]\d*)?$/
 const LIFECYCLE_TRIGGER = /^workforce:(offboarding|rehire):([^:]+)$/
-
-/** Build the exact Inbox trigger for a staged charter revision.
- * @param residentId - resident whose effective charter is being revised.
- * @param proposalId - staged revision.
- * @returns the trigger stored in the approval item.
- */
-export function charterApprovalTrigger(residentId: string, proposalId: string): string {
-  return `charter:${encodeURIComponent(residentId)}:${proposalId}`
-}
 
 /** What direct agent management adds to the charter resolvers. */
 export interface AgentOperations {
@@ -127,8 +115,8 @@ function verifyApproval(
   const requisition = REQUISITION_TRIGGER.exec(trigger)
   const lifecycle = LIFECYCLE_TRIGGER.exec(trigger)
   const agent = item.section === AGENT_APPROVAL_SECTION
-  const ownerRequired = agent || requisition !== null || lifecycle !== null
-  if (!ownerRequired && item.section !== CHARTER_APPROVAL_SECTION) return undefined
+  // Every grant this resolver accepts needs the organization owner, so a persona editor cannot change a charter.
+  if (!agent && requisition === null && lifecycle === null) return undefined
   if (item.state !== 'approved' || !item.to.includes(approval.principal)
     || !inbox.audit(item.id).some(entry => entry.action === 'approved' && entry.actor.kind === 'human'
       && entry.actor.principal === approval.principal && entry.at === approval.at.getTime())) return 'request-not-granted'
@@ -136,12 +124,10 @@ function verifyApproval(
     if (!agentApproval(ctx, item, trigger, persona, approval.principal, approvedPage)) return 'request-not-granted'
   } else if (requisition !== null) {
     if (!assemblyApproval(ctx, item, requisition, persona, approval.principal)) return 'request-not-granted'
-  } else if (lifecycle !== null) {
-    if (!lifecycleApproval(ctx, item, lifecycle, persona, approval.principal)) return 'request-not-granted'
-  } else if (!charterApproval(ctx, item, trigger, persona)) {
+  } else if (lifecycle === null || !lifecycleApproval(ctx, item, lifecycle, persona, approval.principal)) {
     return 'request-not-granted'
   }
-  return editorVerdict(ctx, approval.principal, persona, ownerRequired)
+  return ownerVerdict(ctx, approval.principal, persona)
 }
 
 /** Only the deciding human's own request counts, and only for the operation it names while that operation applies. */
@@ -198,16 +184,6 @@ function lifecycleApproval(ctx: Context, item: HumanInboxItem, parts: RegExpExec
     && transition.by.kind === 'human' && transition.by.principal === principal
 }
 
-function charterApproval(ctx: Context, item: HumanInboxItem, trigger: string, persona: PageRef): boolean {
-  if (item.kind !== 'draft') return false
-  const resident = ctx.residents.list().find(candidate => samePage(candidate.charter.personaPage, persona))
-  if (resident === undefined) return false
-  const prefix = charterApprovalTrigger(resident.id, '')
-  if (!trigger.startsWith(prefix)) return false
-  const draft = ctx.residentCharters.getCharterProposal(CharterProposalId(trigger.slice(prefix.length)), resident.id)
-  return draft?.baseRevision === resident.charterRevision && samePage(draft.charter.personaPage, persona)
-}
-
 function samePage(page: PageRef | undefined, expected: PageRef): boolean {
   return page?.spaceId === expected.spaceId && page.pageId === expected.pageId
 }
@@ -229,18 +205,16 @@ function permitsPageAction(registry: SpaceRegistry, id: string, principal: strin
   }
 }
 
-function editorVerdict(ctx: Context, principal: string, persona: PageRef, ownerRequired: boolean): ApprovalVerdict {
+function ownerVerdict(ctx: Context, principal: string, persona: PageRef): ApprovalVerdict {
   const registry = ctx.spaceRegistry
   const human = registry.getPrincipal(principal)
   if (human?.kind !== 'local-user' && human?.kind !== 'account') return 'not-human'
   const membership = registry.listMembers(persona.spaceId).find(entry => entry.principalId === principal)
   if (membership?.status !== 'active') return 'not-a-member'
-  if (ownerRequired) {
-    const binding = ctx.get('localOrganizationSpace')
-    const owner = binding?.readOwner()
-    if (membership.role !== 'owner' || (binding !== undefined && (owner?.spaceId !== persona.spaceId
-      || owner.principalId !== principal))) return 'not-an-editor'
-  }
+  const binding = ctx.get('localOrganizationSpace')
+  const owner = binding?.readOwner()
+  if (membership.role !== 'owner' || (binding !== undefined && (owner?.spaceId !== persona.spaceId
+    || owner.principalId !== principal))) return 'not-an-editor'
   const page = registry.getPage(persona.pageId)
   if (page?.spaceId !== persona.spaceId || page.lifecycle !== 'active') return 'not-an-editor'
   return permitsPageAction(registry, persona.pageId, principal, 'write') ? 'accepted' : 'not-an-editor'
