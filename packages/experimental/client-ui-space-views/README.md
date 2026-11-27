@@ -95,14 +95,13 @@ The page must supply the figures as props, because the database page passes none
 
 ### Calendar view
 
-The `calendar` renderer registers under the key `calendar` with the `space-calendar` dictionary. It draws database rows by a date property, and ritual occurrences the page supplies, in a month or week grid. `config.date` is one property id, or a `[start, end]` pair whose rows span every day between them; `config.colorBy` names a property whose text is shown as a label in the day list (no color is applied); `config.includeRituals` turns ritual occurrences on or off. A configuration that cannot be read, or a date property that no longer exists, shows a notice and no grid. The month or week range is a toolbar choice and is not saved.
+The `calendar` renderer registers under the key `calendar` with the `space-calendar` dictionary. It draws database rows by a date property in a month or week grid. `config.date` is one property id, or a `[start, end]` pair whose rows span every day between them; `config.colorBy` names a property whose text is shown as a label in the day list (no color is applied). The calendar ignores the saved `config.includeRituals` value. A configuration that cannot be read, or a date property that no longer exists, shows a notice and no grid. The month or week range is a toolbar choice and is not saved.
 
 The page must supply the data as props, because the database page passes none of them yet:
 
 | Prop | Meaning |
 |---|---|
-| `occurrences` | `{ id, kind, title, at, circleName? }` for each ritual occurrence: `kind` is a ritual kind (`standup`, `weekly-review`, `monthly-objectives`, `sprint-planning`, `sprint-review`, `incident`, `retro`; another value draws the generic "Ritual" label) and `at` is the scheduled instant in epoch milliseconds, for example from the rituals schedule. Drawn only when `config.includeRituals` is true. The view does not import the rituals Host service. |
-| `timeZone` | IANA zone that places each instant on a local day, formats ritual times as `HH:mm`, and decides today. Defaults to the viewer's browser zone. An unknown zone shows a notice and no grid. |
+| `timeZone` | IANA zone that places each instant on a local day and decides today. Defaults to the viewer's browser zone. An unknown zone shows a notice and no grid. |
 | `weekStart` | First column as an ISO weekday, 1 (Monday) to 7 (Sunday). Defaults to 1. Any other value shows a notice and no grid. |
 | `now` | Current instant in epoch milliseconds, for the today marker. Defaults to the time the view mounted; pass it to move today across midnight. |
 | `loading`, `error`, `onRetry` | Load state. The error notice shows a Retry button only when `onRetry` is passed. Error takes precedence over loading. |
@@ -112,9 +111,8 @@ The page must supply the data as props, because the database page passes none of
 | Dates | A row date is `YYYY-MM-DD` (with an optional `T` or space time without a zone) and is a calendar date in no zone. A timestamp with `Z` or an offset after a `T` or a space, and the created and last-edited property types, are placed on their local date in `timeZone`. Years before 0100 and after 9999 are not shown. A row with no valid start date is counted in a notice. An end date before the start, or one that does not parse, leaves the row on its start day. |
 | Grid | Month and week views are `grid` elements with `row`, `columnheader`, and `gridcell` roles. Each day is one button with a roving tab stop: arrow keys move by day and week, Home and End to the week edges, Page Up and Page Down by month (by week in the week view). Moving past the visible month changes the month. Days outside the month are shown and navigable. |
 | Day list | Activating a day (Enter, Space, or click) opens a list of everything on that day below the grid and moves focus to it; Escape or Close returns focus to the day. A month cell draws 3 items and a week cell 8, then "+N more" counts the rest, so the day button is the keyboard path to the full list. A row spanning several days appears on each of them, marked "cont." after its first day. |
-| Rows and rituals | Ritual occurrences carry the word "Ritual" and their kind and `HH:mm` time; rows carry no such label and list as "Row" in the day list. A dashed border is an extra cue; text is the signal. |
 | Today | The cell shows the word "Today" and `aria-current="date"`. |
-| Caps | At most 20,000 rows plus occurrences are processed; a notice reports the number dropped; rows without a valid date are counted as undated, not dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
+| Caps | At most 20,000 rows are processed; a notice reports the number dropped; rows without a valid date are counted as undated, not dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
 | Narrow containers | Below 520 px the grid is replaced by an agenda list of the days that have items, so a 390 px viewport needs no horizontal scroll. |
 | States | An unreadable configuration, missing date property, unknown zone, invalid week start, loading, error, and an empty calendar each show text in the view. |
 
@@ -249,7 +247,7 @@ None.
 - **Reschedule writes** — the database page does not yet pass `onCell` to the Gantt either. Dragging a bar or pressing an arrow key calls optional `onCell`; without it the move shows the dependency warning or a read-only notice and does not change stored dates. Wiring `blockedBy` and `onCell` into the page is follow-up work outside this package.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
 - **Workload data from the page** — the slot owner props carry no hours, budget, or concurrency figures yet, so `people` and `agents` are optional props: until the database page supplies them, a workload view shows empty lists. `capacityHours` for a `property` source is read by the host, because the view config names no hours property.
-- **Calendar data from the page** — the slot owner props carry no ritual occurrences, time zone, or week start yet, so `occurrences`, `timeZone`, and `weekStart` are optional props: until the database page supplies them a calendar shows dated rows only, in the viewer's browser zone, with weeks starting on Monday. The page must pass `occurrences` from the rituals schedule and decide the zone and week start; this package does not read the rituals Host service.
+- **Calendar data from the page** — the slot owner props carry no time zone or week start yet, so `timeZone` and `weekStart` are optional props: until the database page supplies them a calendar uses the viewer's browser zone, with weeks starting on Monday.
 - **Calendar range and drag** — the month or week choice is not saved to the view, and a row cannot be rescheduled from the calendar.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.
 - **List choices are not saved** — grouping, columns, and collapsed groups reset when the view changes or reloads.

@@ -25,7 +25,7 @@ export {
   type WorkloadPerson,
 } from '../workload/WorkloadView.tsx'
 export { registerCalendarView, CALENDAR_VIEW_KIND } from '../calendar/mount.ts'
-export { CalendarView, type CalendarViewProps, type CalendarOccurrence, type CalendarRitualKind } from '../calendar/CalendarView.tsx'
+export { CalendarView, type CalendarViewProps } from '../calendar/CalendarView.tsx'
 export { registerFormView, FORM_VIEW_KIND } from '../form/mount.ts'
 export { FormView, type FormViewProps, type FormInjected } from '../form/FormView.tsx'
 

@@ -50,8 +50,10 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-session-projection": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

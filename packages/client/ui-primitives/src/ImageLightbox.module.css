@@ -19,8 +19,7 @@
 .mask {
   position: absolute;
   inset: 0;
-  background: var(--dsw-alias-bg-mask-1);
-  backdrop-filter: var(--dsw-mask-blur);
+  background: var(--dsw-alias-bg-mask-3);
 }
 
 .image {

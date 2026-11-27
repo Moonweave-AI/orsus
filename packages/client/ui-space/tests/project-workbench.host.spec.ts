@@ -406,9 +406,10 @@ it('retains text entered while an explicit project reload is in flight', async (
     store.projects.editProjectFile(first, 'New draft during reload')
     release.resolve(undefined)
     await pending
-    expect(state()?.tabs[first]).toMatchObject({ body: { kind: 'text', text: 'External revision' }, draft: 'New draft during reload', saving: false, reset: 0 })
-    await store.projects.saveProjectFile(first)
-    expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('New draft during reload')
+    expect(state()?.tabs[first]).toMatchObject({ draft: 'New draft during reload', saving: false, reset: 0 })
+    expect(await store.projects.saveProjectFile(first)).toBe(false)
+    expect(state()?.tabs[first]).toMatchObject({ draft: 'New draft during reload', saveFailure: 'conflict' })
+    expect(await readFile(join(directory, 'first.txt'), 'utf8')).toBe('External revision')
   } finally {
     release.resolve(undefined)
     await pending

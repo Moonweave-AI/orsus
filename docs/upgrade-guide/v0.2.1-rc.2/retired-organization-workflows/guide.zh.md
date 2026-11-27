@@ -20,6 +20,7 @@ description: "The hiring, probation, scorecard, trial, template, and offboarding
 - 仪表盘读取时丢弃已存的 `workforce` 卡片，并拒绝包含该卡片的写入。
 - 除非部署方提供 `ctx.a2aPeers`，`a2a-call` 自动化动作会失败。
 - 移除 `G M` 和 `G W` 快捷键。
+- `CalendarView` 不再接受 `occurrences`，`client-ui-space-views` 不再导出 `CalendarOccurrence` 和 `CalendarRitualKind`。日历忽略 `includeRituals`。
 - 知识问答要求助手处于活动状态且 Workforce 允许向其指派。
 - 挂载 `ctx.org` 时，`agent-bus` 自行注册组织目录。
 

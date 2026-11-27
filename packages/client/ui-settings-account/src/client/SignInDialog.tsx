@@ -134,7 +134,7 @@ export function SignInDialog({
     <PasswordRecovery initialEmail={email} actions={recovery} t={t} onBack={() => { setRecovering(false) }} />
   </Modal>
   return <Modal open headless title={title} onClose={dismiss} placement={reauthenticating ? 'end' : 'center'}
-    backdropBlur={!reauthenticating} className={(reauthenticating ? css.reauthSheet : css.dialog) as string}>
+    className={(reauthenticating ? css.reauthSheet : css.dialog) as string}>
     <div className={css.content}>
       <div className={css.header}>
         <h2 className={css.title}>{title}</h2>

@@ -45,6 +45,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+本包以插件标识 `@moonweaveai/dsh-experimental-tool-agent-bus` 声明各工具的作用：`bus_send` 为写入，另外两个工具为读取。常驻智能体插件目录会列出该标识，常驻智能体的插件权限约束这些调用。
+
 挂载了自治矩阵时，`bus_thread_read` 和 `bus_list_threads` 是 `read`。发给人的 `bus_send` 是 `message-human`。发给智能体或圈子的发送是 `message-agent`。插件停止时这些声明会被移除。
 
 <a id="further-exploration"></a>

@@ -1,4 +1,4 @@
-/** Saved calendar view: dated rows and ritual occurrences in a month or week grid, with an agenda list in narrow containers. */
+/** Saved calendar view: dated rows in a month or week grid, with an agenda list in narrow containers. */
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
@@ -8,29 +8,22 @@ import { CALENDAR_NS } from './locales.ts'
 import {
   CALENDAR_DAY_LIST_CAP, CALENDAR_MONTH_CELL_ITEMS, CALENDAR_WEEK_CELL_ITEMS,
   bucketItems, buildCalendar, buildGrid, calendarSettings, clampDay, dayDate, navigationTarget, shiftMonth, viewerZone,
-  type CalendarBuckets, type CalendarDay, type CalendarEntry, type CalendarMode, type CalendarModel, type CalendarOccurrence,
+  type CalendarBuckets, type CalendarDay, type CalendarEntry, type CalendarMode, type CalendarModel,
 } from './model.ts'
 import css from './CalendarView.module.css'
-
-export type { CalendarOccurrence, CalendarRitualKind } from './model.ts'
 
 /** Containers narrower than this many pixels draw the agenda list instead of the grid. */
 export const CALENDAR_COMPACT_WIDTH = 520
 
 /** Props of the calendar renderer. */
 export type CalendarViewProps = SpaceViewOwnerProps & PropsLocale<typeof CALENDAR_NS> & {
-  /**
-   * Ritual occurrences to draw, such as the ones `ctx.rituals` schedules. Drawn only when the saved view sets
-   * `includeRituals`. The database page does not pass this yet, so no ritual appears until the host supplies it.
-   */
-  readonly occurrences?: readonly CalendarOccurrence[] | undefined
   /** IANA time zone that places instants on days and decides today. Defaults to the viewer's zone. An unknown zone shows a notice. */
   readonly timeZone?: string | undefined
   /** First column of the week as an ISO weekday, 1 for Monday to 7 for Sunday. Defaults to 1. Any other value shows a notice. */
   readonly weekStart?: number | undefined
   /** Current instant in epoch milliseconds, for today. Defaults to the time the view was mounted. */
   readonly now?: number | undefined
-  /** True while the host loads the rows or occurrences. */
+  /** True while the host loads the rows. */
   readonly loading?: boolean | undefined
   /** True when the host failed to load them. */
   readonly error?: boolean | undefined
@@ -40,13 +33,12 @@ export type CalendarViewProps = SpaceViewOwnerProps & PropsLocale<typeof CALENDA
 
 type Translate = CalendarViewProps['t']
 
-const NO_OCCURRENCES: readonly CalendarOccurrence[] = []
-const EMPTY_DAY: CalendarDay = { entries: [], rows: 0, rituals: 0 }
+const EMPTY_DAY: CalendarDay = { entries: [], rows: 0 }
 
 /**
  * Draw a saved `calendar` view. Rows use the saved date property, or the saved start and end pair, and span every day
- * between them. Ritual occurrences come from the host and appear with a "Ritual" label.
- * @param props - slot owner props, translator, host occurrences, time zone, week start, and load state.
+ * between them.
+ * @param props - slot owner props, translator, time zone, week start, and load state.
  * @returns the calendar. Its focus and range reset when another view is selected.
  */
 export function CalendarView(props: CalendarViewProps): ReactNode {
@@ -63,21 +55,8 @@ function problemText(model: CalendarModel, zone: string, t: Translate): string |
   }
 }
 
-function ritualLabel(kind: string, t: Translate): string {
-  switch (kind) {
-    case 'standup': return t('calendar.ritual.standup')
-    case 'weekly-review': return t('calendar.ritual.weekly-review')
-    case 'monthly-objectives': return t('calendar.ritual.monthly-objectives')
-    case 'sprint-planning': return t('calendar.ritual.sprint-planning')
-    case 'sprint-review': return t('calendar.ritual.sprint-review')
-    case 'incident': return t('calendar.ritual.incident')
-    case 'retro': return t('calendar.ritual.retro')
-    default: return t('calendar.ritual.other')
-  }
-}
-
 function CalendarBody({
-  view, properties, rows, values, onOpen, occurrences = NO_OCCURRENCES, timeZone, weekStart = 1, now,
+  view, properties, rows, values, onOpen, timeZone, weekStart = 1, now,
   loading = false, error = false, onRetry, t,
 }: CalendarViewProps): ReactNode {
   const settings = useMemo(() => calendarSettings(view), [view])
@@ -85,8 +64,8 @@ function CalendarBody({
   const [mountedAt] = useState(() => Date.now())
   const instant = now ?? mountedAt
   const model = useMemo(
-    () => buildCalendar({ settings, properties, rows, values, occurrences, timeZone: zoneName, weekStart, now: instant }),
-    [settings, properties, rows, values, occurrences, zoneName, weekStart, instant],
+    () => buildCalendar({ settings, properties, rows, values, timeZone: zoneName, weekStart, now: instant }),
+    [settings, properties, rows, values, zoneName, weekStart, instant],
   )
   const [mode, setMode] = useState<CalendarMode>('month')
   const [focusDay, setFocusDay] = useState(() => clampDay(model.today))
@@ -158,7 +137,7 @@ function CalendarBody({
   let status = ''
   if (blocked !== null) status = blocked
   else if (loading && !error) status = t('calendar.loading')
-  else if (period !== null) status = t('calendar.summary', { period: periodLabel, rows: period.rows, rituals: period.rituals })
+  else if (period !== null) status = t('calendar.summary', { period: periodLabel, rows: period.rows })
 
   const move = (next: number): void => {
     setFocusDay(next)
@@ -231,7 +210,6 @@ function CalendarBody({
               </p>
               {model.items.length === 0 ? <p className={css.note}>{t('calendar.empty')}</p> : null}
               {model.undated > 0 ? <p className={css.note}>{t('calendar.undated', { count: model.undated })}</p> : null}
-              {model.skipped > 0 ? <p className={css.note}>{t('calendar.skipped', { count: model.skipped })}</p> : null}
               {model.missingEnd ? <p className={css.note}>{t('calendar.missingEnd')}</p> : null}
               {model.dropped > 0 ? <p className={css.note}>{t('calendar.truncated', { shown: model.items.length, total: model.items.length + model.dropped })}</p> : null}
             </div>
@@ -255,8 +233,8 @@ function CalendarBody({
                           const bucket = cells.days.get(day) ?? EMPTY_DAY
                           const isToday = day === model.today
                           const limit = mode === 'month' ? CALENDAR_MONTH_CELL_ITEMS : CALENDAR_WEEK_CELL_ITEMS
-                          const total = bucket.rows + bucket.rituals
-                          const summary = total === 0 ? '' : t('calendar.daySummary', { rows: bucket.rows, rituals: bucket.rituals })
+                          const total = bucket.rows
+                          const summary = total === 0 ? '' : t('calendar.daySummary', { rows: total })
                           return (
                             <div
                               key={day}
@@ -323,9 +301,8 @@ function CellEntry({ entry, t }: { readonly entry: CalendarEntry; readonly t: Tr
   const { item } = entry
   const title = item.title === '' ? t('calendar.untitled') : item.title
   return (
-    <span className={css.entry} data-kind={item.kind}>
-      {item.kind === 'ritual' ? <span className={css.tag}>{t('calendar.ritualTag')}</span> : null}
-      <span className={css.entryText}>{item.kind === 'ritual' ? t('calendar.timed', { time: item.time, title }) : title}</span>
+    <span className={css.entry}>
+      <span className={css.entryText}>{title}</span>
       {entry.continued ? <span className={css.continued}>{t('calendar.continued')}</span> : null}
     </span>
   )
@@ -337,7 +314,7 @@ function DayList({ day, onOpen, t }: {
   readonly t: Translate
 }): ReactNode {
   if (day.entries.length === 0) return <p className={css.empty}>{t('calendar.dayEmpty')}</p>
-  const total = day.rows + day.rituals
+  const total = day.rows
   return (
     <>
       <ul className={css.list}>{day.entries.map(entry => <ListEntry key={entry.item.key} entry={entry} onOpen={onOpen} t={t} />)}</ul>
@@ -354,12 +331,9 @@ function ListEntry({ entry, onOpen, t }: {
   const { item } = entry
   const title = item.title === '' ? t('calendar.untitled') : item.title
   return (
-    <li className={css.item} data-kind={item.kind}>
-      <span className={css.tag}>{item.kind === 'row' ? t('calendar.rowTag') : t('calendar.ritualTag')}</span>
-      {item.ritualKind === null ? null : <span className={css.kind}>{ritualLabel(item.ritualKind, t)}</span>}
-      {item.kind === 'row'
-        ? <button type="button" className={css.link} aria-label={t('calendar.open', { name: title })} onClick={() => { onOpen(item.id) }}>{title}</button>
-        : <span className={css.itemTitle}>{t('calendar.timed', { time: item.time, title })}</span>}
+    <li className={css.item}>
+      <span className={css.tag}>{t('calendar.rowTag')}</span>
+      <button type="button" className={css.link} aria-label={t('calendar.open', { name: title })} onClick={() => { onOpen(item.id) }}>{title}</button>
       {item.endDay > item.startDay
         ? <span className={css.meta}>{t('calendar.span', { start: formatDay(item.startDay), end: formatDay(item.endDay) })}</span>
         : null}

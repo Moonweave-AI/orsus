@@ -10,7 +10,7 @@
 .scrim {
   position: absolute;
   inset: 0;
-  background: var(--dsw-alias-bg-mask-2);
+  background: var(--dsw-alias-bg-mask-1);
 }
 
 .panel {

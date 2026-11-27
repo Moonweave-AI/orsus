@@ -45,6 +45,8 @@ The package has no config fields.
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The package attests its tools under the plugin id `@moonweaveai/dsh-experimental-tool-agent-bus`: `bus_send` writes, and the other two tools read. The resident plugin catalog lists that id, and a resident's plugin permission governs the calls.
+
 When autonomy is mounted, `bus_thread_read` and `bus_list_threads` are `read`. `bus_send` to a human is `message-human`. A send to an agent or a circle is `message-agent`. The declarations are removed when the plugin stops.
 
 <a id="further-exploration"></a>
