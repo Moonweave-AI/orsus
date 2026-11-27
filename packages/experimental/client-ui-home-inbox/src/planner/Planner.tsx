@@ -55,6 +55,8 @@ type Confirmation = 'block.saved' | 'block.accepted' | 'schedule.resolved'
 
 /** `refused` wrote nothing; `unknown` may have written; `skipped` sent nothing because the page was busy or access ended. */
 type WriteResult = 'saved' | 'refused' | 'unknown' | 'skipped'
+/** A write answer, or the stored block that refused an update based on an older revision. */
+type SaveResult = WriteResult | { readonly current: PlannerBlock }
 
 /** Answers the Host gives before it writes anything. */
 const REFUSED_CODES: readonly string[] = ['planner/invalid-request', 'planner/unauthenticated', 'planner/not-found']
@@ -224,7 +226,7 @@ export function Planner({
 
   const mutate = async (
     write: (signal: AbortSignal) => Promise<RemoteResult<unknown>>, report = true, confirmed?: Confirmation, check?: ScheduleCheck,
-  ): Promise<WriteResult> => {
+  ): Promise<SaveResult> => {
     if (placingRef.current) return 'skipped'
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
@@ -235,9 +237,12 @@ export function Planner({
     setConfirmation(undefined)
     setOutcome(undefined)
     let written: WriteResult
+    let current: PlannerBlock | undefined
     try {
       const result = await write(signal)
-      written = result.ok ? 'saved' : REFUSED_CODES.includes(result.error.code) ? 'refused' : 'unknown'
+      if (!result.ok && result.error.code === 'planner/block-conflict') current = result.error.details.current
+      written = result.ok ? 'saved'
+        : current !== undefined || REFUSED_CODES.includes(result.error.code) ? 'refused' : 'unknown'
     } catch (_error: unknown) {
       // No answer arrived, so the write may or may not be stored; the reload below shows which.
       written = 'unknown'
@@ -252,11 +257,24 @@ export function Planner({
       setConfirmation(confirmed)
       reload()
     } else if (report) {
-      interrupt({ key: written === 'refused' ? 'error.block' : 'error.interrupted' }, check)
+      interrupt({ key: current !== undefined ? 'error.blockChanged' : written === 'refused' ? 'error.block' : 'error.interrupted' }, check)
     } else if (written === 'unknown') {
       interrupt(undefined)
+    } else if (current !== undefined) {
+      // The open editor keeps its fields while the calendar behind it shows the stored block.
+      reload()
     }
-    return written
+    return current === undefined ? written : { current }
+  }
+
+  /** Base the next update on the stored revision even before the reload answers. */
+  const adopt = (result: Awaited<ReturnType<NonNullable<PlannerPort['updateBlock']>>>): typeof result => {
+    if (result.ok) {
+      const { id, revision } = result.value
+      setLoad(state => state.status !== 'ready' ? state
+        : { ...state, blocks: state.blocks.map(block => block.id === id ? { ...block, revision } : block) })
+    }
+    return result
   }
 
   const overlapping = (id: string | undefined, start: number, end: number) =>
@@ -284,8 +302,9 @@ export function Planner({
       setMove({ id: block.id, start: nextStart, end: nextEnd })
       const moved = nextStart !== Date.parse(block.start) || nextEnd !== Date.parse(block.end)
       void mutate(signal => update({
-        id: block.id, start: new Date(nextStart).toISOString(), end: new Date(nextEnd).toISOString(), kind,
-      }, signal), true, confirmed, moved ? {
+        id: block.id, expectedRevision: block.revision,
+        start: new Date(nextStart).toISOString(), end: new Date(nextEnd).toISOString(), kind,
+      }, signal).then(adopt), true, confirmed, moved ? {
         target: 'block', id: block.id, before: { start: block.start, end: block.end },
         wanted: { start: nextStart, end: nextEnd },
       } : undefined)
@@ -294,19 +313,21 @@ export function Planner({
     else write(start, end)
   }
 
-  const removeBlock = async (block: PlannerBlock, report = true): Promise<WriteResult> => {
+  const removeBlock = async (block: PlannerBlock, report = true): Promise<SaveResult> => {
     const remove = port.deleteBlock
     return remove === undefined ? 'skipped' : await mutate(signal => remove({ id: block.id }, signal), report)
   }
 
-  const saveBlock = async (title: string, kind: 'event' | 'focus', start: number, end: number): Promise<WriteResult> => {
+  const saveBlock = async (
+    title: string, kind: 'event' | 'focus', start: number, end: number, expectedRevision?: number,
+  ): Promise<SaveResult> => {
     const block = draft?.block
     if (block !== undefined && port.updateBlock !== undefined) {
       const update = port.updateBlock
       return await mutate(signal => update({
-        id: block.id, title, kind: block.kind === 'task' ? 'task' : kind,
+        id: block.id, expectedRevision: expectedRevision ?? block.revision, title, kind: block.kind === 'task' ? 'task' : kind,
         start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-      }, signal), false, 'block.saved')
+      }, signal).then(adopt), false, 'block.saved')
     }
     const create = port.createBlock
     if (create === undefined) return 'skipped'
@@ -839,8 +860,10 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   readonly pending: boolean
   readonly onClose: () => void
   readonly nextSlot: (start: number, end: number) => number
-  readonly onDelete: ((block: PlannerBlock) => Promise<WriteResult>) | undefined
-  readonly onSave: (title: string, kind: 'event' | 'focus', start: number, end: number) => Promise<WriteResult>
+  readonly onDelete: ((block: PlannerBlock) => Promise<SaveResult>) | undefined
+  readonly onSave: (
+    title: string, kind: 'event' | 'focus', start: number, end: number, expectedRevision?: number,
+  ) => Promise<SaveResult>
 }): ReactNode {
   const formId = useId()
   const linkedTask = draft.block?.taskId
@@ -853,6 +876,10 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   })
   const [failed, setFailed] = useState<'error.block' | 'error.blockUnknown'>()
   const [conflicted, setConflicted] = useState(false)
+  /** The stored block that refused this draft; the typed fields stay until the person chooses. */
+  const [stale, setStale] = useState<PlannerBlock>()
+  /** The revision the draft is based on after the person has seen a newer one. */
+  const [base, setBase] = useState<number>()
   const interval = resolveBlockInterval(fields, draft)
   const valid = title.trim() !== '' && interval !== undefined
   const dateInvalid = interval === undefined && fields.date !== '' && fields.start !== '' && fields.end !== '' && fields.endDate !== ''
@@ -860,14 +887,25 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
     setFields(current => ({ ...current, ...patch }))
     setConflicted(false)
   }
-  const save = (starts: number, ends: number): void => {
+  const save = (starts: number, ends: number, expectedRevision = base): void => {
     setConflicted(false)
     setFailed(undefined)
-    void onSave(title.trim(), kind, starts, ends).then(finish)
+    setStale(undefined)
+    void onSave(title.trim(), kind, starts, ends, expectedRevision).then(finish)
   }
-  const finish = (written: WriteResult): void => {
-    if (written === 'saved') onClose()
+  const finish = (written: SaveResult): void => {
+    if (typeof written === 'object') setStale(written.current)
+    else if (written === 'saved') onClose()
     else setFailed(written === 'unknown' ? 'error.blockUnknown' : 'error.block')
+  }
+  const useLatest = (latest: PlannerBlock): void => {
+    const start = blockLocalFields(Date.parse(latest.start))
+    const end = blockLocalFields(Date.parse(latest.end))
+    setTitle(latest.title)
+    setKind(latest.kind === 'event' ? 'event' : 'focus')
+    setFields({ date: start.date, start: start.time, end: end.time, endDate: start.date === end.date ? undefined : end.date })
+    setBase(latest.revision)
+    setStale(undefined)
   }
   const close = () => { if (!pending) onClose() }
   return <Sheet open title={t(draft.block ? 'block.edit' : 'block.new')} closeLabel={t('block.cancel')} onClose={close}
@@ -880,7 +918,7 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
       {linkedTask !== undefined && onOpenTask !== undefined && <Button type="button" variant="ghost" disabled={pending}
         onClick={() => { onOpenTask(linkedTask) }}>{t('task.open')}</Button>}
       <Button type="button" className={css.cancelBlock} variant="ghost" disabled={pending} onClick={close}>{t('block.cancelAction')}</Button>
-      {!conflicted && <Button form={formId} type="submit" variant="accent" disabled={!valid || pending}>
+      {!conflicted && stale === undefined && <Button form={formId} type="submit" variant="accent" disabled={!valid || pending}>
         {t(pending ? 'block.saving' : draft.block === undefined ? 'block.create' : 'block.save')}
       </Button>}
     </div>}>
@@ -926,6 +964,14 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
       </label>}
       {dateInvalid && <p className={css.failure} role="alert">{t('block.invalidTime')}</p>}
       {failed !== undefined && <p className={css.failure} role="alert">{t(failed)}</p>}
+      {stale === undefined ? null : <ConflictNotice title={t('block.stale')}
+        body={t('block.staleBody', { title: stale.title, start: blockStamp(stale.start), end: blockStamp(stale.end) })}
+        reloadLabel={t('block.useLatest')} keepLabel={t('block.saveMine')} onReload={() => { if (!pending) useLatest(stale) }}
+        onKeepMine={() => {
+          if (!valid || pending || interval === undefined) return
+          setBase(stale.revision)
+          save(interval.start, interval.end, stale.revision)
+        }} />}
       {conflicted ? <ConflictNotice title={t('block.conflict')} body={t('block.conflictBody')}
         reloadLabel={t('block.nextFree')} keepLabel={t('block.keep')} onReload={() => {
           if (!valid || pending || interval === undefined) return
@@ -934,6 +980,11 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
         }} onKeepMine={() => { if (valid && !pending && interval !== undefined) save(interval.start, interval.end) }} /> : null}
     </form>
   </Sheet>
+}
+
+function blockStamp(instant: string): string {
+  const { date, time } = blockLocalFields(Date.parse(instant))
+  return `${date} ${time}`
 }
 
 function slotOffset(cell: HTMLElement, clientY: number): number {

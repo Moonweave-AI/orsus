@@ -16,6 +16,7 @@ import * as Domain from '@moonweaveai/dsh-storage-domain'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import type { SessionHandle } from '@moonweaveai/dsh-session-persistence'
 import SpaceRegistry from '@moonweaveai/dsh-space'
+import { ProjectTeamId } from '@moonweaveai/dsh-space/src/workstreams.ts'
 import { contentReferenceLink, parseContentReferenceLink, pageReferences } from '@moonweaveai/dsh-space/references'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
@@ -2179,4 +2180,23 @@ it('reports a leftover staged file and an unconfirmed creation when a directory 
   expect(report).toHaveBeenCalledWith(expect.stringContaining('notes/a.md'), expect.anything())
   expect(await readFile(join(root, 'moved-notes', 'a.md'), 'utf8')).toBe('Moving')
   expect(await readdir(outside)).toEqual([])
+})
+
+it('records the local owner on task edits and assignments and refuses links no installed feature can confirm', async () => {
+  const { space, controller } = await boot()
+  const target = await space.createSpace('Attribution')
+  const owner = await space.inviteMember(target.id, null, 'Ada', 'owner', 'password-ada')
+  const person = await space.inviteMember(target.id, owner.principalId, 'Grace', 'member', 'password-grace')
+  const { page } = await space.createPage({ spaceId: target.id, title: 'Check totals', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: '', actorId: owner.principalId })
+  const saved = await controller.saveTask({ pageId: page.id, expectedRevision: 1, objective: 'Check every total' })
+  const assigned = await controller.assignTask({ pageId: page.id, assigneePrincipalId: person.principalId,
+    expectedRevision: saved.revision, expectedHeadId: space.getPage(page.id)!.headRevisionId })
+  expect(assigned.previewId).toBeNull()
+  expect(space.teamActivity({ spaceId: target.id, actorId: owner.principalId, limit: 50, cursor: null }).items
+    .filter(item => item.action.startsWith('task-')).map(item => [item.action, item.actorId]).sort())
+    .toEqual([['task-agreement', owner.principalId], ['task-assigned', owner.principalId]])
+  await expect(controller.applyProject({ spaceId: target.id, requestId: 'linked', action: 'create',
+    project: { title: 'Linked', teamId: ProjectTeamId('circle:research') } }))
+    .rejects.toMatchObject({ code: 'space-project-link/unverifiable', details: { link: 'team', linkId: 'circle:research' } })
 })

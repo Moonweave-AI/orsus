@@ -5,6 +5,7 @@
 
 import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { ProjectLinkRefusal } from './project-links.ts'
 import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree/types'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/dsh-space/types'
 import type { ProjectWorkbenchState, ProjectEntry } from './project.ts'
@@ -323,6 +324,13 @@ export interface SpaceApi {
     propertyId: string
     actorId: string
   }): Promise<RemoteResult<{ queued: true }>>
+  assignTask(request: {
+    pageId: string
+    assigneePrincipalId: string | null
+    expectedRevision: number
+    expectedHeadId: string
+    previewId?: string | null
+  }): Promise<RemoteResult<{ revision: number | null; previewId: string | null }>>
   saveTask(request: {
     pageId: string
     expectedRevision: number
@@ -679,6 +687,8 @@ export interface TeamProjectDraft {
   readonly fields: ProjectFields
   readonly status: 'editing' | 'saving' | 'error'
   readonly error: string | null
+  /** Set when the failure is a refused team or objective link, shown with localized copy instead of `error`. */
+  readonly linkRefusal?: ProjectLinkRefusal | undefined
   readonly submitted?: { readonly requestId: string; readonly fields: ProjectFields }
 }
 
@@ -686,6 +696,8 @@ export interface TeamProjectDraft {
 export interface SpaceScreen {
   readonly teamWorkbenches?: Readonly<Record<string, TeamWorkbenchSelection>>
   readonly teamProjectDrafts?: Readonly<Record<string, TeamProjectDraft>>
+  /** The latest project command refused a new team or objective link. */
+  readonly projectLinkRefusal?: ProjectLinkRefusal | undefined
   /** Cross-space permission changes and reconnects invalidate resolved source previews. */
   readonly referenceAccessVersion?: number
   /** Changes to existing access rights revoke protected member views. */

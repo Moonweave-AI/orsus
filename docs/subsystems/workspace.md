@@ -356,6 +356,15 @@ registerBacklinks(provider: (access: DataAccess, target: DataTarget) => Promise<
 resolve(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>
 
 /**
+ * Find the identity of the object currently at a source path, so a path-addressed Host write can continue its history.
+ * @param access - Trusted caller permissions covering the scope root and the located object.
+ * @param scope - Scope root of a source that resolves paths.
+ * @param path - Slash-separated path below that root, in the source's own spelling.
+ * @returns current metadata of the located object, or a permission, source, or unsupported failure.
+ */
+locate(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>>
+
+/**
  * List one source container level; permissions are rechecked for every returned child.
  * @param access - Trusted caller permissions.
  * @param target - Container identity.
@@ -396,9 +405,11 @@ history(access: DataAccess, target: DataTarget, options: DataListOptions): Promi
  * Interrupted writes require adapter reconciliation; the coordinator never blindly replays an ambiguous operation.
  * @param access - Fresh trusted identity and scope permissions.
  * @param request - Stable request id and ordered source operations; partial completion remains durable.
+ * @param limits - Request budget of a Host caller that bounded the content itself; omission uses the configured budget.
+ * A receipt larger than the response budget omits content and object metadata.
  * @returns durable receipt or an admission failure. Receipt status describes actual source progress.
  */
-apply(access: DataAccess, request: DataChangeRequest): Promise<DataResult<DataChangeReceipt>>
+apply(access: DataAccess, request: DataChangeRequest, limits?: DataChangeLimits): Promise<DataResult<DataChangeReceipt>>
 
 /**
  * Capture a fixed bounded scope, optionally retaining exact bytes. Verified means the enumerated source revisions were
@@ -1688,7 +1699,9 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 
 /**
  * Write a mounted file on this host, then append a revision.
- * A digest that no longer matches the file is a conflict and does not write.
+ * A digest that no longer matches the file is a conflict and does not write. The write is a Data
+ * Tree edit receipted under `actorId`, so the file keeps its identity and history;
+ * `space-project/save-failed` reports an `absent` or `unknown` outcome as in `saveProject`.
  * @param request - page, expected head, and text.
  * @returns the new revision.
  */
@@ -1861,7 +1874,11 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote({ mode: 'stream' }) downloadProject(request: SpaceProjectPathRequest & { readonly expectedDigest: string }, signal: AbortSignal): AsyncIterable<SpaceProjectDownloadFrame>
 
 /**
- * Save an existing UTF-8 project source only while its loaded digest still matches.
+ * Save an existing UTF-8 project source only while its loaded digest still matches. The write is a
+ * Data Tree edit: the file keeps its identity, history and checkpoints, and the receipt names the
+ * authorized actor. Without a source that resolves and writes project files, the save is refused.
+ * `space-project/save-failed` reports `absent` when the text was not published and `unknown` when
+ * the file or its history may have changed.
  * @param request - authorized source, loaded digest, and complete replacement text.
  * @returns the committed bytes' digest and size; no page is created.
  */
@@ -1923,7 +1940,8 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote('setMember') async setMember(request: SpaceMemberRequest): Promise<{ recorded: true }>
 
 /**
- * Copy an older revision forward.
+ * Copy an older revision forward. A mounted page also writes the retained text to its file through
+ * the same Data Tree edit and failure reports as `saveMount`.
  * @param request - page and revision.
  * @returns the new head.
  */
@@ -2109,6 +2127,14 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @returns the page that holds the caller's text, if one was written.
  */
 @Remote('resolveConflict') async resolveConflict(request: { readonly conflictId: string readonly choice: 'keep' | 'append' | 'copy' readonly authorId: string }): Promise<{ pageId: string | null }>
+
+/**
+ * Make one person or Agent the task assignee as the authenticated local space owner.
+ * The Space's edit confirmation policy applies as it does to other assignee edits.
+ * @param request - task, next assignee or null, the task revision and page head read by the caller, and a confirmed preview.
+ * @returns the acknowledged task revision, or the preview that must be confirmed first.
+ */
+@Remote('assignTask') async assignTask(request: { readonly pageId: string readonly assigneePrincipalId: string | null readonly expectedRevision: number readonly expectedHeadId: string readonly previewId?: string | null }): Promise<{ revision: number; previewId: null } | { revision: null; previewId: string }>
 
 /**
  * Replace the task agreement used by future runs.
@@ -4512,6 +4538,31 @@ async handoffTask(pageId: string, key: string, expectedRevision: number, from: s
  * @returns the stored agreement.
  */
 async saveTask(pageId: string, expectedRevision: number, patch: TaskAgreementPatch, authorize?: () => void, actorId?: string): Promise<TaskMetaRecord>
+
+/**
+ * Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change
+ * in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the
+ * task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned
+ * by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human
+ * assignee receives an assignment notice unless they are the actor.
+ * @param pageId - task page.
+ * @param expectedRevision - task revision the caller read.
+ * @param assigneePrincipalId - next assignee, or null for none.
+ * @param actorId - authenticated principal making the change.
+ * @param authorize - optional current delegation checked inside the writer.
+ * @returns the stored agreement.
+ */
+async assignTask(pageId: string, expectedRevision: number, assigneePrincipalId: string | null, actorId: string, authorize?: () => void): Promise<TaskMetaRecord>
+
+/**
+ * Retain who changed a task. It runs after the change is stored, so a failure is logged and does not report the change
+ * as failed.
+ * @param spaceId - Space of the task.
+ * @param actorId - authenticated principal that made the change.
+ * @param action - stable activity code.
+ * @param pageId - changed task.
+ */
+async recordTaskChange(spaceId: string, actorId: string, action: 'task-assigned' | 'task-agreement', pageId: string): Promise<void>
 
 /**
  * Reserve one control against the displayed attempt revision before an external runtime side effect.

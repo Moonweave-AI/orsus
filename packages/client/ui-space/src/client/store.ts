@@ -10,6 +10,7 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/dsh-space/types'
 import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
+import { projectLinkRefusal } from './project-links.ts'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
@@ -1300,10 +1301,16 @@ export class SpaceScreenStore {
   async applyTeamProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<ProjectOverview | null> {
     const identity = this.identityGeneration
     const spaceId = this.screen.spaceId
+    if (this.screen.projectLinkRefusal !== undefined) this.replace({ ...this.screen, projectLinkRefusal: undefined })
     try {
       const result = await this.api.applyProject(request)
       if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return null
-      if (!result.ok) { this.fail(result.error.message); return null }
+      if (!result.ok) {
+        const refusal = projectLinkRefusal(result.error)
+        if (refusal === undefined) this.fail(result.error.message)
+        else this.replace({ ...this.screen, projectLinkRefusal: refusal })
+        return null
+      }
       await this.refresh()
       return result.value.project
     } catch (error) {
@@ -1327,6 +1334,7 @@ export class SpaceScreenStore {
     this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts, [key]: {
       expectedRevision: previous?.expectedRevision ?? project.revision, fields: { ...previous?.fields, ...fields },
       status: previous?.status === 'saving' ? 'saving' : 'editing', error: previous?.error ?? null,
+      ...(previous?.linkRefusal === undefined ? {} : { linkRefusal: previous.linkRefusal }),
       ...(previous?.submitted === undefined ? {} : { submitted: previous.submitted }),
     } } })
   }
@@ -1349,12 +1357,20 @@ export class SpaceScreenStore {
         if (draft === undefined) return true
         if (draft.fields.title?.trim() === '') return false
         const submitted = draft.submitted ?? { requestId: randomUUID(), fields: draft.fields }
-        this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts, [key]: { ...draft, submitted, status: 'saving', error: null } } })
+        this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts, [key]: { ...draft, submitted, status: 'saving', error: null, linkRefusal: undefined } } })
         try {
           const result = await this.api.applyProject({ spaceId, projectId, action: 'update', requestId: submitted.requestId,
             expectedRevision: draft.expectedRevision, project: submitted.fields })
           if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return false
-          if (!result.ok) throw new Error(result.error.message)
+          if (!result.ok) {
+            const refusal = projectLinkRefusal(result.error)
+            if (refusal === undefined) throw new Error(result.error.message)
+            // A refused link stored nothing, so the next save sends the edited fields as a new request.
+            const { submitted: _refused, ...retained } = this.screen.teamProjectDrafts?.[key] ?? draft
+            this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts,
+              [key]: { ...retained, status: 'error', error: result.error.message, linkRefusal: refusal } } })
+            return false
+          }
           const latest = this.screen.teamProjectDrafts?.[key] ?? draft
           const remaining = Object.fromEntries(Object.entries(latest.fields).filter(([field, value]) =>
             JSON.stringify(value) !== JSON.stringify(submitted.fields[field as keyof ProjectFields]))) as ProjectFields
@@ -2268,6 +2284,19 @@ export class SpaceScreenStore {
     if (page === undefined) return
     const request = { pageId, assigneeAgentId: agentId, actorId: this.screen.actorId ?? 'owner', expectedHeadId: page.headRevisionId }
     await this.commitEdit(pageId, previewId => this.api.updatePage({ ...request, previewId }))
+  }
+
+  /**
+   * Make a person or AI member the assignee of a task, or clear it, against the displayed task revision.
+   * @param pageId - task page.
+   * @param principalId - next assignee, or null.
+   */
+  async assignTask(pageId: string, principalId: string | null): Promise<void> {
+    const page = this.screen.snapshot?.pages.find(item => item.id === pageId)
+    if (page === undefined) return
+    const request = { pageId, assigneePrincipalId: principalId, expectedHeadId: page.headRevisionId,
+      expectedRevision: this.screen.snapshot?.taskMeta.find(item => item.pageId === pageId)?.revision ?? 1 }
+    await this.commitEdit(pageId, previewId => this.api.assignTask({ ...request, previewId }))
   }
 
   /**

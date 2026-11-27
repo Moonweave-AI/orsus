@@ -456,8 +456,8 @@ it('moves a proposal past its conflict and allows removing the accepted block fr
   const day = startOfDay(NOW)
   const first = slotRange(day, 9)
   const second = slotRange(day, 10)
-  const collision: PlannerBlock = { id: PlannerBlockId('overlap'), title: 'Morning review', kind: 'event', ...first }
-  const proposal: PlannerBlock = { id: PlannerBlockId('proposed'), title: 'Prepare briefing', kind: 'proposal', ...first }
+  const collision: PlannerBlock = { id: PlannerBlockId('overlap'), title: 'Morning review', kind: 'event', revision: 1, ...first }
+  const proposal: PlannerBlock = { id: PlannerBlockId('proposed'), title: 'Prepare briefing', kind: 'proposal', revision: 1, ...first }
   let blocks = [collision, proposal]
   const updateBlock: NonNullable<PlannerPort['updateBlock']> = async (patch) => {
     const block: PlannerBlock = { ...proposal, ...patch }
@@ -474,7 +474,7 @@ it('moves a proposal past its conflict and allows removing the accepted block fr
   expect(screen.getByRole('dialog', { name: en['block.conflict'] })).toBeTruthy()
   expect(scripted.updateBlock).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: en['block.nextFree'] }))
-  await waitFor(() => expect(scripted.updateBlock).toHaveBeenCalledWith({ id: proposal.id, kind: 'focus', ...second }, expect.any(AbortSignal)))
+  await waitFor(() => expect(scripted.updateBlock).toHaveBeenCalledWith({ id: proposal.id, expectedRevision: 1, kind: 'focus', ...second }, expect.any(AbortSignal)))
   const block = await screen.findByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })
   fireEvent.keyDown(block, { key: 'Delete' })
   await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: proposal.id }, expect.any(AbortSignal)))

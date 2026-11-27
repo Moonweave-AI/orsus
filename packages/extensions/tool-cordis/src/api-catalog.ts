@@ -1575,6 +1575,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'metadata or an explicit permission, source, identity, or version failure.',
       },
       {
+        signature: 'locate(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>>',
+        description: 'Find the identity of the object currently at a source path, so a path-addressed Host write can continue its history.',
+        parameters: [{ name: 'access', description: 'Trusted caller permissions covering the scope root and the located object.' }, { name: 'scope', description: 'Scope root of a source that resolves paths.' }, { name: 'path', description: 'Slash-separated path below that root, in the source\'s own spelling.' }],
+        returns: 'current metadata of the located object, or a permission, source, or unsupported failure.',
+      },
+      {
         signature: 'query(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>',
         description: 'List one source container level; permissions are rechecked for every returned child.',
         parameters: [{ name: 'access', description: 'Trusted caller permissions.' }, { name: 'target', description: 'Container identity.' }, { name: 'options', description: 'Finite page size and optional source cursor; omission starts at the first page.' }],
@@ -1599,9 +1605,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'available and metadata-only versions, or an explicit failure.',
       },
       {
-        signature: 'apply(access: DataAccess, request: DataChangeRequest): Promise<DataResult<DataChangeReceipt>>',
+        signature: 'apply(access: DataAccess, request: DataChangeRequest, limits?: DataChangeLimits): Promise<DataResult<DataChangeReceipt>>',
         description: 'Apply an ordered request with a durable intent before each source write. Reusing a request with different fields rejects. Interrupted writes require adapter reconciliation; the coordinator never blindly replays an ambiguous operation.',
-        parameters: [{ name: 'access', description: 'Fresh trusted identity and scope permissions.' }, { name: 'request', description: 'Stable request id and ordered source operations; partial completion remains durable.' }],
+        parameters: [{ name: 'access', description: 'Fresh trusted identity and scope permissions.' }, { name: 'request', description: 'Stable request id and ordered source operations; partial completion remains durable.' }, { name: 'limits', description: 'Request budget of a Host caller that bounded the content itself; omission uses the configured budget. A receipt larger than the response budget omits content and object metadata.' }],
         returns: 'durable receipt or an admission failure. Receipt status describes actual source progress.',
       },
       {
@@ -6015,7 +6021,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'saveMount\') async saveMount(request: SpaceSaveMountRequest): Promise<SpaceRevisionValue>',
-        description: 'Write a mounted file on this host, then append a revision. A digest that no longer matches the file is a conflict and does not write.',
+        description: 'Write a mounted file on this host, then append a revision. A digest that no longer matches the file is a conflict and does not write. The write is a Data Tree edit receipted under `actorId`, so the file keeps its identity and history; `space-project/save-failed` reports an `absent` or `unknown` outcome as in `saveProject`.',
         parameters: [{ name: 'request', description: 'page, expected head, and text.' }],
         returns: 'the new revision.',
       },
@@ -6160,7 +6166,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'saveProject\') async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue>',
-        description: 'Save an existing UTF-8 project source only while its loaded digest still matches.',
+        description: 'Save an existing UTF-8 project source only while its loaded digest still matches. The write is a Data Tree edit: the file keeps its identity, history and checkpoints, and the receipt names the authorized actor. Without a source that resolves and writes project files, the save is refused. `space-project/save-failed` reports `absent` when the text was not published and `unknown` when the file or its history may have changed.',
         parameters: [{ name: 'request', description: 'authorized source, loaded digest, and complete replacement text.' }],
         returns: 'the committed bytes\' digest and size; no page is created.',
       },
@@ -6208,7 +6214,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'restore\') async restore(request: SpaceRestoreRequest): Promise<SpaceRevisionValue>',
-        description: 'Copy an older revision forward.',
+        description: 'Copy an older revision forward. A mounted page also writes the retained text to its file through the same Data Tree edit and failure reports as `saveMount`.',
         parameters: [{ name: 'request', description: 'page and revision.' }],
         returns: 'the new head.',
       },
@@ -6365,6 +6371,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Resolve a stale write using the selected conflict action.',
         parameters: [{ name: 'request', description: 'conflict and the chosen outcome.' }],
         returns: 'the page that holds the caller\'s text, if one was written.',
+      },
+      {
+        signature: '@Remote(\'assignTask\') async assignTask(request: { readonly pageId: string readonly assigneePrincipalId: string | null readonly expectedRevision: number readonly expectedHeadId: string readonly previewId?: string | null }): Promise<{ revision: number; previewId: null } | { revision: null; previewId: string }>',
+        description: 'Make one person or Agent the task assignee as the authenticated local space owner. The Space\'s edit confirmation policy applies as it does to other assignee edits.',
+        parameters: [{ name: 'request', description: 'task, next assignee or null, the task revision and page head read by the caller, and a confirmed preview.' }],
+        returns: 'the acknowledged task revision, or the preview that must be confirmed first.',
       },
       {
         signature: '@Remote(\'saveTask\') async saveTask(request: { readonly pageId: string readonly expectedRevision: number readonly objective?: string readonly acceptanceCriteria?: string readonly priority?: number | null readonly budget?: { currency: string amount: number } | null readonly collaboratorIds?: readonly string[] readonly outputPageId?: string | null readonly cancelReason?: string | null readonly reopenReason?: string | null readonly failedChecks?: readonly { code: string message: string }[] }): Promise<{ objective: string revision: number }>',
@@ -8010,6 +8022,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace the task agreement. The task revision must match. Naming a new human owner posts them an assignment notice unless they are the actor, and any owner change archives the previous owner\'s open assignment notice. A notice that cannot be written is logged and does not fail the save.',
         parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }, { name: 'actorId', description: 'who asked, when the caller knows; assigning to oneself posts no notice.' }],
         returns: 'the stored agreement.',
+      },
+      {
+        signature: 'async assignTask(pageId: string, expectedRevision: number, assigneePrincipalId: string | null, actorId: string, authorize?: () => void): Promise<TaskMetaRecord>',
+        description: 'Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human assignee receives an assignment notice unless they are the actor.',
+        parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'assigneePrincipalId', description: 'next assignee, or null for none.' }, { name: 'actorId', description: 'authenticated principal making the change.' }, { name: 'authorize', description: 'optional current delegation checked inside the writer.' }],
+        returns: 'the stored agreement.',
+      },
+      {
+        signature: 'async recordTaskChange(spaceId: string, actorId: string, action: \'task-assigned\' | \'task-agreement\', pageId: string): Promise<void>',
+        description: 'Retain who changed a task. It runs after the change is stored, so a failure is logged and does not report the change as failed.',
+        parameters: [{ name: 'spaceId', description: 'Space of the task.' }, { name: 'actorId', description: 'authenticated principal that made the change.' }, { name: 'action', description: 'stable activity code.' }, { name: 'pageId', description: 'changed task.' }],
       },
       {
         signature: 'async reserveRunControl(runId: string, preconditions: RunWritePreconditions): Promise<Stored<RunRecord>>',
@@ -11133,6 +11156,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutomationActionKind = (typeof ACTION_KINDS)[number];',
   },
   {
+    name: 'AutomationBinding',
+    declaration: 'export interface AutomationBinding {\n    readonly kind: \'team\' | \'channel\';\n    readonly id: string;\n}',
+  },
+  {
     name: 'AutomationCondition',
     declaration: 'export type AutomationCondition = {\n    readonly kind: \'property\';\n    readonly propertyId: string;\n    readonly op: PropertyOp;\n    readonly value?: string | number | undefined;\n} | {\n    readonly kind: \'member\';\n    readonly field: MemberField;\n    readonly in: readonly string[];\n} | {\n    readonly kind: \'label\';\n    readonly mode: \'any\' | \'all\' | \'none\';\n    readonly labels: readonly string[];\n} | {\n    readonly kind: \'time-window\';\n    readonly days: readonly number[];\n    readonly fromMinute: number;\n    readonly toMinute: number;\n    readonly utcOffsetMinutes: number;\n} | {\n    readonly kind: \'all\';\n    readonly of: readonly AutomationCondition[];\n} | {\n    readonly kind: \'any\';\n    readonly of: readonly AutomationCondition[];\n};',
   },
@@ -11162,11 +11189,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutomationRule',
-    declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly binding?: AutomationBinding | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'AutomationRulePatch',
-    declaration: 'export interface AutomationRulePatch {\n    readonly name?: string | undefined;\n    readonly trigger?: AutomationTrigger | undefined;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions?: readonly AutomationAction[] | undefined;\n    readonly enabled?: boolean | undefined;\n}',
+    declaration: 'export interface AutomationRulePatch {\n    readonly name?: string | undefined;\n    readonly trigger?: AutomationTrigger | undefined;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions?: readonly AutomationAction[] | undefined;\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | null | undefined;\n}',
   },
   {
     name: 'AutomationRuleView',
@@ -12002,11 +12029,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DataAccess',
-    declaration: 'export interface DataAccess {\n    readonly actorId: string;\n    readonly scopes: readonly {\n        readonly sourceKind: string;\n        readonly scopeId: string;\n    }[];\n    readonly workingSet?: readonly DataTarget[] | undefined;\n    readonly sessionId?: string | undefined;\n    readonly runId?: string | undefined;\n    readonly workSetId?: string | undefined;\n    readonly authorizeSync?: ((target: DataTarget, action: \'read\' | \'write\') => void) | undefined;\n    readonly selectVersion?: ((target: DataTarget, preferredVersionId?: string) => string | undefined) | undefined;\n    readonly authorize?: ((target: DataTarget, action: \'read\' | \'write\') => Promise<boolean>) | undefined;\n}',
+    declaration: 'export interface DataAccess {\n    readonly actorId: string;\n    readonly scopes: readonly {\n        readonly sourceKind: string;\n        readonly scopeId: string;\n    }[];\n    readonly workingSet?: readonly DataTarget[] | undefined;\n    readonly sessionId?: string | undefined;\n    readonly runId?: string | undefined;\n    readonly workSetId?: string | undefined;\n    readonly authorizeSync?: ((target: DataTarget, action: \'read\' | \'write\') => void) | undefined;\n    readonly assertDelegatedGrant?: ((target: DataTarget, action: \'read\' | \'write\') => void) | undefined;\n    readonly selectVersion?: ((target: DataTarget, preferredVersionId?: string) => string | undefined) | undefined;\n    readonly authorize?: ((target: DataTarget, action: \'read\' | \'write\') => Promise<boolean>) | undefined;\n}',
   },
   {
     name: 'DataAdapter',
-    declaration: 'export interface DataAdapter {\n    readonly sourceKind: string;\n    readonly capabilities: DataCapabilities;\n    authorize(access: DataAccess, target: DataTarget, action: \'read\' | \'write\'): Promise<boolean>;\n    stat(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>;\n    list(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>;\n    read(access: DataAccess, reference: DataReference, options: DataReadOptions): Promise<DataResult<DataContent>>;\n    history(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataVersion>>>;\n    apply?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    reconcile?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    retain?(access: DataAccess, reference: DataReference, options?: {\n        readonly maxBytes: number;\n    }): Promise<DataResult<DataObject>>;\n    observe?(listener: (observation: DataObservation) => void): () => void;\n}',
+    declaration: 'export interface DataAdapter {\n    readonly sourceKind: string;\n    readonly capabilities: DataCapabilities;\n    authorize(access: DataAccess, target: DataTarget, action: \'read\' | \'write\'): Promise<boolean>;\n    stat(access: DataAccess, reference: DataReference): Promise<DataResult<DataObject>>;\n    list(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataObject>>>;\n    read(access: DataAccess, reference: DataReference, options: DataReadOptions): Promise<DataResult<DataContent>>;\n    locate?(access: DataAccess, scope: DataTarget, path: string): Promise<DataResult<DataObject>>;\n    history(access: DataAccess, target: DataTarget, options: DataListOptions): Promise<DataResult<DataPage<DataVersion>>>;\n    apply?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    reconcile?(access: DataAccess, operation: DataOperation, requestId: string): Promise<DataOperationReceipt>;\n    retain?(access: DataAccess, reference: DataReference, options?: {\n        readonly maxBytes: number;\n    }): Promise<DataResult<DataObject>>;\n    observe?(listener: (observation: DataObservation) => void): () => void;\n}',
   },
   {
     name: 'DataBacklink',
@@ -12027,6 +12054,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DataChangeId',
     declaration: 'export type DataChangeId = Branded<\'DataChangeId\'>;',
+  },
+  {
+    name: 'DataChangeLimits',
+    declaration: 'export interface DataChangeLimits {\n    readonly maxRequestBytes: number;\n}',
   },
   {
     name: 'DataChangeReceipt',
@@ -13914,7 +13945,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewAutomationRule',
-    declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n}',
+    declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | undefined;\n}',
   },
   {
     name: 'NewCircle',
@@ -14450,7 +14481,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProjectFields',
-    declaration: 'export interface ProjectFields {\n    readonly title?: string;\n    readonly description?: string;\n    readonly health?: ProjectRecord[\'health\'];\n    readonly leadPersonId?: string | null;\n    readonly memberPersonIds?: readonly string[];\n    readonly agentBindings?: readonly {\n        readonly agentId: string;\n        readonly role: string;\n    }[];\n}',
+    declaration: 'export interface ProjectFields {\n    readonly title?: string;\n    readonly description?: string;\n    readonly health?: ProjectRecord[\'health\'];\n    readonly leadPersonId?: string | null;\n    readonly memberPersonIds?: readonly string[];\n    readonly agentBindings?: readonly {\n        readonly agentId: string;\n        readonly role: string;\n    }[];\n    readonly teamId?: ProjectTeamId | null;\n    readonly objectiveIds?: readonly ProjectObjectiveId[];\n}',
   },
   {
     name: 'ProjectGraphAccess',
@@ -14573,6 +14604,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProjectionSnapshot {\n    asOfSeq: SessionSeqCursor;\n    values: Partial<SessionProjectionMap>;\n}',
   },
   {
+    name: 'ProjectObjectiveId',
+    declaration: 'export type ProjectObjectiveId = Branded<\'ProjectObjectiveId\'>;',
+  },
+  {
     name: 'ProjectOverview',
     declaration: 'export interface ProjectOverview extends Omit<ProjectRecord, \'requests\'> {\n    readonly delivery?: ProjectDeliverySummary;\n    readonly projectId: string;\n    readonly title: string;\n    readonly taskIds: readonly string[];\n    readonly attentionTaskIds: readonly string[];\n    readonly taskCounts: {\n        readonly total: number;\n        readonly needsAttention: number;\n        readonly inProgress: number;\n        readonly notStarted: number;\n        readonly completed: number;\n        readonly cancelled: number;\n    };\n    readonly participants: readonly {\n        readonly principalId: string;\n        readonly kind: \'human\' | \'ai\';\n        readonly roles: readonly (\'lead\' | \'member\' | \'agent_binding\' | \'assignee\' | \'collaborator\' | \'executor\')[];\n        readonly taskIds: readonly string[];\n        readonly projectRole: string | null;\n    }[];\n    readonly participantCounts: {\n        readonly total: number;\n        readonly human: number;\n        readonly ai: number;\n    };\n    readonly phases: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly taskIds: readonly string[];\n        readonly taskCounts: ProjectOverview[\'taskCounts\'];\n        readonly state: \'unmapped\' | \'not_started\' | \'in_progress\' | \'needs_attention\' | \'completed\';\n    }[];\n    readonly milestones: readonly {\n        readonly id: string;\n        readonly title: string;\n        readonly acceptedAt: string | null;\n        readonly taskIds: readonly string[];\n        reado /* …truncated — full shape in source */',
   },
@@ -14595,6 +14630,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProjectRunRecord',
     declaration: 'export interface ProjectRunRecord {\n    readonly id: ProjectRunId;\n    readonly projectId: string;\n    readonly spaceId: string;\n    readonly authorizer: string;\n    readonly initiatorSessionId: string | null;\n    readonly initiatorRequestId: string | null;\n    readonly workSetId: string;\n    readonly cwd: string | null;\n    readonly toolPreset: string;\n    readonly reviewerAgentId: string;\n    readonly deliveryAgentId: string;\n    readonly planVersion: number;\n    readonly taskIds: readonly string[];\n    readonly taskAttemptBaselines?: Readonly<Record<string, number>>;\n    readonly contractDigests: Readonly<Record<string, string>>;\n    readonly sourceRepairReceipts?: readonly string[];\n    readonly verificationOnly?: boolean;\n    readonly verificationSourceDigest?: string | null;\n    readonly verificationSources?: Readonly<Record<string, string>>;\n    readonly deliveryTaskId: string | null;\n    readonly milestoneTasks: Readonly<Record<string, string>>;\n    readonly limits: ProjectRunLimits;\n    readonly phase: \'running\' | \'waiting\' | \'paused\' | \'blocked\' | \'completed\' | \'cancelled\';\n    readonly revision: number;\n    readonly reason: string | null;\n    readonly pending: {\n        readonly taskId: string;\n        readonly kind: \'execute\' | \'repair\' | \'review\' | \'delivery\' | \'complete\' | \'milestone_create\' | \'milestone_accept\';\n        readonly key: string;\n    } | null;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'ProjectTeamId',
+    declaration: 'export type ProjectTeamId = Branded<\'ProjectTeamId\'>;',
   },
   {
     name: 'PromptAssembly',

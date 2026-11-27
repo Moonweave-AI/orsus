@@ -370,7 +370,9 @@ function Workbench(props: WorkbenchProps) {
       </>}
     </main>}
     {creating !== 'project' || snapshot === null ? null : <SpaceProjectForm snapshot={snapshot}
-      actorId={actorId} actions={actions} t={t} error={screen.error}
+      actorId={actorId} actions={actions} t={t}
+      error={screen.projectLinkRefusal === undefined ? screen.error
+        : t(screen.projectLinkRefusal.key, { id: screen.projectLinkRefusal.id })}
       loadProjectLinks={props.loadProjectLinks}
       linksIdentity={JSON.stringify([screen.spaceId, screen.actorId, screen.memberAccessVersion ?? 0])}
       planningAvailable={props.startProjectPlanning !== undefined && props.adoptProjectPlan !== undefined}
@@ -541,7 +543,8 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
       </div>
       {projectError === null ? null : <p className={css.notice} role="alert">{projectError}</p>}
       {draft?.fields.title?.trim() !== '' ? null : <p className={css.notice} role="alert">{t('workbench.titleRequired')}</p>}
-      {draft?.status !== 'error' ? null : <p className={css.notice} role="alert">{draft.error}<Button size="sm" variant="ghost"
+      {draft?.status !== 'error' ? null : <p className={css.notice} role="alert">{draft.linkRefusal === undefined ? draft.error
+        : t(draft.linkRefusal.key, { id: draft.linkRefusal.id })}<Button size="sm" variant="ghost"
         onClick={() => { void actions.saveTeamProject(project.projectId) }}>{t('workbench.retrySave')}</Button>
       <Button size="sm" variant="ghost" onClick={() => { actions.discardTeamProject(project.projectId) }}>{t('project.discard')}</Button>
       </p>}
@@ -793,8 +796,9 @@ function ProjectSettings({ project, screen, editable, t, actions, onArchive }: P
     actions.editTeamProject(project.projectId, patch); void actions.saveTeamProject(project.projectId)
   }
   return <div className={css.form}>
-    {draft?.status !== 'error' ? null : <p className={css.notice} role="alert">{draft.error}<Button size="sm" variant="ghost" onClick={() => { void actions.saveTeamProject(project.projectId) }}>{t('workbench.retrySave')}</Button>
-      <Button size="sm" variant="ghost" onClick={() => { actions.discardTeamProject(project.projectId) }}>{t('project.discard')}</Button>
+    {draft?.status !== 'error' ? null : <p className={css.notice} role="alert">{draft.linkRefusal === undefined ? draft.error
+      : t(draft.linkRefusal.key, { id: draft.linkRefusal.id })}<Button size="sm" variant="ghost" onClick={() => { void actions.saveTeamProject(project.projectId) }}>{t('workbench.retrySave')}</Button>
+    <Button size="sm" variant="ghost" onClick={() => { actions.discardTeamProject(project.projectId) }}>{t('project.discard')}</Button>
     </p>}
     <label>{t('workbench.projectHealth')}<select disabled={!editable} value={fields.health} onChange={(event) => { save({ health: event.target.value as ProjectOverview['health'] }) }}>
       {(['on_track', 'needs_attention', 'at_risk', 'unknown'] as const).map(health => <option key={health} value={health}>{t(`workbench.health.${health}`)}</option>)}</select>

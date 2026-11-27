@@ -46,7 +46,7 @@ function view(patch: Partial<PlannerView> = {}): PlannerView {
 }
 
 const block: PlannerBlock = {
-  id: PlannerBlockId('block-1'), title: 'Write', kind: 'task', taskId: 'page-a', start: local(18, 10), end: local(18, 11),
+  id: PlannerBlockId('block-1'), title: 'Write', kind: 'task', taskId: 'page-a', start: local(18, 10), end: local(18, 11), revision: 1,
 }
 
 function port(blocks: readonly PlannerBlock[] = [block], patch: Partial<PlannerPort> = {}) {
@@ -558,6 +558,24 @@ describe('what an interrupted write reports', () => {
     fireEvent.change(screen.getByLabelText(en['block.title']), { target: { value: 'Focus' } })
     fireEvent.click(screen.getByRole('button', { name: en['block.create'] }))
     await waitFor(() => { expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe(en['error.block']) })
+  })
+
+  it('keeps the typed draft when the block changed elsewhere, then saves it against the shown revision', async () => {
+    const current: PlannerBlock = { ...block, title: 'Renamed elsewhere', revision: 4 }
+    const updateBlock = vi.fn<NonNullable<PlannerPort['updateBlock']>>(request => Promise.resolve(request.expectedRevision === 4
+      ? ok({ ...current, revision: 5 })
+      : { ok: false as const, error: new RemoteError('planner/block-conflict', 'changed', { current }) }))
+    const today = { ...block, start: local(12, 10), end: local(12, 11) }
+    render(<Planner port={port([today], { updateBlock })} t={makeTranslate(en)} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['block.editNamed'].replace('{title}', 'Write') }))
+    fireEvent.change(screen.getByLabelText(en['block.title']), { target: { value: 'My title' } })
+    fireEvent.click(screen.getByRole('button', { name: en['block.save'] }))
+    expect(await screen.findByText(en['block.stale'])).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>(en['block.title']).value).toBe('My title')
+    fireEvent.click(screen.getByRole('button', { name: en['block.saveMine'] }))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    expect(updateBlock.mock.calls.map(([request]) => [request.expectedRevision, request.title]))
+      .toEqual([[1, 'My title'], [4, 'My title']])
   })
 
   it('says nothing about a write whose member access ended while it was in flight', async () => {

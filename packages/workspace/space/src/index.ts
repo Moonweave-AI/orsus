@@ -44,7 +44,7 @@ import { PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spa
 export { PublicDocumentLinkError, spacePublicDocuments } from './public-document-links.ts'
 import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
-  StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations } from './workstreams.ts'
+  StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 import { mentionedAgent } from './mention.ts'
 import { pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
 import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
@@ -430,9 +430,34 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
     super(message, options)
   }
+}
+
+/** A new project link whose target is missing, or whose owning service is not installed. Nothing was stored. */
+export class SpaceProjectLinkError extends SpaceStateError {
+  /**
+   * @param code - whether the owner answered that the id is unknown, or no owner could answer.
+   * @param link - the kind of record the project tried to link.
+   * @param linkId - the refused id.
+   */
+  constructor(code: 'project/link-unknown' | 'project/link-unverifiable', readonly link: 'team' | 'objective',
+    readonly linkId: string) {
+    super(code, code === 'project/link-unknown'
+      ? `the ${link} '${linkId}' does not exist; choose an existing ${link} or remove the link`
+      : `the ${link} '${linkId}' cannot be verified because its feature is not installed; save without the new link`)
+  }
+}
+
+/** The part of the optional organization service that resolves a team link. */
+interface ProjectTeamOwner {
+  circle(id: string): object | undefined
+}
+
+/** The part of the optional objectives service that resolves an objective link. */
+interface ProjectObjectiveOwner {
+  objective(id: string): object | undefined
 }
 
 /** Refuse stored text that the definition's type does not admit. */
@@ -654,6 +679,7 @@ export default class SpaceRegistry extends Service {
           throw new SpaceStateError('page/forbidden', 'project people must be active human members of this space')
         }
       },
+      assertLinks: (teamId, objectiveIds) => { this.assertProjectLinks(teamId, objectiveIds) },
       assertAgent: (spaceId, agentId, actorId) => {
         const agent = this.getAgent(agentId)
         if (agent === undefined) throw new SpaceStateError('page/not-found', 'the project agent is unavailable')
@@ -8140,6 +8166,113 @@ export default class SpaceRegistry extends Service {
       }
       return next
     })
+  }
+
+  /**
+   * Make one person or Agent the task assignee, or clear the assignment. The page assignee and the agreement owner change
+   * in one write. The actor needs write access; the assignee must be an active non-guest human member who can read the
+   * task, or an active Agent of this Space that may own tasks. Tasks with an open run, awaiting review, closed, or owned
+   * by a verification case keep their assignee. A draft assigned to a person is queued so they can start it. A new human
+   * assignee receives an assignment notice unless they are the actor.
+   * @param pageId - task page.
+   * @param expectedRevision - task revision the caller read.
+   * @param assigneePrincipalId - next assignee, or null for none.
+   * @param actorId - authenticated principal making the change.
+   * @param authorize - optional current delegation checked inside the writer.
+   * @returns the stored agreement.
+   */
+  async assignTask(pageId: string, expectedRevision: number, assigneePrincipalId: string | null, actorId: string,
+    authorize?: () => void): Promise<TaskMetaRecord> {
+    return this.exclusive('run-state', () => this.exclusive(`page:${pageId}`, () => this.exclusive(`task:${pageId}`, async () => {
+      authorize?.()
+      this.assertPageAction(pageId, actorId, 'write')
+      const page = this.requirePage(pageId)
+      if (page.kind !== 'task' || page.status === null) throw new SpaceStateError('not-a-task', 'only a task has an assignee')
+      const current = this.requireTaskMeta().get(pageId)
+      if ((current?.revision ?? 1) !== expectedRevision) throw new SpaceStateError('page/revision-conflict', 'task revision is stale')
+      const previous = current ?? this.emptyTask()
+      const agentId = assigneePrincipalId !== null && this.getAgent(assigneePrincipalId) !== undefined ? assigneePrincipalId : null
+      const previousOwner = previous.ownerPrincipalId ?? page.assigneeAgentId
+      if (previousOwner === assigneePrincipalId && page.assigneeAgentId === agentId) return previous
+      if (page.lifecycle !== 'active') throw new SpaceStateError('forbidden', 'restore the task before changing its assignee')
+      if (this.openRun(pageId) !== undefined) {
+        throw new SpaceStateError('task/active-run', 'finish or stop the open run before changing the assignee')
+      }
+      if (page.status === 'review' || page.status === 'done' || page.status === 'cancelled') {
+        throw new SpaceStateError('illegal-transition', 'a task under review or closed keeps its assignee; return or reopen it first')
+      }
+      if (previous.verificationFor != null || previous.verificationCaseId != null) {
+        throw new SpaceStateError('forbidden', 'a verification task keeps the assignee chosen by its verification case')
+      }
+      if (assigneePrincipalId !== null) this.assertAssignable(page.spaceId, pageId, assigneePrincipalId, actorId)
+      if (agentId !== null && page.status === 'running') {
+        throw new SpaceStateError('illegal-transition', 'work started by a person cannot move to an AI member while it is running')
+      }
+      const status = assigneePrincipalId !== null && agentId === null && page.status === 'draft' ? 'queued' : page.status
+      const next = { ...previous, ownerPrincipalId: assigneePrincipalId, revision: previous.revision + 1 }
+      await this.requireDomain().transaction((tx) => {
+        tx.table('pages').put(pageId, { ...this.requirePage(pageId), assigneeAgentId: agentId, status, updatedAt: new Date().toISOString() })
+        tx.table('task_meta').put(pageId, next)
+      })
+      this.changed(page.spaceId, 'task-agreement')
+      if (status !== page.status) {
+        this.ctx.emit('space/record-event', { spaceId: page.spaceId, pageId, kind: 'status-changed', actorId, from: page.status, to: status })
+      }
+      await this.settleAssignment(page.spaceId, pageId, { owner: assigneePrincipalId, previous: previousOwner, actorId })
+      // An AI member has no personal inbox; its assignment is the shared notice used for page-level assignment.
+      if (agentId !== null) await this.settleAssignment(page.spaceId, pageId, { shared: page.title })
+      await this.recordTaskChange(page.spaceId, actorId, 'task-assigned', pageId)
+      return next
+    })))
+  }
+
+  private assertAssignable(spaceId: string, pageId: string, principalId: string, actorId: string): void {
+    const agent = this.getAgent(principalId)
+    if (agent !== undefined) {
+      if (agent.spaceId !== spaceId || agent.status !== 'active' || !agent.mayOwnTasks) {
+        throw new SpaceStateError('page/forbidden', 'this AI member cannot own the task')
+      }
+      this.assertPageAction(agent.pageId, actorId, 'read')
+      return
+    }
+    const kind = this.getPrincipal(principalId)?.kind
+    const member = this.requireMembers().get(`${spaceId}\0${principalId}`)
+    if ((kind !== 'local-user' && kind !== 'account') || member?.status !== 'active' || member.role === 'guest') {
+      throw new SpaceStateError('page/forbidden', 'a task assignee must be an active member of this space')
+    }
+    this.assertPageAction(pageId, principalId, 'read')
+  }
+
+  /**
+   * Retain who changed a task. It runs after the change is stored, so a failure is logged and does not report the change
+   * as failed.
+   * @param spaceId - Space of the task.
+   * @param actorId - authenticated principal that made the change.
+   * @param action - stable activity code.
+   * @param pageId - changed task.
+   */
+  async recordTaskChange(spaceId: string, actorId: string, action: 'task-assigned' | 'task-agreement', pageId: string): Promise<void> {
+    try {
+      await this.recordTeamActivity(spaceId, actorId, action, pageId, this.requirePage(pageId).title)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`space '${spaceId}' could not record who changed task '${pageId}'; the task change remains saved`, error)
+    }
+  }
+
+  // A new link is stored only after its optional owner confirms the id; links already stored are never rechecked.
+  private assertProjectLinks(teamId: ProjectTeamId | undefined, objectiveIds: readonly ProjectObjectiveId[]): void {
+    if (teamId !== undefined) {
+      const teams: ProjectTeamOwner | undefined = this.ctx.get('org')
+      if (teams === undefined) throw new SpaceProjectLinkError('project/link-unverifiable', 'team', teamId)
+      if (teams.circle(teamId) === undefined) throw new SpaceProjectLinkError('project/link-unknown', 'team', teamId)
+    }
+    for (const objectiveId of objectiveIds) {
+      const objectives: ProjectObjectiveOwner | undefined = this.ctx.get('objectives')
+      if (objectives === undefined) throw new SpaceProjectLinkError('project/link-unverifiable', 'objective', objectiveId)
+      if (objectives.objective(objectiveId) === undefined) {
+        throw new SpaceProjectLinkError('project/link-unknown', 'objective', objectiveId)
+      }
+    }
   }
 
   private assertRunWrite(run: RunRecord, preconditions: RunWritePreconditions): void {

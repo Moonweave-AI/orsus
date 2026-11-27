@@ -514,7 +514,7 @@ describe('planner time blocks', () => {
     await reopened.ctx.fiber.dispose()
     const noAccess = await fixture({ config, tasks: [{ id: 'task-1', owner: 'someone-else' }] }, media)
     expect(await noAccess.controller.listBlocks(signal())).toEqual([])
-    await expect(noAccess.controller.updateBlock({ id: block!.id, title: 'Blocked' }, signal())).rejects.toMatchObject({ details: { reason: 'task' } })
+    await expect(noAccess.controller.updateBlock({ id: block!.id, expectedRevision: block!.revision, title: 'Blocked' }, signal())).rejects.toMatchObject({ details: { reason: 'task' } })
     await expect(noAccess.controller.createBlock({ taskId: 'missing', title: 'Blocked', kind: 'task', start: START, end: END }, signal()))
       .rejects.toMatchObject({ details: { reason: 'task' } })
   })
@@ -546,16 +546,21 @@ describe('planner time blocks', () => {
       proposedBy: 'native-agent',
       spaceId: SPACE,
       principalId: ME,
+      revision: 1,
     }
     await blocks.table('blocks').put(proposal.id, proposal)
     expect((await controller.listBlocks(signal())).map(b => b.id)).toEqual([proposal.id, created.id])
 
     const promoted = await controller.updateBlock({
       id: proposal.id,
+      expectedRevision: 1,
       kind: 'task',
       end: '2026-04-20T09:00:00Z',
     }, signal())
-    expect(promoted).toMatchObject({ id: proposal.id, kind: 'task', end: '2026-04-20T09:00:00.000Z' })
+    expect(promoted).toMatchObject({ id: proposal.id, kind: 'task', end: '2026-04-20T09:00:00.000Z', revision: 2 })
+    await expect(controller.updateBlock({ id: proposal.id, expectedRevision: 1, title: 'Overwrite' }, signal()))
+      .rejects.toMatchObject({ code: 'planner/block-conflict', details: { current: promoted } })
+    expect((await controller.listBlocks(signal())).find(block => block.id === proposal.id)).toMatchObject({ title: 'Review spec' })
 
     const removed = await controller.deleteBlock({ id: created.id }, signal())
     expect(removed).toEqual({ id: created.id })
@@ -576,7 +581,7 @@ describe('planner time blocks', () => {
     await expect(reopened.controller.deleteBlock({ id: stored.id }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request' })
 
     vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ ...other, spaceId: 'other-space', principalId: ME } as never)
-    await expect(reopened.controller.updateBlock({ id: stored.id, title: 'Changed' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request' })
+    await expect(reopened.controller.updateBlock({ id: stored.id, expectedRevision: 1, title: 'Changed' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request' })
   })
 
   it('rejects invalid block inputs and unknown block ids', async () => {
@@ -593,8 +598,16 @@ describe('planner time blocks', () => {
       start: '2026-04-20T10:00:00Z',
       end: '2026-04-20T09:00:00Z',
     }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'order' } })
-    await expect(controller.updateBlock({ id: PlannerBlockId('missing'), title: 'X' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
+    await expect(controller.updateBlock({ id: PlannerBlockId('missing'), expectedRevision: 1, title: 'X' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
     await expect(controller.deleteBlock({ id: PlannerBlockId('missing') }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
+  })
+})
+
+describe('stored blocks', () => {
+  it('reads a block saved before revisions existed as revision 1', () => {
+    const stored = { id: 'f1babc97-cf16-4934-80bc-9d61cf3610e1', spaceId: 's', principalId: 'p', title: 'Old', kind: 'focus',
+      start: '2026-04-20T08:00:00.000Z', end: '2026-04-20T08:30:00.000Z' }
+    expect(plannerBlockDomain.tables.blocks.valueSchema.parse(stored)).toMatchObject({ ...stored, revision: 1 })
   })
 })
 

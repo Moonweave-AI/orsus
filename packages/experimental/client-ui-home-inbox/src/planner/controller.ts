@@ -250,6 +250,7 @@ export class PlannerController extends TypertRemoteService {
       start,
       end,
       ...(taskId === undefined ? {} : { taskId }),
+      revision: 1,
     }
     return await this.config.blocks.transaction((transaction) => {
       this.assertMember(member, signal)
@@ -263,9 +264,10 @@ export class PlannerController extends TypertRemoteService {
 
   /**
    * Update an existing planner time block (move, resize, rename, or promote a proposal).
-   * @param request - block id and fields to change.
+   * @param request - block id, the revision the caller edited, and fields to change.
    * @param signal - cancels the call when the page unmounts.
-   * @returns the updated time block.
+   * @returns the updated time block at its next revision.
+   * @throws RemoteError `planner/block-conflict` with the stored block when it changed after the caller read it.
    */
   @Remote
   async updateBlock(request: PlannerUpdateBlockRequest, signal: AbortSignal): Promise<PlannerBlock> {
@@ -280,6 +282,10 @@ export class PlannerController extends TypertRemoteService {
         && !this.visibleLinkedTask(this.snapshot(member), existing.taskId, existing.placement, member.principalId)) {
         throw invalidRequest('task')
       }
+      if (request.expectedRevision !== existing.revision) {
+        throw new RemoteError('planner/block-conflict', 'The time block changed after it was read; review it before saving again',
+          { current: publicBlock(existing) })
+      }
       const title = request.title === undefined ? existing.title : request.title.trim()
       if (title.length === 0) throw invalidRequest('title')
       const kind = request.kind ?? existing.kind
@@ -289,7 +295,7 @@ export class PlannerController extends TypertRemoteService {
       if (existing.placement === true && kind !== 'task') throw invalidRequest('kind')
       if (start === undefined || end === undefined) throw invalidRequest('instant')
       if (Date.parse(end) <= Date.parse(start)) throw invalidRequest('order')
-      const updated = { ...existing, title, kind, start, end }
+      const updated = { ...existing, title, kind, start, end, revision: existing.revision + 1 }
       table.put(existing.id, updated)
       return publicBlock(updated)
     })
@@ -351,7 +357,7 @@ export class PlannerController extends TypertRemoteService {
       }
       const id = existing?.id ?? PlannerBlockId(randomUUID())
       table.put(id, { id, taskId: task.id, title: task.title, start: placement.start, end: placement.end,
-        kind: 'task', placement: true, spaceId: member.spaceId, principalId: member.principalId })
+        kind: 'task', placement: true, revision: (existing?.revision ?? 0) + 1, spaceId: member.spaceId, principalId: member.principalId })
     })
   }
 

@@ -61,9 +61,9 @@ export const projectRecord = z.object({
   health: z.enum(['on_track', 'needs_attention', 'at_risk', 'unknown']),
   leadPersonId: id.nullable(), memberPersonIds: z.array(id),
   agentBindings: z.array(z.object({ agentId: id, role: z.string().max(200) })),
-  /** Owning organization team; the Space ledger does not resolve it. Absent or null means unassigned. */
+  /** Owning organization team, confirmed by the organization service when first linked. Absent or null means unassigned. */
   teamId: externalId.transform(ProjectTeamId).nullable().optional(),
-  /** Linked objectives; the Space ledger does not resolve them. */
+  /** Linked objectives, each confirmed by the objectives service when first linked. */
   objectiveIds: z.array(externalId.transform(ProjectObjectiveId)).max(50).optional(),
   resourceRefs: z.array(projectResourceRef), status: z.enum(['active', 'archived']),
   createdAt: z.string(), updatedAt: z.string(), requests: z.array(mutationRequest),

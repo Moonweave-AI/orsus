@@ -37,7 +37,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   }
 }
 import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
-import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, transitionTask } from '@moonweaveai/dsh-space'
+import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, transitionTask } from '@moonweaveai/dsh-space'
 import type { CommentMentioned } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
 import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/dsh-space/references'
@@ -744,7 +744,13 @@ export class SpaceController extends TypertRemoteService {
   async applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<{ project: ProjectOverview }> {
     this.assertProjectHost()
     const actorId = this.localProjectOwner(request.spaceId)
-    return { project: await this.registry.applyProject({ ...request, actorId }) }
+    try {
+      return { project: await this.registry.applyProject({ ...request, actorId }) }
+    } catch (error) {
+      if (!(error instanceof SpaceProjectLinkError)) throw error
+      const code = error.code === 'project/link-unknown' ? 'space-project-link/unknown' : 'space-project-link/unverifiable'
+      throw new RemoteError(code, error.message, { link: error.link, linkId: error.linkId }, { cause: error })
+    }
   }
 
   private projectPlanner(projectId: string, actorId: string, agentId: string) {
@@ -2736,6 +2742,33 @@ export class SpaceController extends TypertRemoteService {
   }
 
   /**
+   * Make one person or Agent the task assignee as the authenticated local space owner.
+   * The Space's edit confirmation policy applies as it does to other assignee edits.
+   * @param request - task, next assignee or null, the task revision and page head read by the caller, and a confirmed preview.
+   * @returns the acknowledged task revision, or the preview that must be confirmed first.
+   */
+  @Remote('assignTask')
+  async assignTask(request: { readonly pageId: string
+    readonly assigneePrincipalId: string | null
+    readonly expectedRevision: number
+    readonly expectedHeadId: string
+    readonly previewId?: string | null }): Promise<{ revision: number; previewId: null } | { revision: null; previewId: string }> {
+    this.assertProjectHost()
+    const before = this.requirePage(request.pageId)
+    const actorId = this.localProjectOwner(before.spaceId)
+    const previewId = await this.registry.previewOperation({ pageId: request.pageId, actorId, expectedHeadId: request.expectedHeadId,
+      op: 'edit', payload: { assigneePrincipalId: request.assigneePrincipalId, taskRevision: request.expectedRevision },
+      previewId: request.previewId ?? null })
+    if (previewId !== null) return { revision: null, previewId }
+    const saved = await this.registry.assignTask(request.pageId, request.expectedRevision, request.assigneePrincipalId, actorId)
+    const assigned = this.requirePage(request.pageId).assigneeAgentId
+    if (before.sessionId != null && assigned !== null && assigned !== before.assigneeAgentId) {
+      await this.registry.stampAssignment(before.sessionId, assigned, this.sessionSeq(before.sessionId) ?? 0)
+    }
+    return { revision: saved.revision, previewId: null }
+  }
+
+  /**
    * Replace the task agreement used by future runs.
    * @param request - task agreement with the revision read by the caller.
    * @returns the stored objective and acknowledged agreement revision.
@@ -2755,6 +2788,9 @@ export class SpaceController extends TypertRemoteService {
     readonly failedChecks?: readonly { code: string
       message: string }[] }): Promise<{ objective: string
     revision: number }> {
+    this.assertProjectHost()
+    const { spaceId } = this.requirePage(request.pageId)
+    const actorId = this.localProjectOwner(spaceId)
     const saved = await this.registry.saveTask(request.pageId, request.expectedRevision, {
       ...(request.objective === undefined ? {} : { objective: request.objective }),
       ...(request.acceptanceCriteria === undefined ? {} : { acceptanceCriteria: request.acceptanceCriteria }),
@@ -2765,7 +2801,8 @@ export class SpaceController extends TypertRemoteService {
       ...(request.cancelReason === undefined ? {} : { cancelReason: request.cancelReason }),
       ...(request.reopenReason === undefined ? {} : { reopenReason: request.reopenReason }),
       ...(request.failedChecks === undefined ? {} : { failedChecks: [...request.failedChecks] }),
-    })
+    }, undefined, actorId)
+    await this.registry.recordTaskChange(spaceId, actorId, 'task-agreement', request.pageId)
     return { objective: saved.objective, revision: saved.revision }
   }
 

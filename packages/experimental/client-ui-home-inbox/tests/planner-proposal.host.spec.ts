@@ -53,7 +53,7 @@ it('offers native proposals only in the authorized Agent scope and ties writes t
   expect(assertWorkSetPage).toHaveBeenLastCalledWith(work.id, 'delegated-task', 'write')
   expect([...domain.table('blocks').entries()]).toEqual([[blockId, {
     id: blockId, title: inputs.title, kind: 'proposal', spaceId: work.spaceId, principalId: member.id, proposedBy: work.aiMemberId,
-    start: '2026-04-20T08:00:00.000Z', end: '2026-04-20T08:30:00.000Z', taskId: 'delegated-task',
+    start: '2026-04-20T08:00:00.000Z', end: '2026-04-20T08:30:00.000Z', taskId: 'delegated-task', revision: 1,
   }]])
 
   getSessionWorkSet.mockReturnValue(undefined)
