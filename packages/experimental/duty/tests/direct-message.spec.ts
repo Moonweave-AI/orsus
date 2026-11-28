@@ -24,6 +24,14 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
 })
 
+interface ResidentPatch {
+  state?: 'active' | 'archived'
+  quietHours?: CronWindow[]
+  /** `null` leaves the charter without a daily token limit. */
+  dailyTokenLimit?: number | null
+  chatDuty?: boolean
+}
+
 interface Host {
   ctx: Context
   clock: ReturnType<typeof createFakeClock>
@@ -34,14 +42,14 @@ interface Host {
   opening: { run: () => Promise<void> | void }
   status: { current: Agent['status'] }
   injected: UserMessage[]
-  setResident(patch: { state?: 'active' | 'archived'; quietHours?: CronWindow[]; dailyTokenLimit?: number; chatDuty?: boolean } | undefined): void
+  setResident(patch: ResidentPatch | undefined): void
 }
 
-function charter(quietHours: CronWindow[], dailyTokenLimit: number, duties: DutySpec[]): Charter {
+function charter(quietHours: CronWindow[], dailyTokenLimit: number | null, duties: DutySpec[]): Charter {
   return {
     residentId: ada, revision: 1, role: { title: 'Analyst' }, purpose: 'Answer', domains: [], accountabilities: [], duties,
     autonomy: { read: 4, 'write-domain': 1, task: 1, 'message-agent': 1, 'message-human': 1, 'external-send': 1, 'merge-deploy': 1, spend: 1, workforce: 0 },
-    budget: { dailyTokenLimit }, scopes: [], escalation: [mika], quietHours, presetId: 'default',
+    budget: dailyTokenLimit === null ? {} : { dailyTokenLimit }, scopes: [], escalation: [mika], quietHours, presetId: 'default',
     personaPage: { spaceId: 's', pageId: 'p' }, kpis: [],
   }
 }
@@ -68,9 +76,14 @@ async function boot(config: Partial<Config> = {}, memory?: Pick<MemoryService, '
   const host: Host = {
     ctx, clock, queued: [], topics: [], threads: [], injected: [], opening: { run: () => {} }, status: { current: 'idle' },
     setResident: (patch) => {
-      view = patch === undefined ? undefined : {
+      if (patch === undefined) {
+        view = undefined
+        return
+      }
+      const limit = patch.dailyTokenLimit === undefined ? 100 : patch.dailyTokenLimit
+      view = {
         id: ada, name: 'Ada', state: patch.state ?? 'active', charterRevision: 1, createdAt: 0,
-        charter: charter(patch.quietHours ?? [], patch.dailyTokenLimit ?? 100, patch.chatDuty === true ? [chatDuty] : []),
+        charter: charter(patch.quietHours ?? [], limit, patch.chatDuty === true ? [chatDuty] : []),
       }
     },
   }
@@ -197,6 +210,66 @@ describe('direct-message route', () => {
     const unpriced = (await h.ctx.duties.usageSince(ada, new Date('2026-11-10T00:00:00.000Z'))).find(turn => turn.turn === 2)
     expect(unpriced).toEqual({ sessionId: thread.id, turn: 2, tokens: 40, at: unpriced?.at })
     expect(h.queued).toHaveLength(2)
+  })
+
+  it('charges a turn to the newest delivery of its thread, even when the host clock stepped back', async () => {
+    const h = await boot()
+    await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    vi.spyOn(h.clock, 'now').mockReturnValue(new Date('2026-11-10T09:00:00.000Z'))
+    await h.ctx.duties.deliverDirectMessage(direct('m2'))
+    vi.mocked(h.clock.now).mockRestore()
+    const service = h.ctx.duties as DutyServiceImpl
+    const thread = h.ctx.sessions.create(SessionId('session-chat:c1'))
+    answer(thread, 1, 1, { inputTokens: 3, outputTokens: 4 })
+    await service.drain()
+    const rows = await h.ctx.duties.ledger(ada, { directMessages: true })
+    expect(rows.filter(row => row.usage !== undefined).map(row => new Date(row.createdAt).toISOString()))
+      .toEqual(['2026-11-10T10:00:00.000Z'])
+    await expect(h.ctx.duties.usageSince(ada, new Date(Date.now() + 60_000))).resolves.toEqual([])
+    await expect(h.ctx.duties.usageSince(ResidentId('res-other'), new Date(0))).resolves.toEqual([])
+  })
+
+  it('attributes usage through the thread binding of a Session, and of the Session itself when it has none', async () => {
+    const h = await boot()
+    await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    h.ctx.provide('residentBindings', {
+      boundResidentId: (id: SessionId) => id === SessionId('session-chat:c1') ? ada : undefined,
+    })
+    const service = h.ctx.duties as DutyServiceImpl
+    const thread = h.ctx.sessions.create(SessionId('session-chat:c1'))
+    const child = h.ctx.sessions.create(SessionId('child'), { meta: { parentSession: thread.id } })
+    const unrelated = h.ctx.sessions.create(SessionId('unbound'))
+    answer(child, 1, 1, { inputTokens: 5, outputTokens: 5 })
+    answer(unrelated, 1, 1, { inputTokens: 50, outputTokens: 50 })
+    await service.drain()
+    await expect(h.ctx.duties.usageSince(ada, new Date(0))).resolves.toMatchObject([{ sessionId: child.id, tokens: 10 }])
+  })
+
+  it('reports a usage sample it could not store, and records nothing after the service stops', async () => {
+    const h = await boot()
+    await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    const service = h.ctx.duties as DutyServiceImpl
+    const thread = h.ctx.sessions.create(SessionId('session-chat:c1'))
+    const logged = vi.spyOn(Object.getPrototypeOf(h.ctx.logger) as typeof h.ctx.logger, 'error').mockImplementation(() => {})
+    h.ctx.provide('residentBindings', { boundResidentId: () => { throw new Error('bindings unavailable') } })
+    answer(thread, 1, 1, { inputTokens: 1, outputTokens: 1 })
+    await service.drain()
+    expect(logged.mock.calls.flat().join(' ')).toContain("usage of session 'session-chat:c1' turn 1 was not recorded")
+    await expect(h.ctx.duties.usageSince(ada, new Date(0))).resolves.toEqual([])
+    service.dispose()
+    logged.mockClear()
+    answer(thread, 2, 1, { inputTokens: 1, outputTokens: 1 })
+    await service.drain()
+    expect(logged).not.toHaveBeenCalled()
+    await expect(h.ctx.duties.usageSince(ada, new Date(0))).resolves.toEqual([])
+    logged.mockRestore()
+  })
+
+  it('admits a resident whose charter names no daily token limit', async () => {
+    const h = await boot()
+    h.setResident({ dailyTokenLimit: null })
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'activated' })
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'activated' })
   })
 
   it('applies workforce admission, globally and per resident', async () => {
