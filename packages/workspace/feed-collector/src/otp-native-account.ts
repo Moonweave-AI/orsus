@@ -183,9 +183,7 @@ export abstract class OtpNativeAccount<
       this.setSendResult(pending, reply)
       this.pending = pending
       return structuredClone(pending.view)
-    } finally {
-      if (this.beginning === abort) this.beginning = undefined
-    }
+    } finally { this.beginning = undefined }
   }
 
   /** Resend after the owner completed the attempt's current challenge. */

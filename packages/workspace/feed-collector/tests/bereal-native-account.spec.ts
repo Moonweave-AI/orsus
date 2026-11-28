@@ -293,3 +293,15 @@ it('renews within the native one-minute token window without changing account or
   const last = f.requests.at(-1)
   expect(new Headers(last?.init?.headers).get('authorization')).toBe('Bearer renewed-access-token-fixture-000001')
 })
+
+it('erases nothing but still reports disconnection when no grant record was ever stored', async () => {
+  const f = fixture()
+  expect(await f.account.disconnect()).toBe(true)
+  expect(await f.account.connection()).toBeUndefined()
+})
+
+it('reports a storage error when the credential store cannot be read', async () => {
+  const f = fixture()
+  f.hooks.afterRead = async () => { throw new Error('store offline') }
+  await expect(f.account.connection()).rejects.toMatchObject({ code: 'storage' })
+})

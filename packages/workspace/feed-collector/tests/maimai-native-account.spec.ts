@@ -1,5 +1,6 @@
 import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
 import { afterEach, expect, it, vi } from 'vitest'
+import { FeedAccountError } from '../src/account-errors.ts'
 import { MaimaiNativeAccount } from '../src/maimai-native-account.ts'
 import { maimaiNativeMobile, resolveMaimaiNativeClient, type MaimaiNativeClient } from '../src/maimai-native-protocol.ts'
 import { parseMaimaiNativePage } from '../src/maimai-native-collections.ts'
@@ -379,4 +380,89 @@ it('does not accept recommendation fallback when the subscription state is missi
   f.json({ result: 'ok', data: [{ ejid: 'native_job_123456', position: 'A job' }] })
   f.json({ result: 'ok', data: { sub_state: false } })
   await expect(account.collect('job-subscriptions', new AbortController().signal, key, 20)).rejects.toMatchObject({ code: 'unavailable' })
+})
+
+it('refuses to construct an account with a non-positive request or attempt bound', () => {
+  const f = fixture()
+  for (const [request, attempt] of [[0, 60_000], [1000, 0], [1.5, 60_000], [1000, Number.NaN]] as const) {
+    expect(() => new MaimaiNativeAccount(f.store, f.lifetime.signal, client, request, attempt, f.fetcher)).toThrow(FeedAccountError)
+  }
+})
+
+it('rejects a second begin, finish or disconnect while one is already running', async () => {
+  const f = fixture()
+  const account = f.account()
+  let release: () => void = () => {}
+  f.replies.push(() => new Promise<Response>((resolve) => { release = () => { resolve(Response.json({ result: 'ok', error_code: 0 })) } }))
+  const first = account.begin('86', '13800000000')
+  await vi.waitFor(() => { expect(f.fetcher).toHaveBeenCalledTimes(1) })
+  await expect(account.begin('86', '13900000000')).rejects.toMatchObject({ code: 'busy' })
+  release()
+  const attempt = await first
+  let verify: () => void = () => {}
+  f.replies.push(() => new Promise<Response>((resolve) => {
+    verify = () => { resolve(Response.json({ result: 'ok', type: '1', info: { token: 't', user: { mmid: 'm', id: 1, realname: 'Owner' } } })) }
+  }))
+  const finishing = account.finish(attempt.state, '123456')
+  await vi.waitFor(() => { expect(f.fetcher).toHaveBeenCalledTimes(2) })
+  await expect(account.finish(attempt.state, '123456')).rejects.toMatchObject({ code: 'busy' })
+  await expect(account.answerChallenge(attempt.state, { kind: 'yidun', validation: 'v' })).rejects.toMatchObject({ code: 'busy' })
+  verify()
+  await finishing
+  const disconnecting = account.disconnect()
+  await expect(account.disconnect()).rejects.toMatchObject({ code: 'busy' })
+  await expect(disconnecting).resolves.toBe(true)
+})
+
+it('rejects a challenge answer for an attempt that is not waiting on a challenge', async () => {
+  const f = fixture()
+  const account = f.account()
+  f.sent()
+  const attempt = await account.begin('86', '13800000000')
+  await expect(account.answerChallenge(attempt.state, { kind: 'yidun', validation: 'v' })).rejects.toMatchObject({ code: 'invalid-input' })
+  expect(f.fetcher).toHaveBeenCalledTimes(1)
+})
+
+it('settles a replacement as expired when the stored grant is gone after the write', async () => {
+  const f = fixture()
+  const store = { readRecord: f.store.readRecord,
+    modifyRecord: async (...args: Parameters<typeof f.store.modifyRecord>) => {
+      const saved = await f.store.modifyRecord(...args)
+      f.records.clear()
+      return saved
+    } }
+  const account = new MaimaiNativeAccount(store, f.lifetime.signal, client, 1000, 60_000, f.fetcher)
+  f.sent()
+  const attempt = await account.begin('86', '13800000000')
+  f.granted()
+  await expect(account.finish(attempt.state, '123456')).rejects.toMatchObject({ code: 'expired' })
+  expect(await account.connection()).toBeUndefined()
+})
+
+it('drops a read whose grant generation changed while the request was in flight', async () => {
+  const f = fixture()
+  const account = f.account()
+  f.sent()
+  const attempt = await account.begin('86', '13800000000')
+  f.granted()
+  await account.finish(attempt.state, '123456')
+  const key = (await account.accountKey())!
+  f.replies.push(() => {
+    f.records.clear()
+    return Response.json({ result: 'ok', feeds: [] })
+  })
+  expect(await account.read('following', {}, new AbortController().signal, key)).toBeNull()
+})
+
+it('reports a failing subscription lookup while the account stays connected', async () => {
+  const f = fixture()
+  const account = f.account()
+  f.sent()
+  const attempt = await account.begin('86', '13800000000')
+  f.granted()
+  await account.finish(attempt.state, '123456')
+  const key = (await account.accountKey())!
+  f.json({ result: 'ok', data: [{ ejid: 'native_job_123456', position: 'A job' }] })
+  f.json({ result: 'error', error_code: 1 })
+  await expect(account.collect('job-subscriptions', new AbortController().signal, key, 20)).rejects.toBeInstanceOf(FeedAccountError)
 })

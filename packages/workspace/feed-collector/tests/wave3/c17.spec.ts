@@ -109,6 +109,30 @@ describe('wave 3 group c17', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
+  it('skips Keylol and Yiche entries without a title and falls back to the retweeted text on Xueqiu', async () => {
+    const untitled = 'id="normalthread_7"><span>no title link</span>'
+    expect(keylol.parse!(`${untitled}${keylolRow('8', '有标题')}`)).toEqual([
+      { id: '8', title: '有标题', url: 'https://keylol.com/t8-1-1' },
+    ])
+    expect(yiche.parse!('<div class="article-item point-content"></div><div class="article-item point-content"><h2 class="title"><a href="https://news.yiche.com/hao/wenzhang/9/">新闻稿</a></h2></div>'))
+      .toEqual([{ id: 'article-9', title: '新闻稿', url: 'https://news.yiche.com/hao/wenzhang/9/', summary: '文章' }])
+    const publishedAt = new Date(1_793_881_428_000).toISOString()
+    const row = (id: number, extra: Record<string, unknown>): Record<string, unknown> =>
+      ({ id, user_id: 2705899565, created_at: 1_793_881_428_000, ...extra })
+    const fetch = vi.fn<typeof globalThis.fetch>(async input => requestUrl(input) === 'https://www.xueqiu.com/'
+      ? anonymousHome()
+      : Response.json({ statuses: [
+        row(1, { retweeted_status: { title: '转发标题' } }),
+        row(2, { retweeted_status: { description: '转发描述' } }),
+        row(3, { retweeted_status: {} }),
+        row(4, {}),
+      ] }))
+    expect(await xueqiu.readFixed!(xueqiu.resolve('2705899565', 'F5')!, fetch)).toEqual([
+      { id: '1', title: '转发标题', url: 'https://www.xueqiu.com/2705899565/1', publishedAt },
+      { id: '2', title: '转发描述', url: 'https://www.xueqiu.com/2705899565/2', publishedAt },
+    ])
+  })
+
   it('stops Xueqiu, Keylol, and Yiche reads that are not the expected document', async () => {
     const user = xueqiu.resolve('2705899565', 'F5')!
     const waf = vi.fn<typeof globalThis.fetch>(async () => anonymousHome('<html aliyun_waf></html>'))

@@ -255,3 +255,53 @@ it('rejects malformed followed membership and native anonymous rejection without
   f.profile(); f.json({ ...followedPage, vecItem: [] })
   expect(await account.collect('F2', signal(), key)).toEqual([])
 })
+
+it('refuses a non-positive timeout or response limit before creating the account', () => {
+  const f = fixture()
+  for (const [request, attempt, bytes] of [[0, 60000, 1048576], [5000, 0, 1048576], [5000, 60000, 1.5]] as const) {
+    expect(() => new DoubanNativeAccount(f.store, signal(), request, attempt, bytes, f.fetcher)).toThrow(
+      expect.objectContaining({ code: 'invalid-input' }) as Error)
+  }
+})
+
+it('serializes transitions: a second begin, finish or disconnect during one is refused as busy', async () => {
+  const f = fixture(), account = f.create()
+  const first = account.begin()
+  const second = account.begin()
+  const disconnecting = account.disconnect()
+  await expect(second).rejects.toMatchObject({ code: 'busy' })
+  await expect(disconnecting).rejects.toMatchObject({ code: 'busy' })
+  const attempt = await first
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  f.replies.push(async () => { await gate; return Response.json({ code: 0, request: { code: 0, data: {} } }) })
+  const finishing = account.finish(attempt.state, callback())
+  await vi.waitFor(() => { expect(f.fetcher).toHaveBeenCalled() })
+  await expect(account.finish(attempt.state, callback())).rejects.toMatchObject({ code: 'busy' })
+  await expect(account.begin(true)).rejects.toMatchObject({ code: 'busy' })
+  release?.()
+  await expect(finishing).rejects.toBeDefined()
+})
+
+it('refuses to commit an attempt whose starting generation was replaced meanwhile', async () => {
+  const f = fixture(), account = f.create(), stale = await account.begin()
+  const other = f.create(), winning = await other.begin()
+  f.grant('4294967954'); f.profile('4294967954')
+  await other.finish(winning.state, callback())
+  const stored = await other.accountKey()
+  f.grant('4294967954'); f.profile('4294967954')
+  await expect(account.finish(stale.state, callback())).rejects.toMatchObject({ code: 'expired' })
+  expect(await other.accountKey()).toBe(stored)
+})
+
+it('returns no items when the grant is disconnected while a read is in flight', async () => {
+  const f = fixture(), account = f.create(), attempt = await account.begin()
+  f.grant(); f.profile(); await account.finish(attempt.state, callback())
+  const key = (await account.accountKey())!
+  f.replies.push(async () => {
+    void account.disconnect()
+    return Response.json({ code: 0, request: { code: 0, data: { musicid: '4294967954', name: 'Fixture listener' } } })
+  })
+  f.json({ idList: [], exSongTypeList: [] })
+  expect(await account.collect('F6', signal(), key)).toBeNull()
+})

@@ -173,7 +173,7 @@ export async function callBeRealUnary<T>(
     const reply = messages.root.lookupType(messages.responseType)
     value = reply.toObject(reply.decode(bytes), { defaults: true, longs: Number })
   } catch (error) {
-    if (!(error instanceof Error)) throw error
+    void error // protobufjs reports malformed bytes with a library-specific message; the owner sees only `protocol`.
     throw new FeedAccountError('protocol')
   }
   const parsed = messages.schema.safeParse(value)

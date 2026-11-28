@@ -42,17 +42,10 @@ export function textContent(node: Node): string {
  */
 export function* walkNodes(root: Node, skip?: (node: Node) => boolean): Iterable<Node> {
   const pending = [root]
-  while (pending.length) {
-    const node = pending.pop()
-    if (!node) break
+  for (let node = pending.pop(); node; node = pending.pop()) {
     if (skip?.(node)) continue
     yield node
-    if ('childNodes' in node) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        const child = node.childNodes[i]
-        if (child) pending.push(child)
-      }
-    }
+    if ('childNodes' in node) pending.push(...node.childNodes.toReversed())
   }
 }
 
