@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+/** Space page destinations and source files send their commands through the SQLite-backed Store. */
+import { useSyncExternalStore } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { en, type SpaceKey } from '../src/client/locales.ts'
+import { SpacePage } from '../src/client/SpacePage.tsx'
+import { SpaceScreenStore } from '../src/client/store.ts'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import type { SpaceSourceEditorProps } from '../src/client/SpaceSourceEditor.tsx'
+import { api } from './space-api.ts'
+
+// The Lexical source editor has its own suite; this stand-in raises each page-level callback.
+vi.mock('../src/client/SpaceSourceEditor.tsx', () => ({ SpaceSourceEditor: (props: SpaceSourceEditorProps) => <div>
+  <textarea aria-label={`source ${props.title}`} value={props.draft?.text ?? props.text}
+    onChange={(event) => { props.onChange(event.target.value, props.revisionId) }} />
+  <button type="button" onClick={props.onRetry}>source-retry</button>
+  <button type="button" onClick={() => { void props.onDiscard() }}>source-discard</button>
+  <button type="button" onClick={() => { props.onRewrite?.({ text: 'const', start: 0, end: 1 }) }}>source-rewrite</button>
+  <button type="button" onClick={() => { props.onSelect?.('const', 0, 1, { start: 0, end: 5 }) }}>source-select</button>
+  <button type="button" onClick={() => { props.onRun?.() }}>source-run</button>
+</div> }))
+
+const hosts: Awaited<ReturnType<typeof api>>[] = []
+afterEach(async () => { cleanup(); for (const host of hosts.splice(0)) await host.dispose() })
+function t(key: SpaceKey, values?: Record<string, string | number>): string {
+  let text: string = en[key]
+  for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
+type Props = Parameters<typeof SpacePage>[0]
+
+async function fixture(extra: Partial<Props> = {}) {
+  const host = await api(); hosts.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.createSpace('Destinations')
+  const spaceId = store.getSnapshot().spaceId!
+  const unexpected = async (): Promise<never> => { throw new Error('Not requested in this scenario') }
+  const openFiles = vi.fn()
+  const release = vi.fn()
+  const docks: (() => boolean)[] = []
+  const props: Props = {
+    claimDock: (requestClose) => { docks.push(requestClose); return release }, closePeek: () => {},
+    useTaskPeeks: selector => selector(0), peekCard: () => {}, openFiles,
+    useResource: () => ({ status: 'loading', value: undefined, failure: undefined }),
+    requestNativeReview: unexpected, controlNativeProject: unexpected, openTeamCollaboration: unexpected,
+    resolveContentReference: unexpected, loadContentReferences: async () => ({ candidates: [], truncated: false }),
+    openGraphDataReference: unexpected, openContentReference: unexpected, loadDirectories: async () => [], pickDirectory: unexpected,
+    loadPermissionPresets: host.loadPermissionPresets,
+    loadModels: async () => ({ groups: [], failures: [], defaultModelRef: null }) as object as Awaited<ReturnType<Props['loadModels']>>,
+    actions: createSpaceActions(store), t, useViewRendererKinds: selector => selector([]),
+    useSpace: selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())),
+    renderSlot: () => null, renderFactorySlot: () => null, openPage: () => {}, openSession: () => {}, startChat: () => {},
+    ...extra,
+  } as Props
+  const mount = () => render(<SpacePage {...props} />)
+  return { host, store, spaceId, mount, actions: props.actions, openFiles, release, docks }
+}
+const click = async (element: HTMLElement): Promise<void> => { await act(async () => { fireEvent.click(element) }) }
+
+it('opens each destination offered by the Space home menu', async () => {
+  const { store, mount, openFiles } = await fixture()
+  await act(async () => { store.navigate('home') })
+  mount()
+  const more = async (label: SpaceKey): Promise<void> => {
+    await click(screen.getByRole('button', { name: en['space.more'] }))
+    await click(screen.getByRole('menuitem', { name: en[label] }))
+  }
+  await more('space.browseFiles')
+  expect(openFiles).toHaveBeenCalledOnce()
+  await more('help.entry')
+  const help = screen.getByRole('dialog', { name: en['help.entry'] })
+  expect(help.textContent).toContain(en.help)
+  await click(within(help).getByRole('button', { name: en['confirm.cancel'] }))
+  await more('external.new')
+  const external = within(screen.getByRole('dialog', { name: en['external.new'] }))
+  fireEvent.change(external.getByRole('textbox', { name: en['external.title'] }), { target: { value: 'Reference site' } })
+  fireEvent.change(external.getByRole('textbox', { name: en['external.uri'] }), { target: { value: 'https://example.com/a' } })
+  await click(external.getByRole('button', { name: en['create.action'] }))
+  await waitFor(() => { expect(store.getSnapshot().snapshot?.pages.map(page => page.title)).toContain('Reference site') })
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  await act(async () => { store.navigate('home') })
+  await more('shell.templates')
+  expect(screen.getByRole('heading', { name: en['shell.templates'] })).toBeTruthy()
+})
+
+it('seeds meeting and plan pages from the Space home', async () => {
+  const { host, store, spaceId, mount } = await fixture()
+  await act(async () => { store.navigate('home') })
+  mount()
+  for (const [button, title, heading] of [['space.meetingPage', 'space.meetingPage', 'space.meetingAgenda'],
+    ['space.planPage', 'space.planPage', 'space.planGoals']] as const) {
+    await act(async () => { store.navigate('home') })
+    await click(screen.getByRole('button', { name: new RegExp(`^${en[button]}`) }))
+    await waitFor(() => {
+      const snapshot = host.space.snapshot(spaceId)
+      const page = snapshot.pages.find(item => item.title === en[title])
+      expect(snapshot.revisions.find(revision => revision.id === page?.headRevisionId)?.text).toContain(`## ${en[heading]}`)
+    })
+  }
+})
+
+it('saves, discards, rewrites, and discusses a code page through its source editor', async () => {
+  const { host, store, spaceId, mount, actions, release, docks } = await fixture()
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+    mediaType: 'text/typescript', text: 'const ready = true' })
+  await store.refresh()
+  await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+  const save = vi.spyOn(actions, 'saveDocument')
+  const retry = vi.spyOn(actions, 'retryDocument')
+  const discard = vi.spyOn(actions, 'discardDocumentDraft')
+  const rewrite = vi.spyOn(actions, 'requestRevision')
+  const view = mount()
+  const source = await screen.findByRole('textbox', { name: 'source app.ts' })
+  await act(async () => { fireEvent.change(source, { target: { value: 'const ready = false' } }) })
+  expect(save).toHaveBeenCalledWith(created.page.id, 'const ready = false', [], created.revision.id)
+  await click(screen.getByRole('button', { name: 'source-retry' }))
+  expect(retry).toHaveBeenCalledWith(created.page.id)
+  await click(screen.getByRole('button', { name: 'source-discard' }))
+  expect(discard).toHaveBeenCalledWith(created.page.id)
+  await click(screen.getByRole('button', { name: 'source-rewrite' }))
+  expect(rewrite).toHaveBeenLastCalledWith(created.page.id, { text: 'const', start: 0, end: 1, unit: 'line' })
+  await click(screen.getByRole('button', { name: 'source-run' }))
+  expect(rewrite).toHaveBeenLastCalledWith(created.page.id, expect.objectContaining({ text: 'app.ts', allowWrite: false }))
+  await click(screen.getByRole('button', { name: 'source-select' }))
+  await waitFor(() => { expect(docks).toHaveLength(1) })
+  expect(screen.getByRole('complementary', { name: en['comment.action'] })).toBeTruthy()
+  await act(async () => { docks[0]!() })
+  await waitFor(() => { expect(release).toHaveBeenCalled() })
+  expect(screen.queryByRole('complementary', { name: en['comment.action'] })).toBeNull()
+  view.unmount()
+})
+
+it('changes a page audience and access rule from its permissions panel', async () => {
+  const { host, store, spaceId, mount } = await fixture()
+  await act(async () => { await store.createPage('content', 'Access notes'); store.show('page') })
+  mount()
+  await click((await screen.findAllByRole('button', { name: en['page.menu'] })).at(-1)!)
+  await click(screen.getByRole('menuitem', { name: en['page.permissions'] }))
+  const dialog = within(screen.getByRole('dialog', { name: en['page.permissions'] }))
+  const choose = async (label: string, option: string): Promise<void> => {
+    await click(dialog.getByRole('button', { name: new RegExp(`^${label}`) }))
+    await click(screen.getByRole('menuitem', { name: option }))
+  }
+  await choose(en['shell.audience'], en['audience.private'])
+  await choose(en.acl, en['acl.restrict'])
+  await waitFor(() => {
+    const snapshot = host.space.snapshot(spaceId)
+    const page = snapshot.pages.find(item => item.title === 'Access notes')!
+    expect(page.aclMode).toBe('restrict')
+    expect(snapshot.pageMeta.find(item => item.pageId === page.id)?.audience).toBe('private')
+  })
+})
+
+it('counts loaded revisions in the history drawer', async () => {
+  const { store, mount } = await fixture()
+  await act(async () => { await store.createPage('content', 'History notes'); store.show('page') })
+  mount()
+  await click((await screen.findAllByRole('button', { name: en['page.menu'] })).at(-1)!)
+  await click(screen.getByRole('menuitem', { name: en.revisions }))
+  await waitFor(() => {
+    expect(screen.getByRole('dialog', { name: en.revisions }).textContent).toContain(t('space.revisionCount.one', { count: 1 }))
+  })
+})
+
+it('creates a member with a listed model from the new member form', async () => {
+  const { actions, store, mount } = await fixture({ loadModels: async () => ({ failures: [], defaultModelRef: 'provider/model',
+    groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model' }] }] }) as object as
+    Awaited<ReturnType<Props['loadModels']>> })
+  const save = vi.spyOn(actions, 'saveAgent')
+  await act(async () => { store.show('agent') })
+  mount()
+  const dialog = within(await screen.findByRole('dialog', { name: en['agent.new'] }))
+  fireEvent.change(dialog.getByRole('textbox', { name: en['agent.createName'] }), { target: { value: ' Analyst ' } })
+  fireEvent.change(dialog.getByRole('textbox', { name: en['agent.instructions'] }), { target: { value: 'Cite sources.' } })
+  await click(dialog.getByRole('button', { name: en['agent.model'] }))
+  await click(screen.getByRole('menuitemradio', { name: 'Model' }))
+  await click(dialog.getByRole('button', { name: en['create.action'] }))
+  await waitFor(() => {
+    expect(store.getSnapshot().snapshot?.agents.map(agent => agent.name)).toContain('Analyst')
+  })
+  expect(save).toHaveBeenCalledWith({ name: 'Analyst', modelId: 'provider/model', instructions: 'Cite sources.', duty: '',
+    avatar: { kind: 'monogram' } })
+})
+
+it('returns home from the trash and reaches settings from the Space directory', async () => {
+  const { store, mount, openFiles } = await fixture()
+  await act(async () => { store.show('trash') })
+  mount()
+  await click(await screen.findByRole('button', { name: en['space.returnHome'] }))
+  expect(screen.getByRole('button', { name: en['space.more'] })).toBeTruthy()
+  await act(async () => { store.show('all') })
+  await click(screen.getAllByRole('button', { name: new RegExp(en['settings.heading']) })[0]!)
+  await waitFor(() => { expect(screen.getByRole('tab', { name: en['space.general'] })).toBeTruthy() })
+  expect(openFiles).not.toHaveBeenCalled()
+})
+
+it('adds a mounted folder from the folder settings by browsing and by an unlinked directory', async () => {
+  const pick = vi.fn<Props['pickDirectory']>(async () => null)
+  const { actions, store, mount } = await fixture({ pickDirectory: pick, loadDirectories: async () => [
+    { id: 'unlinked-directory', title: 'Field data', path: '/data/field' },
+  ] as object as Awaited<ReturnType<Props['loadDirectories']>> })
+  const attach = vi.fn(async () => false)
+  vi.spyOn(actions, 'mountDirectory').mockImplementation(attach)
+  await act(async () => { store.show('settings-folders') })
+  mount()
+  await click(await screen.findByRole('button', { name: en['mount.browse'] }))
+  expect(pick).toHaveBeenCalled()
+  await click(await screen.findByRole('button', { name: new RegExp(`^${en['mount.existing']}`) }))
+  await click(screen.getByRole('menuitem', { name: 'Field data · /data/field' }))
+  expect(attach).toHaveBeenCalledWith('unlinked-directory', 'Field data')
+})
