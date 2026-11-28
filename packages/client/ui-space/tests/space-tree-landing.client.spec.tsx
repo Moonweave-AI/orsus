@@ -53,7 +53,8 @@ it('lists documents with one child level, saves folding, and creates a child fro
   expect(visited).toEqual(['home'])
   expect(within(nav).queryByRole('button', { name: new RegExp(zh['space.pageTrash']) })).toBeNull()
 
-  fireEvent.click(within(nav).getByRole('button', { name: t('nav.collapse', { title: 'Methods' }) }))
+  const methods = nav.querySelector<HTMLElement>('[data-tree-name="Methods"]')!
+  fireEvent.click(methods.querySelector('[data-tree-toggle]')!)
   expect(within(nav).queryByRole('button', { name: 'Calibration' })).toBeNull()
   expect(createSpaceTreeStore().source.getSnapshot().closedBranches).toEqual([parentId])
 

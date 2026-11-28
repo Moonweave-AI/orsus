@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronsUpDownOutlineRegular, IconChevronRightOutlineRegular,
   IconDatabaseOutlineRegular, IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular,
-  IconSettingsOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip,
+  IconSettingsOutlineRegular, IconTrashOutlineRegular, Menu, Tooltip, TreeRow, useTreeKeys,
   type MenuEntry,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
@@ -64,6 +64,7 @@ export function SpaceSidebar({ wide, useSpace, useSpaceTree, actions, t, navigat
 Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
 & Pick<SpaceInjected, 'useSpace' | 'useSpaceTree' | 'actions' | 't' | 'navigate' | 'openPage' | 'setSpaceTreeOpen' | 'setSpaceBranchOpen'>): ReactNode {
   const screen = useSpace(value => value)
+  const treeKeys = useTreeKeys()
   const open = useSpaceTree(value => value.open)
   const closedBranches = useSpaceTree(value => value.closedBranches)
   const current = screen.spaces.find(space => space.id === screen.spaceId && !space.archived)
@@ -81,13 +82,15 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
       navigate('page')
     })
   }
-  const row = (page: SpaceDirectoryPage, child = false): ReactNode => <button type="button" className={css.entry}
-    data-child={child || undefined} aria-current={reading && screen.pageId === page.id ? 'page' : undefined}
-    onClick={() => { openPage(page.id) }}>
-    {page.icon !== null ? <SpaceIconValue value={page.icon} size={14} /> : page.organizationRole === 'database'
-      ? <IconDatabaseOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
-    <span>{displayPageTitle(page.title, t('page.new'))}</span>
-  </button>
+  const row = (page: SpaceDirectoryPage, child = false, branch: { readonly expanded: boolean } | null = null): ReactNode => {
+    const title = displayPageTitle(page.title, t('page.new'))
+    return <TreeRow name={title} depth={child ? 1 : 0} kind={branch === null ? 'leaf' : 'branch'} expanded={branch?.expanded ?? false}
+      selected={reading && screen.pageId === page.id} toggleLabel={t(branch?.expanded === true ? 'nav.collapse' : 'nav.expand', { title })}
+      icon={page.icon !== null ? <SpaceIconValue value={page.icon} size={14} /> : page.organizationRole === 'database'
+        ? <IconDatabaseOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
+      onOpen={() => { openPage(page.id) }}
+      {...(branch === null ? {} : { onToggle: () => { setSpaceBranchOpen(page.id, !branch.expanded) } })} />
+  }
   const add = (page: SpaceDirectoryPage): ReactNode => snapshot?.creatableParentPageIds.includes(page.id) === true
     && <button type="button" className={css.add} aria-label={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })}
       title={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })} onClick={() => { create(page.id) }}>
@@ -105,18 +108,13 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
         {snapshot?.canCreateRoot === true && <Tooltip label={t('page.new')} portal><button type="button" className={css.iconButton}
           aria-label={t('page.new')} onClick={() => { create(null) }}><IconPlusOutlineRegular size={14} /></button></Tooltip>}
       </div>
-      {open && <ul className={css.rows}>
+      {open && <ul className={css.rows} onKeyDown={treeKeys}>
         {roots.map((page) => {
           const children = documents.filter(child => child.parentId === page.id)
           const expanded = !closedBranches.includes(page.id)
           return <li key={page.id}>
             <div className={css.item}>
-              {children.length > 0 && <button type="button" className={css.branch} aria-expanded={expanded}
-                aria-label={t(expanded ? 'nav.collapse' : 'nav.expand', { title: displayPageTitle(page.title, t('page.new')) })}
-                onClick={() => { setSpaceBranchOpen(page.id, !expanded) }}>
-                {expanded ? <IconChevronDownOutlineRegular size={11} /> : <IconChevronRightOutlineRegular size={11} />}
-              </button>}
-              {row(page)}
+              {row(page, false, children.length > 0 ? { expanded } : null)}
               {add(page)}
             </div>
             {expanded && children.length > 0 && <ul className={css.rows}>{children.map(child => <li key={child.id}>
