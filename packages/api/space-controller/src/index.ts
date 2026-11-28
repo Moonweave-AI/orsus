@@ -29,6 +29,7 @@ import { SessionId } from '@moonweaveai/dsh-session'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session/types'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
+import type { RemoteErrorDetailsMap } from '@moonweaveai/dsh-typert-protocol'
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface TypertRemoteEventSelection {
@@ -2724,8 +2725,11 @@ export class SpaceController extends TypertRemoteService {
       return await start()
     } catch (error) {
       if (!(error instanceof SpaceStateError)) throw error
-      const reason = error.code === 'directory-run/unavailable' ? 'unavailable' : error.code === 'directory-run/inactive'
-        ? 'inactive' : error.code === 'directory-run/widening' ? 'widening' : undefined
+      const reasons: Partial<Record<SpaceStateError['code'], RemoteErrorDetailsMap['space/directory-run-refused']['reason']>> = {
+        'directory-run/unavailable': 'unavailable', 'directory-run/inactive': 'inactive', 'directory-run/widening': 'widening',
+        'directory-run/unwritable': 'unwritable', 'directory-run/read-only': 'read-only',
+      }
+      const reason = reasons[error.code]
       if (reason === undefined) throw error
       throw new RemoteError('space/directory-run-refused', error.message, { reason }, { cause: error })
     }
@@ -2844,18 +2848,26 @@ export class SpaceController extends TypertRemoteService {
         this.registry.assertWorkSetPage(set.id, pageId, 'write')
         this.registry.assertPageAction(pageId, authorizedBy, 'write')
         assertWritable(set.toolPreset)
-        const saved = await this.registry.withWorkSetPage(set.id, pageId, 'write',
-          () => this.saveText({ pageId, expectedHeadId, text, actorId: authorizedBy }))
-        if (saved.revision === null) throw new Error(`human confirmation is required for preview ${saved.previewId}`)
-        await this.registry.appendOutput(run.id, saved.revision.id)
-        await this.registry.recordTeamActivity(set.spaceId, run.ownerPrincipalId, 'write-page', pageId, `Saved revision ${saved.revision.id}`)
-        return { revisionId: saved.revision.id }
+        const previewId = await this.registry.previewOperation({ pageId, actorId: authorizedBy, expectedHeadId,
+          op: 'edit', payload: { text }, previewId: null })
+        if (previewId !== null) throw new Error(`human confirmation is required for preview ${previewId}`)
+        const saved = await this.registry.commitDirectoryRunText({ runId: run.id, pageId, expectedHeadId, text }, () => {
+          assertAllowed(tools.tools.write.definition)
+          assertWritable(requireWork().set.toolPreset)
+        })
+        await this.registry.recordTeamActivity(set.spaceId, run.ownerPrincipalId, 'write-page', pageId, `Saved revision ${saved.id}`)
+        return { revisionId: saved.id }
       },
       status: async (phase, message) => {
         const work = requireWork()
         if (message.trim() === '') throw new Error('a task update needs an explanation')
         if (phase !== 'submitted') {
-          await this.registry.setRunPhase(work.run.id, phase, message, null)
+          // A pause or any other run change queued ahead of this one makes the report stale.
+          await this.registry.setRunPhase(work.run.id, phase, message, null, { expectedRevision: work.run.revision,
+            authorize: () => {
+              requireWork()
+              assertAllowed(tools.tools.status.definition)
+            } })
           return { phase }
         }
         const items = this.writtenOutputs(work.run, work.authorizedBy, message,
@@ -2865,6 +2877,7 @@ export class SpaceController extends TypertRemoteService {
           if (current.set.id !== work.set.id || current.authorizedBy !== work.authorizedBy) {
             throw new SpaceStateError('page/forbidden', 'the submitting attempt authorization changed')
           }
+          assertAllowed(tools.tools.status.definition)
           assertWritable(current.set.toolPreset)
           this.assertOutputsCurrent(current.set.id, current.authorizedBy, items)
         }
@@ -2872,10 +2885,15 @@ export class SpaceController extends TypertRemoteService {
         return { phase }
       },
     })
-    const withdraw = host.grantTools({ agentId: run.ownerPrincipalId, sessionId, tools: tools.definitions,
+    const grant = host.grantTools({ agentId: run.ownerPrincipalId, sessionId, tools: Object.values(tools.tools),
       open: () => this.directoryRunOpen(run.id, sessionId) })
+    /** The owner's restrictions, repeated where a change is stored so one imposed during the call still applies. */
+    function assertAllowed(definition: { readonly name: string }): void {
+      const reason = grant.refusal(definition)
+      if (reason !== undefined) throw new SpaceStateError('page/forbidden', reason)
+    }
     const dispose = async () => { await tools.dispose()
-      withdraw() }
+      grant.withdraw() }
     this.executionTools.set(sessionId, dispose)
     agent.ctx.effect(() => async () => {
       if (this.executionTools.get(sessionId) !== dispose) return
@@ -4318,6 +4336,10 @@ export class SpaceController extends TypertRemoteService {
     const run = this.registry.getRun(runId)
     if (this.registry.getRunWorkSet(runId).authorizedBy !== actorId) {
       throw new SpaceStateError('directory-run/unavailable', 'only the person who started this run can resume it')
+    }
+    // The run keeps its paused or waiting state, so it can resume once the agent's limits allow the work.
+    if (this.registry.directoryRunHost(run.spaceId, run.ownerPrincipalId)?.canWork(run.ownerPrincipalId) === false) {
+      throw new SpaceStateError('directory-run/read-only', 'this agent\'s autonomy limits do not let it read and write pages')
     }
     const live = run.sessionId === null ? undefined : this.ctx.get('agents')?.get(SessionId(run.sessionId))
     if (run.sessionId === null || live !== undefined && live.status !== 'idle') {

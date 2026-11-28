@@ -106,8 +106,8 @@ import { databaseSystemFields } from './public-types.ts'
 import type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 export type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 import type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost } from './public-types.ts'
-export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost, SpaceDirectoryRunTool,
-  SpaceDirectoryRunToolGrant } from './public-types.ts'
+export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunGrant, SpaceDirectoryRunGrantedTool,
+  SpaceDirectoryRunHost, SpaceDirectoryRunTool, SpaceDirectoryRunToolGrant } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunReview, RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
@@ -413,7 +413,7 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
     super(message, options)
   }
 }
@@ -463,6 +463,8 @@ interface OperationWrites {
 
 interface RevisionOptions {
   preconditions?: PageWritePreconditions
+  /** Store the revision and record it as this run's output in one transaction that first repeats the run's check. */
+  runCommit?: { runId: string; check: () => void }
   /** Commit directory bytes after validating the head under the page write queue. */
   writeMountedFile?: () => Promise<{ digest: string; byteSize: number }>
   origin?: RevisionRecord['origin']
@@ -1529,6 +1531,32 @@ export default class SpaceRegistry extends Service {
     return this.exclusive(`page:${pageId}`, () => this.commitRevision(pageId, expectedHeadId, body, options))
   }
 
+  /**
+   * Store one directory run's page text. The write waits for run, task, and tree changes already queued and holds
+   * those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage
+   * transaction that advances the page head and records the run output, so a refused write stores nothing.
+   * @param input - run, writable page, displayed head, and replacement text.
+   * @param authorize - the caller's synchronous restrictions, repeated inside that transaction.
+   * @returns the new head.
+   * @throws SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.
+   */
+  async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string },
+    authorize: () => void): Promise<Stored<RevisionRecord>> {
+    const { runId, pageId, expectedHeadId, text } = input
+    const check = (): string => {
+      this.assertDirectoryRunOpen(runId)
+      const set = this.getRunWorkSet(runId)
+      this.assertWorkSetPage(set.id, pageId, 'write')
+      authorize()
+      const { authorizedBy } = set
+      if (authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
+      this.assertPageAction(pageId, authorizedBy, 'write')
+      return authorizedBy
+    }
+    return this.exclusive('run-state', () => this.exclusive('tree', () => this.exclusive(`page:${pageId}`,
+      () => this.commitRevision(pageId, expectedHeadId, { text }, { authorPrincipalId: check(), runCommit: { runId, check } }))))
+  }
+
   private async commitRevision(pageId: string, expectedHeadId: string, body: { text?: string | null; digest?: string | null },
     options: RevisionOptions, parentWrites?: OperationWrites): Promise<Stored<RevisionRecord>> {
     const page = this.requirePage(pageId)
@@ -1551,16 +1579,36 @@ export default class SpaceRegistry extends Service {
       if (mounted !== undefined) completed.push({ targetId: pageId, result: 'written', message: 'mounted file bytes written',
         status: 'succeeded', errorCode: null })
       const previous = this.requireRevision(expectedHeadId)
-      const revision = await this.putRevision(pageId, expectedHeadId, previous.sequence, options.mediaType ?? page.mediaType,
+      const draft = this.draftRevision(pageId, expectedHeadId, previous.sequence, options.mediaType ?? page.mediaType,
         body.text ?? null, mounted?.digest ?? body.digest ?? null, { ...options,
           ...(mounted === undefined ? {} : { byteSize: mounted.byteSize }) })
-      writtenRevisionIds.push(revision.id)
-      await this.requirePages().update(pageId, current => ({
+      const revision = { id: draft.id, ...draft.record }
+      const advance = (current: PageRecord): PageRecord => ({
         ...current,
         mediaType: options.mediaType ?? current.mediaType,
         headRevisionId: revision.id,
         updatedAt: revision.createdAt,
-      }))
+      })
+      const runCommit = options.runCommit
+      if (runCommit === undefined) {
+        await this.requireRevisions().put(draft.id, draft.record)
+        writtenRevisionIds.push(revision.id)
+        await this.requirePages().update(pageId, advance)
+      } else {
+        await this.requireDomain().transaction((tx) => {
+          runCommit.check()
+          const current = this.requirePage(pageId)
+          if (current.headRevisionId !== expectedHeadId) {
+            throw new SpaceRevisionConflictError(pageId, expectedHeadId, current.headRevisionId)
+          }
+          const { id, ...run } = this.requireRun(runCommit.runId)
+          tx.table('revisions').put(draft.id, draft.record)
+          tx.table('pages').put(pageId, advance(current))
+          tx.table('runs').put(id, { ...run, revision: run.revision + 1,
+            outputRevisionIds: [...run.outputRevisionIds, draft.id] })
+        })
+        writtenRevisionIds.push(revision.id)
+      }
       completed.push({ targetId: pageId, result: 'written', message: 'page head advanced', status: 'succeeded', errorCode: null })
       if (page.kind === 'agent') {
         const instructions = revision.text ?? ''
@@ -4691,6 +4739,17 @@ export default class SpaceRegistry extends Service {
       throw new SpaceStateError('directory-run/unavailable', 'this agent has no connected runtime that can execute tasks')
     }
     this.assertPageAction(agent.pageId, actorId, 'read')
+    if (this.directoryRunHost(this.requirePage(agent.pageId).spaceId, agent.id)?.canWork(agent.id) !== true) {
+      throw new SpaceStateError('directory-run/read-only', 'this agent\'s autonomy limits do not let it read and write pages; '
+        + 'raise its read and write levels to 2 or higher, or release its cap, in Organization')
+    }
+  }
+
+  /** A directory run writes only ordinary text pages, never a persona, file, database, or external page. */
+  private directoryRunMayWrite(pageId: string, page: PageRecord): boolean {
+    return page.bodyKind === 'prose' && page.kind !== 'agent' && page.organizationRole !== 'database'
+      && this.requireDatabases().get(pageId) === undefined
+      && !this.spaceDirectoryAgents(page.spaceId).some(agent => agent.pageId === pageId)
   }
 
   /** Refuse every request field that would reach beyond the task page, confirmed inputs, and declared outputs. */
@@ -4718,6 +4777,9 @@ export default class SpaceRegistry extends Service {
       if (page.bodyKind === 'mount-file') {
         throw new SpaceStateError('directory-run/widening', `a run of this agent cannot use the mounted file '${page.title}'; remove it from the task inputs and outputs`)
       }
+      if (action === 'write' && !this.directoryRunMayWrite(pageId, page)) {
+        throw new SpaceStateError('directory-run/unwritable', `a run of this agent writes only ordinary text pages; '${page.title}' cannot be the task page or a declared output`)
+      }
       this.assertPageAction(pageId, actorId, action)
       return { pageId, title: page.title }
     }
@@ -4743,8 +4805,12 @@ export default class SpaceRegistry extends Service {
     if (agent?.runnable !== true || this.requirePages().get(agent.pageId)?.lifecycle !== 'active') {
       throw new SpaceStateError('directory-run/inactive', 'the agent is paused, archived, or unavailable, so the run grants no access')
     }
+    const task = this.requirePage(run.taskPageId)
+    if (task.assigneeAgentId !== run.ownerPrincipalId) {
+      throw new SpaceStateError('page/forbidden', 'the task is no longer assigned to this agent')
+    }
     const { authorizedBy } = this.getRunWorkSet(runId)
-    if (authorizedBy === null || this.requirePage(run.taskPageId).lifecycle !== 'active') {
+    if (authorizedBy === null || task.lifecycle !== 'active') {
       throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
     }
     this.requireEditor(run.spaceId, authorizedBy)
@@ -4789,7 +4855,7 @@ export default class SpaceRegistry extends Service {
     const listed = set.writablePageIds.includes(pageId) || (action === 'read' && set.readablePageIds.includes(pageId))
     // No space-wide, subtree, or run-output expansion applies to a directory run.
     if (set.runId !== null && this.requireRuns().get(set.runId)?.assigneeSource === 'directory') {
-      return listed && page.bodyKind !== 'mount-file'
+      return listed && (action === 'read' ? page.bodyKind !== 'mount-file' : this.directoryRunMayWrite(pageId, page))
     }
     const member = set.aiMemberId === null ? null : this.getAgent(set.aiMemberId)
     if ((action === 'read' && set.spaceReadable && (member === null || member?.readableScope === 'space'))
@@ -6751,7 +6817,7 @@ export default class SpaceRegistry extends Service {
     if (taken) throw new Error(`path '${relativePath}' is already a page in this space`)
   }
 
-  private async putRevision(
+  private draftRevision(
     pageId: string,
     predecessorId: string | null,
     previousSequence: number,
@@ -6771,7 +6837,7 @@ export default class SpaceRegistry extends Service {
       externalUri?: string | null
       syncCursor?: string | null
     } = {},
-  ): Promise<Stored<RevisionRecord>> {
+  ): { id: string; record: RevisionRecord } {
     const id = randomUUID()
     const blocks = options.blocks !== undefined ? [...options.blocks] : text === null ? [] : [{ id: randomUUID(),
       type: 'paragraph' as const, text }]
@@ -6796,8 +6862,13 @@ export default class SpaceRegistry extends Service {
       lastSyncedAt: options.syncCursor === undefined || options.syncCursor === null ? null : new Date().toISOString(),
       createdAt: new Date().toISOString(),
     }
-    await this.requireRevisions().put(id, revision)
-    return { id, ...revision }
+    return { id, record: revision }
+  }
+
+  private async putRevision(...args: Parameters<typeof this.draftRevision>): Promise<Stored<RevisionRecord>> {
+    const { id, record } = this.draftRevision(...args)
+    await this.requireRevisions().put(id, record)
+    return { id, ...record }
   }
 
   private async replaceReferences(pageId: string, spaceId: string, text: string | null, sourceRevisionId: string): Promise<void> {

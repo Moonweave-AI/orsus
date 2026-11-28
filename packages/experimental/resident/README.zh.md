@@ -59,7 +59,7 @@ kind: "package-reference"
 
 `requireReadIsolation`（默认 `false`；随附的组织配置设为 `true`；需要 `requireToolPolicy`）在没有沙箱策略执行读取隔离时拒绝所有常驻代理的工具调用。
 
-提供方可以通过 `residentToolPolicy.admit({ sessionId, residentId, tools, open })` 为单个会话准入特定工具。准入只匹配该常驻代理该会话中完全相同的已注册定义对象，仅在 `open()` 返回 true 时生效，并随其释放函数或策略停用而移除。准入冻结和读取隔离会先行检查，仍然可以拒绝。`residentToolPolicy.admitted(agent, definition)` 供其他检查关口识别这类调用。
+提供方可以通过 `residentToolPolicy.admit({ sessionId, residentId, plugin, tools, open })` 为单个会话准入特定工具，`tools` 中的每一项将一个定义与其声明的 `read` 或 `write` 效果配对。准入只匹配该常驻代理该会话中完全相同的已注册定义对象，并随其释放函数或策略停用而移除。它只免除插件权限和定义认证要求：准入冻结、读取隔离、缺少策略委托以及 `open()` 返回 false 仍然拒绝，委托的自治规则按声明的效果评估。`admitted(agent, definition)` 供该委托识别这类调用。`recheck(agent, definition)` 返回拒绝原因，供紧邻提交前使用；`permits(residentId, effect)` 报告常设限制；委托未提供限制时两者都按拒绝处理。
 
 当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`DSH_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `dsh-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。凭据提供方所改写文件的 `<file>.*` 同级文件同样被拒绝。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
 

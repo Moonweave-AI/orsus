@@ -296,15 +296,44 @@ export class AutonomyServiceImpl implements AutonomyService {
     return true
   }
 
+  /**
+   * Compute the restrictions on a task owner's admitted tool, whose class the admission fixes. The charter, duty,
+   * task, and persistent cap levels, a spent trigger budget, and unavailable turn state apply as for any call.
+   * The untrusted-input limit does not: the admission already names the only pages the call can reach.
+   * @param agent - calling Agent.
+   * @param actionClass - `read` or `write-domain`, from the admitted effect.
+   * @param charter - the calling resident's charter.
+   * @returns every level that went into the result.
+   */
+  evaluateAdmitted(agent: Agent, actionClass: 'read' | 'write-domain', charter: Charter): AutonomyEvaluation {
+    return this.levels(agent, { kind: 'class', actionClass }, actionClass, charter, false)
+  }
+
+  /**
+   * The lowest level the charter and the persistent cap allow, before any turn limit.
+   * @param actionClass - class of the call.
+   * @param charter - the resident's charter.
+   * @returns the standing ceiling.
+   */
+  standingLevel(actionClass: ActionClass, charter: Charter): AutonomyLevel {
+    return effectiveLevel(charter.autonomy[actionClass], [this.capOf(charter.residentId)?.level], false)
+  }
+
   /** @inheritdoc */
   evaluate(
     agent: Agent, toolName: string, input: unknown, charter: Charter, effect?: ToolEffect, tool?: Readonly<ToolDefinition>,
   ): AutonomyEvaluation {
     const classification = this.classifyEffect(agent, toolName, input, charter, effect, tool)
+    return this.levels(agent, classification, classification.actionClass, charter, true)
+  }
+
+  private levels(
+    agent: Agent, classification: ActionClassification, actionClass: ActionClass, charter: Charter, limitUntrusted: boolean,
+  ): AutonomyEvaluation {
     const state = this.current(agent.session)
     const turn = state?.limits
     const untrusted = state?.verified !== true || (state.byPrompt && this.historyUnverified(agent.session))
-    const charterLevel = charter.autonomy[classification.actionClass]
+    const charterLevel = charter.autonomy[actionClass]
     const capLevel = this.capOf(charter.residentId)?.level
     return {
       available: state !== null,
@@ -319,7 +348,7 @@ export class AutonomyServiceImpl implements AutonomyService {
       untrusted,
       effectiveLevel: state === null || this.budgetSpent(agent.session)
         ? 0
-        : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride, capLevel], untrusted),
+        : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride, capLevel], limitUntrusted && untrusted),
     }
   }
 }

@@ -237,17 +237,36 @@ export interface SpaceDirectoryRunTool {
   readonly name: string
 }
 
+/** One run tool and what a call of it does, so the owner applies its restrictions for that effect. */
+export interface SpaceDirectoryRunGrantedTool {
+  /** Exact registered definition. A copy or a same-named definition is not admitted. */
+  readonly definition: SpaceDirectoryRunTool
+  /** `write` when any call of the tool can change stored state. */
+  readonly effect: 'read' | 'write'
+}
+
 /** The tools one open directory run adds to its dedicated Session. */
 export interface SpaceDirectoryRunToolGrant {
   readonly agentId: string
   readonly sessionId: string
-  /** Exact registered definitions. A copy or a same-named definition is not admitted. */
-  readonly tools: readonly SpaceDirectoryRunTool[]
+  readonly tools: readonly SpaceDirectoryRunGrantedTool[]
   /**
    * Check the run at the time of one tool call.
    * @returns whether the run still grants its pages.
    */
   readonly open: () => boolean
+}
+
+/** The owner's standing admission of one run's tools. */
+export interface SpaceDirectoryRunGrant {
+  /** Withdraw only this admission. */
+  withdraw(): void
+  /**
+   * Check synchronously, while a running tool body stores its change, that the owner still allows that change.
+   * @param tool - admitted definition whose body is running.
+   * @returns the owner's reason for refusing, or undefined when the change may be stored.
+   */
+  refusal(tool: SpaceDirectoryRunTool): string | undefined
 }
 
 /** Runtime of directory agents that can execute task runs. */
@@ -262,12 +281,20 @@ export interface SpaceDirectoryRunHost {
    */
   openSession(agentId: string, runId: string): Promise<string>
   /**
-   * Admit exactly these definitions in exactly this Session past the owner's tool policy, which otherwise
-   * stays unchanged. The owner keeps refusing them while the agent itself is refused tool use or `open` is false.
-   * @param grant - Session, definitions, and use-time run check.
-   * @returns disposer that withdraws the admission.
+   * Report whether the owner's standing limits let the agent both read and write pages. Space refuses to start or
+   * resume a run otherwise.
+   * @param agentId - directory agent.
+   * @returns false when every such run could only fail.
    */
-  grantTools(grant: SpaceDirectoryRunToolGrant): () => void
+  canWork(agentId: string): boolean
+  /**
+   * Admit exactly these definitions in exactly this Session although they carry no plugin permission. The owner's
+   * other restrictions still apply to them, and every other tool is unaffected. The owner keeps refusing them while
+   * the agent itself is refused tool use or `open` is false.
+   * @param grant - Session, definitions, and use-time run check.
+   * @returns the admission's withdrawal and commit-time check.
+   */
+  grantTools(grant: SpaceDirectoryRunToolGrant): SpaceDirectoryRunGrant
 }
 
 /** Owner of agent identities that Space does not store. */

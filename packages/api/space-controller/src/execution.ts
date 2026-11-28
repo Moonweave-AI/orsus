@@ -227,16 +227,21 @@ export function installSpaceTools(ctx: Context, agent: Agent, execution: SpaceEx
  * @param ctx - effect context retaining this installation.
  * @param agent - the run's dedicated Session agent.
  * @param execution - operations that check the run's grant on every call.
- * @returns the registered definitions, for the owner's tool policy to admit, and their disposer.
+ * @returns each registered definition with its effect, for the owner's tool policy to admit, and their disposer.
  */
 export function installDirectoryRunTools(ctx: Context, agent: Agent,
   execution: Pick<SpaceExecution, 'list' | 'read' | 'write' | 'status'>):
-{ definitions: readonly ToolDefinition[]; dispose: () => Promise<void> } {
+{ tools: Record<'list' | 'read' | 'write' | 'status', { definition: ToolDefinition; effect: 'read' | 'write' }>
+  dispose: () => Promise<void> } {
   const scoped = agent.ctx.extend({})
   const requireCaller = callerCheck(agent)
-  const definitions = [listTool(requireCaller, execution), readTool(requireCaller, execution),
-    writeTool(requireCaller, execution), statusTool(requireCaller, execution)]
-  const undo = definitions.map(definition => scoped.tools.register(definition))
-  return { definitions,
+  const tools = {
+    list: { definition: listTool(requireCaller, execution), effect: 'read' },
+    read: { definition: readTool(requireCaller, execution), effect: 'read' },
+    write: { definition: writeTool(requireCaller, execution), effect: 'write' },
+    status: { definition: statusTool(requireCaller, execution), effect: 'write' },
+  } as const
+  const undo = Object.values(tools).map(item => scoped.tools.register(item.definition))
+  return { tools,
     dispose: ctx.effect(() => () => { for (const dispose of undo.reverse()) dispose() }, 'space.directoryRunTools') }
 }

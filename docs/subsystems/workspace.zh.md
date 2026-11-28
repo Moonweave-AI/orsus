@@ -2657,6 +2657,17 @@ async setDeleted(spaceId: string, deleted: boolean): Promise<Stored<SpaceRecord>
 async appendRevision( pageId: string, expectedHeadId: string, body: { text?: string | null; digest?: string | null }, options: RevisionOptions = {}, ): Promise<Stored<RevisionRecord>>
 
 /**
+ * Store one directory run's page text. The write waits for run, task, and tree changes already queued and holds
+ * those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage
+ * transaction that advances the page head and records the run output, so a refused write stores nothing.
+ * @param input - run, writable page, displayed head, and replacement text.
+ * @param authorize - the caller's synchronous restrictions, repeated inside that transaction.
+ * @returns the new head.
+ * @throws SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.
+ */
+async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string }, authorize: () => void): Promise<Stored<RevisionRecord>>
+
+/**
  * Copy an older revision forward as a new head.
  * The caller may supply a mount writer, executed after checking the head under the page write queue.
  * @param pageId - page id.

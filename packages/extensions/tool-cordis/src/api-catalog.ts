@@ -4317,24 +4317,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Host registration available only when the Resident composition requires tool policy.',
     methods: [
       {
-        signature: 'register(guard: ResidentToolGuard): () => void',
+        signature: 'register(guard: ResidentToolGuard, restrictions?: ResidentAdmissionRestrictions): () => void',
         description: 'Install the policy delegate. An empty registration denies bound calls.',
-        parameters: [{ name: 'guard', description: 'synchronous authorization of a resolved body.' }],
+        parameters: [{ name: 'guard', description: 'synchronous authorization of a resolved body.' }, { name: 'restrictions', description: 'the delegate\'s later checks of admitted definitions; without them those are refused.' }],
         returns: 'the disposer for this exact delegate.',
         throws: ['when the owner is closing or a delegate is already installed.'],
       },
       {
         signature: 'admit(admission: ResidentToolAdmission): () => void',
-        description: 'Admit exact definitions in one resident Session without consulting the policy delegate. Freeze, archive, and read isolation still refuse them, `open` is checked at every call, and every other call is unaffected.',
+        description: 'Admit exact definitions in one resident Session. An admission replaces the definition\'s plugin permission and effect lease; freeze, archive, read isolation, and the delegate\'s other restrictions still apply, `open` is checked at every call, and every other call is unaffected.',
         parameters: [{ name: 'admission', description: 'Session, definitions, and use-time check.' }],
         returns: 'the disposer that withdraws this admission.',
         throws: ['when the owner is closing.'],
       },
       {
-        signature: 'admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean',
-        description: 'Report whether an admission decides this definition for this Agent, open or not, so a policy gate that runs before the body leaves the decision to the body check.',
+        signature: 'admitted(agent: Agent, tool: Readonly<ToolDefinition>): ResidentAdmittedTool | undefined',
+        description: 'Describe the admission that covers this definition for this Agent, open or not.',
         parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'tool', description: 'resolved definition.' }],
-        returns: 'whether an admission covers the exact Session and definition.',
+        returns: 'the admitted facts, or undefined when no admission covers the exact Session and definition.',
+      },
+      {
+        signature: 'recheck(agent: Agent, tool: Readonly<ToolDefinition>): string | undefined',
+        description: 'Check synchronously, while storing the effect of an admitted body, that the admission and the resident\'s restrictions still allow it.',
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'tool', description: 'admitted definition whose body is running.' }],
+        returns: 'a denial reason, or undefined when the change may still be stored.',
+      },
+      {
+        signature: 'permits(resident: ResidentId, effect: ToolEffect): boolean',
+        description: 'Report whether a resident could run admitted calls with this effect, before any turn limits.',
+        parameters: [{ name: 'resident', description: 'resident to check.' }, { name: 'effect', description: 'what the calls do.' }],
+        returns: 'false when the resident is frozen or its standing limits refuse every such call.',
       },
     ],
   },
@@ -6454,6 +6466,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Append a revision when the caller still sees the current head.',
         parameters: [{ name: 'pageId', description: 'page to revise.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'body', description: 'next text or digest.' }, { name: 'options', description: 'revision metadata and optional serialized filesystem writer.' }],
         returns: 'the new revision.',
+      },
+      {
+        signature: 'async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string }, authorize: () => void): Promise<Stored<RevisionRecord>>',
+        description: 'Store one directory run\'s page text. The write waits for run, task, and tree changes already queued and holds those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage transaction that advances the page head and records the run output, so a refused write stores nothing.',
+        parameters: [{ name: 'input', description: 'run, writable page, displayed head, and replacement text.' }, { name: 'authorize', description: 'the caller\'s synchronous restrictions, repeated inside that transaction.' }],
+        returns: 'the new head.',
+        throws: ['SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.'],
       },
       {
         signature: 'async restoreRevision(pageId: string, revisionId: string, options: Pick<RevisionOptions, \'writeMountedFile\' | \'mountId\' | \'preconditions\' | \'authorPrincipalId\'> & { expectedHeadId?: string } = {}): Promise<Stored<RevisionRecord>>',
@@ -14133,6 +14152,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResidentAdmissionPrecondition {\n    deny(residentId: ResidentId): string | undefined;\n}',
   },
   {
+    name: 'ResidentAdmissionRestrictions',
+    declaration: 'export interface ResidentAdmissionRestrictions {\n    recheck(agent: Agent, tool: Readonly<ToolDefinition>, resident: ResidentId): string | undefined;\n    permits(resident: ResidentId, effect: ToolEffect): boolean;\n}',
+  },
+  {
+    name: 'ResidentAdmittedDefinition',
+    declaration: 'export interface ResidentAdmittedDefinition {\n    readonly definition: {\n        readonly name: string;\n    };\n    readonly effect: ToolEffect;\n}',
+  },
+  {
+    name: 'ResidentAdmittedTool',
+    declaration: 'export interface ResidentAdmittedTool {\n    readonly plugin: string;\n    readonly effect: ToolEffect;\n    readonly lease: symbol;\n}',
+  },
+  {
     name: 'ResidentChange',
     declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'reactivated\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'activated\';\n    readonly resident: ResidentView;\n};',
   },
@@ -14166,7 +14197,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResidentToolAdmission',
-    declaration: 'export interface ResidentToolAdmission {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly tools: readonly {\n        readonly name: string;\n    }[];\n    readonly open: () => boolean;\n}',
+    declaration: 'export interface ResidentToolAdmission {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly plugin: string;\n    readonly tools: readonly ResidentAdmittedDefinition[];\n    readonly open: () => boolean;\n}',
   },
   {
     name: 'ResidentToolGuard',
@@ -15337,8 +15368,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceDirectoryAgent {\n    readonly id: string;\n    readonly name: string;\n    readonly pageId: string;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n    readonly runnable?: boolean;\n}',
   },
   {
+    name: 'SpaceDirectoryRunGrant',
+    declaration: 'export interface SpaceDirectoryRunGrant {\n    withdraw(): void;\n    refusal(tool: SpaceDirectoryRunTool): string | undefined;\n}',
+  },
+  {
+    name: 'SpaceDirectoryRunGrantedTool',
+    declaration: 'export interface SpaceDirectoryRunGrantedTool {\n    readonly definition: SpaceDirectoryRunTool;\n    readonly effect: \'read\' | \'write\';\n}',
+  },
+  {
     name: 'SpaceDirectoryRunHost',
-    declaration: 'export interface SpaceDirectoryRunHost {\n    openSession(agentId: string, runId: string): Promise<string>;\n    grantTools(grant: SpaceDirectoryRunToolGrant): () => void;\n}',
+    declaration: 'export interface SpaceDirectoryRunHost {\n    openSession(agentId: string, runId: string): Promise<string>;\n    canWork(agentId: string): boolean;\n    grantTools(grant: SpaceDirectoryRunToolGrant): SpaceDirectoryRunGrant;\n}',
   },
   {
     name: 'SpaceDirectoryRunTool',
@@ -15346,7 +15385,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceDirectoryRunToolGrant',
-    declaration: 'export interface SpaceDirectoryRunToolGrant {\n    readonly agentId: string;\n    readonly sessionId: string;\n    readonly tools: readonly SpaceDirectoryRunTool[];\n    readonly open: () => boolean;\n}',
+    declaration: 'export interface SpaceDirectoryRunToolGrant {\n    readonly agentId: string;\n    readonly sessionId: string;\n    readonly tools: readonly SpaceDirectoryRunGrantedTool[];\n    readonly open: () => boolean;\n}',
   },
   {
     name: 'SpaceGrantRequest',

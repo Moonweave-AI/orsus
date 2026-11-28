@@ -459,6 +459,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SpaceDirectoryRunHost: '../../packages/workspace/space/README.md#access-and-durable-writes',
   RunAdmissionOptions: '../../packages/workspace/space/README.md#access-and-durable-writes',
   ResidentToolAdmission: '../../packages/experimental/resident/README.md#minimal-configuration',
+  ResidentAdmissionRestrictions: '../../packages/experimental/resident/README.md#minimal-configuration',
+  ResidentAdmittedTool: '../../packages/experimental/resident/README.md#minimal-configuration',
   TeamDispatchRecord: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   TeamMessageRequest: '../../packages/api/space-controller/README.md#teams-requests-and-results',
   PathMembership: 'workspace.md',

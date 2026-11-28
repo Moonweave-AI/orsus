@@ -2225,7 +2225,7 @@ it('runs a directory agent in its dedicated Session with page tools that close w
     defaultPreset: 'workspace-write' })
   await ctx.plugin(AgentLoop, { agents: [] })
   createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
-  const grants: { tools: string[]; open: () => boolean; withdrawn: boolean }[] = []
+  const grants: { tools: string[][]; open: () => boolean; withdrawn: boolean }[] = []
   ctx.effect(() => space.registerAgentDirectory({
     list: spaceId => spaceId === created.id ? [{ id: 'scout', name: 'Scout', pageId: anchor.page.id, status: 'active' }] : [],
     runs: {
@@ -2234,10 +2234,11 @@ it('runs a directory agent in its dedicated Session with page tools that close w
         if (ctx.agents.get(id) === undefined) await ctx.agentLoop.create(id, { provider: 'fixture', model: 'fixture' }, { cwd: root })
         return id
       },
+      canWork: () => true,
       grantTools: ({ tools, open }) => {
-        const grant = { tools: tools.map(tool => tool.name), open, withdrawn: false }
+        const grant = { tools: tools.map(item => [item.definition.name, item.effect]), open, withdrawn: false }
         grants.push(grant)
-        return () => { grant.withdrawn = true }
+        return { withdraw: () => { grant.withdrawn = true }, refusal: () => undefined }
       },
     },
   }))
@@ -2269,7 +2270,8 @@ it('runs a directory agent in its dedicated Session with page tools that close w
   expect(adapter.requests[0]!.tools?.map(tool => tool.name).filter(name => name.startsWith('space_')).sort())
     .toEqual(['space_list', 'space_read', 'space_run_status', 'space_write'])
   expect(grants).toHaveLength(1)
-  expect(grants[0]!.tools.sort()).toEqual(['space_list', 'space_read', 'space_run_status', 'space_write'])
+  expect(grants[0]!.tools).toEqual([['space_list', 'read'], ['space_read', 'read'], ['space_write', 'write'],
+    ['space_run_status', 'write']])
   expect(grants[0]!.open()).toBe(false)
   await expect.poll(() => grants[0]!.withdrawn).toBe(true)
   expect(ctx.tools.get('space_read', agent)).toBeUndefined()
@@ -2303,7 +2305,8 @@ it('closes a directory run on pause and fails the one a Host restart interrupted
         if (ctx.agents.get(id) === undefined) await ctx.agentLoop.create(id, { provider: 'fixture', model: 'fixture' }, { cwd: root })
         return id
       },
-      grantTools: ({ open }) => { grants.push(open); return () => {} },
+      canWork: () => true,
+      grantTools: ({ open }) => { grants.push(open); return { withdraw: () => {}, refusal: () => undefined } },
     },
   }))
   await space.assignTask(task.page.id, 1, 'scout', 'owner')
@@ -2327,4 +2330,94 @@ it('closes a directory run on pause and fails the one a Host restart interrupted
   const second = await boot({ autoReview: false }, true, root)
   await expect.poll(() => second.space.getRun(run.id)).toMatchObject({ phase: 'failed',
     failure: { code: 'directory-run-interrupted' } })
+})
+
+/** Start a directory run whose model script is built from the task page, with an optional owner restriction. */
+async function interruptedWrite(script: (task: { id: string; head: string }) => ConstructorParameters<typeof MockAdapter>[0]) {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const { space: created } = await controller.createSpace({ title: 'Revoked runs' })
+  const page = (title: string, kind: 'content' | 'task' = 'content') =>
+    controller.createPage({ spaceId: created.id, title, kind, bodyKind: 'prose', mediaType: 'text/plain', text: title })
+  const anchor = await page('Scout persona')
+  const task = await page('Survey', 'task')
+  const adapter = new MockAdapter(script({ id: task.page.id, head: task.revision.id }))
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } },
+    defaultPreset: 'workspace-write' })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const owner: { refusal?: string } = {}
+  ctx.effect(() => space.registerAgentDirectory({
+    list: spaceId => spaceId === created.id ? [{ id: 'scout', name: 'Scout', pageId: anchor.page.id, status: 'active' }] : [],
+    runs: {
+      openSession: async (_agentId, runId) => {
+        const id = SessionId(`scout-run-${runId}`)
+        if (ctx.agents.get(id) === undefined) await ctx.agentLoop.create(id, { provider: 'fixture', model: 'fixture' }, { cwd: root })
+        return id
+      },
+      canWork: () => true,
+      grantTools: () => ({ withdraw: () => {}, refusal: () => owner.refusal }),
+    },
+  }))
+  await space.assignTask(task.page.id, 1, 'scout', 'owner')
+  await controller.saveTask({ pageId: task.page.id,
+    expectedRevision: space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)!.revision,
+    objective: 'Check the survey', acceptanceCriteria: 'Save the checked survey' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+  const start = () => controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'scout', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write' })
+  return { ctx, controller, space, adapter, owner, start, taskId: task.page.id, head: task.revision.id }
+}
+
+const writeCall = (task: { id: string; head: string }) =>
+  toolCallResponse('write', 'space_write', { page_id: task.id, expected_head_id: task.head, text: 'Late write' })
+
+it('stores nothing when a directory run is paused while its write is under way', async () => {
+  const run = await interruptedWrite(task => [writeCall(task), textResponse('Done')])
+  const preview = run.space.previewOperation.bind(run.space)
+  // The pause lands after the tool checked the run and before the write is committed.
+  vi.spyOn(run.space, 'previewOperation').mockImplementation(async (input) => {
+    const result = await preview(input)
+    if (input.op === 'edit') await run.space.setRunPhase(run.space.snapshot(run.space.getPage(run.taskId)!.spaceId)
+      .runs[0]!.id, 'paused', null, null)
+    return result
+  })
+  const started = await run.start()
+  await expect.poll(() => run.space.getRun(started.run.id).phase).toBe('paused')
+  await run.ctx.agents.get(SessionId(`scout-run-${started.run.id}`))!.whenIdle()
+  expect(run.space.getPage(run.taskId)!.headRevisionId).toBe(run.head)
+  expect(run.space.getRun(started.run.id)).toMatchObject({ phase: 'paused', outputRevisionIds: [] })
+})
+
+it('stores nothing when the owner restricts the agent while its write is under way', async () => {
+  const run = await interruptedWrite(task => [writeCall(task), textResponse('Done')])
+  const preview = run.space.previewOperation.bind(run.space)
+  vi.spyOn(run.space, 'previewOperation').mockImplementation(async (input) => {
+    const result = await preview(input)
+    if (input.op === 'edit') run.owner.refusal = 'A cap was installed.'
+    return result
+  })
+  const started = await run.start()
+  await expect.poll(() => JSON.stringify(run.adapter.requests.at(-1)?.messages)).toContain('A cap was installed.')
+  expect(run.space.getPage(run.taskId)!.headRevisionId).toBe(run.head)
+  expect(run.space.getRun(started.run.id).outputRevisionIds).toEqual([])
+})
+
+it('does not let a status report undo a pause queued ahead of it', async () => {
+  const run = await interruptedWrite(() => [
+    toolCallResponse('report', 'space_run_status', { phase: 'running', message: 'Still working' }), textResponse('Done')])
+  const setPhase = run.space.setRunPhase.bind(run.space)
+  let paused: Promise<unknown> | undefined
+  vi.spyOn(run.space, 'setRunPhase').mockImplementation((id, phase, label, failure, preconditions) => {
+    if (label === 'Still working') paused = setPhase(id, 'paused', null, null)
+    return setPhase(id, phase, label, failure, preconditions)
+  })
+  const started = await run.start()
+  await expect.poll(() => paused).toBeDefined()
+  await paused
+  await run.ctx.agents.get(SessionId(`scout-run-${started.run.id}`))!.whenIdle()
+  expect(run.space.getRun(started.run.id)).toMatchObject({ phase: 'paused', stageLabel: null })
 })

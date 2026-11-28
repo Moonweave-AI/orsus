@@ -13,7 +13,8 @@ import {
   type ToolExecution,
 } from '@moonweaveai/dsh-tools'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
-import type { AutonomyActionRecord, AutonomyEvaluation, AutonomyService } from './types.ts'
+import type { AutonomyServiceImpl } from './service.ts'
+import type { AutonomyActionRecord, AutonomyEvaluation, AutonomyLevel } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
@@ -110,8 +111,21 @@ function recordOf(exec: ToolExecution, agent: Agent, evaluation: AutonomyEvaluat
  * @param config - policy settings.
  * @returns a disposer that removes the policy registrations.
  */
-export function registerAutonomyEnforcement(ctx: Context, service: AutonomyService, config: AutonomyEnforcementConfig): () => void {
+export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServiceImpl, config: AutonomyEnforcementConfig): () => void {
   const approvals = new WeakMap<ToolExecution, ApprovalReceipt>()
+  /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
+  const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
+
+  /** A task owner's admission stands in for the effect lease; no plugin permission governs it. */
+  function admittedAccess(agent: Agent, definition: Readonly<ToolDefinition>): Access | undefined {
+    const admitted = ctx.get('residentToolPolicy')?.admitted(agent, definition)
+    return admitted === undefined ? undefined
+      : { permission: 'write', effect: admitted.effect, lease: { ...admitted, intrinsic: false } }
+  }
+
+  function evaluateAdmitted(agent: Agent, access: Access, charter: Charter): AutonomyEvaluation {
+    return service.evaluateAdmitted(agent, access.effect === 'read' ? 'read' : 'write-domain', charter)
+  }
 
   /** Undefined means ordinary Agent. Null means a recorded binding without confirmed authority. */
   function charterOf(agent: Agent, resident: ResidentId): Charter | null
@@ -185,17 +199,22 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
 
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
-    // A task owner's admission of this exact definition is decided at the body by the policy seat.
-    if (definition !== undefined && ctx.get('residentToolPolicy')?.admitted(agent, definition) === true) return next()
-    const lease = definition === undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
-    const access = lease === undefined ? undefined : accessOf(exec.name, charter, lease)
+    const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
+    const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
+    const access = admitted ?? (lease === undefined ? undefined : accessOf(exec.name, charter, lease))
     if (access !== undefined && 'code' in access) return deny(access.code, access.reason)
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access?.effect, definition)
+    const evaluation = admitted === undefined
+      ? service.evaluate(agent, exec.name, exec.arguments, charter, access?.effect, definition)
+      : evaluateAdmitted(agent, admitted, charter)
     if (!evaluation.available) return deny('AUTONOMY_UNAVAILABLE', UNAVAILABLE)
     const { classification, effectiveLevel: level } = evaluation
     if (classification.kind === 'scope-violation') return deny('AUTONOMY_SCOPE_VIOLATION', classification.reason)
     const where = `'${exec.name}' (${classification.actionClass}) at autonomy level ${level}`
     if (level === 0) return deny('AUTONOMY_L0', `Not allowed: ${where}.`)
+    // A stored draft cannot be applied to a task run later, so an admitted call at L1 is refused.
+    if (level === 1 && admitted !== undefined) {
+      return deny('AUTONOMY_TASK_L1', `Not executed: ${where}. Task tools need level 2 or higher and are not saved as drafts.`)
+    }
     if (level === 1 || access === undefined) {
       const inbox = service.inbox()
       if (inbox === undefined) {
@@ -276,15 +295,25 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED
 
     // The body check repeats the permission decision, so a skipped or overridden gate cannot widen access.
-    const lease = ctx.tools.effectLease(definition, exec.arguments)
+    const admitted = admittedAccess(agent, definition)
+    const lease = admitted?.lease ?? ctx.tools.effectLease(definition, exec.arguments)
     if (lease === undefined) return UNSUPPORTED
-    const access = accessOf(exec.name, charter, lease)
+    const access = admitted ?? accessOf(exec.name, charter, lease)
     if ('code' in access) return access.reason
-    const evaluation = service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
+    const evaluation = admitted === undefined
+      ? service.evaluate(agent, exec.name, exec.arguments, charter, access.effect, definition)
+      : evaluateAdmitted(agent, admitted, charter)
     if (!evaluation.available) return UNAVAILABLE
+    const enter = (): void => {
+      if (admitted === undefined) return
+      const levels = entered.get(agent) ?? new Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>()
+      entered.set(agent, levels.set(definition, { level: evaluation.effectiveLevel, revision: charter.revision }))
+    }
     const receipt = approvals.get(exec)
     if (receipt === undefined) {
-      return evaluation.effectiveLevel === 4 && !needsHumanApproval(access) ? undefined : APPROVAL_REQUIRED
+      if (evaluation.effectiveLevel !== 4 || needsHumanApproval(access)) return APPROVAL_REQUIRED
+      enter()
+      return undefined
     }
     if (receipt.consumed
       || receipt.access.lease.lease !== lease.lease
@@ -297,7 +326,25 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       || receipt.evaluation.effectiveLevel !== evaluation.effectiveLevel) return APPROVAL_REQUIRED
 
     receipt.consumed = true
+    enter()
     return undefined
+  }, {
+    recheck: (agent, definition, resident) => {
+      const charter = charterOf(agent, resident)
+      const access = admittedAccess(agent, definition)
+      if (charter === null || access === undefined) return UNAVAILABLE
+      const evaluation = evaluateAdmitted(agent, access, charter)
+      const entry = entered.get(agent)?.get(definition)
+      return evaluation.available && entry !== undefined && entry.revision === charter.revision
+        && evaluation.effectiveLevel >= entry.level
+        ? undefined
+        : 'The resident’s authority for this call was reduced while it ran, so its change was not stored.'
+    },
+    // Reading needs L2 as well as writing: lower levels refuse an admitted call.
+    permits: (resident, effect) => {
+      const charter = ctx.residents.get(resident)?.charter
+      return charter !== undefined && service.standingLevel(effect === 'read' ? 'read' : 'write-domain', charter) >= 2
+    },
   })
 
   return () => {

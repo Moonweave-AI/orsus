@@ -13,7 +13,8 @@ afterEach(async () => {
 
 const runs: SpaceDirectoryRunHost = {
   openSession: (_agentId, runId) => Promise.resolve(`resident-${runId}`),
-  grantTools: () => () => {},
+  canWork: () => true,
+  grantTools: () => ({ withdraw: () => {}, refusal: () => undefined }),
 }
 
 async function setup(host: SpaceDirectoryRunHost | null = runs) {
@@ -33,8 +34,9 @@ async function setup(host: SpaceDirectoryRunHost | null = runs) {
     title, kind, bodyKind: 'prose', mediaType: 'text/markdown', text: title, actorId: owner.principalId })).page.id
   const anchor = await page('Scout persona')
   let status: SpaceDirectoryAgent['status'] = 'active'
+  let anchorPage = anchor
   const unregister = registry.registerAgentDirectory({
-    list: spaceId => spaceId === space.id ? [{ id: 'scout', name: 'Scout', pageId: anchor, status }] : [],
+    list: spaceId => spaceId === space.id ? [{ id: 'scout', name: 'Scout', pageId: anchorPage, status }] : [],
     ...(host === null ? {} : { runs: host }),
   })
   const task = await page('Survey', 'task')
@@ -54,7 +56,8 @@ async function setup(host: SpaceDirectoryRunHost | null = runs) {
     return started
   }
   return { registry, space, owner, person, task, input, outside, anchor, request, start, unregister, options: trusted,
-    setStatus: (next: SpaceDirectoryAgent['status']) => { status = next } }
+    setStatus: (next: SpaceDirectoryAgent['status']) => { status = next },
+    setAnchor: (next: string) => { anchorPage = next } }
 }
 
 it('previews and grants exactly the task page and the confirmed inputs', async () => {
@@ -187,4 +190,80 @@ it('lists only directory runs that were executing as interrupted work', async ()
   expect(registry.executingDirectoryRuns().map(item => item.id)).toEqual([run.id])
   await registry.setRunPhase(run.id, 'waiting', null, null)
   expect(registry.executingDirectoryRuns()).toEqual([])
+})
+
+it('refuses to start an agent whose standing limits cannot read and write pages', async () => {
+  const limited = await setup({ ...runs, canWork: () => false })
+  await expect(limited.registry.prepareRecordRun(limited.request(null), limited.options))
+    .rejects.toMatchObject({ code: 'directory-run/read-only' })
+})
+
+it('writes only ordinary text pages, never a persona, file, or database page', async () => {
+  const { registry, space, owner, task, anchor, request, options } = await setup()
+  const file = (await registry.createPage({ spaceId: space.id, title: 'Binary', kind: 'content', bodyKind: 'file',
+    mediaType: 'application/octet-stream', text: null, actorId: owner.principalId })).page.id
+  const database = (await registry.createPage({ spaceId: space.id, title: 'Table', kind: 'organization',
+    organizationRole: 'database', bodyKind: 'prose', mediaType: 'text/plain', text: 'Rows', actorId: owner.principalId })).page.id
+  for (const outputPageId of [anchor, file, database]) {
+    const revision = registry.snapshot(space.id, owner.principalId).taskMeta.find(item => item.pageId === task)?.revision ?? 1
+    await registry.saveTask(task, revision, { outputPageId })
+    await expect(registry.prepareRecordRun(request(null, owner.principalId), options))
+      .rejects.toMatchObject({ code: 'directory-run/unwritable' })
+  }
+})
+
+const text = (runId: string, pageId: string, expectedHeadId: string) => ({ runId, pageId, expectedHeadId, text: 'Changed' })
+
+it('stops writing a page that became a persona page during the run', async () => {
+  const { registry, task, start, setAnchor, anchor } = await setup()
+  const { run, workSet } = await start()
+  const head = registry.getPage(task)?.headRevisionId ?? ''
+  setAnchor(task)
+  expect(() => { registry.assertWorkSetPage(workSet.id, task, 'write') }).toThrow('outside the current authorized')
+  await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {})).rejects.toThrow('outside the current authorized')
+  setAnchor(anchor)
+  expect(registry.getPage(task)?.headRevisionId).toBe(head)
+})
+
+it('stores the page head and run output together, and nothing when the commit check refuses', async () => {
+  const { registry, task, start } = await setup()
+  const { run } = await start()
+  const head = registry.getPage(task)?.headRevisionId ?? ''
+  const history = registry.listRevisions(task).length
+  let checks = 0
+  // The first check runs when the write leaves the queue; the second runs inside the storage transaction.
+  await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {
+    if (++checks === 2) throw new Error('capped')
+  })).rejects.toThrow('capped')
+  expect(registry.getPage(task)?.headRevisionId).toBe(head)
+  expect(registry.listRevisions(task)).toHaveLength(history)
+  const saved = await registry.commitDirectoryRunText(text(run.id, task, head), () => {})
+  expect(registry.getPage(task)?.headRevisionId).toBe(saved.id)
+  expect(registry.getRun(run.id).outputRevisionIds).toEqual([saved.id])
+})
+
+it('serializes a write with a cancellation queued before or after it', async () => {
+  const { registry, task, start } = await setup()
+  const { run } = await start()
+  const head = registry.getPage(task)?.headRevisionId ?? ''
+  const cancelled = registry.setRunPhase(run.id, 'paused', null, null)
+  await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {})).rejects.toThrow('the run is not running')
+  await cancelled
+  expect(registry.getPage(task)?.headRevisionId).toBe(head)
+  await registry.setRunPhase(run.id, 'running', null, null)
+  const order: string[] = []
+  const written = registry.commitDirectoryRunText(text(run.id, task, head), () => {}).then(() => { order.push('write') })
+  const paused = registry.setRunPhase(run.id, 'paused', null, null).then(() => { order.push('pause') })
+  await Promise.all([written, paused])
+  expect(order).toEqual(['write', 'pause'])
+})
+
+it('closes access when the task is no longer assigned to the run’s agent', async () => {
+  const { registry, task, start } = await setup()
+  const { run, workSet } = await start()
+  const head = registry.getPage(task)?.headRevisionId ?? ''
+  await registry.updatePage(task, { assigneeAgentId: null })
+  expect(() => { registry.assertDirectoryRunOpen(run.id) }).toThrow('no longer assigned')
+  expect(() => { registry.assertWorkSetPage(workSet.id, task, 'read') }).toThrow('no longer assigned')
+  await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {})).rejects.toThrow('no longer assigned')
 })

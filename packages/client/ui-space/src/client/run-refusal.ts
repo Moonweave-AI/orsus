@@ -5,11 +5,14 @@ import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 
 /** Copy for one refusal reason. */
 export type DirectoryRunRefusalCopy = 'run.refusal.unavailable' | 'run.refusal.inactive' | 'run.refusal.widening'
+  | 'run.refusal.unwritable' | 'run.refusal.readOnly'
 
 const refusalCopy = {
   unavailable: 'run.refusal.unavailable',
   inactive: 'run.refusal.inactive',
   widening: 'run.refusal.widening',
+  unwritable: 'run.refusal.unwritable',
+  'read-only': 'run.refusal.readOnly',
 } as const satisfies Record<string, DirectoryRunRefusalCopy>
 
 /**

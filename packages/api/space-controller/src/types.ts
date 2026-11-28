@@ -594,7 +594,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     /** The authenticated caller cannot manage this data scope. */
     'project-graph/failure': { readonly kind: string }
     /** A directory agent's run was refused; `reason` selects the localized explanation. */
-    'space/directory-run-refused': { readonly reason: 'unavailable' | 'inactive' | 'widening' }
+    'space/directory-run-refused': { readonly reason: 'unavailable' | 'inactive' | 'widening' | 'unwritable' | 'read-only' }
     'data/forbidden': {}
     /** The original target cannot safely satisfy this reference; never relocate it to nearby content. */
     'space-reference/unavailable': { readonly reason: 'forbidden' | 'changed' | 'missing-anchor' }

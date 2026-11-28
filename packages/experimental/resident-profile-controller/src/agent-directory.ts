@@ -20,12 +20,29 @@ function runHost(ctx: Context): SpaceDirectoryRunHost {
   return {
     openSession: async (agentId, runId) =>
       String((await ctx.residents.openThread(ResidentId(agentId), TopicKey(`space-run:${runId}`))).id),
+    canWork: (agentId) => {
+      const policy = ctx.get('residentToolPolicy')
+      return policy === undefined
+        || policy.permits(ResidentId(agentId), 'read') && policy.permits(ResidentId(agentId), 'write')
+    },
     grantTools: (grant) => {
       // A composition without a resident tool policy filters no resident tool, so there is nothing to admit past.
       const policy = ctx.get('residentToolPolicy')
-      if (policy === undefined) return () => {}
-      return policy.admit({ sessionId: SessionId(grant.sessionId), residentId: ResidentId(grant.agentId),
-        tools: grant.tools, open: grant.open })
+      if (policy === undefined) return { withdraw: () => {}, refusal: () => undefined }
+      const sessionId = SessionId(grant.sessionId)
+      const withdraw = policy.admit({ sessionId, residentId: ResidentId(grant.agentId),
+        plugin: '@moonweaveai/dsh-api-space-controller', tools: grant.tools, open: grant.open })
+      return {
+        withdraw,
+        refusal: (tool) => {
+          const agent = ctx.get('agents')?.get(sessionId)
+          const definition = grant.tools.find(item => item.definition === tool)
+          const registered = agent === undefined || definition === undefined
+            ? undefined : ctx.get('tools')?.get(tool.name, agent)
+          return agent === undefined || registered === undefined || registered !== tool
+            ? 'The task run tool is no longer available in this Session.' : policy.recheck(agent, registered)
+        },
+      }
     },
   }
 }

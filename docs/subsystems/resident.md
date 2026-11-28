@@ -610,14 +610,16 @@ Host registration available only when the Resident composition requires tool pol
 /**
  * Install the policy delegate. An empty registration denies bound calls.
  * @param guard - synchronous authorization of a resolved body.
+ * @param restrictions - the delegate's later checks of admitted definitions; without them those are refused.
  * @returns the disposer for this exact delegate.
  * @throws when the owner is closing or a delegate is already installed.
  */
-register(guard: ResidentToolGuard): () => void
+register(guard: ResidentToolGuard, restrictions?: ResidentAdmissionRestrictions): () => void
 
 /**
- * Admit exact definitions in one resident Session without consulting the policy delegate. Freeze, archive, and
- * read isolation still refuse them, `open` is checked at every call, and every other call is unaffected.
+ * Admit exact definitions in one resident Session. An admission replaces the definition's plugin permission and
+ * effect lease; freeze, archive, read isolation, and the delegate's other restrictions still apply, `open` is checked
+ * at every call, and every other call is unaffected.
  * @param admission - Session, definitions, and use-time check.
  * @returns the disposer that withdraws this admission.
  * @throws when the owner is closing.
@@ -625,16 +627,32 @@ register(guard: ResidentToolGuard): () => void
 admit(admission: ResidentToolAdmission): () => void
 
 /**
- * Report whether an admission decides this definition for this Agent, open or not, so a policy gate that runs
- * before the body leaves the decision to the body check.
+ * Describe the admission that covers this definition for this Agent, open or not.
  * @param agent - calling Agent.
  * @param tool - resolved definition.
- * @returns whether an admission covers the exact Session and definition.
+ * @returns the admitted facts, or undefined when no admission covers the exact Session and definition.
  */
-admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean
+admitted(agent: Agent, tool: Readonly<ToolDefinition>): ResidentAdmittedTool | undefined
+
+/**
+ * Check synchronously, while storing the effect of an admitted body, that the admission and the resident's
+ * restrictions still allow it.
+ * @param agent - calling Agent.
+ * @param tool - admitted definition whose body is running.
+ * @returns a denial reason, or undefined when the change may still be stored.
+ */
+recheck(agent: Agent, tool: Readonly<ToolDefinition>): string | undefined
+
+/**
+ * Report whether a resident could run admitted calls with this effect, before any turn limits.
+ * @param resident - resident to check.
+ * @param effect - what the calls do.
+ * @returns false when the resident is frozen or its standing limits refuse every such call.
+ */
+permits(resident: ResidentId, effect: ToolEffect): boolean
 ```
 
-Types: [Agent](core.md) · [ResidentToolAdmission](../../packages/experimental/resident/README.md#minimal-configuration) · [ToolDefinition](tools.md)
+Types: [Agent](core.md) · [ResidentAdmissionRestrictions](../../packages/experimental/resident/README.md#minimal-configuration) · [ResidentAdmittedTool](../../packages/experimental/resident/README.md#minimal-configuration) · [ResidentToolAdmission](../../packages/experimental/resident/README.md#minimal-configuration) · [ToolDefinition](tools.md) · [ToolEffect](tools.md)
 
 Source: [`packages/experimental/resident/src/tool-policy.ts`](../../packages/experimental/resident/src/tool-policy.ts)
 

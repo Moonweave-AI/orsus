@@ -1,17 +1,19 @@
-/** A task owner's admission of exact definitions passes the resident policy in one Session only. */
+/** A task owner's admission passes plugin permissions in one Session and keeps every other restriction. */
 import { describe, expect, it, vi } from 'vitest'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import { ResidentToolPolicySeat } from '@moonweaveai/dsh-experimental-resident'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ToolExecutionToken } from '@moonweaveai/dsh-tools'
-import { ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { ToolDefinition, ToolExecutionToken } from '@moonweaveai/dsh-tools'
+import { ResidentToolPolicySeat, type ResidentToolAdmission } from '@moonweaveai/dsh-experimental-resident'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { ActionClass, AutonomyLevel } from '@moonweaveai/dsh-experimental-resident/types'
+import { DutyId, ResidentId, agentOf, boot, charter, residentView, textOf, type Host } from './harness.ts'
 
-function resident(host: Host, id: string): Agent {
+function resident(host: Host, id: string, levels: Partial<Record<ActionClass, AutonomyLevel>> = {}): Agent {
   const agent = agentOf(id, host.ctx)
-  host.bind(agent, charter())
+  const own = charter(levels)
+  host.bind(agent, own)
+  host.owners.residents.set('ada', { ...residentView('ada'), charter: own })
   agent.session.append('turn/start', { turn: 1 })
-  host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
   return agent
 }
 
@@ -19,6 +21,33 @@ function pageTool(name: string, ran: () => Promise<string>): ToolDefinition {
   return { name, description: 'Save a task page', parameters: {},
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
     execute: ran }
+}
+
+function admission(agent: Agent, definition: ToolDefinition, effect: 'read' | 'write',
+  open: () => boolean = () => true): ResidentToolAdmission {
+  return { sessionId: agent.session.id, residentId: ResidentId('ada'), plugin: 'task-owner',
+    tools: [{ definition, effect }], open }
+}
+
+/** Admit one write tool, whose body reports the commit-time check, and one read tool. */
+async function admittedHost(levels: Partial<Record<ActionClass, AutonomyLevel>> = {},
+  during?: (host: Host, agent: Agent) => Promise<unknown>) {
+  const host = await boot()
+  const agent = resident(host, 'run-session', levels)
+  const commits: (string | undefined)[] = []
+  const write: ToolDefinition = pageTool('space_write', async () => {
+    await during?.(host, agent)
+    commits.push(host.ctx.residentToolPolicy.recheck(agent, write))
+    return 'saved'
+  })
+  const read = pageTool('space_read', () => Promise.resolve('page'))
+  host.ctx.tools.register(write)
+  host.ctx.tools.register(read)
+  host.ctx.residentToolPolicy.admit(admission(agent, write, 'write'))
+  host.ctx.residentToolPolicy.admit(admission(agent, read, 'read'))
+  const lower = () => host.ctx.autonomyCaps.lower({ residentId: ResidentId('ada'),
+    sessionId: SessionId(agent.session.id), reason: 'watchdog' })
+  return { host, agent, commits, lower, run: (name: string) => host.run(agent, name) }
 }
 
 describe('task tool admission', () => {
@@ -32,8 +61,8 @@ describe('task tool admission', () => {
     expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
 
     let open = true
-    const withdraw = host.ctx.residentToolPolicy.admit({ sessionId: run.session.id, residentId: ResidentId('ada'),
-      tools: [definition], open: () => open })
+    const withdraw = host.ctx.residentToolPolicy.admit(admission(run, definition, 'write', () => open))
+    // The task prompt is not a verified owner prompt, and the admission alone bounds what the call reaches.
     expect(textOf(await host.run(run, 'space_write'))).toBe('saved')
     expect((await host.run(chat, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
     expect((await host.run(run, 'mcp_send')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
@@ -48,22 +77,64 @@ describe('task tool admission', () => {
     expect(ran).toHaveBeenCalledTimes(1)
   })
 
-  it('does not admit a same-named definition or another resident', async () => {
+  it('does not admit a same-named definition', async () => {
     const host = await boot()
     const run = resident(host, 'run-session')
     const admitted = pageTool('space_write', () => Promise.resolve('saved'))
     const ran = vi.fn(() => Promise.resolve('other'))
-    host.ctx.residentToolPolicy.admit({ sessionId: run.session.id, residentId: ResidentId('ada'), tools: [admitted], open: () => true })
+    host.ctx.residentToolPolicy.admit(admission(run, admitted, 'write'))
     const unregister = host.ctx.tools.register(pageTool('space_write', ran))
     expect((await host.run(run, 'space_write')).error?.info?.code).toBe('AUTONOMY_UNSUPPORTED')
     unregister()
     host.ctx.tools.register(admitted)
-    host.ctx.residentToolPolicy.admit({ sessionId: run.session.id, residentId: ResidentId('other'), tools: [], open: () => true })
     expect((await host.run(run, 'space_write')).isError).toBe(false)
     expect(ran).not.toHaveBeenCalled()
   })
 
-  it('keeps freeze and read isolation ahead of an admission', () => {
+  it.each([[0, 'AUTONOMY_L0'], [1, 'AUTONOMY_TASK_L1']] as const)('refuses writes at L%i and still reads', async (level, code) => {
+    const { run, commits } = await admittedHost({ 'write-domain': level, 'external-send': 0 })
+    expect((await run('space_write')).error?.info?.code).toBe(code)
+    expect(textOf(await run('space_read'))).toBe('page')
+    expect(commits).toEqual([])
+  })
+
+  it('needs an approval at L2, a report channel at L3, and refuses reads below L2', async () => {
+    const approval = await admittedHost({ 'write-domain': 2, 'read': 1 })
+    expect(textOf(await approval.run('space_write'))).toContain('Autonomy requires approval')
+    expect((await approval.run('space_read')).error?.info?.code).toBe('AUTONOMY_TASK_L1')
+    const reported = await admittedHost({ 'write-domain': 3 })
+    expect((await reported.run('space_write')).error?.info?.code).toBe('AUTONOMY_NO_INBOX')
+    expect([...approval.commits, ...reported.commits]).toEqual([])
+  })
+
+  it.each([{ dutyAutonomy: 1 as const, budgetCap: 1_000 }, { dutyAutonomy: 4 as const, budgetCap: 0 }])(
+    'applies duty limits and a spent trigger budget (%o)', async (limits) => {
+      const { host, agent, run, commits } = await admittedHost()
+      host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('d'), autonomyCap: 4, ...limits })
+      expect((await run('space_write')).isError).toBe(true)
+      expect(commits).toEqual([])
+    })
+
+  it('applies the persistent cap to a call and to the standing check', async () => {
+    const { host, run, commits, lower } = await admittedHost()
+    expect(host.ctx.residentToolPolicy.permits(ResidentId('ada'), 'write')).toBe(true)
+    expect(host.ctx.residentToolPolicy.permits(ResidentId('nobody'), 'write')).toBe(false)
+    await lower()
+    expect((await run('space_write')).error?.info?.code).toBe('AUTONOMY_TASK_L1')
+    expect(host.ctx.residentToolPolicy.permits(ResidentId('ada'), 'write')).toBe(false)
+    expect(commits).toEqual([])
+  })
+
+  it('refuses the commit when a cap is installed while the body runs', async () => {
+    const mid: { install?: () => Promise<unknown> } = {}
+    const { run, commits, lower } = await admittedHost({}, async () => mid.install?.())
+    await run('space_write')
+    mid.install = lower
+    await run('space_write')
+    expect(commits).toEqual([undefined, expect.stringContaining('reduced while it ran')])
+  })
+
+  it('keeps freeze, read isolation, and a missing policy delegate ahead of an admission', () => {
     const agent = agentOf('run-session')
     const tool = pageTool('space_write', () => Promise.resolve('saved'))
     let frozen = true
@@ -71,14 +142,17 @@ describe('task tool admission', () => {
     const seat = new ResidentToolPolicySeat({ boundResidentId: () => ResidentId('ada') }, () => undefined,
       () => frozen, () => isolated)
     seat.activate()
-    seat.admit({ sessionId: agent.session.id, residentId: ResidentId('ada'), tools: [tool], open: () => true })
+    seat.admit(admission(agent, tool, 'write'))
     const execution = { agent, name: tool.name, arguments: {}, callId: ToolCallId('c'), rootCallId: ToolCallId('c'),
       token: Symbol('c') as ToolExecutionToken, signal: new AbortController().signal }
     expect(seat.guard(execution, tool)).toBe('Resident admissions are frozen.')
+    expect(seat.recheck(agent, tool)).toBe('Resident admissions are frozen.')
     frozen = false
     isolated = false
     expect(seat.guard(execution, tool)).toBe('Resident read isolation is unavailable.')
     isolated = true
-    expect(seat.guard(execution, tool)).toBeUndefined()
+    expect(seat.guard(execution, tool)).toBe('Resident tool policy is unavailable.')
+    expect(seat.recheck(agent, tool)).toBe('Resident tool policy is unavailable.')
+    expect(seat.permits(ResidentId('ada'), 'read')).toBe(false)
   })
 })
