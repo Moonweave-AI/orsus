@@ -233,10 +233,12 @@ it('opens member management from settings with and without loaded Space data', a
   const { store } = await workspace()
   const openMembers = vi.fn()
   const browse = vi.fn()
-  const settings = (space: NonNullable<ReturnType<SpaceScreenStore['getSnapshot']>['snapshot']>['space'] | undefined) =>
-    <SpaceSettings space={space} actions={createSpaceActions(store)} t={t} canManage={false} folders={null} folderCount={1}
+  const settings = (space: NonNullable<ReturnType<SpaceScreenStore['getSnapshot']>['snapshot']>['space'] | undefined,
+    count?: number) =>
+    <SpaceSettings space={space} actions={createSpaceActions(store)} t={t} canManage={false} folders={null}
+      {...count === undefined ? {} : { folderCount: count }}
       onExit={() => {}} onOpenMembers={openMembers} onBrowseFiles={browse} />
-  const view = render(settings(store.getSnapshot().snapshot!.space))
+  const view = render(settings(store.getSnapshot().snapshot!.space, 1))
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
   fireEvent.click(screen.getByRole('tab', { name: t('space.folderCount', { count: 1 }) }))
   fireEvent.click(screen.getByRole('button', { name: zh['space.browseFiles'] }))
@@ -245,6 +247,10 @@ it('opens member management from settings with and without loaded Space data', a
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
   expect(openMembers).toHaveBeenCalledTimes(2)
   expect(browse).toHaveBeenCalledTimes(1)
+  // Without a folder count the folders tab offers no browse shortcut.
+  view.rerender(settings(store.getSnapshot().snapshot!.space))
+  fireEvent.click(screen.getByRole('tab', { name: zh['space.folders'] }))
+  expect(screen.queryByRole('button', { name: zh['space.browseFiles'] })).toBeNull()
 })
 
 it('ages edit dates by hour, day and week, and shows an unreadable stamp as stored', async () => {

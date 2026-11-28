@@ -120,3 +120,23 @@ it('opens existing submitted work in the same dialog and retains instructions wh
   expect(screen.queryByText(en['execution.awaitingAcceptance'])).toBeNull()
   expect(host.space.snapshot(spaceId).runs).toHaveLength(1)
 })
+
+it('lists a directory agent assignee beside the Space agents and starts it in a new Session', async () => {
+  const { store, sourceId, agent } = await setup()
+  await store.assign(sourceId, agent.id)
+  await store.prepareRecordRun(sourceId)
+  const actions = createSpaceActions(store)
+  function Composer() {
+    const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
+    const snapshot = state.snapshot!
+    const shown = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'directory-runner', name: 'Directory runner', status: 'active', runnable: true }],
+      pages: snapshot.pages.map(page => page.id === sourceId ? { ...page, assigneeAgentId: 'directory-runner' } : page) } }
+    return <SpaceTaskComposer screen={shown as typeof state} actions={actions} t={translate} />
+  }
+  render(<Composer />)
+  const assignee = screen.getByRole('button', { name: new RegExp(`^${en['task.assignee']}`) })
+  expect(assignee.textContent).toContain('Directory runner')
+  fireEvent.click(assignee)
+  expect(screen.getByRole('menuitem', { name: new RegExp('Directory runner') })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en['execution.session'] })).toBeNull()
+})

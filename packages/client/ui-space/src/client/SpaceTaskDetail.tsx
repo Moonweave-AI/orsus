@@ -31,9 +31,8 @@ export function SpaceTaskDetail(props: SpaceTaskDetailProps): ReactNode {
   const tasks = teamTasks(snapshot, new Date().toISOString(), true).filter(task => task.id === taskId)
   const editable = snapshot.creatableParentPageIds.includes(taskId)
   const trash = trashTask === undefined ? undefined : async (id: string): Promise<void> => {
-    const title = snapshot.pages.find(page => page.id === id)?.title ?? id
     await trashTask(id)
-    actions.setTeamSelection({ trashedTaskNotice: { id, title } })
+    for (const { title } of tasks.filter(task => task.id === id)) actions.setTeamSelection({ trashedTaskNotice: { id, title } })
   }
   return <SpaceTaskPeek {...props} embedded managedEscape workLayout
     detailsExtra={tasks.map(task => <TaskAssociations key={task.id} snapshot={snapshot} task={task} t={t} actions={actions} />)}

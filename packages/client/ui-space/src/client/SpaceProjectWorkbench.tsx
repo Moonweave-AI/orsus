@@ -173,20 +173,20 @@ function CloseProjectFile({ tab, actions, t }: {
     {tab.saving ? <p role="status">{t('editor.saving')}</p> : null}
     {tab.error === null && tab.saveFailure == null
       ? attempted && tab.draft !== null && !tab.saving ? <p role="status">{t('project.closeChanged')}</p> : null
-      : <p className={css.error} role="alert">{failureText(tab, t)}</p>}
+      : <p className={css.error} role="alert">{tab.saveFailure == null ? tab.error : failureText(tab.saveFailure, tab, t)}</p>}
   </Modal>
 }
 
-function failureText(tab: ProjectTab, t: SpaceTranslate): string {
-  if (tab.saveFailure == null) return tab.error ?? ''
-  if (tab.saveFailure === 'too-large' && tab.saveLimit !== undefined) {
+function failureText(failure: NonNullable<ProjectTab['saveFailure']>, tab: ProjectTab, t: SpaceTranslate): string {
+  if (failure === 'too-large' && tab.saveLimit !== undefined) {
     return t('files.save.too-large-limit', { limit: tab.saveLimit.toLocaleString() })
   }
-  return t(`files.save.${tab.saveFailure}`, { message: tab.error ?? '' })
+  return t(`files.save.${failure}`, { message: tab.error ?? '' })
 }
 
 /** A failed save, with the two explicit ways out of a conflict. */
-function SaveFailure({ tab, tabKey, actions, t }: {
+function SaveFailure({ failure, tab, tabKey, actions, t }: {
+  readonly failure: NonNullable<ProjectTab['saveFailure']>
   readonly tab: ProjectTab
   readonly tabKey: string
   readonly actions: SpaceActions
@@ -194,8 +194,8 @@ function SaveFailure({ tab, tabKey, actions, t }: {
 }) {
   const [armed, setArmed] = useState<'overwrite' | 'reload' | null>(null)
   return <div className={css.failure}>
-    <p role="alert">{failureText(tab, t)}</p>
-    {tab.saveFailure !== 'conflict' ? null : <div className={css.failureActions}>
+    <p role="alert">{failureText(failure, tab, t)}</p>
+    {failure !== 'conflict' ? null : <div className={css.failureActions}>
       <Button size="sm" variant="outline" disabled={tab.saving} onClick={() => {
         if (armed !== 'overwrite') { setArmed('overwrite'); return }
         setArmed(null)
@@ -267,7 +267,7 @@ function ProjectDocument({ tab, tabKey, labelledBy, panelId, actions, t, renderF
       {tab.dataHistoryPartial ? <p>{t('project.historyPartial')}</p> : null}
     </details>}
     {referenceError === null ? null : <p role="alert" className={css.error}>{referenceError}</p>}
-    {tab.saveFailure != null ? <SaveFailure tab={tab} tabKey={tabKey} actions={actions} t={t} />
+    {tab.saveFailure != null ? <SaveFailure failure={tab.saveFailure} tab={tab} tabKey={tabKey} actions={actions} t={t} />
       : tab.error === null ? null : <p role="alert" className={css.error}>{tab.error}</p>}
     {body.kind === 'text' ? <div className={css.views} id={`${modeId}-${mode}-panel`} data-mode={mode}>
       <div hidden={mode === 'preview'} className={css.source}>

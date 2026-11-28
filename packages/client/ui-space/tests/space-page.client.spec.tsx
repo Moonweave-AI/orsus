@@ -1826,6 +1826,31 @@ it.each([false, true])('keeps the Undo offer after the only Space is deleted (re
   } finally { await host.dispose() }
 })
 
+it('withdraws the Undo offer once its toast fades', async () => {
+  const host = await api()
+  try {
+    const store = new SpaceScreenStore(host.api)
+    await store.createSpace('Fading Space')
+    renderPage(host, store)
+    act(() => { store.navigate('settings') })
+    fireEvent.keyDown(await screen.findByRole('tab', { name: zh['space.general'] }), { key: 'End' })
+    fireEvent.click(screen.getByRole('button', { name: zh['space.deleteAction'] }))
+    const modal = screen.getByRole('dialog', { name: translate('space.deleteConfirm', { name: 'Fading Space' }) })
+    fireEvent.change(within(modal).getByRole('textbox'), { target: { value: 'Fading Space' } })
+    const fades: (() => void)[] = []
+    const realSetTimeout = globalThis.setTimeout
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, delay?: number) => {
+      if (delay !== undefined && delay >= 6000) fades.push(handler)
+      return realSetTimeout(handler, delay)
+    }) as typeof setTimeout)
+    fireEvent.click(within(modal).getByRole('button', { name: zh['space.deleteAction'] }))
+    await screen.findByRole('button', { name: zh['space.undo'] })
+    expect(fades).toHaveLength(1)
+    await act(async () => { fades[0]!() })
+    expect(screen.queryByRole('button', { name: zh['space.undo'] })).toBeNull()
+  } finally { vi.restoreAllMocks(); await host.dispose() }
+})
+
 it.each(['granted', 'refused'] as const)('hides the inline discussion when the right side is %s to another panel', async (claim) => {
   const host = await api()
   try {

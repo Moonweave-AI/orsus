@@ -327,9 +327,6 @@ export function SpacePage({
     if (next === 'home' || next === 'tasks') void store.refresh()
     setPanel(null)
   }
-  const inspectDatabaseRow = (id: string): void => {
-    if (page !== undefined && activePages.some(item => item.id === id && item.parentId === page.id)) peekCard(id)
-  }
   const createLandingItem = async (kind: SpaceLandingCreate): Promise<void> => {
     const template = kind === 'meeting'
       ? ['space.meetingAgenda', 'space.meetingNotes', 'space.meetingTodos'] as const
@@ -366,14 +363,13 @@ export function SpacePage({
     || destination === 'create'
     || destination === 'trash' || destination === 'members' || destination === 'members-invite' || settingsOpen
   // Deleting the only Space replaces the workspace with the creation wizard, which must keep the Undo offer.
+  const undoWorkspaceNotice = workspaceNotice?.undo
   const notice = workspaceNotice !== undefined && <Toast key={workspaceNotice.id} text={workspaceNotice.message} holdMs={6000}
-    {...workspaceNotice.undo === undefined ? {} : { tone: 'success', actions: [{
+    {...undoWorkspaceNotice === undefined ? {} : { tone: 'success', actions: [{
       label: t('space.undo'),
       onClick: () => {
-        const undo = workspaceNotice.undo
-        if (undo === undefined) return
         setWorkspaceNotice(undefined)
-        void undo().then((restored) => {
+        void undoWorkspaceNotice().then((restored) => {
           if (!restored) setWorkspaceNotice({ id: ++workspaceNoticeId.current, message: t('space.actionError') })
         })
       },
@@ -744,7 +740,7 @@ export function SpacePage({
                       properties: databaseProperties,
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
-                      onOpen: (id) => { if (viewRows.some(row => row.id === id)) inspectDatabaseRow(id); else openPage(id) },
+                      onOpen: (id) => { if (viewRows.some(row => row.id === id)) peekCard(id); else openPage(id) },
                       activity: view.kind === 'activity' ? {
                         spaceId: page.spaceId,
                         actorId: screen.actorId ?? 'owner',
@@ -791,7 +787,7 @@ export function SpacePage({
                   }}
                   onCell={(pageId, propertyId, text, expectedText) => store.setCell(pageId, propertyId, text, expectedText)}
                   onOpen={openPage}
-                  onInspectRow={inspectDatabaseRow}
+                  onInspectRow={peekCard}
                   onView={(patch) => {
                     void store.saveDatabaseView(patch)
                   }}
@@ -2627,9 +2623,11 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
         options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
         onSelect={(id) => {
-          setBusy(true)
-          void store.mountDirectory(id, unlinked.find(item => item.id === id)?.title ?? null)
-            .finally(() => { setBusy(false) })
+          // The picker offers only these directories, so the filter always yields the chosen one.
+          unlinked.filter(item => item.id === id).forEach((item) => {
+            setBusy(true)
+            void store.mountDirectory(item.id, item.title).finally(() => { setBusy(false) })
+          })
         }} />
     </div>}
     {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}

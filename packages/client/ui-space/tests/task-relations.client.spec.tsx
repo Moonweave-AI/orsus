@@ -94,6 +94,21 @@ it('links projects, chooses the primary one and records prerequisites in place',
   expect(screen.queryByRole('checkbox')).toBeNull()
 })
 
+it('records the first prerequisite and project of a task that has no relation row yet', async () => {
+  const f = await fixture()
+  const snapshot = { ...f.store.getSnapshot().snapshot!, taskRelations: [] }
+  const relate = vi.spyOn(f.actions, 'relateTeamTask').mockResolvedValue(true)
+  render(<TaskAssociations task={teamTask(snapshot, f.survey.id)} snapshot={snapshot} actions={f.actions} t={t} />)
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectSettings'] }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Calibrate' }))
+  await waitFor(() => { expect(relate).toHaveBeenCalledOnce() })
+  expect(relate.mock.calls[0]?.[0]).toMatchObject({ taskPageId: f.survey.id, expectedRevision: 0, dependencyTaskIds: [f.calibrate.id] })
+  await waitFor(() => { expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Alpha' }).closest('fieldset')!.disabled).toBe(false) })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Alpha' }))
+  await waitFor(() => { expect(relate).toHaveBeenCalledTimes(2) })
+  expect(relate.mock.calls[1]?.[0]).toMatchObject({ projectIds: [f.alpha.projectId] })
+})
+
 it('groups prerequisites by status, opens them, and counts the unreadable ones', async () => {
   const f = await fixture()
   const snapshot = f.store.getSnapshot().snapshot!
@@ -172,6 +187,20 @@ it('shows the task detail in the side peek, saving a focused field before the bo
     .toMatchObject({ trashedTaskNotice: { id: f.survey.id, title: 'Survey' } })
   rendered.unmount()
   expect(release).toHaveBeenCalled()
+})
+
+it('hides the advanced task controls from a reader who cannot edit the task', async () => {
+  const f = await fixture()
+  const props = peekProps(f, { startTaskPlanning: vi.fn() })
+  function Reader() {
+    const current = useScreen(f.store)
+    const readable = { ...current, snapshot: { ...current.snapshot!, creatableParentPageIds: [] } }
+    return <SpaceTaskPeekBody {...props} useSpace={select => select(readable)} />
+  }
+  const view = render(<Reader />)
+  expect(screen.getByRole('region', { name: 'Survey' })).toBeTruthy()
+  expect(view.container.querySelector('[data-team-task-peek]')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: en['work.task.trash'] })).toBeNull()
 })
 
 it('does not close the next preview when a trash result arrives after this body was removed', async () => {

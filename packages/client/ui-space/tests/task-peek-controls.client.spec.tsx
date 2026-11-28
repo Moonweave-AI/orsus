@@ -268,3 +268,30 @@ it('reports a refused human submission and clears the note once the Host accepts
   expect(humanTask).toHaveBeenLastCalledWith(value.taskId, 'submit', 'Checked by hand')
   expect((note as HTMLInputElement).value).toBe('')
 })
+
+it('offers member photos and an unlisted assignee, and reports store errors on every tab', async () => {
+  const value = await fixture()
+  const photo = 'data:image/png;base64,AAAA'
+  peek(value, { props: { workLayout: true }, task: { assigneeId: 'departed-agent' }, screen: { error: 'Feed broke', avatars: { photo } },
+    snapshot: snapshot => ({
+      principals: [...snapshot.principals, { id: 'person-1', kind: 'human', displayName: 'Pat', avatar: { kind: 'image', blobId: 'photo' } }],
+      members: [...snapshot.members, { principalId: 'person-1', status: 'active', role: 'editor', responsibility: '', roleDescription: '',
+        collaboratorIds: [] }],
+    }) as object as Partial<Snapshot> })
+  expect(screen.getByRole('alert').textContent).toBe('Feed broke')
+  await click(screen.getByRole('button', { name: new RegExp(`^${en['task.assignee']}`) }))
+  expect(screen.getAllByRole('menuitem').some(item => item.textContent === en['teams.none'])).toBe(true)
+  expect(document.querySelector(`[role="menuitem"] img[src="${photo}"]`)).not.toBeNull()
+  cleanup()
+  const finished = { id: 'run-1', taskPageId: value.taskId, ownerPrincipalId: value.agent.id, startedAt: '2026-11-27T09:00:00.000Z',
+    endedAt: '2026-11-27T09:01:00.000Z', phase: 'failed', sessionId: 'session-1', stageLabel: null, submissionNote: null, failure: null }
+  peek(value, { props: { workLayout: true, initialTab: 'execution' }, screen: { error: 'Feed broke' },
+    snapshot: () => ({ runs: [finished] }) as object as Partial<Snapshot>,
+    metrics: { startedSteps: 1, completedSteps: 1, tokens: 2, costUsd: null, latestStep: null } })
+  expect(screen.getByRole('alert').textContent).toBe('Feed broke')
+  expect(screen.getByText(t('work.task.runSteps.one', { started: 1, completed: 1 }))).toBeTruthy()
+  expect(screen.getByText(t('work.task.runTokens', { count: '2' }))).toBeTruthy()
+  cleanup()
+  peek(value, { props: { workLayout: true }, screen: { snapshot: null } })
+  expect(screen.queryByRole('button', { name: new RegExp(`^${en['task.assignee']}`) })).toBeNull()
+})

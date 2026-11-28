@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Space page destinations and source files send their commands through the SQLite-backed Store. */
-import { useSyncExternalStore } from 'react'
+import { StrictMode, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { en, type SpaceKey } from '../src/client/locales.ts'
@@ -8,6 +8,7 @@ import { SpacePage } from '../src/client/SpacePage.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
 import type { SpaceSourceEditorProps } from '../src/client/SpaceSourceEditor.tsx'
+import { projectLink } from '../src/client/project.ts'
 import { api } from './space-api.ts'
 
 // The Lexical source editor has its own suite; this stand-in raises each page-level callback.
@@ -54,7 +55,7 @@ async function fixture(extra: Partial<Props> = {}) {
     ...extra,
   } as Props
   const mount = () => render(<SpacePage {...props} />)
-  return { host, store, spaceId, mount, actions: props.actions, openFiles, release, docks }
+  return { host, store, spaceId, mount, props, actions: props.actions, openFiles, release, docks }
 }
 const click = async (element: HTMLElement): Promise<void> => { await act(async () => { fireEvent.click(element) }) }
 
@@ -209,4 +210,94 @@ it('adds a mounted folder from the folder settings by browsing and by an unlinke
   await click(await screen.findByRole('button', { name: new RegExp(`^${en['mount.existing']}`) }))
   await click(screen.getByRole('menuitem', { name: 'Field data · /data/field' }))
   expect(attach).toHaveBeenCalledWith('unlinked-directory', 'Field data')
+})
+
+it('opens, configures, and adds Spaces from the Space directory', async () => {
+  const { store, spaceId, mount } = await fixture()
+  await store.createSpace('Second space')
+  await act(async () => { store.show('all') })
+  mount()
+  expect(screen.getByText(t('space.allCount', { count: 2 }))).toBeTruthy()
+  await click(screen.getByRole('button', { name: /^Destinations/ }))
+  await waitFor(() => { expect(store.getSnapshot().spaceId).toBe(spaceId) })
+  await act(async () => { store.show('all') })
+  await click(screen.getAllByRole('button', { name: en['settings.heading'] })[0]!)
+  expect(await screen.findByRole('heading', { name: en['settings.heading'] })).toBeTruthy()
+  await act(async () => { store.show('all') })
+  await click(screen.getByRole('button', { name: en['create.title'] }))
+  expect(screen.queryByRole('searchbox', { name: en['space.search'] })).toBeNull()
+})
+
+it('offers member management and a files shortcut from the Space settings', async () => {
+  const { store, mount, openFiles } = await fixture()
+  const real = store.getSnapshot.bind(store)
+  let cached: { readonly source: ReturnType<typeof real>; readonly shown: ReturnType<typeof real> } | undefined
+  vi.spyOn(store, 'getSnapshot').mockImplementation(() => {
+    const screen = real()
+    if (cached?.source !== screen) {
+      cached = { source: screen, shown: screen.snapshot === null ? screen
+        : { ...screen, snapshot: { ...screen.snapshot, mounts: [{ status: 'active' }] } } as typeof screen }
+    }
+    return cached.shown
+  })
+  await act(async () => { store.show('settings') })
+  mount()
+  await click(await screen.findByRole('button', { name: en['space.membersEntryAction'] }))
+  expect(await screen.findByRole('columnheader', { name: en['page.members'] })).toBeTruthy()
+  await act(async () => { store.show('settings-folders') })
+  await click(await screen.findByRole('button', { name: en['space.browseFiles'] }))
+  expect(openFiles).toHaveBeenCalledOnce()
+})
+
+it('saves the sharing level chosen for an agent', async () => {
+  const { host, store, mount } = await fixture()
+  await store.saveAgent({ name: 'Sharer', duty: '', instructions: '', modelId: 'provider/model', avatar: { kind: 'monogram' } })
+  const agent = store.getSnapshot().snapshot!.agents[0]!
+  mount()
+  await click(screen.getByRole('tab', { name: en['agent.settings'] }))
+  await click(screen.getByRole('button', { name: new RegExp(en['agent.share']) }))
+  await click(screen.getByRole('menuitem', { name: new RegExp(en['share.full']) }))
+  await waitFor(async () => {
+    const persisted = await host.api.snapshot({ spaceId: agent.spaceId, actorId: 'owner' })
+    if (!persisted.ok) throw new Error(persisted.error.message)
+    expect(persisted.value.agents.find(item => item.id === agent.id)?.shareLevel).toBe('full')
+  })
+})
+
+it('keeps another panel open when a stale dock request closes the discussion, and claims once under double-invoked effects', async () => {
+  const { host, store, spaceId, props, docks, release } = await fixture()
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+    mediaType: 'text/typescript', text: 'const ready = true' })
+  await store.refresh()
+  await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+  render(<StrictMode><SpacePage {...props} /></StrictMode>)
+  await click(await screen.findByRole('button', { name: 'source-select' }))
+  await waitFor(() => { expect(docks.length).toBeGreaterThan(0) })
+  await click(screen.getByRole('button', { name: new RegExp(en['page.share']) }))
+  await waitFor(() => { expect(release).toHaveBeenCalled() })
+  await act(async () => { docks.at(-1)!() })
+  expect(screen.queryByRole('complementary', { name: en['comment.action'] })).toBeNull()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+
+it('browses the Files page for project links written in a document', async () => {
+  const { host, store, spaceId, mount, openFiles, actions } = await fixture()
+  const file = projectLink(spaceId, 'mount', 'src/deep/main.ts', 'file')
+  const folder = projectLink(spaceId, 'mount', 'src', 'directory')
+  const foreign = projectLink('another-space', 'mount', 'src/main.ts', 'file')
+  const created = await host.space.createPage({ spaceId, title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
+    text: `[source file](${file}) [source folder](${folder}) [other space](${foreign})` })
+  await store.refresh()
+  const browse = vi.spyOn(actions, 'browseProject').mockResolvedValue(undefined)
+  const open = vi.spyOn(actions, 'openProjectFile').mockResolvedValue(undefined)
+  await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+  mount()
+  await click(await screen.findByRole('link', { name: 'source file' }))
+  expect(browse).toHaveBeenLastCalledWith('mount', 'src/deep')
+  expect(open).toHaveBeenCalledWith('mount', 'src/deep/main.ts')
+  await click(screen.getByRole('link', { name: 'source folder' }))
+  expect(browse).toHaveBeenLastCalledWith('mount', 'src')
+  await click(screen.getByRole('link', { name: 'other space' }))
+  expect(browse).toHaveBeenCalledTimes(2)
+  expect(openFiles).toHaveBeenCalledTimes(2)
 })

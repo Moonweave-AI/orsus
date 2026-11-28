@@ -42,7 +42,7 @@ export function SpaceTaskPeekBody(props: SpaceTaskPeekBodyProps): ReactNode {
   if (record === undefined) return <p className={css.unavailable} role="status">{t('work.task.unavailable')}</p>
   return <div className={css.peekHost} ref={root}>
     <SpaceTaskDetail key={id} {...props} screen={screen} snapshot={record.snapshot} taskId={target.taskId}
-      initialTab={target.tab} onClose={() => { closePeek() }}
+      initialTab={target.tab} onClose={closePeek}
       onTrashed={() => { if (shown.current) closePeek() }} />
     <SpaceExecutionOverlays {...props} screen={screen} />
   </div>

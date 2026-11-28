@@ -288,6 +288,11 @@ it('renders spreadsheets and static HTML through the shared viewers and other te
   expect(code.view.container.textContent).toContain('const a = 1')
 })
 
+it('previews an opaque binary file through its download link', () => {
+  mountView([tab('a.custom', { body: { kind: 'bytes', mediaType: 'application/octet-stream', data: btoa('\0opaque') } as ProjectTab['body'] })])
+  expect(screen.getByRole('link', { name: en['file.download'] }).getAttribute('download')).toBe('a.custom')
+})
+
 it.each([
   ['too-large', true, 'project.filePreviewLimitNative'], ['too-large', false, 'project.filePreviewLimit'],
   ['binary', true, 'project.fileNoPreviewNative'], ['binary', false, 'project.fileNoPreview'],

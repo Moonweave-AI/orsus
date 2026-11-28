@@ -21,6 +21,7 @@ export function TaskAssociations({ task, snapshot, actions, t }: Pick<SpaceInjec
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const projectIds = relations?.projectIds ?? []
+  const dependencyTaskIds = relations?.dependencyTaskIds ?? []
   const [editing, setEditing] = useState(false)
   const editable = snapshot.creatableParentPageIds.includes(task.id)
   const save = (patch: { projectIds?: readonly string[]
@@ -49,9 +50,9 @@ export function TaskAssociations({ task, snapshot, actions, t }: Pick<SpaceInjec
       <fieldset disabled={!editable || pending}>
         <legend>{t('workbench.dependencies')}</legend>{snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active' && page.id !== task.id).map(page =>
           <label className={css.checkbox} key={page.id}>
-            <input type="checkbox" checked={relations?.dependencyTaskIds.includes(page.id) === true} onChange={(event) => {
-              save({ dependencyTaskIds: event.target.checked ? [...(relations?.dependencyTaskIds ?? []), page.id]
-                : relations?.dependencyTaskIds.filter(id => id !== page.id) ?? [] })
+            <input type="checkbox" checked={dependencyTaskIds.includes(page.id)} onChange={(event) => {
+              save({ dependencyTaskIds: event.target.checked ? [...dependencyTaskIds, page.id]
+                : dependencyTaskIds.filter(id => id !== page.id) })
             }} />{page.title}</label>)}</fieldset></div>}
     {error === null ? null : <p className={css.notice} role="alert">{error}</p>}
   </section>
