@@ -325,6 +325,26 @@ it.each([true, false])('retains an idle frozen inbox at disposal only while its 
   expect(reopened.inbox.nextStep).toHaveLength(keepFreeze ? 1 : 0)
 })
 
+it('refuses every resident tool body while required read isolation cannot be installed', async () => {
+  // This Host mounts no sandbox policy, so the isolation never installs.
+  const host = await bootHost(await makeDisk(), { config: { requireToolPolicy: true, requireReadIsolation: true } })
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('feature/isolation'))
+  const ran = vi.fn(async () => 'ran')
+  const definition: ToolDefinition = {
+    name: 'isolated_action', description: 'Test action', parameters: {}, execute: ran,
+    output: { schema: { type: 'string' }, render: () => [{ type: 'text' as const, text: 'ran' }] },
+  }
+  host.ctx.tools.register(definition)
+  host.ctx.residentToolPolicy.register(() => undefined)
+  const result = await host.ctx.tools.execute({
+    name: definition.name, arguments: {}, agent, callId: ToolCallId('isolation'), signal: new AbortController().signal,
+  })
+  expect(result.isError).toBe(true)
+  expect(JSON.stringify(result.content)).toContain('Resident read isolation is unavailable.')
+  expect(ran).not.toHaveBeenCalled()
+})
+
 it('applies the resident body policy to a child of a bound thread', async () => {
   const host = await bootHost(await makeDisk(), { config: { requireToolPolicy: true } })
   const id = await provisioned(host)

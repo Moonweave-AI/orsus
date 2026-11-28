@@ -28,7 +28,7 @@ import * as ToolFsSearch from '@moonweaveai/dsh-tool-fs-search'
 import * as ToolStrReplaceEditor from '@moonweaveai/dsh-tool-str-replace-editor'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
-import { installResidentReadIsolation } from '../src/read-isolation.ts'
+import { installResidentReadIsolation, residentReadDeny } from '../src/read-isolation.ts'
 import { ResidentId } from '../src/types.ts'
 
 const MARKER = 'fixture-credential-marker'
@@ -132,6 +132,17 @@ function attacks(): [string, unknown][] {
 }
 
 describe('resident read isolation', () => {
+  it('names only the Harness home when no credential provider or workspace is known', () => {
+    const id = SessionId('bare')
+    const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, isSeeded: false })
+    const request = residentReadDeny(new Context(), session)
+    expect(request.roots).toContain(home)
+    expect(request.files).toEqual([])
+    expect(request.replaced).toEqual([])
+    expect(request.allow.every(path => request.roots.some(root => path.startsWith(root)))).toBe(true)
+  })
+
+
   it.each([['the resident Session', false], ['a descendant Session', true]])(
     'refuses the credential store through every file reader for %s', async (_name, descendant) => {
       const resident = await agent(RESIDENT_SESSION)
