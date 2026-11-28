@@ -227,8 +227,8 @@ export class SpaceScreenStore {
     if (permissionsChanged) this.memberAccessPending = true
     ++this.refreshGeneration
     this.replace({ ...this.screen, ...permissionsChanged ? { accessStale: true } : {},
-      referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1,
-      memberAccessVersion: (this.screen.memberAccessVersion ?? 0) + (permissionsChanged ? 1 : 0) })
+      referenceAccessVersion: this.screen.referenceAccessVersion + 1,
+      memberAccessVersion: this.screen.memberAccessVersion + (permissionsChanged ? 1 : 0) })
   }
 
   /** Reload spaces, the open snapshot, and session bindings. */
@@ -297,8 +297,8 @@ export class SpaceScreenStore {
       const surface = lostPage ? 'home' : this.screen.surface
       this.replace({
         status: 'ready',
-        referenceAccessVersion: this.screen.referenceAccessVersion ?? 0,
-        memberAccessVersion: this.screen.memberAccessVersion ?? 0,
+        referenceAccessVersion: this.screen.referenceAccessVersion,
+        memberAccessVersion: this.screen.memberAccessVersion,
         revisionHistory: this.screen.revisionHistory != null
           && snapshot.value.pages.some(page => page.id === this.screen.revisionHistory?.pageId)
           ? this.screen.revisionHistory : null,

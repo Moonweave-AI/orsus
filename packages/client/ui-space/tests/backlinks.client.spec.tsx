@@ -43,3 +43,22 @@ it('groups two versions under one source and opens the selected exact version', 
     expect(() => relationTargetLink({ ...block, anchorKind: 'content', anchor: 'invalid JSON' })).toThrow()
   } finally { await host.dispose() }
 })
+
+it('uses the singular wording for a source with one relation and one registration', async () => {
+  const host = await api()
+  try {
+    const space = await host.space.createSpace('Single reference')
+    const source = await host.space.createPage({ spaceId: space.id, title: 'Lone source', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+    const target = await host.space.createPage({ spaceId: space.id, title: 'Lone target', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Body' })
+    await host.space.writeReferences({ fromPageId: source.page.id, fromSpaceId: space.id, actorId: 'owner', kind: 'cite', mode: 'retain',
+      references: [{ toPageId: target.page.id, toSpaceId: space.id, pin: target.revision.id, anchor: null }] })
+    const t = (key: SpaceKey, values?: Record<string, string | number>) => Object.entries(values ?? {})
+      .reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), en[key])
+    render(<SpaceBacklinks groups={host.space.referenceSources(target.page.id, 'owner')} t={t}
+      openContentReference={async () => {}} pageId={target.page.id} spaceId={space.id} actorId="owner"
+      onRetry={() => {}} useResource={() => { throw new Error('Current backlinks must not request historical rows') }} />)
+    fireEvent.click(screen.getByRole('button', { name: t('page.referenceCount.one', { count: 1 }) }))
+    const relation = screen.getByRole('button', { name: new RegExp(target.revision.id.slice(0, 8)) })
+    expect(relation.textContent).toContain(t('page.registrationCount.one', { count: 1 }))
+  } finally { await host.dispose() }
+})

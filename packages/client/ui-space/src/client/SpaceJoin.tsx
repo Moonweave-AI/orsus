@@ -86,7 +86,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
   const title = step === 'replace' ? t('space.joinChoose') : t('space.loginTitle', { space: spaceTitle })
   const passwordHelp = step === 'replace' ? 'space.joinChooseHelp'
     : step === 'existing' ? 'space.joinExistingHelp' : 'space.joinOnboardingHelp'
-  return <Modal open headless placement="palette" className={css.joinDialog ?? ''} title={title}
+  return <Modal open headless placement="palette" className={css.joinDialog as string} title={title}
     onClose={() => { if (!pending.current) onClose() }}>
     <div className={step === 'existing' ? `${css.joinLayout} ${css.memberLoginLayout}` : css.joinLayout}>
       {step === 'existing' ? <aside className={css.memberLoginBrand} aria-hidden="true">

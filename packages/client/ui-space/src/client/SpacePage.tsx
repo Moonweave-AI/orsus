@@ -1141,7 +1141,7 @@ export function SpacePage({
         >
           {panel === 'share' ? (
             <>
-              {canRequestPublicLink ? <SpacePublicLink key={`${page.id}:${screen.referenceAccessVersion ?? 0}`}
+              {canRequestPublicLink ? <SpacePublicLink key={`${page.id}:${screen.referenceAccessVersion}`}
                 audience={audience} spaceName={snapshot?.space.title ?? ''} revisionId={page.headRevisionId} title={page.title}
                 hasDraft={screen.documentDrafts[page.id] !== undefined || screen.titleDrafts[page.id] !== undefined}
                 actions={publicLinkActions} t={t} /> : null}

@@ -712,9 +712,9 @@ export interface SpaceScreen {
   /** The latest project command refused a new team or objective link. */
   readonly projectLinkRefusal?: ProjectLinkRefusal | undefined
   /** Cross-space permission changes and reconnects invalidate resolved source previews. */
-  readonly referenceAccessVersion?: number
+  readonly referenceAccessVersion: number
   /** Changes to existing access rights revoke protected member views. */
-  readonly memberAccessVersion?: number
+  readonly memberAccessVersion: number
   readonly revisionHistory?: SpaceRevisionHistory | null
   readonly contentReference?: SpaceResolvedContentReference | null
   readonly contentNavigation?: { readonly serial: number; readonly destination: 'page' | 'reference' | import('./navigation.ts').SpaceDestination | 'project-management' } | null

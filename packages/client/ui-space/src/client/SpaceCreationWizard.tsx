@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  Button, Input, Modal, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  Button, Input, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -144,17 +144,4 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
       </Button>
     </footer>
   </form>
-}
-
-/**
- * Open the Space creation wizard from older navigation surfaces.
- * @param props - wizard commands and the close callback.
- * @returns the creation dialog.
- */
-export function SpaceCreationDialog({ onCancel, ...props }: Omit<WizardProps, 'onCancel' | 'onBusyChange'> & { readonly onCancel: () => void }): ReactNode {
-  const busy = useRef(false)
-  return <Modal open title={props.t('create.title')} closeLabel={props.t('confirm.cancel')}
-    onClose={() => { if (!busy.current) onCancel() }}>
-    <SpaceCreationWizard {...props} onCancel={onCancel} onBusyChange={(value) => { busy.current = value }} />
-  </Modal>
 }

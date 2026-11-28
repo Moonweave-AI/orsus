@@ -190,8 +190,6 @@ const elevatedSurfaces = new Set([...elevatedRungs(), ...TRANSLUCENT_ELEVATED_SU
 const NON_SCROLLING_DECORATIONS = [
   { file: '/client/ui-space/src/client/SpaceAgentWorkspace.module.css', selector: '.runIdentity > span:last-child',
     geometry: [['position', 'absolute'], ['width', '17px'], ['height', '17px'], ['border-radius', '50%']] },
-  { file: '/client/ui-space/src/client/SpaceNavigation.module.css', selector: '.spaceIcon',
-    geometry: [['display', 'grid'], ['width', '24px'], ['height', '24px'], ['flex', 'none']] },
   { file: '/client/ui-space/src/client/SpacePage.module.css', selector: '.avatar',
     geometry: [['display', 'inline-grid'], ['width', '28px'], ['height', '28px'], ['overflow', 'hidden']] },
   { file: '/client/ui-space/src/client/SpacePage.module.css', selector: '.cover',
@@ -452,8 +450,6 @@ describe('elevated surface rebinds', () => {
     const fixtures = [
       ['/client/ui-space/src/client/SpaceAgentWorkspace.module.css', '.runIdentity > span:last-child',
         'position: absolute; width: 17px; height: 17px; border-radius: 50%;', 'height: 17px'],
-      ['/client/ui-space/src/client/SpaceNavigation.module.css', '.spaceIcon',
-        'display: grid; width: 24px; height: 24px; flex: none;', 'height: 24px'],
       ['/client/ui-space/src/client/SpacePage.module.css', '.avatar',
         'display: inline-grid; width: 28px; height: 28px; overflow: hidden;', 'height: 28px'],
       ['/client/ui-space/src/client/SpacePage.module.css', '.cover',

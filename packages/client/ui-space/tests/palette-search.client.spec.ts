@@ -209,7 +209,7 @@ it('withdraws the member access projection on a Host permission notification and
   const before = store.getSnapshot().referenceAccessVersion
   store.invalidateReferenceAccess('run-work-set-created')
   store.invalidateReferenceAccess('run-session')
-  expect(store.getSnapshot().referenceAccessVersion).toBe((before ?? 0) + 2)
+  expect(store.getSnapshot().referenceAccessVersion).toBe(before + 2)
   expect(access.getSnapshot()).toBe(current)
   const stop = host.ctx.on('space/changed', ({ reason }) => { store.invalidateReferenceAccess(reason) })
   onTestFinished(() => { stop() })

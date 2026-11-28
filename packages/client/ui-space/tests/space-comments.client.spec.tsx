@@ -174,3 +174,16 @@ it('shows nested persisted replies and retains unsent text when switching betwee
     expect(store.getSnapshot().snapshot!.comments).toHaveLength(4)
   } finally { await host.dispose() }
 })
+
+it('names a discussion with exactly one reply in the singular', async () => {
+  const { host, store, context, Harness } = await fixture()
+  try {
+    await store.comment('Only discussion', context.anchor, context.unit, context)
+    const first = store.getSnapshot().snapshot!.comments[0]!
+    await store.comment('Single reply', context.anchor, context.unit, { ...context, parentId: first.id })
+    await store.refresh()
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: t('comment.replies.one', { count: 1 }) }))
+    expect(screen.getByText('Single reply')).toBeTruthy()
+  } finally { await host.dispose() }
+})

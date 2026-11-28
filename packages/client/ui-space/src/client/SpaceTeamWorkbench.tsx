@@ -385,7 +385,7 @@ function Workbench(props: WorkbenchProps) {
       error={screen.projectLinkRefusal === undefined ? screen.error
         : t(screen.projectLinkRefusal.key, { id: screen.projectLinkRefusal.id })}
       loadProjectLinks={props.loadProjectLinks}
-      linksIdentity={JSON.stringify([screen.spaceId, screen.actorId, screen.memberAccessVersion ?? 0])}
+      linksIdentity={JSON.stringify([screen.spaceId, screen.actorId, screen.memberAccessVersion])}
       planningAvailable={props.startProjectPlanning !== undefined && props.adoptProjectPlan !== undefined}
       onClose={() => {
         setCreating(null)
@@ -459,7 +459,7 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
   const snapshot = screen.snapshot
   const [settings, setSettings] = useState(false)
   const { links, retry: retryLinks } = useProjectLinks(props.loadProjectLinks,
-    JSON.stringify([screen.spaceId, screen.actorId, screen.memberAccessVersion ?? 0]))
+    JSON.stringify([screen.spaceId, screen.actorId, screen.memberAccessVersion]))
   const projectTabsId = useId()
   const [projectMenu, setProjectMenu] = useState(false)
   const [projectError, setProjectError] = useState<string | null>(null)
