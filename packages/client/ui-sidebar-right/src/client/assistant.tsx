@@ -27,9 +27,9 @@ export interface AssistantConversationInjected {
  * @returns the quiet top-bar icon button and any opening error.
  */
 export function AssistantLauncher({ usePanelInfo, openAssistant, t }:
-PropsRuntime<'shell.overlay'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
+PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
   const showLauncher = usePanelInfo(({ activePanelId }) =>
-    activePanelId !== null && activePanelId !== 'settings' && activePanelId !== 'plugins' && activePanelId !== 'sessions')
+    activePanelId !== null && activePanelId !== 'settings' && activePanelId !== 'sessions')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!showLauncher) return null

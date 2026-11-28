@@ -57,14 +57,15 @@ export function DialogContextTrail({
  * @param props - History source, restoration command and localized labels.
  * @returns A navigation landmark when an ancestor exists.
  */
-export function ContextTrailBar({ useTrail, returnTo, trailText, useDialogTrail }:
-  ContextTrailBarProps & Pick<DialogContextTrailProps, 'useDialogTrail'>) {
+export function ContextTrailBar({ useTrail, returnTo, trailText, useDialogTrail, actions }:
+  ContextTrailBarProps & Pick<DialogContextTrailProps, 'useDialogTrail'> & { readonly actions?: ReactNode }) {
   const trail = useTrail(entries => entries)
   const blocked = useDialogTrail(state => state.blocked && state.entries.length === 0)
-  return <TrailBar trail={trail} returnTo={returnTo} trailText={trailText} blocked={blocked} />
+  return <TrailBar trail={trail} returnTo={returnTo} trailText={trailText} blocked={blocked} actions={actions} />
 }
 
-function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, blocked }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
+function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, blocked, actions }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
+  readonly actions?: ReactNode
   readonly trail: readonly Pick<NavigationDestination, 'id' | 'label'>[]
   readonly dialog?: boolean
   readonly heading?: ReactNode
@@ -76,7 +77,9 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
   const current = trail.at(-1)
   const previous = trail.at(-2)
   if (previous === undefined || current === undefined) {
-    return blocked ? <p className={css.standaloneTrailFailure} role="alert">{t('trail.unavailable')}</p> : null
+    if (blocked) return <p className={css.standaloneTrailFailure} role="alert">{t('trail.unavailable')}</p>
+    // A page without a path keeps the top bar so the actions never overlay its header.
+    return actions === undefined ? null : <div className={css.trailBar}>{actions}</div>
   }
 
   const restore = async (id: string): Promise<void> => {
@@ -114,6 +117,7 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
       </ol>
       {inline && <div className={css.dialogTrailHeading} aria-current="page">{heading}</div>}
       {(failure === trail || blocked) && <span className={css.trailFailure} role="alert">{t('trail.unavailable')}</span>}
+      {actions}
     </nav>
   )
 }

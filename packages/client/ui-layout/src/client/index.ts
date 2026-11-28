@@ -124,6 +124,12 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * over the current panel; no main panel mounts a second time.
      */
     'shell.peek': { kind: 'keyed'; scope: 'root'; owner: PeekOwnerProps }
+    /**
+     * Quiet icon actions at the right end of the top bar (the breadcrumb row), shown while a main panel other
+     * than the Conversation is selected. Pages without a path still get an empty top bar, so entries never
+     * overlay a page header. Entries order among themselves and should render one 28px icon button.
+     */
+    'shell.topbar': { kind: 'list'; scope: 'root' }
     /** Account or workspace notices in the center column above the active panel. */
     'shell.notice': { kind: 'list'; scope: 'root' }
     /**
@@ -267,6 +273,7 @@ export function apply(ctx: ClientContext): void {
         'rightbar': { kind: 'single', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.notice': { kind: 'list', scope: 'root' },
+        'shell.topbar': { kind: 'list', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       },

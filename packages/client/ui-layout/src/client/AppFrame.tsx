@@ -35,7 +35,7 @@ import css from './AppFrame.module.css'
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.topbar' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & ContextTrailBarProps
@@ -51,6 +51,17 @@ export type AppFrameProps =
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
   return <div id="main" className={css.centerCol}>{props.children}</div>
+}
+
+/**
+ * The top-bar actions seat: present for every main panel except the Conversation, which has its own header.
+ * Subscribes to the panel id here so the frame itself does not re-render per panel.
+ */
+function TopBar({ usePanelInfo, renderSlot, children }:
+Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar'> & { children: (actions: ReactNode) => ReactNode }) {
+  const panelId = usePanelInfo(info => info.activePanelId)
+  const entries = useMemo(() => renderSlot('shell.topbar', {}), [renderSlot])
+  return children(panelId === null ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>)
 }
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
@@ -378,9 +389,12 @@ export function AppFrame({
       <CenterColumn>
         <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
         {renderSlot('shell.notice', {})}
-        {hierarchical
-          ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} />
-          : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail} />}
+        <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>
+          {actions => hierarchical
+            ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} />
+            : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail}
+              actions={actions} />}
+        </TopBar>
         {main}
       </CenterColumn>
       <RightbarColumn>

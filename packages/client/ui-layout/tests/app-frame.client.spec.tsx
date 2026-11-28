@@ -882,3 +882,26 @@ describe('AppFrame frame measurement lifecycle', () => {
     expect(animationFrames.size).toBe(0)
   })
 })
+
+it('seats the top-bar actions in the breadcrumb row, and in an empty top bar for a page without a path', () => {
+  const mounted = mountFrame()
+  // The Conversation has its own header, so no top-bar actions.
+  expect(mounted.container.querySelector('[data-shell-trail-actions]')).toBeNull()
+  act(() => { mounted.instance.actions.selectPanel('work' as MainPanelId) })
+  const empty = mounted.container.querySelector('[data-shell-trail-actions]')
+  expect(empty?.parentElement?.tagName).toBe('DIV')
+  expect(empty?.querySelector('[data-testid="shell.topbar-content"]')).toBeTruthy()
+  const path = createSnapshotStore<readonly Crumb[]>([{ id: 'work', label: 'Projects' }])
+  act(() => { mounted.breadcrumbs.register('work' as MainPanelId, path) })
+  const bar = mounted.getByRole('navigation', { name: 'breadcrumbs.label' })
+  expect(bar.querySelector('[data-shell-trail-actions]')).toBeTruthy()
+})
+
+it('keeps the top-bar actions beside a history trail', () => {
+  const trail = new NavigationTrail()
+  trail.visit({ id: 'panel:work', label: 'History', restore: vi.fn() })
+  trail.visit({ id: 'project:review', label: 'Review', restore: vi.fn() })
+  const mounted = mountFrame(frameWidth, trail)
+  act(() => { mounted.instance.actions.selectPanel('work' as MainPanelId) })
+  expect(mounted.getByRole('navigation', { name: 'trail.label' }).querySelector('[data-shell-trail-actions]')).toBeTruthy()
+})

@@ -162,6 +162,20 @@
   font-size: 12px;
 }
 
+/*
+ * Quiet icon actions at the bar's right end. The bar lives in the center column,
+ * below the Windows caption row (the frame is padded by --dsh-windows-titlebar-height)
+ * and at the macOS content edge, so no caption control sits over it. Dragging the
+ * window by the bar stays on the bar's own box; the buttons subtract themselves.
+ */
+.trailActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  margin-inline-start: auto;
+}
+
 .trailBar + .mainPanel {
   --dsh-hero-trail-inset: var(--dsh-trail-row-size);
 }

@@ -1,5 +1,5 @@
 /** Strictly hierarchical breadcrumbs for the selected panel. */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { Crumb } from './breadcrumbs.ts'
 import css from './AppFrame.module.css'
@@ -8,6 +8,8 @@ import css from './AppFrame.module.css'
 export interface HierarchyBarProps {
   readonly useBreadcrumbs: SnapshotSelectorHook<readonly Crumb[]>
   readonly trailText: PropsLocale<'shortcuts.layout'>['t']
+  /** Quiet icon actions at the bar's right end. */
+  readonly barActions?: ReactNode
 }
 
 /**
@@ -16,7 +18,7 @@ export interface HierarchyBarProps {
  * @param props - the registered path and localized chrome.
  * @returns the navigation landmark.
  */
-export function HierarchyBar({ useBreadcrumbs, trailText }: HierarchyBarProps) {
+export function HierarchyBar({ useBreadcrumbs, trailText, barActions }: HierarchyBarProps) {
   const crumbs = useBreadcrumbs(path => path)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<readonly Crumb[]>()
@@ -51,6 +53,7 @@ export function HierarchyBar({ useBreadcrumbs, trailText }: HierarchyBarProps) {
         })}
       </ol>
       {failed === crumbs && <span className={css.trailFailure} role="alert">{trailText('trail.unavailable')}</span>}
+      {barActions}
     </nav>
   )
 }

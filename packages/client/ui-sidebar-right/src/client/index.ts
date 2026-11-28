@@ -372,8 +372,8 @@ export function apply(ctx: ClientContext): void {
       return operation
     }
     const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
-    const disposeLauncher = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-      name: 'shell.overlay', id: 'sidebar.assistant', locale: NS,
+    const disposeLauncher = ctx.slots.inject('shell.topbar', () => ctx.slots.register({
+      name: 'shell.topbar', id: 'sidebar.assistant', locale: NS,
       inject: () => ({ openAssistant: () => controller.openAssistant() }),
     }, AssistantLauncher))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(

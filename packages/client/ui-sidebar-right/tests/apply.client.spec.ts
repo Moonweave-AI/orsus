@@ -265,7 +265,7 @@ describe('ui-sidebar-right apply', () => {
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
       ['sidebar.right.pane.tab', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
       ['sidebar.right.pane.tab.title', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
-      ['shell.overlay', undefined, 'sidebarRight', AssistantLauncher],
+      ['shell.topbar', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
     // The panel declares the extension seats; the guide declares its chain child.
