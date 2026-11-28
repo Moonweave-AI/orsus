@@ -5,7 +5,7 @@ import { CopyContentReference } from './SpaceContentReference.tsx'
 /** Source editing preserves raw text while Lexical owns selection, composition, and undo history. */
 import { useCallback, useEffect, useState } from 'react'
 import { $createTextNode, $getRoot, $getSelection, $isRangeSelection, ParagraphNode,
-  COMMAND_PRIORITY_LOW, KEY_DOWN_COMMAND, KEY_TAB_COMMAND } from 'lexical'
+  COMMAND_PRIORITY_LOW, COMMAND_PRIORITY_NORMAL, KEY_DOWN_COMMAND, KEY_TAB_COMMAND } from 'lexical'
 import type { LexicalEditor, LexicalNode } from 'lexical'
 import { diffArrays } from 'diff'
 import { CodeNode, CodeHighlightNode, $createCodeNode } from '@lexical/code'
@@ -235,16 +235,18 @@ function TabIndent() {
       else if (event.key !== 'Tab' && event.key !== 'Shift') released = false
       return false
     }, COMMAND_PRIORITY_LOW)
+    // Code highlighting also indents on Tab, so this handler runs first and claims every Tab it receives.
     const stopTab = editor.registerCommand(KEY_TAB_COMMAND, (event) => {
       const selection = $getSelection()
       if (released || event.shiftKey || !$isRangeSelection(selection)) {
+        // Claiming the command without preventing the event lets the browser move focus.
         released = false
-        return false
+        return true
       }
       event.preventDefault()
       selection.insertText('  ')
       return true
-    }, COMMAND_PRIORITY_LOW)
+    }, COMMAND_PRIORITY_NORMAL)
     return () => { stopKeys(); stopTab() }
   }, [editor])
   return null

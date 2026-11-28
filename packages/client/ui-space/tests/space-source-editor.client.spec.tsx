@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   $createTextNode,
   $getRoot,
   $isElementNode,
+  $setSelection,
   getNearestEditorFromDOMNode,
   UNDO_COMMAND,
   REDO_COMMAND,
@@ -311,4 +312,60 @@ it('invalidates selection after a clean revision, source changes, undo and page 
   selectSource(0, 6)
   rerender(<SpaceSourceEditor {...input} pageId="other" revisionId="other" text="other value" />)
   expect(screen.queryByRole('button', { name: en['editor.rewrite'] })).toBeNull()
+})
+
+describe('workbench source files', () => {
+  // Lexical scrolls the caret into view after a keyboard edit; jsdom has no layout for text nodes.
+  beforeAll(() => { Object.defineProperty(Text.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() }) })
+  afterAll(() => { Reflect.deleteProperty(Text.prototype, 'getBoundingClientRect') })
+  const caretAtEnd = () => {
+    editor().update(() => { $getRoot().selectEnd() }, { discrete: true })
+  }
+  const press = (key: string, shiftKey = false): boolean =>
+    fireEvent.keyDown(screen.getByRole('textbox', { name: title }), { key, shiftKey, code: key })
+
+  it('indents with Tab and lets Escape release the next Tab to the page', async () => {
+    const changes: { text: string; base: string }[] = []
+    const view = render(<SpaceSourceEditor {...props(changes)} text="a" presentation="workbench" />)
+    expect(screen.getByText(en['files.tabKeyHint'])).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(async () => { caretAtEnd() })
+    let allowed = true
+    await act(async () => { allowed = press('Tab') })
+    expect(allowed).toBe(false)
+    await waitFor(() => { expect(value()).toBe('a  ') })
+
+    await act(async () => { press('Escape'); press('Shift', true) })
+    await act(async () => { allowed = press('Tab') })
+    expect(allowed).toBe(true)
+    expect(value()).toBe('a  ')
+
+    await act(async () => { caretAtEnd() })
+    await act(async () => { press('Escape'); press('x') })
+    await act(async () => { press('Tab') })
+    await waitFor(() => { expect(value()).toBe('a    ') })
+    await act(async () => { allowed = press('Tab', true) })
+    expect(allowed).toBe(true)
+    await act(async () => { editor().update(() => { $setSelection(null) }, { discrete: true }) })
+    await act(async () => { press('Tab') })
+    expect(value()).toBe('a    ')
+    view.unmount()
+  })
+
+  it('leaves Tab to the page for a read-only file', () => {
+    render(<SpaceSourceEditor {...props([])} locked presentation="workbench" />)
+    expect(screen.queryByText(en['files.tabKeyHint'])).toBeNull()
+    expect(press('Tab')).toBe(true)
+  })
+
+  it('shows the file toolbar only for its commands and the status only for a pending draft', () => {
+    const run = vi.fn()
+    const view = render(<SpaceSourceEditor {...props([])} presentation="workbench" onRun={run} />)
+    fireEvent.click(screen.getByRole('button', { name: en['execution.command'] }))
+    expect(run).toHaveBeenCalledTimes(1)
+    view.rerender(<SpaceSourceEditor {...props([])} presentation="workbench"
+      draft={{ status: 'saving', baseRevisionId: 'first', text: 'x', error: null } as SpaceSourceEditorProps['draft']} />)
+    expect(screen.getByRole('status').textContent).toBe(en['editor.saving'])
+    expect(screen.queryByRole('button', { name: en['execution.command'] })).toBeNull()
+  })
 })
