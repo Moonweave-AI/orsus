@@ -1868,7 +1868,6 @@ export class SpaceScreenStore {
         return
       }
     }
-    if (isAborted(attempt.signal)) return
     this.selectActor(member.principalId, name)
     await this.refresh()
   }
