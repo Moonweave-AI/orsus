@@ -27,6 +27,10 @@ export interface ChatHarness {
   agentB: MemberRef & { kind: 'agent' }
   human: MemberRef & { kind: 'human' }
   steered: UserMessage[]
+  /** Resident ids whose agent was cancelled. */
+  cancelled: string[]
+  /** Channel ids in which each resident has a stored `chat:` thread. */
+  threaded: Map<string, string[]>
   followups: UserMessage[]
   running: Set<string>
   tasks: { id: string; title: string; body: string; owner?: MemberRef | undefined }[]
@@ -60,6 +64,8 @@ export async function setup(options: {
   const agentB = { kind: 'agent' as const, resident: ResidentId('resident-b') }
   const human = { kind: 'human' as const, principal: 'owner-ada' }
   const steered: UserMessage[] = []
+  const cancelled: string[] = []
+  const threaded = new Map<string, string[]>()
   const followups: UserMessage[] = []
   const running = new Set<string>()
   const failures: ChatHarness['failures'] = {}
@@ -73,6 +79,7 @@ export async function setup(options: {
       return Promise.resolve({
         id: SessionId(`sess-${id}`),
         status,
+        cancel: () => { cancelled.push(id) },
         steer: (message: UserMessage) => {
           if (failures.deliver !== undefined) throw failures.deliver
           steered.push(message)
@@ -83,6 +90,7 @@ export async function setup(options: {
         },
       } as Partial<Agent> as Agent)
     },
+    threads: (id: ResidentId) => (threaded.get(id) ?? []).map(channel => ({ topicKey: TopicKey(`chat:${channel}`), sessionId: SessionId(`sess-${id}`) })),
     list: () => [...residents.values()],
     get: (id: ResidentId) => {
       const found = residents.get(id)
@@ -160,7 +168,8 @@ export async function setup(options: {
       await fiber.await()
       return ctx.spaceChat
     },
-    agentA, agentB, human, steered, followups, running, tasks, dutyEvents, directMessages, residents, admit, admitDirect, paused, failures,
+    agentA, agentB, human, steered, cancelled, threaded, followups, running, tasks, dutyEvents, directMessages,
+    residents, admit, admitDirect, paused, failures,
   }
 }
 

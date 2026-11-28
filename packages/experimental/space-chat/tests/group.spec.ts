@@ -1,0 +1,209 @@
+/** Group creation, membership, reply routing, preferences, stop, and handoffs. */
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ChatChannel } from '../src/index.ts'
+import { assertSpaceChatConfig, chatChannelMigration, chatChannelSchema } from '../src/index.ts'
+import { frameChatMessage } from '../src/frame.ts'
+import { setup, view, type ChatHarness } from './harness.ts'
+
+const hosts: ChatHarness[] = []
+afterEach(async () => { await Promise.all(hosts.splice(0).map(host => host.ctx.fiber.dispose())) })
+
+async function boot(): Promise<ChatHarness> {
+  const host = await setup({ duties: true })
+  hosts.push(host)
+  host.admitDirect.current = message => Promise.resolve({
+    decision: 'activated', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+    sessionId: `sess-${message.residentId}`, topicKey: 'chat', mode: 'steer',
+  } as never)
+  return host
+}
+
+const bo = { kind: 'human', principal: 'bo' } as const
+const lead = ResidentId('resident-a')
+
+async function group(h: ChatHarness): Promise<ChatChannel> {
+  return h.chat.createGroup(h.human, { name: ' Launch ', outcome: 'Ship the beta', lead, members: [h.agentA, h.agentB] })
+}
+
+describe('createGroup', () => {
+  it('stores trimmed rules with the creator first and a durable group scope', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(channel.group).toEqual({ name: 'Launch', outcome: 'Ship the beta', lead })
+    expect(channel.members[0]).toEqual(h.human)
+    expect(channel.scope.kind).toBe('group')
+    expect(chatChannelSchema.parse(JSON.parse(JSON.stringify(channel)))).toEqual(channel)
+    const reopened = await h.reopenChat()
+    expect(reopened.channel(channel.id, h.human)).toEqual(channel)
+  })
+
+  it('refuses a bad size, a non-agent lead, blank text, and an agent creator', async () => {
+    const h = await boot()
+    await expect(h.chat.createGroup(h.human, { name: 'a', outcome: 'b', lead, members: [h.agentA] })).rejects.toMatchObject({ code: 'members-invalid' })
+    const many = Array.from({ length: 7 }, (_, index) => ({ kind: 'human' as const, principal: `p${index}` }))
+    await expect(h.chat.createGroup(h.human, { name: 'a', outcome: 'b', lead, members: many })).rejects.toMatchObject({ code: 'members-invalid' })
+    await expect(h.chat.createGroup(h.human, { name: 'a', outcome: 'b', lead, members: [h.agentB, bo] })).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.createGroup(h.human, { name: ' ', outcome: 'b', lead, members: [h.agentA, bo] })).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.createGroup(h.agentA, { name: 'a', outcome: 'b', lead, members: [h.agentB, bo] })).rejects.toMatchObject({ code: 'actor-not-human' })
+  })
+})
+
+describe('membership', () => {
+  it('edits rules, adds and removes members, and protects the lead and the minimum size', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const renamed = await h.chat.updateGroup(channel.id, { name: 'Beta', lead: h.agentB.resident }, h.human)
+    expect(renamed.group).toEqual({ name: 'Beta', outcome: 'Ship the beta', lead: h.agentB.resident })
+    await expect(h.chat.updateGroup(channel.id, { lead: ResidentId('nobody') }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.removeMember(channel.id, h.agentB, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    await expect(h.chat.removeMember(channel.id, h.agentA, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    const added = await h.chat.addMember(channel.id, bo, h.human)
+    expect(added.members).toHaveLength(4)
+    await expect(h.chat.addMember(channel.id, bo, h.human)).resolves.toEqual(added)
+    const removed = await h.chat.removeMember(channel.id, h.agentA, h.human)
+    expect(removed.members).toHaveLength(3)
+    await expect(h.chat.removeMember(channel.id, bo, bo)).rejects.toMatchObject({ code: 'members-invalid' })
+    await expect(h.chat.removeMember(channel.id, h.agentA, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    const dm = await h.chat.openDirect(h.human, h.agentA)
+    await expect(h.chat.updateGroup(dm.id, {}, h.human)).rejects.toMatchObject({ code: 'not-group' })
+  })
+
+  it('refuses a seventh recipient', async () => {
+    const h = await boot()
+    const people = Array.from({ length: 6 }, (_, index) => ({ kind: 'human' as const, principal: `p${index}` }))
+    const channel = await h.chat.createGroup(h.human, { name: 'Big', outcome: 'x', lead, members: [h.agentA, ...people.slice(0, 4)] })
+    const full = await h.chat.addMember(channel.id, people[5]!, h.human)
+    expect(full.members).toHaveLength(7)
+    await expect(h.chat.addMember(channel.id, bo, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+  })
+})
+
+describe('reply routing', () => {
+  it('sends an unaddressed message to the lead only, with the group frame', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const channel = await group(h)
+    const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'status?' })
+    expect(posted.deliveries.map(delivery => delivery.resident)).toEqual([lead])
+    expect(h.directMessages).toHaveLength(1)
+    expect(JSON.stringify(h.directMessages[0]!.message.content)).toMatch(/addressed\\":\\"lead/)
+    expect(JSON.stringify(h.directMessages[0]!.message.content)).toContain('group_rules')
+  })
+
+  it('gives a named agent ownership and a reply to its author', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const channel = await group(h)
+    const named = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${h.agentB.resident} do it` })
+    expect(named.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    const answer = await h.chat.postMessage(h.agentB, { channelId: channel.id, content: 'done' })
+    const reply = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'thanks', refs: [{ kind: 'message', id: answer.message.id }] })
+    expect(reply.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    expect(JSON.stringify(h.directMessages.at(-1)!.message.content)).toMatch(/addressed\\":\\"reply/)
+    const plain = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'ok', refs: [{ kind: 'message', id: reply.message.id }] })
+    expect(plain.deliveries.map(delivery => delivery.resident)).toEqual([lead])
+  })
+
+  it('delivers nothing when the lead is archived, and frames group messages only', async () => {
+    const h = await boot()
+    h.residents.set(lead, { ...view(lead, 'Ada', []), state: 'archived' })
+    const channel = await group(h)
+    const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'hello' })
+    expect(posted.deliveries).toEqual([])
+    expect(frameChatMessage({ author: h.human, channelId: channel.id, refs: [], content: 'x' })).not.toContain('group_json')
+  })
+})
+
+describe('preferences', () => {
+  it('keeps pinned and hidden per member and survives restart', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(h.chat.preferences(h.human).size).toBe(0)
+    await h.chat.setPreference(channel.id, { pinned: true }, h.human)
+    const both = await h.chat.setPreference(channel.id, { hidden: true }, h.human)
+    expect(both).toEqual({ pinned: true, hidden: true })
+    const reopened = await h.reopenChat()
+    expect(reopened.preferences(h.human).get(channel.id)).toEqual(both)
+    await expect(reopened.setPreference(channel.id, { pinned: true }, bo)).rejects.toMatchObject({ code: 'not-member' })
+  })
+})
+
+describe('stop', () => {
+  it('cancels only running agents that have a thread in this channel', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    h.threaded.set(lead, [channel.id])
+    h.threaded.set(h.agentB.resident, [channel.id])
+    h.running.add(lead)
+    await expect(h.chat.stopAgents(channel.id, h.human)).resolves.toEqual([lead])
+    expect(h.cancelled).toEqual([lead])
+    h.running.add(h.agentB.resident)
+    await expect(h.chat.stopAgents(channel.id, h.human, h.agentB.resident)).resolves.toEqual([h.agentB.resident])
+    h.failures.openThread = new Error('closed')
+    await expect(h.chat.stopAgents(channel.id, h.human)).resolves.toEqual([])
+    await expect(h.chat.stopAgents(channel.id, h.agentA)).rejects.toMatchObject({ code: 'actor-not-human' })
+  })
+})
+
+describe('handoffs', () => {
+  it('lists agent exchanges inside the group, caps hops, and stops one', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    const first = await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'review this', threadId: thread.id })
+    expect(h.chat.handoffs(channel.id, h.human)).toEqual([
+      { threadId: first.thread.id, from: lead, to: h.agentB.resident, state: 'asking', hops: 1 },
+    ])
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'accept', content: 'on it', threadId: first.thread.id })
+    expect(h.chat.handoffs(channel.id, h.agentA)[0]?.state).toBe('working')
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'escalate', content: 'blocked', threadId: first.thread.id })
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('needs-you')
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'again', threadId: first.thread.id })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'again', threadId: first.thread.id })
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'again', threadId: first.thread.id }).catch(() => undefined)
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('capped')
+    const other = await h.bus.openThread(h.agentB, { topic: 'other', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    const second = await h.bus.send(h.agentB, { to: h.agentA, act: 'request', content: 'other', threadId: other.id })
+    const stopped = await h.chat.stopHandoff(channel.id, second.thread.id, h.human)
+    expect(stopped.state).toBe('frozen')
+    expect(h.chat.handoffs(channel.id, h.human).find(item => item.threadId === second.thread.id)?.state).toBe('stopped')
+    await expect(h.chat.stopHandoff(channel.id, 'missing', h.human)).rejects.toMatchObject({ code: 'message-not-found' })
+    expect(h.chat.handoffs((await h.chat.openDirect(h.human, h.agentA)).id, h.human)).toEqual([])
+  })
+})
+
+describe('handoff edge cases', () => {
+  it('shows a finished exchange as done and reports a failed hop-cap freeze', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'quick', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'a', threadId: thread.id })
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('done')
+    const reported: unknown[] = []
+    h.ctx.logger.error = ((error: unknown) => { reported.push(error) }) as never
+    const frozen = h.bus.freeze.bind(h.bus)
+    h.bus.freeze = () => Promise.reject(new Error('bus down'))
+    for (let index = 0; index < 4; index++) {
+      await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'more', threadId: thread.id }).catch(() => undefined)
+    }
+    await new Promise(resolve => setTimeout(resolve, 20))
+    h.bus.freeze = frozen
+    expect(reported.length).toBeGreaterThan(0)
+  })
+
+  it('keeps version 1 channel rows readable', () => {
+    expect(chatChannelMigration.prepare()).toEqual([])
+  })
+})
+
+describe('config', () => {
+  it('rejects limits outside their range', () => {
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 1, maxHandoffHops: 4 }) }).toThrow(/maxGroupRecipients/)
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 0 }) }).toThrow(/maxHandoffHops/)
+  })
+})

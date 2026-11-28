@@ -21,6 +21,8 @@ export const SPACE_CHAT_ERROR_CODES = [
   'space-mismatch',
   'delivery-failed',
   'task-write-failed',
+  'group-invalid',
+  'not-group',
 ] as const
 
 /** Stable discriminant of {@link SpaceChatError}. */

@@ -11,7 +11,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, ChannelId, ChatAttachmentId, ChatMessageId,
 } from './types.ts'
-import type { ChatChannel, ChatMessage, ChatRef } from './types.ts'
+import type { ChatChannel, ChatMessage, ChatPreference, ChatRef } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const channelId = z.string().min(1).transform(value => ChannelId(value))
@@ -35,6 +35,11 @@ export const chatChannelSchema: z.ZodType<ChatChannel> = z.object({
   members: z.array(memberRefSchema).min(1),
   topic: z.string().trim().max(200).optional(),
   projectionOf: circleId.optional(),
+  group: z.object({
+    name: z.string().trim().min(1).max(80),
+    outcome: z.string().trim().min(1).max(280),
+    lead: residentId,
+  }).optional(),
 })
 
 /** Durable-row schema of one `chat_message` record. Timestamps are epoch milliseconds. */
@@ -59,11 +64,17 @@ export const chatMessageSchema: z.ZodType<ChatMessage> = z.object({
 /** Storage domain for chat channels. Transactions on this domain do not include messages. */
 export const chatChannelDomainSpec = defineDomain({
   name: 'chat_channel',
-  version: 1,
+  version: 2,
   tables: {
     channel: domainTable<ChannelId, ChatChannel>(chatChannelSchema),
   },
 })
+
+/** Version 2 adds the optional `group` field. Version 1 rows have none and remain valid. */
+export const chatChannelMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
 
 /** Storage domain for chat messages. Transactions on this domain do not include channels. */
 export const chatMessageDomainSpec = defineDomain({
@@ -86,5 +97,17 @@ export const chatReadDomainSpec = defineDomain({
   version: 1,
   tables: {
     cursor: domainTable<string, ChatMessageId>(messageId),
+  },
+})
+
+/** Durable-row schema of one member's list preference for one channel. */
+export const chatPreferenceSchema: z.ZodType<ChatPreference> = z.object({ pinned: z.boolean(), hidden: z.boolean() })
+
+/** Per-member pinned and hidden flags, keyed by the channel and principal as in `chat_read`. */
+export const chatPreferenceDomainSpec = defineDomain({
+  name: 'chat_preference',
+  version: 1,
+  tables: {
+    preference: domainTable<string, ChatPreference>(chatPreferenceSchema),
   },
 })

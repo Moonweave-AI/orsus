@@ -38,14 +38,29 @@ function inertJson(value: unknown): string {
   return frameJson(value).replace(/"(?:[^"\\]|\\.)*"/g, literal => literal.replace(/[/@:#<]/g, unicodeEscape))
 }
 
+/** Group context an agent reads with a group message. */
+export interface ChatGroupFrame {
+  readonly name: string
+  readonly outcome: string
+  readonly lead: string
+  readonly members: readonly { readonly resident: string; readonly name: string }[]
+  /** `lead`: no agent was named, so the lead decides who answers; `mention`: named owner; `reply`: author of the replied message. */
+  readonly addressed: 'mention' | 'reply' | 'lead'
+}
+
 /**
  * Render the fixed frame. The labels name the author, channel, and references.
  * @param message - message being delivered.
+ * @param group - group context, present for a message in a group.
  * @returns the model-facing text block.
  */
-export function frameChatMessage(message: Pick<ChatMessage, 'author' | 'channelId' | 'refs' | 'content'>): string {
+export function frameChatMessage(message: Pick<ChatMessage, 'author' | 'channelId' | 'refs' | 'content'>, group?: ChatGroupFrame): string {
   return [
     '[CHAT MESSAGE]',
+    ...(group === undefined ? [] : [
+      `group_json: ${frameJson(group)}`,
+      'group_rules: Reply in this group only with content every member may read. Approvals, secrets, and drafts belong in your direct message with the person, so ask there. Hand work to another member only through the agent bus; each hand-off is visible and limited.',
+    ]),
     `author_json: ${frameJson(publicMember(message.author))}`,
     `channel: ${message.channelId}`,
     `references_json: ${frameJson(message.refs)}`,

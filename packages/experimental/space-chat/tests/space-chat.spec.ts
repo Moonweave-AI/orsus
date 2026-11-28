@@ -103,8 +103,8 @@ describe('space-chat', () => {
   })
 
   it('accepts empty config at load', () => {
-    expect(Config({})).toEqual({})
-    expect(() => { assertSpaceChatConfig({}) }).not.toThrow()
+    expect(Config({})).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4 })
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 4 }) }).not.toThrow()
     expect(SPACE_CHAT_ERROR_CODES).toContain('task-owner-seam')
     expect(escalateTarget(
       [{ kind: 'human', principal: 'ada' }],

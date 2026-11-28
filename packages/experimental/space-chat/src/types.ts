@@ -66,8 +66,23 @@ export interface ChatRef {
   readonly id: string
 }
 
+/**
+ * Reply rules of a group: the stated outcome the members work toward and the lead agent that decides who
+ * replies to a message that names no agent.
+ */
+export interface ChatGroup {
+  /** Display name, 1 to 80 characters. */
+  readonly name: string
+  /** One-line outcome the group works toward, 1 to 280 characters. */
+  readonly outcome: string
+  /** Agent member that answers a message with no mention and no reply target. */
+  readonly lead: ResidentId
+}
+
 /** One stored chat channel. */
 export interface ChatChannel {
+  /** Present for a group created through `createGroup`; other channels apply no group reply rules. */
+  readonly group?: ChatGroup | undefined
   /** Optional channel topic displayed to members. */
   readonly topic?: string | undefined
   readonly id: ChannelId
@@ -75,6 +90,48 @@ export interface ChatChannel {
   readonly members: readonly MemberRef[]
   /** Circle this channel projects, when it mirrors that circle's bus traffic. */
   readonly projectionOf?: CircleId | undefined
+}
+
+/** One member's own list preferences for a channel. */
+export interface ChatPreference {
+  /** Shown in the Pinned section. */
+  readonly pinned: boolean
+  /** Moved under the Hidden toggle. */
+  readonly hidden: boolean
+}
+
+/** Who a group message was addressed to, which decides the agents that receive it. */
+export type ChatAddressing = 'mention' | 'reply' | 'lead'
+
+/** State of one agent-to-agent handoff shown in a group. */
+export type ChatHandoffState = 'asking' | 'needs-you' | 'working' | 'done' | 'capped' | 'stopped'
+
+/** One visible agent-to-agent exchange derived from a bus thread between group members. */
+export interface ChatHandoff {
+  /** Bus thread id; also the handle for {@link SpaceChatService.stopHandoff}. */
+  readonly threadId: string
+  readonly from: ResidentId
+  readonly to: ResidentId
+  readonly state: ChatHandoffState
+  /** Envelopes agents sent in the thread. */
+  readonly hops: number
+}
+
+/** Fields a caller supplies to create a group. */
+export interface CreateGroupRequest {
+  readonly name: string
+  readonly outcome: string
+  /** Lead agent; must be one of `members`. */
+  readonly lead: ResidentId
+  /** Recipients besides the creator, who is added automatically. */
+  readonly members: readonly MemberRef[]
+}
+
+/** Fields of a group a member may change. */
+export interface UpdateGroupRequest {
+  readonly name?: string
+  readonly outcome?: string
+  readonly lead?: ResidentId
 }
 
 /** The current direct message between a member and one peer. */
@@ -273,6 +330,92 @@ export interface SpaceChatService {
    * @throws SpaceChatError `stopped` when the service has stopped.
    */
   createChannel(request: CreateChannelRequest): Promise<ChatChannel>
+
+  /**
+   * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
+   * @param creator - verified human who becomes the first member.
+   * @param request - name, outcome, lead agent, and the other members.
+   * @returns the stored group channel.
+   * @throws SpaceChatError `members-invalid` when the recipients are fewer than 2, more than the configured cap,
+   *   include the creator, or the lead is not an agent among them.
+   * @throws SpaceChatError `group-invalid` when the name or outcome is blank or too long.
+   * @throws SpaceChatError `actor-not-human` when `creator` is not a human.
+   */
+  createGroup(creator: MemberRef, request: CreateGroupRequest): Promise<ChatChannel>
+
+  /**
+   * Change a group's name, outcome, or lead.
+   * @param channelId - group channel.
+   * @param patch - fields to replace.
+   * @param actor - verified channel member.
+   * @returns the stored channel.
+   * @throws SpaceChatError `not-group` when the channel has no group rules.
+   * @throws SpaceChatError `group-invalid` for a blank or long field or a lead that is not an agent member.
+   */
+  updateGroup(channelId: ChannelId, patch: UpdateGroupRequest, actor: MemberRef): Promise<ChatChannel>
+
+  /**
+   * Add a member to a group. Earlier messages stay readable to the new member.
+   * @param channelId - group channel.
+   * @param member - member to add.
+   * @param actor - verified channel member.
+   * @returns the stored channel.
+   * @throws SpaceChatError `members-invalid` when the group is at the configured recipient cap.
+   */
+  addMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
+
+  /**
+   * Remove a member from a group.
+   * @param channelId - group channel.
+   * @param member - member to remove.
+   * @param actor - verified channel member.
+   * @returns the stored channel.
+   * @throws SpaceChatError `members-invalid` when the member leads the group, is absent, or removal leaves fewer
+   *   than three members.
+   */
+  removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
+
+  /**
+   * Read the actor's list preferences for every channel they changed.
+   * @param actor - verified human.
+   * @returns preferences by channel; channels without an entry are unpinned and visible.
+   */
+  preferences(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, ChatPreference>
+
+  /**
+   * Pin, unpin, hide, or unhide a channel for the actor only.
+   * @param channelId - channel the actor belongs to.
+   * @param patch - fields to change.
+   * @param actor - verified human.
+   * @returns the stored preference.
+   */
+  setPreference(channelId: ChannelId, patch: Partial<ChatPreference>, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatPreference>
+
+  /**
+   * List the visible agent-to-agent handoffs between members of a group.
+   * @param channelId - group channel.
+   * @param actor - verified channel member.
+   * @returns handoffs derived from bus threads whose participants all belong to the group.
+   */
+  handoffs(channelId: ChannelId, actor: MemberRef): readonly ChatHandoff[]
+
+  /**
+   * Freeze one handoff thread.
+   * @param channelId - group channel.
+   * @param threadId - thread listed by {@link handoffs}.
+   * @param actor - verified human channel member.
+   * @returns the frozen thread.
+   */
+  stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread>
+
+  /**
+   * Cancel the running turns of group agents in this channel. Queued work of those turns is cleared.
+   * @param channelId - group or direct channel.
+   * @param actor - verified human channel member.
+   * @param resident - stop only this agent; omit to stop every agent member.
+   * @returns the agents whose turn was running and is now cancelled.
+   */
+  stopAgents(channelId: ChannelId, actor: MemberRef, resident?: ResidentId): Promise<readonly ResidentId[]>
 
   /**
    * Find or create the direct message between two members. The pair is unordered, and concurrent calls

@@ -14,11 +14,12 @@ import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
-import { chatSource, frameChatMessage } from './frame.ts'
-import type { chatChannelDomainSpec, chatMessageDomainSpec, chatReadDomainSpec } from './schema.ts'
+import { chatSource, frameChatMessage, type ChatGroupFrame } from './frame.ts'
+import type { chatChannelDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
-  type ChatChannel, type ChatDelivery, type ChatDirect, type ChatMessage, type ChatRef, type ChatTaskStore,
+  type ChatAddressing, type ChatChannel, type ChatDelivery, type ChatDirect, type ChatHandoff, type ChatHandoffState,
+  type ChatMessage, type ChatPreference, type ChatRef, type ChatTaskStore, type CreateGroupRequest, type UpdateGroupRequest,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
@@ -28,6 +29,19 @@ import type { BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent
 type ChannelDomain = Domain<typeof chatChannelDomainSpec>
 type MessageDomain = Domain<typeof chatMessageDomainSpec>
 type ReadDomain = Domain<typeof chatReadDomainSpec>
+type PreferenceDomain = Domain<typeof chatPreferenceDomainSpec>
+
+/** Limits validated by the plugin Config and passed to the service. */
+export interface SpaceChatLimits {
+  /** Most recipients besides the creator in one group. */
+  readonly maxGroupRecipients: number
+  /** Agent envelopes in one handoff thread before it is frozen and shown as capped. */
+  readonly maxHandoffHops: number
+}
+
+const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4 }
+const MAX_GROUP_NAME = 80
+const MAX_GROUP_OUTCOME = 280
 
 const MENTION = /@(agent|human):(\S+)/g
 
@@ -51,6 +65,8 @@ export class SpaceChat implements SpaceChatService {
    * @param taskStore - Space task create and owner change, when mounted.
    * @param duties - duty admission or a resolver for the currently mounted service. It gates every resident delivery when present.
    * @param report - receives each contained failure (delivery, task write, backlink write) that is also in the result.
+   * @param preferenceDomain - open `chat_preference` domain; preference calls fail without it.
+   * @param limits - group size and handoff hop caps from the validated plugin config.
    */
   constructor(
     private readonly channelDomain: ChannelDomain,
@@ -63,6 +79,8 @@ export class SpaceChat implements SpaceChatService {
     private readonly taskStore: ChatTaskStore | undefined,
     private readonly duties: DutyService | (() => DutyService | undefined) | undefined,
     private readonly report: (error: unknown) => void,
+    private readonly preferenceDomain?: PreferenceDomain,
+    private readonly limits: SpaceChatLimits = TEST_LIMITS,
   ) {}
 
   /**
@@ -88,6 +106,132 @@ export class SpaceChat implements SpaceChatService {
     }
     await this.channelDomain.table('channel').put(channel.id, channel)
     return channel
+  }
+
+  async createGroup(creator: MemberRef, request: CreateGroupRequest): Promise<ChatChannel> {
+    this.assertRunning()
+    this.assertHuman(creator)
+    const recipients = dedupeMembers(request.members).filter(member => memberKey(member) !== memberKey(creator))
+    if (recipients.length < 2 || recipients.length > this.limits.maxGroupRecipients) {
+      throw new SpaceChatError('members-invalid', `A group needs 2 to ${this.limits.maxGroupRecipients} recipients besides you.`)
+    }
+    const group = this.groupFields(request.name, request.outcome, request.lead, [creator, ...recipients])
+    const channel: ChatChannel = {
+      id: ChannelId(`channel-${this.createId()}`),
+      scope: { kind: 'group', ref: `group-${this.createId()}` },
+      members: [creator, ...recipients],
+      group,
+    }
+    await this.channelDomain.table('channel').put(channel.id, channel)
+    return channel
+  }
+
+  async updateGroup(channelId: ChannelId, patch: UpdateGroupRequest, actor: MemberRef): Promise<ChatChannel> {
+    this.assertRunning()
+    const channel = this.requireGroup(channelId, actor)
+    const group = this.groupFields(
+      patch.name ?? channel.group.name, patch.outcome ?? channel.group.outcome, patch.lead ?? channel.group.lead, channel.members,
+    )
+    const next: ChatChannel = { ...channel, group }
+    await this.channelDomain.table('channel').put(next.id, next)
+    return next
+  }
+
+  async addMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel> {
+    this.assertRunning()
+    const channel = this.requireGroup(channelId, actor)
+    if (isMember(channel, member)) return channel
+    if (channel.members.length > this.limits.maxGroupRecipients) {
+      throw new SpaceChatError('members-invalid', `A group holds at most ${this.limits.maxGroupRecipients} recipients besides its creator.`)
+    }
+    const next: ChatChannel = { ...channel, members: [...channel.members, member] }
+    await this.channelDomain.table('channel').put(next.id, next)
+    return next
+  }
+
+  async removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel> {
+    this.assertRunning()
+    const channel = this.requireGroup(channelId, actor)
+    if (!isMember(channel, member)) throw new SpaceChatError('members-invalid', 'The member is not in this group.')
+    if (member.kind === 'agent' && member.resident === channel.group.lead) {
+      throw new SpaceChatError('members-invalid', 'Choose another lead agent before removing the lead.')
+    }
+    if (channel.members.length <= 3) throw new SpaceChatError('members-invalid', 'A group keeps at least three members.')
+    const next: ChatChannel = { ...channel, members: channel.members.filter(item => memberKey(item) !== memberKey(member)) }
+    await this.channelDomain.table('channel').put(next.id, next)
+    return next
+  }
+
+  preferences(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, ChatPreference> {
+    this.assertRunning()
+    const found = new Map<ChannelId, ChatPreference>()
+    for (const channel of this.channels(actor)) {
+      const row = this.requirePreferences().table('preference').get(readPositionKey(channel.id, actor.principal))
+      if (row !== undefined) found.set(channel.id, row)
+    }
+    return found
+  }
+
+  async setPreference(
+    channelId: ChannelId, patch: Partial<ChatPreference>, actor: Extract<MemberRef, { kind: 'human' }>,
+  ): Promise<ChatPreference> {
+    this.assertRunning()
+    this.assertMember(this.requireChannel(channelId), actor)
+    const table = this.requirePreferences().table('preference')
+    const key = readPositionKey(channelId, actor.principal)
+    const next: ChatPreference = { pinned: false, hidden: false, ...table.get(key), ...patch }
+    await table.put(key, next)
+    return next
+  }
+
+  handoffs(channelId: ChannelId, actor: MemberRef): readonly ChatHandoff[] {
+    this.assertRunning()
+    const channel = this.requireChannel(channelId)
+    this.assertMember(channel, actor)
+    if (channel.group === undefined) return []
+    const out: ChatHandoff[] = []
+    const seen = new Set<string>()
+    for (const member of channel.members) {
+      for (const thread of this.bus.threads(member)) {
+        if (seen.has(thread.id) || !allBelong(thread.participants, channel.members)) continue
+        seen.add(thread.id)
+        const handoff = this.handoffOf(thread, member)
+        if (handoff !== undefined) out.push(handoff)
+      }
+    }
+    return out
+  }
+
+  async stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread> {
+    this.assertRunning()
+    this.assertHuman(actor)
+    if (!this.handoffs(channelId, actor).some(handoff => handoff.threadId === threadId)) {
+      throw new SpaceChatError('message-not-found', 'No handoff in this group has that thread.')
+    }
+    return this.bus.freeze(threadId as BusThread['id'], 'Stopped from the group', actor)
+  }
+
+  async stopAgents(channelId: ChannelId, actor: MemberRef, resident?: ResidentId): Promise<readonly ResidentId[]> {
+    this.assertRunning()
+    this.assertHuman(actor)
+    const channel = this.requireChannel(channelId)
+    this.assertMember(channel, actor)
+    const topic = TopicKey(`chat:${channel.id}`)
+    const stopped: ResidentId[] = []
+    for (const member of channel.members) {
+      if (member.kind !== 'agent' || (resident !== undefined && member.resident !== resident)) continue
+      if (!this.residents.threads(member.resident).some(thread => thread.topicKey === topic)) continue
+      try {
+        const agent = await this.residents.openThread(member.resident, topic)
+        if (agent.status !== 'running') continue
+        agent.cancel({ kind: 'user' })
+        stopped.push(member.resident)
+      } catch (error: unknown) {
+        // A resident that cannot open its thread has no turn to stop; the rest still stop.
+        this.reportFailure(error)
+      }
+    }
+    return stopped
   }
 
   async openDirect(caller: MemberRef, peer: MemberRef): Promise<ChatChannel> {
@@ -166,8 +310,12 @@ export class SpaceChat implements SpaceChatService {
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
     const direct = directRecipient(channel, author)
-    const addressed = direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
-    const targets = uniqueResidents([...addressed, ...covered].filter(notAuthor))
+    const routed = channel.group === undefined || author.kind !== 'human' ? undefined
+      : this.groupTargets(channel.group.lead, mentioned, request.refs, known)
+    const addressed = routed !== undefined ? routed.residents
+      : direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
+    // A group's reply rules replace duty coverage: the lead, owner, or reply target answers, never every duty.
+    const targets = uniqueResidents([...addressed, ...(routed === undefined ? covered : [])].filter(notAuthor))
     const mentionedSet = new Set<ResidentId>(addressed)
     const trigger = this.triggerFor(message, channel, targets)
     await this.messageDomain.table('message').put(message.id, message)
@@ -352,6 +500,7 @@ export class SpaceChat implements SpaceChatService {
     if (this.stopped) return
     const thread = this.bus.thread(envelope.threadId)
     if (thread === undefined) return
+    await this.capHandoff(thread, envelope)
     for (const channel of this.allChannels()) {
       if (channel.projectionOf === undefined) continue
       if (!allBelong(thread.participants, channel.members)) continue
@@ -366,6 +515,96 @@ export class SpaceChat implements SpaceChatService {
         createdAt: envelope.createdAt,
       }
       await this.messageDomain.table('message').put(message.id, message)
+    }
+  }
+
+  /** Agents that receive a human's group message: named owners, else the reply target's author, else the lead. */
+  private groupTargets(
+    lead: ResidentId, mentioned: readonly ResidentId[], refs: readonly ChatRef[] | undefined, known: ReadonlySet<string>,
+  ): { readonly residents: readonly ResidentId[] } {
+    if (mentioned.length > 0) return { residents: mentioned }
+    const replied = this.replyTargetOf(refs)
+    if (replied !== undefined && known.has(replied)) return { residents: [replied] }
+    return { residents: known.has(lead) ? [lead] : [] }
+  }
+
+  private replyTargetOf(refs: readonly ChatRef[] | undefined): ResidentId | undefined {
+    const id = refs?.find(ref => ref.kind === 'message')?.id
+    const author = id === undefined ? undefined : this.messageDomain.table('message').get(ChatMessageId(id))?.author
+    return author?.kind === 'agent' ? author.resident : undefined
+  }
+
+  /** How a stored group message reached `resident`, for the frame the agent reads. */
+  private addressingOf(message: ChatMessage, resident: ResidentId): ChatAddressing {
+    if (mentionedResidents(message.content, new Set([resident])).length > 0) return 'mention'
+    return this.replyTargetOf(message.refs) === resident ? 'reply' : 'lead'
+  }
+
+  private groupFrame(channel: ChatChannel, message: ChatMessage, resident: ResidentId): ChatGroupFrame | undefined {
+    if (channel.group === undefined || message.author.kind !== 'human') return undefined
+    return {
+      name: channel.group.name, outcome: channel.group.outcome, lead: channel.group.lead,
+      members: channel.members.flatMap(member => member.kind === 'agent' ? [{ resident: member.resident, name: this.residents.get(member.resident)?.name ?? member.resident }] : []),
+      addressed: this.addressingOf(message, resident),
+    }
+  }
+
+  private requireGroup(channelId: ChannelId, actor: MemberRef): ChatChannel & { readonly group: NonNullable<ChatChannel['group']> } {
+    const channel = this.requireChannel(channelId)
+    this.assertMember(channel, actor)
+    if (channel.group === undefined) throw new SpaceChatError('not-group', 'This channel has no group settings.')
+    return { ...channel, group: channel.group }
+  }
+
+  private groupFields(name: string, outcome: string, lead: ResidentId, members: readonly MemberRef[]) {
+    const title = name.trim()
+    const goal = outcome.trim()
+    if (title === '' || title.length > MAX_GROUP_NAME || goal === '' || goal.length > MAX_GROUP_OUTCOME) {
+      throw new SpaceChatError('group-invalid', `A group needs a name of up to ${MAX_GROUP_NAME} and an outcome of up to ${MAX_GROUP_OUTCOME} characters.`)
+    }
+    if (!members.some(member => member.kind === 'agent' && member.resident === lead)) {
+      throw new SpaceChatError('group-invalid', 'The lead must be an agent member of the group.')
+    }
+    return { name: title, outcome: goal, lead }
+  }
+
+  private requirePreferences(): PreferenceDomain {
+    if (this.preferenceDomain === undefined) throw new SpaceChatError('stopped', 'Chat preferences are not mounted.')
+    return this.preferenceDomain
+  }
+
+  private handoffOf(thread: BusThread, viewer: MemberRef): ChatHandoff | undefined {
+    const envelopes = this.bus.read(thread.id, viewer).envelopes
+    const agentEnvelopes = envelopes.filter(envelope => envelope.from.kind === 'agent')
+    const first = envelopes[0]
+    const last = envelopes.at(-1)
+    if (first?.from.kind !== 'agent' || last === undefined) return undefined
+    const recipient = thread.participants.find(member => member.kind === 'agent' && memberKey(member) !== memberKey(first.from))
+    if (recipient?.kind !== 'agent') return undefined
+    const hops = agentEnvelopes.length
+    let state: ChatHandoffState
+    if (thread.state === 'frozen') state = hops > this.limits.maxHandoffHops ? 'capped' : 'stopped'
+    else if (thread.state === 'closed') state = 'done'
+    else if (hops > this.limits.maxHandoffHops) state = 'capped'
+    else if (last.act === 'escalate') state = 'needs-you'
+    else if (last.act === 'request' || last.act === 'handoff') state = 'asking'
+    else if (last.act === 'accept' || last.act === 'bid' || last.act === 'award') state = 'working'
+    else state = 'done'
+    return { threadId: thread.id, from: first.from.resident, to: recipient.resident, state, hops }
+  }
+
+  /** Freeze an agent-to-agent thread inside a group once its agent envelopes pass the configured hop cap. */
+  private async capHandoff(thread: BusThread, envelope: BusEnvelope): Promise<void> {
+    if (envelope.from.kind !== 'agent' || thread.state !== 'open') return
+    const group = this.allChannels().find(channel => channel.group !== undefined && allBelong(thread.participants, channel.members))
+    const human = group?.members.find(member => member.kind === 'human')
+    if (group === undefined || human === undefined) return
+    const hops = this.bus.read(thread.id, envelope.from).envelopes.filter(item => item.from.kind === 'agent').length
+    if (hops <= this.limits.maxHandoffHops) return
+    try {
+      await this.bus.freeze(thread.id, 'Hop limit reached in the group', human)
+    } catch (error: unknown) {
+      this.reportFailure(error)
     }
   }
 
@@ -506,7 +745,7 @@ export class SpaceChat implements SpaceChatService {
     const duties = typeof this.duties === 'function' ? this.duties() : this.duties
     if (duties === undefined) {
       return mentioned
-        ? this.deliverDirect(message, resident)
+        ? this.deliverDirect(message, channel, resident)
         : { status: 'skipped', resident, reason: 'duties-unavailable' }
     }
     let decision: AdmissionDecision | DirectMessageDecision
@@ -521,7 +760,7 @@ export class SpaceChat implements SpaceChatService {
           messageId: message.id,
           occurredAt: new Date(message.createdAt),
           content: message.content,
-          message: chatUserMessage(message),
+          message: chatUserMessage(message, this.groupFrame(channel, message, resident)),
         })
       } else {
         const event = this.triggerForResident(message, channel, resident)
@@ -560,7 +799,7 @@ export class SpaceChat implements SpaceChatService {
     return { ...this.triggerFor(message, channel, [resident]), id: brandString<TriggerEventId>(`chat:${message.id}:${resident}`) }
   }
 
-  private async deliverDirect(message: ChatMessage, resident: ResidentId): Promise<ChatDelivery> {
+  private async deliverDirect(message: ChatMessage, channel: ChatChannel, resident: ResidentId): Promise<ChatDelivery> {
     let agent: Agent
     try {
       agent = await this.residents.openThread(resident, TopicKey(`chat:${message.channelId}`))
@@ -569,7 +808,7 @@ export class SpaceChat implements SpaceChatService {
     }
     let mode: ChatDeliveryMode
     try {
-      mode = deliverToAgent(agent, chatUserMessage(message))
+      mode = deliverToAgent(agent, chatUserMessage(message, this.groupFrame(channel, message, resident)))
     } catch (error: unknown) {
       return this.failed(resident, 'deliver', 'unknown', error)
     }
@@ -623,8 +862,8 @@ function directRecipient(channel: ChatChannel, author: MemberRef): ResidentId | 
 }
 
 /** The logged user message a resident thread receives for one chat message. */
-function chatUserMessage(message: ChatMessage): UserMessage {
-  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message) }], source: chatSource(message) })
+function chatUserMessage(message: ChatMessage, group?: ChatGroupFrame): UserMessage {
+  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message, group) }], source: chatSource(message) })
 }
 
 /** Scope ref of a new direct message, for a pair already in member-key order. */

@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-space'
 import type { BusEnvelope } from './types.ts'
-import { chatChannelDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatReadDomainSpec } from './schema.ts'
+import { chatChannelDomainSpec, chatChannelMigration, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import { SpaceChat } from './service.ts'
 import { spaceRegistryTaskStore } from './task-store.ts'
 import type { ChatTaskStore, SpaceChatService } from './types.ts'
@@ -22,10 +22,11 @@ export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export { frameChatMessage, frameChatContext, chatSource } from './frame.ts'
-export type { ChatContextMessage, ChatContextSource } from './frame.ts'
+export type { ChatContextMessage, ChatContextSource, ChatGroupFrame } from './frame.ts'
 export { spaceRegistryTaskStore } from './task-store.ts'
 export type { SpaceTaskHost } from './task-store.ts'
 export { SpaceChat, escalateTarget } from './service.ts'
+export type { SpaceChatLimits } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -40,21 +41,34 @@ export const name = 'space-chat'
 /** Cordis injected services. */
 export const inject = ['storageDomain', 'residents', 'agentBus']
 
-/** Configuration of space-chat. The plugin has no deployment tunables. */
-export interface Config {}
+/** Configuration of space-chat. */
+export interface Config {
+  /** Most recipients besides the creator in one group. */
+  readonly maxGroupRecipients: number
+  /** Agent envelopes in one handoff thread before it shows as capped and is frozen. */
+  readonly maxHandoffHops: number
+}
 
 /** Config input as written in cordis.yml. */
 export type ConfigInput = Partial<Config>
 
 /** Loader config validator. */
-export const Config: z<ConfigInput, Config> = z.object({})
+export const Config: z<ConfigInput, Config> = z.object({
+  maxGroupRecipients: z.number().step(1).min(2).max(12).default(6),
+  maxHandoffHops: z.number().step(1).min(1).max(20).default(4),
+})
 
 /**
- * Reject a config the loader did not validate. Space-chat has no tunables.
+ * Reject a config the loader did not validate.
  * @param config - resolved plugin config.
+ * @throws Error when a limit is not an integer in its documented range.
  */
 export function assertSpaceChatConfig(config: Config): void {
-  void config
+  const check = (name: string, value: number, min: number, max: number): void => {
+    if (!Number.isInteger(value) || value < min || value > max) throw new Error(`space-chat ${name} must be an integer from ${min} to ${max}.`)
+  }
+  check('maxGroupRecipients', config.maxGroupRecipients, 2, 12)
+  check('maxHandoffHops', config.maxHandoffHops, 1, 20)
 }
 
 /**
@@ -121,12 +135,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, options: SpaceChatPluginOptions): Promise<void> {
   assertSpaceChatConfig(config)
-  const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
+  const channels = await ctx.storageDomain.open(chatChannelDomainSpec, chatChannelMigration)
   ctx.effect(() => () => channels.close(), 'space-chat.channels')
   const messages = await ctx.storageDomain.open(chatMessageDomainSpec, chatMessageMigration)
   ctx.effect(() => () => messages.close(), 'space-chat.messages')
   const reads = await ctx.storageDomain.open(chatReadDomainSpec)
   ctx.effect(() => () => reads.close(), 'space-chat.reads')
+  const preferences = await ctx.storageDomain.open(chatPreferenceDomainSpec)
+  ctx.effect(() => () => preferences.close(), 'space-chat.preferences')
   const space = ctx.get('spaceRegistry')
   const taskStore = options.taskStore ?? (space === undefined ? undefined : spaceRegistryTaskStore({
     createPage: input => space.createPage(input),
@@ -143,6 +159,8 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     taskStore,
     () => ctx.get('duties'),
     (error) => { ctx.logger.error(error) },
+    preferences,
+    { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops },
   )
   ctx.effect(function* () {
     yield ctx.agentBus.onEnvelope((envelope) => {
