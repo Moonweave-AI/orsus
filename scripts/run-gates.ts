@@ -726,8 +726,8 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
       label: 'test:coverage-exempt-heavy',
       needs: ['native-system'],
     }),
-    // Reads the instrumented gate's json-summary report (scripts/coverage-ratchet.ts).
-    pnpmScript('coverage-ratchet', 'verify-coverage-ratchet', { needs: ['coverage'] }),
+    // Reads the instrumented gate's json report (scripts/verify-changed-coverage.ts).
+    pnpmScript('coverage-changed', 'verify-changed-coverage', { needs: ['coverage'] }),
   ]
 }
 

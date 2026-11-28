@@ -411,7 +411,7 @@ describe('coverage location canonicalization', () => {
   it('drops the phantom statement a client-only spelling leaves after the blob merge', () => {
     // 33 statements, 32 covered: the ssr spelling is hit while the client
     // spelling of the same source statement stays unhit, so a file whose every
-    // statement ran fails the per-file 100% gate.
+    // statement ran fails the changed-line coverage check.
     expect(uncoveredStarts(mergePartitionRecords([ssrRecord, clientRecord], false)))
       .toEqual([{ line: 48, column: 21 }])
 

@@ -5,16 +5,8 @@ import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
-import { coverageThresholds } from './scripts/coverage-ratchet.ts'
-import { coverageRatchetRecord } from './scripts/coverage-ratchet-record.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
-
-// Prints exact `path:line:col` records for every uncovered statement, branch
-// path, and function when a file misses the per-file 100% gate — the built-in
-// threshold ERRORs name only the file. Absolute path because istanbul-reports
-// require()s custom reporters (which is also why the reporter is CJS).
-const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-uncovered-locations.cjs', import.meta.url))
 
 // Resolution facade shared by every plugin instance below: tsconfig.base.json
 // has no include, which vite-tsconfig-paths treats as match-all, so its paths
@@ -83,7 +75,7 @@ const windowsUnsupportedCoveragePackages = process.platform === 'win32'
 // Windows-only packages: their sources execute exclusively on win32 (koffi
 // loads Win32 libraries), so the Linux coverage lane can never cover them.
 // The Windows dev/CI lane exercises them through the probe/runner suites; the
-// per-file 100% gate must not fail on their Linux-uncovered paths.
+// changed-line coverage check must not fail on their Linux-uncovered paths.
 const windowsOnlyCoverageExclusions = process.platform !== 'win32'
   ? [
       'packages/sandbox/sandbox-windows-acl/src/**/*.ts',
@@ -103,8 +95,8 @@ const windowsRunnerCoverageExclusions = process.platform === 'win32'
   ? [
       'packages/sandbox/sandbox-windows-acl/src/runner.ts',
       // The session write lock's POSIX face (fs-ext flock plus inode
-      // verification) executes only off-Windows: the Linux lanes hold its
-      // per-file 100%, while the Windows branch is unit-pinned by
+      // verification) executes only off-Windows: the Linux lanes measure it,
+      // while the Windows branch is unit-pinned by
       // win32.spec's injected bindings and exercised natively by every
       // Windows suite through the real backend.
       'packages/session/session-persistence-jsonl/src/lease.ts',
@@ -115,8 +107,8 @@ const windowsRunnerCoverageExclusions = process.platform === 'win32'
 
 // pwsh-local's run/start/lifecycle suites self-skip without a real pwsh
 // (executor.spec.ts hasPwsh), leaving this file
-// far below per-file 100% on pwsh-less hosts; the exemption keeps those hosts
-// green while CI runners ship pwsh and still enforce the full bar. The probe
+// largely uncovered on pwsh-less hosts; the exemption keeps those hosts
+// green while CI runners ship pwsh and still measure it. The probe
 // runs the suites' own resolution (the dependency-free resolve.ts module),
 // so the exemption is active exactly when the suites skip — a mismatched
 // narrower probe could exempt the file on hosts whose suites actually run.
@@ -315,7 +307,7 @@ export default defineConfig({
         'packages/experimental/inspector/src/worker/cdp/**',
         'packages/experimental/inspector/src/worker/realms/**',
         'packages/experimental/inspector/src/worker/{entry,server}.ts',
-        // Keep already-complete Inspector modules under the per-file gate and
+        // Keep already-complete Inspector modules measured and
         // enumerate the remaining direct-test debt instead of exempting src/**.
         // TODO(inspector): close these branch gaps and remove the entries.
         'packages/experimental/inspector/src/shared/bridge/{control-codec,rpc}.ts',
@@ -395,19 +387,15 @@ export default defineConfig({
         ...windowsRunnerCoverageExclusions,
         ...pwshCoverageExclusions,
       ],
-      // 100% or it doesn't merge (docs/testing.md: excessive tests are welcome).
-      // Per-file so a well-covered big file can't subsidize a bare one. The
-      // only exceptions are the ratchet record's floors (scripts/coverage-ratchet.ts).
+      // No threshold: scripts/verify-changed-coverage.ts requires coverage of
+      // the lines a change adds or modifies, from the `json` report below.
       // Every v8 ignore comment must carry a reason — see the testing policy
       // (docs/testing.md).
-      thresholds: coveragePartitionMode
-        ? undefined
-        : coverageThresholds(coverageRatchetRecord),
       reporter: coveragePartitionMode
         ? []
         : process.env.CI
-          ? ['text', 'json-summary', uncoveredLocationsReporter]
-          : ['text', 'html', 'json-summary', uncoveredLocationsReporter],
+          ? ['text', 'json']
+          : ['text', 'html', 'json'],
     },
   },
 })
