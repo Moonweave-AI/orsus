@@ -70,14 +70,14 @@
 .title {
   margin: 0;
   font-size: var(--dsw-font-size-16);
-  var(--dsw-leading-16);
+  line-height: var(--dsw-leading-16);
   font-weight: var(--dsw-font-weight-medium);
 }
 
 .heading {
   margin: 0;
   font-size: var(--dsw-font-size-14);
-  var(--dsw-leading-14);
+  line-height: var(--dsw-leading-14);
   font-weight: var(--dsw-font-weight-medium);
 }
 
@@ -85,7 +85,7 @@
 .empty {
   margin: 0;
   font-size: var(--dsw-font-size-12);
-  var(--dsw-leading-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-2);
   overflow-wrap: anywhere;
 }
@@ -97,14 +97,14 @@
 .warning {
   margin: 0;
   font-size: var(--dsw-font-size-12);
-  var(--dsw-leading-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-1);
 }
 
 .failure {
   margin: 0;
   font-size: var(--dsw-font-size-13);
-  var(--dsw-leading-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsx-danger);
 }
 
@@ -122,7 +122,7 @@
   padding-block: var(--dsw-space-3);
   border-block: var(--dsw-border-width) solid var(--dsw-border-default);
   font-size: var(--dsw-font-size-13);
-  var(--dsw-leading-13);
+  line-height: var(--dsw-leading-13);
 }
 
 .notice p {
@@ -154,7 +154,7 @@
 .prompt {
   font-family: var(--ds-font-family-code);
   font-size: var(--dsw-font-size-12);
-  var(--dsw-leading-13);
+  line-height: var(--dsw-leading-13);
   resize: vertical;
 }
 

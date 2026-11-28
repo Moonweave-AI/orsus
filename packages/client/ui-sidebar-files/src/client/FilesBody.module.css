@@ -168,7 +168,10 @@
 
 .filter input:focus { border-color: var(--dsx-hairline); background: var(--dsx-sunken); }
 
-.filter input:focus-visible,
+.filter input:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
 
 @media (pointer: coarse) {
   .filter input { min-height: 40px; }
