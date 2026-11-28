@@ -72,7 +72,7 @@
 }
 
 .helpButton:focus-visible {
-  outline: var(--dsw-border-width) solid var(--dsw-border-strong);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 

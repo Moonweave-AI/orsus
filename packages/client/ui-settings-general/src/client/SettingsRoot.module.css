@@ -69,7 +69,7 @@
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  background: var(--dsw-state-pressed);
+  background: var(--dsw-alias-bg-mask-1);
 }
 
 /* One height for every section, taken from the viewport rather than the content, so the
@@ -163,7 +163,7 @@
 }
 
 .navCell:focus-visible {
-  outline: var(--dsw-border-width) solid var(--dsw-border-strong);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -1px;
 }
 
@@ -280,8 +280,7 @@
   border-right: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
-.pagePanel .navTitle,
-.pageHeading {
+.pagePanel .navTitle {
   margin: 0;
   padding: 0;
   font-size: var(--dsw-font-size-20);
@@ -298,17 +297,10 @@
   min-height: 0;
 }
 
-.pagePanel .header {
-  gap: var(--dsw-space-3);
-  align-items: center;
-  padding: var(--dsw-space-6) var(--dsw-space-6) var(--dsw-space-2);
-}
-
-.pagePanel .options {
-  width: 100%;
-  max-width: 800px;
-  box-sizing: border-box;
-  padding: var(--dsw-space-2) var(--dsw-space-6) var(--dsw-space-6) var(--dsw-space-6);
+.pageScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .description {
@@ -358,15 +350,6 @@
   .pagePanel .navGroupLabel {
     padding: 0 var(--dsw-space-1);
     white-space: nowrap;
-  }
-
-  .pagePanel .header {
-    padding: var(--dsw-space-3) var(--dsw-space-4) var(--dsw-space-1);
-    flex-wrap: wrap;
-  }
-
-  .pagePanel .options {
-    padding: var(--dsw-space-3) var(--dsw-space-4) var(--dsw-space-6);
   }
 }
 

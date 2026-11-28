@@ -8,7 +8,7 @@ import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { Crumb, PeekId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { registerResidentProfile } from '../src/client/mount.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import { AGENT_PANEL } from '../src/client/surfaces.tsx'
 import { ok, port, profile, rolePort, RESIDENT } from './support.client.ts'
 
@@ -109,18 +109,18 @@ describe('agent side peek', () => {
     const spec = peeks.get('resident')!
     const heading = spec.crumbs(peekId(RESIDENT))
     expect(spec.crumbs(peekId(RESIDENT))).toBe(heading)
-    expect(labels(heading)).toEqual([en['crumb.agents'], en['profile.label']])
+    expect(labels(heading)).toEqual([en['profile.label']])
     const slot = runtime.renderSlot('shell.peek', { id: peekId(RESIDENT) }, { entryKey: 'resident' })
     await slot.view.findByRole('article')
-    await waitFor(() => { expect(labels(heading)).toEqual([en['crumb.agents'], 'Analyst']) })
+    await waitFor(() => { expect(labels(heading)).toEqual(['Analyst']) })
     act(() => { locale.setLocale('zh') })
-    expect(labels(heading)).toEqual([zh['crumb.agents'], 'Analyst'])
+    expect(labels(heading)).toEqual(['Analyst'])
     act(() => { locale.setLocale('en') })
     // The same revision keeps names; a new identity drops them.
     act(() => { access.publish({ revision: 1, signal: new AbortController().signal }) })
-    expect(labels(heading)).toEqual([en['crumb.agents'], 'Analyst'])
+    expect(labels(heading)).toEqual(['Analyst'])
     act(() => { access.publish({ revision: 2, signal: undefined }) })
-    expect(labels(heading)).toEqual([en['crumb.agents'], en['profile.label']])
+    expect(labels(heading)).toEqual([en['profile.label']])
     expect(slot.view.getByRole('status').textContent).toBe(en['error.unauthenticated'])
     const ended = new AbortController()
     ended.abort()
@@ -252,9 +252,9 @@ describe('agent full page', () => {
     act(() => { peeks.get('resident')!.expand(peekId(RESIDENT)) })
     expect(layout.selectPanel).toHaveBeenLastCalledWith(AGENT_PANEL)
     await slot.view.findByRole('article')
-    await waitFor(() => { expect(labels(heading)).toEqual([en['crumb.agents'], 'Analyst']) })
+    await waitFor(() => { expect(labels(heading)).toEqual(['Analyst']) })
     act(() => { peeks.get('resident')!.expand(peekId('other')) })
-    expect(labels(heading)).toEqual([en['crumb.agents'], en['profile.label']])
+    expect(labels(heading)).toEqual([en['profile.label']])
   })
 
   it('withdraws its heading, peek, and listeners with the plugin', async () => {

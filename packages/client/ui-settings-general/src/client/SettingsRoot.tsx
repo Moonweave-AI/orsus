@@ -7,7 +7,7 @@ import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
   IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconShieldOutlineRegular, IconSparkleRegular,
-  IconUserOutlineMedium,
+  IconUserOutlineMedium, PageFrame,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
@@ -111,6 +111,21 @@ function SettingsPanel({
     return () => { window.removeEventListener('keydown', onEscape) }
   }, [onClose, target])
 
+  const closeButton = (
+    <button type="button" className={css.close} onClick={onClose}>
+      <IconCloseOutlineRegular size={14} />
+      <span className={css.hiddenLabel}>{renderSlot('settings.close', {})}</span>
+    </button>
+  )
+  const body = (
+    <>
+      {(active === 'appearance' || active === 'autonomy') && <p className={css.description}>{groupDescriptions[active]}</p>}
+      {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
+      {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-cantilune') &&
+        renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-cantilune'] }, { only: 'general' })}
+    </>
+  )
+
   // Portalled beside #root like the Modal primitive: a covering surface mounted
   // inside the root would precede the columns' chrome in document order, so a
   // chrome row that declares window drag after it would override its subtraction.
@@ -158,20 +173,27 @@ function SettingsPanel({
           </div>
         </nav>
         <div className={css.content}>
-          <div className={css.header}>
-            {target && <h2 className={css.pageHeading}>{rows.find(row => row.id === active)?.label}</h2>}
-            <div className={css.actions}>{renderSlot('settings.action', {})}</div>
-            <button type="button" className={css.close} onClick={onClose}>
-              <IconCloseOutlineRegular size={14} />
-              <span className={css.hiddenLabel}>{renderSlot('settings.close', {})}</span>
-            </button>
-          </div>
-          <div className={css.options}>
-            {(active === 'appearance' || active === 'autonomy') && <p className={css.description}>{groupDescriptions[active]}</p>}
-            {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
-            {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-cantilune') &&
-              renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-cantilune'] }, { only: 'general' })}
-          </div>
+          {target
+            ? (
+              <div className={css.pageScroll}>
+                <PageFrame
+                  title={rows.find(row => row.id === active)?.label ?? ''}
+                  width="content"
+                  actions={<div className={css.actions}>{renderSlot('settings.action', {})}{closeButton}</div>}
+                >
+                  {body}
+                </PageFrame>
+              </div>
+            )
+            : (
+              <>
+                <div className={css.header}>
+                  <div className={css.actions}>{renderSlot('settings.action', {})}</div>
+                  {closeButton}
+                </div>
+                <div className={css.options}>{body}</div>
+              </>
+            )}
         </div>
       </div>
     </div>

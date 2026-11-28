@@ -16,7 +16,7 @@
 .head label { color: var(--dsw-text-1); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
 .head button { padding: 0 var(--dsw-space-1); border: none; border-radius: var(--dsw-radius-4); background: none; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); cursor: pointer; }
 .head button:hover { color: var(--dsw-text-1); text-decoration: underline; text-underline-offset: 3px; }
-.head button:focus-visible { outline: var(--dsw-border-width) solid var(--dsw-border-strong); outline-offset: 1px; }
+.head button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 .field input, .field select, .field textarea {
   grid-area: control; min-width: 0;
   box-sizing: border-box; min-height: var(--dsw-control-h-md); padding: var(--dsw-space-1) var(--dsw-space-3); border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-8);

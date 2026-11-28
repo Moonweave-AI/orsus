@@ -2,10 +2,6 @@
   "client/ui-chat/src/client/chat/TurnNavigator.module.css": [
     "dsh-turn-preview-enter"
   ],
-  "client/ui-space/src/client/SpacePage.module.css": [
-    "space-panel-enter",
-    "space-content-enter"
-  ],
   "client/ui-space/src/client/SpaceTaskPeek.module.css": [
     "peek-in"
   ],

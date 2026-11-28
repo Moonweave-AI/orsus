@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import {
   Button, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular,
   IconListPenOutlineRegular, IconPlusOutlineRegular,
-  IconSearchOutlineRegular, Input, Sheet, StateDot, Switch, Tag, Toast,
+  IconSearchOutlineRegular, Input, PageFrame, Sheet, StateDot, Switch, Tag, Toast,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
@@ -149,7 +149,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const detail = useTaskDetail(props, catalog, selectedId ?? undefined)
   const { record: catalogRecord, task: selected, id: detailId, confirmId, setConfirmId, setTab } = detail
   const rowRef = useRef<HTMLButtonElement | null>(null)
-  const headingRef = useRef<HTMLHeadingElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const confirming = records.find(record => record.id === confirmId)
   const query = search.trim().toLowerCase()
   const showTasks = typeFilter !== 'rules'
@@ -212,7 +212,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     // to the row that opened it, or to the page heading once that row is gone.
     if (selectedId !== null || ruleSelection !== null) return
     if (rowRef.current !== null) {
-      const target = rowRef.current.isConnected ? rowRef.current : headingRef.current
+      const target = rowRef.current.isConnected ? rowRef.current : contentRef.current
       target?.focus()
       rowRef.current = null
     }
@@ -330,238 +330,243 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     >
       <div className={css.listPane}>
         <div className={css.pageScroll}>
-          <div className={css.pageContent}>
-            <div className={css.pageHeading}>
-              <div><h2 ref={headingRef} tabIndex={-1}>{t('title')}</h2>
-                {!settled ? null : <p className={css.subtitle}>{t('catalog.subtitle', { active: activeCount, total: totalCount })}</p>}</div>
-              <div className={css.creationActions}>
-                {source === undefined && onCreateSchedule === undefined
-                  ? <Button
-                    variant="primary"
-                    size="sm"
-                    className={css.newButton}
-                    icon={<IconPlusOutlineRegular size={13} />}
-                    disabled={!creatorReady}
-                    onClick={onNewTask}
-                  >{t('new.action')}</Button>
-                  : <TaskMenu
-                    open={newOpen}
-                    onClose={() => { setNewOpen(false) }}
-                    align="end"
-                    portal
-                    items={[
-                      ...(onCreateSchedule === undefined ? [] : [
-                        { id: 'schedule-builder', label: t('new.task'), icon: <IconClockOutlineRegular /> },
-                      ]),
-                      ...(source === undefined ? [] : [{
-                        id: 'rule', label: source.newLabel(), icon: <IconListPenOutlineRegular />,
-                      }]),
-                      { type: 'separator', id: 'separator' },
-                      { id: 'session', label: t('new.session'), disabled: !creatorReady },
-                    ]}
-                    onSelect={(id) => {
-                      setNewOpen(false)
-                      if (id === 'session') onNewTask()
-                      else if (id === 'schedule-builder') setScheduleEditorOpen(true)
-                      else openRule(undefined)
-                    }}
-                    anchor={<Button
-                      variant="accent"
+          <div className={css.pageContent} ref={contentRef} tabIndex={-1}>
+            <PageFrame
+              title={t('title')}
+              width="wide"
+              subtitle={!settled ? undefined : t('catalog.subtitle', { active: activeCount, total: totalCount })}
+              actions={
+                <div className={css.creationActions}>
+                  {source === undefined && onCreateSchedule === undefined
+                    ? <Button
+                      variant="primary"
+                      size="sm"
                       className={css.newButton}
                       icon={<IconPlusOutlineRegular size={13} />}
-                      aria-haspopup="menu"
-                      aria-expanded={newOpen}
-                      onClick={() => { setNewOpen(open => !open) }}
-                    >{t('new.action')}<IconChevronDownOutlineRegular size={14} /></Button>}
-                  />}
+                      disabled={!creatorReady}
+                      onClick={onNewTask}
+                    >{t('new.action')}</Button>
+                    : <TaskMenu
+                      open={newOpen}
+                      onClose={() => { setNewOpen(false) }}
+                      align="end"
+                      portal
+                      items={[
+                        ...(onCreateSchedule === undefined ? [] : [
+                          { id: 'schedule-builder', label: t('new.task'), icon: <IconClockOutlineRegular /> },
+                        ]),
+                        ...(source === undefined ? [] : [{
+                          id: 'rule', label: source.newLabel(), icon: <IconListPenOutlineRegular />,
+                        }]),
+                        { type: 'separator', id: 'separator' },
+                        { id: 'session', label: t('new.session'), disabled: !creatorReady },
+                      ]}
+                      onSelect={(id) => {
+                        setNewOpen(false)
+                        if (id === 'session') onNewTask()
+                        else if (id === 'schedule-builder') setScheduleEditorOpen(true)
+                        else openRule(undefined)
+                      }}
+                      anchor={<Button
+                        variant="accent"
+                        className={css.newButton}
+                        icon={<IconPlusOutlineRegular size={13} />}
+                        aria-haspopup="menu"
+                        aria-expanded={newOpen}
+                        onClick={() => { setNewOpen(open => !open) }}
+                      >{t('new.action')}<IconChevronDownOutlineRegular size={14} /></Button>}
+                    />}
+                </div>
+              }
+            >
+              {!countable || totalCount === 0 ? null : <dl className={css.metrics}>
+                <div><dt>{t('catalog.success')}</dt>
+                  <dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
+                  <span>{t('catalog.lastResults')}</span></div>
+                <div><dt>{t('catalog.recentRuns')}</dt><dd>{recentRuns}</dd><span>{t('catalog.lastSevenDays')}</span></div>
+                <div><dt>{t('catalog.active')}</dt><dd>{activeCount}<small>/ {totalCount}</small></dd>
+                  <span>{t('catalog.enabledOfAll')}</span></div>
+                <div><dt>{t('catalog.approvals')}</dt><dd>{pendingApprovals ?? '—'}</dd><span>{t('catalog.lastRuleResults')}</span></div>
+              </dl>}
+              <div className={css.catalogTools}>
+                <div className={css.filters}>
+                  {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
+                    {([
+                      ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={clsx(css.filterTab, typeFilter === value && css.filterTabActive)}
+                        aria-label={label}
+                        aria-pressed={typeFilter === value}
+                        onClick={() => { setTypeFilter(value) }}
+                      >
+                        {label} <span className={css.filterCount}>{value === 'all' ? totalCount : value === 'rules' ? ruleCount : records.length}</span>
+                      </button>
+                    ))}
+                  </div>}
+                </div>
+                <div className={css.searchField}>
+                  <Input
+                    type="search"
+                    icon={<IconSearchOutlineRegular />}
+                    aria-label={t('search.label')}
+                    placeholder={t('search.placeholder')}
+                    value={search}
+                    onChange={(event) => { setSearch(event.target.value) }}
+                  />
+                  {search !== '' && <Button size="sm" className={css.searchClear} aria-label={t('search.clear')} onClick={() => { setSearch('') }}>
+                    <IconCloseOutlineRegular />
+                  </Button>}
+                </div>
+                <select className={css.statusMenu} aria-label={t('statusFilter.label')} value={statusFilter}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setStatusFilter(next === 'active' || next === 'inactive' ? next : 'all')
+                  }}>
+                  <option value="all">{t('catalog.allStatuses')}</option>
+                  <option value="active">{t('status.active')}</option>
+                  <option value="inactive">{t('catalog.disabled')}</option>
+                </select>
               </div>
-            </div>
-            {!countable || totalCount === 0 ? null : <dl className={css.metrics}>
-              <div><dt>{t('catalog.success')}</dt>
-                <dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
-                <span>{t('catalog.lastResults')}</span></div>
-              <div><dt>{t('catalog.recentRuns')}</dt><dd>{recentRuns}</dd><span>{t('catalog.lastSevenDays')}</span></div>
-              <div><dt>{t('catalog.active')}</dt><dd>{activeCount}<small>/ {totalCount}</small></dd>
-                <span>{t('catalog.enabledOfAll')}</span></div>
-              <div><dt>{t('catalog.approvals')}</dt><dd>{pendingApprovals ?? '—'}</dd><span>{t('catalog.lastRuleResults')}</span></div>
-            </dl>}
-            <div className={css.catalogTools}>
-              <div className={css.filters}>
-                {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
-                  {([
-                    ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={clsx(css.filterTab, typeFilter === value && css.filterTabActive)}
-                      aria-label={label}
-                      aria-pressed={typeFilter === value}
-                      onClick={() => { setTypeFilter(value) }}
-                    >
-                      {label} <span className={css.filterCount}>{value === 'all' ? totalCount : value === 'rules' ? ruleCount : records.length}</span>
-                    </button>
-                  ))}
+              <div className={css.list}>
+                {writeError === null ? null : <p className={css.notice} role="alert">{writeError}</p>}
+                {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
+                  <span>{t('catalog.name')}</span>
+                  <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
+                  <span className={css.historyCell}>{t('catalog.runHistory')}</span>
+                  <span>{t('detail.nextRun')}</span>
+                  <span>{t('catalog.lastRun')}</span><span>{t('statusFilter.label')}</span>
                 </div>}
-              </div>
-              <div className={css.searchField}>
-                <Input
-                  type="search"
-                  icon={<IconSearchOutlineRegular />}
-                  aria-label={t('search.label')}
-                  placeholder={t('search.placeholder')}
-                  value={search}
-                  onChange={(event) => { setSearch(event.target.value) }}
-                />
-                {search !== '' && <Button size="sm" className={css.searchClear} aria-label={t('search.clear')} onClick={() => { setSearch('') }}>
-                  <IconCloseOutlineRegular />
-                </Button>}
-              </div>
-              <select className={css.statusMenu} aria-label={t('statusFilter.label')} value={statusFilter}
-                onChange={(event) => {
-                  const next = event.target.value
-                  setStatusFilter(next === 'active' || next === 'inactive' ? next : 'all')
-                }}>
-                <option value="all">{t('catalog.allStatuses')}</option>
-                <option value="active">{t('status.active')}</option>
-                <option value="inactive">{t('catalog.disabled')}</option>
-              </select>
-            </div>
-            <div className={css.list}>
-              {writeError === null ? null : <p className={css.notice} role="alert">{writeError}</p>}
-              {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
-                <span>{t('catalog.name')}</span>
-                <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
-                <span className={css.historyCell}>{t('catalog.runHistory')}</span>
-                <span>{t('detail.nextRun')}</span>
-                <span>{t('catalog.lastRun')}</span><span>{t('statusFilter.label')}</span>
-              </div>}
-              {showTasks && selected === undefined
-                && <CatalogFeedback status={status} populated={rows.length > 0} onRetry={onRetry} t={t} />}
-              {ruleNotice !== undefined && <div className={css.notice}>
-                <p role={ruleNotice.status === 'failed' ? 'alert' : 'status'}>{ruleNotice.message()}</p>
-                {ruleNotice.status === 'failed' && source !== undefined
-                  && <Button variant="outline" size="sm" onClick={source.refresh}>{t('list.retry')}</Button>}
-              </div>}
-              {showEmpty && <div className={css.empty} role="status">
-                <IconClockOutlineRegular size={24} className={css.emptyGlyph} />
-                <h2>{t(emptyTitle)}</h2>
-                <Button
-                  variant="outline"
-                  className={css.emptyAction}
-                  disabled={typeFilter !== 'rules' && !creatorReady}
-                  onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
-                >
-                  {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
-                </Button>
-              </div>}
-              <ul className={css.listRows} aria-label={t('list.label')} aria-busy={status === 'loading'}>
-                {rows.map((record) => {
-                  // One pair per row: the same absolute stamp and distance reach
-                  // both halves, from one formatting call.
-                  const nextRun = nextRunParts(record.scheduledAt, t('time.locale'), now, t)
-                  const subjectId = `${detailId}-schedule-subject-${record.id}`
-                  const state = sessionLinkState(record.sessionId, sessions, workspaces)
-                  const bound = state === 'available' ? sessionLabel(record.sessionId, sessions) : undefined
-                  const subject = bound?.titled === true ? bound.text
-                    : t(state === 'available' ? 'catalog.subjectUntitled' : `catalog.subject.${state}`)
-                  return (
-                    <li key={record.id} className={css.listEntry} data-toggle={canToggleTask && record.status === 'active'}>
+                {showTasks && selected === undefined
+                  && <CatalogFeedback status={status} populated={rows.length > 0} onRetry={onRetry} t={t} />}
+                {ruleNotice !== undefined && <div className={css.notice}>
+                  <p role={ruleNotice.status === 'failed' ? 'alert' : 'status'}>{ruleNotice.message()}</p>
+                  {ruleNotice.status === 'failed' && source !== undefined
+                    && <Button variant="outline" size="sm" onClick={source.refresh}>{t('list.retry')}</Button>}
+                </div>}
+                {showEmpty && <div className={css.empty} role="status">
+                  <IconClockOutlineRegular size={24} className={css.emptyGlyph} />
+                  <h2>{t(emptyTitle)}</h2>
+                  <Button
+                    variant="outline"
+                    className={css.emptyAction}
+                    disabled={typeFilter !== 'rules' && !creatorReady}
+                    onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
+                  >
+                    {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
+                  </Button>
+                </div>}
+                <ul className={css.listRows} aria-label={t('list.label')} aria-busy={status === 'loading'}>
+                  {rows.map((record) => {
+                    // One pair per row: the same absolute stamp and distance reach
+                    // both halves, from one formatting call.
+                    const nextRun = nextRunParts(record.scheduledAt, t('time.locale'), now, t)
+                    const subjectId = `${detailId}-schedule-subject-${record.id}`
+                    const state = sessionLinkState(record.sessionId, sessions, workspaces)
+                    const bound = state === 'available' ? sessionLabel(record.sessionId, sessions) : undefined
+                    const subject = bound?.titled === true ? bound.text
+                      : t(state === 'available' ? 'catalog.subjectUntitled' : `catalog.subject.${state}`)
+                    return (
+                      <li key={record.id} className={css.listEntry} data-toggle={canToggleTask && record.status === 'active'}>
+                        <Button
+                          className={clsx(css.row, selectedId === record.id && css.selectedRow,
+                            (record.status === 'inactive' || record.paused === true) && css.endedRow)}
+                          aria-label={taskName(record)}
+                          aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id} ${subjectId}`}
+                          aria-expanded={selectedId === record.id}
+                          aria-controls={selectedId === record.id ? detailId : undefined}
+                          onClick={(event) => {
+                            rowRef.current = event.currentTarget
+                            setRuleSelection(null)
+                            setSelectedId(record.id)
+                            setTab('rule')
+                          }}
+                        >
+                          <IconClockOutlineRegular className={css.rowGlyph} data-kind="schedule" />
+                          <span className={css.rowContent}>
+                            <span className={css.rowTitle}>{taskName(record)}</span>
+                            <span className={css.rowWhen}>
+                              <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
+                              <span className={css.rowWhat}>→ {scheduleInstructionFields(record.prompt).task}</span>
+                            </span>
+                          </span>
+                          <span className={css.typeCell}>{t('typeFilter.tasks')}</span>
+                          <ExecutionSubject id={subjectId} text={subject} t={t} />
+                          <RunHistory runs={scheduleRuns(record)} t={t} />
+                          <span id={`${detailId}-next-${record.id}`} className={css.nextCell}>
+                            {record.status === 'inactive' || record.paused === true ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
+                              {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
+                          </span>
+                          <span className={css.lastCell}>{record.lastDelivery === undefined ? t('catalog.neverRun')
+                            : <><span className={css.lastResult}>{t('catalog.lastDelivered')}</span>{' '}
+                              <time dateTime={record.lastDelivery.deliveredAt}>{nextRunParts(record.lastDelivery.deliveredAt, t('time.locale'), now, t).absolute}</time></>}</span>
+                          {canToggleTask && record.status === 'active' ? <span className={css.statusCell} /> :
+                            <span className={css.statusCell}><StateDot state={record.status === 'active' && record.paused !== true ? 'done' : 'idle'} size={8} />
+                              {t(record.paused === true ? 'catalog.paused' : `status.${record.status}`)}</span>}
+                        </Button>
+                        {!canToggleTask || record.status !== 'active' ? null : <Switch className={css.rowSwitch}
+                          label={t('catalog.scheduleToggle', { title: taskName(record) })} checked={record.paused !== true}
+                          disabled={pendingSchedules.has(record.id)}
+                          onChange={(enabled) => { toggleSchedule(setSchedulePaused, record, enabled) }} />}
+                      </li>
+                    )
+                  })}
+                  {ruleRows.map(row => (
+                    <li key={`rule:${row.id}`} className={css.listEntry} data-toggle={row.setEnabled !== undefined}>
                       <Button
-                        className={clsx(css.row, selectedId === record.id && css.selectedRow,
-                          (record.status === 'inactive' || record.paused === true) && css.endedRow)}
-                        aria-label={taskName(record)}
-                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id} ${subjectId}`}
-                        aria-expanded={selectedId === record.id}
-                        aria-controls={selectedId === record.id ? detailId : undefined}
+                        className={clsx(css.row, ruleSelection?.id === row.id && css.selectedRow, row.inactive && css.endedRow)}
+                        aria-label={row.title}
+                        aria-describedby={`${detailId}-rule-subject-${row.id}`}
+                        aria-expanded={ruleSelection?.id === row.id}
+                        aria-controls={ruleSelection?.id === row.id ? ruleDetailId : undefined}
                         onClick={(event) => {
                           rowRef.current = event.currentTarget
-                          setRuleSelection(null)
-                          setSelectedId(record.id)
-                          setTab('rule')
+                          openRule(row.id)
                         }}
                       >
-                        <IconClockOutlineRegular className={css.rowGlyph} data-kind="schedule" />
+                        <IconListPenOutlineRegular className={css.rowGlyph} data-kind="rule" />
                         <span className={css.rowContent}>
-                          <span className={css.rowTitle}>{taskName(record)}</span>
-                          <span className={css.rowWhen}>
-                            <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
-                            <span className={css.rowWhat}>→ {scheduleInstructionFields(record.prompt).task}</span>
+                          <span className={css.rowTitle}>{row.title}</span>
+                          <span className={css.rowSummary}>
+                            <span className={css.metadata}>{row.summary()}</span>
+                            {row.unsupported === undefined ? null : <Tag tone="warning">{row.unsupported()}</Tag>}
                           </span>
                         </span>
-                        <span className={css.typeCell}>{t('typeFilter.tasks')}</span>
-                        <ExecutionSubject id={subjectId} text={subject} t={t} />
-                        <RunHistory runs={scheduleRuns(record)} t={t} />
-                        <span id={`${detailId}-next-${record.id}`} className={css.nextCell}>
-                          {record.status === 'inactive' || record.paused === true ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
-                            {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
-                        </span>
-                        <span className={css.lastCell}>{record.lastDelivery === undefined ? t('catalog.neverRun')
-                          : <><span className={css.lastResult}>{t('catalog.lastDelivered')}</span>{' '}
-                            <time dateTime={record.lastDelivery.deliveredAt}>{nextRunParts(record.lastDelivery.deliveredAt, t('time.locale'), now, t).absolute}</time></>}</span>
-                        {canToggleTask && record.status === 'active' ? <span className={css.statusCell} /> :
-                          <span className={css.statusCell}><StateDot state={record.status === 'active' && record.paused !== true ? 'done' : 'idle'} size={8} />
-                            {t(record.paused === true ? 'catalog.paused' : `status.${record.status}`)}</span>}
+                        <span className={css.typeCell}>{source?.label()}</span>
+                        <ExecutionSubject id={`${detailId}-rule-subject-${row.id}`}
+                          text={row.executionSubject?.() ?? t('catalog.subjectUnassigned')} t={t} />
+                        <RunHistory runs={row.recentRuns ?? []} t={t} />
+                        <span className={css.nextCell}>{row.inactive ? '–' : t('catalog.onEvent')}</span>
+                        <span className={css.lastCell}>{row.latest?.() ?? '–'}</span>
+                        {row.setEnabled === undefined ? <span className={css.statusCell}>
+                          <Tag tone={row.inactive ? 'quiet' : 'success'}>{t(row.inactive ? 'status.inactive' : 'status.active')}</Tag>
+                        </span> : <span className={css.statusCell} />}
                       </Button>
-                      {!canToggleTask || record.status !== 'active' ? null : <Switch className={css.rowSwitch}
-                        label={t('catalog.scheduleToggle', { title: taskName(record) })} checked={record.paused !== true}
-                        disabled={pendingSchedules.has(record.id)}
-                        onChange={(enabled) => { toggleSchedule(setSchedulePaused, record, enabled) }} />}
-                    </li>
-                  )
-                })}
-                {ruleRows.map(row => (
-                  <li key={`rule:${row.id}`} className={css.listEntry} data-toggle={row.setEnabled !== undefined}>
-                    <Button
-                      className={clsx(css.row, ruleSelection?.id === row.id && css.selectedRow, row.inactive && css.endedRow)}
-                      aria-label={row.title}
-                      aria-describedby={`${detailId}-rule-subject-${row.id}`}
-                      aria-expanded={ruleSelection?.id === row.id}
-                      aria-controls={ruleSelection?.id === row.id ? ruleDetailId : undefined}
-                      onClick={(event) => {
-                        rowRef.current = event.currentTarget
-                        openRule(row.id)
-                      }}
-                    >
-                      <IconListPenOutlineRegular className={css.rowGlyph} data-kind="rule" />
-                      <span className={css.rowContent}>
-                        <span className={css.rowTitle}>{row.title}</span>
-                        <span className={css.rowSummary}>
-                          <span className={css.metadata}>{row.summary()}</span>
-                          {row.unsupported === undefined ? null : <Tag tone="warning">{row.unsupported()}</Tag>}
-                        </span>
-                      </span>
-                      <span className={css.typeCell}>{source?.label()}</span>
-                      <ExecutionSubject id={`${detailId}-rule-subject-${row.id}`}
-                        text={row.executionSubject?.() ?? t('catalog.subjectUnassigned')} t={t} />
-                      <RunHistory runs={row.recentRuns ?? []} t={t} />
-                      <span className={css.nextCell}>{row.inactive ? '–' : t('catalog.onEvent')}</span>
-                      <span className={css.lastCell}>{row.latest?.() ?? '–'}</span>
-                      {row.setEnabled === undefined ? <span className={css.statusCell}>
-                        <Tag tone={row.inactive ? 'quiet' : 'success'}>{t(row.inactive ? 'status.inactive' : 'status.active')}</Tag>
-                      </span> : <span className={css.statusCell} />}
-                    </Button>
-                    {row.setEnabled === undefined ? null : <Switch className={css.rowSwitch} label={t('catalog.ruleToggle', { title: row.title })}
-                      checked={row.unsupported !== undefined || !row.inactive} disabled={pendingRules.has(row.id)} onChange={(enabled) => {
-                        const toggle = row.setEnabled
-                        if (toggle === undefined) return
-                        setWriteError(null)
-                        setPendingRules(current => new Set([...current, row.id]))
-                        void toggle(enabled).then(setWriteError).finally(() => {
-                          setPendingRules((current) => {
-                            const next = new Set(current)
-                            next.delete(row.id)
-                            return next
+                      {row.setEnabled === undefined ? null : <Switch className={css.rowSwitch} label={t('catalog.ruleToggle', { title: row.title })}
+                        checked={row.unsupported !== undefined || !row.inactive}
+                        disabled={pendingRules.has(row.id)} onChange={(enabled) => {
+                          const toggle = row.setEnabled
+                          if (toggle === undefined) return
+                          setWriteError(null)
+                          setPendingRules(current => new Set([...current, row.id]))
+                          void toggle(enabled).then(setWriteError).finally(() => {
+                            setPendingRules((current) => {
+                              const next = new Set(current)
+                              next.delete(row.id)
+                              return next
+                            })
                           })
-                        })
-                      }} />}
-                  </li>
-                ))}
-              </ul>
-              {showRules && feed.status === 'ready' && feed.notice !== undefined && <div className={css.notice}>
-                <p role="status">{feed.notice()}</p>
-              </div>}
-            </div>
+                        }} />}
+                    </li>
+                  ))}
+                </ul>
+                {showRules && feed.status === 'ready' && feed.notice !== undefined && <div className={css.notice}>
+                  <p role="status">{feed.notice()}</p>
+                </div>}
+              </div>
+            </PageFrame>
           </div>
         </div>
       </div>

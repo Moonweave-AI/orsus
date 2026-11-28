@@ -19,7 +19,7 @@
 .trigger[data-collapsed='true'] { width: 36px; justify-content: center; padding-inline: 0; }
 .trigger[aria-expanded='true'] { background: var(--dsw-state-hover); }
 @media (hover: hover) { .trigger:hover { background: var(--dsw-state-hover); } }
-.trigger:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-border-strong); outline-offset: -2px; }
+.trigger:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
 .moreIcon { display: grid; flex: none; place-items: center; width: 24px; height: 24px; color: var(--dsw-text-3); }
 .avatar {
   display: flex;

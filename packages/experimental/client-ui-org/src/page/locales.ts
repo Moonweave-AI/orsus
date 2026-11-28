@@ -9,7 +9,6 @@ export const NS = 'org-chart'
 export const en = {
   'nav': 'Org and agents',
   'panel': 'Org and agents',
-  'crumb.group': 'Organization',
   'page.signIn': 'Sign in',
   'page.noSpace': 'No Space yet',
   'page.noSpaceBody': 'Teams, roles, and agents belong to a Space. Create one or choose one to continue.',
@@ -217,7 +216,6 @@ export type OrgKey = keyof typeof en
 export const zh: Record<OrgKey, string> = {
   'nav': '组织与智能体',
   'panel': '组织与智能体',
-  'crumb.group': '组织',
   'page.signIn': '登录',
   'page.noSpace': '还没有空间',
   'page.noSpaceBody': '团队、角色和智能体都属于某个空间。请先创建或选择一个空间。',

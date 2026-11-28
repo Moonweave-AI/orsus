@@ -3,10 +3,6 @@
   overflow-wrap: anywhere;
 }
 
-:global([data-platform='darwin']) .page {
-  padding-top: calc(var(--dsw-space-5) + var(--dsh-frame-top-clearance, 0px));
-}
-
 .notice,
 .headerActions,
 .owner,

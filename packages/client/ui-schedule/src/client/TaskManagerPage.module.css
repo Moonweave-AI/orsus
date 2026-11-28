@@ -34,48 +34,13 @@
   --dsh-scrollbar-thumb-border: 2px;
 }
 
-/* The Plugins page's centered column: the same 960px cap and
-   clamp(24-48px) inline / 48px bottom inset, so sibling first-level pages
-   share one content frame at every width. */
+/* The content column inside the scroll region; PageFrame owns the insets, the width cap and the title row. */
 .pageContent {
-  max-width: 960px;
-  margin: 0 auto;
-  /* Inline and bottom insets only: the 28px top inset belongs to the heading
-     row, which starts at the window's top edge. */
-  padding: 0 clamp(24px, 4vw, 48px) 48px;
+  container-type: inline-size;
 }
 
-/* Page title and creation actions. */
-.pageHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  /* The column's former top inset: the row starts at the window's top edge, so
-     the whole strip above the heading belongs to the row's own box. */
-  padding-top: 28px;
-  margin-bottom: 24px;
-}
-
-/* macOS hiddenInset titlebar: the Plugins page's head carries the frame's top
-   clearance above its own 28px inset, so both pages keep the same 76px total. */
-:global([data-platform='darwin']) .pageHeading {
-  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
-}
-
-/* The first-level page title, on the Plugins page's own `pageTitle` step
-   (20px/28px/500): this page and that page are sibling first-level entries, so
-   their titles share one size. The theme carries no size token for this step,
-   which is why every first-level page states the same literal. */
-.pageHeading h1 {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
-  font-size: var(--dsw-font-size-20);
-  line-height: 28px;
-  font-weight: 500;
+.pageContent:focus-visible {
+  outline: none;
 }
 
 /* The Plugins toolbar: the heading's trailing group on its 16px gap. */
@@ -1488,7 +1453,6 @@
   }
 }
 
-.pageContent { container-type: inline-size; }
 @container (min-width: 760px) {
   .catalogTools { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
   .catalogTools .filters { margin: 0; }
@@ -1545,34 +1509,6 @@
 
 .automations {
   background: var(--dsx-surface);
-}
-
-.automations .pageContent {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad) * 2);
-  padding: 0 var(--dsx-page-pad) 48px;
-}
-
-.automations .pageHeading {
-  align-items: start;
-  padding-top: 40px;
-  margin-bottom: 24px;
-}
-
-.automations .pageHeading h1 {
-  font: var(--dsx-type-title);
-  letter-spacing: var(--dsx-track-title);
-}
-
-:global([data-platform='darwin']) .automations .pageHeading {
-  padding-top: calc(40px + var(--dsh-frame-top-clearance, 0px));
-}
-
-.subtitle {
-  margin: 4px 0 0;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-body);
 }
 
 .automations .newButton {
@@ -1746,11 +1682,6 @@
   .subjectCaption { position: static; width: auto; height: auto; clip-path: none; }
   .automations .nextCell { grid-column: 2; grid-row: 4; }
   .automations .lastCell { display: none; }
-}
-
-@media (max-width: 760px) {
-  .automations .pageContent { --dsx-page-pad: 16px; }
-  .automations .pageHeading { padding-top: 24px; }
 }
 
 .ruleSheet {

@@ -629,9 +629,9 @@ describe('Task manager catalog', () => {
     const content = page.querySelector<HTMLElement>(`.${css.pageContent!}`)!
     expect(scroll.contains(content)).toBe(true)
     // The heading row: the title and enabled count beside the creation actions.
-    const heading = page.querySelector<HTMLElement>(`.${css.pageHeading!}`)!
-    expect(heading.querySelector('h2')?.textContent).toBe(en['title'])
-    expect(heading.querySelector('p')).not.toBeNull()
+    const heading = page.querySelector<HTMLElement>('header')!
+    expect(heading.querySelector('h1')?.textContent).toBe(en['title'])
+    expect(heading.textContent).toContain('enabled')
     expect(heading.querySelector(`.${css.creationActions!}`)?.textContent).toBe(en['new.action'])
     // Without a rule provider there are no type tabs; status is one select.
     expect(within(page.querySelector<HTMLElement>(`.${css.filters!}`)!).queryByRole('group')).toBeNull()
@@ -664,7 +664,7 @@ describe('Task manager catalog', () => {
 
   it('lists cross-session active records by target time without unsupported actions', () => {
     mount()
-    expect(screen.getByRole('heading', { level: 2, name: 'Automations' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeDefined()
     expect(taskNames()).toEqual(['Send summary', 'Review release', 'Check metrics'])
     expect(screen.queryByText('session-alpha')).toBeNull()
     expect(screen.queryByText('session-beta')).toBeNull()
@@ -1513,18 +1513,18 @@ describe('Task manager details', () => {
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
-  it('keeps details independent of search and returns focus to the heading if the row is filtered out', () => {
+  it('keeps details independent of search and returns focus to the page content if the row is filtered out', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'metrics' } })
     expect(instructionField().value).toContain(at.prompt)
     fireEvent.click(screen.getByRole('button', { name: en['detail.close'] }))
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
+    expect(document.activeElement).toBe(screen.getByTestId('task-manager-page').querySelector(`.${css.pageContent!}`))
   })
 
   it('renders Chinese labels and local time without translating stored user data', () => {
     mount({}, zh)
-    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeDefined()
     expect(screen.getByRole('searchbox', { name: '搜索任务' })).toBeDefined()
     const statuses = screen.getByRole('combobox', { name: '任务状态' })
     expect(within(statuses).getAllByRole('option')[0]?.textContent).toBe(zh['catalog.allStatuses'])
@@ -1553,7 +1553,7 @@ describe('Task manager details', () => {
     h.view.rerender(<TaskManagerPage {...h.props} t={makeTranslate(zh)} />)
     expect(time?.textContent).toBe(absoluteNextRun(at.scheduledAt, zh))
     expect(relativeText(row)).toBe(relativeNextRun(at.scheduledAt, zh))
-    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeDefined()
   })
 
   it('states the next run in the device zone even when the rule stores another one', () => {
@@ -3725,27 +3725,10 @@ describe('Mock detail metrics shared with the task list', () => {
     // jsdom computes no layout, so the values are read from the applied
     // stylesheet the way the detail-metric assertions above read it.
     expect(rule('pageScroll')).toMatch(/overflow:\s*auto;/)
-    expect(rule('pageContent')).toMatch(/max-width:\s*960px;/)
-    expect(rule('pageContent')).toMatch(/margin:\s*0 auto;/)
-    // The Plugins page's own column inset, shared by both first-level pages:
-    // inline and bottom only, because the heading row owns the top inset.
-    expect(rule('pageContent')).toMatch(/padding:\s*0 clamp\(24px, 4vw, 48px\) 48px;/)
-    const heading = rule('pageHeading')
-    expect(heading).toMatch(/align-items:\s*center;/)
-    expect(heading).toMatch(/justify-content:\s*space-between;/)
-    expect(heading).toMatch(/gap:\s*16px;/)
-    // The column's former top inset the row now carries, matching the Plugins head.
-    expect(heading).toMatch(/padding-top:\s*28px;/)
-    expect(heading).toMatch(/margin-bottom:\s*24px;/)
-    // The Plugins page's macOS head clearance above that same row inset, so the
-    // heading clears the hiddenInset titlebar and keeps the 76px total offset.
-    expect(stylesheet).toMatch(
-      /\[data-platform='darwin'\][^{]*\.pageHeading\s*\{[^}]*padding-top:\s*calc\(28px \+ var\(--dsh-frame-top-clearance, 0px\)\);/,
-    )
-    // The column keeps no top inset of its own, on either platform.
-    expect(stylesheet).not.toMatch(
-      /\[data-platform='darwin'\][^{]*\.pageContent\s*\{/,
-    )
+    // PageFrame owns the column's insets and width cap; the content element only declares its container.
+    expect(rule('pageContent')).toMatch(/container-type:\s*inline-size;/)
+    expect(rule('pageContent')).not.toMatch(/(?:max-width|margin|padding):/)
+    expect(stylesheet).not.toMatch(/\.pageHeading/)
     // The Plugins toolbar's Add-plugin capsule, repeated by the creation action.
     expect(rule('creationActions')).toMatch(/gap:\s*16px;/)
     const newButton = rule('newButton')
@@ -3753,10 +3736,6 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(newButton).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
     expect(newButton).toMatch(/padding:\s*0 12px;/)
     expect(newButton).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
-    const headingTitle = /\.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
-    // The standalone catalog keeps its compact heading step.
-    expect(headingTitle).toMatch(/font-size:\s*var\(--dsw-font-size-20\);/)
-    expect(headingTitle).toMatch(/line-height:\s*28px;/)
     // The mock's `.list-tools` and `.tab`.
     expect(rule('filters')).toMatch(/gap:\s*8px 12px;/)
     expect(rule('filters')).toMatch(/margin-bottom:\s*14px;/)
@@ -3810,22 +3789,6 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(summary).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
     expect(summary).toMatch(/line-height:\s*21px;/)
     expect(summary).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    // Compact standalone typography stays the same across breakpoints.
-    const narrowStep = /@media \(max-width: 760px\)\s*\{([\s\S]*?)\n\}/.exec(stylesheet)?.[1] ?? ''
-    expect(narrowStep).not.toContain('.pageHeading')
-    expect(stylesheet.match(/^\.pageHeading h1\s*\{/gm)).toHaveLength(1)
-  })
-
-  it('uses the first-level title tokens in the combined Automations catalog', () => {
-    const pluginsSheet = readFileSync(
-      resolve(import.meta.dirname, '../../ui-plugin-manager/src/client/PluginManagerPage.module.css'), 'utf8',
-    )
-    const automationTitle = /\.automations \.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1]
-    const pluginTitle = /\.pageTitle\s*\{([^}]*)\}/.exec(pluginsSheet)?.[1]
-    for (const title of [automationTitle, pluginTitle]) {
-      expect(title).toMatch(/font:\s*var\(--dsx-type-title\);/)
-      expect(title).toMatch(/letter-spacing:\s*var\(--dsx-track-title\);/)
-    }
   })
 
   it('states the mock run-time card heading and the l4 panel edge', () => {
@@ -3933,7 +3896,7 @@ describe('Task manager deletion', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(h.props.onDelete).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
+    expect(document.activeElement).toBe(screen.getByTestId('task-manager-page').querySelector(`.${css.pageContent!}`))
   })
 
   it('retains a task whose rule update is pending and disables its deletion', async () => {
@@ -3992,7 +3955,7 @@ describe('Task manager deletion', () => {
     expect(taskNames()).toEqual([])
     expect(screen.getByRole('status').textContent).toContain(en['list.empty'])
     // The deleted row is gone, so the close falls back to the page heading.
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
+    expect(document.activeElement).toBe(screen.getByTestId('task-manager-page').querySelector(`.${css.pageContent!}`))
   })
 
   it('retains failed deletions and permits another confirmed attempt', async () => {

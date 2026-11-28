@@ -202,12 +202,12 @@ describe('Automations page without a rule provider', () => {
     expect(screen.queryByRole('group', { name: en['typeFilter.label'] })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
     expect(props.onNewTask).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('heading', { level: 2, name: 'Automations' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeTruthy()
   })
 
   it('titles the page in Chinese', () => {
     mount({ dictionary: zh })
-    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeTruthy()
   })
 })
 

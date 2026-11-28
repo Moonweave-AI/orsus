@@ -1,53 +1,19 @@
-/* Plugin manager page: a centred column with its header, notices, and the package cards. */
+/* Plugin manager page: the scroll container for a PageFrame, which owns every inset and the title baseline. */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
+  position: relative;
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
-  /* Inline and bottom insets only: the 28px top inset belongs to the head row
-     (`.pageHead`). macOS window dragging is owned by a row's own box,
-     so an inset above that box leaves a top strip no drag region covers. */
-  padding: 0 clamp(16px, 2vw, 28px) 48px;
   color: var(--dsw-alias-label-primary);
 }
 
-.page > * {
-  width: 100%;
-}
-
+/* The window's top strip over the macOS hiddenInset titlebar: it owns the window drag for this
+   page without taking layout space, so the title baseline stays the shared one. */
 .pageHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  box-sizing: border-box;
-  /* The page's former top inset: the row starts at the window's top edge, so the whole
-     strip above the page content drags the window. */
-  padding-top: 40px;
-}
-
-/* macOS hiddenInset titlebar: the frame's top clearance keeps the head below
-   the window's top strip in both sidebar states so it never jumps, and the head
-   owns the window drag over its own box — clearance included — so this page's
-   top strip drags without a frame band. */
-:global([data-platform='darwin']) .pageHead {
-  padding-top: max(40px, var(--dsh-frame-top-clearance, 0px));
-}
-
-.pageHeading {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.pageTitle {
-  margin: 0;
-  font: var(--dsx-type-title);
-  letter-spacing: var(--dsx-track-title);
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--dsh-frame-top-clearance, 0px);
 }
 
 .pageIntro {
@@ -590,7 +556,7 @@
 .installField input[type='text']:focus,
 .registryCustomField:focus {
   border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 var(--dsw-focus-ring-width) var(--dsw-alias-state-business-primary);
 }
 
 .installField input[type='text']:focus {
@@ -606,7 +572,7 @@
 
 .installField input[type='text'][aria-invalid='true']:focus,
 .registryCustomField[aria-invalid='true']:focus {
-  box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  box-shadow: inset 0 0 0 var(--dsw-focus-ring-width) var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 /* The guide under the field: opened by a text button, it names the npm package name and shows its example. */

@@ -19,7 +19,7 @@ import {
   IconRefreshOutlineRegular, IconTrashOutlineRegular,
   HoldToConfirm, IconWarningOutlineRegular, Input, Menu, MenuItemButton, Modal, pointerModality,
   PluginArtworkDefault, PluginArtworkLoop, PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal,
-  PageHeader, SegmentedTabs, StateDot, Switch, Tabs, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer,
+  PageFrame, SegmentedTabs, StateDot, Switch, Tabs, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer,
   type IconProps, type StateDotState, type TerminalBlockLabels,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
@@ -1759,7 +1759,8 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
 
   return (
     <section className={css.page} data-plugin-panel aria-busy={state.status === 'loading' || refreshing}>
-      <PageHeader
+      <div className={css.pageHead} data-window-drag aria-hidden="true" />
+      <PageFrame
         title={t('title')}
         subtitle={<span className={css.pageIntro}>
           <span>{t('intro')}</span>
@@ -1792,62 +1793,63 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
             ...tabs.map(item => ({ id: item.id, label: item.label })),
           ]}
         />}
-      />
-      <div role="tabpanel" aria-label={tabs.find(item => item.id === tab)?.label ?? t('installedTab')}
-        className={onInstalled ? css.installedPanel : css.tabPanel}>
-        {!onInstalled
-          ? renderSlot('plugins.tab', {
-            install: props.installFrom,
-            ...(state.status === 'ready' ? { installedCount: listed.filter(pkg => pkg.installed).length } : {}),
-            installedBundle: (name) => {
-              const pkg = listed.find(row => row.name === name && row.installed)
-              if (pkg === undefined) return undefined
-              return {
-                enabled: pkg.enabled,
-                disabled: bundleSwitchDisabled(pkg, packageBusy(pkg)),
-                ...(pkg.readOnlyReason === undefined ? {} : { title: managementText({ code: pkg.readOnlyReason }, t) }),
-                setEnabled: (enabled) => { props.setEnabled(name, enabled) },
-              }
-            },
-            openPackage: (name) => { setTab(INSTALLED_TAB); setView({ kind: 'package', name }) },
-          }, { only: tab })
-          : !loaded
-            ? (
-              <>
-                {state.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null}
-                {state.status === 'unavailable' ? (
-                  <p className={`${css.status} ${css.statusWithDot}`} role="status">
-                    <StateDot state="idle" />{t('unavailable')}
-                  </p>
-                ) : null}
-              </>
-            )
-            : (
-              <>
-                <Input type="search" className={css.search as string} icon={<IconSearchOutlineRegular size={14} />}
-                  placeholder={t('search')} aria-label={t('search')} value={search}
-                  onChange={(event) => { setSearch(event.target.value) }} />
-                {unmatched
-                  ? (
-                    <div className={css.emptyState}>
-                      <p className={css.empty} role="status">{t('searchEmpty')}</p>
-                      <Button variant="outline" size="sm" onClick={() => { setSearch('') }}>{t('searchClear')}</Button>
-                    </div>
-                  )
-                  : (
-                    <>
-                      {renderGroup('basic', t('basicTitle'), itemCards)}
-                      {renderGroup('extensions', t('extensionsTitle'), officialCards)}
-                      {renderGroup('bundles', t('bundlesTitle'), mineCards, installedEmpty)}
-                    </>
-                  )}
-                {/* A failed package read trails the groups it left incomplete: right under the groups on a
-                    first-load failure, and after the kept cards when a refresh fails over stale data. An open
-                    sheet shows it instead. */}
-                {sheet === null ? inventoryFailure : null}
-              </>
-            )}
-      </div>
+      >
+        <div role="tabpanel" aria-label={tabs.find(item => item.id === tab)?.label ?? t('installedTab')}
+          className={onInstalled ? css.installedPanel : css.tabPanel}>
+          {!onInstalled
+            ? renderSlot('plugins.tab', {
+              install: props.installFrom,
+              ...(state.status === 'ready' ? { installedCount: listed.filter(pkg => pkg.installed).length } : {}),
+              installedBundle: (name) => {
+                const pkg = listed.find(row => row.name === name && row.installed)
+                if (pkg === undefined) return undefined
+                return {
+                  enabled: pkg.enabled,
+                  disabled: bundleSwitchDisabled(pkg, packageBusy(pkg)),
+                  ...(pkg.readOnlyReason === undefined ? {} : { title: managementText({ code: pkg.readOnlyReason }, t) }),
+                  setEnabled: (enabled) => { props.setEnabled(name, enabled) },
+                }
+              },
+              openPackage: (name) => { setTab(INSTALLED_TAB); setView({ kind: 'package', name }) },
+            }, { only: tab })
+            : !loaded
+              ? (
+                <>
+                  {state.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null}
+                  {state.status === 'unavailable' ? (
+                    <p className={`${css.status} ${css.statusWithDot}`} role="status">
+                      <StateDot state="idle" />{t('unavailable')}
+                    </p>
+                  ) : null}
+                </>
+              )
+              : (
+                <>
+                  <Input type="search" className={css.search as string} icon={<IconSearchOutlineRegular size={14} />}
+                    placeholder={t('search')} aria-label={t('search')} value={search}
+                    onChange={(event) => { setSearch(event.target.value) }} />
+                  {unmatched
+                    ? (
+                      <div className={css.emptyState}>
+                        <p className={css.empty} role="status">{t('searchEmpty')}</p>
+                        <Button variant="outline" size="sm" onClick={() => { setSearch('') }}>{t('searchClear')}</Button>
+                      </div>
+                    )
+                    : (
+                      <>
+                        {renderGroup('basic', t('basicTitle'), itemCards)}
+                        {renderGroup('extensions', t('extensionsTitle'), officialCards)}
+                        {renderGroup('bundles', t('bundlesTitle'), mineCards, installedEmpty)}
+                      </>
+                    )}
+                  {/* A failed package read trails the groups it left incomplete: right under the groups on a
+                      first-load failure, and after the kept cards when a refresh fails over stale data. An open
+                      sheet shows it instead. */}
+                  {sheet === null ? inventoryFailure : null}
+                </>
+              )}
+        </div>
+      </PageFrame>
       {state.notice === null || noticeLine === null
         ? null
         : (

@@ -107,9 +107,7 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
   const selection = createSnapshotStore<Selection | null>(null)
   const names = new Map<string, string>()
   const headings = new Map<PeekId, SnapshotStore<readonly Crumb[]>>()
-  const path = (id: string, label: string): readonly Crumb[] => [
-    { id: 'group', label: t('crumb.agents') }, { id: `entity:${id}`, label },
-  ]
+  const path = (id: string, label: string): readonly Crumb[] => [{ id: `entity:${id}`, label }]
   const agentPath = (id: string) => path(id, names.get(id) ?? t('profile.label'))
   const pagePath = (): readonly Crumb[] => {
     const selected = selection.getSnapshot()

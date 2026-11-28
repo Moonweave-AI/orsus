@@ -172,13 +172,12 @@ describe('Goals reading', () => {
     await act(async () => { pending.resolve({ ok: true, value: view() }) })
   })
 
-  it('keeps narrow tree padding, wrapping, focus, and platform inset rules', () => {
+  it('keeps narrow tree padding, wrapping, and focus rules, and leaves the page inset to PageFrame', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/goals/Goals.module.css'), 'utf8')
     expect(css).toContain('overflow-wrap: anywhere')
     expect(css).toContain('.node .node')
     expect(css).toContain('summary:focus-visible')
-    expect(css).toContain("[data-platform='darwin']")
-    expect(css).toContain('var(--dsh-frame-top-clearance, 0px)')
+    expect(css).not.toContain('--dsh-frame-top-clearance')
   })
 })
 

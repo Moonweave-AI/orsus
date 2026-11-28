@@ -105,8 +105,8 @@ export function registerOrgPage(ctx: Context): void {
       default: return assertNever(entity)
     }
   }
-  const root = (): readonly Crumb[] => [{ id: 'group', label: t('crumb.group') }, { id: PANEL_ID, label: t('panel') }]
-  const path = (id: PeekId): readonly Crumb[] => [{ id: 'group', label: t('crumb.group') }, { id: `entity:${id}`, label: heading(id) }]
+  const root = (): readonly Crumb[] => [{ id: PANEL_ID, label: t('panel') }]
+  const path = (id: PeekId): readonly Crumb[] => [{ id: `entity:${id}`, label: heading(id) }]
   const pageCrumbs = createSnapshotStore<readonly Crumb[]>(root())
   const detailCrumbs = createSnapshotStore<readonly Crumb[]>([])
   const peekCrumbs = new Map<PeekId, SnapshotStore<readonly Crumb[]>>()
