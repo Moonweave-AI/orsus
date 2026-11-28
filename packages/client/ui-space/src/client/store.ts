@@ -94,6 +94,8 @@ const EMPTY: SpaceScreen = {
 interface MemberPeerOptions {
   binding(): SpaceMemberPeerBinding | undefined
   bindingFailureMessage(): string
+  /** Localized notice when a child is created under a page that is no longer loaded. */
+  parentUnavailableMessage?(): string
 }
 
 /** Reread a signal after an await or callback, where an earlier check does not hold. */
@@ -578,7 +580,7 @@ export class SpaceScreenStore {
     database?: { properties: readonly { name: string; type: 'text' | 'number' | 'select' | 'date' | 'person' | 'checkbox' }[]; viewName: string },
   ): Promise<string | null> {
     const parent = this.screen.snapshot?.pages.find(page => page.id === parentPageId) ?? this.documentPages.get(parentPageId)
-    if (parent === undefined) { this.fail('The parent page is unavailable. Reopen it before creating a child.'); return null }
+    if (parent === undefined) { this.fail(this.memberPeer?.parentUnavailableMessage?.() ?? 'The parent page is unavailable. Reopen it before creating a child.'); return null }
     const created = await this.api.createPage({
       spaceId: parent.spaceId, parentId: parentPageId, title, requestId,
       actorId: this.screen.actorId ?? 'owner',

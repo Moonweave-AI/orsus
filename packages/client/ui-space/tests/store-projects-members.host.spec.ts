@@ -214,3 +214,17 @@ it('stays silent when the sign-in is superseded while the withdrawn member reloa
   expect(await store.login('Member', 'wrong-password')).toBe(false)
   expect(store.getSnapshot().error).toBeNull()
 })
+
+it('reports a missing parent in the supplied language, falling back to English without a translator', async () => {
+  const host = await api()
+  hosts.push(host)
+  const localized = new SpaceScreenStore(host.api, { binding: () => undefined, bindingFailureMessage: () => 'Sign in again',
+    parentUnavailableMessage: () => '上级页面不可用' })
+  await localized.createSpace('Localized')
+  await expect(localized.createLinkedPage('missing', 'Child', 'request-1')).resolves.toBeNull()
+  expect(localized.getSnapshot().error).toBe('上级页面不可用')
+  const plain = new SpaceScreenStore(host.api)
+  await plain.createSpace('Plain')
+  await expect(plain.createLinkedPage('missing', 'Child', 'request-2')).resolves.toBeNull()
+  expect(plain.getSnapshot().error).toContain('parent page is unavailable')
+})

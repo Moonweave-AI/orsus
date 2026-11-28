@@ -199,7 +199,7 @@ export const en = {
   'space.homeNoDatabase': 'Create a database to organize Space records.',
   'space.viewCount': '{count} views',
   'space.viewCount.one': '1 view',
-  'space.treeTitle': '空间 · {name}',
+  'space.treeTitle': 'Space · {name}',
   'space.treeAddChild': 'New page inside {title}',
   'space.overview': 'Space overview',
   'space.searchAll': 'Search documents & databases in this Space…',
@@ -212,6 +212,7 @@ export const en = {
   'space.membersEntryHelp': 'Invite people, set roles and manage how members sign in.',
   'space.membersEntryAction': 'Manage members',
   'space.cardUnavailable': 'This record is no longer available.',
+  'page.parentUnavailable': 'The parent page is unavailable. Reopen it before creating a child.',
   'space.homeTrash': 'Trash ({count})',
 } as const
 
@@ -414,7 +415,7 @@ export const zh = {
   'space.homeNoDatabase': '创建数据库，整理空间记录',
   'space.viewCount': '{count} 个视图',
   'space.viewCount.one': '{count} 个视图',
-  'space.treeTitle': 'Space · {name}',
+  'space.treeTitle': '空间 · {name}',
   'space.treeAddChild': '在“{title}”中新建页面',
   'space.overview': 'Space 概览',
   'space.searchAll': '搜索当前 Space 中的文档与数据库…',
@@ -427,5 +428,6 @@ export const zh = {
   'space.membersEntryHelp': '邀请成员、设置角色并管理成员登录。',
   'space.membersEntryAction': '管理成员',
   'space.cardUnavailable': '此记录已不可用。',
+  'page.parentUnavailable': '上级页面不可用。请重新打开后再创建子页面。',
   'space.homeTrash': '回收站（{count}）',
 } satisfies Record<keyof typeof en, string>

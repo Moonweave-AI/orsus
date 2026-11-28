@@ -151,6 +151,7 @@ export function apply(ctx: ClientContext): void {
   const store = new SpaceScreenStore(ctx.remote.space, {
     binding: () => ctx.get('spaceMemberPeerBinding'),
     bindingFailureMessage: () => t('member.peerBindingFailed'),
+    parentUnavailableMessage: () => t('page.parentUnavailable'),
   })
   const signInLifetime = new AbortController()
   ctx.effect(() => () => { signInLifetime.abort(); store.clearMemberSignIn() }, 'ui-space: Space sign-in')
