@@ -31,3 +31,9 @@ describe('directory agent assignees', () => {
     expect(directoryAssignee(null, scout.id)).toBeUndefined()
   })
 })
+
+describe('without a loaded Space', () => {
+  it('offers nobody while no snapshot or directory is available', () => {
+    expect(recordAssignees(null)).toEqual({ agents: [], former: [] })
+  })
+})

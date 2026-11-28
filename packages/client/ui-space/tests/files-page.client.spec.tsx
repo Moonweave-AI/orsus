@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { useSyncExternalStore } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import * as DataFiles from '@moonweaveai/dsh-data-files'
@@ -46,16 +46,17 @@ async function fixture() {
   const mountId = attached.value.mount.id
   const actions = createSpaceActions(store)
   const opened: [string | null, string][] = []
+  const managed = vi.fn()
   function Page() {
     const current = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
     const useSpace: SpaceFilesPageProps['useSpace'] = select => select(current)
     return <SpaceFilesPage useSpace={useSpace} actions={actions} t={translate} renderFactorySlot={() => null}
       openContentReference={async () => {}} loadContentReferences={async () => ({ candidates: [], truncated: false })}
-      manageFolders={() => {}} openInSession={(mount, path) => { opened.push([mount, path]) }} />
+      manageFolders={managed} openInSession={(mount, path) => { opened.push([mount, path]) }} />
   }
   const view = render(<Page />)
   const state = () => store.getSnapshot().projectWorkspaces?.[projectScope(spaceId, 'owner')]
-  return { directory, store, mountId, state, opened, view }
+  return { directory, store, mountId, spaceId, state, opened, view, managed, host, root, actions }
 }
 
 function submitNewFile(path: string): HTMLElement {
@@ -114,4 +115,80 @@ it('shows one tab bar per pane, moves the file across, and passes the file to a 
   expect(f.state()?.tabs[key]?.draft).toBe('My draft')
   f.view.unmount()
   expect(f.state()?.tabs[key]?.draft).toBe('My draft')
+})
+
+it('offers every linked folder for a new file and keeps the dialog while the Host is creating it', async () => {
+  const f = await fixture()
+  const second = join(f.root, 'second')
+  await mkdir(second)
+  const workspace = await f.host.ctx.workspaceRegistry.create(second, 'Second source')
+  const attached = await f.host.api.attachMount({ spaceId: f.spaceId, directoryWorkspaceId: workspace.id, label: 'Second source' })
+  if (!attached.ok) throw new Error(attached.error.message)
+  await act(() => f.store.refresh())
+
+  fireEvent.click(screen.getByRole('button', { name: en['files.manageFolders'] }))
+  expect(f.managed).toHaveBeenCalledTimes(1)
+  const explorer = screen.getByRole('button', { name: en['files.explorerToggle'] })
+  expect(explorer.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(explorer)
+  expect(screen.queryByRole('tree')).toBeNull()
+  fireEvent.click(explorer)
+  expect(screen.getByRole('tree')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['files.split'] }))
+  await waitFor(() => { expect(f.state()?.split).toBeTruthy() })
+  expect(screen.getByRole('button', { name: en['files.split'] }).getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.click(screen.getByRole('button', { name: en['files.new'] }))
+  let dialog = screen.getByRole('dialog', { name: en['files.new'] })
+  fireEvent.click(within(dialog).getAllByRole('button', { name: en['confirm.cancel'] }).at(-1)!)
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: en['files.new'] }))
+  dialog = screen.getByRole('dialog', { name: en['files.new'] })
+  const form = within(dialog).getByRole('textbox').closest('form')!
+  fireEvent.submit(form)
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+  const folder = within(dialog).getByRole<HTMLSelectElement>('combobox', { name: en['files.newFolder'] })
+  expect(Array.from(folder.options, option => option.textContent)).toEqual(['Linked source', 'Second source'])
+  fireEvent.change(folder, { target: { value: attached.value.mount.id } })
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' plain.txt ' } })
+  const gate = Promise.withResolvers<undefined>()
+  const create = f.actions.createProjectFile.bind(f.actions)
+  const spy = vi.spyOn(f.actions, 'createProjectFile').mockImplementation(async (...args) => { await gate.promise; return create(...args) })
+  fireEvent.submit(form)
+  expect(within(dialog).getByRole('button', { name: en['files.newCreating'] })).toBeTruthy()
+  fireEvent.submit(form)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.getByRole('dialog', { name: en['files.new'] })).toBeTruthy()
+  gate.resolve(undefined)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  expect(spy).toHaveBeenCalledExactlyOnceWith(attached.value.mount.id, 'plain.txt', '')
+  expect(await readFile(join(second, 'plain.txt'), 'utf8')).toBe('')
+
+  await waitFor(() => { expect(f.state()?.selected).toBe(projectTabKey(attached.value.mount.id, 'plain.txt')) })
+  fireEvent.click(screen.getByRole('button', { name: en['files.new'] }))
+  dialog = screen.getByRole('dialog', { name: en['files.new'] })
+  expect(within(dialog).getByRole<HTMLSelectElement>('combobox').value).toBe(attached.value.mount.id)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+})
+
+it.each([
+  ['while the Space loads', { status: 'loading', snapshot: null }, en['files.loading'], false],
+  ['without a readable Space', { status: 'ready', snapshot: null }, en['files.unavailable'], false],
+  ['after a refused refresh', { status: 'error', accessStale: true,
+    snapshot: { space: { id: 'space', archived: false }, mounts: [] } }, en['files.unavailable'], true],
+  ['for an archived Space', { status: 'ready', snapshot: { space: { id: 'space', archived: true }, mounts: [] } },
+    en['files.unavailable'], false],
+])('shows no files %s', (_name, patch, text, retries) => {
+  const refresh = vi.fn(async () => {})
+  const current = { spaceId: 'space', actorId: null, ...patch } as object
+  const props = { useSpace: (select: (value: object) => unknown) => select(current), actions: { refresh }, t: translate } as object
+  render(<SpaceFilesPage {...props as SpaceFilesPageProps} />)
+  expect(screen.getByRole('status').textContent).toBe(text)
+  expect(screen.queryByRole('button', { name: en['files.new'] })).toBeNull()
+  const retry = screen.queryByRole('button', { name: en['editor.retry'] })
+  expect(retry !== null).toBe(retries)
+  if (retry !== null) fireEvent.click(retry)
+  expect(refresh).toHaveBeenCalledTimes(retries ? 1 : 0)
 })

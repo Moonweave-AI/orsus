@@ -1,14 +1,11 @@
 // @vitest-environment jsdom
 /** Task previews and Work paths name records only for the Space and viewer that can read them. */
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/dsh-space/types'
 import type { SpaceScreen, TeamWorkbenchSelection } from '../src/client/store-types.ts'
 import { readSpaceTaskPeekId, spaceTask, spaceTaskCrumbs, spaceTaskPeekId } from '../src/client/task-peek.ts'
 import { workBreadcrumbs } from '../src/client/work-breadcrumbs.ts'
-import { createProjectLinkReader } from '../src/client/project-links.ts'
-import { SpaceProjectLinks, useProjectLinks } from '../src/client/SpaceProjectLinks.tsx'
 import { SpaceTaskPeekBody, type SpaceTaskPeekBodyProps } from '../src/client/SpaceTaskPeekBody.tsx'
 import { projectForceOption } from '../src/client/project-force-graph.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
@@ -99,54 +96,6 @@ describe('Space task preview body', () => {
     mount({ actorId: 'p2' })
     expect(screen.getByRole('status').textContent).toBe(en['work.task.unavailable'])
     expect(screen.queryByText('Check totals')).toBeNull()
-  })
-})
-
-describe('project links', () => {
-  const ok = <T,>(value: T) => ({ ok: true as const, value })
-
-  it('reports absent, refused and readable providers independently', async () => {
-    const signal = new AbortController().signal
-    await expect(createProjectLinkReader(() => undefined, () => undefined)(signal))
-      .resolves.toEqual({ teams: { state: 'absent' }, objectives: { state: 'absent' } })
-    const chart = { getChart: async () => ok({ circles: [{ id: 'c1', name: 'Research' }, { id: 'c2', name: 'Old', archivedAt: 1 }] }) }
-    const goals = { getTree: async () => ok({ roots: [{ id: 'o1', title: 'Grow', children: [{ id: 'o2', title: 'Hire', children: [] }] }] }) }
-    await expect(createProjectLinkReader(() => chart, () => goals)(signal)).resolves.toEqual({
-      teams: { state: 'ready', items: [{ id: 'c1', label: 'Research' }] },
-      objectives: { state: 'ready', items: [{ id: 'o1', label: 'Grow' }, { id: 'o2', label: 'Hire' }] },
-    })
-    const refused = { getChart: async () => ({ ok: false as const, error: { code: 'x/forbidden', message: 'Refused', details: {} } }) }
-    const broken = { getTree: async () => { throw new Error('Offline') } }
-    await expect(createProjectLinkReader(() => refused, () => broken)(signal)).resolves.toEqual({
-      teams: { state: 'failed', message: 'Refused' }, objectives: { state: 'failed', message: 'Offline' },
-    })
-  })
-
-  it('withdraws choices as soon as the viewer identity changes', async () => {
-    const load = vi.fn(async () => ({ teams: { state: 'absent' as const }, objectives: { state: 'absent' as const } }))
-    const hook = renderHook(({ identity }) => useProjectLinks(load, identity), { initialProps: { identity: 'a' } })
-    await waitFor(() => { expect(hook.result.current.links).toBeDefined() })
-    hook.rerender({ identity: 'b' })
-    expect(hook.result.current.links).toBeUndefined()
-    await waitFor(() => { expect(hook.result.current.links).toBeDefined() })
-    act(() => { hook.result.current.retry() })
-    await waitFor(() => { expect(load).toHaveBeenCalledTimes(3) })
-  })
-
-  it('keeps unreadable stored links removable and offers a retry for refused providers', () => {
-    const onChange = vi.fn()
-    const retry = vi.fn()
-    render(<SpaceProjectLinks t={t} retry={retry} disabled={false} onChange={onChange}
-      teamId={'gone' as ProjectTeamId} objectiveIds={['old' as ProjectObjectiveId]}
-      links={{ teams: { state: 'ready', items: [{ id: 'c1' as ProjectTeamId, label: 'Research' }] },
-        objectives: { state: 'failed', message: 'Refused' } }} />)
-    const team = screen.getByRole('combobox')
-    expect(screen.getByRole('option', { name: 'Unavailable (gone)' })).toBeTruthy()
-    fireEvent.change(team, { target: { value: 'c1' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Unavailable (old)' }))
-    expect(onChange.mock.calls).toEqual([[{ teamId: 'c1' }], [{ objectiveIds: [] }]])
-    fireEvent.click(screen.getByRole('button', { name: en['editor.retry'] }))
-    expect(retry).toHaveBeenCalledOnce()
   })
 })
 

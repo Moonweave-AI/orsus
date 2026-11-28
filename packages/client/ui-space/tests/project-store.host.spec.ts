@@ -835,3 +835,119 @@ describe('split panes', () => {
     expect(h.project().tabs[key]!.draft).toBe('kept')
   })
 })
+
+describe('overwriting after a conflict', () => {
+  const conflicted = () => tab({ draft: 'mine', saveFailure: 'conflict', error: 'changed' })
+
+  it('does nothing without a Space, an open tab, an idle buffer or a draft', async () => {
+    const read = vi.fn()
+    const closed = harness({ readProject: read }, { spaceId: null })
+    expect(await closed.store.overwriteProjectFile(key)).toBe(false)
+    for (const blocked of [tab(), tab({ draft: 'mine', saving: true })]) {
+      const h = harness({ readProject: read })
+      h.seed({ [key]: blocked })
+      expect(await h.store.overwriteProjectFile(key)).toBe(false)
+      expect(await h.store.overwriteProjectFile('missing')).toBe(false)
+    }
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['throws an error', async (): Promise<unknown> => { throw new Error('offline') }, { error: 'offline', saveFailure: 'failed' }],
+    ['throws a value', async (): Promise<unknown> => { throw 'dropped' }, { error: 'dropped', saveFailure: 'failed' }],
+    ['is refused', async () => refused('No access', 'space-project/forbidden'), { error: 'No access', saveFailure: 'forbidden' }],
+    ['finds bytes', async () => ok({ ...file('src/a.txt'), body: { kind: 'unavailable', reason: 'too-large' } }),
+      { error: null, saveFailure: 'not-text' }],
+    ['finds a read-only file', async () => ok({ ...file('src/a.txt'), writable: false }), { error: null, saveFailure: 'not-text' }],
+  ])('keeps the draft and writes nothing when the fresh read %s', async (_name, readProject, expected) => {
+    const save = vi.fn()
+    const h = harness({ readProject, saveProject: save })
+    h.seed({ [key]: conflicted() })
+    expect(await h.store.overwriteProjectFile(key)).toBe(false)
+    expect(h.project().tabs[key]).toMatchObject({ ...expected, draft: 'mine', saving: false })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it.each(['the tab closed', 'the reader changed'])('writes nothing when %s during the fresh read', async (change) => {
+    const gate = deferred<unknown>()
+    const save = vi.fn()
+    const h = harness({ readProject: () => gate.promise, saveProject: save })
+    h.seed({ [key]: conflicted() })
+    const pending = h.store.overwriteProjectFile(key)
+    if (change === 'the tab closed') h.seed({})
+    else h.set({ actorId: 'someone-else' })
+    gate.resolve(ok(file('src/a.txt', 'theirs', 'digest-2')))
+    expect(await pending).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps the loaded media type of text and labels a replaced non-text body as plain text', async () => {
+    const h = harness({ saveProject: async () => ok({ digest: 'digest-2', byteSize: 4 }) })
+    h.seed({ [key]: tab({ draft: 'mine', body: { kind: 'bytes', mediaType: 'application/octet-stream', data: '' } }) })
+    expect(await h.store.saveProjectFile(key)).toBe(true)
+    expect(h.project().tabs[key]!.body).toEqual({ kind: 'text', text: 'mine', mediaType: 'text/plain' })
+  })
+})
+
+describe('guards without a Space or a target', () => {
+  it('refuses a new file without a Space', async () => {
+    const create = vi.fn()
+    const h = harness({ createProjectFile: create }, { spaceId: null })
+    expect(await h.store.createProjectFile('mount', 'a.md', '')).toEqual({ status: 'forbidden' })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('reads a refusal whose details are missing as an ordinary invalid path', async () => {
+    const h = harness({ createProjectFile: async () => ({ ok: false, error: { code: 'space-project/invalid-path', message: 'No' } }) })
+    expect(await h.store.createProjectFile('mount', 'a.md', '')).toEqual({ status: 'invalid-path' })
+  })
+
+  it('leaves panes and tabs unchanged for unknown keys and the focused pane', () => {
+    const second = projectTabKey('mount', 'src/b.txt')
+    const h = harness()
+    h.seed({ [key]: tab(), [second]: tab({ relativePath: 'src/b.txt' }) })
+    const before = h.project()
+    h.store.focusProjectPane('end')
+    h.store.moveProjectTab('missing')
+    h.store.setProjectViewMode('missing', 'preview')
+    expect(h.project()).toEqual(before)
+    h.store.toggleProjectSplit()
+    const split = h.project()
+    h.store.focusProjectPane('start')
+    expect(h.project()).toEqual(split)
+  })
+
+  it('splits a lone file into an empty focused second pane and merges back to it', () => {
+    const h = harness()
+    h.seed({ [key]: tab() })
+    h.store.toggleProjectSplit()
+    expect(h.project()).toMatchObject({ selected: null, split: { endKeys: [], focus: 'end', other: key } })
+    h.store.toggleProjectSplit()
+    expect(h.project()).toMatchObject({ selected: key, split: null })
+  })
+
+  it('moves a file back to the first pane and falls back inside the other pane after closing it', () => {
+    const second = projectTabKey('mount', 'src/b.txt'), third = projectTabKey('mount', 'src/c.txt')
+    const h = harness()
+    h.seed({ [key]: tab(), [second]: tab({ relativePath: 'src/b.txt' }), [third]: tab({ relativePath: 'src/c.txt' }) })
+    h.store.moveProjectTab(second)
+    h.store.moveProjectTab(third)
+    h.store.moveProjectTab(second)
+    expect(projectPanes(h.project()).map(pane => [pane.keys, pane.selected])).toEqual([[[key, second], second], [[third], third]])
+    h.store.selectProjectTab(third)
+    h.store.closeProjectFile(second)
+    expect(h.project()).toMatchObject({ selected: third, split: { focus: 'end', other: key, endKeys: [third] } })
+    h.store.selectProjectTab(key)
+    h.store.closeProjectFile(third)
+    expect(h.project()).toMatchObject({ selected: key, split: { focus: 'start', other: null, endKeys: [] } })
+  })
+
+  it('opens a file into the focused second pane', async () => {
+    const h = harness({ readProject: async () => ok(file('src/new.txt')) })
+    h.seed({ [key]: tab() })
+    h.store.toggleProjectSplit()
+    await h.store.openProjectFile('mount', 'src/new.txt')
+    expect(projectPanes(h.project()).map(pane => [pane.id, pane.keys])).toEqual(
+      [['start', [key]], ['end', [projectTabKey('mount', 'src/new.txt')]]])
+  })
+})
