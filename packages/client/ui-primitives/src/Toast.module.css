@@ -70,7 +70,7 @@
 }
 
 @keyframes dsh-toast-in {
-  from { opacity: 0; transform: translate(-50%, -14px) scale(0.96); }
+  from { opacity: var(--dsw-enter-opacity-from, 0.7); transform: translate(-50%, -14px) scale(0.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 

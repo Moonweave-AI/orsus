@@ -122,6 +122,7 @@ External packages installed for runtime use or distributed inside the prebuilt b
 | [`katex`](https://github.com/KaTeX/KaTeX) | MIT |
 | [`koffi`](https://github.com/Koromix/koffi) | MIT |
 | [`lexical`](https://github.com/facebook/lexical) | MIT |
+| [`lucide-react`](https://github.com/lucide-icons/lucide) | ISC |
 | [`mathjs`](https://github.com/josdejong/mathjs) | Apache-2.0 |
 | [`mdast-util-from-markdown`](https://github.com/syntax-tree/mdast-util-from-markdown) | MIT |
 | [`mdast-util-gfm`](https://github.com/syntax-tree/mdast-util-gfm) | MIT |
@@ -150,6 +151,7 @@ External packages installed for runtime use or distributed inside the prebuilt b
 | [`protobufjs`](https://github.com/protobufjs/protobuf.js) | BSD-3-Clause |
 | [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
 | [`react`](https://github.com/facebook/react) | MIT |
+| [`react-aria-components`](https://github.com/adobe/react-spectrum) | Apache-2.0 |
 | [`react-dom`](https://github.com/facebook/react) | MIT |
 | [`readable-stream`](https://github.com/nodejs/readable-stream) | MIT |
 | [`resolve.exports`](https://github.com/lukeed/resolve.exports) | MIT |

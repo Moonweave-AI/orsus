@@ -30,25 +30,11 @@ describe('product icon set', () => {
     ]))
   })
 
-  it('draws the circled close as one currentColor knockout path in both weights', () => {
-    // A filled disc with the cross cut out of it (even-odd), so the cross shows
-    // the surface behind the glyph on any background instead of a second color.
-    for (const Icon of [primitives.IconCloseCircleFillRegular, primitives.IconCloseCircleFillMedium]) {
-      const { container, unmount } = render(<Icon />)
-      const paths = container.querySelectorAll('path')
-      expect(paths).toHaveLength(1)
-      expect(paths[0]!.getAttribute('fill')).toBe('currentColor')
-      expect(paths[0]!.getAttribute('fill-rule')).toBe('evenodd')
-      expect(paths[0]!.getAttribute('stroke')).toBeNull()
-      expect(container.querySelector('svg')!.getAttribute('width')).toBe('16')
-      unmount()
-    }
-  })
-
-  it('exports the shield contour and regular stroke for composite glyphs', () => {
+  it('exports the legacy shield contour and stroke weights for composite glyphs', () => {
+    expect(primitives.SHIELD_OUTLINE_PATH).toMatch(/^M6\.80132 /)
+    expect([primitives.ICON_REGULAR_STROKE, primitives.ICON_MEDIUM_STROKE]).toEqual([1, 1.3])
     const { container } = render(<primitives.IconShieldOutlineRegular />)
-    expect(container.querySelector('path')?.getAttribute('d')).toBe(primitives.SHIELD_OUTLINE_PATH)
-    expect(container.querySelector('svg')?.getAttribute('stroke-width')).toBe(String(primitives.ICON_REGULAR_STROKE))
+    expect(container.querySelector('path')).not.toBeNull()
   })
 
   it.each(iconNames)('%s renders an svg with currentColor fills and no hardcoded palette', (name) => {
@@ -70,11 +56,34 @@ describe('product icon set', () => {
     expect(svg.classList.contains('x')).toBe(true)
   })
 
-  it('uses 1px regular and 1.3px medium strokes', () => {
-    const regular = render(<primitives.IconSearchOutlineRegular />)
-    expect(regular.container.querySelector('svg')?.getAttribute('stroke-width')).toBe('1')
-    const medium = render(<primitives.IconSearchOutlineMedium />)
-    expect(medium.container.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.3')
+  it('renders Regular at 1.5px and Medium at 2px at every size', () => {
+    // nonScalingStroke keeps the drawn line constant, so the attribute is the pixel width.
+    for (const size of [16, 20]) {
+      const regular = render(<primitives.IconSearchOutlineRegular size={size} />)
+      const svg = regular.container.querySelector('svg')!
+      expect(svg.getAttribute('stroke-width')).toBe(String(primitives.ICON_LUCIDE_REGULAR_STROKE))
+      expect(svg.querySelector('[vector-effect="non-scaling-stroke"]') ?? svg.getAttribute('vector-effect')).not.toBeNull()
+      regular.unmount()
+      const medium = render(<primitives.IconSearchOutlineMedium size={size} />)
+      expect(medium.container.querySelector('svg')!.getAttribute('stroke-width')).toBe(String(primitives.ICON_LUCIDE_MEDIUM_STROKE))
+      medium.unmount()
+    }
+  })
+
+  it('fills solid-state glyphs with currentColor and leaves line glyphs unfilled', () => {
+    const filled = render(<primitives.IconPinFillRegular />)
+    expect(filled.container.querySelector('svg')!.getAttribute('fill')).toBe('currentColor')
+    filled.unmount()
+    const line = render(<primitives.IconPinOutlineRegular />)
+    expect(line.container.querySelector('svg')!.getAttribute('fill')).toBe('none')
+  })
+
+  it('draws the tree corner elbow with the shared stroke weights', () => {
+    for (const [Icon, stroke] of [[primitives.IconTreeCornerRegular, 1.5], [primitives.IconTreeCornerMedium, 2]] as const) {
+      const { container, unmount } = render(<Icon />)
+      expect(container.querySelector('svg')!.getAttribute('stroke-width')).toBe(String(stroke))
+      unmount()
+    }
   })
 
   it('exports regular and medium permission glyphs', () => {

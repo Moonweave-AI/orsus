@@ -28,7 +28,7 @@
 
 @keyframes indicator-enter {
   from {
-    opacity: 0;
+    opacity: var(--dsw-enter-opacity-from, 0.7);
   }
 }
 

@@ -26,11 +26,44 @@
 }
 
 .agent {
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsx-agent-grad);
-  color: #fff;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 22%);
+  --ds-ring: var(--dsw-border-strong);
+  border-radius: min(var(--dsw-radius-8), calc(var(--ds-avatar) * 0.28));
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
+  box-shadow: 0 0 0 2px var(--dsw-bg-surface), 0 0 0 calc(2px + var(--dsw-border-width)) var(--ds-ring);
 }
+
+.agent[data-state='thinking'],
+.agent[data-state='working'] { --ds-ring: var(--dsx-info-dot, var(--dsw-text-3)); }
+.agent[data-state='waiting'] { --ds-ring: var(--dsx-warn-dot, var(--dsw-text-3)); }
+.agent[data-state='blocked'] { --ds-ring: var(--dsx-danger-dot, var(--dsw-text-3)); }
+.agent[data-state='done'] { --ds-ring: var(--dsx-success-dot, var(--dsw-text-3)); }
+
+.agent[data-state='thinking']::after,
+.agent[data-state='working']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 calc(2px + var(--dsw-border-width)) var(--ds-ring);
+  animation: ring-pulse 1.6s var(--dsw-ease-out, ease-out) infinite;
+  pointer-events: none;
+}
+
+.agent[data-state='working']::after { animation-duration: 0.9s; }
+
+@keyframes ring-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(1.18); opacity: 0; } }
+
+.artwork {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.artwork > svg { width: 100%; height: 100%; }
 
 .img {
   width: 100%;
@@ -40,7 +73,6 @@
 }
 
 .avatar:has(.img) { box-shadow: 0 0 0 1px var(--dsx-hairline); }
-.agent:has(.img) { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent); }
 
 .initials { letter-spacing: 0; }
 
@@ -75,11 +107,13 @@
 }
 
 @keyframes pulse { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.4); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pulse::after { animation: none; display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pulse::after { animation: none; display: none; }
+  .agent[data-state]::after { animation: none; display: none; }
+}
 
 .stack { display: inline-flex; align-items: center; }
 .stack .stacked { box-shadow: 0 0 0 2px var(--dsx-raised); }
-.stack .stacked.agent { box-shadow: 0 0 0 2px var(--dsx-raised), inset 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent); }
 .stack > * + * { margin-inline-start: calc(var(--ds-avatar) * -0.26); }
 
 .more {

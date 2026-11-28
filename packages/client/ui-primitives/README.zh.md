@@ -57,6 +57,15 @@ kind: "package-library"
 | `Menu`, `MenuItemButton` | 由 `items` 数据行、分隔线与分组标题构成的下拉菜单，支持嵌套子菜单；`children` 在同一列表中加入组件行，每行一个 `MenuItemButton`（`separatorBefore` 开启新分组）。所有行共享样式、键盘走位与焦点归还；两类行的关闭都是 owner 状态的改变。打开期间 `↑`／`↓`（以及 Home、End）在列表中走位，Tab 选定聚焦行，Escape 或 Shift+Tab 关闭并把焦点还给锚点；选定一行同样把键盘还给锚点——除非拥有者自己移动了焦点。只拦截位于锚点或列表内的键盘，`autoFocus` 仅决定打开时是否聚焦首行。 |
 | `MenuGroup`、`observeStickyMenuGroups` | 为自定义菜单与列表框提供本地化、可访问的分组，共用吸顶标题样式与原生交叉／尺寸观察；调用方负责观察器的生命周期。 |
 | `Pill` | 可选中的胶囊按钮，用于视图切换与筛选器；接受 `active` 与 `onClick`。 |
+| `PageHeader` | 页面标题（`h1`）、副标题、面包屑、右对齐操作和标签页插槽，标题基线固定。`PageFrame` 用它作页头。 |
+| `Tabs` | 基于 react-aria-components 的受控下划线标签页：方向键、Home、End、禁用标签页、可选的前置图标与后置计数，以及提供面板的标签页对应的面板。 |
+| `FilterChips` | 支持 `single` 或 `multiple` 选择的切换筛选标签，可带图标和计数；单选模式下再按已选标签会清除选择。 |
+| `Select` | 基于 react-aria-components 的单选下拉，带弹出列表、键入检索和占位文案。所有文案由调用方提供。 |
+| `SearchField` | 带前置图形的搜索输入，按 Enter 提交，按 Escape 清除，仅在有文字时显示清除按钮。 |
+| `StatTile` | 标签、数值和可选的变化量（含趋势符号与好坏倾向）。只有 `series` 含两个以上有限样本时才绘制迷你折线。 |
+| `Card` | 带可选标题与标题栏操作的边框容器，三档内边距，无阴影。 |
+| `ListRow` | 32px 或 36px 的行，含前置、标题、说明与后置插槽；`actions` 在悬停或焦点位于行内时出现，触摸指针下常显，且位于行按钮之外。 |
+| `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 为一个图标、一行文字和一个 `action`；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
 | `SegmentedTabs` | 受控的等宽分段标签，支持滑动指示条及左／右方向键、Home、End 导航。`appearance="line"` 在无填充的标签行中显示下划线。调用方提供文案、标签与面板 id，以及面板内容。 |
 | `Tag` | 只读胶囊徽章；`tone` 选择八种配色之一。 |
 | `PathLabel` | 单行文件路径：目录使用弱化颜色，文件名使用主色，悬停可查看完整路径。空间足够时靠左显示；溢出时保留尾部并在左侧渐隐，路径或尺寸变化时更新。 |
@@ -98,13 +107,112 @@ kind: "package-library"
 
 向 `BrandWordmark` 传入已本地化的 `label`。字标用于装饰；当独立的 slot 提供图标时，设置 `includeMark={false}` 只显示名称。
 
-上面的目录说明每个导出的用途；本节讲 props 本身看不出来的行为。产品图标名称不含画板尺寸，以 `Regular` 表示原始 1px 图形，以 `Medium` 表示同一几何的 1.3px 描边；`size` prop 控制渲染尺寸。具名组件让所选线重在导入处可见；描边几何由组件库拥有，而不是由消费方 CSS 覆盖。每个产品、引用、链接与权限图形都会有意保留两种线重导出，即使当前产品只使用其中一种，也让调用方无需再次扩展 API 就能选择强调程度；仅填充的成对图形外观相同。`IconWarningOutlineRegular`/`Medium` 使用圆形；`IconWarningTriangleOutlineRegular`/`Medium` 使用圆角三角形。`FishLogo` 与 `BrandWordmark` 填充品牌 slot。`FileTypeIcon` 渲染传统的 28px spreadsheet、folder、HTML、image、Markdown、generic、PDF、PPT、video 与 Word 图形，并为现有 48 个代码和配置类别使用导入的方形技术图形。该导入只替换图形：资源包中额外的类别不会扩展 `CodeFileType`。`classifyFileType` 按完整文件名、前缀、后缀、可选项目上下文、扩展名的顺序匹配；React 文件名优先于 TypeScript/JavaScript，Angular 后缀优先于基础扩展名，只有传入的项目文件包含带 `flutter:` 的 `pubspec.yaml` 时 Dart 文件才使用 Flutter。Markdown 与 SVG 仍分别使用传统 Markdown 与图片图形。表格映射包括 CSV、TSV、Excel 工作簿与模板、OpenDocument 表格和 Numbers；KEY 映射为幻灯片，RTF/ODT/Pages 映射为文档。`fileExtension` 为相邻元数据 label 暴露同一套 basename 与最终点号解析。传统图形使用实色分类底板、白色标记和半透明白色折角；通用代码图形使用尖括号与斜线，保留原图 1.35px 描边；通用文件使用灰色底板与较深灰色折角。调用方可通过 `--dsh-file-type-icon-color` 覆盖底板颜色。全彩技术图形是明确例外，会保留其内嵌调色板。所有图形都是装饰性的，不自带 label。`LinkIconMedium` 是可点击产物链接的前置图形——地球、文件夹、代码、图片、文档或纸张，`url` 链接的 `href` 指向已知站点时则改用该站点自己的标记——转写内容常引用的开发者站点（GitHub、GitLab、npm、PyPI、Stack Overflow、MDN、Wikipedia、Hacker News、YouTube、X、Bilibili、知乎、掘金、CSDN），以及主流搜索、视频、社交、购物与参考资料站点（Google、百度、DuckDuckGo、TikTok、Netflix、Spotify、Facebook、Instagram、Reddit、Telegram、WhatsApp、微信、QQ、微博、淘宝、速卖通、eBay、Quora、V2EX、Apple）——`classifyLinkPath` 把共享文件类型折叠进原有六类词汇。`ConnectionIndicator` 可渲染警告色的断联操作（常驻重试图形指明重试动作，断联文案由持有方提供）、与文案使用相同警告色的共享 ongoing loading 加一至三个点以独立于 retry 时序的 500ms 节奏推进的连接中状态，或成功色的恢复状态。点击任一警告状态都会请求立即重连；没有任何悬停交互会改变文案。药丸出现时淡入、卸载前淡出 150ms，宽度随当前 label 自适应。它的持有方提供可见性、恢复驻留时间、本地化 label 与立即重连回调；该原语不使用原生 title tooltip。`useAnchoredPosition` 与 `useAnchoredMaxHeight` 让浮动面板与底部锚定浮层始终钳制在视口内并跟随锚点；锚定浮层与 portal 模式的 `Menu` 在框架发布的顶部占用量上增加 20px，原生全屏时保留 20px，普通浏览器中沿用自身的最小边距。`HoverCard` 通过指针离开宽限期让采用 portal 的预览在跨过锚点间隙时仍可触及，并可通过 `copyText` prop 提供复制按钮。其 `preview` 变体使用 anchor 或 `widthAnchorRef` 元素的宽度减去 48px，左右各内缩 24px，并在视口内放置于行的上方或下方。浮层避开框架顶部保留区，高度最多 420px，会跟随内容及 anchor 尺寸变化；Escape 或通过鼠标和键盘激活锚点可将其关闭。整个浮层的淡入和淡出各持续 100ms；关闭中的浮层停止接收指针输入，淡出后卸载。在淡出期间移回锚点可恢复显示。减少动态效果偏好会禁用过渡动画。只有启用复制时才必须提供复制标签。`HoverCard` 与嵌套的操作提示独立显示；使用 `Tooltip.portal` 将小气泡置于卡片上层。可见的嵌套 `Tooltip` 只隐藏外层 tooltip，不隐藏悬停卡片。`Toast` 使用调用方的 `holdMs` 同时控制淡出延迟与停留加淡出的总时长。`holdMs` 未变时，父组件重渲染不会重启该生命周期；完成时调用最新回调，完全淡出的操作不能接收输入。新的组件 key 会重新开始横幅周期。`rankByName` 是 `/` 菜单命令源与 skill（技能）源共享的候选排序器：查询必须是名字的不区分大小写的有序子序列；前缀命中排最前，其次按对齐分数，再按来源顺序。 portal 模式的 `Menu` 列表会在拖动和 CSS 变换期间跟随锚点，并在关闭时停止跟踪。`Menu.autoFocus` 聚焦首个启用项，支持上下方向键与 Home/End 导航，并在 Escape 时聚焦 anchor 内的第一个按钮；操作菜单可显式启用。
+上面的目录说明每个导出的用途；本节讲 props 本身看不出来的行为。产品图标名称不含画板尺寸，以 `Regular` 表示 1.5px 描边，以 `Medium` 表示 2px 描边；`size` prop 控制渲染尺寸。具名组件让所选线重在导入处可见；描边几何由组件库拥有，而不是由消费方 CSS 覆盖。每个产品、引用、链接与权限图形都会有意保留两种线重导出，即使当前产品只使用其中一种，也让调用方无需再次扩展 API 就能选择强调程度；仅填充的成对图形外观相同。`IconWarningOutlineRegular`/`Medium` 使用圆形；`IconWarningTriangleOutlineRegular`/`Medium` 使用圆角三角形。`FishLogo` 与 `BrandWordmark` 填充品牌 slot。`FileTypeIcon` 渲染传统的 28px spreadsheet、folder、HTML、image、Markdown、generic、PDF、PPT、video 与 Word 图形，并为现有 48 个代码和配置类别使用导入的方形技术图形。该导入只替换图形：资源包中额外的类别不会扩展 `CodeFileType`。`classifyFileType` 按完整文件名、前缀、后缀、可选项目上下文、扩展名的顺序匹配；React 文件名优先于 TypeScript/JavaScript，Angular 后缀优先于基础扩展名，只有传入的项目文件包含带 `flutter:` 的 `pubspec.yaml` 时 Dart 文件才使用 Flutter。Markdown 与 SVG 仍分别使用传统 Markdown 与图片图形。表格映射包括 CSV、TSV、Excel 工作簿与模板、OpenDocument 表格和 Numbers；KEY 映射为幻灯片，RTF/ODT/Pages 映射为文档。`fileExtension` 为相邻元数据 label 暴露同一套 basename 与最终点号解析。传统图形使用实色分类底板、白色标记和半透明白色折角；通用代码图形使用尖括号与斜线，保留原图 1.35px 描边；通用文件使用灰色底板与较深灰色折角。调用方可通过 `--dsh-file-type-icon-color` 覆盖底板颜色。全彩技术图形是明确例外，会保留其内嵌调色板。所有图形都是装饰性的，不自带 label。`LinkIconMedium` 是可点击产物链接的前置图形——地球、文件夹、代码、图片、文档或纸张，`url` 链接的 `href` 指向已知站点时则改用该站点自己的标记——转写内容常引用的开发者站点（GitHub、GitLab、npm、PyPI、Stack Overflow、MDN、Wikipedia、Hacker News、YouTube、X、Bilibili、知乎、掘金、CSDN），以及主流搜索、视频、社交、购物与参考资料站点（Google、百度、DuckDuckGo、TikTok、Netflix、Spotify、Facebook、Instagram、Reddit、Telegram、WhatsApp、微信、QQ、微博、淘宝、速卖通、eBay、Quora、V2EX、Apple）——`classifyLinkPath` 把共享文件类型折叠进原有六类词汇。`ConnectionIndicator` 可渲染警告色的断联操作（常驻重试图形指明重试动作，断联文案由持有方提供）、与文案使用相同警告色的共享 ongoing loading 加一至三个点以独立于 retry 时序的 500ms 节奏推进的连接中状态，或成功色的恢复状态。点击任一警告状态都会请求立即重连；没有任何悬停交互会改变文案。药丸出现时淡入、卸载前淡出 150ms，宽度随当前 label 自适应。它的持有方提供可见性、恢复驻留时间、本地化 label 与立即重连回调；该原语不使用原生 title tooltip。`useAnchoredPosition` 与 `useAnchoredMaxHeight` 让浮动面板与底部锚定浮层始终钳制在视口内并跟随锚点；锚定浮层与 portal 模式的 `Menu` 在框架发布的顶部占用量上增加 20px，原生全屏时保留 20px，普通浏览器中沿用自身的最小边距。`HoverCard` 通过指针离开宽限期让采用 portal 的预览在跨过锚点间隙时仍可触及，并可通过 `copyText` prop 提供复制按钮。其 `preview` 变体使用 anchor 或 `widthAnchorRef` 元素的宽度减去 48px，左右各内缩 24px，并在视口内放置于行的上方或下方。浮层避开框架顶部保留区，高度最多 420px，会跟随内容及 anchor 尺寸变化；Escape 或通过鼠标和键盘激活锚点可将其关闭。整个浮层的淡入和淡出各持续 100ms；关闭中的浮层停止接收指针输入，淡出后卸载。在淡出期间移回锚点可恢复显示。减少动态效果偏好会禁用过渡动画。只有启用复制时才必须提供复制标签。`HoverCard` 与嵌套的操作提示独立显示；使用 `Tooltip.portal` 将小气泡置于卡片上层。可见的嵌套 `Tooltip` 只隐藏外层 tooltip，不隐藏悬停卡片。`Toast` 使用调用方的 `holdMs` 同时控制淡出延迟与停留加淡出的总时长。`holdMs` 未变时，父组件重渲染不会重启该生命周期；完成时调用最新回调，完全淡出的操作不能接收输入。新的组件 key 会重新开始横幅周期。`rankByName` 是 `/` 菜单命令源与 skill（技能）源共享的候选排序器：查询必须是名字的不区分大小写的有序子序列；前缀命中排最前，其次按对齐分数，再按来源顺序。 portal 模式的 `Menu` 列表会在拖动和 CSS 变换期间跟随锚点，并在关闭时停止跟踪。`Menu.autoFocus` 聚焦首个启用项，支持上下方向键与 Home/End 导航，并在 Escape 时聚焦 anchor 内的第一个按钮；操作菜单可显式启用。
 
 `Tooltip` 在悬停或键盘聚焦时读取锚点位置，再根据 `ResizeObserver` 提供的边框盒尺寸调整气泡。首次定位前气泡保持隐藏；横向移入视口留白，仅在另一侧容得下时上下翻转。标签尺寸与视口变化复用锚点坐标；定位不会同步测量气泡，也不会触发 React 渲染。 信息按钮可显式启用 `openOnClick`，点击后保持同一个气泡供阅读，并将内容关联为锚点的无障碍描述；再次点击、Escape、Tab 或外部 pointerdown 会关闭。普通操作按钮的 tooltip 仍在点击时关闭。
 
 <a id="rendering-agent-output"></a>
 
 `HoverCardGroup` 为一个已挂载的物理列表持有私有状态。设置 `grouped` 的 `HoverCard` 共享首张实际显示卡片的等待：在同一次指针交互中，后续卡片立即替换当前卡片。列表与其当前活动的 portal 卡片构成一次指针交互：指针可进入卡片阅读或复制，再返回其他列表项并立即替换卡片。指针离开两者后，共享等待在活动卡片通过原有指针宽限及关闭生命周期关闭时重置；分组不另设计时器。列表没有活动卡片时，指针离开便立即重置等待。指针位于列表外时，通过键盘聚焦打开行内卡片不会让下一次指针进入跳过等待。互斥显示也包括正在淡出的预览：普通预览关闭保留淡出，但分组内替换会立即移除前一张卡片。未设置 `grouped` 的卡片保持独立。
+
+产品图标在稳定的 `Icon<Glyph>Regular` 与 `Icon<Glyph>Medium` 名称之后渲染 Lucide 图形。同一套描边使用不随缩放变化的描边宽度，因此任何尺寸下 `Regular` 都是 1.5px，`Medium` 都是 2px；控件内用 `size={16}`，工具栏用 `size={20}`。每个图形的默认尺寸沿用替换前的值，现有调用点位置不变。导入为具名导入，打包结果只包含用到的图形。实心状态图形（`Pin`、`Like`、`Dislike`、`Stop`、`TriangleRight`）用 `currentColor` 填充；`CloseCircleFill` 与 `CheckCircleFill` 映射为轮廓圆形图形，因为实心圆盘会遮住其中的符号。`IconTreeCorner` 保留手绘折角，因为 Lucide 没有不带箭头的折角连接线；权限、引用、链接和文件类型图标保留各自的图形以及 1px 与 1.3px 描边。映射如下：
+
+| 图标 | Lucide 图形 | 默认尺寸（px） |
+|---|---|---|
+| `IconNewChatOutline` | `SquarePen` | 16 |
+| `IconSearchOutline` | `Search` | 16 |
+| `IconGlobeOutline` | `Globe` | 14 |
+| `IconSettingsOutline` | `Settings` | 16 |
+| `IconPanelLeftOutline` | `PanelLeft` | 16 |
+| `IconEllipsisOutline` | `Ellipsis` | 16 |
+| `IconPlusOutline` | `Plus` | 16 |
+| `IconCheckOutline` | `Check` | 16 |
+| `IconBranchOutline` | `GitBranch` | 16 |
+| `IconChevronDownOutline` | `ChevronDown` | 14 |
+| `IconChevronLeftOutline` | `ChevronLeft` | 14 |
+| `IconChevronRightOutline` | `ChevronRight` | 14 |
+| `IconTriangleRightFill` | `Play` (filled) | 14 |
+| `IconChevronUpOutline` | `ChevronUp` | 14 |
+| `IconCloseOutline` | `X` | 16 |
+| `IconCloseFill` | `X` | 14 |
+| `IconCloseCircleFill` | `CircleX` | 16 |
+| `IconCopyOutline` | `Copy` | 16 |
+| `IconRefreshOutline` | `RefreshCw` | 16 |
+| `IconLikeOutline` | `ThumbsUp` | 16 |
+| `IconLikeFill` | `ThumbsUp` (filled) | 16 |
+| `IconDislikeOutline` | `ThumbsDown` | 16 |
+| `IconDislikeFill` | `ThumbsDown` (filled) | 16 |
+| `IconShareOutline` | `Share2` | 16 |
+| `IconDeliverDoc` | `FileOutput` | 16 |
+| `IconEditOutline` | `Pencil` | 16 |
+| `IconThinkOutline` | `Atom` | 16 |
+| `IconAgentPresetOutline` | `Bot` | 16 |
+| `IconBrowseOutline` | `AppWindow` | 16 |
+| `IconContextInjectionOutline` | `FileInput` | 16 |
+| `IconLinkOutline` | `Link` | 16 |
+| `IconRightUpOutline` | `ArrowUpRight` | 16 |
+| `IconEnhanceOutline` | `WandSparkles` | 16 |
+| `IconTrashOutline` | `Trash2` | 16 |
+| `IconWarningOutline` | `CircleAlert` | 16 |
+| `IconCheckCircleFill` | `CircleCheck` | 16 |
+| `IconWarningTriangleOutline` | `TriangleAlert` | 16 |
+| `IconUserOutline` | `User` | 16 |
+| `IconUsersOutline` | `Users` | 16 |
+| `IconPaperPlaneOutline` | `Send` | 14 |
+| `IconStopFill` | `Square` (filled) | 16 |
+| `IconPaperclipOutline` | `Paperclip` | 16 |
+| `IconLoadingOutline` | `LoaderCircle` | 16 |
+| `IconDownloadOutline` | `Download` | 16 |
+| `IconPlayOutline` | `Play` | 16 |
+| `IconPauseOutline` | `Pause` | 16 |
+| `IconFullscreenOutline` | `Maximize` | 16 |
+| `IconCodeOutline` | `Code` | 16 |
+| `IconCordisPluginOutline` | `Puzzle` | 14 |
+| `IconApiOutline` | `Webhook` | 14 |
+| `IconPersonalizationOutline` | `SlidersHorizontal` | 16 |
+| `IconProjectAddOutline` | `FolderPlus` | 16 |
+| `IconFolderOpenOutline` | `FolderOpen` | 16 |
+| `IconFolderOpen` | `FolderOpen` | 16 |
+| `IconFolderClose` | `Folder` | 16 |
+| `IconLightOutline` | `Sun` | 16 |
+| `IconDarkOutline` | `Moon` | 16 |
+| `IconFollowsystemOutline` | `Monitor` | 16 |
+| `IconDataOutline` | `ChartColumn` | 16 |
+| `IconDatabaseOutline` | `Database` | 16 |
+| `IconClockOutline` | `Clock` | 16 |
+| `IconGaugeOutline` | `Gauge` | 16 |
+| `IconSendOutline` | `SendHorizontal` | 14 |
+| `IconQueueOutline` | `ListOrdered` | 14 |
+| `IconChecklistOutline` | `ListChecks` | 14 |
+| `IconListPenOutline` | `NotebookPen` | 16 |
+| `IconGoalOutline` | `Target` | 16 |
+| `IconSparkle` | `Sparkles` | 16 |
+| `IconInspectOutline` | `ScanSearch` | 12 |
+| `IconSkillOutline` | `BookOpenText` | 16 |
+| `IconQuestionOutline` | `CircleHelp` | 14 |
+| `IconInfoOutline` | `Info` | 14 |
+| `IconPluginPinwheelOutline` | `Fan` | 16 |
+| `IconAlarmClockOutline` | `AlarmClock` | 16 |
+| `IconArchiveOutline` | `Archive` | 20 |
+| `IconWrapLinesOutline` | `WrapText` | 16 |
+| `IconNowrapFill` | `AlignLeft` | 16 |
+| `IconWrapFill` | `WrapText` | 16 |
+| `IconCompareSplitOutline` | `Columns2` | 16 |
+| `IconPlanOutline` | `ClipboardList` | 14 |
+| `IconCompactOutline` | `FoldVertical` | 16 |
+| `IconShieldOutline` | `Shield` | 16 |
+| `IconCheckCircleOutline` | `CircleCheck` | 16 |
+| `IconUnarchiveOutline` | `ArchiveRestore` | 20 |
+| `IconPinOutline` | `Pin` | 16 |
+| `IconPinFill` | `Pin` (filled) | 16 |
+| `IconFlatListOutline` | `List` | 16 |
+| `IconWorkspaceTreeOutline` | `ListTree` | 16 |
+| `IconChevronsUpDownOutline` | `ChevronsUpDown` | 16 |
+| `IconArchiveOffOutline` | `ArchiveX` | 16 |
+| `IconArchiveCheckOutline` | `PackageCheck` | 16 |
+| `IconSlidersTwoOutline` | `Settings2` | 16 |
+| `IconMicrophoneOutline` | `Mic` | 16 |
+| `IconTreeCorner` | 手绘折角（无 Lucide 对应图形） | 10 |
 
 ### 渲染 agent 输出
 

@@ -1,6 +1,7 @@
 /** Shared page layout for titled, scrollable product views. */
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
+import { PageHeader } from './PageHeader.tsx'
 import css from './PageFrame.module.css'
 
 /** Localized page chrome, optional navigation and rendered page content. */
@@ -23,17 +24,7 @@ export interface PageFrameProps {
 export function PageFrame({ title, subtitle, breadcrumb, actions, tabs, width = 'wide', children, className }: PageFrameProps) {
   return (
     <div className={clsx(css.page, css[width], className)}>
-      <header className={css.header}>
-        {breadcrumb}
-        <div className={css.titleRow}>
-          <div className={css.titles}>
-            <h1 className={css.title}>{title}</h1>
-            {subtitle != null && <div className={css.subtitle}>{subtitle}</div>}
-          </div>
-          {actions != null && <div className={css.actions}>{actions}</div>}
-        </div>
-        {tabs != null && <div className={css.tabs}>{tabs}</div>}
-      </header>
+      <PageHeader title={title} subtitle={subtitle} breadcrumb={breadcrumb} actions={actions} tabs={tabs} />
       <div className={css.body}>{children}</div>
     </div>
   )

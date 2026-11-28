@@ -57,6 +57,15 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `Menu`, `MenuItemButton` | Dropdown of `items` data rows, separators, and group labels, with nested submenus; `children` adds component rows, each a `MenuItemButton` (`separatorBefore` starts a new group), in the same list. Every row shares the styling, the keyboard walk, and the focus return; closing stays the owner's state change for both kinds. While open, ↑/↓ (with Home and End) walk the list, Tab settles the focused row, and Escape or Shift+Tab close back to the anchor; selecting a row also returns the keyboard to the anchor unless the owner moved it itself. Only a keyboard on the anchor or inside the list is intercepted, and `autoFocus` decides solely whether opening focuses the first row. |
 | `MenuGroup`, `observeStickyMenuGroups` | Localized, accessible groups for custom menus and listboxes, with shared sticky-heading styling and native intersection/size observation; the caller owns the observer's lifetime. |
 | `Pill` | Selectable capsule button for view switchers and filters; takes `active` and `onClick`. |
+| `PageHeader` | Page title (`h1`), subtitle, breadcrumb, end-aligned actions, and a tabs slot with one fixed title baseline. `PageFrame` renders it as its header. |
+| `Tabs` | Controlled underline tab strip on react-aria-components: arrow keys, Home, End, disabled tabs, optional leading icon and trailing count, and panels for tabs that supply one. |
+| `FilterChips` | Toggle chips with `single` or `multiple` selection and optional icon and count; pressing the selected chip in single mode clears it. |
+| `Select` | Single-choice dropdown with a popover listbox, typeahead, and a placeholder, on react-aria-components. The caller supplies every label. |
+| `SearchField` | Search input with a leading glyph, Enter-to-submit, Escape to clear, and a clear button shown only while there is text. |
+| `StatTile` | Label, value, and optional delta with a trend glyph and sentiment. A sparkline is drawn only when `series` holds two or more finite samples. |
+| `Card` | Bordered surface with optional heading and header actions, three padding steps, and no shadow. |
+| `ListRow` | 32px or 36px row with leading, title, meta, and trailing slots; `actions` appear on hover or focus-within and stay visible on touch pointers, outside the row button. |
+| `EmptyState`, `Skeleton`, `SkeletonRows`, `Avatar` | `EmptyState` is an icon, one line, and one `action`; `Skeleton` keeps its final size and paints after `SKELETON_DELAY_MS` (300ms) unless `delayMs` says otherwise; agent `Avatar`s are rounded squares with a `state` ring (`idle`, `thinking`, `working`, `waiting`, `blocked`, `done`) and an `artwork` slot for a supplied SVG. |
 | `SegmentedTabs` | Controlled equal-width tabs with a sliding indicator and Left/Right, Home, and End navigation. `appearance="line"` uses a plain underline on an unfilled row. The caller supplies labels, tab/panel ids, and panel content. |
 | `Tag` | Read-only capsule badge; `tone` selects one of eight palettes. |
 | `PathLabel` | Single-line file path with subdued directories, a primary filename, and the full path on hover. Fitting paths align left; clipped paths preserve their suffix with a left-edge fade that updates on path and size changes. |
@@ -98,13 +107,112 @@ Writing your own component in your own package is fine when the need is genuinel
 
 Pass a localized `label` to `BrandWordmark`. The wordmark is decorative; `includeMark={false}` displays just the name when a separate slot supplies the mark.
 
-The catalog above lists what each export is for; this section covers the behavior that props alone do not show. Product icon names omit artboard sizes and end in `Regular` for the supplied one-pixel artwork or `Medium` for the same geometry at a 1.3px stroke; the `size` prop controls rendered dimensions. Named components keep the chosen weight visible at import sites; the library owns stroke geometry instead of consumer CSS overrides. Each product, reference, link, and permission glyph intentionally keeps both weight exports even when the current product uses only one, so callers can choose emphasis without adding another API later; fill-only pairs render identically. `IconWarningOutlineRegular`/`Medium` use a circle; `IconWarningTriangleOutlineRegular`/`Medium` use a rounded triangle. `FishLogo` and `BrandWordmark` fill brand slots. `FileTypeIcon` renders the traditional 28px spreadsheet, folder, HTML, image, Markdown, generic, PDF, PPT, video, and Word glyphs, and uses the imported square technology artwork for the established 48 code and configuration categories. The import replaces artwork only: archive-only categories do not extend `CodeFileType`. `classifyFileType` applies exact filename, prefix, suffix, optional project-context, and extension rules in that order; React names win over TypeScript/JavaScript, Angular suffixes win over their base extension, and a Dart file becomes Flutter only when the supplied project files contain a `pubspec.yaml` with `flutter:`. Markdown and SVG remain traditional Markdown and image files. Spreadsheet mappings include CSV, TSV, Excel workbooks and templates, OpenDocument spreadsheets, and Numbers; KEY maps to slides, while RTF/ODT/Pages map to documents. `fileExtension` exposes the same basename and final-dot parsing for adjacent metadata labels. Traditional glyphs use a solid category-colored sheet with a white mark and translucent white corner; the generic code glyph uses angle brackets and a slash at the supplied 1.35px stroke; the generic file uses a grey sheet and darker grey corner. Callers may override the sheet color through `--dsh-file-type-icon-color`. The full-color technology artwork is the deliberate exception and retains its embedded palette. All glyphs are decorative and carry no label. `LinkIconMedium` is the leading glyph for clickable artifact links — globe, folder, code, image, document, or plain paper, and for a `url` link the mark of a well-known site named by its `href` — the developer sites a transcript usually cites (GitHub, GitLab, npm, PyPI, Stack Overflow, MDN, Wikipedia, Hacker News, YouTube, X, Bilibili, Zhihu, Juejin, CSDN) and mainstream search, video, social, shopping, and reference sites (Google, Baidu, DuckDuckGo, TikTok, Netflix, Spotify, Facebook, Instagram, Reddit, Telegram, WhatsApp, WeChat, QQ, Weibo, Taobao, AliExpress, eBay, Quora, V2EX, Apple) — while `classifyLinkPath` folds the shared file types into that existing six-category vocabulary. `ConnectionIndicator` renders a warning-colored disconnected action whose permanent retry glyph marks the retry action beside the owner-supplied outage label, the shared ongoing loader in the same warning color as its label whose one-to-three dots advance every 500ms independently of retry timing, or a success-colored recovered status. Clicking either warning state requests an immediate reconnect; no hover interaction changes the copy. The pill fades in on appearance, fades out for 150ms before unmounting, and sizes to its current label. Its owner supplies visibility, the recovery hold, localized labels, and the immediate-reconnect callback; the primitive uses no native title tooltip. `useAnchoredPosition` and `useAnchoredMaxHeight` keep floating panels and bottom-anchored overlays clamped to the viewport and following their anchor; anchored overlays and portalled `Menu` add 20px to the frame's published top clearance, or keep 20px in native fullscreen, while preserving their own minimum margins in ordinary browsers. `HoverCard` keeps its portaled preview reachable across the anchor gap and can expose a copy button through the `copyText` prop. Its `preview` variant uses the anchor or `widthAnchorRef` element’s width minus 48px, centers the panel with 24px side insets, and places it above or below the row within the viewport. The panel keeps the frame’s top clearance, caps its height at 420px, and follows content and anchor resizing; Escape or pointer and keyboard activation of the anchor dismisses it. The whole preview fades in and out over 100ms; a closing preview stops receiving pointer input and unmounts after the fade. Re-entering the anchor during the fade restores it. Reduced-motion preferences suppress the transition. Copy labels are required only when copying is enabled. `HoverCard` and nested action tooltips display independently; use `Tooltip.portal` to layer the small bubble above the card. A visible nested `Tooltip` suppresses only its enclosing tooltip, not the hover card. `Toast` uses the owner's `holdMs` for both the fade delay and its hold-and-fade lifetime. Rerenders with unchanged `holdMs` do not restart that lifetime; completion uses the latest callback, and fully faded actions cannot receive input. A new component key restarts the banner. `rankByName` is the `/` menu's shared candidate ranker for the command and skill sources: the query must be a case-insensitive ordered subsequence of the name; prefix hits rank first, then alignment score, then source order. Portalled `Menu` lists follow their anchor during dragging and CSS transforms, and stop tracking when closed. `Menu.autoFocus` focuses its first enabled item, supports Arrow Up/Down and Home/End navigation, and focuses the first button in the anchor on Escape; it is opt-in for action menus.
+The catalog above lists what each export is for; this section covers the behavior that props alone do not show. Product icon names omit artboard sizes and end in `Regular` for a 1.5px stroke or `Medium` for a 2px stroke; the `size` prop controls rendered dimensions. Named components keep the chosen weight visible at import sites; the library owns stroke geometry instead of consumer CSS overrides. Each product, reference, link, and permission glyph intentionally keeps both weight exports even when the current product uses only one, so callers can choose emphasis without adding another API later; fill-only pairs render identically. `IconWarningOutlineRegular`/`Medium` use a circle; `IconWarningTriangleOutlineRegular`/`Medium` use a rounded triangle. `FishLogo` and `BrandWordmark` fill brand slots. `FileTypeIcon` renders the traditional 28px spreadsheet, folder, HTML, image, Markdown, generic, PDF, PPT, video, and Word glyphs, and uses the imported square technology artwork for the established 48 code and configuration categories. The import replaces artwork only: archive-only categories do not extend `CodeFileType`. `classifyFileType` applies exact filename, prefix, suffix, optional project-context, and extension rules in that order; React names win over TypeScript/JavaScript, Angular suffixes win over their base extension, and a Dart file becomes Flutter only when the supplied project files contain a `pubspec.yaml` with `flutter:`. Markdown and SVG remain traditional Markdown and image files. Spreadsheet mappings include CSV, TSV, Excel workbooks and templates, OpenDocument spreadsheets, and Numbers; KEY maps to slides, while RTF/ODT/Pages map to documents. `fileExtension` exposes the same basename and final-dot parsing for adjacent metadata labels. Traditional glyphs use a solid category-colored sheet with a white mark and translucent white corner; the generic code glyph uses angle brackets and a slash at the supplied 1.35px stroke; the generic file uses a grey sheet and darker grey corner. Callers may override the sheet color through `--dsh-file-type-icon-color`. The full-color technology artwork is the deliberate exception and retains its embedded palette. All glyphs are decorative and carry no label. `LinkIconMedium` is the leading glyph for clickable artifact links — globe, folder, code, image, document, or plain paper, and for a `url` link the mark of a well-known site named by its `href` — the developer sites a transcript usually cites (GitHub, GitLab, npm, PyPI, Stack Overflow, MDN, Wikipedia, Hacker News, YouTube, X, Bilibili, Zhihu, Juejin, CSDN) and mainstream search, video, social, shopping, and reference sites (Google, Baidu, DuckDuckGo, TikTok, Netflix, Spotify, Facebook, Instagram, Reddit, Telegram, WhatsApp, WeChat, QQ, Weibo, Taobao, AliExpress, eBay, Quora, V2EX, Apple) — while `classifyLinkPath` folds the shared file types into that existing six-category vocabulary. `ConnectionIndicator` renders a warning-colored disconnected action whose permanent retry glyph marks the retry action beside the owner-supplied outage label, the shared ongoing loader in the same warning color as its label whose one-to-three dots advance every 500ms independently of retry timing, or a success-colored recovered status. Clicking either warning state requests an immediate reconnect; no hover interaction changes the copy. The pill fades in on appearance, fades out for 150ms before unmounting, and sizes to its current label. Its owner supplies visibility, the recovery hold, localized labels, and the immediate-reconnect callback; the primitive uses no native title tooltip. `useAnchoredPosition` and `useAnchoredMaxHeight` keep floating panels and bottom-anchored overlays clamped to the viewport and following their anchor; anchored overlays and portalled `Menu` add 20px to the frame's published top clearance, or keep 20px in native fullscreen, while preserving their own minimum margins in ordinary browsers. `HoverCard` keeps its portaled preview reachable across the anchor gap and can expose a copy button through the `copyText` prop. Its `preview` variant uses the anchor or `widthAnchorRef` element’s width minus 48px, centers the panel with 24px side insets, and places it above or below the row within the viewport. The panel keeps the frame’s top clearance, caps its height at 420px, and follows content and anchor resizing; Escape or pointer and keyboard activation of the anchor dismisses it. The whole preview fades in and out over 100ms; a closing preview stops receiving pointer input and unmounts after the fade. Re-entering the anchor during the fade restores it. Reduced-motion preferences suppress the transition. Copy labels are required only when copying is enabled. `HoverCard` and nested action tooltips display independently; use `Tooltip.portal` to layer the small bubble above the card. A visible nested `Tooltip` suppresses only its enclosing tooltip, not the hover card. `Toast` uses the owner's `holdMs` for both the fade delay and its hold-and-fade lifetime. Rerenders with unchanged `holdMs` do not restart that lifetime; completion uses the latest callback, and fully faded actions cannot receive input. A new component key restarts the banner. `rankByName` is the `/` menu's shared candidate ranker for the command and skill sources: the query must be a case-insensitive ordered subsequence of the name; prefix hits rank first, then alignment score, then source order. Portalled `Menu` lists follow their anchor during dragging and CSS transforms, and stop tracking when closed. `Menu.autoFocus` focuses its first enabled item, supports Arrow Up/Down and Home/End navigation, and focuses the first button in the anchor on Escape; it is opt-in for action menus.
 
 `Tooltip` reads the anchor on hover or keyboard focus and fits its bubble from `ResizeObserver` border-box sizes. The bubble stays hidden until its first fit, slides inside the horizontal viewport margin, and flips above or below only when the opposite side fits. Label-size and viewport changes reuse the anchor coordinates; fitting does not synchronously measure the bubble or trigger a React render. Opt-in `openOnClick` also lets an informational button pin the same bubble for reading and associates it with the anchor description. Another click, Escape, Tab, or an outside pointerdown closes it; ordinary action tooltips still dismiss on click.
 
 <a id="rendering-agent-output"></a>
 
 `HoverCardGroup` owns private state for one mounted physical list. A `HoverCard` with `grouped` shares the first actually displayed card's dwell: subsequent cards replace the current card immediately during the same pointer interaction. The list and its active portaled card form one pointer interaction: the pointer may enter the card to read or copy, then return to another list item for immediate replacement. After the pointer leaves both, the shared dwell resets when the active card closes through its existing pointer-grace and close lifecycle; the group adds no separate timer. Leaving a list with no active card resets the dwell immediately. Opening an inline card by keyboard focus while the pointer is outside the list does not warm the next pointer visit. Exclusive display includes fading previews: ordinary preview dismissal retains its fade, but a group replacement removes the previous card immediately. Cards without `grouped` remain independent.
+
+Product icons render Lucide glyphs behind the stable `Icon<Glyph>Regular` and `Icon<Glyph>Medium` names. One stroke family is drawn with a non-scaling stroke, so `Regular` is 1.5px and `Medium` is 2px at every size; use `size={16}` in controls and `size={20}` in toolbars. The default size of each glyph is the one it had before the swap, so existing call sites do not move. Imports are named, so the bundle carries only the glyphs used. Solid-state glyphs (`Pin`, `Like`, `Dislike`, `Stop`, `TriangleRight`) fill with `currentColor`; `CloseCircleFill` and `CheckCircleFill` map to the outline circle glyphs because a filled disc would hide the mark inside it. `IconTreeCorner` keeps its hand-drawn elbow because Lucide has no corner connector without an arrow; the permission, reference, link, and file-type icons keep their own artwork and the 1px and 1.3px strokes. The mapping:
+
+| Icon | Lucide glyph | Default size (px) |
+|---|---|---|
+| `IconNewChatOutline` | `SquarePen` | 16 |
+| `IconSearchOutline` | `Search` | 16 |
+| `IconGlobeOutline` | `Globe` | 14 |
+| `IconSettingsOutline` | `Settings` | 16 |
+| `IconPanelLeftOutline` | `PanelLeft` | 16 |
+| `IconEllipsisOutline` | `Ellipsis` | 16 |
+| `IconPlusOutline` | `Plus` | 16 |
+| `IconCheckOutline` | `Check` | 16 |
+| `IconBranchOutline` | `GitBranch` | 16 |
+| `IconChevronDownOutline` | `ChevronDown` | 14 |
+| `IconChevronLeftOutline` | `ChevronLeft` | 14 |
+| `IconChevronRightOutline` | `ChevronRight` | 14 |
+| `IconTriangleRightFill` | `Play` (filled) | 14 |
+| `IconChevronUpOutline` | `ChevronUp` | 14 |
+| `IconCloseOutline` | `X` | 16 |
+| `IconCloseFill` | `X` | 14 |
+| `IconCloseCircleFill` | `CircleX` | 16 |
+| `IconCopyOutline` | `Copy` | 16 |
+| `IconRefreshOutline` | `RefreshCw` | 16 |
+| `IconLikeOutline` | `ThumbsUp` | 16 |
+| `IconLikeFill` | `ThumbsUp` (filled) | 16 |
+| `IconDislikeOutline` | `ThumbsDown` | 16 |
+| `IconDislikeFill` | `ThumbsDown` (filled) | 16 |
+| `IconShareOutline` | `Share2` | 16 |
+| `IconDeliverDoc` | `FileOutput` | 16 |
+| `IconEditOutline` | `Pencil` | 16 |
+| `IconThinkOutline` | `Atom` | 16 |
+| `IconAgentPresetOutline` | `Bot` | 16 |
+| `IconBrowseOutline` | `AppWindow` | 16 |
+| `IconContextInjectionOutline` | `FileInput` | 16 |
+| `IconLinkOutline` | `Link` | 16 |
+| `IconRightUpOutline` | `ArrowUpRight` | 16 |
+| `IconEnhanceOutline` | `WandSparkles` | 16 |
+| `IconTrashOutline` | `Trash2` | 16 |
+| `IconWarningOutline` | `CircleAlert` | 16 |
+| `IconCheckCircleFill` | `CircleCheck` | 16 |
+| `IconWarningTriangleOutline` | `TriangleAlert` | 16 |
+| `IconUserOutline` | `User` | 16 |
+| `IconUsersOutline` | `Users` | 16 |
+| `IconPaperPlaneOutline` | `Send` | 14 |
+| `IconStopFill` | `Square` (filled) | 16 |
+| `IconPaperclipOutline` | `Paperclip` | 16 |
+| `IconLoadingOutline` | `LoaderCircle` | 16 |
+| `IconDownloadOutline` | `Download` | 16 |
+| `IconPlayOutline` | `Play` | 16 |
+| `IconPauseOutline` | `Pause` | 16 |
+| `IconFullscreenOutline` | `Maximize` | 16 |
+| `IconCodeOutline` | `Code` | 16 |
+| `IconCordisPluginOutline` | `Puzzle` | 14 |
+| `IconApiOutline` | `Webhook` | 14 |
+| `IconPersonalizationOutline` | `SlidersHorizontal` | 16 |
+| `IconProjectAddOutline` | `FolderPlus` | 16 |
+| `IconFolderOpenOutline` | `FolderOpen` | 16 |
+| `IconFolderOpen` | `FolderOpen` | 16 |
+| `IconFolderClose` | `Folder` | 16 |
+| `IconLightOutline` | `Sun` | 16 |
+| `IconDarkOutline` | `Moon` | 16 |
+| `IconFollowsystemOutline` | `Monitor` | 16 |
+| `IconDataOutline` | `ChartColumn` | 16 |
+| `IconDatabaseOutline` | `Database` | 16 |
+| `IconClockOutline` | `Clock` | 16 |
+| `IconGaugeOutline` | `Gauge` | 16 |
+| `IconSendOutline` | `SendHorizontal` | 14 |
+| `IconQueueOutline` | `ListOrdered` | 14 |
+| `IconChecklistOutline` | `ListChecks` | 14 |
+| `IconListPenOutline` | `NotebookPen` | 16 |
+| `IconGoalOutline` | `Target` | 16 |
+| `IconSparkle` | `Sparkles` | 16 |
+| `IconInspectOutline` | `ScanSearch` | 12 |
+| `IconSkillOutline` | `BookOpenText` | 16 |
+| `IconQuestionOutline` | `CircleHelp` | 14 |
+| `IconInfoOutline` | `Info` | 14 |
+| `IconPluginPinwheelOutline` | `Fan` | 16 |
+| `IconAlarmClockOutline` | `AlarmClock` | 16 |
+| `IconArchiveOutline` | `Archive` | 20 |
+| `IconWrapLinesOutline` | `WrapText` | 16 |
+| `IconNowrapFill` | `AlignLeft` | 16 |
+| `IconWrapFill` | `WrapText` | 16 |
+| `IconCompareSplitOutline` | `Columns2` | 16 |
+| `IconPlanOutline` | `ClipboardList` | 14 |
+| `IconCompactOutline` | `FoldVertical` | 16 |
+| `IconShieldOutline` | `Shield` | 16 |
+| `IconCheckCircleOutline` | `CircleCheck` | 16 |
+| `IconUnarchiveOutline` | `ArchiveRestore` | 20 |
+| `IconPinOutline` | `Pin` | 16 |
+| `IconPinFill` | `Pin` (filled) | 16 |
+| `IconFlatListOutline` | `List` | 16 |
+| `IconWorkspaceTreeOutline` | `ListTree` | 16 |
+| `IconChevronsUpDownOutline` | `ChevronsUpDown` | 16 |
+| `IconArchiveOffOutline` | `ArchiveX` | 16 |
+| `IconArchiveCheckOutline` | `PackageCheck` | 16 |
+| `IconSlidersTwoOutline` | `Settings2` | 16 |
+| `IconMicrophoneOutline` | `Mic` | 16 |
+| `IconTreeCorner` | hand-drawn elbow (no Lucide match) | 10 |
 
 ### Rendering agent output
 

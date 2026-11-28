@@ -63,7 +63,7 @@
 
 .accent:active:not(:disabled) {
   background: var(--dsx-accent-fill-hover);
-  transform: translateY(0.5px);
+  transform: scale(var(--dsw-press-scale, 0.97));
 }
 
 .hold {
@@ -108,7 +108,7 @@
 
 .primary:active:not(:disabled) {
   background: color-mix(in srgb, var(--dsw-alias-button-primary-hover) 88%, black);
-  transform: translateY(0.5px);
+  transform: scale(var(--dsw-press-scale, 0.97));
 }
 
 body[data-ds-dark-theme] .primary {
@@ -131,7 +131,7 @@ body[data-ds-dark-theme] .primary:active:not(:disabled) {
 
 .outline:active:not(:disabled) {
   background: color-mix(in srgb, var(--dsx-ink) 13%, transparent);
-  transform: translateY(0.5px);
+  transform: scale(var(--dsw-press-scale, 0.97));
 }
 
 .ghost:hover:not(:disabled) {
@@ -140,7 +140,7 @@ body[data-ds-dark-theme] .primary:active:not(:disabled) {
 
 .ghost:active:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
-  transform: translateY(0.5px);
+  transform: scale(var(--dsw-press-scale, 0.97));
 }
 
 .toolbar {

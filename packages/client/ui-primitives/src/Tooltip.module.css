@@ -18,7 +18,7 @@
   white-space: pre-line;
   overflow-wrap: break-word;
   pointer-events: none;
-  animation: tooltip-in var(--dsx-dur-quick) var(--dsx-ease-out);
+  animation: tooltip-in var(--dsw-dur-menu-enter, 140ms) var(--dsw-ease-out, ease-out);
 }
 
 .bubble[data-portal] { z-index: 1100; }
@@ -49,7 +49,7 @@
 }
 
 @keyframes tooltip-in {
-  from { opacity: 0; }
+  from { opacity: var(--dsw-enter-opacity-from, 0.7); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -121,7 +121,7 @@
   position: absolute;
   inset: 0;
   background: var(--dsw-alias-bg-mask-1);
-  animation: maskIn var(--dsx-dur-std) var(--dsx-ease-standard);
+  animation: maskIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-standard, ease);
 }
 
 .dialog {
@@ -140,17 +140,17 @@
   background: var(--dsx-raised);
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
-  animation: dialogIn var(--dsx-dur-std) var(--dsx-ease-out);
+  animation: dialogIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-out, ease-out);
 }
 
 @keyframes maskIn {
-  from { opacity: 0; }
+  from { opacity: var(--dsw-enter-opacity-from, 0.7); }
 }
 
 @keyframes dialogIn {
   from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    opacity: var(--dsw-enter-opacity-from, 0.7);
+    transform: translateY(var(--dsw-enter-offset, 6px)) scale(var(--dsw-menu-scale-from, 0.97));
   }
 }
 

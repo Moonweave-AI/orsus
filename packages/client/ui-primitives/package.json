@@ -27,6 +27,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-util-code-language": "workspace:*",
     "react": "^18.2.0",
+    "react-aria-components": "1.22.1",
+    "lucide-react": "1.76.0",
     "clsx": "^2.0.0",
     "diff": "^9.0.0",
     "react-dom": "^18.2.0",

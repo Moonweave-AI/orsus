@@ -1,5 +1,5 @@
-/** Avatar and AvatarStack. Humans are circles; agents are rounded squares with a violet ring. */
-import type { CSSProperties } from 'react'
+/** Avatar and AvatarStack. Humans are circles; agents are rounded squares with a state ring. */
+import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './Avatar.module.css'
 
@@ -8,6 +8,9 @@ export type AvatarSize = 20 | 24 | 28 | 32 | 40 | 56 | 72
 
 /** Optional presence or activity indicator rendered on the avatar. */
 export type AvatarStatus = 'online' | 'busy' | 'away' | 'offline' | 'running' | 'needs-you'
+
+/** Work state of an agent, drawn as a ring around its rounded-square avatar. */
+export type AgentAvatarState = 'idle' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'done'
 
 /** One person or agent represented by an avatar. */
 export interface AvatarPerson {
@@ -20,6 +23,12 @@ export interface AvatarPerson {
 export interface AvatarProps extends AvatarPerson {
   size?: AvatarSize
   status?: AvatarStatus | undefined
+  /** Agents only: state ring. `thinking` and `working` pulse; humans ignore it. */
+  state?: AgentAvatarState | undefined
+  /** Caller-localized name of `state`, appended to the accessible name. */
+  stateLabel?: string | undefined
+  /** Agents only: replaces the initials and image, so an agent's own SVG can be supplied. */
+  artwork?: ReactNode
   className?: string | undefined
 }
 
@@ -58,11 +67,11 @@ export function hueOf(name: string): number {
 }
 
 /**
- * Render an avatar for a human (circle) or agent (rounded square with violet ring).
- * @param props - Avatar identity, size, optional status dot, and class name.
+ * Render an avatar for a human (circle) or agent (rounded square with a state ring).
+ * @param props - Avatar identity, size, optional status dot, agent state and artwork, and class name.
  * @returns Avatar element.
  */
-export function Avatar({ kind, name, src, size = 28, status, className }: AvatarProps) {
+export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, artwork, className }: AvatarProps) {
   const hue = avatarHues[hueOf(name)] ?? 'indigo'
   const style = {
     '--ds-avatar': `${size}px`,
@@ -73,13 +82,16 @@ export function Avatar({ kind, name, src, size = 28, status, className }: Avatar
       className={clsx(css.avatar, kind === 'agent' ? css.agent : css.human, className)}
       style={style}
       role="img"
-      aria-label={name}
+      aria-label={kind === 'agent' && stateLabel !== undefined ? `${name} (${stateLabel})` : name}
       data-kind={kind}
       data-size={size}
+      data-state={kind === 'agent' ? state : undefined}
     >
-      {src !== undefined
-        ? <img className={css.img} src={src} alt="" draggable={false} />
-        : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
+      {kind === 'agent' && artwork !== undefined
+        ? <span className={css.artwork} aria-hidden="true">{artwork}</span>
+        : src !== undefined
+          ? <img className={css.img} src={src} alt="" draggable={false} />
+          : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
       {status !== undefined && <span className={clsx(css.status, status === 'running' && css.pulse)} data-status={status} aria-hidden="true" />}
     </span>
   )
