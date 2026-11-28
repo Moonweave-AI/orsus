@@ -1319,3 +1319,65 @@ it('shows a task as a full page under its breadcrumb path and returns through it
   fireEvent.click(screen.getByRole('button', { name: en['work.task.back'] }))
   expect(screen.getByRole('tab', { name: en['teams.tasks'] })).toBeTruthy()
 })
+
+it('retries or discards a refused project link from both the project page and its settings', async () => {
+  const value = await fixture()
+  const refused = vi.fn<SpaceApi['applyProject']>(async () => ({ ok: false,
+    error: new RemoteError('space-project-link/unknown', 'Unknown link', { link: 'team', linkId: 'removed-team' }) }))
+  value.host.api.applyProject = refused
+  const message = t('work.links.unknownTeam', { id: 'removed-team' })
+  render(<value.Workbench />)
+  openProject()
+  for (const surface of ['page', 'settings'] as const) {
+    value.store.editTeamProject(value.project.projectId, { description: `Linked from ${surface}` })
+    await act(async () => { await value.store.saveTeamProject(value.project.projectId) })
+    const scope = surface === 'settings' ? within(projectSettings()) : screen
+    const alert = scope.getAllByRole('alert').find(item => item.textContent.includes(message))!
+    const calls = refused.mock.calls.length
+    await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: en['workbench.retrySave'] })) })
+    expect(refused).toHaveBeenCalledTimes(calls + 1)
+    const retried = scope.getAllByRole('alert').find(item => item.textContent.includes(message))!
+    fireEvent.click(within(retried).getByRole('button', { name: en['project.discard'] }))
+    expect(screen.queryByText(message, { exact: false })).toBeNull()
+  }
+})
+
+it('shows a refused link in the new project form', async () => {
+  const value = await fixture()
+  value.host.api.applyProject = async () => ({ ok: false,
+    error: new RemoteError('space-project-link/unverifiable', 'Unchecked link', { link: 'objective', linkId: 'goal-9' }) })
+  render(<value.Workbench />)
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
+  await act(async () => { await value.store.applyTeamProject({ spaceId: value.spaceId, requestId: 'refused-create',
+    action: 'create', project: { title: 'Linked project', description: '' } }) })
+  expect(screen.getByRole('dialog').textContent).toContain(t('work.links.uncheckedObjective', { id: 'goal-9' }))
+})
+
+it('undoes a trashed task from its notice, reports a refused undo, and expires the notice', async () => {
+  const value = await fixture()
+  const restore = vi.fn<NonNullable<WorkbenchProps['untrashTask']>>(async () => { throw new Error('The task was purged') })
+  const notice = { id: value.independent.id, title: 'Independent task' }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    value.store.setTeamSelection({ trashedTaskNotice: notice })
+    render(<value.Workbench extensions={{ untrashTask: restore, peekTask: undefined }} />)
+    const undo = (): HTMLElement => screen.getByRole('button', { name: en['work.project.undo'] })
+    await act(async () => { fireEvent.click(undo()) })
+    expect(screen.getByText('The task was purged')).toBeTruthy()
+    restore.mockImplementationOnce(async () => { throw 'offline' })
+    await act(async () => { fireEvent.click(undo()) })
+    expect(screen.getByText('offline')).toBeTruthy()
+    const pending = Promise.withResolvers<undefined>()
+    restore.mockImplementationOnce(() => pending.promise)
+    fireEvent.click(undo())
+    fireEvent.click(undo())
+    expect(restore).toHaveBeenCalledTimes(3)
+    await act(async () => { pending.resolve(undefined); await pending.promise })
+    const key = JSON.stringify([value.spaceId, 'owner'])
+    expect(value.store.getSnapshot().teamWorkbenches?.[key]).toMatchObject({ taskId: value.independent.id, trashedTaskNotice: null })
+    act(() => { value.store.setTeamSelection({ taskId: null, trashedTaskNotice: notice }) })
+    await act(async () => { vi.advanceTimersByTime(8000) })
+    expect(screen.queryByRole('button', { name: en['work.project.undo'] })).toBeNull()
+  } finally { vi.useRealTimers() }
+})
