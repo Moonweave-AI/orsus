@@ -2,7 +2,7 @@
 
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent } from '@testing-library/react'
+import { cleanup } from '@testing-library/react'
 import type { ISession } from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
@@ -148,9 +148,7 @@ describe('keyed toolview hole through the real machinery', () => {
 
     expect(view.getByText('Rejected by Auto review')).toBeTruthy()
     expect(view.queryByText('Tool execution rejected by user')).toBeNull()
-    const row = view.container.querySelector<HTMLElement>('[data-expandable]')
-    expect(row).not.toBeNull()
-    fireEvent.click(row!)
+    expect(view.container.querySelector<HTMLElement>('[data-expandable]')).not.toBeNull()
 
     expect(view.queryByText('IN')).toBeNull()
     expect(view.getByText('OUT')).toBeTruthy()

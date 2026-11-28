@@ -3,7 +3,7 @@ import { IconBrowseOutlineRegular, IconGlobeOutlineRegular } from '@moonweaveai/
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { webCardModel, webFetchHref } from '../models/web-card-model.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
@@ -41,6 +41,7 @@ export function WebRow({ toolName, block, inspect, useDisclosure, t }: WebRowPro
       web={web}
       href={address}
       state={model.state}
+      timing={toolTiming(block)}
       inspect={inspect}
     />
   )

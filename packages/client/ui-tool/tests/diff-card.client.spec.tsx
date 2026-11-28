@@ -288,7 +288,7 @@ describe('FileMutationRow diff card', () => {
       content: [{ type: 'text', text: 'old_string not found in notes/demo.txt' }],
     }))} />)
     expect(view.container.querySelector('[data-diff]')).toBeNull()
-    expect(view.getByText('old_string not found in notes/demo.txt')).toBeTruthy()
+    expect(view.getAllByText('old_string not found in notes/demo.txt').length).toBeGreaterThan(0)
   })
 
   it('falls back to the error name/code when an errored result has no text block', () => {
@@ -296,7 +296,7 @@ describe('FileMutationRow diff card', () => {
       isError: true, content: [],
       error: { name: 'ToolError', code: 'sandbox_denied' },
     }))} />)
-    expect(view.getByText('ToolError: sandbox_denied')).toBeTruthy()
+    expect(view.getAllByText('ToolError: sandbox_denied').length).toBeGreaterThan(0)
   })
 
   it('shows no error summary for a successful diff or a running call', () => {

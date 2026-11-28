@@ -20,12 +20,15 @@ import {
 } from '../models/primitive-labels.ts'
 import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import {
-  formatToolBody, type ToolRowState, type ToolRowVariant,
+  formatToolBody, type ToolRowState, type ToolRowVariant, type ToolTiming,
 } from '../models/tool-call-model.ts'
 import type { WebCardModelProps } from '../models/web-card-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
 import { ToolDetails, type ToolDetailsModel } from './ToolDetails.tsx'
 import { ExitCodeBadge } from './ExitCodeBadge.tsx'
+import { ToolOutputSection } from './ToolOutputSection.tsx'
+import { ToolStatus } from './ToolStatus.tsx'
+import { useErrorAutoOpen } from './useErrorAutoOpen.ts'
 import css from './ToolRow.module.css'
 
 export interface ToolRowProps {
@@ -81,6 +84,8 @@ export interface ToolRowProps {
   /** Read-only fields/list card derived from a successful recorded result. */
   details?: ToolDetailsModel | null | undefined
   state: ToolRowState
+  /** Recorded call times for the live timer and settled duration; null/absent hides the status. */
+  timing?: ToolTiming | null | undefined
   /**
    * Recorded file target or a supported argument fallback. With onOpenFile,
    * the summary opens that path through the owner's file-preview callback.
@@ -143,6 +148,7 @@ export const ToolRow = memo(function ToolRow({
   web,
   details,
   state,
+  timing,
   filePath,
   filePathLine,
   onOpenFile,
@@ -150,7 +156,7 @@ export const ToolRow = memo(function ToolRow({
   inspect,
   useDisclosure,
 }: ToolRowProps) {
-  const { expanded, toggle: toggleExpand } = useDisclosure()
+  const { expanded, toggle: toggleDisclosure } = useDisclosure()
   const terminalLabels = useMemo(() => terminalBlockLabels(t), [t])
   const diffLabels = useMemo(() => diffBlockLabels(t), [t])
   const readLabels = useMemo(() => readBlockLabels(t), [t])
@@ -172,7 +178,9 @@ export const ToolRow = memo(function ToolRow({
   const outputText = output ?? null
   const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? searchBody ?? webBody ?? detailsBody
   const expandable = state !== 'preparing' && (inputRaw !== null || outputText !== null || card !== null)
-  const open = expanded && expandable
+  // A failed call opens by itself until the reader toggles it.
+  const { open: effectiveOpen, toggle: toggleExpand } = useErrorAutoOpen(expanded, toggleDisclosure, state === 'error')
+  const open = effectiveOpen && expandable
   const bodyText = useMemo(
     () => open && card === null && inputRaw !== null ? formatToolBody(variant, inputRaw) : null,
     [card, inputRaw, open, variant],
@@ -255,6 +263,12 @@ export const ToolRow = memo(function ToolRow({
       )}
     </>
   ), [summaryLinkKeyDown, linkHref, openFile, state, suffix, totals, summaryText, exitLabel])
+  const headerContent = useMemo(() => (
+    <>
+      {collapsedContent}
+      {timing !== undefined && <ToolStatus state={state} timing={timing} t={t} />}
+    </>
+  ), [collapsedContent, state, timing, t])
   const expandedContent = useMemo(() => open ? (
     <div className={clsx(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap)}>
       {askQuestionBody !== null
@@ -334,21 +348,13 @@ export const ToolRow = memo(function ToolRow({
                           {(cardBody !== null || outputText !== null) && (
                             <div className={css.ioCard}>
                               {cardBody !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.input')}</span>
-                                  <span className={css.ioText}>{cardBody}</span>
-                                </div>
+                                <ToolOutputSection label={t('row.input')} text={cardBody} t={t} />
                               )}
                               {cardBody !== null && outputText !== null && (
                                 <span className={css.ioDivider} aria-hidden />
                               )}
                               {outputText !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.output')}</span>
-                                  <span className={css.ioText} data-error={state === 'error' || undefined}>
-                                    {outputText}
-                                  </span>
-                                </div>
+                                <ToolOutputSection label={t('row.output')} text={outputText} error={state === 'error'} t={t} />
                               )}
                             </div>
                           )}
@@ -385,7 +391,7 @@ export const ToolRow = memo(function ToolRow({
         expandOnRowClick
         keepContentWhenOpen
         onToggle={toggleExpand}
-        collapsedContent={collapsedContent}
+        collapsedContent={headerContent}
       >
         {expandedContent}
       </DisclosureRow>

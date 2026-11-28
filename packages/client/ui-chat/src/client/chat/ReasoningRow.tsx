@@ -1,5 +1,5 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { DisclosureRow, IconThinkOutlineRegular, TextShimmer } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts'
@@ -31,6 +31,25 @@ function latestCompletedParagraphFirstLine(text: string): string {
   }
 }
 
+/** Reasoning shorter than this keeps the plain title instead of "Thought for 0s". */
+const THOUGHT_MIN_MS = 1000
+
+/** Seconds this client observed the block streaming, or null when it never saw it run. */
+function useObservedThinkingMs(running: boolean): number | null {
+  const startedAt = useRef<number | null>(null)
+  const [observed, setObserved] = useState<number | null>(null)
+  useEffect(() => {
+    if (running) {
+      startedAt.current ??= Date.now()
+      return
+    }
+    if (startedAt.current === null) return
+    setObserved(Date.now() - startedAt.current)
+    startedAt.current = null
+  }, [running])
+  return observed
+}
+
 /**
  * Render one assistant reasoning block collapsed until the reader opens it. The
  * collapsed summary omits double-asterisk markers; expanded content renders
@@ -53,6 +72,14 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running, usePrese
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
   const { expanded, toggle } = useDisclosure()
+  const thoughtMs = useObservedThinkingMs(running)
+  const seconds = thoughtMs === null ? 0 : Math.round(thoughtMs / 1000)
+  const title = thoughtMs === null || thoughtMs < THOUGHT_MIN_MS ? t('message.think')
+    : t('message.thoughtFor', {
+      duration: seconds < 60
+        ? t('duration.compactSeconds', { seconds })
+        : t('duration.compactMinutes', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }),
+    })
   const summaryText = running ? latestCompletedParagraphFirstLine(text) : firstLine(text)
   const summary = useMemo(() => summaryText.replaceAll('**', ''), [summaryText])
   const preview = usePresentation(policy => !expanded && summary !== ''
@@ -87,7 +114,7 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running, usePrese
         leadingClassName={css.leading}
         titleClassName={css.title}
         icon={THINK_ICON}
-        title={t('message.think')}
+        title={title}
         running={running}
         open={expanded}
         expandable

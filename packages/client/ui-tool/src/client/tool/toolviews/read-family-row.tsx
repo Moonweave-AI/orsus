@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { IconBrowseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow, type ToolRowProps } from '../components/ToolRow.tsx'
 
 /** Full row props of a read-family toolview: the runtime share plus its locale seat. */
@@ -53,6 +53,7 @@ export function readFamilyRow(
       errorSummary={model.errorSummary}
       {...card}
       state={model.state}
+      timing={toolTiming(block)}
       filePath={model.filePath}
       onOpenFile={openFile}
       inspect={inspect}

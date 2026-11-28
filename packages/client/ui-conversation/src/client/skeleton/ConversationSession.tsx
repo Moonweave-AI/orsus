@@ -44,6 +44,12 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
   return chain
 }
 
+/** Last path segment of a workspace root, or the whole path for a root directory. */
+function workspaceName(cwd: string): string {
+  const segments = cwd.split(/[\\/]/u).filter(segment => segment !== '')
+  return segments.at(-1) ?? cwd
+}
+
 function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrumb[]): boolean {
   return left.length === right.length
     && left.every((item, index) => {
@@ -66,6 +72,7 @@ export function ConversationSessionHeader({
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const status = useSessionStatus(snapshot => snapshot.get(sessionId))
+  const cwd = useSessions(list => list.byId[sessionId]?.cwd)
   const chatTab = useRef<HTMLButtonElement>(null)
   const showTabs = !hideChrome && tabs.length > 1
   return (
@@ -130,6 +137,9 @@ export function ConversationSessionHeader({
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
               </nav>
+              {cwd !== undefined && cwd !== '' && (
+                <span className={css.workspaceLabel} title={cwd} data-session-workspace="">{workspaceName(cwd)}</span>
+              )}
               {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
                 && status?.pendingInteraction !== undefined ? (
                   <button type="button" className={clsx(css.sessionState, css.needsAttention)}

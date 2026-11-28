@@ -398,8 +398,10 @@ describe('ToolRow', () => {
     expect(runningView.queryByTestId('tool-icon')).not.toBeNull()
     expect(runningView.container.querySelector('[data-state="running"]')).not.toBeNull()
     const errorView = render(<ToolRow {...rowProps} state="error" />)
-    expect(errorView.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
-    expect(errorView.container.querySelector('[class*="chevronHover"]')).not.toBeNull()
+    // A failed row opens itself, so its leading slot is the open chevron.
+    expect(errorView.container.querySelector('[aria-expanded="true"]')).not.toBeNull()
+    const collapsed = render(<ToolRow {...rowProps} state="error" bodyRaw={null} />)
+    expect(collapsed.container.querySelector('[data-testid="tool-icon"]')).not.toBeNull()
   })
 
   it('non-expandable rows render a passive leading slot and no row button', () => {
@@ -465,9 +467,13 @@ describe('ToolRow', () => {
     )
     expect(view.getByText('boom')).toBeTruthy()
     expect(view.queryByText('List files')).toBeNull()
-    fireEvent.click(view.getByRole('button'))
+    // A failed call opens by itself; the reader's toggle then wins.
     expect(view.getByText(/detail/)).toBeTruthy()
     expect(view.container.querySelector('[data-error]')).not.toBeNull()
+    fireEvent.click(view.getByRole('button'))
+    expect(view.queryByText(/detail/)).toBeNull()
+    fireEvent.click(view.getByRole('button'))
+    expect(view.getByText(/detail/)).toBeTruthy()
   })
 
   it('an error row without an error summary keeps the args summary', () => {
@@ -649,7 +655,6 @@ describe('GenericToolCard', () => {
     })
     const view = render(<GenericToolCard {...props('mystery', denied)} />)
     expect(view.getByText('Auto review 已拒绝')).toBeTruthy()
-    fireEvent.click(view.getByRole('button'))
     expect(view.getByText('工具未执行。原因：scope was not authorized')).toBeTruthy()
     expect(view.queryByText('输入')).toBeNull()
     expect(view.getAllByText('输出')).toHaveLength(1)

@@ -17,9 +17,11 @@ import {
   terminalFailed,
   terminalExitLabel,
 } from '../models/terminal-card-model.ts'
-import { formatToolBody, toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
+import { formatToolBody, toolRowModel, toolTiming, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.tsx'
+import { ToolStatus } from '../components/ToolStatus.tsx'
+import { useErrorAutoOpen } from '../components/useErrorAutoOpen.ts'
 import css from './bash-sample.module.css'
 
 type BashRowProps = ToolCallViewProps & PropsLocale<'conversation'>
@@ -56,7 +58,7 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
     ? 'error'
     : model.state
   const status = stateStatus(state, t)
-  const { expanded, toggle: toggleExpand } = useDisclosure()
+  const { expanded, toggle: toggleDisclosure } = useDisclosure()
   const background = isBackgroundShellCall(block)
   // Failed or interrupted background launches retain raw input/output, as do
   // other execution failures, persistent results, and spill previews.
@@ -64,7 +66,9 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
     && (model.state === 'error' || isSettledPersistentShellCall(block) || isSpilledShellCall(block) || background)
     && (model.bodyRaw !== null || model.output !== null)
   const expandable = terminal !== null || genericBody
-  const open = expanded && expandable
+  // A failed command opens by itself until the reader toggles it.
+  const { open: effectiveOpen, toggle: toggleExpand } = useErrorAutoOpen(expanded, toggleDisclosure, state === 'error')
+  const open = effectiveOpen && expandable
   const body = useMemo(
     () => open && genericBody && model.bodyRaw !== null
       ? formatToolBody(model.variant, model.bodyRaw)
@@ -119,6 +123,7 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
             <TextShimmer>{settlementLine ?? normalSummary}</TextShimmer>
           </span>
           {exitLabel !== null && <ExitCodeBadge label={exitLabel} />}
+          <ToolStatus state={state} timing={toolTiming(block)} t={t} />
         </TextShimmer>
       </div>
       {terminalModel?.secretReadUnprotected === true && (

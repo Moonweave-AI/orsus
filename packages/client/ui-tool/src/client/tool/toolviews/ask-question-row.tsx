@@ -10,7 +10,7 @@ import type {
 import type { ToolCallViewProps, UserQuestionRecord } from '../../contract/slots.ts'
 import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import { singleResultText } from '../models/raw-tool-call.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { QuestionToolRow } from '../components/QuestionToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
@@ -362,6 +362,7 @@ export function AskQuestionRow({
       output={transcript === null ? model.output : null}
       askQuestion={transcript}
       state={state}
+      timing={toolTiming(block)}
       inspect={inspect}
     />
   )

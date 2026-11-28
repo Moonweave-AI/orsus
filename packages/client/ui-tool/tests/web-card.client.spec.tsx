@@ -212,9 +212,10 @@ describe('chat row web body', () => {
     }), 'web_fetch')} />)
     expect(view.getByText('https://example.com/page', { exact: true })).toBeTruthy()
     expect(view.queryByRole('link')).toBeNull()
-    expect(view.queryByText(error)).toBeNull()
+    // The failed fetch opens itself and shows the recorded error until toggled shut.
+    expect(view.getAllByText(error).length).toBeGreaterThan(0)
     toggleRow(view)
-    expect(view.getByText(error)).toBeTruthy()
+    expect(view.queryByText(error)).toBeNull()
   })
 
   it('a running web call is the summary row alone, with nothing to expand', () => {

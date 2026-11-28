@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconShieldOutlineRegular, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ApprovalComposerProps, PendingApproval } from './contract/slots.ts'
+import { classifyApproval } from './risk.ts'
 import css from './ApprovalPanel.module.css'
 
 /**
@@ -29,6 +30,7 @@ function ApprovalFlow({ pending, reason, detail, t, guard }: {
   const [answered, setAnswered] = useState(false)
   const [failure, setFailure] = useState<'denied' | 'failed' | null>(null)
   const titleId = useId()
+  const { action, risk } = classifyApproval(pending.toolName)
   const detailRegion = useRef<HTMLDivElement>(null)
   const waiting = useRef(false)
   const active = useRef(true)
@@ -72,14 +74,14 @@ function ApprovalFlow({ pending, reason, detail, t, guard }: {
     const element = event.target as Element
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
       || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
-    if (event.key !== 'Enter' && event.key !== 'Escape') return
-    if (event.key === 'Enter' && element.closest('button, a[href], [role="button"]') !== null) return
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    const approve = event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+    const deny = event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+    if (!approve && !deny) return
     event.preventDefault()
     event.stopPropagation()
     // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
     if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
-    answer(event.key === 'Enter' ? 'allowed-once' : 'rejected')
+    answer(approve ? 'allowed-once' : 'rejected')
   }
   return (
     <div className={css.root} data-approval-key={pending.key} aria-busy={answered}
@@ -101,6 +103,10 @@ function ApprovalFlow({ pending, reason, detail, t, guard }: {
             <span className={css.tile} aria-hidden="true"><IconShieldOutlineRegular size={20} /></span>
             <div className={css.headingCopy}>
               <h3 id={titleId} className={css.headline}>{t('escalation', { toolName: pending.toolName })}</h3>
+              <p className={css.what}>
+                <span className={css.risk} data-risk={risk}>{t(`risk.${risk}`)}</span>
+                {t(`what.${action}`, { toolName: pending.toolName })}
+              </p>
               {reason !== undefined && <p className={css.reason}>{reason}</p>}
             </div>
           </div>
@@ -116,9 +122,9 @@ function ApprovalFlow({ pending, reason, detail, t, guard }: {
             className={css.reject} disabled={answered} onClick={() => { answer('rejected') }}>
             {t('reject')} <kbd className={css.key} aria-hidden="true">{t('key.escape')}</kbd>
           </Button>
-          <Button variant="primary" icon={<IconCheckOutlineRegular size={14} />} aria-keyshortcuts="Enter"
+          <Button variant="primary" icon={<IconCheckOutlineRegular size={14} />} aria-keyshortcuts="Control+Enter Meta+Enter"
             disabled={answered} onClick={() => { answer('allowed-once') }}>
-            {t('allowOnce')} <kbd className={css.key} aria-hidden="true">{t('key.enter')}</kbd>
+            {t('allowOnce')} <kbd className={css.key} aria-hidden="true">{t('key.commandEnter')}</kbd>
           </Button>
         </div>
       </div>

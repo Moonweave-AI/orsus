@@ -252,3 +252,20 @@
   line-height: 18px;
   color: var(--dsw-alias-state-warn-label);
 }
+
+/* Card row matching ToolRow: bordered 44px header with the status on the right. */
+.card {
+  padding: 0 var(--dsw-space-3);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-surface);
+}
+
+.card:has([data-state='error']) {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.card .root {
+  height: auto;
+  min-height: var(--dsw-control-h-touch);
+}

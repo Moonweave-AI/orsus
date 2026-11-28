@@ -18,6 +18,25 @@ export type ToolRowVariant = 'search' | 'read' | 'bash' | 'write' | 'edit' | 'co
 /** Row lifecycle state used by summary styling and accessible status text. */
 export type ToolRowState = 'preparing' | 'running' | 'ok' | 'error' | 'stopped'
 
+/** Recorded call times used for a row's live timer and settled duration. */
+export interface ToolTiming {
+  /** Unix epoch ms when the call began. */
+  readonly startTime: number
+  /** Unix epoch ms when the result landed; null while the call is still running. */
+  readonly endTime: number | null
+}
+
+/**
+ * Read a call's start and end times.
+ * @param block - preparing, started, or settled call.
+ * @returns its timing, or null when the call start left the loaded window.
+ */
+export function toolTiming(block: ToolCallBlock): ToolTiming | null {
+  if (!('kind' in block)) return { startTime: block.time, endTime: null }
+  if (block.callTime === null || block.time < block.callTime) return null
+  return { startTime: block.callTime, endTime: block.time }
+}
+
 /** Locale-neutral structured fact consumed only by the user-facing Tool row. */
 export interface AutoReviewDenial {
   /** Raw persisted reviewer reason; display normalization happens at render time. */

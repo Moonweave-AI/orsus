@@ -20,6 +20,8 @@ export type {
   PendingApproval,
 } from './contract/slots.ts'
 export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
+export { classifyApproval } from './risk.ts'
+export type { ApprovalAction, ApprovalRisk } from './risk.ts'
 
 /** Native decision card made available to authorized conversation presenters. */
 export interface ApprovalDecisionPresenter {

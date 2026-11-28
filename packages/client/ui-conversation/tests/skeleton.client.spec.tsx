@@ -514,6 +514,9 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.queryByRole('button', { name: 'Child' })).toBeNull()
     expect(b.view.getByText('Child').tagName).toBe('SPAN')
     expect(b.view.queryByText('Root')).toBeNull()
+    // The workspace name sits beside the title with the full path on hover.
+    const workspace = b.view.getByText('one')
+    expect(workspace.getAttribute('title')).toBe('/projects/one')
   })
 
   it('shows hierarchy only for subagents and opens their ordinary owner', () => {

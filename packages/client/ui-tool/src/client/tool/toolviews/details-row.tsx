@@ -12,7 +12,7 @@ import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { detailsCardModel } from '../models/details-card-model.ts'
 import { parsedToolCall } from '../models/raw-tool-call.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 
 type DetailsRowProps = ToolCallViewProps & PropsLocale<'conversation'>
 
@@ -65,6 +65,7 @@ export function DetailsRow({ toolName, block, cwd, home, openFile, inspect, useD
       output={model.output}
       errorSummary={model.errorSummary}
       state={model.state}
+      timing={toolTiming(block)}
       inspect={inspect}
       onOpenFile={openFile}
     />

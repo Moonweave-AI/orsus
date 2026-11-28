@@ -20,7 +20,7 @@ Embedded conversations can recheck current access before answering a pending app
 
 -----
 
-The card displays the requesting tool, available details, and the one-time scope. Focus the approval detail region to approve with Enter or reject with Escape. The mounted plugin reserves both keys against editable shortcuts. Enter on the focused Reject button retains its native reject action. Input controls and IME candidates keep their own keys. Keyboard and pointer actions share one pending-request lock; a withdrawn or replaced request cannot accept another answer, and an earlier failed answer cannot unlock its replacement.
+The card displays the requesting tool, a risk badge (high for command tools, medium for file edits and web access, low otherwise; the badge labels the request and changes no permission), a plain-language line saying what the tool will do, available details, and the one-time scope. Focus the approval detail region to approve with Cmd/Ctrl+Enter or reject with Escape; plain Enter approves nothing. The mounted plugin reserves both keys against editable shortcuts. Enter on the focused Reject button retains its native reject action. Pending approvals also reach other surfaces such as the Inbox through the Session pending-interaction map (`SessionStatus.pendingInteraction` with `kind: 'approval'`); `classifyApproval` shares the risk classification. Input controls and IME candidates keep their own keys. Keyboard and pointer actions share one pending-request lock; a withdrawn or replaced request cannot accept another answer, and an earlier failed answer cannot unlock its replacement.
 
 <a id="model-experience"></a>
 ## Model Experience

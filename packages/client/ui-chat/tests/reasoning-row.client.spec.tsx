@@ -446,3 +446,28 @@ describe('ReasoningRow', () => {
     ).not.toBeNull()
   })
 })
+
+describe('ReasoningRow observed thinking time', () => {
+  const rowProps = {
+    useDisclosure, usePresentation: useDetailedPresentation, renderSlot, t,
+  }
+  afterEach(() => { vi.useRealTimers() })
+
+  it.each([
+    [1400, '思考了 1秒'],
+    [90_000, '思考了 1分30秒'],
+    [200, '思考'],
+  ])('titles a block that streamed for %i ms as %s', (ms, title) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const view = render(<ReasoningRow {...rowProps} text="plan" running />)
+    act(() => { vi.advanceTimersByTime(ms) })
+    view.rerender(<ReasoningRow {...rowProps} text="plan" running={false} />)
+    expect(view.getByText(title)).toBeTruthy()
+  })
+
+  it('keeps the plain title for a block that never streamed in this client', () => {
+    const view = render(<ReasoningRow {...rowProps} text="plan" running={false} />)
+    expect(view.getByText('思考')).toBeTruthy()
+  })
+})

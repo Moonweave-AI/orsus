@@ -13,6 +13,14 @@ export const zh = {
   'scope.once': '仅此一次',
   'key.escape': 'Esc',
   'key.enter': '↵',
+  'key.commandEnter': '⌘↵',
+  'risk.high': '高风险',
+  'risk.medium': '中风险',
+  'risk.low': '低风险',
+  'what.commands': '将在你的电脑上运行命令。',
+  'what.files': '将修改工作区中的文件。',
+  'what.network': '将访问互联网。',
+  'what.other': '将使用工具 {toolName}。',
 } satisfies Record<string, string>
 
 /** Approval dictionary key union. */
@@ -31,4 +39,12 @@ export const en = {
   'scope.once': 'This request only',
   'key.escape': 'Esc',
   'key.enter': '↵',
+  'key.commandEnter': '⌘↵',
+  'risk.high': 'High risk',
+  'risk.medium': 'Medium risk',
+  'risk.low': 'Low risk',
+  'what.commands': 'Runs a command on your computer.',
+  'what.files': 'Changes files in your workspace.',
+  'what.network': 'Reads from the internet.',
+  'what.other': 'Uses the {toolName} tool.',
 } satisfies Record<ApprovalKey, string>

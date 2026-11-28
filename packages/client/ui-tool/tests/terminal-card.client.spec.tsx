@@ -489,8 +489,8 @@ describe('chat row terminal body', () => {
       content: [{ type: 'text', text: 'boom\n[exit code: 2]' }],
     }))} />)
     expect(view.container.querySelector('[data-state]')?.getAttribute('data-state')).toBe('error')
-    expect(view.getByText('退出码 2')).toBeTruthy()
-    expect(view.getByText('退出码 2').previousElementSibling?.textContent).toBe('List files')
+    expect(view.getAllByText('退出码 2').length).toBeGreaterThan(0)
+    expect(view.getAllByText('退出码 2')[0]!.previousElementSibling?.textContent).toBe('List files')
     expect(view.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
   })
 })
@@ -550,10 +550,9 @@ describe('BashRow terminal card', () => {
     }))} />)
     expect(view.container.querySelector('[data-variant="bash"]')?.getAttribute('data-state')).toBe('error')
     expect(view.container.querySelector('[class*="_errorSummary_"]')).toBeNull()
-    expect(view.getByText('退出码 2')).toBeTruthy()
-    expect(view.getByText('List files')).toBeTruthy()
-    fireEvent.keyDown(view.getByRole('button'), { key: 'Enter' })
+    // The failed command opens itself: the exit code is in the row and in the card.
     expect(view.getAllByText('退出码 2')).toHaveLength(2)
+    expect(view.getByText('List files')).toBeTruthy()
     expect(view.getByText('boom', RAW)).toBeTruthy()
   })
 
@@ -720,11 +719,12 @@ describe('BashRow terminal card', () => {
     }))} />)
     const row = view.container.querySelector('[data-sample="bash"]')!
     expect(row.getAttribute('role')).toBe('button')
+    // A failed command opens by itself; the reader's click closes it and the next click reopens it.
+    expect(row.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('false')
     expect(view.queryByText(/"command": "ls -la"/)).toBeNull()
-
     fireEvent.click(row)
-
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.getByText('输入')).toBeTruthy()
     expect(view.getByText('输出')).toBeTruthy()

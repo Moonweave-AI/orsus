@@ -5,7 +5,7 @@ import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/dsh-c
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { registerTodoHistory, type TodoHistory } from '../models/todo-history.ts'
 import { todoDiffModel } from '../models/todo-diff-model.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { planSummary, type PlanItemLike } from './plan-summary.ts'
@@ -72,6 +72,7 @@ export function TodoRow({ toolName, block, inspect, useDisclosure, useTodoHistor
       details={diff?.details}
       errorSummary={model.errorSummary}
       state={model.state}
+      timing={toolTiming(block)}
       inspect={inspect}
     />
   )

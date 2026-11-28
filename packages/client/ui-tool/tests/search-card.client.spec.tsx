@@ -293,8 +293,7 @@ describe('SearchRow keyed card', () => {
     }), 'grep')} />)
     expect(searchKindOf(view.container)).toBeNull()
     // Error state: the first line is the collapsed summary.
-    expect(view.getByText('grep: invalid regular expression')).toBeTruthy()
-    toggleRow(view)
+    expect(view.getAllByText('grep: invalid regular expression').length).toBeGreaterThan(0)
     // Now in ToolRow's Output section too (the kept summary makes it appear twice).
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('grep: invalid regular expression')
   })
@@ -337,7 +336,7 @@ describe('SearchRow keyed card', () => {
       error: { name: 'ToolError', code: 'timeout' },
     }), 'grep')} />)
     // Error state: the derived name/code line is the collapsed summary.
-    expect(view.getByText('ToolError: timeout')).toBeTruthy()
+    expect(view.getAllByText('ToolError: timeout').length).toBeGreaterThan(0)
   })
 
   it('keeps the args-derived summary beside the metadata-derived card', () => {

@@ -3,7 +3,7 @@ import { IconEditOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { diffCardModel } from '../models/diff-card-model.ts'
-import { toolRowModel } from '../models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 
@@ -49,6 +49,7 @@ export function FileMutationRow({ toolName, block, cwd, home, openFile, inspect,
       errorSummary={model.errorSummary}
       diff={diff}
       state={model.state}
+      timing={toolTiming(block)}
       filePath={model.filePath}
       onOpenFile={openFile}
       inspect={inspect}
