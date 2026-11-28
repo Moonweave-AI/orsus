@@ -13,12 +13,12 @@
    pinned; 224px = the 260px card cap minus the ~36px banner); the margin
    replaces the primitive's standalone vertical margin with the flow's. */
 .terminal {
-  --dsl-terminal-font: var(--dsw-font-markdown-code-block-small);
-  --dsl-terminal-line-height: 18px;
+  --dsl-terminal-font: var(--dsw-font-size-12);
+  --dsl-terminal-line-height: var(--dsw-leading-16);
   --dsl-terminal-output-max-height: 224px;
   --dsl-terminal-command-whitespace: pre-wrap;
-  margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 /* A bash execution error can settle without terminal-card material (for
@@ -27,19 +27,19 @@
 .ioCard {
   display: flex;
   flex-direction: column;
-  margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-markdown-code-block);
-  font: var(--dsw-font-markdown-code-block-small);
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-sunken);
+  font: var(--dsw-font-size-12);
 }
 
 .ioSection {
   display: grid;
   grid-template-columns: max-content 1fr;
-  column-gap: 14px;
+  column-gap: var(--dsw-space-3);
   align-items: baseline;
-  padding: 12px 16px;
+  padding: var(--dsw-space-3) var(--dsw-space-4);
   max-height: 150px;
   overflow-y: auto;
 }
@@ -47,31 +47,31 @@
 .ioSection::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
 }
 
 .ioSection::-webkit-scrollbar-track {
-  margin: 6px 0;
+  margin: var(--dsw-space-2) 0;
 }
 
 .ioLabel {
   position: sticky;
   top: 0;
   align-self: start;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .ioDivider {
   flex: none;
-  height: 0.5px;
-  background: var(--dsw-alias-border-l2);
+  height: var(--dsw-border-width);
+  background: var(--dsw-border-subtle);
 }
 
 .ioText {
   min-width: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .ioText[data-error] {
@@ -80,7 +80,7 @@
 
 .commandInput {
   --dsl-command-whitespace: pre-wrap;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 /* ToolRow's unified expand interaction, replicated per the registrant
@@ -93,14 +93,14 @@
 .root {
   display: flex;
   align-items: center;
-  height: calc(24px + var(--dsh-content-font-delta, 0px));
+  height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
   min-width: 0;
-  color: var(--dsw-alias-label-tertiary);
-  transition: color 100ms ease;
+  color: var(--dsw-text-3);
+  transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .root:hover {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,12 +112,12 @@
 .leading {
   position: relative; /* .chevronHover overlay anchor */
   flex: none;
-  width: calc(16px + var(--dsh-content-font-delta, 0px));
-  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  width: calc(var(--dsw-space-4) + var(--dsh-content-font-delta, 0px));
+  height: calc(var(--dsw-space-4) + var(--dsh-content-font-delta, 0px));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-right: 6px;
+  margin-right: var(--dsw-space-2);
   color: inherit;
 }
 
@@ -128,8 +128,8 @@
    .compactionLeading, and MessageIconActions); migrating the bash row onto
    the shared DisclosureRow would collapse them to one. */
 .leading svg:not([data-state]) {
-  width: calc(14px + var(--dsh-content-font-delta, 0px));
-  height: calc(14px + var(--dsh-content-font-delta, 0px));
+  width: calc(var(--dsw-font-size-14) + var(--dsh-content-font-delta, 0px));
+  height: calc(var(--dsw-font-size-14) + var(--dsh-content-font-delta, 0px));
 }
 
 .chevron {
@@ -141,7 +141,7 @@
 .iconIdle {
   display: inline-flex;
   opacity: 1;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .chevronHover {
@@ -149,7 +149,7 @@
   inset: 0;
   margin: auto;
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .root:hover .iconIdle {
@@ -162,17 +162,17 @@
 
 .title {
   flex: none;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
 }
 
 .sep {
   flex: none;
-  width: 2px;
-  height: 2px;
-  border-radius: 1px;
-  margin: 0 8px;
-  background: var(--dsw-alias-label-caption);
+  width: var(--dsw-space-1);
+  height: var(--dsw-space-1);
+  border-radius: var(--dsw-radius-4);
+  margin: 0 var(--dsw-space-2);
+  background: var(--dsw-text-3);
 }
 
 .summary {
@@ -181,8 +181,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
 }
 
 /* Error row's collapsed summary: the failure's first line in the error color. */
@@ -207,20 +207,20 @@
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
-  gap: 4px;
-  margin: 4px 0 2px 4px;
-  padding: 2px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: 999px;
+  gap: var(--dsw-space-1);
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
+  padding: var(--dsw-space-1) var(--dsw-space-2);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-full);
   corner-shape: round;
   /* Base background, not bg-overlay: the overlay token reads too heavy. */
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  background: var(--dsw-bg-canvas);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .card:hover .inspectButton,
@@ -231,15 +231,15 @@
 /* Solid hover fill: the pill floats over terminal output, so a translucent
    hover token would let the text underneath bleed through. */
 .inspectButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-bg-elevated);
+  color: var(--dsw-text-1);
 }
 
 
 .visuallyHidden {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--dsw-space-1);
+  height: var(--dsw-space-1);
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
@@ -247,9 +247,9 @@
 
 /* Stays visible while collapsed: the command ran without Harness secret read protection. */
 .notice {
-  margin: 2px 0 2px 20px;
-  font-size: 12px;
-  line-height: 18px;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
   color: var(--dsw-alias-state-warn-label);
 }
 

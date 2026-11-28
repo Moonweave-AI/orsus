@@ -25,11 +25,11 @@
 
 .sep {
   flex: none;
-  width: 2px;
-  height: 2px;
-  border-radius: 1px;
-  margin: 0 8px;
-  background: var(--dsw-alias-label-caption);
+  width: var(--dsw-space-1);
+  height: var(--dsw-space-1);
+  border-radius: var(--dsw-radius-4);
+  margin: 0 var(--dsw-space-2);
+  background: var(--dsw-text-3);
 }
 
 .summary {
@@ -38,8 +38,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
 }
 
 /* Trailing summary fragment kept out of .summary's ellipsis, for a count whose
@@ -49,10 +49,10 @@
    which would break the one-line row in the narrow case the slot exists for. */
 .summarySuffix {
   flex: none;
-  margin-left: 4px;
+  margin-left: var(--dsw-space-1);
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
 }
 
 /* Diff-row +/- totals: the code font, matching the diff body the numbers
@@ -62,9 +62,9 @@
    half-pixel nudge closes the baseline gap the size difference leaves under
    the row's box-centering (a transform, so flex layout is untouched). */
 .diffStat {
-  margin-left: 10px;
+  margin-left: var(--dsw-space-3);
   font-family: var(--ds-font-family-code);
-  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 2px);
+  font-size: calc(var(--dsh-content-font-size-secondary, var(--dsw-font-size-13)) - 2px);
   transform: translateY(0.5px);
 }
 
@@ -93,8 +93,8 @@
   background: none;
   font: inherit;
   text-align: left;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
   color: inherit;
   text-decoration: underline dotted;
   text-decoration-color: currentColor;
@@ -127,21 +127,21 @@
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
-  gap: 4px;
-  margin: 4px 0 2px 4px;
-  padding: 2px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 999px;
+  gap: var(--dsw-space-1);
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
+  padding: var(--dsw-space-1) var(--dsw-space-2);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-full);
   corner-shape: round;
   /* Base background, not bg-overlay: the overlay token is a raised dark
      surface and reads too heavy for a quiet in-flow affordance. */
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  background: var(--dsw-bg-canvas);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .root:hover .inspectButton,
@@ -155,15 +155,15 @@
 
 .detailsBodyWrap .inspectButton {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: var(--dsw-space-3);
+  right: var(--dsw-space-3);
   margin: 0;
 }
 
 /* Solid hover fill (a translucent token would let content bleed through). */
 .inspectButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-bg-elevated);
+  color: var(--dsw-text-1);
 }
 
 /* Expanded-body scroll wrapper for the run_code CodeBlock; the IN/OUT card
@@ -181,16 +181,16 @@
 .ioCard {
   display: flex;
   flex-direction: column;
-  margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-markdown-code-block);
-  font: var(--dsw-font-markdown-code-block-small);
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-sunken);
+  font: var(--dsw-font-size-12);
 }
 
 .root[data-tool="web_fetch"][data-state="error"] .ioCard {
   border-color: transparent;
-  background: var(--dsw-alias-state-error-tertiary);
+  background: var(--dsw-bg-sunken);
 }
 
 /* One card section (IN or OUT): the gutter-label grid, capped and scrolling
@@ -198,9 +198,9 @@
 .ioSection {
   display: grid;
   grid-template-columns: max-content 1fr;
-  column-gap: 14px;
+  column-gap: var(--dsw-space-3);
   align-items: baseline;
-  padding: 12px 16px;
+  padding: var(--dsw-space-3) var(--dsw-space-4);
   max-height: 150px;
   overflow-y: auto;
 }
@@ -211,12 +211,12 @@
 .ioSection::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
 }
 
 /* Track end-margins keep the thumb's travel out of the rounded corners. */
 .ioSection::-webkit-scrollbar-track {
-  margin: 6px 0;
+  margin: var(--dsw-space-2) 0;
 }
 
 /* Caption (not tertiary): one step dimmer than the payload text so the
@@ -228,22 +228,22 @@
   position: sticky;
   top: 0;
   align-self: start;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 /* l2 hairline between the IN and OUT sections, spanning the full card width
    (it sits between the padded sections, not inside their grid). */
 .ioDivider {
   flex: none;
-  height: 0.5px;
-  background: var(--dsw-alias-border-l2);
+  height: var(--dsw-border-width);
+  background: var(--dsw-border-subtle);
 }
 
 .ioText {
   min-width: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 /* A failed call's OUT text shares the collapsed summary's error color. */
@@ -266,18 +266,18 @@
 .imageBody,
 .searchBody,
 .webBody {
-  margin: 4px 0 4px 4px;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
 }
 
 /* The recovery footer for a capped search: the result text (its `Full … stored
    at …` locator) below the card in the muted tone, since the card holds only the
    retained rows. Same column indent as the card body. */
 .searchRecovery {
-  margin: 4px 0 4px 4px;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-xs-13);
-  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-size-13);
+  color: var(--dsw-text-3);
 }
 
 /* The image card's full path and size lines under the gallery, in the small
@@ -286,32 +286,32 @@
    keeps repeated whitespace in a path. The enclosing .imageBody already carries
    the row indent. */
 .imageMeta {
-  margin-top: 4px;
+  margin-top: var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-markdown-code-block-small);
-  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-size-12);
+  color: var(--dsw-text-3);
 }
 
 /* Text blocks other than the envelope (for example, appended by a post-execute
    hook), in the muted tone the search recovery footer uses. */
 .imageExtra {
-  margin-top: 4px;
+  margin-top: var(--dsw-space-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--dsw-font-xs-13);
-  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-size-13);
+  color: var(--dsw-text-3);
 }
 
 /* The terminal card scrolls its OUTPUT inside its own surface (same l1
    hairline as the IN/OUT card): the banner stays pinned and the scrollbar
    never rides over it. 224px = the 260px card cap minus the ~36px banner. */
 .terminalBody {
-  --dsl-terminal-font: var(--dsw-font-markdown-code-block-small);
-  --dsl-terminal-line-height: 18px;
+  --dsl-terminal-font: var(--dsw-font-size-12);
+  --dsl-terminal-line-height: var(--dsw-leading-16);
   --dsl-terminal-output-max-height: 224px;
   --dsl-terminal-command-whitespace: pre-wrap;
-  border: 0.5px solid var(--dsw-alias-border-l1);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 /* Visually hidden run-state label for assistive technology: the business icon
@@ -319,8 +319,8 @@
    running/failed/interrupted state to a screen reader. */
 .visuallyHidden {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--dsw-space-1);
+  height: var(--dsw-space-1);
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
@@ -328,9 +328,9 @@
 
 /* Stays visible while collapsed: the command ran without Harness secret read protection. */
 .notice {
-  margin: 2px 0 2px 20px;
-  font-size: 12px;
-  line-height: 18px;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
   color: var(--dsw-alias-state-warn-label);
 }
 
