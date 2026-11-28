@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { SpaceChat, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
+import { SpaceChat, type ChatWorkReference, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
 import { en, zh } from '../src/chat/locales.ts'
 import { formatTime } from '../src/chat/model.ts'
 import { formatDayTime } from '../src/chat/model.ts'
@@ -292,12 +292,16 @@ describe('work sessions', () => {
     fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
     expect(scripted.workContext).toHaveBeenCalledExactlyOnceWith({ channelId: 'chan-1' }, expect.any(AbortSignal))
     pending.resolve(ok({ prompt: 'whole conversation' }))
-    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith({ prompt: 'whole conversation',
-      label: en['work.contextConversation'].replace('{name}', 'Product engineering') }) })
+    await waitFor(() => {
+      expect(startWorkSession).toHaveBeenCalledWith(withSession('whole conversation',
+        en['work.contextConversation'].replace('{name}', 'Product engineering')))
+    })
     await waitFor(() => { expect(header.disabled).toBe(false) })
     fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
-    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith({ prompt: 'from message',
-      label: en['work.contextMessage'].replace('{name}', 'Product engineering') }) })
+    await waitFor(() => {
+      expect(startWorkSession).toHaveBeenCalledWith(withSession('from message',
+        en['work.contextMessage'].replace('{name}', 'Product engineering')))
+    })
     expect(scripted.workContext).toHaveBeenLastCalledWith({ channelId: 'chan-1', messageId: 'msg-1' }, expect.any(AbortSignal))
   })
 
@@ -787,3 +791,8 @@ describe('keyboard and long timelines', () => {
     expect(sheet).toContain('@container (width <')
   })
 })
+
+/** Matches a work-session request whose `onSession` callback is any function. */
+function withSession(prompt: string, label: string): ChatWorkReference {
+  return { prompt, label, onSession: expect.any(Function) as ChatWorkReference['onSession'] }
+}

@@ -80,6 +80,8 @@ function fixture(options: Options = {}) {
     preferences: vi.fn(() => new Map()),
     latestMessages: vi.fn(() => new Map()),
     handoffs: vi.fn(() => []),
+    sessionLinks: vi.fn(() => []),
+    linkSession: vi.fn(),
     groupLimits: vi.fn(() => ({ maxGroupRecipients: 6, maxHandoffHops: 4 })),
     createGroup: vi.fn(),
     updateGroup: vi.fn(),
@@ -806,5 +808,18 @@ describe('groups, preferences, stopping, and search', () => {
       threadId: 'thread-1', state: 'asking', hops: 2,
       from: { kind: 'agent', id: 'r1', name: 'Analyst' }, to: { kind: 'agent', id: 'r2', name: 'r2' },
     }])
+  })
+
+  it('links a started Session for a member and lists links in the timeline', async () => {
+    const { controller, spaceChat } = fixture({ channel: group() })
+    spaceChat.linkSession.mockResolvedValue({ channelId: 'chan-g', sessionId: 'sess-1', linkedAt: 5, linkedBy: human(ME) })
+    await expect(controller.linkSession({ channelId: 'chan-g', sessionId: 'sess-1' }, signal())).resolves.toEqual({
+      sessionId: 'sess-1', linkedAt: 5, by: { kind: 'human', id: ME, name: ME },
+    })
+    expect(spaceChat.linkSession).toHaveBeenCalledWith('chan-g', 'sess-1', human(ME))
+    await expect(controller.linkSession({ channelId: 'chan-g', sessionId: ' ' }, signal())).rejects.toEqual(invalid('sessionId'))
+    spaceChat.sessionLinks.mockReturnValue([{ channelId: 'chan-g', sessionId: 'sess-1', linkedAt: 5, linkedBy: human(ME) }])
+    const timeline = await controller.getTimeline({ channelId: 'chan-g' }, signal())
+    expect(timeline.sessions).toEqual([{ sessionId: 'sess-1', linkedAt: 5, by: { kind: 'human', id: ME, name: ME } }])
   })
 })

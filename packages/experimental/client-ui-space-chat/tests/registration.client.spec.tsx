@@ -105,6 +105,25 @@ describe('chat browser plugin', () => {
     expect(source?.onPick?.({} as never)).toBeUndefined()
   })
 
+  it('hands the created Session id to the conversation and opens a linked Session', async () => {
+    const { runtime } = await setup()
+    const injected = () => runtime.slots.entries('main')[0]?.inject?.() as Partial<SpaceChatInjected>
+    expect(injected().openSession).toBeUndefined()
+    const startSession = vi.fn()
+    const openSession = vi.fn()
+    runtime.ctx.provide('uiWorkspace', { startSession, openSession } as never)
+    const registerSource = vi.fn((_source: InputTriggerSource) => () => {})
+    runtime.ctx.provide('inputTriggers', { registerSource } as never)
+    await vi.waitFor(() => { expect(registerSource).toHaveBeenCalledOnce() })
+    const onSession = vi.fn()
+    injected().startWorkSession?.({ prompt: 'frame', label: 'Chat', onSession })
+    const options = startSession.mock.calls[0]?.[1] as { onPrepared: (id: string) => void }
+    options.onPrepared('s-7')
+    expect(onSession).toHaveBeenCalledWith('s-7')
+    injected().openSession?.('s-7')
+    expect(openSession).toHaveBeenCalledExactlyOnceWith('s-7')
+  })
+
   it('opens Space setup from the empty state only where Space navigation is mounted', async () => {
     const { runtime } = await setup()
     const injected = () => runtime.slots.entries('main')[0]?.inject?.() as Partial<SpaceChatInjected>
@@ -133,7 +152,10 @@ describe('chat browser plugin', () => {
     const { runtime } = await setup()
     const selectPanel = vi.fn()
     runtime.ctx.provide('layout', { selectPanel } as never)
-    const lookup = (): (() => boolean) | undefined => runtime.ctx.get('uiNewMessage' as never) as (() => boolean) | undefined
+    const lookup = (): (() => boolean) | undefined => {
+      const found: unknown = Reflect.get(runtime.ctx, 'uiNewMessage')
+      return typeof found === 'function' ? (found as () => boolean) : undefined
+    }
     await vi.waitFor(() => { expect(lookup()).toBeTypeOf('function') })
     const command = lookup()
     const seen = vi.fn()

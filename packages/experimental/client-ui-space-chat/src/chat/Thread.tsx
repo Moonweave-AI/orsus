@@ -11,6 +11,7 @@ import { Handoffs } from './Handoffs.tsx'
 import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
 import { ChannelRun, Message } from './Message.tsx'
 import type { LinkedSession } from './Details.tsx'
+import { SessionChip, sessionStateKey } from './SessionChip.tsx'
 import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
@@ -56,6 +57,7 @@ export interface ThreadProps {
   readonly openReference?: ((url: string, signal?: AbortSignal) => Promise<void>) | undefined
   /** Open a new work Session with an unsent draft quoting this conversation. */
   readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
+  readonly openSession?: ((sessionId: string) => void) | undefined
   /** Message selected for a reply in this channel. */
   readonly replyTo: ChatMessageView | undefined
   /** Apply a reply selection to the channel. */
@@ -108,7 +110,7 @@ export function Thread({
   channel, list, onChannelChanged, onStates, renderStates, viewerId, port, t, onBack, refresh, membersOpen, onMembers, draft, draftItems,
   onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
-  startWorkSession,
+  startWorkSession, openSession,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -241,6 +243,13 @@ export function Thread({
         startWorkSession({
           prompt: result.value.prompt,
           label: t(messageId === undefined ? 'work.contextConversation' : 'work.contextMessage', { name: channel.name }),
+          onSession: (sessionId) => {
+            void port.linkSession({ channelId: channel.id, sessionId }, accessSignal).then((linked) => {
+              if (accessSignal?.aborted === true) return
+              if (linked.ok) reload()
+              else setWorkProblem(failureNotice(linked.error))
+            }, () => { if (accessSignal?.aborted !== true) setWorkProblem({ key: 'error.generic' }) })
+          },
         })
       }
       else setWorkProblem(failureNotice(result.error))
@@ -313,6 +322,12 @@ export function Thread({
     if (!linked.has(target.run.sessionId)) linked.set(target.run.sessionId, { run: target.run, messageId: target.messageId })
   }
   const handoffs = load.status === 'ready' ? load.timeline.handoffs : []
+  const sessionLinks = load.status === 'ready' ? load.timeline.sessions : []
+  // A linked Session has no resident; its state is published under a `session:` key through the same status slot.
+  const linkRuns: ChatRunTarget[] = sessionLinks.map(link => ({
+    channelId: channel.id, messageId: '',
+    run: { sessionId: link.sessionId, resident: { kind: 'agent', id: sessionStateKey(link.sessionId), name: link.by.name }, canApprove: false },
+  }))
   const view = (states: Readonly<Record<string, AgentAvatarState>>): ReactNode => {
     const working = residents.filter(member => states[member.id] === 'thinking' || states[member.id] === 'working')
     const lead = channel.group === undefined ? undefined : residents.find(member => member.id === channel.group?.leadId)
@@ -343,6 +358,11 @@ export function Thread({
               </Button>
             </Tooltip>
           </header>
+          {sessionLinks.length > 0 && <ul className={css.sessionChips} aria-label={t('details.sessions')}>
+            {sessionLinks.map(link => <li key={link.sessionId}>
+              <SessionChip link={link} state={states[sessionStateKey(link.sessionId)] ?? 'idle'} t={t} onOpen={openSession} />
+            </li>)}
+          </ul>}
           <Handoffs handoffs={handoffs} t={t} onStop={stopHandoff} />
           {stopNotice === undefined ? null : (
             <div className={css.notice}>
@@ -440,13 +460,15 @@ export function Thread({
             {renderRun({ ...openedRun, region: 'full' })}
           </Sheet>}
         </section>
-        {membersOpen && <Details channel={channel} list={list} states={states} sessions={[...linked.values()]} port={port} t={t}
+        {membersOpen && <Details channel={channel} list={list} states={states} sessions={[...linked.values()]} links={sessionLinks}
+          port={port} t={t}
+          onOpenLink={openSession}
           accessSignal={accessSignal} onClose={onMembers} onChanged={onChannelChanged} onStop={stop}
           onOpenSession={(session) => { setOpenedRun({ channelId: channel.id, messageId: session.messageId, run: session.run }) }} />}
       </div>
     )
   }
-  return renderStates === undefined ? view({}) : renderStates(allRuns, view)
+  return renderStates === undefined ? view({}) : renderStates([...allRuns, ...linkRuns], view)
 }
 
 /** Publish the conversation's agent states to the page, once per change. */

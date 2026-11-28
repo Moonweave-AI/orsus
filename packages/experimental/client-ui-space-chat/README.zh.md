@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-侧栏把会话分为需要你、置顶、群组、频道和私信，隐藏的会话收在开关后。一个“新消息”面板带收件人栏：一位收件人打开私信，两位到配置上限之间创建带名称、目标和主导智能体的群组。群组详情面板编辑目标、主导智能体和成员，交接胶囊显示智能体之间的往来并可停止。Command-K 搜索消息。智能体头像来自 `open-bot-avatar`（MIT）：列表行用静态图像，仅打开的会话播放动画。`uiNewMessage` 命令为命令面板打开“新消息”面板。从会话启动的工作会话暂不显示状态标签或回传摘要，因为工作区导航不返回会话 id。
+侧栏把会话分为需要你、置顶、群组、频道和私信，隐藏的会话收在开关后。一个“新消息”面板带收件人栏：一位收件人打开私信，两位到配置上限之间创建带名称、目标和主导智能体的群组。群组详情面板编辑目标、主导智能体和成员，交接胶囊显示智能体之间的往来并可停止。Command-K 搜索消息。智能体头像来自 `open-bot-avatar`（MIT）：列表行用静态图像，仅打开的会话播放动画。`uiNewMessage` 命令为命令面板打开“新消息”面板。从会话启动的工作会话会与会话关联（`chat_link`，仅成员可读），并在会话标题栏和详情面板显示可打开该会话的状态标签；因为没有会话结束信号，不会回传摘要。
 
 在挂载了 [`space-chat`](../space-chat/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`resident`](../resident/README.zh.md)、[`org`](../org/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「聊天」。浏览器半部挂载本包生成的 `chatPage` Remote 贡献，然后等待 `remote.chatPage`，因此在 Host 控制器挂载之前页面保持闲置。
 

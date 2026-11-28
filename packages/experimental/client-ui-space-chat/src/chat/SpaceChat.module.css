@@ -449,6 +449,11 @@ button.channel:focus-visible,
 
 .quote { min-width: 0; margin: 0; padding-inline-start: var(--dsw-space-3); border-inline-start: 2px solid var(--dsw-border-default); color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }
 
+/* Work Session chips under the thread header. */
+.sessionChips { display: flex; flex-wrap: wrap; gap: var(--dsw-space-2); margin: 0; padding: var(--dsw-space-2) var(--dsw-space-5); list-style: none; }
+.sessionChip { max-width: 100%; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }
+.sessionChip[data-state='waiting'], .sessionChip[data-state='blocked'] { color: var(--dsw-text-1); font-weight: var(--dsw-font-weight-medium); }
+
 /* Handoff pills and per-agent typing state. */
 .handoffs,
 .typing { display: flex; flex-wrap: wrap; gap: var(--dsw-space-2); padding: var(--dsw-space-2) var(--dsw-space-5); }

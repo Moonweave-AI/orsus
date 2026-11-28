@@ -235,6 +235,24 @@ export interface ChatTimeline {
   readonly truncated: boolean
   /** Visible agent-to-agent exchanges of a group; empty elsewhere. */
   readonly handoffs: readonly ChatHandoffView[]
+  /** Work Sessions started from this conversation, oldest first. */
+  readonly sessions: readonly ChatLinkedSessionView[]
+}
+
+/** A work Session started from a conversation. */
+export interface ChatLinkedSessionView {
+  /** Session id as the Session Controller names it. */
+  readonly sessionId: string
+  /** Epoch milliseconds when it was linked. */
+  readonly linkedAt: number
+  /** The member who started it. */
+  readonly by: ChatMemberView
+}
+
+/** Link a work Session the member just started from a conversation. */
+export interface ChatLinkSessionRequest {
+  readonly channelId: string
+  readonly sessionId: string
 }
 
 /** Which of the two states a visible agent-to-agent exchange is in, for its pill. */

@@ -22,6 +22,7 @@ export const SPACE_CHAT_ERROR_CODES = [
   'delivery-failed',
   'task-write-failed',
   'group-invalid',
+  'session-invalid',
   'not-group',
 ] as const
 

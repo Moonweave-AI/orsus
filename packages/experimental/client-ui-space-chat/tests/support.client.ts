@@ -58,7 +58,7 @@ export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
 }
 
 export function timeline(patch: Partial<ChatTimeline> = {}): ChatTimeline {
-  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, handoffs: [], ...patch }
+  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, handoffs: [], sessions: [], ...patch }
 }
 
 export function ok<T>(value: T): RemoteResult<T> {
@@ -90,6 +90,8 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     addMember: vi.fn<SpaceChatPort['addMember']>(patch.addMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
     removeMember: vi.fn<SpaceChatPort['removeMember']>(patch.removeMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
     setPreference: vi.fn<SpaceChatPort['setPreference']>(patch.setPreference ?? (() => Promise.resolve(ok({ pinned: true, hidden: false })))),
+    linkSession: vi.fn<SpaceChatPort['linkSession']>(patch.linkSession
+      ?? (() => Promise.resolve(ok({ sessionId: 'sess-new', linkedAt: GENERATED_AT, by: ME })))),
     stopAgents: vi.fn<SpaceChatPort['stopAgents']>(patch.stopAgents ?? (() => Promise.resolve(ok({ stopped: [] })))),
     stopHandoff: vi.fn<SpaceChatPort['stopHandoff']>(patch.stopHandoff ?? (() => Promise.resolve(ok({ threadId: 'thread-1', threadState: 'frozen' as const })))),
     searchMessages: vi.fn<SpaceChatPort['searchMessages']>(patch.searchMessages ?? (() => Promise.resolve(ok({ items: [], hasMore: false })))),

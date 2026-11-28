@@ -12,6 +12,7 @@ const EXCLUDED: Readonly<Record<string, string>> = {
   'inbox/watchApprovals': 'A stream. The proof allowlist covers unary routes only.',
   'appCenterPage/read': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
   'appCenterPage/replace': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
+  'chatPage/linkSession': 'Writes a Session id into a conversation for every member. The id is not checked against the caller, so it stays local.',
   'chatPage/updateGroup': 'Edits shared group settings. No peer-allowed channel operation edits membership or settings, so it stays local.',
   'chatPage/addMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
   'chatPage/removeMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',

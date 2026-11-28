@@ -13,7 +13,10 @@ import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-space'
 import type { BusEnvelope } from './types.ts'
-import { chatChannelDomainSpec, chatChannelMigration, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
+import {
+  chatChannelDomainSpec, chatChannelMigration, chatLinkDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec,
+  chatReadDomainSpec,
+} from './schema.ts'
 import { SpaceChat } from './service.ts'
 import { spaceRegistryTaskStore } from './task-store.ts'
 import type { ChatTaskStore, SpaceChatService } from './types.ts'
@@ -143,6 +146,8 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
   ctx.effect(() => () => reads.close(), 'space-chat.reads')
   const preferences = await ctx.storageDomain.open(chatPreferenceDomainSpec)
   ctx.effect(() => () => preferences.close(), 'space-chat.preferences')
+  const links = await ctx.storageDomain.open(chatLinkDomainSpec)
+  ctx.effect(() => () => links.close(), 'space-chat.links')
   const space = ctx.get('spaceRegistry')
   const taskStore = options.taskStore ?? (space === undefined ? undefined : spaceRegistryTaskStore({
     createPage: input => space.createPage(input),
@@ -161,6 +166,7 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     (error) => { ctx.logger.error(error) },
     preferences,
     { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops },
+    links,
   )
   ctx.effect(function* () {
     yield ctx.agentBus.onEnvelope((envelope) => {

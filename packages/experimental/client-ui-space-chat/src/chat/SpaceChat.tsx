@@ -21,6 +21,8 @@ import css from './SpaceChat.module.css'
 export interface ChatWorkReference {
   /** The Host's model-facing frame, sent unchanged. */
   readonly prompt: string
+  /** Called with the new Session's id once the Client has opened it, so the conversation can link it. */
+  readonly onSession?: ((sessionId: string) => void) | undefined
   /** Localized text of the composer chip that stands for the frame. */
   readonly label: string
 }
@@ -50,6 +52,8 @@ export interface SpaceChatInjected {
   readonly newMessage?: NewMessageRequests | undefined
   /** Open a new work Session whose unsent draft holds this quotation. Absent where the Client cannot open one. */
   readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
+  /** Open a Session in the main view; absent where the Client cannot. */
+  readonly openSession?: ((sessionId: string) => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
@@ -107,7 +111,7 @@ function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Co
 }
 
 function ChatPanel({
-  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, accessSignal, newMessage,
+  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, openSession, accessSignal, newMessage,
 }: SpaceChatProps & {
   readonly accessSignal?: AbortSignal
 }): ReactNode {
@@ -338,6 +342,7 @@ function ChatPanel({
             }}
             openReference={openReference}
             startWorkSession={startWorkSession}
+            openSession={openSession}
             replyTo={replies[selected.id]}
             onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}
             onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}

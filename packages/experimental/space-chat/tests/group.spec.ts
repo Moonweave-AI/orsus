@@ -150,6 +150,24 @@ describe('preferences', () => {
   })
 })
 
+describe('session links', () => {
+  it('stores each linked Session once, lists it for members only, and survives restart', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(h.chat.sessionLinks(channel.id, h.human)).toEqual([])
+    const first = await h.chat.linkSession(channel.id, 'sess-1', h.human)
+    await h.clock.advance(1000)
+    await expect(h.chat.linkSession(channel.id, 'sess-1', h.human)).resolves.toEqual(first)
+    await h.chat.linkSession(channel.id, 'sess-2', h.human)
+    const reopened = await h.reopenChat()
+    expect(reopened.sessionLinks(channel.id, h.human).map(link => link.sessionId)).toEqual(['sess-1', 'sess-2'])
+    expect(first).toMatchObject({ channelId: channel.id, linkedBy: h.human })
+    expect(() => reopened.sessionLinks(channel.id, bo)).toThrow(expect.objectContaining({ code: 'not-member' }))
+    await expect(reopened.linkSession(channel.id, 'sess-3', bo)).rejects.toMatchObject({ code: 'not-member' })
+    await expect(reopened.linkSession(channel.id, ' ', h.human)).rejects.toMatchObject({ code: 'session-invalid' })
+  })
+})
+
 describe('stop', () => {
   it('cancels only running agents that have a thread in this channel', async () => {
     const h = await boot()

@@ -15,11 +15,12 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
 import { chatSource, frameChatMessage, type ChatGroupFrame } from './frame.ts'
-import type { chatChannelDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
+import type { chatChannelDomainSpec, chatLinkDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
   type ChatAddressing, type ChatChannel, type ChatDelivery, type ChatDirect, type ChatHandoff, type ChatHandoffState,
-  type ChatMessage, type ChatPreference, type ChatRef, type ChatTaskStore, type CreateGroupRequest, type UpdateGroupRequest,
+  type ChatMessage, type ChatPreference, type ChatRef, type ChatSessionLink,
+  type ChatTaskStore, type CreateGroupRequest, type UpdateGroupRequest,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
@@ -30,6 +31,7 @@ type ChannelDomain = Domain<typeof chatChannelDomainSpec>
 type MessageDomain = Domain<typeof chatMessageDomainSpec>
 type ReadDomain = Domain<typeof chatReadDomainSpec>
 type PreferenceDomain = Domain<typeof chatPreferenceDomainSpec>
+type LinkDomain = Domain<typeof chatLinkDomainSpec>
 
 /** Limits validated by the plugin Config and passed to the service. */
 export interface SpaceChatLimits {
@@ -81,6 +83,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly report: (error: unknown) => void,
     private readonly preferenceDomain?: PreferenceDomain,
     private readonly limits: SpaceChatLimits = TEST_LIMITS,
+    private readonly linkDomain?: LinkDomain,
   ) {}
 
   /**
@@ -164,6 +167,26 @@ export class SpaceChat implements SpaceChatService {
     const next: ChatChannel = { ...channel, members: channel.members.filter(item => memberKey(item) !== memberKey(member)) }
     await this.channelDomain.table('channel').put(next.id, next)
     return next
+  }
+
+  async linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatSessionLink> {
+    this.assertRunning()
+    this.assertMember(this.requireChannel(channelId), actor)
+    requireText(sessionId, 'session-invalid', 'A Session id must not be empty.')
+    const table = this.requireLinks().table('link')
+    const key = JSON.stringify([channelId, sessionId])
+    const existing = table.get(key)
+    if (existing !== undefined) return existing
+    const link: ChatSessionLink = { channelId, sessionId, linkedAt: this.clock.now().getTime(), linkedBy: actor }
+    await table.put(key, link)
+    return link
+  }
+
+  sessionLinks(channelId: ChannelId, actor: MemberRef): readonly ChatSessionLink[] {
+    this.assertRunning()
+    this.assertMember(this.requireChannel(channelId), actor)
+    return [...this.requireLinks().table('link').entries()].map(([, link]) => link)
+      .filter(link => link.channelId === channelId).sort((left, right) => left.linkedAt - right.linkedAt)
   }
 
   preferences(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, ChatPreference> {
@@ -583,6 +606,11 @@ export class SpaceChat implements SpaceChatService {
     return { name: title, outcome: goal, lead }
   }
 
+  private requireLinks(): LinkDomain {
+    if (this.linkDomain === undefined) throw new SpaceChatError('stopped', 'Chat session links are not mounted.')
+    return this.linkDomain
+  }
+
   private requirePreferences(): PreferenceDomain {
     if (this.preferenceDomain === undefined) throw new SpaceChatError('stopped', 'Chat preferences are not mounted.')
     return this.preferenceDomain
@@ -894,7 +922,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function requireText(value: string, code: 'content-invalid' | 'scope-invalid', message: string): string {
+function requireText(value: string, code: 'content-invalid' | 'scope-invalid' | 'session-invalid', message: string): string {
   if (value.trim().length === 0) throw new SpaceChatError(code, message)
   return value
 }

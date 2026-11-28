@@ -11,7 +11,8 @@ import type {} from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   SpaceChatError, ChannelId, ChatMessageId, frameChatContext,
-  type ChatChannel, type ChatContextMessage, type ChatDelivery, type ChatDirect, type ChatMessage, type ChatPreference as StoredPreference,
+  type ChatChannel, type ChatContextMessage, type ChatDelivery, type ChatDirect, type ChatMessage,
+  type ChatPreference as StoredPreference, type ChatSessionLink,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
@@ -23,7 +24,8 @@ import { channelReply } from './run-reply.ts'
 import type {
   ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatRefView, ChatCardView, ChatChannelList,
   ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest, ChatCreateGroupRequest, ChatGroupMemberRequest,
-  ChatHandoffView, ChatPreference, ChatPreferenceRequest, ChatSearchRequest, ChatSearchResult, ChatStopHandoffRequest, ChatStopRequest,
+  ChatHandoffView, ChatLinkedSessionView, ChatLinkSessionRequest, ChatPreference, ChatPreferenceRequest,
+  ChatSearchRequest, ChatSearchResult, ChatStopHandoffRequest, ChatStopRequest,
   ChatStopResult, ChatUpdateGroupRequest,
   ChatDeliveryView, ChatEscalateRequest, ChatFreezeRequest, ChatMarkReadRequest, ChatMarkReadResult, ChatMemberView,
   ChatMessageView, ChatPostRequest,
@@ -338,6 +340,21 @@ export class SpaceChatController extends TypertRemoteService {
   }
 
   /**
+   * Record a work Session the calling member started from a conversation they belong to.
+   * @param request - conversation and Session id.
+   * @param signal - cancels the call before the link is stored.
+   * @returns the stored link.
+   */
+  @Remote
+  async linkSession(request: ChatLinkSessionRequest, signal: AbortSignal): Promise<ChatLinkedSessionView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const sessionId = requireText(request, 'sessionId', 256)
+    return this.sessionView(await this.guard(() => this.ctx.spaceChat.linkSession(channelId, sessionId, actorOf(member))))
+  }
+
+  /**
    * Find messages of every conversation the calling member belongs to.
    * @param request - query of 2 to 200 characters, matched case-insensitively.
    * @param signal - cancels the search.
@@ -410,11 +427,12 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const actor = actorOf(member)
     const channel = this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
-    const [stored, unread, handoffs, preference] = await this.guard(() => [
+    const [stored, unread, handoffs, preference, links] = await this.guard(() => [
       this.ctx.spaceChat.messages(channel.id, actor),
       this.ctx.spaceChat.unreadCounts(actor).get(channel.id) ?? 0,
       this.ctx.spaceChat.handoffs(channel.id, actor),
       this.ctx.spaceChat.preferences(actor).get(channel.id),
+      this.ctx.spaceChat.sessionLinks(channel.id, actor),
     ] as const)
     const messages = stored.slice(-this.config.spaceChat.messageLimit)
     const projected = channel.projectionOf === undefined ? new Map<string, Projected>() : this.projected(channel)
@@ -437,6 +455,7 @@ export class SpaceChatController extends TypertRemoteService {
       channel: this.channelView(channel, member, unread, preference, stored.at(-1)),
       messages: visible,
       truncated: stored.length > messages.length,
+      sessions: links.map(link => this.sessionView(link)),
       handoffs: handoffs.map((handoff): ChatHandoffView => ({
         threadId: handoff.threadId, state: handoff.state, hops: handoff.hops,
         from: this.memberView({ kind: 'agent', resident: handoff.from }), to: this.memberView({ kind: 'agent', resident: handoff.to }),
@@ -795,6 +814,10 @@ export class SpaceChatController extends TypertRemoteService {
     if ((kind !== 'agent' && kind !== 'human') || typeof id !== 'string'
       || !this.channelCandidates(viewer).some(candidate => candidate.kind === kind && candidate.id === id)) throw invalidRequest('members')
     return kind === 'agent' ? { kind, resident: ResidentId(id) } : { kind, principal: id }
+  }
+
+  private sessionView(link: ChatSessionLink): ChatLinkedSessionView {
+    return { sessionId: link.sessionId, linkedAt: link.linkedAt, by: this.memberView(link.linkedBy) }
   }
 
   private needsYou(channel: ChatChannel, viewer: VerifiedSpaceMember): boolean {

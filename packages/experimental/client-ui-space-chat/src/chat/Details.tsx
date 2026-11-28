@@ -2,9 +2,10 @@
 import { useState, type ReactNode } from 'react'
 import { Button, IconCloseOutlineRegular, Tag, Tooltip, type AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
 import { ChatAvatar } from './ChatPlaceholders.tsx'
+import { SessionChip, sessionStateKey } from './SessionChip.tsx'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
-import type { ChatChannelList, ChatChannelView, ChatMemberView, ChatRunView } from './types.ts'
+import type { ChatChannelList, ChatChannelView, ChatLinkedSessionView, ChatMemberView, ChatRunView } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** One work Session reachable from this conversation. */
@@ -19,11 +20,15 @@ export interface LinkedSession {
  * @param props - the conversation, directory, states, linked sessions, port, and callbacks.
  * @returns the aside landmark.
  */
-export function Details({ channel, list, states, sessions, port, t, accessSignal, onClose, onChanged, onOpenSession, onStop }: {
+export function Details({
+  channel, list, states, sessions, links, onOpenLink, port, t, accessSignal, onClose, onChanged, onOpenSession, onStop,
+}: {
   readonly channel: ChatChannelView
   readonly list: ChatChannelList
   readonly states: Readonly<Record<string, AgentAvatarState>>
   readonly sessions: readonly LinkedSession[]
+  readonly links: readonly ChatLinkedSessionView[]
+  readonly onOpenLink: ((sessionId: string) => void) | undefined
   readonly port: SpaceChatPort
   readonly t: SpaceChatTranslate
   readonly accessSignal: AbortSignal | undefined
@@ -116,7 +121,12 @@ export function Details({ channel, list, states, sessions, port, t, accessSignal
       </section>
       <section className={css.detailBlock}>
         <h3>{t('details.sessions')}</h3>
-        {sessions.length === 0 ? <p className={css.hint}>{t('details.noSessions')}</p> : <ul>
+        {links.length > 0 && <ul>
+          {links.map(link => <li key={link.sessionId}>
+            <SessionChip link={link} state={states[sessionStateKey(link.sessionId)] ?? 'idle'} t={t} onOpen={onOpenLink} />
+          </li>)}
+        </ul>}
+        {sessions.length === 0 && links.length === 0 ? <p className={css.hint}>{t('details.noSessions')}</p> : sessions.length === 0 ? null : <ul>
           {sessions.map(session => <li key={session.run.sessionId}>
             <Button variant="ghost" size="sm" onClick={() => { onOpenSession(session) }}>{t('run.title', { name: session.run.resident.name })}</Button>
           </li>)}

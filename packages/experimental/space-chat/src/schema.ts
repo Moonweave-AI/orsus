@@ -11,7 +11,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, ChannelId, ChatAttachmentId, ChatMessageId,
 } from './types.ts'
-import type { ChatChannel, ChatMessage, ChatPreference, ChatRef } from './types.ts'
+import type { ChatChannel, ChatMessage, ChatPreference, ChatRef, ChatSessionLink } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const channelId = z.string().min(1).transform(value => ChannelId(value))
@@ -97,6 +97,23 @@ export const chatReadDomainSpec = defineDomain({
   version: 1,
   tables: {
     cursor: domainTable<string, ChatMessageId>(messageId),
+  },
+})
+
+/** Durable-row schema of one `chat_link` record. */
+export const chatLinkSchema: z.ZodType<ChatSessionLink> = z.object({
+  channelId,
+  sessionId: z.string().min(1),
+  linkedAt: z.number().int().nonnegative(),
+  linkedBy: memberRefSchema,
+})
+
+/** Work Sessions started from conversations, keyed by the channel and the Session. */
+export const chatLinkDomainSpec = defineDomain({
+  name: 'chat_link',
+  version: 1,
+  tables: {
+    link: domainTable<string, ChatSessionLink>(chatLinkSchema),
   },
 })
 

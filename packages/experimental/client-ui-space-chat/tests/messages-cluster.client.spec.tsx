@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { ReactNode } from 'react'
 import type { AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
-import { SpaceChat, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
+import { SpaceChat, type ChatWorkReference, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
 import type { SpaceChatPort } from '../src/chat/port.ts'
 import { NativeAgentStates } from '../src/chat/NativeRun.tsx'
 import { en } from '../src/chat/locales.ts'
@@ -314,6 +314,54 @@ describe('group conversation', () => {
     fireEvent.click(screen.getByRole('button', { name: en['thread.write'] }))
     fireEvent.click(within(details).getByRole('button', { name: en['details.stopAgent'].replace('{name}', 'Builder') }))
     await waitFor(() => { expect(screen.getByText(en['stop.none'])).toBeTruthy() })
+  })
+})
+
+describe('linked work sessions', () => {
+  const link = { sessionId: 's-1', linkedAt: GENERATED_AT, by: ME }
+  const chipLabel = (state: string) => en['session.chip'].replace('{name}', 'Mika').replace('{state}', en[`state.${state}` as 'state.idle'])
+
+  it('shows the Session state as a chip in the header and the details, and opens the Session', async () => {
+    const scripted = port({ getTimeline: () => Promise.resolve(ok(timeline({ sessions: [link] }))) })
+    const openSession = vi.fn()
+    await open(scripted, { renderSlot: withStates({ 'session:s-1': 'working' }), openSession })
+    const chips = await screen.findAllByRole('button', { name: chipLabel('working') })
+    expect(chips).toHaveLength(1)
+    fireEvent.click(chips[0]!)
+    expect(openSession).toHaveBeenCalledWith('s-1')
+    fireEvent.click(screen.getByRole('button', { name: en['channel.members'].replace('{count}', '3') }))
+    expect(screen.getAllByRole('button', { name: chipLabel('working') })).toHaveLength(2)
+    expect(screen.queryByText(en['details.noSessions'])).toBeNull()
+  })
+
+  it('shows an idle chip as plain text where the Client cannot open Sessions', async () => {
+    await open(port({ getTimeline: () => Promise.resolve(ok(timeline({ sessions: [link] }))) }))
+    expect((await screen.findByText(chipLabel('idle'))).tagName).toBe('SPAN')
+  })
+
+  it('links the Session the Client opened, then rereads the conversation, and reports a refusal', async () => {
+    const answers = [() => Promise.resolve(ok({ ...link })), () => Promise.resolve(rejected('not-member')), () => Promise.reject(new Error('offline'))]
+    const scripted = port({ linkSession: () => answers.shift()?.() ?? Promise.resolve(internal()) })
+    const startWorkSession = vi.fn<(context: ChatWorkReference) => void>()
+    await open(scripted, { startWorkSession })
+    await screen.findByText('Plain text')
+    const start = async (): Promise<void> => {
+      fireEvent.click(screen.getByRole('button', { name: en['work.start'] }))
+      await waitFor(() => { expect(startWorkSession).toHaveBeenCalled() })
+    }
+    await start()
+    const loads = scripted.getTimeline.mock.calls.length
+    startWorkSession.mock.calls[0]![0].onSession?.('s-9')
+    await waitFor(() => { expect(scripted.linkSession).toHaveBeenCalledWith({ channelId: 'chan-1', sessionId: 's-9' }, undefined) })
+    await waitFor(() => { expect(scripted.getTimeline.mock.calls.length).toBeGreaterThan(loads) })
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['work.start'] }).disabled).toBe(false) })
+    await start()
+    startWorkSession.mock.calls[1]![0].onSession?.('s-10')
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reject.not-member'])
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: en['work.start'] }).disabled).toBe(false) })
+    await start()
+    startWorkSession.mock.calls[2]![0].onSession?.('s-11')
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.generic']) })
   })
 })
 

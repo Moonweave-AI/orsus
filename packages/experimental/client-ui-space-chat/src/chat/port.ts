@@ -11,7 +11,7 @@ import type {
   ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatRunReply, ChatRunReplyRequest,
   ChatTimeline, ChatTimelineRequest, ChatOpenDirectRequest, ChatWorkContext, ChatWorkContextRequest,
   ChatCreateGroupRequest, ChatGroupMemberRequest, ChatPreference, ChatPreferenceRequest, ChatSearchRequest, ChatSearchResult,
-  ChatStopHandoffRequest, ChatStopRequest, ChatStopResult, ChatUpdateGroupRequest,
+  ChatStopHandoffRequest, ChatStopRequest, ChatStopResult, ChatUpdateGroupRequest, ChatLinkedSessionView, ChatLinkSessionRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -94,6 +94,13 @@ export interface SpaceChatPort {
    * @returns the thread state, or the failure.
    */
   stopHandoff(request: ChatStopHandoffRequest, signal?: AbortSignal): Promise<RemoteResult<ChatFreezeResult>>
+  /**
+   * Record a work Session started from a conversation, so every member sees its status chip.
+   * @param request - conversation and the new Session id.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the stored link, or the failure.
+   */
+  linkSession(request: ChatLinkSessionRequest, signal?: AbortSignal): Promise<RemoteResult<ChatLinkedSessionView>>
 
   /**
    * Search messages of every conversation the member belongs to.

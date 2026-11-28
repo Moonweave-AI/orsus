@@ -92,6 +92,17 @@ export interface ChatChannel {
   readonly projectionOf?: CircleId | undefined
 }
 
+/** A work Session started from a conversation. Readable only by members of that conversation. */
+export interface ChatSessionLink {
+  readonly channelId: ChannelId
+  /** Session id as the Session Controller names it. */
+  readonly sessionId: string
+  /** Epoch milliseconds when the member linked it. */
+  readonly linkedAt: number
+  /** The human who started the Session. */
+  readonly linkedBy: MemberRef
+}
+
 /** One member's own list preferences for a channel. */
 export interface ChatPreference {
   /** Shown in the Pinned section. */
@@ -380,6 +391,25 @@ export interface SpaceChatService {
    *   than three members.
    */
   removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
+
+  /**
+   * Record that the actor started a work Session from a conversation.
+   * @param channelId - conversation the actor belongs to.
+   * @param sessionId - the new Session; linking the same id again keeps the first record.
+   * @param actor - verified human.
+   * @returns the stored link.
+   * @throws SpaceChatError `not-member` when the actor is not in the conversation.
+   */
+  linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatSessionLink>
+
+  /**
+   * List the work Sessions linked to a conversation.
+   * @param channelId - conversation the actor belongs to.
+   * @param actor - a member of the conversation.
+   * @returns links oldest first.
+   * @throws SpaceChatError `not-member` when the actor is not in the conversation.
+   */
+  sessionLinks(channelId: ChannelId, actor: MemberRef): readonly ChatSessionLink[]
 
   /**
    * Read the actor's list preferences for every channel they changed.

@@ -80,15 +80,21 @@ export function registerSpaceChat(ctx: ClientContext): void {
   // A fresh Session keeps the quoted conversation apart from any blank Session's existing draft.
   const startWorkSession = (): SpaceChatInjected['startWorkSession'] => {
     const workspace = ctx.get('uiWorkspace')
-    return workspace === undefined || !contextChips ? undefined : ({ prompt, label }) => {
+    return workspace === undefined || !contextChips ? undefined : ({ prompt, label, onSession }) => {
       const chip = { source: CONTEXT_SOURCE, ref: prompt, label, clipboardText: label, offset: 0, length: label.length }
-      workspace.startSession(undefined, { prompt: { text: label, references: [chip] }, clearPreviousDraft: true, fresh: true })
+      workspace.startSession(undefined, { prompt: { text: label, references: [chip] }, clearPreviousDraft: true, fresh: true,
+        ...(onSession === undefined ? {} : { onPrepared: (id) => { onSession(id) } }) })
     }
+  }
+  const openSession = (): SpaceChatInjected['openSession'] => {
+    const workspace = ctx.get('uiWorkspace')
+    return workspace === undefined ? undefined : (sessionId) => { workspace.openSession(sessionId as SessionId) }
   }
   const setupSpace = (): void => { ctx.get('uiSpaceNavigateSetup')?.('home') }
   const injected = (): SpaceChatInjected => ({
     port: ctx.remote.chatPage,
     startWorkSession: startWorkSession(),
+    openSession: openSession(),
     memberAccess: ctx.get('uiSpaceMemberAccess'),
     spaces: ctx.get('uiSpaceMembers'),
     setupSpace: ctx.get('uiSpaceNavigateSetup') === undefined ? undefined : setupSpace,
