@@ -243,6 +243,16 @@ describe('ModelSelect reasoning effort', () => {
     expect(screen.queryByRole('group', { name: '模型与推理等级' })).toBeNull()
   })
 
+  it('lists a model under its id when the catalog gives it no display name', () => {
+    const directory = createSnapshotStore(state())
+    act(() => { directory.update((snapshot) => {
+      snapshot.groups = snapshot.groups.map(group => ({ ...group, models: group.models.map(model => ({ ...model, name: ' ' })) }))
+    }) })
+    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} t={t} />)
+    const current = directory.getSnapshot().current
+    expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toContain(current?.model)
+  })
+
   it.each(['model', 'provider'])('hides the saved id and effort when the selected %s disappears', (removed) => {
     const directory = createSnapshotStore(state({ retainedEffort: 'High' }))
     render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()} select={vi.fn()} t={t} />)
@@ -253,6 +263,8 @@ describe('ModelSelect reasoning effort', () => {
     }) })
     const trigger = screen.getByRole('button', { name: '请选择模型' })
     expect(trigger.textContent).toBe('请选择模型')
+    expect(trigger.hasAttribute('data-unavailable')).toBe(true)
+    expect(trigger.getAttribute('title')).toContain(zh['unavailable.reason'])
     expect(directory.getSnapshot().current).toEqual(state().current)
     fireEvent.click(trigger)
     expect(screen.getByRole('status').textContent).toBe(zh['empty.models'])

@@ -1,15 +1,15 @@
 /* Each deeper card is centered 4px above the preceding card and narrows by the
    design's 272/280 ratio. The foreground alone determines the stack height. */
 .stack { position: fixed; z-index: 40; isolation: isolate; width: 280px; max-width: calc(100vw - 16px); }
-.card { position: relative; box-sizing: border-box; width: 100%; padding: 20px; border: 0; border-radius: 16px; background: var(--dsw-specific-input-major); box-shadow: var(--dsw-elevation-panel); color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; z-index: calc(0 - var(--notice-depth)); transform: translateY(calc(-4px * var(--notice-depth))) scaleX(var(--notice-scale)); transform-origin: center top; transition: transform 250ms ease-out; }
+.card { position: relative; box-sizing: border-box; width: 100%; padding: 20px; border: 0; border-radius: var(--dsw-radius-12); background: var(--dsw-specific-input-major); box-shadow: var(--dsw-elevation-panel); color: var(--dsw-text-2); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); z-index: calc(0 - var(--notice-depth)); transform: translateY(calc(-4px * var(--notice-depth))) scaleX(var(--notice-scale)); transform-origin: center top; transition: transform var(--dsw-dur-move) var(--dsw-ease-out); }
 .card[data-front="false"] { position: absolute; inset: 0; height: 100%; overflow: hidden; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
 .copy { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .copy p { margin: 0; white-space: pre-wrap; }
-.title { display: flex; align-items: flex-start; gap: 2px; line-height: 20px; font-weight: 500; }
-.icon { display: flex; flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--dsw-alias-brand-accent); }
-.close { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 4px; border: 0; background: transparent; color: var(--dsw-alias-label-caption); cursor: pointer; }
-.close:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 4px; }
+.title { display: flex; align-items: flex-start; gap: 2px; line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); }
+.icon { display: flex; flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--dsw-text-1); }
+.close { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 4px; border: 0; background: transparent; color: var(--dsw-text-3); cursor: pointer; }
+.close:focus-visible { outline: 2px solid var(--dsw-border-strong); outline-offset: 2px; border-radius: var(--dsw-radius-6); }
 .inline {
   display: flex;
   flex-wrap: wrap;
@@ -17,11 +17,11 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid var(--dsx-hairline);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-settings-card-fill);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-surface);
 }
 
 .inline > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.inline strong { color: var(--dsw-alias-state-success-primary); font: var(--dsx-type-ui); }
-.inline p { margin: 4px 0 0; color: var(--dsx-text-2); font: var(--dsx-type-ui-regular); }
+.inline strong { color: var(--dsw-alias-state-success-primary); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
+.inline p { margin: 4px 0 0; color: var(--dsw-text-2); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }

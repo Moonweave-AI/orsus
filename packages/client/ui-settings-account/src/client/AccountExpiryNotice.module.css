@@ -7,12 +7,12 @@
   box-sizing: border-box;
   margin: 12px auto 0;
   padding: 12px 14px;
-  border: 1px solid var(--dsx-warn-ring);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsx-warn-soft);
-  color: var(--dsx-text-1);
-  font: var(--dsx-type-ui);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14);
 }
-.icon { flex: none; color: var(--dsw-alias-state-warn-label); }
+.icon { flex: none; color: var(--dsw-text-2); }
 .copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.copy span { color: var(--dsx-text-2); }
+.copy span { color: var(--dsw-text-2); }

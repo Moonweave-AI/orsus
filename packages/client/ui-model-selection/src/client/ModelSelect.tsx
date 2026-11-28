@@ -53,6 +53,11 @@ interface EffortChoice {
 }
 
 /** Unplaced portal card: hidden but laid out at a fixed origin so offsetWidth/offsetHeight are real (Menu primitive's measure pass). */
+/** The name a model is listed under: its catalog display name, or its id when the catalog gave none. */
+function displayName(model: { readonly id: string; readonly name: string }): string {
+  return model.name.trim() === '' ? model.id : model.name
+}
+
 const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
 
 /**
@@ -420,10 +425,12 @@ export function ModelSelect(
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
+  const selectionUnavailable = currentChoice === undefined && state.current !== null && state.routable === false
   const modelLabel = waiting
     ? t('trigger.loading')
-    : currentChoice?.model.name
-      ?? t('trigger.fallback')
+    : currentChoice !== undefined
+      ? displayName(currentChoice.model)
+      : t('trigger.fallback')
   const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('trigger.loading')
@@ -439,7 +446,7 @@ export function ModelSelect(
     <span data-provider-id={provider.id} data-model-id={model.id}>
       {renderSlot('conversation.input.model.label', {
         provider, model, placement, selected,
-      }, { fallback: model.name })}
+      }, { fallback: displayName(model) })}
     </span>
   )
   let itemIndex = 0
@@ -468,7 +475,8 @@ export function ModelSelect(
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
-        title={triggerLabel}
+        title={selectionUnavailable ? `${triggerLabel}. ${t('unavailable.reason')}` : triggerLabel}
+        data-unavailable={selectionUnavailable ? '' : undefined}
         aria-busy={busy}
         data-selection-focus={selectionFocus ? '' : undefined}
         onBlur={() => { setSelectionFocus(false) }}
@@ -564,7 +572,7 @@ export function ModelSelect(
                 </div>
               )}
               {state.failures.map(failure => (
-                <div className={css.warning} key={failure.id}>
+                <div className={css.warning} key={failure.id} data-unavailable="">
                   <span>{t('warning.groupLoad', { name: failure.id === 'cantilune-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                 </div>
@@ -601,7 +609,7 @@ export function ModelSelect(
                               else itemRefs.current[index]?.focus()
                             }}
                             key={model.id}
-                            title={model.name}
+                            title={displayName(model)}
                             disabled={busy}
                             onClick={() => { choose({ provider: group.id, model: model.id }) }}
                           >

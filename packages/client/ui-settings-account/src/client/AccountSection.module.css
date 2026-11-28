@@ -5,17 +5,17 @@
   width: 100%;
   min-width: 0;
   padding: 8px 0;
-  font-size: 13px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .card,
 .balanceCard {
   padding: 12px 16px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-alias-settings-card-fill);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-surface);
 }
 
 .card,
@@ -42,11 +42,11 @@
   width: 32px;
   height: 32px;
   overflow: hidden;
-  border-radius: 50%; corner-shape: round;
-  color: var(--dsw-alias-label-tertiary);
-  background: var(--dsw-alias-bg-skeleton);
+  border-radius: var(--dsw-radius-full); corner-shape: round;
+  color: var(--dsw-text-3);
+  background: var(--dsw-bg-sunken);
 }
-.avatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: 50%; corner-shape: round; }
+.avatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
 
 .identityCopy {
   display: flex;
@@ -55,22 +55,22 @@
 }
 
 .name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--dsw-font-size-14);
+  font-weight: var(--dsw-font-weight-medium);
 }
 
 .status,
 .secondary,
 .unavailable {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 .balance { display: flex; flex-direction: column; gap: 12px; }
 .walletHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.walletHead h3 { margin: 0; font: var(--dsx-type-section); }
-.walletHead p { margin: 2px 0 0; font: var(--dsx-type-ui-regular); color: var(--dsx-text-3); }
-.walletKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; margin: 0; padding: 16px; border: 1px solid var(--dsx-hairline); border-radius: var(--dsw-radius-lg); }
-.walletKpis dt { font: var(--dsx-type-meta); color: var(--dsx-text-3); }
-.walletKpis dd { margin: 4px 0 0; font: var(--dsx-type-card); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.walletHead h3 { margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); }
+.walletHead p { margin: 2px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-3); }
+.walletKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; margin: 0; padding: 16px; border: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-12); }
+.walletKpis dt { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
+.walletKpis dd { margin: 4px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: var(--dsw-font-weight-medium); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balance > .status { margin: 0; }
 
 .balanceCard {
@@ -80,13 +80,14 @@
 }
 
 .row {
-  min-height: 40px;
-  padding: 6px 0;
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
   box-sizing: border-box;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .divider {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .links,
@@ -107,63 +108,63 @@
   height: 36px;
   min-width: 58px;
   padding: 0 14px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
-  font-size: 14px;
-  line-height: 22px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   text-decoration: none;
   white-space: nowrap;
 }
 
 .linkButton {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   background: transparent;
 }
 
 .linkButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .topUpConfirm {
   border-color: transparent;
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-text-1);
+  color: var(--dsw-bg-canvas);
 }
 
-.topUpConfirm:hover { background: var(--dsw-alias-button-primary-hover); }
+.topUpConfirm:hover { background: var(--dsw-text-2); }
 
 .linkButton:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-border-strong);
   outline-offset: 2px;
 }
 
 /* A failed wallet read keeps its muted copy, but as a link: the user can still
    inspect the balance on Platform through the same destination as Usage. */
 .unavailableLink {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .unavailableLink:hover {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .unavailableLink:focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: 2px solid var(--dsw-border-strong);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--dsw-radius-6);
 }
 
 .primary {
-  color: var(--dsw-alias-label-primary-foreground);
-  background: var(--dsw-alias-button-primary-fill);
-  font-weight: 500;
+  color: var(--dsw-bg-canvas);
+  background: var(--dsw-text-1);
+  font-weight: var(--dsw-font-weight-medium);
   border-color: transparent;
 }
 
 .primary:hover {
-  background: var(--dsw-alias-button-primary-hover);
+  background: var(--dsw-text-2);
 }
 
 .signedOut {
@@ -175,7 +176,7 @@
   margin-bottom: -16px;
   padding-bottom: 8px;
   box-sizing: border-box;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .signedOutContent {
@@ -198,27 +199,27 @@
 }
 
 .signedOutTitle {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
 }
 
 .signedOutDescription {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-13);
 }
 
 .signInButton {
   min-width: 72px;
-  font-weight: 500;
+  font-weight: var(--dsw-font-weight-medium);
 }
 
 .amount {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  font-size: 18px;
-  line-height: 28px;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-20);
   font-weight: 510;
 }
 
@@ -227,7 +228,7 @@
   white-space: pre;
 }
 
-.accountInfo { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 22px; text-decoration: none; }
+.accountInfo { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-14); text-decoration: none; }
 
 .bonusValue {
   display: flex;

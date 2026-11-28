@@ -140,8 +140,15 @@
 }
 
 .warning {
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-state-warn-label);
+  /* A provider that did not load is unavailable, not a failure of this menu: dimmed text, one retry action. */
+  background: transparent;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}
+
+.trigger[data-unavailable] {
+  color: var(--dsw-text-3);
 }
 
 .retry {
