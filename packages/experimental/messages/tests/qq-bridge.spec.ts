@@ -165,6 +165,39 @@ it('resumes recent-message catchup across restart while older history has a sepa
   }
 })
 
+it('reports an error when the bridge rejects a history request', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'qq-history-failed-'))
+  const socket = join(home, 'rpc.sock')
+  const server = createServer((connection) => {
+    connection.on('error', () => {})
+    connection.once('data', (data) => {
+      const request = JSON.parse(data.toString()) as Record<string, unknown>
+      let result: unknown
+      if (request.method === 'status') result = { account: '123', events: 0, epoch: 'epoch' }
+      else if (request.method === 'events') result = []
+      else if (request.method === 'contacts') result = { info: { changedList: [{ chatType: 1, peerUid: 'peer', msgSeq: '5' }] } }
+      else result = { result: 1, errMsg: 'denied' }
+      connection.end(JSON.stringify({ result }) + '\n')
+    })
+  })
+  await new Promise<void>(resolve => server.listen(socket, resolve))
+  const capture = new QQBridgeCapture({ enabled: true, account: '123', socket,
+    intervalMs: 10, requestTimeoutMs: 1000, responseBytes: 65536, historyPages: 1 }, {
+    async control(method) {
+      if (method === 'source_checkpoints') return { sources: [] }
+      throw new Error('unexpected_ingest')
+    },
+  }, [])
+  try {
+    await expect.poll(() => capture.health().error).toBe('qq_bridge_history_unavailable')
+    expect(capture.health().state).toBe('error')
+  } finally {
+    await capture.close()
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve() }))
+    await rm(home, { recursive: true })
+  }
+})
+
 it('commits the history cursor after a rejected download and recovers the attachment after restart', async () => {
   const home = await mkdtemp(join(tmpdir(), 'qq-media-recovery-'))
   const socket = join(home, 'bridge.sock')

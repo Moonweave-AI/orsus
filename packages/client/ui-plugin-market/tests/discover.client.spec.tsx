@@ -78,7 +78,8 @@ const READY: DiscoverState = {
   listing: { url: A, query: INITIAL_QUERY, status: 'ready', value: LISTING, answered: INITIAL_QUERY, failure: null }, editing: false, draft: '', saving: false, sourceFailure: null,
 }
 
-function renderTab(state: Partial<DiscoverState> = {}, dictionary: Record<PluginMarketLocaleKey, string> = en) {
+function renderTab(state: Partial<DiscoverState> = {}, dictionary: Record<PluginMarketLocaleKey, string> = en,
+  installedBundle?: DiscoverSectionProps['installedBundle']) {
   const store = createSnapshotStore<DiscoverState>({ ...READY, ...state })
   const language = dictionary === en ? 'en' : 'zh'
   const locale = createSnapshotStore<LocaleSnapshot>({ active: language, locales: [], revision: 0 })
@@ -90,7 +91,7 @@ function renderTab(state: Partial<DiscoverState> = {}, dictionary: Record<Plugin
   const install = vi.fn()
   const openPackage = vi.fn()
   const props = {
-    t: translator(dictionary), install, openPackage, ...actions,
+    t: translator(dictionary), install, openPackage, ...actions, ...installedBundle === undefined ? {} : { installedBundle },
     resolveText: (text: string | Record<string, string>) => typeof text === 'string' ? text : text[language] ?? text.en,
     useDiscover: bindSnapshotSelector(store),
     useLocale: bindSnapshotSelector(locale),
@@ -113,6 +114,19 @@ const pick = (name: string): void => { fireEvent.click(screen.getByRole('menuite
 const closeSheet = (): void => { fireEvent.click(screen.getAllByRole('button', { name: en.close }).at(-1)!) }
 
 describe('DiscoverSection', () => {
+  it('shows an enable switch on an installed entry when the host controls its bundle, and keeps Install for others', () => {
+    const setEnabled = vi.fn()
+    renderTab({}, en, name => name === 'dsh-b'
+      ? { enabled: false, disabled: false, title: 'Bundle off', setEnabled }
+      : undefined)
+    const toggle = card('dsh-b').getByRole('switch', { name: 'Enable dsh-b' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(toggle)
+    expect(setEnabled).toHaveBeenCalledWith(true)
+    expect(card('dsh-c').queryByRole('switch')).toBeNull()
+    expect(card('dsh-a').queryByRole('switch')).toBeNull()
+  })
+
   it('shows the list skeleton until the sources are read, and a retry when they cannot be', () => {
     const { actions, set } = renderTab({ status: 'loading' })
     expect(actions.ensure).toHaveBeenCalledOnce()

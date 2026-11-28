@@ -1534,4 +1534,16 @@ describe('a Session with a read denial', () => {
     expect(execute).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })
+
+  it('tells the model when an unconfined executor runs a Session that has only the Host-secret protection', async () => {
+    const ctx = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: spillDir })
+    const agent = await registerFakeAgent(ctx, 'protected-session')
+    const result = await call(ctx, 'bash', { command: 'echo ran', description: 'print' }, agent)
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('[Harness secret read protection is absent for this command]')
+    expect(text(result)).toContain('ran')
+    await ctx.fiber.dispose()
+  })
 })

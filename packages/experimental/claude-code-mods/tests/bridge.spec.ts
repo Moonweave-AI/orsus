@@ -984,7 +984,7 @@ describe('post-execute interplay and prompt rewrites with images', () => {
     const adapter = new MockAdapter([
       toolCallResponse('c1', 'echo', { command: 'a' }), textResponse('one'),
       toolCallResponse('c2', 'echo', { command: 'b' }), textResponse('two'),
-      textResponse('three'), textResponse('four'),
+      textResponse('three'), textResponse('four'), textResponse('five'), textResponse('six'), textResponse('seven'),
     ])
     const h = await harness([mod], adapter)
     h.ctx.tools.register(echoTool('echo'))
@@ -1018,6 +1018,11 @@ describe('post-execute interplay and prompt rewrites with images', () => {
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'from a plugin' }], source: { kind: 'user-question-reply', callId: ToolCallIdOf('q2'), outcome: 'answered' } }))
     await agent.whenIdle()
     expect(entered().at(-1)).toEqual([{ type: 'text', text: 'from a plugin' }])
+    // A human message without text keeps its own object while the next one carries the rewritten text.
+    agent.inject(createUserMessage({ content: [image], source: { kind: 'user' } }))
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'typed' }], source: { kind: 'user' } }))
+    await agent.whenIdle()
+    expect(entered().slice(-2)).toEqual([[image], [{ type: 'text', text: 'rewritten: typed' }]])
   })
 })
 

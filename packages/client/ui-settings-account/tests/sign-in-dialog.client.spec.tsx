@@ -277,3 +277,23 @@ it('waits for confirmed recovery steps and rejects a wrong code without leaving 
   expect(props.recovery.resetPassword).toHaveBeenLastCalledWith('code-test-1', 'new-password')
   expect(screen.getByRole('status').textContent).toBe(en.resetSuccess)
 })
+
+it('counts the resend cooldown down each second and re-enables resending when it ends', async () => {
+  vi.useFakeTimers()
+  try {
+    const props = mount(null)
+    props.recovery.requestPasswordReset.mockResolvedValueOnce(3)
+    fireEvent.click(screen.getByRole('button', { name: en.forgotPassword }))
+    fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'member@example.com' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.resetSend })) })
+    expect(screen.getByRole('button', { name: 'Resend in 3s' }).hasAttribute('disabled')).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByRole('button', { name: 'Resend in 2s' }).hasAttribute('disabled')).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByRole('button', { name: 'Resend in 1s' }).hasAttribute('disabled')).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByRole('button', { name: en.resetResend }).hasAttribute('disabled')).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})

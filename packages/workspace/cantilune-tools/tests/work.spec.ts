@@ -290,6 +290,18 @@ it('rechecks project delegation inside the serialized writer before changing its
   expect(registry.getPage(project.projectId)?.title).toBe('Before')
 })
 
+it('assigns a task page that has no task metadata yet and creates its metadata on assignment', async () => {
+  const { registry, spaceId, ownerId, capabilities } = await boot()
+  const work = await capabilities(ownerId, 'human')
+  const page = (await registry.createPage({ spaceId, title: 'Bare task', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })).page
+  expect(registry.snapshot(spaceId, ownerId).taskMeta.some(item => item.pageId === page.id)).toBe(false)
+  const current = object(await work.taskQuery({ spaceId, view: 'get', taskId: page.id }, signal))
+  const updated = object(await work.taskApply({ spaceId, action: 'update', taskId: page.id, expectedRevision: number(current['revision']),
+    requestId: 'assign-bare', assignee: { principalId: ownerId } }, signal))
+  expect(updated['assigneeId']).toBe(ownerId)
+  expect(registry.snapshot(spaceId, ownerId).taskMeta.find(item => item.pageId === page.id)).toMatchObject({ ownerPrincipalId: ownerId })
+})
+
 it('limits project task and participant statistics to delegated task and Agent visibility before pagination', async () => {
   const { registry, graph, spaceId, ownerId } = await boot()
   const project = await registry.applyProject({ spaceId, actorId: ownerId, action: 'create', requestId: 'project', project: { title: 'Research' } })

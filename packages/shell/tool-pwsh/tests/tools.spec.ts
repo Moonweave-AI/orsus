@@ -629,6 +629,30 @@ describe('per-call sandbox policy resolution', () => {
   })
 })
 
+describe('a Session with read protection on an unconfined executor', () => {
+  it('is refused when a read denial applies, and the command does not run', async () => {
+    const { ctx, bash } = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SandboxPolicyService, {})
+    ctx.sandboxPolicy.restrictReads(() => ({ roots: [tmpdir()], files: [], allow: [] }))
+    const agent = await registerFakeAgent(ctx, 'restricted-session')
+    const result = await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'say hi' }, agent)
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('the unconfined shell executor cannot enforce that; the command was not run')
+    expect(bash.requests).toEqual([])
+  })
+
+  it('tells the model that only the Host-secret protection is absent', async () => {
+    const { ctx } = await setup()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SandboxPolicyService, {})
+    const agent = await registerFakeAgent(ctx, 'protected-session')
+    const result = await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'say hi' }, agent)
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('[Harness secret read protection is absent for this command]')
+  })
+})
+
 describe('sandbox escalation through ctx.approval', () => {
   const escalate = {
     command: 'Write-Output ok',

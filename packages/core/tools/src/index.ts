@@ -1175,7 +1175,7 @@ export class ToolRuntime extends Service {
     const dispose = this.ctx.effect(() => {
       this.effects.set(definition, entry)
       return () => {
-        if (this.effects.get(definition) === entry) this.effects.delete(definition)
+        this.effects.delete(definition)
       }
     }, 'tools.attestEffect()')
     return () => { void dispose() }
