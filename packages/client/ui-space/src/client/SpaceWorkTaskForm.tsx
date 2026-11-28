@@ -144,7 +144,7 @@ export function WorkTaskForm({ snapshot, actions, t, parentId, avatars, error, i
         <SpaceValuePicker t={t} label={t('task.assignee')} value={personId} locked={busy}
           options={[{ id: '', label: t('work.page.unassigned'), icon: null }, ...members.map(person => ({
             id: person.id, label: person.name,
-            icon: person.kind === 'ai' ? <IconAgentPresetOutlineRegular size={15} /> : <Avatar avatar={person.avatar} name={person.name}
+            icon: person.kind === 'ai' ? <IconAgentPresetOutlineRegular size={15} /> : <Avatar kind="human" avatar={person.avatar} name={person.name}
               src={person.avatar.kind === 'image' ? avatars[person.avatar.blobId] : undefined} />,
           }))]} onSelect={(value) => { change(setPersonId, value) }} />
         <small>{t('work.page.taskAssigneeHint')}</small>

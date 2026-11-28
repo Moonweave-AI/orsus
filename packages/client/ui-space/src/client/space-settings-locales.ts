@@ -199,7 +199,7 @@ export const en = {
   'space.homeNoDatabase': 'Create a database to organize Space records.',
   'space.viewCount': '{count} views',
   'space.viewCount.one': '1 view',
-  'space.treeTitle': 'Space · {name}',
+  'space.treeTitle': '空间 · {name}',
   'space.treeAddChild': 'New page inside {title}',
   'space.overview': 'Space overview',
   'space.searchAll': 'Search documents & databases in this Space…',

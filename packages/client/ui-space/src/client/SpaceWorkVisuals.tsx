@@ -60,7 +60,7 @@ export function AvatarStack({ people, limit = 3, label }: {
   if (people.length === 0) return null
   return <span className={css.stack} role="img" aria-label={label}>
     {people.slice(0, limit).map(person => <span className={css.stackItem} key={person.id}>
-      <Avatar avatar={person.avatar} name={person.name} src={person.src} /></span>)}
+      <Avatar kind={person.kind} avatar={person.avatar} name={person.name} src={person.src} /></span>)}
     {people.length <= limit ? null : <span className={css.stackMore} aria-hidden="true">+{people.length - limit}</span>}
   </span>
 }

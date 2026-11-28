@@ -142,7 +142,7 @@ export function WorkBoard({ tasks, allTasks, snapshot, avatars, t, canCreate, ca
                 {due == null ? null : <time dateTime={due}>
                   <IconClockOutlineRegular size={13} />{new Date(due).toLocaleDateString(appLocale(),
                     { month: 'short', day: 'numeric', timeZone: 'UTC' })}</time>}
-                {owner === undefined ? null : <Avatar avatar={owner.avatar} name={owner.name}
+                {owner === undefined ? null : <Avatar kind={owner.kind === 'ai' ? 'agent' : 'human'} avatar={owner.avatar} name={owner.name}
                   src={owner.avatar.kind === 'image' ? avatars[owner.avatar.blobId] : undefined} />}</span>}
             </button>
           </article>

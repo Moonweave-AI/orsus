@@ -1530,3 +1530,4 @@
 .trashEmpty > p { margin: 0; }
 .trashEmpty > button { margin-block-start: 12px; }
 .trashSweep { color: var(--dsw-alias-state-error-primary); }
+.avatarSlot { display: inline-flex; flex: none; }

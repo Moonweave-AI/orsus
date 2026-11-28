@@ -126,7 +126,7 @@ Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage' | 'openOrigin'> & {
       {day === previousDay ? null : <h3 className={css.date}><time dateTime={item.at}>
         {new Date(item.at).toLocaleDateString(appLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</time></h3>}
       <article className={css.row} data-tone={marker.tone}>
-        <div className={css.identity}><Avatar avatar={member?.avatar ?? { kind: 'monogram' }} name={display.actor}
+        <div className={css.identity}><Avatar kind={member?.kind === 'human' ? 'human' : 'agent'} avatar={member?.avatar ?? { kind: 'monogram' }} name={display.actor}
           src={member?.avatar.kind === 'image' ? avatars[member.avatar.blobId] : undefined} />
         <span className={css.marker} data-tone={marker.tone} aria-hidden="true"><Icon size={12} /></span></div>
         <div className={css.content}><div className={css.header}><strong>{display.actor}</strong><span>{display.action}</span>

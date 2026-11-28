@@ -245,6 +245,15 @@ function Workbench(props: WorkbenchProps) {
   const dashboard = snapshot === null || selection.mode !== 'projects' || isProjectDetail ? null
     : workProjectDashboard({ projects, shown: matchingProjects, tasks, snapshot, avatars: screen.avatars, now, t, onOpen: openProject })
   const Planner = props.plannerCalendar?.()
+  const inlineParent = snapshot !== null && (project?.projectId ?? taskProject?.projectId ?? null) !== null
+    && snapshot.creatableParentPageIds.includes((project?.projectId ?? taskProject?.projectId) as string)
+    ? (project?.projectId ?? taskProject?.projectId) as string : null
+  const createInline = async (title: string): Promise<boolean> => {
+    if (inlineParent === null || snapshot === null) return false
+    const id = await actions.createTeamTask({ title, description: '', parentId: inlineParent, priority: 0, dueAt: null, assignee: null,
+      ...(snapshot.projects.some(item => item.projectId === inlineParent) ? { projectId: inlineParent } : {}) }, randomUUID())
+    return id !== null
+  }
   const taskMode = selection.mode === 'tasks'
   const closeTaskPage = (): void => { actions.setTeamSelection({ taskId: null }) }
   const taskBar = <header className={pageCss.taskBar} data-window-drag>
@@ -378,7 +387,8 @@ function Workbench(props: WorkbenchProps) {
                       : taskView === 'timeline' || taskView === 'calendar' ? <WorkTaskDates tasks={matchingTasks} snapshot={snapshot} t={t} onSelect={selectTask}
                         calendar={taskView === 'calendar'} />
                         : <WorkTaskList tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t} grouping={grouping}
-                          selected={null} onSelect={selectTask} />}
+                          selected={null} onSelect={selectTask} actions={actions}
+                          {...(inlineParent === null ? {} : { onCreate: createInline })} />}
             </section>
           </>}
       </>}
@@ -703,7 +713,7 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
                   const member = people.find(person => person.id === participant.principalId)
                   if (member === undefined) return null
                   return <div className={css.person} key={member.id}>
-                    <Avatar avatar={member.avatar} name={member.name} src={member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined} />
+                    <Avatar kind="human" avatar={member.avatar} name={member.name} src={member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined} />
                     <span>{member.name}<small>{participantRole(participant) || member.responsibility}</small>
                     </span>
                   </div>

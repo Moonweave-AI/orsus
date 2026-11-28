@@ -186,13 +186,13 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       <dt>{t('task.assignee')}</dt><dd>
         {!workLayout || !canWrite || !assignable || activeRun !== undefined || resource.status !== 'live'
           ? <>{owner === undefined && listed === undefined && person === undefined ? null
-            : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
+            : <Avatar kind={owner === undefined && listed === undefined ? 'human' : 'agent'} avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
           <span>{ownerName}</span></>
           : <SpaceValuePicker t={t} label={t('task.assignee')} value={task.assigneeId ?? ''} locked={pending}
             options={[{ id: '', label: t('work.page.unassigned'), icon: null },
               ...candidates.map(member => ({ id: member.id, label: member.name,
                 icon: member.kind === 'ai' ? <IconAgentPresetOutlineRegular size={15} />
-                  : <Avatar avatar={member.avatar} name={member.name}
+                  : <Avatar kind="human" avatar={member.avatar} name={member.name}
                     src={member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined} /> })),
               ...(task.assigneeId === null || candidates.some(member => member.id === task.assigneeId) ? []
                 : [{ id: task.assigneeId, label: ownerName, icon: null }])]}

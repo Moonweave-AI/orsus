@@ -15,6 +15,7 @@ export interface ParticipantAvatar {
   readonly name: string
   readonly avatar: TeamMemberIdentity['avatar']
   readonly src: string | undefined
+  readonly kind: 'human' | 'agent'
 }
 
 /**
@@ -84,7 +85,7 @@ export function nextMilestone(project: ProjectOverview): string | null {
 }
 
 /** Identity facts of one active member as listed by `teamMembers`. */
-export type TeamMemberIdentity = Pick<ReturnType<typeof teamMembers>[number], 'id' | 'name' | 'avatar'>
+export type TeamMemberIdentity = Pick<ReturnType<typeof teamMembers>[number], 'id' | 'name' | 'avatar' | 'kind'>
 
 /**
  * Resolve project participants to renderable avatars in project order.
@@ -100,7 +101,7 @@ export function participantAvatars(project: ProjectOverview, members: readonly T
     const member = byId.get(participant.principalId)
     if (member === undefined) return []
     return [{ id: member.id, name: member.name, avatar: member.avatar,
-      src: member.avatar.kind === 'image' ? avatars[member.avatar.blobId] : undefined }]
+      src: member.avatar.kind === 'image' ? avatars[member.avatar.blobId] : undefined, kind: member.kind === 'ai' ? 'agent' as const : 'human' as const }]
   })
 }
 

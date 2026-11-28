@@ -1,13 +1,18 @@
 /** Work task lists, calendar, timeline and assignee load over authorized task records. */
 import { appLocale } from './format-locale.ts'
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Button, EmptyState, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
+import { Button, EmptyState, Input, IconWarningOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
   IconClockOutlineRegular, StateDot, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import { teamMembers } from '@moonweaveai/dsh-space/types'
+import { TASK_STATUSES, teamMembers, transitionTask } from '@moonweaveai/dsh-space/types'
+import type { TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { TeamTask } from '@moonweaveai/dsh-space/types'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
-import type { SpaceScreen } from './store.ts'
+import type { SpaceActions, SpaceScreen } from './store.ts'
+import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
+import { TaskStatusField } from './SpacePage.tsx'
+import { taskAssigneeCandidates, workDueOptions } from './SpaceWorkTaskForm.tsx'
 import { workTaskOpen } from './SpaceWorkDashboard.tsx'
 import css from './SpaceWorkPages.module.css'
 
@@ -26,7 +31,13 @@ const getState = (task: TeamTask): State => task.group === 'needsAttention' || t
   : task.status === 'done' || task.status === 'cancelled' ? task.status
     : task.group === 'inProgress' ? 'active' : 'todo'
 
-function stepFocus(event: KeyboardEvent<HTMLDivElement>): void {
+function stepFocus(event: KeyboardEvent<HTMLDivElement>, toggle?: (id: string, on?: true) => void): void {
+  const target = event.target instanceof HTMLElement ? event.target.dataset['workTaskRow'] : undefined
+  if (target !== undefined && toggle !== undefined && !event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'x') {
+    event.preventDefault()
+    toggle(target)
+    return
+  }
   const down = event.key === 'ArrowDown' || event.key === 'j'
   const up = event.key === 'ArrowUp' || event.key === 'k'
   if ((!down && !up) || event.altKey || event.ctrlKey || event.metaKey) return
@@ -34,15 +45,39 @@ function stepFocus(event: KeyboardEvent<HTMLDivElement>): void {
   const index = rows.findIndex(row => row === event.target)
   if (index < 0) return
   event.preventDefault()
-  rows[Math.max(0, Math.min(rows.length - 1, index + (down ? 1 : -1)))]?.focus()
+  const next = rows[Math.max(0, Math.min(rows.length - 1, index + (down ? 1 : -1)))]
+  if (event.shiftKey && toggle !== undefined && target !== undefined) {
+    toggle(target, true)
+    const nextId = next?.dataset['workTaskRow']
+    if (nextId !== undefined) toggle(nextId, true)
+  }
+  next?.focus()
 }
 
+/** Bulk-safe status targets: transitions that need no acceptance, cancellation, review or run preparation prompt. */
+const BULK_STATUSES: readonly TaskStatus[] = TASK_STATUSES.filter(status => status !== 'done' && status !== 'cancelled'
+  && status !== 'review' && status !== 'running')
+
 /** @param props - current task scope, persisted records, grouping and selection. @returns collapsible task rows. */
-export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, selected }: ViewsProps & {
+export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, selected, actions, onCreate }: ViewsProps & {
   avatars: SpaceScreen['avatars']
   grouping: WorkGroup
   selected: string | null
+  /** Space operations behind inline edits and bulk changes; the list is read-only without them. */
+  actions?: SpaceActions
+  /** Create a task from the inline row; absent hides the row. Resolves to whether the task was created. */
+  onCreate?: (title: string) => Promise<boolean>
 }) {
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const toggle = (id: string, on?: true): void => {
+    setChecked((current) => {
+      const next = new Set(current)
+      if (on === true || !next.has(id)) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
   const people = teamMembers(snapshot)
   const project = (task: TeamTask) => snapshot.projects.find(candidate => candidate.projectId
     === snapshot.taskRelations.find(relation => relation.taskPageId === task.id)?.primaryProjectId)
@@ -78,39 +113,111 @@ export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, 
     }
     group.tasks.push(task)
   }
-  return <div onKeyDown={stepFocus}>{[...groups].map(([id, group]) => group.tasks.length === 0 ? null : <TaskGroup key={`${grouping}:${id}`} label={group.label}
-    initialOpen={group.state !== 'cancelled' && group.state !== 'done'} count={group.tasks.length} state={group.state}>
-    {group.tasks.map((task) => {
-      const assignee = owner(task)
-      const ownerAvatar = assignee?.avatar
-      const due = snapshot.pages.find(page => page.id === task.id)?.dueAt
-      const dueLabel = due == null ? '' : new Date(due).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' })
-      const value = priority(task)
-      const projectTitle = project(task)?.title
-      const state = stateOf(task)
-      const facts = [stateLabel(state), projectTitle, value > 0 ? priorityLabel(value) : null, dueLabel, assignee?.name]
-        .filter(Boolean).join(' · ')
-      return <button className={css.taskRow} type="button" data-work-task-row key={task.id} aria-current={selected === task.id ? true : undefined}
-        aria-label={task.title} aria-description={facts} data-assignee-kind={assignee?.kind}
-        data-metadata={projectTitle !== undefined || value > 0 || due != null || undefined} onClick={() => { onSelect(task.id) }}>
-        <StateDot className={css.taskState} appearance="step" state={task.status === 'failed' ? 'error'
-          : TONES[state === 'review' ? 'attention' : state]} size={16} />
-        <strong className={css.taskTitle} title={task.title}>{task.title}</strong>
-        <span className={css.taskProject} title={projectTitle}>{projectTitle}</span>
-        <span className={css.taskPriority} data-priority={value > 0 ? value : undefined}
-          title={value > 0 ? priorityLabel(value) : undefined}>
-          {value <= 0 ? null : value === 4 ? <b aria-hidden="true">!</b> : <span aria-hidden="true">
-            {[1, 2, 3].map(level => <i key={level} data-filled={level <= value || undefined} />)}
-          </span>}
-        </span>
-        <time className={css.taskDue} dateTime={due ?? undefined}>
-          {due == null ? null : <><IconClockOutlineRegular size={12} />{dueLabel}</>}
-        </time>
-        <span className={css.taskAssignee}>{assignee === undefined || ownerAvatar === undefined ? null
-          : <Avatar name={assignee.name} avatar={ownerAvatar} src={ownerAvatar.kind === 'image' ? avatars[ownerAvatar.blobId] : undefined} />}</span>
-      </button>
-    })}
-  </TaskGroup>)}</div>
+  const editable = (task: TeamTask): boolean => actions !== undefined && snapshot.creatableParentPageIds.includes(task.id)
+    && snapshot.pages.find(page => page.id === task.id)?.locked !== true
+  const assignees = taskAssigneeCandidates(snapshot)
+  const bulk = tasks.filter(task => checked.has(task.id) && editable(task))
+  const bulkStatuses = BULK_STATUSES.filter(next => bulk.length > 0 && bulk.every((task) => {
+    const status = snapshot.pages.find(page => page.id === task.id)?.status ?? 'draft'
+    return !task.human && transitionTask(status, next, false) === 'ok'
+  }))
+  const runBulk = async (write: (task: TeamTask) => Promise<void>): Promise<void> => {
+    setBulkBusy(true)
+    try {
+      for (const task of bulk) await write(task)
+      setChecked(new Set())
+    } finally { setBulkBusy(false) }
+  }
+  return <div onKeyDown={(event) => { stepFocus(event, toggle) }}>
+    {checked.size === 0 || actions === undefined ? null : <div className={css.bulkBar} role="toolbar" aria-label={t('work.list.selected', { count: checked.size })}>
+      <strong>{t('work.list.selected', { count: checked.size })}</strong>
+      {bulkStatuses.length === 0 ? null : <SpaceValuePicker t={t} label={t('work.list.bulkStatus')} value="" locked={bulkBusy}
+        options={bulkStatuses.map(next => ({ id: next, label: t(`status.${next}`), icon: null }))}
+        onSelect={(next) => { void runBulk(task => actions.transition(task.id, next)) }} />}
+      {bulk.length === 0 ? null : <SpaceValuePicker t={t} label={t('work.list.bulkAssignee')} value="" locked={bulkBusy}
+        options={[{ id: '', label: t('work.page.unassigned'), icon: null }, ...assignees.map(member => ({ id: member.id, label: member.name, icon: null }))]}
+        onSelect={(id) => { void runBulk(task => actions.assignTask(task.id, id || null)) }} />}
+      <Button size="sm" variant="ghost" onClick={() => { setChecked(new Set()) }}>{t('work.list.clearSelection')}</Button>
+    </div>}
+    {[...groups].map(([id, group]) => group.tasks.length === 0 ? null : <TaskGroup key={`${grouping}:${id}`} label={group.label}
+      initialOpen={group.state !== 'cancelled' && group.state !== 'done'} count={group.tasks.length} state={group.state}>
+      {group.tasks.map((task) => {
+        const assignee = owner(task)
+        const ownerAvatar = assignee?.avatar
+        const due = snapshot.pages.find(page => page.id === task.id)?.dueAt
+        const dueLabel = due == null ? '' : new Date(due).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' })
+        const value = priority(task)
+        const projectTitle = project(task)?.title
+        const state = stateOf(task)
+        const facts = [stateLabel(state), projectTitle, value > 0 ? priorityLabel(value) : null, dueLabel, assignee?.name]
+          .filter(Boolean).join(' · ')
+        const page = snapshot.pages.find(item => item.id === task.id)
+        const agreement = snapshot.taskMeta.find(item => item.pageId === task.id)
+        const canEdit = actions !== undefined && editable(task) && page !== undefined
+        const running = snapshot.runs.some(run => run.taskPageId === task.id && run.endedAt === null)
+        const assignable = page?.status !== 'review' && page?.status !== 'done' && page?.status !== 'cancelled'
+        && agreement?.verificationFor == null && !running
+        return <div className={css.taskItem} key={task.id} data-checked={checked.has(task.id) || undefined}>
+          <button className={css.taskRow} type="button" data-work-task-row={task.id} aria-current={selected === task.id ? true : undefined}
+            aria-label={task.title} aria-description={facts} data-assignee-kind={assignee?.kind}
+            data-metadata={projectTitle !== undefined || value > 0 || due != null || undefined}
+            onClick={(event) => { if (event.metaKey || event.ctrlKey) toggle(task.id); else onSelect(task.id) }}>
+            <StateDot className={css.taskState} appearance="step" state={task.status === 'failed' ? 'error'
+              : TONES[state === 'review' ? 'attention' : state]} size={16} />
+            <strong className={css.taskTitle} title={task.title}>{task.title}</strong>
+            <span className={css.taskProject} title={projectTitle}>{projectTitle}</span>
+            <span className={css.taskPriority} data-priority={value > 0 ? value : undefined}
+              title={value > 0 ? priorityLabel(value) : undefined}>
+              {value <= 0 ? null : value === 4
+                ? <IconWarningOutlineRegular size={14} aria-label={priorityLabel(value)} /> : priorityLabel(value)}
+            </span>
+            <time className={css.taskDue} dateTime={due ?? undefined}>
+              {due == null ? null : <><IconClockOutlineRegular size={12} />{dueLabel}</>}
+            </time>
+            <span className={css.taskAssignee}>{assignee === undefined || ownerAvatar === undefined ? null
+              : <Avatar kind={assignee.kind === 'ai' ? 'agent' : 'human'} name={assignee.name} avatar={ownerAvatar}
+                src={ownerAvatar.kind === 'image' ? avatars[ownerAvatar.blobId] : undefined} />}</span>
+          </button>
+          {!canEdit ? null : <div className={css.taskActions} role="group" aria-label={t('work.list.rowActions', { title: task.title })}>
+            {task.human ? null : <TaskStatusField page={page} hasRun={running} actions={actions} t={t} />}
+            {!assignable ? null : <SpaceValuePicker t={t} label={t('task.assignee')} value={task.assigneeId ?? ''} locked={false}
+              options={[{ id: '', label: t('work.page.unassigned'), icon: null }, ...assignees.map(member => ({ id: member.id, label: member.name, icon: null })),
+                ...(task.assigneeId === null || assignees.some(member => member.id === task.assigneeId) ? []
+                  : [{ id: task.assigneeId, label: assignee?.name ?? task.assigneeId, icon: null }])]}
+              onSelect={(id) => { if (id !== (task.assigneeId ?? '')) void actions.assignTask(task.id, id || null) }} />}
+            <SpaceValuePicker t={t} label={t('teams.peek.due')} value={page.dueAt ?? ''} locked={false}
+              options={workDueOptions(new Date(), page.dueAt, t)} onSelect={(next) => { void actions.setDue(next || null, task.id) }} />
+            <SpaceValuePicker t={t} label={t('task.priority')} value={String(value)} locked={false}
+              options={([0, 1, 2, 3, 4] as const).map(level => ({ id: String(level), label: priorityLabel(level), icon: null }))}
+              onSelect={(next) => {
+                const level = Number(next)
+                if (level === value) return
+                void actions.saveAgreement({ priority: level }, agreement?.revision ?? 1, task.id,
+                  { priority: agreement?.priority ?? null })
+              }} />
+          </div>}
+        </div>
+      })}
+    </TaskGroup>)}
+    {onCreate === undefined ? null : <InlineTaskRow t={t} onCreate={onCreate} />}
+  </div>
+}
+
+function InlineTaskRow({ t, onCreate }: { readonly t: SpaceTranslate; readonly onCreate: (title: string) => Promise<boolean> }) {
+  const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  return <div className={css.createRow}>
+    <Input value={title} disabled={busy} aria-label={t('work.list.createLabel')} placeholder={t('work.list.createPlaceholder')}
+      onChange={(event) => { setTitle(event.target.value); setFailed(false) }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing || title.trim() === '' || busy) return
+        event.preventDefault()
+        setBusy(true)
+        void onCreate(title.trim()).then((created) => { if (created) setTitle(''); else setFailed(true) }).finally(() => { setBusy(false) })
+      }} />
+    {failed ? <small role="alert">{t('work.list.createFailed')}</small> : null}
+  </div>
 }
 
 function TaskGroup({ label, state, count, initialOpen, children }: {
@@ -167,7 +274,7 @@ export function WorkTaskLoad({ tasks, snapshot, avatars, t, onPerson, compact = 
       return <button type="button" className={compact ? css.compactLoad : css.loadRow} key={person.id}
         onClick={() => { onPerson(person.id) }}>
         <span className={css.loadPerson} data-assignee-kind={person.kind}>
-          <Avatar avatar={person.avatar} name={person.name} src={person.avatar.kind === 'image' ? avatars[person.avatar.blobId] : undefined} />
+          <Avatar kind={person.kind === 'ai' ? 'agent' : 'human'} avatar={person.avatar} name={person.name} src={person.avatar.kind === 'image' ? avatars[person.avatar.blobId] : undefined} />
           <strong>{person.name}</strong>
         </span>
         {compact ? <span>{t('work.page.loadCount', { count: count?.total ?? 0 })}</span> : <>

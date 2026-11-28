@@ -27,11 +27,11 @@ it('renders a status chip with its tone and text', () => {
 })
 
 it('stacks a bounded number of participants and counts the rest', () => {
-  const people = ['Ada', 'Bo', 'Cy', 'Di'].map(name => ({ id: name, name, avatar: { kind: 'monogram' as const }, src: undefined }))
+  const people = ['Ada', 'Bo', 'Cy', 'Di'].map(name => ({ id: name, name, avatar: { kind: 'monogram' as const }, src: undefined, kind: 'human' as const }))
   const { rerender } = render(<AvatarStack people={people} limit={2} label="Ada, Bo, Cy, Di" />)
-  expect(screen.getByRole('img', { name: 'Ada, Bo, Cy, Di' }).textContent).toBe('ABD'.slice(0, 2) + '+2')
+  expect(screen.getByRole('img', { name: 'Ada, Bo, Cy, Di' }).textContent).toBe('ADBO+2')
   rerender(<AvatarStack people={people.slice(0, 2)} label="Ada, Bo" />)
-  expect(screen.getByRole('img', { name: 'Ada, Bo' }).textContent).toBe('AB')
+  expect(screen.getByRole('img', { name: 'Ada, Bo' }).textContent).toBe('ADBO')
   rerender(<AvatarStack people={[]} label="nobody" />)
   expect(screen.queryByRole('img')).toBeNull()
 })

@@ -52,8 +52,8 @@ it('names the first unaccepted milestone', () => {
 })
 
 it('resolves participants to active members and cached avatar images', () => {
-  const members = [{ id: 'img', name: 'Ada', avatar: { kind: 'image' as const, blobId: 'blob' } },
-    { id: 'plain', name: 'Bo', avatar: { kind: 'monogram' as const } }]
+  const members = [{ id: 'img', name: 'Ada', kind: 'human' as const, avatar: { kind: 'image' as const, blobId: 'blob' } },
+    { id: 'plain', name: 'Bo', kind: 'ai' as const, avatar: { kind: 'monogram' as const } }]
   const value = project({ participants: ['img', 'plain', 'missing'].map(participant) })
   expect(participantAvatars(value, members, { blob: 'data:ada' }).map(item => [item.name, item.src])).toEqual([['Ada', 'data:ada'], ['Bo', undefined]])
   expect(participantAvatars(value, members, {})[0]?.src).toBeUndefined()

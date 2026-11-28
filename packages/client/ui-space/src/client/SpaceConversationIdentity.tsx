@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-client-ui-space/client/SpaceConversationIdentity
  */
 
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar as DsAvatar, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { AgentRecord } from '@moonweaveai/dsh-api-space-controller/types'
 import type { SpaceInjected } from './index.ts'
@@ -19,16 +19,18 @@ export function Avatar({
   avatar,
   name,
   src,
+  kind = 'agent',
+  size = 24,
 }: {
   readonly avatar: AgentRecord['avatar']
   readonly name: string
   readonly src: string | undefined
+  /** Agents render as rounded squares and people as circles, matching every other surface. */
+  readonly kind?: 'human' | 'agent'
+  readonly size?: 20 | 24 | 28 | 32
 }) {
-  return (
-    <span className={css.avatar} aria-hidden="true">
-      {avatar.kind === 'emoji' ? <SpaceIconValue value={avatar.value} size={20} /> : src === undefined ? name.slice(0, 1) : <img src={src} alt="" />}
-    </span>
-  )
+  return <span className={css.avatarSlot} aria-hidden="true"><DsAvatar kind={kind} name={name} size={size} {...(src === undefined ? {} : { src })}
+    {...(avatar.kind === 'emoji' ? { artwork: <SpaceIconValue value={avatar.value} size={Math.round(size * 0.7)} /> } : {})} /></span>
 }
 
 /** Agent identity at the beginning of a consecutive run of that agent's replies. */
