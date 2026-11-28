@@ -1,4 +1,5 @@
 /** An agent's working surface exposes real conversations, assignments, and execution records. */
+import { appLocale } from './format-locale.ts'
 import { useEffect, useState } from 'react'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, IconNewChatOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -75,17 +76,18 @@ export function SpaceAgentWorkspace({
     {runs.length === 0 ? <p className={css.empty}>{t('agent.workspace.noActivity')}</p> : (expandedRuns ? runs : runs.slice(0, 5)).map((run, index) => {
       const task = tasks.find(page => page.id === run.taskPageId)
       const previous = runs[index - 1]
-      const day = new Date(run.startedAt).toLocaleDateString()
+      const day = new Date(run.startedAt).toLocaleDateString(appLocale())
       const outcome = spaceRunLabel(run, snapshot.acceptances, t)
       return <div key={run.id}>
-        {previous !== undefined && new Date(previous.startedAt).toLocaleDateString() === day ? null : <h3 className={css.runDate}>
-          {new Date(run.startedAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</h3>}
+        {previous !== undefined
+          && new Date(previous.startedAt).toLocaleDateString(appLocale()) === day ? null : <h3 className={css.runDate}>
+            {new Date(run.startedAt).toLocaleDateString(appLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</h3>}
         <article className={css.run}>
           <div className={css.runIdentity}><Avatar avatar={agent.avatar} name={agent.name}
             src={agent.avatar.kind === 'image' ? avatars[agent.avatar.blobId] : undefined} />
           <span aria-hidden="true"><IconClockOutlineRegular size={12} /></span></div>
           <div className={css.runContent}><div className={css.runHeader}><strong>{agent.name}</strong><span>{outcome}</span>
-            <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>
+            <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleTimeString(appLocale(), { hour: 'numeric', minute: '2-digit' })}</time></div>
           <div className={css.runBody}><button type="button" className={css.taskLink} onClick={() => { onOpenPage(run.taskPageId) }}>{task?.title ?? t('task.new')}</button>
             <p className={css.path}>{spacePagePath(snapshot.pages, run.taskPageId)}</p>
             {run.sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {

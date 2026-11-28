@@ -11,10 +11,10 @@
   width: 100%;
   padding: 6px 8px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .list {
@@ -40,9 +40,9 @@
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   cursor: pointer;
 }
 
@@ -66,14 +66,14 @@
 
 .kind {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .empty {
   margin: 0;
   padding: 8px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .avatar {
@@ -85,7 +85,7 @@
   height: 24px;
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   font-weight: 500;
 }
 
@@ -95,5 +95,5 @@
 }
 
 .avatar[data-kind='agent'] {
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
 }

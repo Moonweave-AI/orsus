@@ -1,4 +1,5 @@
 /** Work task lists, calendar, timeline and assignee load over authorized task records. */
+import { appLocale } from './format-locale.ts'
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button, EmptyState, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
   IconClockOutlineRegular, StateDot, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
@@ -26,12 +27,14 @@ const getState = (task: TeamTask): State => task.group === 'needsAttention' || t
     : task.group === 'inProgress' ? 'active' : 'todo'
 
 function stepFocus(event: KeyboardEvent<HTMLDivElement>): void {
-  if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey) return
+  const down = event.key === 'ArrowDown' || event.key === 'j'
+  const up = event.key === 'ArrowUp' || event.key === 'k'
+  if ((!down && !up) || event.altKey || event.ctrlKey || event.metaKey) return
   const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-work-task-row]')]
   const index = rows.findIndex(row => row === event.target)
   if (index < 0) return
   event.preventDefault()
-  rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+  rows[Math.max(0, Math.min(rows.length - 1, index + (down ? 1 : -1)))]?.focus()
 }
 
 /** @param props - current task scope, persisted records, grouping and selection. @returns collapsible task rows. */
@@ -81,7 +84,7 @@ export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, 
       const assignee = owner(task)
       const ownerAvatar = assignee?.avatar
       const due = snapshot.pages.find(page => page.id === task.id)?.dueAt
-      const dueLabel = due == null ? '' : new Date(due).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      const dueLabel = due == null ? '' : new Date(due).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' })
       const value = priority(task)
       const projectTitle = project(task)?.title
       const state = stateOf(task)
@@ -204,7 +207,7 @@ export function WorkTaskDates({ tasks, snapshot, t, onSelect, calendar }: ViewsP
   const timeline = dueTasks.filter(({ task, due }) => Date.parse(task.startedAt ?? task.createdAt) < end && Date.parse(due) >= start)
   const fraction = (at: number): string => `${(at - start) / (end - start) * 100}%`
   const selectedTasks = dueTasks.filter(({ due }) => due.slice(0, 10) === selectedDay)
-  const selectedLabel = new Date(`${selectedDay}T00:00:00.000Z`).toLocaleDateString(undefined,
+  const selectedLabel = new Date(`${selectedDay}T00:00:00.000Z`).toLocaleDateString(appLocale(),
     { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
   const shiftMonth = (offset: number): void => {
     const next = monthDate(anchor, offset)
@@ -214,7 +217,7 @@ export function WorkTaskDates({ tasks, snapshot, t, onSelect, calendar }: ViewsP
   }
   return <>
     <header className={css.calendarNav}>
-      <strong>{anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong>
+      <strong>{anchor.toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' })}</strong>
       <div>
         <Tooltip label={t('work.page.timelineBefore')}><Button size="sm" variant="ghost" aria-label={t('work.page.timelineBefore')}
           onClick={() => { shiftMonth(-1) }}><IconChevronLeftOutlineRegular size={14} /></Button></Tooltip>
@@ -227,13 +230,13 @@ export function WorkTaskDates({ tasks, snapshot, t, onSelect, calendar }: ViewsP
       </div>
     </header>
     {calendar ? <><div className={css.calendar}>
-      {days.slice(0, 7).map(day => <span key={day.getDay()} className={css.calendarWeekday}>{day.toLocaleDateString(undefined, { weekday: 'short' })}</span>)}
+      {days.slice(0, 7).map(day => <span key={day.getDay()} className={css.calendarWeekday}>{day.toLocaleDateString(appLocale(), { weekday: 'short' })}</span>)}
       {days.map((day) => {
         const date = displayDay(day)
         return <div key={date} data-outside={day.getMonth() !== anchor.getMonth() || undefined} data-today={date === today || undefined}
           data-selected={date === selectedDay || undefined}>
           <button type="button" className={css.calendarDay} aria-pressed={date === selectedDay}
-            aria-label={day.toLocaleDateString(undefined, { dateStyle: 'full' })} onClick={() => { setSelectedDay(date) }}>
+            aria-label={day.toLocaleDateString(appLocale(), { dateStyle: 'full' })} onClick={() => { setSelectedDay(date) }}>
             <time dateTime={date}>{day.getDate()}</time></button>
           {dueTasks.filter(({ due }) => due.slice(0, 10) === date).map(({ task }) => <Button size="sm" variant="ghost"
             key={task.id} aria-label={task.title} title={task.title} onClick={() => { onSelect(task.id) }}>{task.title}</Button>)}

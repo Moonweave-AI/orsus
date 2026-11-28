@@ -1,4 +1,5 @@
 /** Pure presentation facts for the projects and tasks workbench: tones, saved views, progress, and participants. */
+import { appLocale } from './format-locale.ts'
 import type { ProjectOverview, TeamTask, teamMembers } from '@moonweaveai/dsh-space/types'
 
 /** Status tone shared by status icons, chips, progress rings, and health marks. */
@@ -113,7 +114,7 @@ const UNITS = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['ho
  */
 export function relativeTime(iso: string, now: number): string {
   const seconds = Math.round((Date.parse(iso) - now) / 1000)
-  const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' })
+  const formatter = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'auto', style: 'short' })
   const unit = UNITS.find(([, size]) => Math.abs(seconds) >= size)
   return unit === undefined ? formatter.format(Math.trunc(seconds / 60) || 0, 'minute') : formatter.format(Math.trunc(seconds / unit[1]), unit[0])
 }

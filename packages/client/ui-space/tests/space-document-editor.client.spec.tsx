@@ -661,7 +661,7 @@ describe('Markdown document structure', () => {
       render(<article className={pageCss.sheet}><SpaceDocumentEditor
         {...documentProps([{ id: 'heading', type: 'heading', level: 2, text: 'Document heading' }], [])} /></article>)
       const heading = screen.getByRole('heading', { level: 2, name: 'Document heading' })
-      expect(getComputedStyle(heading).fontSize).toBe('22px')
+      expect(getComputedStyle(heading).fontSize).toBe('var(--dsw-font-size-20)')
     } finally { style.remove() }
   })
 })

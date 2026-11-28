@@ -1,4 +1,5 @@
 /** Projects and tasks over the authorized Space ledger and its execution surfaces. */
+import { appLocale } from './format-locale.ts'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, EmptyState, Input, Menu, MenuItemButton, Pill, SegmentedTabs, Sheet, StateDot, Toast, Tooltip, IconPlusOutlineRegular,
@@ -243,6 +244,7 @@ function Workbench(props: WorkbenchProps) {
   }
   const dashboard = snapshot === null || selection.mode !== 'projects' || isProjectDetail ? null
     : workProjectDashboard({ projects, shown: matchingProjects, tasks, snapshot, avatars: screen.avatars, now, t, onOpen: openProject })
+  const Planner = props.plannerCalendar?.()
   const taskMode = selection.mode === 'tasks'
   const closeTaskPage = (): void => { actions.setTeamSelection({ taskId: null }) }
   const taskBar = <header className={pageCss.taskBar} data-window-drag>
@@ -362,20 +364,21 @@ function Workbench(props: WorkbenchProps) {
                 onAdd={() => { startCreation('task') }} canCreate={canCreate} canManage={canManage} error={screen.error}
                 onSaveLimits={(boardWipLimits, revision) => actions.saveSettings({ boardWipLimits }, revision)}
                 onStart={id => props.humanTask(id, 'start')} />
-                : matchingTasks.length === 0 ? <EmptyState className={pageCss.nothing ?? ''} icon={<IconChecklistOutlineRegular size={24} />}
-                  title={t(tasks.length === 0 ? 'workbench.noTasksYet' : 'workbench.emptyView')}
-                  body={t(tasks.length === 0 ? 'workbench.noTasksHint' : 'work.page.clearHint')}
-                  primary={tasks.length === 0 ? newTask : <Button onClick={() => {
-                    setAssignee('')
-                    setTaskFilter('all')
-                    actions.setTeamSelection({ taskProjectFilterId: null, taskQuery: '' })
-                  }}>{t('workbench.clearFilter')}</Button>} />
-                  : taskView === 'workload' ? <WorkTaskLoad tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t}
-                    onPerson={(id) => { setAssignee(id); setTaskView('list') }} />
-                    : taskView === 'timeline' || taskView === 'calendar' ? <WorkTaskDates tasks={matchingTasks} snapshot={snapshot} t={t} onSelect={selectTask}
-                      calendar={taskView === 'calendar'} />
-                      : <WorkTaskList tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t} grouping={grouping}
-                        selected={null} onSelect={selectTask} />}
+                : taskView === 'calendar' && Planner !== undefined ? <Planner initialMode="month" />
+                  : matchingTasks.length === 0 ? <EmptyState className={pageCss.nothing ?? ''} icon={<IconChecklistOutlineRegular size={24} />}
+                    title={t(tasks.length === 0 ? 'workbench.noTasksYet' : 'workbench.emptyView')}
+                    body={t(tasks.length === 0 ? 'workbench.noTasksHint' : 'work.page.clearHint')}
+                    primary={tasks.length === 0 ? newTask : <Button onClick={() => {
+                      setAssignee('')
+                      setTaskFilter('all')
+                      actions.setTeamSelection({ taskProjectFilterId: null, taskQuery: '' })
+                    }}>{t('workbench.clearFilter')}</Button>} />
+                    : taskView === 'workload' ? <WorkTaskLoad tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t}
+                      onPerson={(id) => { setAssignee(id); setTaskView('list') }} />
+                      : taskView === 'timeline' || taskView === 'calendar' ? <WorkTaskDates tasks={matchingTasks} snapshot={snapshot} t={t} onSelect={selectTask}
+                        calendar={taskView === 'calendar'} />
+                        : <WorkTaskList tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t} grouping={grouping}
+                          selected={null} onSelect={selectTask} />}
             </section>
           </>}
       </>}
@@ -728,7 +731,7 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
             <strong>{item.title}</strong>
             <small>{item.detail}</small>
           </span>
-          <time dateTime={item.at}>{new Date(item.at).toLocaleDateString()}</time>
+          <time dateTime={item.at}>{new Date(item.at).toLocaleDateString(appLocale())}</time>
         </button>)}
         {recent.length <= recentLimit ? null : <Button size="sm" variant="ghost" onClick={() => { setRecentLimit(value => value + 5) }}>{t('teams.more')}</Button>}
       </section>}

@@ -11,6 +11,7 @@ import type { SpaceInjected } from './index.ts'
 import { SpaceIdentityTile } from './SpaceSettings.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
 import { spaceDirectory, type SpaceDirectoryPage } from './ordinary-navigation.ts'
+import { displayPageTitle } from './page-title.ts'
 import css from './SpaceSidebar.module.css'
 
 type SwitcherProps = Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'navigate'> & { readonly wide: boolean }
@@ -74,7 +75,7 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
   const trashed = snapshot?.pages.filter(page => page.lifecycle === 'trashed').length ?? 0
   const reading = (screen.surface ?? 'page') === 'page'
   const create = (parentId: string | null): void => {
-    void actions.createPage('content', t('page.new'), parentId).then((created) => {
+    void actions.createPage('content', '', parentId).then((created) => {
       if (!created) return
       if (parentId !== null) setSpaceBranchOpen(parentId, true)
       navigate('page')
@@ -85,11 +86,11 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
     onClick={() => { openPage(page.id) }}>
     {page.icon !== null ? <SpaceIconValue value={page.icon} size={14} /> : page.organizationRole === 'database'
       ? <IconDatabaseOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
-    <span>{page.title}</span>
+    <span>{displayPageTitle(page.title, t('page.new'))}</span>
   </button>
   const add = (page: SpaceDirectoryPage): ReactNode => snapshot?.creatableParentPageIds.includes(page.id) === true
-    && <button type="button" className={css.add} aria-label={t('space.treeAddChild', { title: page.title })}
-      title={t('space.treeAddChild', { title: page.title })} onClick={() => { create(page.id) }}>
+    && <button type="button" className={css.add} aria-label={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })}
+      title={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })} onClick={() => { create(page.id) }}>
       <IconPlusOutlineRegular size={13} />
     </button>
   return <nav className={css.sections} aria-label={t('nav.label')}>
@@ -111,7 +112,7 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
           return <li key={page.id}>
             <div className={css.item}>
               {children.length > 0 && <button type="button" className={css.branch} aria-expanded={expanded}
-                aria-label={t(expanded ? 'nav.collapse' : 'nav.expand', { title: page.title })}
+                aria-label={t(expanded ? 'nav.collapse' : 'nav.expand', { title: displayPageTitle(page.title, t('page.new')) })}
                 onClick={() => { setSpaceBranchOpen(page.id, !expanded) }}>
                 {expanded ? <IconChevronDownOutlineRegular size={11} /> : <IconChevronRightOutlineRegular size={11} />}
               </button>}

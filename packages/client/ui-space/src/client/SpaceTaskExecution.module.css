@@ -1,10 +1,10 @@
 .dialog { width: min(560px, 100%); min-width: 0; max-height: 100%; background: var(--dsw-alias-bg-base); }
 .scrollContent { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.content { display: grid; gap: 16px; min-width: 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
+.content { display: grid; gap: 16px; min-width: 0; color: var(--dsw-alias-label-primary); font-size: var(--dsw-font-size-13); line-height: 1.6; }
 .description { margin: 0; color: var(--dsw-alias-label-secondary); }
 .task { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .task > svg { flex: none; margin-top: 3px; color: var(--dsw-alias-label-secondary); }
-.task h3 { margin: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.5; font-weight: 500; }
+.task h3 { margin: 0; overflow-wrap: anywhere; font-size: var(--dsw-font-size-16); line-height: 1.5; font-weight: 500; }
 .facts { display: grid; gap: 0; margin: 0; padding: 8px 0; border-block: 0.5px solid var(--dsw-alias-border-l1); }
 .facts > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 32px; padding: 4px 0; }
 .facts dt { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); }

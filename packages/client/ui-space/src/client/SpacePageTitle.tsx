@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button, Input, MarkdownText } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTitleDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
+import { displayPageTitle } from './page-title.ts'
 import css from './SpacePageTitle.module.css'
 
 /**
@@ -52,7 +53,7 @@ export function SpacePageTitle({ title, draft, label, className, row = false, t,
       <div className={className} role="textbox" tabIndex={0} aria-label={label}
         onFocus={() => { onDraft(title, title); setEditing(true) }}
         onClick={(event) => { event.preventDefault(); onDraft(title, title); setEditing(true) }}>
-        <MarkdownText text={title} variant="compact" labels={{
+        <MarkdownText text={displayPageTitle(title, t('page.new'))} variant="compact" labels={{
           code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') },
           footnotes: t('markdown.footnotes'),
         }} />

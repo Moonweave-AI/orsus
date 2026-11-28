@@ -17,9 +17,9 @@
   color: var(--dsw-alias-label-primary);
   background: var(--dsx-cat-indigo-tint);
 }
-.brand strong { font-size: 22px; line-height: 28px; font-weight: 500; }
+.brand strong { font-size: var(--dsw-font-size-20); line-height: 28px; font-weight: 500; }
 .brand svg { align-self: center; color: var(--dsw-alias-brand-accent); }
-.brand p { max-width: 36ch; margin: 0; font-size: 16px; line-height: 24px; }
+.brand p { max-width: 36ch; margin: 0; font-size: var(--dsw-font-size-16); line-height: 24px; }
 .memberLoginLayout { grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); }
 .memberLoginBrand {
   position: relative;
@@ -65,7 +65,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-static-neutral-00);
 }
 .brandArt { position: relative; flex: 1; min-height: 252px; }
@@ -79,7 +79,7 @@
 .joinMain { display: grid; place-items: center; min-width: 0; padding: 36px 22px; }
 .flowForm { display: grid; gap: 14px; width: min(100%, 440px); }
 .joinLayout:not(.memberLoginLayout) .flowForm { width: min(100%, 380px); }
-.flowForm h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; font-weight: 500; overflow-wrap: anywhere; }
+.flowForm h1 { margin: 0 0 4px; font-size: var(--dsw-font-size-24); line-height: 32px; font-weight: 500; overflow-wrap: anywhere; }
 .flowForm p { margin: 0; color: var(--dsw-alias-label-secondary); }
 .flowForm .failure { color: var(--dsw-alias-state-error-primary); }
 .methodTabs {
@@ -101,7 +101,7 @@
   gap: 6px;
   padding: 12px;
   border: 1px solid var(--dsx-hairline);
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-sunken);
 }
 .ssoStatus p:first-child {
@@ -136,7 +136,7 @@
   align-items: start;
   gap: 10px;
   min-height: 40px;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   cursor: pointer;
 }
 .sharingChoice input { margin: 3px 0 0; accent-color: var(--dsw-alias-brand-accent); }
@@ -145,6 +145,6 @@
 .sharingConfirmation { display: grid; justify-items: start; gap: 8px; }
 .sharingConfirmationActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sharingLink { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
-.sharingChoices p { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.sharingChoices p { margin: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-alias-label-secondary); }
 .sharingNamed { display: grid; gap: 8px; margin-block-start: 12px; }
 .sharingNamed summary { margin-block-end: 10px; cursor: pointer; }

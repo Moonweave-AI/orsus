@@ -1,4 +1,5 @@
 /** The Work board moves tasks through existing authorized human lifecycle actions. */
+import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
 import { Button, Input, StateDot, Tooltip, IconClockOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { teamMembers, type TeamTask } from '@moonweaveai/dsh-space/types'
@@ -138,8 +139,9 @@ export function WorkBoard({ tasks, allTasks, snapshot, avatars, t, canCreate, ca
                 {priority > 0 ? <BoardPriority priority={priority} t={t} /> : null}</span>
               {project === undefined ? null : <small className={css.boardProject}><StateDot state="idle" size={6} />{project.title}</small>}
               {due == null && owner === undefined ? null : <span className={css.boardTaskFooter} data-assignee-kind={owner?.kind}>
-                {due == null ? null : <time dateTime={due}><IconClockOutlineRegular size={13} />{new Date(due).toLocaleDateString(undefined,
-                  { month: 'short', day: 'numeric', timeZone: 'UTC' })}</time>}
+                {due == null ? null : <time dateTime={due}>
+                  <IconClockOutlineRegular size={13} />{new Date(due).toLocaleDateString(appLocale(),
+                    { month: 'short', day: 'numeric', timeZone: 'UTC' })}</time>}
                 {owner === undefined ? null : <Avatar avatar={owner.avatar} name={owner.name}
                   src={owner.avatar.kind === 'image' ? avatars[owner.avatar.blobId] : undefined} />}</span>}
             </button>

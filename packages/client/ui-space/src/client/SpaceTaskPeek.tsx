@@ -1,4 +1,5 @@
 /** Compact task detail with the authorized agreement, execution history, and outputs. */
+import { appLocale } from './format-locale.ts'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
@@ -208,7 +209,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
         locked={pending} onSelect={(value) => { void actions.setDue(value || null, taskId) }} />
         : <Input className={css.propertyInput ?? ''} type="date" aria-label={t('teams.peek.due')} value={page.dueAt?.slice(0, 10) ?? ''}
           onChange={(event) => { void actions.setDue(event.target.value === '' ? null : `${event.target.value}T00:00:00.000Z`, taskId) }} />
-        : page?.dueAt == null ? t('teams.none') : <time dateTime={page.dueAt}>{new Date(page.dueAt).toLocaleDateString(undefined, { timeZone: 'UTC' })}</time>}</dd>
+        : page?.dueAt == null ? t('teams.none') : <time dateTime={page.dueAt}>{new Date(page.dueAt).toLocaleDateString(appLocale(), { timeZone: 'UTC' })}</time>}</dd>
       <dt>{t('task.priority')}</dt><dd>{!canWrite ? priority ?? t('teams.none') : workLayout ?
         <SpaceValuePicker t={t} label={t('task.priority')} value={String(priority ?? 0)} locked={agreementDraft?.status === 'saving'}
           options={[...([0, 1, 2, 3, 4] as const).map(id => ({ id: String(id), label: t(`work.page.priority.${id}`), icon: null })),
@@ -327,7 +328,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               <div className={css.field}><h4>{t('task.criteria')}</h4><p>{agreement?.acceptanceCriteria || t('teams.notSet')}</p></div>
               {task?.humanSubmission == null ? null : <div className={css.field}><h4>{t('teams.submission')}</h4>
                 <p>{task.humanSubmission.note}</p><time className={css.secondary} dateTime={task.humanSubmission.submittedAt}>
-                  {new Date(task.humanSubmission.submittedAt).toLocaleString()}</time></div>}
+                  {new Date(task.humanSubmission.submittedAt).toLocaleString(appLocale())}</time></div>}
               {plans.length === 0 ? null : <div className={css.field}><h4>{t('teams.milestones')}</h4>
                 <ul className={css.milestones}>
                   {plans.map(item => <li key={item.id}><StateDot appearance="step" state={item.state === 'accepted' ? 'done' : 'idle'} />
@@ -350,7 +351,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
           <ol className={css.timeline}>
             {taskTimeline(task).map(event => <li key={event.key} data-kind={event.key}>
               <span className={css.timelineLabel}>{t(TIMELINE_LABEL[event.key])}</span>
-              <time dateTime={event.at} title={new Date(event.at).toLocaleString()}>{relativeTime(event.at, now)}</time></li>)}
+              <time dateTime={event.at} title={new Date(event.at).toLocaleString(appLocale())}>{relativeTime(event.at, now)}</time></li>)}
           </ol>
           {!workLayout ? null : <SpaceRevisionHistory pageId={taskId} history={screen.revisionHistory?.pageId === taskId
             ? screen.revisionHistory : null} actions={actions} t={t} />}
@@ -386,7 +387,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                 <div className={css.executionHeader}><strong className={css.runState}>
                   <StateDot state={accepted ? 'done' : executing ? 'ongoing' : run.phase === 'failed' ? 'error' : run.phase === 'submitted' ? 'warning' : 'idle'} />{label}</strong>
                 <time dateTime={run.startedAt}><IconClockOutlineRegular size={13} />
-                  {new Date(run.startedAt).toLocaleString()}</time></div>
+                  {new Date(run.startedAt).toLocaleString(appLocale())}</time></div>
                 {!workLayout || !executing && run.phase !== 'submitted' ? null : <progress className={css.executionProgress}
                   aria-label={t('teams.progress')} max={1} value={run.phase === 'submitted' ? 1 : undefined} />}
                 {!workLayout || !executing && (run.endedAt === null || run.phase === 'submitted') ? null
@@ -480,15 +481,16 @@ ResourceReader & Pick<SpaceInjected, 't'> & {
         { started: metrics.startedSteps, completed: metrics.completedSteps })}</p>}
       {latest === null || latest.elapsedMs === null && !executing ? null : <RunDuration t={t} step
         start={latest.startedAt} end={latest.elapsedMs === null ? null : latest.startedAt + latest.elapsedMs} />}
-      {metrics.tokens === null ? null : <p>{t(metrics.tokens === 1 ? 'work.task.runTokens.one' : 'work.task.runTokens', { count: metrics.tokens.toLocaleString() })}</p>}
-      {metrics.costUsd === null ? null : <p>{t('work.task.runCost', { cost: new Intl.NumberFormat(undefined, {
+      {metrics.tokens === null ? null : <p>{t(metrics.tokens === 1 ? 'work.task.runTokens.one' : 'work.task.runTokens', { count: metrics.tokens.toLocaleString(appLocale()) })}</p>}
+      {metrics.costUsd === null ? null : <p>{t('work.task.runCost', { cost: new Intl.NumberFormat(appLocale(), {
         style: 'currency', currency: 'USD', maximumSignificantDigits: 6,
       }).format(metrics.costUsd) })}</p>}
     </div>
     <ol className={`${css.timeline} ${css.runActivity}`} aria-label={t('work.task.runActivity')}>
       {activity.filter(event => Number.isFinite(event.at.getTime())).map(event => <li key={event.kind} data-kind={event.kind}>
         <span className={css.timelineLabel}>{event.label}</span>
-        <time dateTime={event.at.toISOString()} title={event.at.toLocaleString()}>{event.at.toLocaleTimeString()}</time>
+        <time dateTime={event.at.toISOString()} title={event.at.toLocaleString(appLocale())}
+        >{event.at.toLocaleTimeString(appLocale())}</time>
       </li>)}
     </ol>
   </>

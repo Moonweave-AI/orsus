@@ -1,4 +1,5 @@
 /** Task creation sheet over Space's authorized create command. */
+import { appLocale } from './format-locale.ts'
 import { useId, useRef, useState } from 'react'
 import { Button, Input, Sheet, IconAgentPresetOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
@@ -20,10 +21,10 @@ export function workDueOptions(now: Date, dueAt: string | null, t: SpaceTranslat
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
     const id = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString()
     const relative = days === 0 ? t('workbench.projectMap.today') : days === 1 ? t('work.page.tomorrow') : t('work.page.days', { count: days })
-    return { id, label: `${relative} · ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`, icon: null }
+    return { id, label: `${relative} · ${date.toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' })}`, icon: null }
   })]
   if (dueAt !== null && !choices.some(choice => choice.id === dueAt)) {
-    choices.push({ id: dueAt, label: new Date(dueAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }), icon: null })
+    choices.push({ id: dueAt, label: new Date(dueAt).toLocaleDateString(appLocale(), { dateStyle: 'medium', timeZone: 'UTC' }), icon: null })
   }
   return choices
 }

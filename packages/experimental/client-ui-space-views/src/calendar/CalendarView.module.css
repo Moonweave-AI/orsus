@@ -8,7 +8,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 18px;
 }
 
@@ -25,7 +25,7 @@
   min-width: 0;
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -55,7 +55,7 @@
   font: inherit;
   background: transparent;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   cursor: pointer;
 }
 
@@ -106,14 +106,14 @@
   gap: 2px 12px;
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
 .note {
   margin: 0;
   padding: 4px 8px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-secondary);
 }
@@ -125,7 +125,7 @@
   gap: 8px;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -136,14 +136,14 @@
 .heading {
   margin: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 20px;
 }
 
 .hint {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -152,7 +152,7 @@
   flex-direction: column;
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-12);
   overflow: hidden;
 }
 
@@ -164,7 +164,7 @@
 .columnHeader {
   padding: 4px 8px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   background: var(--dsw-alias-bg-layer-1);
 }
@@ -217,17 +217,17 @@
 }
 
 .dayNumber {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
 .todayTag {
   padding: 0 4px;
   color: var(--dsw-alias-label-primary);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-12);
   line-height: 16px;
   border: 1px solid var(--dsw-alias-brand-accent);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
 }
 
 .cell[data-today='true'] .dayNumber {
@@ -242,10 +242,10 @@
   gap: 4px;
   min-width: 0;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-specific-bubble);
 }
 
@@ -260,19 +260,19 @@
 .continued {
   flex: none;
   color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-12);
   line-height: 16px;
 }
 
 .tag {
   padding: 0 4px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
 }
 
 .more {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   text-decoration: underline;
 }
@@ -285,7 +285,7 @@
   min-width: 0;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-specific-bubble);
 }
 
@@ -303,7 +303,7 @@
   gap: 8px;
   margin: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 20px;
 }
 
@@ -335,7 +335,7 @@
   margin: 0;
   padding: 8px 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
 }
 

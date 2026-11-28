@@ -13,15 +13,15 @@
 .tab button:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
 .dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-brand-primary); }
 .toolbar { display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
-.path { min-width: 120px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.path { min-width: 120px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); }
 .modes { flex: none; width: 210px; max-width: 100%; }
-.note { flex-shrink: 0; margin: 0; padding: 4px 12px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.note { flex-shrink: 0; margin: 0; padding: 4px 12px; color: var(--dsw-alias-label-tertiary); font-size: var(--dsw-font-size-12); }
 .history { flex-shrink: 0; max-block-size: 30%; overflow: auto; padding: 6px 12px; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
 .history summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
 .history ul { display: flex; flex-direction: column; gap: 6px; list-style: none; padding: 0; }
 .history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .history code { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
-.closeModal { width: min(420px, calc(100vw - 32px)); background: var(--dsw-alias-bg-layer-1); font-size: 13px; }
+.closeModal { width: min(420px, calc(100vw - 32px)); background: var(--dsw-alias-bg-layer-1); font-size: var(--dsw-font-size-13); }
 .closePath { overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
 .empty, .audio { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--dsw-alias-label-secondary); text-align: center; }
 .hint { padding: 12px; color: var(--dsw-alias-label-secondary); }

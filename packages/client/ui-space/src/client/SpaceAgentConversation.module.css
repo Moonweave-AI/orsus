@@ -12,7 +12,7 @@
   align-items: center;
   gap: 8px;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .loading {

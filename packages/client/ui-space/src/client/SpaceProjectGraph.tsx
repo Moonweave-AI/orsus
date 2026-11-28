@@ -1,4 +1,5 @@
 /** Progressive project exploration over the same authorized graph queries available to Agents. */
+import { appLocale } from './format-locale.ts'
 import { useMemo, useState } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { ProjectGraphNode, ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
@@ -130,7 +131,7 @@ export function SpaceProjectGraph(props: GraphProps) {
     {focus === null || neighborhood.status !== 'failed' ? null : <p className={css.hint} role="alert">{t('projectGraph.failed')}
       <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('reference.retry')}</Button></p>}
     {data === undefined ? unavailable ? null : <div className={css.loading}><StateDot state="ongoing" size={20} /></div> : <>
-      <p className={css.hint} role="status">{t('projectGraph.freshness', { date: new Date(data.projection.observedAt).toLocaleString() })}
+      <p className={css.hint} role="status">{t('projectGraph.freshness', { date: new Date(data.projection.observedAt).toLocaleString(appLocale()) })}
         {' · '}{t('projectGraph.visible', { count: model?.nodes.length ?? 0, total: data.totalNodes })}
         {data.truncated ? ` · ${t('projectGraph.bounded')}` : ''}</p>
       <div className={css.legend} role="group" aria-label={t('projectGraph.nodeKind')}>

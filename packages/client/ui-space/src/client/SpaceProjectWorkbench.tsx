@@ -1,4 +1,5 @@
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
+import { appLocale } from './format-locale.ts'
 import type { LoadContentReferences } from './SpaceReferenceBrowser.tsx'
 import { CopyContentReference } from './SpaceContentReference.tsx'
 /** Per-pane tabs, editors and viewers for linked-project files, independent of page creation. */
@@ -179,7 +180,7 @@ function CloseProjectFile({ tab, actions, t }: {
 
 function failureText(failure: NonNullable<ProjectTab['saveFailure']>, tab: ProjectTab, t: SpaceTranslate): string {
   if (failure === 'too-large' && tab.saveLimit !== undefined) {
-    return t('files.save.too-large-limit', { limit: tab.saveLimit.toLocaleString() })
+    return t('files.save.too-large-limit', { limit: tab.saveLimit.toLocaleString(appLocale()) })
   }
   return t(`files.save.${failure}`, { message: tab.error ?? '' })
 }
@@ -260,7 +261,7 @@ function ProjectDocument({ tab, tabKey, labelledBy, panelId, actions, t, renderF
       {tab.checkpoint === undefined ? null : <p>{t(tab.checkpoint.coverage === 'complete' && tab.checkpoint.recoverability === 'complete'
         ? 'project.checkpointRetained' : 'project.checkpointPartial')}</p>}
       <ul>{tab.dataHistory?.map(version => <li key={version.versionId}>
-        <time dateTime={new Date(version.createdAt).toISOString()}>{new Date(version.createdAt).toLocaleString()}</time>
+        <time dateTime={new Date(version.createdAt).toISOString()}>{new Date(version.createdAt).toLocaleString(appLocale())}</time>
         <span>{t(version.retention === 'retained' ? 'project.versionRetained' : version.retention === 'source' ? 'project.versionCurrent' : 'project.versionMetadata')}</span>
         <code>{version.versionId}</code>
       </li>)}</ul>

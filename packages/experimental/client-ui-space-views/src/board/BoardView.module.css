@@ -5,7 +5,7 @@
   min-width: 0;
   width: 100%;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .toolbar {
@@ -39,7 +39,7 @@
   font: inherit;
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
 }
 
 .button {
@@ -62,12 +62,12 @@
   padding: 4px 8px;
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-8);
 }
 
 .shelfLabel {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   white-space: nowrap;
 }
 
@@ -87,9 +87,9 @@
   padding: 2px 6px;
   background: transparent;
   border: 1px dashed transparent;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .memberTarget[data-drag-over="true"] {
@@ -98,7 +98,7 @@
 }
 
 .memberName {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -110,9 +110,9 @@
   padding: 6px 10px;
   background: var(--dsw-alias-bg-layer-2);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .canvas {
@@ -151,7 +151,7 @@
 .swimlaneCount {
   color: var(--dsw-alias-label-tertiary);
   font-weight: normal;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .columnsRow {
@@ -167,7 +167,7 @@
   min-width: 280px;
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-8);
   overflow: hidden;
 }
 
@@ -181,7 +181,7 @@
 }
 
 .columnHeader[data-overflow="true"] {
-  background: rgba(220, 38, 38, 0.08);
+  background: var(--dsw-alias-state-error-tertiary);
   color: #dc2626;
 }
 
@@ -195,13 +195,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .wipBadge {
   padding: 1px 6px;
   background: var(--dsw-alias-bg-layer-2);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-12);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -221,7 +221,7 @@
   overflow-y: auto;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  transition: background-color 120ms ease;
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .cardList[data-drag-over="true"] {
@@ -235,11 +235,11 @@
   padding: 8px 10px;
   background: var(--dsw-alias-bg-layer-2);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   cursor: grab;
   user-select: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition: opacity 120ms ease, box-shadow 120ms ease;
+  box-shadow: none;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard), box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .card[data-dragging="true"] {
@@ -277,8 +277,8 @@
   align-items: center;
   padding: 1px 6px;
   background: var(--dsw-alias-bg-layer-1);
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--dsw-radius-4);
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -286,11 +286,11 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  background: rgba(234, 179, 8, 0.15);
+  background: var(--dsw-alias-state-warn-tertiary);
   color: #a16207;
-  border: 0.5px solid rgba(234, 179, 8, 0.4);
-  border-radius: 4px;
-  font-size: 11px;
+  border: 0.5px solid var(--dsw-alias-state-warn-primary);
+  border-radius: var(--dsw-radius-4);
+  font-size: var(--dsw-font-size-12);
   font-weight: 500;
 }
 
@@ -300,7 +300,7 @@
   border-inline-end: 1.5px solid currentcolor;
   border-block-end: 1.5px solid currentcolor;
   transform: rotate(-45deg);
-  transition: transform 120ms ease;
+  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
 .chevron[data-open="true"] {

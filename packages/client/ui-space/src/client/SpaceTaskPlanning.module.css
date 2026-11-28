@@ -8,7 +8,7 @@
   flex-wrap: wrap;
 }
 .heading { justify-content: space-between; }
-.heading h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.heading h3 { margin: 0; font-size: var(--dsw-font-size-13); font-weight: 500; }
 .steps { display: grid; gap: 8px; margin: 0; padding-inline-start: 20px; }
 .steps li { padding-inline-start: 2px; }
 .steps li::marker { color: var(--dsw-alias-label-secondary); }

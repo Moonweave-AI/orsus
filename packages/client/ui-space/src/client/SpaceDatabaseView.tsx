@@ -1,4 +1,5 @@
 /** Database views share persisted properties, filters, and row editing. */
+import { appLocale } from './format-locale.ts'
 import type { RunRefusalKey } from './assignees.ts'
 import { DiagramPreview } from './SpaceDiagram.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -171,7 +172,7 @@ const KINDS: readonly Kind[] = [
   'dashboard',
 ]
 const DAY_MS = 86_400_000
-const TIMELINE_DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const timelineDateFormat = (): Intl.DateTimeFormat => new Intl.DateTimeFormat(appLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const CHART_TYPES = ['bar', 'line', 'donut'] as const
 const EMPTY_FILTER: Filter = {
   filterPropertyId: null,
@@ -826,7 +827,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
           >
             ‹
           </Button>
-          <span>{month.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })}</span>
+          <span>{month.toLocaleDateString(appLocale(), { year: 'numeric', month: 'long' })}</span>
           <Button
             size="sm"
             variant="ghost"
@@ -841,7 +842,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
         <div className={css.calendarGrid}>
           {days.slice(0, 7).map(day => (
             <div className={css.weekday} key={day.getDay()}>
-              {day.toLocaleDateString(undefined, { weekday: 'short' })}
+              {day.toLocaleDateString(appLocale(), { weekday: 'short' })}
             </div>
           ))}
           {days.map((day) => {
@@ -942,7 +943,7 @@ function calendarDay(text: string): number | undefined {
 
 function timelineDate(day: number) {
   const milliseconds = day * DAY_MS
-  return <time dateTime={new Date(milliseconds).toISOString().slice(0, 10)}>{TIMELINE_DATE.format(milliseconds)}</time>
+  return <time dateTime={new Date(milliseconds).toISOString().slice(0, 10)}>{timelineDateFormat().format(milliseconds)}</time>
 }
 
 function DatabaseTimeline({ dates, first, label, renderTitle }: {

@@ -1,4 +1,4 @@
-.dock { box-sizing: border-box; width: calc(100% - 2 * var(--dsh-composer-side-clearance) - 4 * var(--dsh-composer-dock-inset)); max-width: calc(var(--dsh-composer-card-max-width) - 4 * var(--dsh-composer-dock-inset)); margin: 0 auto; padding: 6px 8px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-panel); font-size: 12px; }
+.dock { box-sizing: border-box; width: calc(100% - 2 * var(--dsh-composer-side-clearance) - 4 * var(--dsh-composer-dock-inset)); max-width: calc(var(--dsh-composer-card-max-width) - 4 * var(--dsh-composer-dock-inset)); margin: 0 auto; padding: 6px 8px; border-radius: var(--dsw-radius-8); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-panel); font-size: var(--dsw-font-size-12); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .label { color: var(--dsw-alias-label-secondary); }
 .reference { flex: 1; min-width: 70px; overflow: hidden; }

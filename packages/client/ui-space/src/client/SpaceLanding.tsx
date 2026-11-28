@@ -1,4 +1,5 @@
 /** Space landing: quick creation and one search over the Space's documents and databases. */
+import { appLocale } from './format-locale.ts'
 import { useState, type ReactNode } from 'react'
 import {
   Button, Input, Menu, IconChecklistOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular,
@@ -53,11 +54,11 @@ function date(value: string): string {
   if (Number.isNaN(instant)) return value
   const elapsedHours = Math.round((instant - Date.now()) / 3_600_000)
   const hours = Math.abs(elapsedHours)
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  const format = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'auto' })
   if (hours < 24) return format.format(elapsedHours, 'hour')
   if (hours < 168) return format.format(Math.round(elapsedHours / 24), 'day')
   if (hours < 672) return format.format(Math.round(elapsedHours / 168), 'week')
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(instant)
+  return new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium' }).format(instant)
 }
 
 function PageTile({ page, snapshot, onOpen, t }: {

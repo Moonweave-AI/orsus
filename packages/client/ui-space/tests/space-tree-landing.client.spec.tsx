@@ -59,7 +59,7 @@ it('lists documents with one child level, saves folding, and creates a child fro
 
   fireEvent.click(within(nav).getByRole('button', { name: t('space.treeAddChild', { title: 'Methods' }) }))
   await waitFor(() => {
-    expect(store.getSnapshot().snapshot!.pages.some(page => page.title === zh['page.new'] && page.parentId === parentId)).toBe(true)
+    expect(store.getSnapshot().snapshot!.pages.some(page => page.title === '' && page.parentId === parentId)).toBe(true)
   })
   await waitFor(() => { expect(visited).toEqual(['home', 'page']) })
   expect(tree.source.getSnapshot().closedBranches).toEqual([])
@@ -69,7 +69,7 @@ it('lists documents with one child level, saves folding, and creates a child fro
 
   fireEvent.click(within(nav).getAllByRole('button', { name: zh['page.new'] })[0]!)
   await waitFor(() => { expect(visited).toEqual(['home', 'page', 'page']) })
-  expect(store.getSnapshot().snapshot!.pages.filter(page => page.title === zh['page.new'])
+  expect(store.getSnapshot().snapshot!.pages.filter(page => page.title === '')
     .map(page => page.parentId).sort()).toEqual([parentId, null].sort())
 
   await store.selectPage(childId)

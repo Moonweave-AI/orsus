@@ -5,6 +5,7 @@ import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen } from './store-types.ts'
 import type { SpaceSurface } from './navigation.ts'
+import { displayPageTitle } from './page-title.ts'
 
 /** Everything the path is derived from. */
 export interface SpaceBreadcrumbInputs {
@@ -59,7 +60,7 @@ export function spaceBreadcrumbs(inputs: SpaceBreadcrumbInputs): {
         current = pages.find(item => item.id === parentId)
       }
       return [...root, ...chain.map(page => ({
-        id: `space:page:${page.id}`, label: page.title, select: () => { inputs.openPage(page.id) },
+        id: `space:page:${page.id}`, label: displayPageTitle(page.title, t('page.new')), select: () => { inputs.openPage(page.id) },
       }))]
     }
     const settings: Crumb = { id: 'space:settings', label: t('settings.heading'), select: () => { inputs.open('settings') } }

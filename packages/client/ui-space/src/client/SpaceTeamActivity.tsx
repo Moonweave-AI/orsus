@@ -1,4 +1,5 @@
 /** Permission-filtered activity timeline shared by Teams and member details. */
+import { appLocale } from './format-locale.ts'
 import { useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
@@ -103,7 +104,7 @@ ActivityProps & { readonly address: string
       }}>{t('teams.more')}</Button></div>}
     {!expanded || page.nextCursor === null ? null : <ActivityPage key={page.nextCursor} useResource={useResource}
       address={nextAddress(page.nextCursor)} nextAddress={nextAddress} matches={matches} seen={[...seen, ...available.map(item => item.id)]}
-      precedingDay={lastItem === undefined ? precedingDay : new Date(lastItem.at).toLocaleDateString()}
+      precedingDay={lastItem === undefined ? precedingDay : new Date(lastItem.at).toLocaleDateString(appLocale())}
       members={members} avatars={avatars} t={t} openPage={openPage} onRetry={onRetry} openOrigin={openOrigin} />}
   </>
 }
@@ -116,20 +117,20 @@ Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage' | 'openOrigin'> & {
   return <ol className={css.timeline}>{items.map((item, index) => {
     const display = teamActivityText(item, t)
     const member = members.find(person => person.id === item.actorId)
-    const day = new Date(item.at).toLocaleDateString()
+    const day = new Date(item.at).toLocaleDateString(appLocale())
     const previous = items[index - 1]
-    const previousDay = previous === undefined ? precedingDay : new Date(previous.at).toLocaleDateString()
+    const previousDay = previous === undefined ? precedingDay : new Date(previous.at).toLocaleDateString(appLocale())
     const marker = activityMarker(item)
     const Icon = marker.icon
     return <li key={item.id}>
       {day === previousDay ? null : <h3 className={css.date}><time dateTime={item.at}>
-        {new Date(item.at).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</time></h3>}
+        {new Date(item.at).toLocaleDateString(appLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</time></h3>}
       <article className={css.row} data-tone={marker.tone}>
         <div className={css.identity}><Avatar avatar={member?.avatar ?? { kind: 'monogram' }} name={display.actor}
           src={member?.avatar.kind === 'image' ? avatars[member.avatar.blobId] : undefined} />
         <span className={css.marker} data-tone={marker.tone} aria-hidden="true"><Icon size={12} /></span></div>
         <div className={css.content}><div className={css.header}><strong>{display.actor}</strong><span>{display.action}</span>
-          <time dateTime={item.at}>{new Date(item.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>
+          <time dateTime={item.at}>{new Date(item.at).toLocaleTimeString(appLocale(), { hour: 'numeric', minute: '2-digit' })}</time></div>
         {display.detail === '' || display.detail === display.action ? null : <p className={css.detail}>{display.detail}</p>}
         {item.target === null ? null : <button type="button" className={css.resource}
           onClick={() => { if (item.target !== null) openPage(item.target.pageId) }}>

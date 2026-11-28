@@ -1,16 +1,16 @@
 .menu { width: min(320px, calc(100vw - 24px)); }
-.browser { min-width: 0; padding: 4px; font-size: 13px; color: var(--dsw-alias-label-primary); }
+.browser { min-width: 0; padding: 4px; font-size: var(--dsw-font-size-13); color: var(--dsw-alias-label-primary); }
 .heading { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .heading > span { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); }
-.heading button, .notice button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 4px; border-radius: 4px; }
+.heading button, .notice button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 4px; border-radius: var(--dsw-radius-4); }
 .search { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
 .entries { max-height: min(260px, 40vh); overflow-y: auto; }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .entry > span { min-width: 0; overflow-wrap: anywhere; }
 .entry > svg { flex: none; }
-.notice { margin: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.notice { margin: 6px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); overflow-wrap: anywhere; }
 .notice p { margin: 4px 0; }
 @media (hover: hover) { .heading button:hover, .notice button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 .entry > button:first-child { flex: 1; min-width: 0; text-align: left; }
-.entry > button:last-child:not(:first-child) { flex: none; border: 0; border-radius: 4px; padding: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
-.entry small { display: block; color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.entry > button:last-child:not(:first-child) { flex: none; border: 0; border-radius: var(--dsw-radius-4); padding: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.entry small { display: block; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); overflow-wrap: anywhere; }

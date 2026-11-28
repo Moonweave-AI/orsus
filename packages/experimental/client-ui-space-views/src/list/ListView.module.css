@@ -4,7 +4,7 @@
   gap: 8px;
   min-width: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .toolbar {
@@ -30,7 +30,7 @@
   font: inherit;
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
 }
 
 .button {
@@ -67,7 +67,7 @@
   overflow-y: auto;
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-8);
 }
 
 .panel legend {
@@ -100,7 +100,7 @@
   padding: 8px 12px;
   color: var(--dsw-alias-label-primary);
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
 }
 
 .empty {
@@ -114,7 +114,7 @@
   max-height: min(70vh, 720px);
   overflow: auto;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-8);
 }
 
 .grid {
@@ -238,7 +238,7 @@ span.disclosure {
   border-inline-end: 1.5px solid currentcolor;
   border-block-end: 1.5px solid currentcolor;
   transform: rotate(-45deg);
-  transition: transform 120ms ease;
+  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
 .chevron[data-open="true"] {

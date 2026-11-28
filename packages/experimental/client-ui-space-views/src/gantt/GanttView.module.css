@@ -9,7 +9,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 18px;
 }
 
@@ -28,7 +28,7 @@
   min-width: 0;
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -38,7 +38,7 @@
   gap: 6px;
   min-width: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -46,7 +46,7 @@
   flex: none;
   width: 12px;
   height: 12px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-alias-brand-accent);
 }
 
@@ -69,7 +69,7 @@
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   cursor: pointer;
 }
 
@@ -99,7 +99,7 @@
   overflow: auto;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-specific-bubble);
 }
 
@@ -109,10 +109,10 @@
   gap: 8px;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 18px;
 }
 
@@ -124,7 +124,7 @@
   margin: 0;
   padding: 16px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
 }
 
@@ -166,7 +166,7 @@
   position: absolute;
   top: 8px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   white-space: nowrap;
 }
@@ -212,7 +212,7 @@
   overflow: hidden;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 20px;
   text-align: start;
   text-overflow: ellipsis;
@@ -227,7 +227,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -240,7 +240,7 @@
   padding: 0;
   /* The overlay fill is 2.6:1 on the dark bubble and 1.1:1 on the light one, so the border carries the 3:1 graphics contrast. */
   border: 1px solid var(--dsw-alias-label-tertiary);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-alias-bg-overlay);
   cursor: grab;
   pointer-events: auto;

@@ -1,8 +1,8 @@
 .reference { width: min(100%, 960px); padding: 32px; margin: 0 auto; box-sizing: border-box; color: var(--dsw-alias-label-primary); }
 .reference header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.reference h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 24px; font-weight: 500; }
-.notice, .copy { color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.reference h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--dsw-font-size-24); font-weight: 500; }
+.notice, .copy { color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-13); }
 .copy { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .selection { margin: 24px 0; padding: 12px 16px; border-left: 2px solid var(--dsw-alias-label-caption); background: var(--dsw-alias-bg-layer-1); }
 .body { min-width: 0; overflow-wrap: anywhere; }
-.body pre { white-space: pre-wrap; font-size: 13px; }
+.body pre { white-space: pre-wrap; font-size: var(--dsw-font-size-13); }

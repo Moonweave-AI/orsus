@@ -1,14 +1,14 @@
-.root { container: project-map / inline-size; min-width: 0; margin-top: 24px; padding: 16px 16px 12px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-settings-card-fill); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
+.root { container: project-map / inline-size; min-width: 0; margin-top: 24px; padding: 16px 16px 12px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-12); background: var(--dsw-alias-settings-card-fill); color: var(--dsw-alias-label-primary); font-size: var(--dsw-font-size-13); line-height: 1.6; }
 .header, .details > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.header h2 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.header h2 { margin: 0; font-size: var(--dsw-font-size-14); font-weight: 500; line-height: 1.4; }
 .heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
-.heading > span { padding: 0 9px; border-radius: 999px; corner-shape: round; background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 22px; }
+.heading > span { padding: 0 9px; border-radius: var(--dsw-radius-full); corner-shape: round; background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 22px; }
 .views { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .views > button { display: inline-flex; align-items: center; gap: 6px; padding: 9px 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
 .views > button:last-child:not([aria-pressed]) { margin-inline-start: auto; }
 .views [aria-pressed='true'] { border-bottom-color: var(--dsw-alias-label-primary); background: transparent; color: var(--dsw-alias-label-primary); }
 .hint { margin: 8px 0 12px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
+.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
 .legend { margin-block: 12px 8px; }
 .root [data-tone] { --phase-color: var(--dsw-alias-label-secondary); }
 .root [data-tone='0'] { --phase-color: var(--dsw-alias-brand-accent); }
@@ -19,32 +19,32 @@
 .root .legend > button[data-tone='4'], .root .graphKind[data-tone='4'] { --phase-color: var(--dsw-alias-state-info-secondary); }
 .taskSymbol, .milestoneSymbol { display: inline-block; flex: none; box-sizing: border-box; width: 9px; height: 9px; background: var(--phase-color, var(--dsw-alias-label-secondary)); }
 .taskSymbol { border-radius: 50%; corner-shape: round; }
-.milestoneSymbol { transform: rotate(45deg); border-radius: 1px; }
-.itemPicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
-.itemPicker select { flex: 1; min-width: min(210px, 100%); max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
+.milestoneSymbol { transform: rotate(45deg); border-radius: var(--dsw-radius-4); }
+.itemPicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
+.itemPicker select { flex: 1; min-width: min(210px, 100%); max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-8); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
 .details { max-height: 280px; overflow: auto; margin-top: 12px; padding: 12px 0; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .details > header { align-items: flex-start; }
 .details > header > div { flex: 1; min-width: 120px; }
 .details strong { font-weight: 500; overflow-wrap: anywhere; }
-.details p { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.facts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
+.details p { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; overflow-wrap: anywhere; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
 .facts > span { min-width: 0; overflow-wrap: anywhere; }
 .warning { color: var(--dsw-alias-state-warn-label); }
 .loading { display: grid; min-height: 360px; place-items: center; }
 .graphControls, .graphActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
 .graphControls > input { flex: 1; min-width: min(180px, 100%); }
-.graphControls label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.graphControls select { min-width: 0; max-width: 100%; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
+.graphControls label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); }
+.graphControls select { min-width: 0; max-width: 100%; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-8); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
 .graphActions > p { flex: 1; min-width: min(210px, 100%); margin: 0; }
 .acceptance { margin-top: 12px; }
-.acceptance > span { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
+.acceptance > span { color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
 .acceptance ul { max-height: 140px; margin: 4px 0 0; padding-inline-start: 20px; overflow: auto; overflow-wrap: anywhere; }
 .basis { margin-top: 12px; }
-.basis > header { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
+.basis > header { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
 .basis p { color: var(--dsw-alias-label-primary); white-space: pre-wrap; }
 .related { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
-.related button { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; width: 100%; padding: 5px 0; border: 0; border-radius: var(--dsw-radius-xs); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
-.related button > span:first-child { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.5; }
+.related button { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; width: 100%; padding: 5px 0; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.related button > span:first-child { color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); line-height: 1.5; }
 .root button:focus-visible, .root select:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: 2px; }
 @media (hover: hover) { .related button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
 @container project-map (max-width: 500px) { .header { align-items: flex-start; } }
@@ -53,7 +53,7 @@
   align-items: center;
   gap: 6px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-8);
   color: inherit;
   background: transparent;
   padding: 3px 7px;
@@ -75,7 +75,7 @@
   width: fit-content;
   padding: 5px 9px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-8);
   cursor: pointer;
 }
 .graphFilters[open] { flex: 1 0 100%; order: 1; }
@@ -85,13 +85,13 @@
   gap: 8px 16px;
   margin-top: 6px;
   padding: 8px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .legend { gap: 6px; margin-block: 8px; }
 .legend { gap: 6px; }
-.legend > button > small { color: var(--dsw-alias-label-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.graphKind { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.legend > button > small { color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); font-variant-numeric: tabular-nums; }
+.graphKind { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-size: var(--dsw-font-size-12); color: var(--dsw-alias-label-secondary); }
 .graphSelection { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; margin-block-start: 8px; padding-block: 8px; border-top: 0.5px solid var(--dsw-alias-border-l2); border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 .graphSelection > strong { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .graphSelection > .graphActions { margin-inline-start: auto; }

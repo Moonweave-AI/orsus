@@ -1,4 +1,5 @@
 /** Work dashboard summaries and project cards from the authorized Space snapshot. */
+import { appLocale } from './format-locale.ts'
 import { useState } from 'react'
 import { Button, EmptyState, IconGoalOutlineRegular, IconFolderOpenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ProjectOverview, TeamTask } from '@moonweaveai/dsh-space/types'
@@ -61,7 +62,7 @@ export function WorkBurnUp({ tasks, now, t }: { tasks: readonly TeamTask[]; now:
         {showDone ? <polyline points={points('done')} className={css.chartDone} /> : null}
       </svg>
     </div>
-    <div className={css.chartDates} aria-hidden="true">{labels.map(day => <time key={day.getTime()}>{day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>)}</div>
+    <div className={css.chartDates} aria-hidden="true">{labels.map(day => <time key={day.getTime()}>{day.toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' })}</time>)}</div>
     <div className={css.legend}>
       <Button size="sm" variant="ghost" data-tone="scope" aria-pressed={showScope} onClick={() => { setShowScope(value => !value) }}>{t('work.page.total')}</Button>
       <Button size="sm" variant="ghost" aria-pressed={showDone} onClick={() => { setShowDone(value => !value) }}>{t('work.page.done')}</Button>

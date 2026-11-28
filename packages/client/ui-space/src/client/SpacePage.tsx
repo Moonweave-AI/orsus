@@ -1,4 +1,5 @@
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
+import { appLocale } from './format-locale.ts'
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
@@ -53,6 +54,7 @@ import Papa from 'papaparse'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
 import type { SpaceInjected } from './index.ts'
 import { SpaceCreationWizard } from './SpaceCreationWizard.tsx'
+import { displayPageTitle } from './page-title.ts'
 import css from './SpacePage.module.css'
 import { SpaceDocumentEditor } from './SpaceDocumentEditor.tsx'
 import { documentMarkdown } from './document-markdown.ts'
@@ -332,14 +334,14 @@ export function SpacePage({
       ? ['space.meetingAgenda', 'space.meetingNotes', 'space.meetingTodos'] as const
       : kind === 'plan' ? ['space.planGoals', 'space.planSteps'] as const : []
     const text = template.map(heading => `## ${t(heading)}`).join('\n\n')
-    if (await store.createPage('content', t(kind === 'meeting' ? 'space.meetingPage' : kind === 'plan' ? 'space.planPage' : 'page.new'),
+    if (await store.createPage('content', kind === 'meeting' ? t('space.meetingPage') : kind === 'plan' ? t('space.planPage') : '',
       null, undefined, text)) store.show('page')
   }
   const destinationTitle =
     destination === 'reference' ? screen.contentReference?.title ?? t('reference.section') : destination === 'agent'
       ? t('agent.new')
       : destination === 'all' ? t('space.all') : destination === 'page'
-        ? (page?.title ?? t('entry.home'))
+        ? (page === undefined ? t('entry.home') : displayPageTitle(page.title, t('page.new')))
         : destination === 'home'
           ? t('entry.home')
           : destination === 'inbox'
@@ -399,7 +401,7 @@ export function SpacePage({
           && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined} data-window-drag>
             <div className={css.toolbarActions}>
               {standardRecord && !isDatabase && <time className={landingCss.editDate} dateTime={page.updatedAt}>
-                <IconClockOutlineRegular size={12} />{t('space.lastEdited', { date: new Date(page.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) })}
+                <IconClockOutlineRegular size={12} />{t('space.lastEdited', { date: new Date(page.updatedAt).toLocaleDateString(appLocale(), { dateStyle: 'medium' }) })}
               </time>}
               {screen.spaceId === null ? null : <CopyContentReference t={t} label={page.title} url={contentReferenceLink({ type: 'page', spaceId: screen.spaceId, pageId: page.id })} />}
               <Button
@@ -2745,7 +2747,7 @@ function TaskFields({
   const priorityRevision = useRef<number | undefined>(undefined)
   const budgetRevision = useRef<number | undefined>(undefined)
   const currencies = Intl.supportedValuesOf('currency')
-  const currencyNames = new Intl.DisplayNames(document.documentElement.lang || undefined, { type: 'currency' })
+  const currencyNames = new Intl.DisplayNames(appLocale(), { type: 'currency' })
   return (
     <div className={css.managementFields}>
       <ManagementField label={t('task.priority')} icon={<IconChecklistOutlineRegular size={15} />}>
@@ -3084,7 +3086,7 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
         const outcome = spaceRunLabel(run, snapshot?.acceptances ?? [], t)
         return <div key={run.id}>
           <span>{outcome}</span>
-          <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString()}</time>
+          <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString(appLocale())}</time>
           {run.sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {
             if (run.sessionId !== null) onOpenSession(run.sessionId)
           }}><IconNewChatOutlineRegular size={15} />{t('session.open')}</Button>}

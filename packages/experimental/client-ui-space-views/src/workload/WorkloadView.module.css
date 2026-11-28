@@ -8,7 +8,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 18px;
 }
 
@@ -24,14 +24,14 @@
   min-width: 0;
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
 .window {
   margin-inline-start: auto;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -65,14 +65,14 @@
   min-width: 0;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-specific-bubble);
 }
 
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 20px;
 }
 
@@ -87,7 +87,7 @@
 .heading2 {
   grid-column: 1 / -1;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
 }
 
@@ -98,7 +98,7 @@
 
 .state {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 18px;
   text-align: end;
 }
@@ -112,7 +112,7 @@
   height: 8px;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-label-tertiary);
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-alias-bg-overlay);
 }
 
@@ -131,7 +131,7 @@
   margin: 0;
   padding: 8px 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
 }
 
@@ -142,7 +142,7 @@
   gap: 8px;
   min-width: 0;
   padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -157,7 +157,7 @@
   font: inherit;
   background: var(--dsw-alias-bg-layer-2);
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   cursor: pointer;
 }
 

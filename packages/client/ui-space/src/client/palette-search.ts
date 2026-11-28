@@ -2,6 +2,7 @@
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { ordinaryNavigationPages } from './ordinary-navigation.ts'
 import type { SpaceScreenStore } from './store.ts'
+import { displayPageTitle } from './page-title.ts'
 import type { SpaceScreen } from './store-types.ts'
 
 /** Title and navigation for one currently readable ordinary Space page. */
@@ -57,11 +58,13 @@ function sameScope(left: SpaceScreen, right: SpaceScreen): boolean {
  * withdraws its snapshot until the Store supplies a fresh one.
  * @param store - active Space screen and permission-change notifications.
  * @param openPage - ordinary page navigation.
+ * @param untitled - localized title shown for a page with an empty stored title.
  * @returns the search projection and its Store listener disposer.
  */
 export function createSpacePaletteSearch(
   store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'searchMemberPages'>,
   openPage: (pageId: string) => void,
+  untitled = '',
 ): { readonly source: UiSpaceSearch; dispose: () => void } {
   let previous = store.getSnapshot()
   let revoked: SpaceScreen['snapshot'] = null
@@ -72,7 +75,7 @@ export function createSpacePaletteSearch(
     const snapshot = authorizedSnapshot(screen)
     state.set(snapshot === revoked ? [] : ordinaryNavigationPages(snapshot).map(page => ({
       key: `space:${page.id}`,
-      title: page.title,
+      title: displayPageTitle(page.title, untitled),
       open: () => {
         if (current !== generation || !sameScope(screen, store.getSnapshot())) return false
         openPage(page.id)

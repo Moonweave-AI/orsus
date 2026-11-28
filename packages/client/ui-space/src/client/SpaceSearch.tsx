@@ -1,4 +1,5 @@
 /** Search overlays the current page and filters only pages visible to the current principal. */
+import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
 import { Button, Menu, Modal, MarkdownText, IconSearchOutlineRegular, IconCloseOutlineRegular,
   IconDeliverDocRegular, IconDatabaseOutlineRegular, IconAgentPresetOutlineRegular, IconClockOutlineRegular,
@@ -8,6 +9,7 @@ import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
 import { ordinaryNavigationPages } from './ordinary-navigation.ts'
+import { displayPageTitle } from './page-title.ts'
 import css from './SpaceSearch.module.css'
 
 /**
@@ -99,7 +101,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
       <SpaceValuePicker label={t('search.parent')} value={parent} locked={false} t={t}
         options={[{ id: '', label: t('search.parent'), icon: <IconDeliverDocRegular /> },
           ...pages.filter(page => pages.some(child => child.parentId === page.id)).map(page => ({
-            id: page.id, label: page.title, icon: <IconDeliverDocRegular />,
+            id: page.id, label: displayPageTitle(page.title, t('page.new')), icon: <IconDeliverDocRegular />,
           }))]} onSelect={(value) => { setParent(value); setSelected(0) }} />
       <Menu portal compact dense listClassName={css.dateMenu} open={dateOpen} onClose={() => { setDateOpen(false) }}
         anchor={<Button size="sm" variant="ghost" onClick={() => { setDateOpen(!dateOpen) }}>
@@ -129,12 +131,12 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
             : (page.icon ? <SpaceIconValue value={page.icon} size={19} /> : null) || (agent ? <IconAgentPresetOutlineRegular size={19} />
               : page.organizationRole === 'database' ? <IconDatabaseOutlineRegular size={19} /> : <IconDeliverDocRegular size={19} />)}</span>
           <span className={css.resultText}>
-            <span className={css.resultTitle}><MarkdownText text={page.title}
+            <span className={css.resultTitle}><MarkdownText text={displayPageTitle(page.title, t('page.new'))}
               labels={{ code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes') }} /></span>
             <span className={css.path}>{snapshot?.space.title}
               {owner ? <><IconChevronRightOutlineRegular size={11} />{owner.title}</> : null}</span>
           </span>
-          <time dateTime={page.updatedAt}>{new Date(page.updatedAt).toLocaleDateString()}</time>
+          <time dateTime={page.updatedAt}>{new Date(page.updatedAt).toLocaleDateString(appLocale())}</time>
         </button>
       })}
       {matching.length === 0 ? <div className={css.empty}><IconSearchOutlineRegular size={24} /><p>{t('search.empty')}</p><span>{t('search.emptyHint')}</span></div> : null}

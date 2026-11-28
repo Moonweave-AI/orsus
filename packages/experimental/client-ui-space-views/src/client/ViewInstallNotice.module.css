@@ -6,7 +6,7 @@
   padding: 32px 16px;
   text-align: center;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   overflow-wrap: anywhere;
 }
 

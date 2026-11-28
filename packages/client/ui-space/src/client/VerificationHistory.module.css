@@ -1,11 +1,11 @@
-.section { display: grid; gap: 8px; min-width: 0; width: 100%; font-size: 13px; line-height: 1.6; }
+.section { display: grid; gap: 8px; min-width: 0; width: 100%; font-size: var(--dsw-font-size-13); line-height: 1.6; }
 .section h2 { margin: 0; font-size: inherit; font-weight: 500; }
 .section p { margin: 0; overflow-wrap: anywhere; }
 .target { min-width: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 .target > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 8px; cursor: pointer; list-style: none; }
 .target > summary::-webkit-details-marker { display: none; }
 .target > summary::marker { content: ''; }
-.target > summary > svg { flex: none; transition: transform 120ms ease; }
+.target > summary > svg { flex: none; transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out); }
 .target[open] > summary > svg { transform: rotate(90deg); }
 .title { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .state { display: inline-flex; align-items: center; gap: 6px; }

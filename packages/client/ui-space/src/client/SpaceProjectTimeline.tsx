@@ -1,4 +1,5 @@
 /** Compact phase-grouped calendar over recorded task and milestone dates. */
+import { appLocale } from './format-locale.ts'
 import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button, Tooltip, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
   IconChevronDownOutlineRegular, IconChecklistOutlineRegular, IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -20,8 +21,8 @@ type BarPosition = { readonly left: number; readonly width: number; readonly poi
 type TimelinePosition = BarPosition & { readonly y: number }
 const UNDATED_HEADER_HEIGHT = 64
 const FULL_MONTH_LABEL_WIDTH = 104
-const date = (at: number): string => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-const month = (at: number): string => new Date(at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+const date = (at: number): string => new Date(at).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric', year: 'numeric' })
+const month = (at: number): string => new Date(at).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' })
 
 /**
  * Explore recorded dates and undated dependency stages in independently collapsible phase groups.
@@ -88,7 +89,7 @@ export function SpaceProjectTimeline({ model, selected, t, onSelect }: TimelineP
             const width = item.count * calendar.dayWidth
             const narrow = width < FULL_MONTH_LABEL_WIDTH
             const label = month(item.at)
-            const text = narrow ? new Date(item.at).toLocaleDateString(undefined, { month: 'short' }) : label
+            const text = narrow ? new Date(item.at).toLocaleDateString(appLocale(), { month: 'short' }) : label
             return <span key={item.at} title={label} data-narrow={narrow}
               style={{ left: item.start * calendar.dayWidth, width }}>{text}</span>
           })}</div>

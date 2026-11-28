@@ -1,4 +1,5 @@
 /** Task-only trash, restoration, and explicit permanent deletion. */
+import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
 import { Button, EmptyState, HoldToConfirm, Modal, IconTrashOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceInjected } from './index.ts'
@@ -45,7 +46,7 @@ export function TaskTrash({ pages, t, restore, purge, onSuccess }: {
     {pages.length === 0 ? <EmptyState icon={<IconTrashOutlineRegular size={24} />} title={t('work.task.trashEmpty')} />
       : <ul className={css.lifecycleRows}>{pages.slice(0, limit).map(page => <li key={page.id}>
         <span><strong>{page.title}</strong>{page.trashedAt === null ? null
-          : <small><time dateTime={page.trashedAt}>{new Date(page.trashedAt).toLocaleString()}</time></small>}</span>
+          : <small><time dateTime={page.trashedAt}>{new Date(page.trashedAt).toLocaleString(appLocale())}</time></small>}</span>
         <Button size="sm" variant="ghost" disabled={pending !== null}
           onClick={() => { void commit(page, 'restore') }}>{t('work.task.restore')}</Button>
         <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => {

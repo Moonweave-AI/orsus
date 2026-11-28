@@ -2,6 +2,9 @@
  * Sidebar entry and main page for a product space, plus the agent badge on a conversation.
  */
 
+import { singularKeys, withSingular } from './plural.ts'
+import type { ReactElement } from 'react'
+import { bindFormatLocale } from './format-locale.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type {} from '@moonweaveai/dsh-client-locale/client'
@@ -142,7 +145,8 @@ export const inject = ['slots', 'locale', 'remote', 'remote.space', 'remote.sess
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-space: dictionaries')
-  const t = ctx.locale.bind(NS)
+  ctx.effect(() => bindFormatLocale(ctx.locale), 'ui-space: formatting locale')
+  const t = withSingular(ctx.locale.bind(NS), singularKeys(en))
   const permissionLabel = ctx.locale.bind('permission.access')
   const store = new SpaceScreenStore(ctx.remote.space, {
     binding: () => ctx.get('spaceMemberPeerBinding'),
@@ -317,10 +321,22 @@ export function apply(ctx: ClientContext): void {
   }, 'ui-space: task side peek')
   const tree = createSpaceTreeStore()
   ctx.effect(() => {
-    const search = createSpacePaletteSearch(store, openPage)
+    const search = createSpacePaletteSearch(store, openPage, t('page.new'))
     const unprovide = ctx.provide('uiSpaceSearch', search.source)
     return () => { unprovide(); search.dispose() }
   }, 'ui-space: authorized page search')
+  // The palette's create section offers a root page; the Space tree and landing page share the same blank-title creation.
+  ctx.inject(['commandPalette'], (scope) => {
+    const palette = scope.get('commandPalette') as { registerProvider(provider: () => readonly { id: string; title: string; section: 'create'; keywords: readonly string[]; onSelect(): Promise<void> }[]): () => void }
+    scope.effect(() => palette.registerProvider(() => store.getSnapshot().snapshot?.canCreateRoot !== true ? [] : [{
+      id: 'create:space-page', title: t('page.new'), section: 'create', keywords: ['page', 'doc', 'document', '页面', '文档'],
+      onSelect: async () => {
+        if (!await store.createPage('content', '')) return
+        store.navigate('page')
+        ctx.layout.selectPanel(PANEL_ID)
+      },
+    }]), 'ui-space: palette New page')
+  })
   const teamAssistant = createSnapshotStore<TeamAssistantSelection | null>(null)
   const selectConversationContext = async (sessionId: SessionId, associate = false): Promise<void> => {
     const screen = store.getSnapshot()
@@ -610,11 +626,19 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'space.member-sign-in', locale: NS, inject: () => signInFace,
   }, SpaceSignInOverlay))
+  let planner: PlannerCalendarView | undefined
+  ctx.inject(['uiPlannerCalendar'], (scope) => {
+    scope.effect(() => {
+      planner = scope.get('uiPlannerCalendar') as PlannerCalendarView
+      return () => { planner = undefined }
+    }, 'ui-space: planner calendar')
+  })
   const injection = {
     t,
     actions: createSpaceActions(store),
     startSso,
     saveMemberDescription,
+    plannerCalendar: () => planner,
     navigationTrail: ctx.navigationTrail,
     publicLinks,
     finishWorkCreation: (id: number, restore: boolean): void => {
@@ -849,6 +873,9 @@ export function apply(ctx: ClientContext): void {
   )
 }
 
+/** Month, week and day planner calendar contributed as `uiPlannerCalendar`. */
+export type PlannerCalendarView = (props: { initialMode?: 'month' | 'week' | 'day' }) => ReactElement
+
 /** Space values and bound hooks delivered by the renderer. */
 export type SpaceInjected = InjectFace<{
   t: (key: SpaceKey, values?: Record<string, string | number>) => string
@@ -857,6 +884,8 @@ export type SpaceInjected = InjectFace<{
   startSso?: ((spaceId: string) => Promise<void>) | undefined
   /** Save the displayed human member role description and refresh the member directory. */
   saveMemberDescription?: SaveMemberDescription
+  /** Read the embeddable planner calendar when its plugin is mounted; the Calendar task view falls back to the due-date grid without it. */
+  plannerCalendar?: () => PlannerCalendarView | undefined
   hooks: {
     space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] }
     spaceTree: HostObservable<SpaceTreeState>

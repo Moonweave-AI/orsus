@@ -1,4 +1,5 @@
 /** Searchable active and archived Space directory. */
+import { appLocale } from './format-locale.ts'
 import { useId, useState } from 'react'
 import {
   Button, Input, IconPlusOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, SegmentedTabs,
@@ -56,7 +57,7 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
                 {space.archived && <span className={css.roleBadge}>{t('space.archivedSpaces')}</span>}
               </span>
               <span className={css.muted}>{space.settings.purpose || t('space.noPurpose')} · {t('space.createdAt', {
-                date: new Date(space.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' }),
+                date: new Date(space.createdAt).toLocaleDateString(appLocale(), { dateStyle: 'medium' }),
               })}</span>
             </span>
           </>

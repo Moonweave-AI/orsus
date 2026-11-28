@@ -1,4 +1,5 @@
 /** Revision-pinned discussions displayed beside the document. */
+import { appLocale } from './format-locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Menu, Tooltip, MarkdownText, MarkdownDelegateProvider, IconNewChatOutlineRegular,
   IconCheckOutlineRegular, IconEllipsisOutlineRegular, IconEditOutlineRegular,
@@ -197,8 +198,8 @@ function CommentMessage({ comment, authors, actorId, canModerate, actions, pages
     <AuthorAvatar author={author} />
     <div className={css.messageContent}>
       <header className={css.authorLine}><span>{author?.name ?? t('comment.unknownAuthor')}</span>
-        <time dateTime={comment.createdAt} title={new Date(comment.createdAt).toLocaleString()}>
-          {new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(comment.createdAt))}
+        <time dateTime={comment.createdAt} title={new Date(comment.createdAt).toLocaleString(appLocale())}>
+          {new Intl.DateTimeFormat(appLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(comment.createdAt))}
         </time>
         {(comment.authorId === actorId || canModerate) && comment.deletedAt === null ? <span className={css.more}><Menu compact dense portal
           listClassName={css.menu} open={menu} onClose={() => { setMenu(false) }}
