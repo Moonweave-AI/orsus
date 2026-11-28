@@ -167,8 +167,10 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
 
   let creatorShown = false
   const onMounted = (mounted: boolean): void => { creatorShown = mounted }
+  const openAgent = (residentId: string): boolean =>
+    ctx.sidePeek.open({ kind: AGENT_PEEK, id: brandString<PeekId>(residentId) })
   const agents: ResidentAgents = {
-    open: residentId => ctx.sidePeek.open({ kind: AGENT_PEEK, id: brandString<PeekId>(residentId) }),
+    open: openAgent,
     create: (request) => {
       shared().drafts.prepare(request?.roleId)
       return ctx.sidePeek.open({ kind: NEW_AGENT_PEEK, id: NEW_ID })
@@ -205,13 +207,13 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
   }), 'client-ui-resident: new agent peek')
   ctx.slots.inject('shell.peek', () => ctx.slots.register({
     name: 'shell.peek', key: AGENT_PEEK, locale: NS,
-    inject: () => injected((residentId) => { agents.open(residentId) }),
+    inject: () => injected(openAgent),
   }, AgentPeek))
   ctx.slots.inject('shell.peek', () => ctx.slots.register({
     name: 'shell.peek', key: NEW_AGENT_PEEK, locale: NS,
     inject: () => ({
       ...injected((residentId) => {
-        if (creatorShown && ctx.sidePeek.close()) agents.open(residentId)
+        if (creatorShown && ctx.sidePeek.close()) openAgent(residentId)
       }),
       onMounted,
     }),
