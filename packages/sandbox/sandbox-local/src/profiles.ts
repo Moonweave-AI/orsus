@@ -51,6 +51,7 @@ function bwrapReadDenyArgs(policy: SandboxPolicy, deny: SandboxReadDeny): string
     if (statSync(file).isDirectory()) args.push('--tmpfs', file, '--remount-ro', file)
     else args.push('--ro-bind', '/dev/null', file)
   }
+  /* v8 ignore next -- getuid is undefined only on Windows, where this bubblewrap profile is never built */
   const userRuntime = process.getuid === undefined ? undefined : `/run/user/${process.getuid()}`
   if (userRuntime !== undefined && existsSync(userRuntime)) args.push('--tmpfs', userRuntime)
   return args

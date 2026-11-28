@@ -2756,10 +2756,10 @@ export class SpaceController extends TypertRemoteService {
       await this.executionSessions.continue(sessionId, createUserMessage({ content: [{ type: 'text', text: task.title }],
         source: { kind: 'user' } }), async (agent) => {
         this.installExecution(sessionId)
-        const seq = this.appendContext(sessionId, { spaceId, taskPageId, runId, workSetRevision: workSet.revision,
-          readablePageIds: [...workSet.readablePageIds], toolPreset: workSet.toolPreset })
+        const { seq } = agent.session.append('space/context', { spaceId, taskPageId, runId, workSetRevision: workSet.revision,
+          readablePageIds: [...workSet.readablePageIds], toolPreset: workSet.toolPreset }, { ignorable: true })
         const inputs = await this.taskInputContent(sessionId, started.run)
-        const run = await this.registry.activateRun(runId, seq ?? null)
+        const run = await this.registry.activateRun(runId, seq)
         this.registry.assertDirectoryRunOpen(run.id)
         return [{ type: 'text' as const, text: [
           `Execution context: ${JSON.stringify({ spaceId, taskId: taskPageId, attemptId: runId, cwd: agent.session.header.cwd })}`,
@@ -2813,11 +2813,8 @@ export class SpaceController extends TypertRemoteService {
     const requireWork = () => {
       const current = this.registry.getRun(run.id)
       if (current.sessionId !== sessionId) throw new SpaceStateError('page/forbidden', 'this task run belongs to another session')
-      this.registry.assertDirectoryRunOpen(run.id)
-      const set = this.registry.getRunWorkSet(run.id)
-      const { authorizedBy } = set
-      if (authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
-      return { run: current, set, authorizedBy }
+      const authorizedBy = this.registry.assertDirectoryRunOpen(run.id)
+      return { run: current, set: this.registry.getRunWorkSet(run.id), authorizedBy }
     }
     const assertWritable = (toolPreset: string): void => {
       const presets = this.ctx.get('permissionPresets'), sandbox = this.ctx.get('sandboxPolicy')
@@ -4341,8 +4338,9 @@ export class SpaceController extends TypertRemoteService {
     if (this.registry.directoryRunHost(run.spaceId, run.ownerPrincipalId)?.canWork(run.ownerPrincipalId) === false) {
       throw new SpaceStateError('directory-run/read-only', 'this agent\'s autonomy limits do not let it read and write pages')
     }
-    const live = run.sessionId === null ? undefined : this.ctx.get('agents')?.get(SessionId(run.sessionId))
-    if (run.sessionId === null || live !== undefined && live.status !== 'idle') {
+    // A paused or waiting run has always been attached to its Session; an unattached run matches no live agent.
+    const live = this.ctx.get('agents')?.list().find(agent => String(agent.id) === run.sessionId)
+    if (live !== undefined && live.status !== 'idle') {
       throw new SpaceStateError('task/active-run', 'the retained task Session must not be running before resuming')
     }
     let failureCode = 'directory-run-admission'

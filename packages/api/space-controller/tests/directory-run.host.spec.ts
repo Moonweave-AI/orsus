@@ -337,9 +337,7 @@ it('refuses a tool call when the stored run no longer names this Session or its 
   await expect(call()).rejects.toThrow('this task run belongs to another session')
   stored.mockRestore()
   const getRunWorkSet = f.space.getRunWorkSet.bind(f.space)
-  // The open-run check reads the work set first; the tool then reads a row that lost its authorizer.
-  vi.spyOn(f.space, 'getRunWorkSet').mockImplementationOnce(getRunWorkSet)
-    .mockImplementationOnce(id => ({ ...getRunWorkSet(id), authorizedBy: null }))
+  vi.spyOn(f.space, 'getRunWorkSet').mockImplementation(id => ({ ...getRunWorkSet(id), authorizedBy: null }))
   await expect(call()).rejects.toThrow('the run is no longer authorized')
 })
 

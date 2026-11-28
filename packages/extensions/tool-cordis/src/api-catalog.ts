@@ -6995,9 +6995,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the retained file page and immutable revision.',
       },
       {
-        signature: 'assertDirectoryRunOpen(runId: string): void',
+        signature: 'assertDirectoryRunOpen(runId: string): string',
         description: 'Check at the time of use that a directory run still grants its pages: it is running, its agent is active with a connected runtime, and its authorizer can still edit the Space and read and write the task page. Everything is read from stored records and the registered directory, so the answer is the same after a Host restart.',
         parameters: [{ name: 'runId', description: 'run of a directory agent.' }],
+        returns: 'the person whose access the run uses.',
         throws: ['SpaceStateError naming the condition that closed access.'],
       },
       {

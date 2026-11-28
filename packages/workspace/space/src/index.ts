@@ -1546,7 +1546,7 @@ export default class SpaceRegistry extends Service {
     authorize: () => void): Promise<Stored<RevisionRecord>> {
     const { runId, pageId, expectedHeadId, text } = input
     const check = (): string => {
-      const authorizedBy = this.openDirectoryRunAuthorizer(runId)
+      const authorizedBy = this.assertDirectoryRunOpen(runId)
       const set = this.getRunWorkSet(runId)
       this.assertWorkSetPage(set.id, pageId, 'write')
       authorize()
@@ -4811,14 +4811,10 @@ export default class SpaceRegistry extends Service {
    * connected runtime, and its authorizer can still edit the Space and read and write the task page. Everything is read
    * from stored records and the registered directory, so the answer is the same after a Host restart.
    * @param runId - run of a directory agent.
+   * @returns the person whose access the run uses.
    * @throws SpaceStateError naming the condition that closed access.
    */
-  assertDirectoryRunOpen(runId: string): void {
-    this.openDirectoryRunAuthorizer(runId)
-  }
-
-  /** The person whose access an open directory run uses; throws as {@link assertDirectoryRunOpen} does. */
-  private openDirectoryRunAuthorizer(runId: string): string {
+  assertDirectoryRunOpen(runId: string): string {
     const run = this.requireRun(runId)
     if (run.assigneeSource !== 'directory' || run.phase !== 'running' || run.endedAt !== null) {
       throw new SpaceStateError('page/forbidden', 'the run is not running')

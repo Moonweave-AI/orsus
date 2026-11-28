@@ -80,6 +80,7 @@ function canonicalTarget(path: string, hops = 0): string {
       const target = hops < MAX_LINK_HOPS ? linkTarget(current) : undefined
       if (target !== undefined) return canonicalTarget(join(resolve(dirname(current), target), ...missing), hops + 1)
       const parent = dirname(current)
+      /* v8 ignore next -- a POSIX filesystem root always resolves; only an unmounted Windows drive or UNC root fails here */
       if (parent === current) return resolve(path)
       missing.unshift(basename(current))
       current = parent
@@ -158,6 +159,7 @@ function onProcessFilesystem(path: string): boolean {
 
 /** Whether the spelled path, any symlink hop of it, or its target names process state. */
 function namesProcessState(path: string, target: string): boolean {
+  /* v8 ignore next -- Windows-only exit; the POSIX coverage lanes cannot take this branch */
   if (process.platform === 'win32') return false
   const spellings = [resolve(path), target]
   let current = resolve(path)
