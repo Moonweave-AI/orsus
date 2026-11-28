@@ -40,6 +40,12 @@ describe('isCredentialKeySegment', () => {
 })
 
 describe('the credentials seam through the memory provider', () => {
+  it('names no secret files for a provider that keeps none', async () => {
+    const ctx = await boot()
+    expect(ctx.credentials.secretPaths()).toEqual([])
+    expect(ctx.credentials.replacedSecretPaths()).toEqual([])
+  })
+
   it('mounts as ctx.credentials and resolves a seeded reference with its source', async () => {
     const ctx = await boot({ CANTILUNE_API_KEY: 'sk-seeded' })
     expect(await ctx.credentials.resolve(REF)).toEqual({ value: 'sk-seeded', source: 'memory' })

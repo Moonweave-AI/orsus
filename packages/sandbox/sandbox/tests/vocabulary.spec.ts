@@ -7,7 +7,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
+import { Context } from '@moonweaveai/cordis'
+import { SANDBOX_UNAVAILABLE, SandboxProvider, SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
+import type { ConfinedArgv } from '@moonweaveai/dsh-sandbox'
 
 describe('SandboxUnavailableError', () => {
   it('carries the structured { name, code } identity consumers key on', () => {
@@ -31,5 +33,19 @@ describe('SandboxUnavailableError', () => {
     const error = new SandboxUnavailableError('read-only', 'landlock-run: landlock is not enforced by this kernel')
     expect(error.code).toBe(SANDBOX_UNAVAILABLE)
     expect(error.message).toContain('Runner failure: landlock-run: landlock is not enforced by this kernel')
+  })
+})
+
+describe('SandboxProvider', () => {
+  it('reports Host-secret protection absent unless a provider says it applies it', async () => {
+    class UnprotectingProvider extends SandboxProvider {
+      override confine(argv: readonly string[]): Promise<ConfinedArgv> {
+        return Promise.resolve({ argv: [...argv], enforcement: 'full' })
+      }
+    }
+    const ctx = new Context()
+    await ctx.plugin(UnprotectingProvider)
+    expect(ctx.sandbox.hostSecretProtectionStatus({ mode: 'read-only', workspaceRoot: '/ws' })).toBe('absent')
+    await ctx.fiber.dispose()
   })
 })

@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
@@ -281,6 +281,18 @@ describe('Host-secret protection of ordinary Sessions', () => {
     const protection = ctx.sandboxPolicy.fileReadDenyOf(session('sess-env', '/projects/env'))
     expect(isReadDenied(workingEnv, protection)).toBe(false)
     expect(isReadDenied(store, protection)).toBe(true)
+  })
+
+  it('holds one read restriction at a time and restores the Host-secret protection once it is released', async () => {
+    const ctx = await mounted()
+    const active = session('sess-released', '/projects/released')
+    const release = ctx.sandboxPolicy.restrictReads(() => ({ roots: [resolve(tmpdir(), 'restricted')], files: [], allow: [] }))
+    expect(() => ctx.sandboxPolicy.restrictReads(() => undefined)).toThrow('a read restriction is already registered')
+    expect(ctx.sandboxPolicy.readDenyOf(active)).toBeDefined()
+    release()
+    await vi.waitFor(() => { expect(ctx.sandboxPolicy.readDenyOf(active)).toBeUndefined() })
+    expect(ctx.sandboxPolicy.protectionOf(active)).toEqual(ctx.sandboxPolicy.fileReadDenyOf(active))
+    expect(ctx.sandboxPolicy.protectionOf(active)?.roots.length).toBeGreaterThan(0)
   })
 
   it('never offers a restricted Session the protection that routes may drop', async () => {

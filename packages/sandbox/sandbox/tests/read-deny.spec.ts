@@ -1,7 +1,7 @@
 /** Path aliases of a denied file stay denied; re-opened subtrees stay readable. Fixtures are temporary directories. */
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SandboxReadDenyUnenforceableError, assertReadDenyAbsent, isReadDenied, resolveReadDeny } from '../src/index.ts'
 
@@ -98,6 +98,34 @@ describe('process state', () => {
     symlinkSync(join(home, 'sessions', 'not-yet'), join(work, 'dangling'))
     expect(isReadDenied(join(work, 'dangling'), deny())).toBe(true)
   })
+})
+
+describe('unusual filesystem layouts', () => {
+  it.skipIf(process.platform === 'win32')('stops following a symlink cycle and keeps the spelled path', () => {
+    symlinkSync(join(work, 'loop-b'), join(work, 'loop-a'))
+    symlinkSync(join(work, 'loop-a'), join(work, 'loop-b'))
+    const spec = resolveReadDeny({ roots: [], files: [join(work, 'loop-a')], allow: [] })
+    expect(spec.files).toHaveLength(1)
+    expect(isReadDenied(join(work, 'a.txt'), spec)).toBe(false)
+  })
+
+  it('denies every path when the filesystem root is a denied file', () => {
+    const spec = resolveReadDeny({ roots: [home], files: [parse(base).root], allow: [join(home, 'skills')] })
+    expect(spec.allow).toEqual([join(home, 'skills')])
+    expect(isReadDenied(join(work, 'a.txt'), spec)).toBe(true)
+  })
+
+  // A listable but unsearchable directory names its children while refusing to describe them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the home denied when its children cannot be examined', () => {
+      chmodSync(home, 0o444)
+      try {
+        const spec = resolveReadDeny({ roots: [home], files: [], allow: [] })
+        expect(spec.roots).toEqual([home])
+      } finally {
+        chmodSync(home, 0o755)
+      }
+    })
 })
 
 describe('replaced secret files', () => {

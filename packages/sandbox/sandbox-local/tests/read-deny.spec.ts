@@ -5,7 +5,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { once } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
@@ -220,7 +220,43 @@ describe('bubblewrap process state and replaced files', () => {
   })
 })
 
+describe('denial layouts that name a directory or nothing', () => {
+  it('hides a denied directory named as a file under bubblewrap', () => {
+    const vault = join(base, 'vault-directory')
+    mkdirSync(vault)
+    const args = bwrapProfileArgs({ ...policy(), readDeny: resolveReadDeny({ roots: [], files: [vault], allow: [] }) }).join(' ')
+    expect(args).toContain(`--tmpfs ${vault} --remount-ro ${vault}`)
+    expect(args).not.toContain(`/dev/null ${vault}`)
+  })
+
+  it('refuses to hide the filesystem root for a secret kept directly in it', () => {
+    expect(() => bwrapProfileArgs({
+      mode: 'workspace-write', workspaceRoot: work,
+      readDeny: { roots: [], files: [], allow: [], replaced: [join(parse(work).root, 'fixture-store.yaml')] },
+    })).toThrow(/temporary siblings of a secret file/)
+  })
+
+  it('emits no path rule for an empty denial but still blocks process inspection and launchers', () => {
+    const profile = seatbeltProfileArgs({
+      mode: 'read-only', workspaceRoot: work, readDeny: { roots: [], files: [], allow: [] },
+    }).join(' ')
+    expect(profile).not.toContain('(deny file-read*')
+    expect(profile).not.toContain('(deny file-write-unlink')
+    expect(profile).toContain('(deny process-info*)')
+    expect(profile).toContain('(deny lsopen)')
+  })
+})
+
 describe('best-effort Host-secret protection of ordinary Sessions', () => {
+  it('surfaces an unexpected backend failure instead of reporting the protection absent', async () => {
+    const sandbox = await provider({}, {
+      platform: 'linux',
+      probeBwrap: () => { throw new Error('probe crashed') },
+      probeLandlock: () => 'unusable',
+    })
+    expect(() => sandbox.hostSecretProtectionStatus({ mode: 'read-only', workspaceRoot: work })).toThrow('probe crashed')
+  })
+
   const ordinary = (mode: SandboxPolicy['mode'] = 'workspace-write'): SandboxPolicy =>
     ({ mode, workspaceRoot: work, hostSecretProtection: deny() })
 
