@@ -334,6 +334,17 @@ describe('Space port', () => {
     expect(port.record(task.detail ?? '')?.dueAt).toBeNull()
   })
 
+  it('lists the active owners of the Space that holds a page, and none for an unknown page', async () => {
+    const h = await boot()
+    const port = createSpacePort(h.space)
+    const owner = await h.space.inviteMember(h.spaceId, null, 'Owner', 'owner', 'secret')
+    await h.space.inviteMember(h.spaceId, owner.principalId, 'Member', 'member', 'secret')
+    const departed = await h.space.inviteMember(h.spaceId, owner.principalId, 'Departed', 'owner', 'secret')
+    await h.space.removeMember(h.spaceId, owner.principalId, departed.principalId)
+    expect(port.owners(h.row)).toEqual([owner.principalId])
+    expect(port.owners('nope')).toEqual([])
+  })
+
   it('refuses a property change that Space holds for a human preview', async () => {
     const h = await boot()
     vi.spyOn(h.space, 'setProperty').mockResolvedValue({ stored: false, previewId: 'preview-1' })

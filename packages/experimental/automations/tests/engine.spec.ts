@@ -1057,6 +1057,64 @@ describe('external actions', () => {
     expect(run.receipts[0]).toMatchObject({ status: 'failed', detail: 'urgent phrase' })
   })
 
+  it('removes the stored request of a run that no longer exists, whether its item was posted or not', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'posted' }))
+    await h.engine.ingest(event({ id: 'unposted' }))
+    for (const run of h.engine.runs()) await h.runDomain.table('runs').delete(run.id)
+    h.inbox.items.delete('inbox-2')
+    expect(h.runDomain.table('pending_external').size).toBe(2)
+    await h.engine.recover()
+    expect(h.runDomain.table('pending_external').size).toBe(1)
+    h.inbox.settle('inbox-1', 'approved')
+    await h.engine.recover()
+    expect(h.runDomain.table('pending_external').size).toBe(0)
+    await h.engine.close()
+  })
+
+  it('leaves a decided request for the run that is still dispatching to settle', async () => {
+    const h = await bootEngine()
+    h.engine.arm()
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    const run = h.engine.runs()[0]!
+    await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running' })
+    h.inbox.settle('inbox-1', 'approved')
+    await h.engine.close()
+    expect(h.runDomain.table('pending_external').size).toBe(1)
+    expect(h.engine.runs()[0]?.outcome).toBe('running')
+    await h.engine.close()
+  })
+
+  it('names no approval authority for an unknown request, a deleted rule, or a rule whose authorizer changed', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    expect(h.engine.approvalAuthority('inbox-9')).toBeUndefined()
+    expect(h.engine.approvalAuthority('inbox-1')).toEqual({ authorizer: ada, scopePage: rule.scopePage })
+    const stored = h.ruleDomain.table('rules').get(rule.id)!
+    await h.ruleDomain.table('rules').put(rule.id, { ...stored, authorizer: 'someone-else' })
+    expect(h.engine.approvalAuthority('inbox-1')).toBeUndefined()
+    await h.ruleDomain.table('rules').delete(rule.id)
+    expect(h.engine.approvalAuthority('inbox-1')).toBeUndefined()
+    await h.engine.close()
+  })
+
+  it('removes the stored request when the inbox fails after admitting it', async () => {
+    const h = await bootEngine()
+    await createRule(h, { actions: [http] })
+    const post = h.inbox.service.post.bind(h.inbox.service)
+    vi.spyOn(h.inbox.service, 'post').mockImplementation(async (input, admit) => {
+      await post(input, admit)
+      throw new Error('item not stored')
+    })
+    const run = firstRun(await h.engine.ingest(event()))
+    expect(run.receipts[0]).toMatchObject({ status: 'failed', detail: 'item not stored' })
+    expect(h.runDomain.table('pending_external').size).toBe(0)
+    await h.engine.close()
+  })
+
   it('rejects a second executor for a kind and lets the first be replaced after disposal', async () => {
     const h = await bootEngine()
     const first = okExecutor(h)
