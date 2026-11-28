@@ -101,6 +101,7 @@ export function registerOrgPage(ctx: Context): void {
       case 'new-team': return t('team.new')
       case 'new-role': return t('role.new')
       case 'invite': return t('invite.title')
+      /* v8 ignore next -- closed-union backstop. */
       default: return assertNever(entity)
     }
   }

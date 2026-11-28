@@ -154,7 +154,9 @@ export function OrgPage({
         { value: tabs[2], label: t('tab.roster'), id: `${id}-roster`, panelId },
       ]} />
     <div className={css.filters}>
-      <Input type="search" className={css.search ?? ''} aria-label={t('filter.search')} placeholder={t('filter.search')} value={view.search}
+      <Input type="search"
+        /* v8 ignore next -- the CSS module always defines `search`; the fallback only narrows its optional type. */
+        className={css.search ?? ''} aria-label={t('filter.search')} placeholder={t('filter.search')} value={view.search}
         icon={<IconSearchOutlineRegular size={16} />} onChange={(event) => { setView({ search: event.target.value }) }} />
       <select className={css.select} aria-label={t('filter.team')} value={filter.teamId}
         onChange={(event) => { setView({ teamId: event.target.value }) }}>

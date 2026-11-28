@@ -1,6 +1,6 @@
 /** Trusted association between a Host organization and one explicitly selected Space. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Circle, OrgService } from '@moonweaveai/dsh-experimental-org'
+import type {} from '@moonweaveai/dsh-experimental-org'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import z from '@moonweaveai/schemastery'
@@ -41,17 +41,4 @@ export function matchesOrganizationSpace(ctx: Context, config: OrganizationAcces
   const binding = ctx.get('localOrganizationSpace')
   if (binding === undefined) return config.spaceId === member.spaceId
   return (config.spaceId == null || config.spaceId === member.spaceId) && binding.readOwner()?.spaceId === member.spaceId
-}
-
-/**
- * Check current circle visibility for a human member of the explicitly bound Space.
- * @param org - organization registry.
- * @param member - authenticated current human member of the bound Space.
- * @param circle - circle to check.
- * @returns whether the configured owner or a current human assignee may read the circle.
- */
-export function canReadCircle(org: OrgService, member: VerifiedSpaceMember, circle: Circle): boolean {
-  return org.isOwner(member.principalId) || org.roles(circle.id).some(role => org.assignments(role.id).some(
-    ({ member: assignee, until }) => until === undefined && assignee.kind === 'human' && assignee.principal === member.principalId,
-  ))
 }

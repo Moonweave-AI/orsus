@@ -64,11 +64,11 @@ function OrgRoles({ person, model, chartReady, t, write, show }: OrgDrawerProps 
     {chartReady && <>
       <RoleOptions model={model} value={vacant?.id ?? ''} onChange={setRoleId} label={t('member.assignVacant')}
         empty={t('member.chooseRole')} disabled={command.busy} />
-      <div><Button size="sm" variant="outline" disabled={command.busy || vacant === undefined} onClick={() => {
-        if (vacant === undefined) return
-        change((port, signal) => port.assign({ roleId: vacant.id, member: { kind: person.kind, id: person.id } }, signal),
-          () => { setRoleId('') })
-      }}>{t('role.assign')}</Button></div>
+      <div><Button size="sm" variant="outline" disabled={command.busy || vacant === undefined}
+        onClick={vacant === undefined ? undefined : () => {
+          change((port, signal) => port.assign({ roleId: vacant.id, member: { kind: person.kind, id: person.id } }, signal),
+            () => { setRoleId('') })
+        }}>{t('role.assign')}</Button></div>
     </>}
     <CommandFailure command={command} t={t} />
   </section>

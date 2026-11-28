@@ -27,6 +27,7 @@ export function entityId(entity: OrgEntity): PeekId {
     case 'new-team': reference = entity.parentId ?? ''; break
     case 'new-role': reference = entity.teamId ?? ''; break
     case 'invite': reference = ''; break
+    /* v8 ignore next -- closed-union backstop. */
     default: return assertNever(entity)
   }
   return brandString<PeekId>(`${entity.type}:${reference}`)

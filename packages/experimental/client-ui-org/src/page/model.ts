@@ -108,18 +108,16 @@ export function buildOrgModel(
   const roles = circles.flatMap(circle => circle.roles.map((role): OrgRole => ({
     ...role, teamId: circle.id, teamName: circle.name, archived: circle.archivedAt !== undefined,
   })))
-  const held = new Map<string, OrgHeldRole[]>()
-  const holders = new Map<string, OrgRoleHolder>()
+  const held = new Map<string, { readonly holder: OrgRoleHolder; readonly roles: OrgHeldRole[] }>()
   for (const role of roles) {
     if (role.holder === undefined) continue
     const key = personKey(role.holder.kind, role.holder.id)
-    holders.set(key, role.holder)
-    const list = held.get(key) ?? []
-    list.push({ roleId: role.id, role: role.name, teamId: role.teamId, team: role.teamName })
-    held.set(key, list)
+    const entry = held.get(key) ?? { holder: role.holder, roles: [] }
+    entry.roles.push({ roleId: role.id, role: role.name, teamId: role.teamId, team: role.teamName })
+    held.set(key, entry)
   }
   const rolesOf = (key: string, fallback: readonly { roleId: string; role: string; circleId: string; circle: string }[]) =>
-    chart !== undefined ? held.get(key) ?? []
+    chart !== undefined ? held.get(key)?.roles ?? []
       : fallback.map(row => ({ roleId: row.roleId, role: row.role, teamId: row.circleId, team: row.circle }))
   const people = new Map<string, OrgPerson>()
   const rosterHumans = new Map(roster?.humans.map(row => [row.principalId, row]))
@@ -141,8 +139,8 @@ export function buildOrgModel(
     const key = personKey('agent', agent.residentId)
     people.set(key, { kind: 'agent', id: agent.residentId, name: agent.name, agent, roles: rolesOf(key, agent.roles) })
   }
-  for (const [key, holder] of holders) {
-    if (!people.has(key)) people.set(key, { kind: holder.kind, id: holder.id, name: holder.name, roles: held.get(key) ?? [] })
+  for (const [key, { holder, roles: heldRoles }] of held) {
+    if (!people.has(key)) people.set(key, { kind: holder.kind, id: holder.id, name: holder.name, roles: heldRoles })
   }
   return { teams, roles, people: [...people.values()] }
 }

@@ -90,10 +90,7 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
   const command = useCommand()
   const [confirming, setConfirming] = useState(false)
   const saved: TeamFields = { name: team.name, responsibility: team.responsibility, parentId: team.parentId ?? '' }
-  const fields: TeamFields = draft === undefined ? saved : {
-    name: draft['name'] ?? saved.name, responsibility: draft['responsibility'] ?? saved.responsibility,
-    parentId: draft['parentId'] ?? saved.parentId,
-  }
+  const fields: TeamFields = { ...saved, ...draft }
   const baseRevision = draft === undefined ? team.revision : Number(draft['revision'])
   const changedElsewhere = baseRevision !== team.revision
   const dirty = fields.name !== saved.name || fields.responsibility !== saved.responsibility || fields.parentId !== saved.parentId

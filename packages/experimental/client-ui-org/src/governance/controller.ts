@@ -27,6 +27,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
 
 type Refusal = 'forbidden' | 'invalid' | 'unavailable' | 'delivery-failed' | 'state-changed'
 type Human = Extract<MemberRef, { kind: 'human' }>
+type VisibleThread = { readonly thread: BusThread; readonly route: readonly string[] }
 type Directory = {
   readonly people: ReadonlyMap<string, string>
   readonly circles: readonly GovernanceCircle[]
@@ -66,21 +67,23 @@ export class OrgGovernanceController extends TypertRemoteService {
     const actor = human(member)
     const directory = this.directory(member)
     const bus = this.ctx.agentBus
-    const threads = new Map<ThreadId, BusThread>()
+    const threads = new Map<ThreadId, VisibleThread>()
     const indexedMembers: MemberRef[] = [actor, ...Array.from(directory.targets.keys(), resident => ({ kind: 'agent' as const, resident }))]
     for (const record of indexedMembers) {
       for (const thread of bus.threads(record)) {
         if (threads.has(thread.id) || !this.ctx.remoteAccess.allows({ kind: 'org-bus-thread', id: thread.id })) continue
-        if (this.canSeeThread(thread, directory)) threads.set(thread.id, thread)
+        const route = visibleRoute(thread, directory)
+        if (route !== undefined) threads.set(thread.id, { thread, route })
       }
     }
-    const recent = [...threads.values()].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)).slice(0, BOARD_WINDOW)
-    const activities = bus.activity(new Set(recent.map(thread => thread.id)))
+    const recent = [...threads.values()]
+      .sort((a, b) => b.thread.createdAt - a.thread.createdAt || a.thread.id.localeCompare(b.thread.id)).slice(0, BOARD_WINDOW)
+    const activities = bus.activity(new Set(recent.map(({ thread }) => thread.id)))
     const watchdog = this.ctx.get('watchdog')
     return {
       circles: directory.circles,
       targets: [...directory.targets.values()],
-      threads: recent.map(thread => this.threadView(thread, activities.get(thread.id), directory, actor)),
+      threads: recent.map(visible => this.threadView(visible, activities.get(visible.thread.id), directory, actor)),
       alerts: watchdog === undefined ? [] : this.alerts(member, directory, watchdog.listIncidents()),
       watchdogAvailable: watchdog !== undefined,
     }
@@ -124,7 +127,7 @@ export class OrgGovernanceController extends TypertRemoteService {
     const bus = this.ctx.agentBus
     const thread = bus.thread(request.threadId)
     if (thread === undefined || !this.ctx.remoteAccess.allows({ kind: 'org-bus-thread', id: thread.id })
-      || !this.canSeeThread(thread, this.directory(member))) throw refused('unavailable')
+      || visibleRoute(thread, this.directory(member)) === undefined) throw refused('unavailable')
     if (thread.state === 'closed' || (!request.frozen && thread.frozenReason === 'budget')) throw refused('state-changed')
     if ((thread.state === 'frozen') === request.frozen) return { threadId: thread.id }
     try {
@@ -209,7 +212,7 @@ export class OrgGovernanceController extends TypertRemoteService {
     const bus = this.ctx.agentBus
     try {
       const thread = await bus.openThread(actor, {
-        topic: objective.split('\n', 1)[0]?.slice(0, 160) || objective, participants: [recipient],
+        topic: objective.split('\n', 1).join('').slice(0, 160), participants: [recipient],
         budgetRef: `org-dispatch:${member.spaceId}`, requestKey: key,
       })
       signal.throwIfAborted()
@@ -223,18 +226,12 @@ export class OrgGovernanceController extends TypertRemoteService {
     }
   }
 
-  private canSeeThread(thread: BusThread, directory: Directory): boolean {
-    return thread.participants.length > 0 && nameOf(thread.starter, directory) !== undefined
-      && thread.participants.every(participant => nameOf(participant, directory) !== undefined)
-  }
-
-  private threadView(thread: BusThread, activity: BusThreadActivity | undefined, directory: Directory, actor: Human): GovernanceThread {
+  private threadView(
+    { thread, route }: VisibleThread, activity: BusThreadActivity | undefined, directory: Directory, actor: Human,
+  ): GovernanceThread {
     const own = thread.participants.some(participant => participant.kind === 'human' && participant.principal === actor.principal)
+    /* v8 ignore next -- a visible thread has a directory target for every agent participant, so `?? []` is unused. */
     const circleIds = thread.participants.flatMap(participant => participant.kind === 'agent' ? directory.targets.get(participant.resident)?.circleIds ?? [] : [])
-    const route = thread.participants.flatMap((participant) => {
-      const name = nameOf(participant, directory)
-      return name === undefined ? [] : [name]
-    })
     const from = activity === undefined ? undefined : nameOf(activity.from, directory)
     const to = activity === undefined ? undefined : nameOf(activity.to, directory)
     const edge = activity !== undefined && from !== undefined && to !== undefined
@@ -273,6 +270,13 @@ function nameOf(target: BusTarget, directory: Directory): string | undefined {
     case 'human': return directory.people.get(target.principal)
     case 'circle': return directory.circles.find(circle => circle.id === target.id)?.name
   }
+}
+
+/** Participant names of a thread the viewer may see: it has participants, and the viewer can name each one and its starter. */
+function visibleRoute(thread: BusThread, directory: Directory): readonly string[] | undefined {
+  const route = thread.participants.map(participant => nameOf(participant, directory)).filter(name => name !== undefined)
+  return route.length > 0 && route.length === thread.participants.length && nameOf(thread.starter, directory) !== undefined
+    ? route : undefined
 }
 
 function human(member: VerifiedSpaceMember): Human {

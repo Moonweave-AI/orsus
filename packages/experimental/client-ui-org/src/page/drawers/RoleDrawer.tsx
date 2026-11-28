@@ -131,9 +131,8 @@ OrgDrawerProps & { readonly model: OrgModel; readonly role: OrgRole }): ReactNod
       return undefined
     })
   }
-  const assign = (): void => {
-    const candidate = selectedCandidate(offered, choice)
-    if (candidate === undefined) return
+  const chosen = selectedCandidate(offered, choice)
+  const assign = (candidate: OrgAssignmentCandidate): void => {
     assignment.run(async () => {
       const outcome = await write((port, signal) => role.filled
         ? port.handoffAssignment({ roleId: role.id, to: memberOf(candidate) }, signal)
@@ -176,8 +175,8 @@ OrgDrawerProps & { readonly model: OrgModel; readonly role: OrgRole }): ReactNod
         <CandidateSelect t={t} list={offered} value={choice} onChange={setChoice} label={t('role.assignee')}
           empty={t('role.chooseAssignee')} disabled={assignment.busy} />
         <div className={css.row}>
-          <Button size="sm" variant="outline" disabled={assignment.busy || selectedCandidate(offered, choice) === undefined}
-            onClick={assign}>{t(role.filled ? 'role.handoff' : 'role.assign')}</Button>
+          <Button size="sm" variant="outline" disabled={assignment.busy || chosen === undefined}
+            onClick={chosen === undefined ? undefined : () => { assign(chosen) }}>{t(role.filled ? 'role.handoff' : 'role.assign')}</Button>
           {!role.filled && <Button size="sm" variant="ghost" disabled={!agentsAvailable}
             onClick={() => { createAgent(role.id) }}>{t('role.createAgent')}</Button>}
         </div>

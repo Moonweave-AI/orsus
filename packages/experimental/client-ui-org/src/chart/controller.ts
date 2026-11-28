@@ -235,9 +235,10 @@ export class OrgChartController extends TypertRemoteService {
     const viewer = this.authenticate()
     const candidates: OrgAssignmentCandidate[] = []
     for (const member of this.ctx.spaceRegistry.listMembers(viewer.spaceId)) {
-      if (!this.isHumanMember(viewer, member.principalId)) continue
       const principal = this.ctx.spaceRegistry.getPrincipal(member.principalId)
-      if (principal !== undefined) candidates.push({ id: principal.id, kind: 'human', name: principal.displayName })
+      if (principal !== undefined && this.isHumanMember(viewer, principal.id)) {
+        candidates.push({ id: principal.id, kind: 'human', name: principal.displayName })
+      }
     }
     for (const resident of this.ctx.residents.list()) {
       if (resident.state !== 'archived' && resident.charter.personaPage.spaceId === viewer.spaceId && this.canReadPersona(viewer, resident)) {

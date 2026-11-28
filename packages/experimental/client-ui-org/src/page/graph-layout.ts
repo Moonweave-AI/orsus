@@ -57,5 +57,6 @@ export function layoutGraph(
  * @returns a snapshot of positions.
  */
 export function positionsOf(nodes: ReadonlyMap<string, LayoutNode>): Map<string, Point> {
+  /* v8 ignore next -- d3-force assigns x and y to every node when the simulation is created. */
   return new Map([...nodes].map(([key, node]) => [key, { x: node.x ?? 0, y: node.y ?? 0 }]))
 }

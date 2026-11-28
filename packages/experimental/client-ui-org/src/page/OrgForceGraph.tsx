@@ -92,6 +92,7 @@ export function OrgForceGraph({ graph, labels, onLabels, onOpen, t }: {
 
   useEffect(() => {
     const element = canvas.current
+    /* v8 ignore next -- React attaches the ref before running this effect. */
     if (element === null) return
     // React registers wheel listeners as passive, which cannot keep the page from scrolling.
     const wheel = (event: WheelEvent): void => {
@@ -122,14 +123,14 @@ export function OrgForceGraph({ graph, labels, onLabels, onOpen, t }: {
     setResets(count => count + 1)
   }
 
-  const begin = (event: PointerEvent<SVGElement>, node?: string): void => {
+  const begin = (event: PointerEvent<SVGElement>, node?: { readonly key: string; readonly point: Point }): void => {
     if (event.button !== 0 || gesture.current !== undefined) return
     event.stopPropagation()
     suppressClick.current = false
-    const origin = node === undefined ? camera : positions.get(node) ?? { x: 0, y: 0 }
+    const origin = node?.point ?? camera
     gesture.current = {
       pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, origin, moved: false,
-      ...(node === undefined ? {} : { node }),
+      ...(node === undefined ? {} : { node: node.key }),
     }
   }
   const move = (event: PointerEvent<SVGSVGElement>): void => {
@@ -209,7 +210,7 @@ export function OrgForceGraph({ graph, labels, onLabels, onOpen, t }: {
             data-node={node.key} data-kind={node.kind} data-dim={near !== undefined && !near.has(node.key) || undefined}
             {...(interactive ? { role: 'button', tabIndex: 0 } : { role: 'img' })}
             aria-label={t('graph.node', { kind: t(`graph.kind.${node.kind}`), name: node.label })}
-            onPointerDown={(event) => { begin(event, node.key) }}
+            onPointerDown={(event) => { begin(event, { key: node.key, point }) }}
             onPointerEnter={() => { setFocus(node.key) }} onPointerLeave={() => { setFocus(undefined) }}
             onFocus={() => { setFocus(node.key) }} onBlur={() => { setFocus(undefined) }}
             onClick={() => { activate(node.target) }} onKeyDown={(event) => { keyActivate(event, node.target) }}>

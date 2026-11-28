@@ -56,6 +56,7 @@ function matchesKind(filter: OrgFilter['kind'], kind: OrgGraphKind): boolean {
     case 'agent': return kind === 'agent' || kind === 'agentUnassigned'
     case 'member': return kind === 'member' || kind === 'memberUnassigned'
     case 'unassigned': return kind === 'vacant' || kind === 'agentUnassigned' || kind === 'memberUnassigned'
+    /* v8 ignore next -- closed-union backstop. */
     default: return assertNever(filter)
   }
 }

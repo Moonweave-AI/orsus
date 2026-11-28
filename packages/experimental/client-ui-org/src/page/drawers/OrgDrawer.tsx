@@ -56,6 +56,7 @@ function Body({ entity, model, data, ...props }: OrgDrawerProps & {
         : <MemberDrawer {...props} model={model} person={person} chartReady={chartReady} />
     }
     case 'invite': return <InviteDrawer {...props} model={model} chartReady={chartReady} />
+    /* v8 ignore next -- closed-union backstop. */
     default: return assertNever(entity)
   }
 }
