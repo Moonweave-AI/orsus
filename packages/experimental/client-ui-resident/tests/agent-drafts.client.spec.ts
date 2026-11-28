@@ -74,7 +74,7 @@ describe('stored agent drafts', () => {
     drafts.adopt(RESIDENT, CONFIG, 9)
     await drafts.save(scripted, RESIDENT)
     expect(edit(drafts)).toMatchObject({ saving: true, draft: NEXT, revision: 3 })
-    answer.resolve(fail(new RemoteError('resident-profile/forbidden', 'no', {})))
+    answer.resolve(fail(new RemoteError('resident-profile/forbidden', 'no', { reason: 'no' })))
     await saving
     expect(edit(drafts)).toMatchObject({ saving: false, draft: NEXT, failure: { key: 'error.forbidden' } })
     expect(edit(drafts).conflict).toBeUndefined()
@@ -112,7 +112,7 @@ describe('agent creation requests', () => {
     ['a taken role after storage', new RemoteError('resident-profile/role-unavailable', 'taken', { roleId: 'r', reason: 'occupied', residentId: 'res-7' }), false],
     ['an archived creation', new RemoteError('resident-profile/lifecycle-conflict', 'gone', { residentId: 'r', reason: 'archived' }), true],
     ['an unfinished creation', new RemoteError('resident-profile/lifecycle-conflict', 'wait', { residentId: 'r', reason: 'creation-incomplete' }), false],
-    ['a forbidden member', new RemoteError('resident-profile/forbidden', 'no', {}), false],
+    ['a forbidden member', new RemoteError('resident-profile/forbidden', 'no', { reason: 'no' }), false],
   ]
 
   it.each(releasing)('after %s the form unlocks only when the Host stored nothing', async (_label, error, released) => {
@@ -184,8 +184,8 @@ describe('configuration merge rules', () => {
 describe('failure messages', () => {
   const cases: readonly [RemoteFailure, unknown][] = [
     [new RemoteError('gateway/bad-request', 'name is blank', {}), { key: 'error.badRequest', params: { message: 'name is blank' } }],
-    [new RemoteError('resident-profile/unauthenticated', 'x', {}), { key: 'error.unauthenticated' }],
-    [new RemoteError('resident-profile/forbidden', 'x', {}), { key: 'error.forbidden' }],
+    [new RemoteError('resident-profile/unauthenticated', 'x', { reason: 'x' }), { key: 'error.unauthenticated' }],
+    [new RemoteError('resident-profile/forbidden', 'x', { reason: 'x' }), { key: 'error.forbidden' }],
     [new RemoteError('resident-profile/not-found', 'x', { residentId: 'r' }), { key: 'error.notFound' }],
     [new RemoteError('resident-profile/agent-unavailable', 'x', { capability: 'model' }), { key: 'error.unavailable.model' }],
     [new RemoteError('resident-profile/invalid-agent', 'bad', { field: 'model' }),

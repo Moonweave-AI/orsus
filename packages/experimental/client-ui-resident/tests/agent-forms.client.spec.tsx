@@ -29,7 +29,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const forbidden = () => fail(new RemoteError('resident-profile/forbidden', 'no', {}))
+const forbidden = () => fail(new RemoteError('resident-profile/forbidden', 'no', { reason: 'no' }))
 const internal = () => fail(new RemoteError('gateway/internal', 'boom', {}))
 
 function profileProps(props: Partial<ResidentProfileProps> = {}): ResidentProfileProps {
@@ -43,6 +43,12 @@ function openProfile(props: Partial<ResidentProfileProps> = {}) {
 
 function viewing(patch: Partial<ResidentProfileView>) {
   return port({ getProfile: () => Promise.resolve(ok(profile(patch))) })
+}
+
+/** A readable profile whose stored configuration is absent. */
+function viewingWithoutConfig(patch: Partial<ResidentProfileView>) {
+  const { config: _config, ...bare } = profile(patch)
+  return port({ getProfile: () => Promise.resolve(ok(bare)) })
 }
 
 async function openMenu() {
@@ -470,10 +476,10 @@ describe('agent profile states', () => {
   })
 
   it('says an agent without a stored configuration has none, to a reader and to its manager', async () => {
-    openProfile({ port: viewing({ canManage: false, config: undefined }) })
+    openProfile({ port: viewingWithoutConfig({ canManage: false }) })
     expect(await screen.findByText(en['config.none'])).toBeTruthy()
     cleanup()
-    openProfile({ port: viewing({ config: undefined, status: 'creating' }) })
+    openProfile({ port: viewingWithoutConfig({ status: 'creating' }) })
     expect(await screen.findByText(en['config.incomplete'])).toBeTruthy()
     expect(screen.getByText(en['config.lockedByStatus'])).toBeTruthy()
   })

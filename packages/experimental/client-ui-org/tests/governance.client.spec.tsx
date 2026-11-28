@@ -7,7 +7,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { Governance } from '../src/governance/Governance.tsx'
 import { type GovernanceKey, en } from '../src/governance/locales.ts'
-import type { GovernanceBoard } from '../src/governance/types.ts'
+import type { DispatchGovernanceRequest, GovernanceBoard } from '../src/governance/types.ts'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ok, refuse } from './support.client.ts'
@@ -210,7 +210,7 @@ describe('dispatch', () => {
     expect(screen.getByText(en['error.action'])).toBeDefined()
     port.dispatch.mockRejectedValueOnce(new Error('closed'))
     await submit()
-    const keys = port.dispatch.mock.calls.map(call => call[0].requestKey)
+    const keys = port.dispatch.mock.calls.map((call: readonly [DispatchGovernanceRequest, ...unknown[]]) => call[0].requestKey)
     expect(new Set(keys).size).toBe(1)
     expect(keys[0]).toMatch(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/)
     objective('Review again')

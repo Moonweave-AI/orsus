@@ -84,7 +84,7 @@ describe('app center browser plugin', () => {
 
   it('renders the page through the Customize tab slot', async () => {
     const { runtime } = await setup()
-    const slot = runtime.renderSlot('plugins.tab', {})
+    const slot = runtime.renderSlot('plugins.tab', { install: () => {}, openPackage: () => {} })
     expect(await slot.view.findByRole('heading', { level: 2, name: en['title'] })).toBeTruthy()
   })
 })

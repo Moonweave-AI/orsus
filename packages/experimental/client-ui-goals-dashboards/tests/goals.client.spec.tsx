@@ -69,7 +69,7 @@ describe('Goals reading', () => {
 
   it('shows an empty tree', async () => {
     const scripted = port()
-    scripted.getTree.mockResolvedValueOnce({ ok: true, value: { roots: [] } })
+    scripted.getTree.mockResolvedValueOnce({ ok: true, value: view({ roots: [] }) })
     render(<Goals port={scripted} t={makeTranslate(en)} />)
     await screen.findByText(en.empty)
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
@@ -150,7 +150,7 @@ describe('Goals reading', () => {
     await screen.findByText('Grow adoption')
     expect(active.aborted).toBe(true)
     await act(async () => {
-      if (outcome === 'success') pending.resolve({ ok: true, value: { roots: [] } })
+      if (outcome === 'success') pending.resolve({ ok: true, value: view({ roots: [] }) })
       else if (outcome === 'failure') pending.resolve(failure())
       else pending.reject(new Error('obsolete'))
     })

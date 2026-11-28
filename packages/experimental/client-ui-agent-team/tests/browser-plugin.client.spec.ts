@@ -10,6 +10,11 @@ import { apply as nodeApply } from '../src/index.ts'
 const SESSION = 'team-session' as SessionId
 const CHILD = 'team-child' as SessionId
 
+/** Narrows a slot entry's injected record to the Team panel's actions. */
+function isTeamPanelInjected(value: Record<string, unknown>): value is Record<string, unknown> & TeamPanelInjected {
+  return typeof value['setOpen'] === 'function' && typeof value['openTeammate'] === 'function' && 'hooks' in value
+}
+
 async function bench(options: { addressed?: boolean } = {}) {
   const ctx = new Context()
   const navigation: unknown[] = []
@@ -54,7 +59,8 @@ async function bench(options: { addressed?: boolean } = {}) {
     .find(candidate => candidate.component === TeamPanel)
   const actions = (): TeamPanelInjected => {
     const injected = entry()!.inject!()
-    return injected as TeamPanelInjected
+    if (!isTeamPanelInjected(injected)) throw new Error('The Team panel entry injected an unexpected value.')
+    return injected
   }
   return {
     ctx,

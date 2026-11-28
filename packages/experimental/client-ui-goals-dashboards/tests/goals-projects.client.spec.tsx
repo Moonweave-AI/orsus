@@ -6,7 +6,7 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Goals } from '../src/goals/Goals.tsx'
 import { en, zh } from '../src/goals/locales.ts'
 import { formatTag } from '../src/goals/mount.ts'
-import type { GoalsNode, GoalsView } from '../src/goals/types.ts'
+import type { GoalsNode, GoalsUpdateRequest, GoalsView } from '../src/goals/types.ts'
 import { node, port, result, view } from './goals.support.client.ts'
 
 afterEach(cleanup)
@@ -21,7 +21,7 @@ function writable(shown: GoalsView) {
   const scripted = {
     ...port(),
     createObjective: vi.fn(async () => ({ ok: true as const, value: { id: 'stored' } })),
-    updateObjective: vi.fn(async () => ({ ok: true as const, value: { id: 'stored' } })),
+    updateObjective: vi.fn(async (_request: GoalsUpdateRequest) => ({ ok: true as const, value: { id: 'stored' } })),
   }
   scripted.getTree.mockResolvedValue({ ok: true, value: shown })
   return scripted
