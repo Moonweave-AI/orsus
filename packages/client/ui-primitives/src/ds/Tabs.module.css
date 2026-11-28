@@ -1,0 +1,86 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  gap: var(--dsw-space-4);
+  min-width: 0;
+  overflow-x: auto;
+  box-shadow: inset 0 calc(-1 * var(--dsw-border-width)) 0 var(--dsw-border-subtle);
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  box-sizing: border-box;
+  height: var(--dsw-control-h-md);
+  padding: 0 var(--dsw-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13);
+  font-weight: var(--dsw-font-weight-medium);
+  line-height: var(--dsw-leading-13);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+.tab::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--dsw-text-1);
+  transform: scaleX(0);
+  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
+}
+
+.tab[data-hovered] { color: var(--dsw-text-1); }
+.tab[data-selected] { color: var(--dsw-text-1); }
+.tab[data-selected]::after { transform: scaleX(1); }
+.tab[data-disabled] { color: var(--dsw-text-disabled); cursor: default; }
+
+.tab[data-focus-visible] {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline-offset: -2px;
+  border-radius: var(--dsw-radius-4);
+}
+
+.icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+.label { min-width: 0; }
+
+.count {
+  font-size: var(--dsw-font-size-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-text-3);
+}
+
+.panel { outline: none; }
+
+.panel[data-focus-visible] {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+  .tab { height: var(--dsw-control-h-touch); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab::after { transition: none; }
+}

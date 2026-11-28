@@ -1,0 +1,111 @@
+.root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  border-radius: var(--dsw-radius-6);
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+.md { height: var(--dsw-control-h-md); }
+.lg { height: var(--dsw-control-h-lg); }
+
+.root:hover,
+.root:focus-within { background: var(--dsw-state-hover); }
+
+.root[data-selected] { background: var(--dsw-state-selected); }
+
+.main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--dsw-space-2);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--dsw-text-1);
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  text-align: start;
+  outline: none;
+}
+
+button.main { cursor: pointer; }
+
+button.main:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline-offset: -2px;
+}
+
+button.main:active { transform: scale(var(--dsw-press-scale, 0.97)); }
+
+.leading {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--dsw-text-3);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trailing {
+  flex: none;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  padding-inline-end: var(--dsw-space-1);
+  opacity: 0;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+.root:hover .actions,
+.root:focus-within .actions { opacity: 1; }
+
+@media (hover: none) {
+  .actions { opacity: 1; }
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+  .md, .lg { height: var(--dsw-control-h-touch); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root, .actions { transition: none; }
+  button.main:active { transform: none; }
+}
