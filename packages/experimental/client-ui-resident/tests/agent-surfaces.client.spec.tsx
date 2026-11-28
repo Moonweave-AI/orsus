@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The agent side peeks, the full page, and the seam other pages open them through. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
@@ -65,6 +65,7 @@ async function setup(options: { host?: boolean } = {}) {
     'resident.profile': { kind: 'single', scope: 'root' },
     'resident.profile.directory': { kind: 'single', scope: 'root' },
     'shell.peek': { kind: 'keyed', scope: 'root' },
+    'shell.overlay': { kind: 'list', scope: 'root' },
     'main': { kind: 'keyed', scope: 'root' },
   })
   const peeks = new Map<string, PeekSpec>()
@@ -144,7 +145,7 @@ describe('agent side peek', () => {
     expect(scripted.openThread).not.toHaveBeenCalled()
   })
 
-  it('opens the model settings from the new agent form and resolves localized plugin titles', async () => {
+  it('opens the model settings from the creation dialog, closing it, and resolves localized plugin titles', async () => {
     const host = await setup()
     host.session.modelCatalog.mockResolvedValue(ok({ default: { provider: 'p', model: 'm' }, groups: [] }))
     host.scripted.pluginCatalog.mockResolvedValue(ok({
@@ -154,11 +155,26 @@ describe('agent side peek', () => {
       }],
     }))
     host.scripted.listRoster.mockResolvedValue(ok({ humans: [], agents: [], canManage: true }))
-    const slot = host.runtime.renderSlot('shell.peek', { id: peekId('new') }, { entryKey: 'resident-new' })
-    expect(await slot.view.findByRole('checkbox', { name: 'File tools' })).toBeTruthy()
-    fireEvent.click(await slot.view.findByRole('button', { name: en['config.openModelSettings'] }))
-    expect(host.sidePeek.close).toHaveBeenCalledOnce()
+    host.agents.create()
+    host.runtime.renderSlot('shell.overlay', {})
+    fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['config.openModelSettings'] }))
     expect(host.settings.openSection).toHaveBeenCalledExactlyOnceWith('models')
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    host.agents.create()
+    fireEvent.click(await screen.findByRole('button', { name: en['create.next'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['create.back'] }))
+    expect(await screen.findByDisplayValue('Scout')).toBeTruthy()
+  })
+
+  it('closes the peek before opening the model settings from an agent profile', async () => {
+    const { runtime, session, sidePeek, settings } = await setup()
+    session.modelCatalog.mockResolvedValue(ok({ default: { provider: 'p', model: 'm' }, groups: [] }))
+    const slot = runtime.renderSlot('shell.peek', { id: peekId(RESIDENT) }, { entryKey: 'resident' })
+    fireEvent.click(await slot.view.findByRole('button', { name: en['config.openModelSettings'] }))
+    expect(sidePeek.close).toHaveBeenCalledOnce()
+    expect(settings.openSection).toHaveBeenCalledExactlyOnceWith('models')
   })
 
   it('offers no settings, role, or Session commands when the Host mounts none', async () => {
@@ -174,75 +190,82 @@ describe('agent side peek', () => {
     expect(scripted.getProfile).toHaveBeenCalled()
   })
 
-  it('replaces the open new-agent peek with the created agent, but not after the form closed', async () => {
+  it('replaces the creation dialog with the created agent, but not after it closed', async () => {
     const { runtime, agents, sidePeek, scripted } = await setup()
     const changed = vi.fn()
     const stop = agents.subscribe(changed)
-    const submit = async (view: ReturnType<typeof runtime.renderSlot>['view']) => {
-      fireEvent.change(await view.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
-      await view.findByDisplayValue('Provider · Model A')
-      fireEvent.click(view.getByRole('button', { name: en['create.submit'] }))
+    const submit = async () => {
+      fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
+      fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
+      await screen.findByDisplayValue('Provider · Model A')
+      fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
+      fireEvent.click(await screen.findByRole('button', { name: en['create.submit'] }))
     }
     expect(agents.create()).toBe(true)
-    const slot = runtime.renderSlot('shell.peek', { id: peekId('new') }, { entryKey: 'resident-new' })
-    await submit(slot.view)
+    runtime.renderSlot('shell.overlay', {})
+    await submit()
     await waitFor(() => { expect(sidePeek.open).toHaveBeenLastCalledWith({ kind: 'resident', id: 'res-new' }) })
     expect(changed).toHaveBeenCalledOnce()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
     stop()
-    // A refused close leaves the form showing.
-    sidePeek.close.mockReturnValueOnce(false)
-    sidePeek.open.mockClear()
-    await submit(slot.view)
-    await waitFor(() => { expect(sidePeek.close).toHaveBeenCalledTimes(2) })
-    expect(sidePeek.open).not.toHaveBeenCalled()
-    expect(scripted.createAgent).toHaveBeenCalledTimes(2)
+    expect(scripted.createAgent).toHaveBeenCalledOnce()
   })
 
-  it('opens a stored agent only while the new-agent form is mounted', async () => {
-    const { runtime, sidePeek, scripted } = await setup()
+  it('opens a stored agent from the dialog of an unconfirmed creation', async () => {
+    const { runtime, agents, sidePeek, scripted } = await setup()
     const { RemoteError } = await import('@moonweaveai/dsh-typert-protocol')
     scripted.createAgent.mockResolvedValue({
       ok: false,
       error: new RemoteError('resident-profile/role-unavailable', 'taken', { roleId: 'r', reason: 'occupied', residentId: 'res-7' }),
     })
-    const slot = runtime.renderSlot('shell.peek', { id: peekId('new') }, { entryKey: 'resident-new' })
-    fireEvent.change(await slot.view.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
-    await slot.view.findByDisplayValue('Provider · Model A')
-    fireEvent.click(slot.view.getByRole('button', { name: en['create.submit'] }))
-    fireEvent.click(await slot.view.findByRole('button', { name: en['create.openStored'] }))
+    agents.create()
+    runtime.renderSlot('shell.overlay', {})
+    fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
+    await screen.findByDisplayValue('Provider · Model A')
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['create.submit'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['create.openStored'] }))
     expect(sidePeek.open).toHaveBeenLastCalledWith({ kind: 'resident', id: 'res-7' })
+  })
+
+  it('shows the sign-in notice instead of the dialog without Space access, and closes on request', async () => {
+    const { runtime, agents, access } = await setup()
+    access.publish({ revision: 2, signal: undefined })
+    agents.create()
+    runtime.renderSlot('shell.overlay', {})
+    expect((await screen.findByRole('status')).textContent).toBe(en['error.unauthenticated'])
+    fireEvent.click(screen.getByRole('button', { name: en['create.close'] }))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    act(() => { access.publish({ revision: 3, signal: new AbortController().signal }) })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
 describe('agent full page', () => {
   it('expands a peek into the page with its own heading, and follows later selections', async () => {
-    const { runtime, peeks, headings, labels, layout, scripted } = await setup()
+    const { runtime, peeks, headings, labels, layout } = await setup()
     const slot = runtime.renderSlot('main', {}, { entryKey: AGENT_PANEL })
     const heading = headings[0]!
     expect(slot.view.getByRole('status').textContent).toBe(en['page.empty'])
     expect(labels(heading)).toEqual([])
-    act(() => { peeks.get('resident-new')!.expand(peekId('new')) })
-    expect(layout.selectPanel).toHaveBeenLastCalledWith(AGENT_PANEL)
-    expect(labels(heading)).toEqual([en['crumb.agents'], en['create.title']])
-    expect(labels(peeks.get('resident-new')!.crumbs(peekId('new')))).toEqual([en['crumb.agents'], en['create.title']])
-    fireEvent.change(await slot.view.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
-    await slot.view.findByDisplayValue('Provider · Model A')
-    scripted.getProfile.mockResolvedValue(ok(profile({ residentId: 'res-new', name: 'Scout' })))
-    fireEvent.click(slot.view.getByRole('button', { name: en['create.submit'] }))
-    await slot.view.findByRole('heading', { name: 'Scout' })
-    await waitFor(() => { expect(labels(heading)).toEqual([en['crumb.agents'], 'Scout']) })
     act(() => { peeks.get('resident')!.expand(peekId(RESIDENT)) })
+    expect(layout.selectPanel).toHaveBeenLastCalledWith(AGENT_PANEL)
+    await slot.view.findByRole('article')
+    await waitFor(() => { expect(labels(heading)).toEqual([en['crumb.agents'], 'Analyst']) })
+    act(() => { peeks.get('resident')!.expand(peekId('other')) })
     expect(labels(heading)).toEqual([en['crumb.agents'], en['profile.label']])
   })
 
-  it('withdraws its heading, peeks, and listeners with the plugin', async () => {
+  it('withdraws its heading, peek, and listeners with the plugin', async () => {
     const { handle, peeks, withdrawn, access, runtime } = await setup()
-    expect(peeks.size).toBe(2)
+    expect(peeks.size).toBe(1)
     await handle.dispose()
     expect(peeks.size).toBe(0)
     expect(withdrawn).toHaveBeenCalledOnce()
     expect(access.listeners.size).toBe(0)
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('shell.peek')).toHaveLength(0)
+    expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
   })
 })

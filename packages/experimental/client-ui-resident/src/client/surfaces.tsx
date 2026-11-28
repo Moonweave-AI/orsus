@@ -1,6 +1,6 @@
-/** The side peeks, the full page, and the `uiResidentAgents` service for agent profiles and creation. */
+/** The agent side peek, the agent page, the creation dialog, and the `uiResidentAgents` service. */
 
-import { useCallback, useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
@@ -8,7 +8,8 @@ import type { Crumb, MainPanelId, PeekId, PeekKind, PeekOwnerProps } from '@moon
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { AgentCreator } from '../agent/AgentCreator.tsx'
+import { Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { AgentCreateDialog } from '../agent/AgentCreateDialog.tsx'
 import { ResidentProfile, type ResidentProfileInjected } from '../profile/ResidentProfile.tsx'
 import type { ProfileTranslate } from '../profile/model.ts'
 import { NS } from './locales.ts'
@@ -18,20 +19,15 @@ import css from '../profile/ResidentProfile.module.css'
 /** Peek kind that shows one agent's profile. */
 export const AGENT_PEEK = brandString<PeekKind>('resident')
 
-/** Peek kind that shows the create form. */
-export const NEW_AGENT_PEEK = brandString<PeekKind>('resident-new')
-
-/** Main panel that shows a peek's expanded agent or create form. */
+/** Main panel that shows a peek's expanded agent. */
 export const AGENT_PANEL = 'resident-agent' as MainPanelId
-
-const NEW_ID = brandString<PeekId>('new')
 
 /** Browser services these surfaces need. */
 export const inject = ['slots', 'locale', 'layout', 'sidePeek', 'breadcrumbs', 'uiSpaceMemberAccess']
 
-/** What the full page shows; an absent id is the create form. */
+/** The agent the full page shows. */
 interface Selection {
-  readonly residentId?: string | undefined
+  readonly residentId: string
 }
 
 interface SurfaceInjected extends ResidentProfileInjected {
@@ -70,22 +66,8 @@ function Agent(props: SurfaceProps & { readonly residentId: string }): ReactNode
   )
 }
 
-function Creator(props: SurfaceProps): ReactNode {
-  return (
-    <MemberScope memberAccess={props.memberAccess} t={props.t}>
-      {accessSignal => <AgentCreator port={props.port} roles={props.roles} drafts={props.drafts}
-        loadModels={props.loadModels} resolveText={props.resolveText} openModelSettings={props.openModelSettings}
-        accessSignal={accessSignal} showAgent={props.showAgent} t={props.t} />}
-    </MemberScope>
-  )
-}
-
 function AgentPeek({ id, ...props }: SurfaceProps & PeekOwnerProps): ReactNode {
   return <Agent key={id} {...props} residentId={id} />
-}
-
-function NewAgentPeek(props: SurfaceProps & PeekOwnerProps): ReactNode {
-  return <Creator {...props} />
 }
 
 function AgentPage(props: SurfaceProps & { readonly selection: SnapshotStore<Selection | null> }): ReactNode {
@@ -94,27 +76,29 @@ function AgentPage(props: SurfaceProps & { readonly selection: SnapshotStore<Sel
     listener => selection.subscribe(listener), () => selection.getSnapshot(),
   )
   if (selected === null) return <p className={css.status} role="status">{props.t('page.empty')}</p>
-  return selected.residentId === undefined
-    ? <Creator {...props} />
-    : <Agent key={selected.residentId} {...props} residentId={selected.residentId} />
+  return <Agent key={selected.residentId} {...props} residentId={selected.residentId} />
 }
 
-/** A component that reports when it leaves the screen, so a finished creation does not reopen a closed peek. */
-function whileMounted(Body: ComponentType<SurfaceProps & PeekOwnerProps>) {
-  return function Mounted(props: SurfaceProps & PeekOwnerProps & { readonly onMounted: (mounted: boolean) => void }) {
-    const { onMounted } = props
-    useEffect(() => {
-      onMounted(true)
-      return () => { onMounted(false) }
-    }, [onMounted])
-    return <Body {...props} />
+/** The creation dialog while it is open, over any page. */
+function CreateOverlay({ dialog, ...props }: SurfaceProps & { readonly dialog: SnapshotStore<boolean> }): ReactNode {
+  const { memberAccess, t } = props
+  const open = useSyncExternalStore(listener => dialog.subscribe(listener), () => dialog.getSnapshot())
+  const subscribeAccess = useCallback((listener: () => void) => memberAccess.subscribe(listener), [memberAccess])
+  const access = useSyncExternalStore(subscribeAccess, () => memberAccess.getSnapshot())
+  const close = useCallback(() => { dialog.set(false) }, [dialog])
+  if (!open) return null
+  if (access.signal === undefined || access.signal.aborted) {
+    return <Modal open onClose={close} title={t('create.title')} closeLabel={t('create.close')}>
+      <p className={css.status} role="status">{t('error.unauthenticated')}</p>
+    </Modal>
   }
+  return <AgentCreateDialog key={access.revision} port={props.port} roles={props.roles} drafts={props.drafts}
+    loadModels={props.loadModels} resolveText={props.resolveText} openModelSettings={props.openModelSettings}
+    accessSignal={access.signal} onClose={close} showAgent={props.showAgent} t={t} />
 }
-
-const NewAgentBody = whileMounted(NewAgentPeek)
 
 /**
- * Register the agent peek kinds, their full page, and provide `uiResidentAgents`.
+ * Register the agent peek, its full page, the creation dialog, and provide `uiResidentAgents`.
  * @param ctx - Client Context carrying the `inject` services.
  * @param shared - the profile services shared with the slot occupants.
  */
@@ -130,13 +114,11 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
   const pagePath = (): readonly Crumb[] => {
     const selected = selection.getSnapshot()
     if (selected === null) return []
-    return selected.residentId === undefined ? path('new', t('create.title')) : agentPath(selected.residentId)
+    return agentPath(selected.residentId)
   }
   const pageHeading = createSnapshotStore<readonly Crumb[]>(pagePath())
-  const newHeading = createSnapshotStore<readonly Crumb[]>(path('new', t('create.title')))
   const refresh = (): void => {
     for (const [id, store] of headings) store.set(agentPath(id))
-    newHeading.set(path('new', t('create.title')))
     pageHeading.set(pagePath())
   }
   const rename = (residentId: string, name: string): void => {
@@ -165,15 +147,15 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
     return () => { stopSelection(); stopLocale(); stopAccess(); withdraw() }
   }, 'client-ui-resident: agent headings')
 
-  let creatorShown = false
-  const onMounted = (mounted: boolean): void => { creatorShown = mounted }
+  const dialog = createSnapshotStore<boolean>(false)
   const openAgent = (residentId: string): boolean =>
     ctx.sidePeek.open({ kind: AGENT_PEEK, id: brandString<PeekId>(residentId) })
   const agents: ResidentAgents = {
     open: openAgent,
     create: (request) => {
       shared().drafts.prepare(request?.roleId)
-      return ctx.sidePeek.open({ kind: NEW_AGENT_PEEK, id: NEW_ID })
+      dialog.set(true)
+      return true
     },
     subscribe: listener => shared().drafts.subscribe(listener),
   }
@@ -201,23 +183,25 @@ export function registerAgentSurfaces(ctx: Context, shared: () => ResidentProfil
     },
     expand: (id) => { showPage({ residentId: id }) },
   }), 'client-ui-resident: agent peek')
-  ctx.effect(() => ctx.sidePeek.register(NEW_AGENT_PEEK, {
-    crumbs: () => newHeading,
-    expand: () => { showPage({}) },
-  }), 'client-ui-resident: new agent peek')
   ctx.slots.inject('shell.peek', () => ctx.slots.register({
     name: 'shell.peek', key: AGENT_PEEK, locale: NS,
     inject: () => injected(openAgent),
   }, AgentPeek))
-  ctx.slots.inject('shell.peek', () => ctx.slots.register({
-    name: 'shell.peek', key: NEW_AGENT_PEEK, locale: NS,
-    inject: () => ({
-      ...injected((residentId) => {
-        if (creatorShown && ctx.sidePeek.close()) openAgent(residentId)
-      }),
-      onMounted,
-    }),
-  }, NewAgentBody))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'resident.create-agent', locale: NS,
+    inject: () => {
+      const openModels = shared().openModelSettings
+      return {
+        ...injected((residentId) => {
+          // A finished creation leaves the dialog and shows the agent, unless the member already closed it.
+          if (dialog.getSnapshot()) { dialog.set(false); openAgent(residentId) }
+        }),
+        // The settings page replaces the main panel, so the dialog closes; the draft owner keeps the fields.
+        openModelSettings: openModels === undefined ? undefined : () => { dialog.set(false); openModels() },
+        dialog,
+      }
+    },
+  }, CreateOverlay))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: AGENT_PANEL, locale: NS,
     inject: () => ({ ...injected((residentId) => { showPage({ residentId }) }), selection }),

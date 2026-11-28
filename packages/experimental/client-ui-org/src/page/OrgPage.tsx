@@ -1,18 +1,20 @@
 /** The organization page: one header and filter over the graph, role list, and roster. */
 
-import { useEffect, useId, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import {
-  Button, EmptyState, Input, SegmentedTabs, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
+  Button, EmptyState, IconPlusOutlineRegular, IconRefreshOutlineRegular, Menu, MenuItemButton, PageFrame, SearchField,
+  SegmentedControl, Select,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceMemberDirectory } from '@moonweaveai/dsh-client-ui-space/client'
 import type { HostObservable, InjectFace, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type { ResidentAgents } from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import type { OrgEntity } from './entity.ts'
 import { buildOrgGraph, type OrgGraphTarget } from './graph-model.ts'
+import { OrgChart } from './OrgChart.tsx'
 import { OrgForceGraph } from './OrgForceGraph.tsx'
 import type { OrgTranslate } from './locales.ts'
-import { buildOrgModel, kindApplies, orgKinds, type OrgFilter, type OrgPerson, type OrgTab } from './model.ts'
+import { buildOrgModel, kindApplies, orgKinds, type OrgFilter, type OrgKind, type OrgPerson, type OrgTab } from './model.ts'
 import type { OrgData, OrgReadFailure } from './org-data.ts'
 import { RoleList } from './RoleList.tsx'
 import { Roster } from './Roster.tsx'
@@ -26,7 +28,7 @@ export interface OrgViewState extends OrgFilter {
 }
 
 /** Initial view choices. */
-export const INITIAL_VIEW: OrgViewState = { tab: 'graph', search: '', teamId: '', kind: 'all', labels: true, safety: false }
+export const INITIAL_VIEW: OrgViewState = { tab: 'chart', search: '', teamId: '', kind: 'all', labels: true, safety: false }
 
 /** Commands and sources the page receives. */
 export type OrgPageInjected = InjectFace<{
@@ -56,7 +58,8 @@ export type OrgPageInjected = InjectFace<{
 /** Page props. */
 export type OrgPageProps = OrgPageInjected & PropsRenderSlots<'org.governance'> & { readonly t: OrgTranslate }
 
-const tabs = ['graph', 'roles', 'roster'] as const
+const views = ['chart', 'graph', 'roles', 'roster'] as const
+const ALL = '__all'
 
 function Notice({ failure, reload, t }: {
   readonly failure: OrgReadFailure
@@ -107,13 +110,17 @@ export function OrgPage({
     : <Notice failure={data.chart.failure} reload={reload} t={t} />
   const staleChart = chartReady && data.chart.failure !== undefined
     ? <Notice failure={data.chart.failure} reload={reload} t={t} /> : null
-  const panelId = `${id}-panel`
+  const [menu, setMenu] = useState(false)
+  const panelId = `${id}-${view.tab}-panel`
+  const graph = useMemo(
+    () => buildOrgGraph(model, filter, directory.spaceTitle),
+    [model, filter.search, filter.teamId, filter.kind, directory.spaceTitle],
+  )
   if (directory.spaceId === null && directory.status !== 'loading') {
-    return <div className={css.page}>
-      <header className={css.header}><h1 className={css.title}>{t('panel')}</h1></header>
+    return <PageFrame title={t('panel')} width="wide">
       <EmptyState illustration="people" title={t('page.noSpace')} body={t('page.noSpaceBody')}
         primary={<Button variant="accent" onClick={setupSpace}>{t('page.setupSpace')}</Button>} />
-    </div>
+    </PageFrame>
   }
   // A signed-in viewer is offered a change of member only when another person can sign in here.
   const memberAction = !signedIn
@@ -121,71 +128,68 @@ export function OrgPage({
     : directory.signedInName !== null || directory.members.some(member => member.human && !member.self && member.email !== undefined)
       ? 'page.switchMember' as const
       : undefined
-  return <div className={css.page}>
-    <header className={css.header}>
-      <h1 className={css.title}>{t('panel')}</h1>
-      <div className={css.actions}>
-        {directory.signedInName !== null && <span className={css.muted}>{t('page.signedIn', { name: directory.signedInName })}</span>}
-        {memberAction !== undefined && <Button size="sm" variant="ghost" onClick={signIn}>{t(memberAction)}</Button>}
-        <Button size="sm" variant="ghost" aria-label={t('page.refresh')} title={t('page.refresh')}
-          icon={<IconRefreshOutlineRegular size={16} />} onClick={reload} />
-        <Button size="sm" variant="ghost" aria-expanded={view.safety} onClick={() => { setView({ safety: !view.safety }) }}>
-          {t('page.safety')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={!directory.canInvite} onClick={() => { show({ type: 'invite' }) }}>
-          {t('page.invite')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={!chartReady || teams.length === 0}
-          onClick={() => { show(filter.teamId === '' ? { type: 'new-role' } : { type: 'new-role', teamId: filter.teamId }) }}>
-          {t('page.newRole')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={!chartReady} onClick={() => { show({ type: 'new-team' }) }}>
-          {t('page.newTeam')}
-        </Button>
-        <Button size="sm" variant="accent" disabled={!agentsAvailable} icon={<IconPlusOutlineRegular size={16} />}
-          onClick={createAgent}>{t('page.newAgent')}</Button>
+  const choose = (action: () => void) => () => { setMenu(false); action() }
+  return <PageFrame title={t('panel')} width="wide"
+    subtitle={directory.signedInName === null ? undefined : t('page.signedIn', { name: directory.signedInName })}
+    actions={<div className={css.headerActions}>
+      {memberAction !== undefined && <Button size="sm" variant="ghost" onClick={signIn}>{t(memberAction)}</Button>}
+      <Button size="sm" variant="ghost" aria-label={t('page.refresh')} title={t('page.refresh')}
+        icon={<IconRefreshOutlineRegular size={16} />} onClick={reload} />
+      <Button size="sm" variant="ghost" aria-expanded={view.safety} onClick={() => { setView({ safety: !view.safety }) }}>
+        {t('page.safety')}
+      </Button>
+    </div>}>
+    <div className={css.page}>
+      <div className={css.controls} role="group" aria-label={t('page.controls')}>
+        <SearchField className={css.search} ariaLabel={t('filter.search')} clearLabel={t('filter.clear')}
+          value={view.search} onChange={(search) => { setView({ search }) }} />
+        <Select ariaLabel={t('filter.team')} placeholder={t('filter.allTeams')} value={filter.teamId === '' ? ALL : filter.teamId}
+          options={[{ id: ALL, label: t('filter.allTeams') }, ...teams.map(team => ({ id: team.id, label: team.name }))]}
+          onChange={(teamId) => { setView({ teamId: teamId === ALL ? '' : teamId }) }} />
+        <Select ariaLabel={t('filter.kind')} placeholder={t('kind.all')} value={filter.kind}
+          options={orgKinds.map(kind => ({ id: kind, label: t(`kind.${kind}`), disabled: !kindApplies(view.tab, kind) }))}
+          onChange={(kind) => { setView({ kind: kind as OrgKind }) }} />
+        <div className={css.spacer} />
+        <SegmentedControl id={id} label={t('tabs.label')} value={view.tab}
+          options={views.map(value => ({ value, label: t(`tab.${value}`) }))} onChange={(tab) => { setView({ tab }) }} />
+        <Menu open={menu} portal autoFocus onClose={() => { setMenu(false) }} anchor={
+          <Button variant="accent" size="sm" icon={<IconPlusOutlineRegular size={16} />} aria-haspopup="menu"
+            aria-expanded={menu} onClick={() => { setMenu(open => !open) }}>{t('page.new')}</Button>
+        }>
+          <MenuItemButton disabled={!agentsAvailable} onSelect={choose(createAgent)}>{t('page.newAgent')}</MenuItemButton>
+          <MenuItemButton disabled={!chartReady || teams.length === 0}
+            onSelect={choose(() => { show(filter.teamId === '' ? { type: 'new-role' } : { type: 'new-role', teamId: filter.teamId }) })}>
+            {t('page.newRole')}
+          </MenuItemButton>
+          <MenuItemButton disabled={!chartReady} onSelect={choose(() => { show({ type: 'new-team' }) })}>{t('page.newTeam')}</MenuItemButton>
+          <MenuItemButton disabled={!directory.canInvite} onSelect={choose(() => { show({ type: 'invite' }) })}>
+            {t('page.invite')}
+          </MenuItemButton>
+        </Menu>
       </div>
-    </header>
-    <SegmentedTabs appearance="line" className={css.tabs} label={t('tabs.label')} value={view.tab}
-      onChange={(tab) => { setView({ tab }) }}
-      items={[
-        { value: tabs[0], label: t('tab.graph'), id: `${id}-graph`, panelId },
-        { value: tabs[1], label: t('tab.roles'), id: `${id}-roles`, panelId },
-        { value: tabs[2], label: t('tab.roster'), id: `${id}-roster`, panelId },
-      ]} />
-    <div className={css.filters}>
-      <Input type="search"
-        /* v8 ignore next -- the CSS module always defines `search`; the fallback only narrows its optional type. */
-        className={css.search ?? ''} aria-label={t('filter.search')} placeholder={t('filter.search')} value={view.search}
-        icon={<IconSearchOutlineRegular size={16} />} onChange={(event) => { setView({ search: event.target.value }) }} />
-      <select className={css.select} aria-label={t('filter.team')} value={filter.teamId}
-        onChange={(event) => { setView({ teamId: event.target.value }) }}>
-        <option value="">{t('filter.allTeams')}</option>
-        {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
-      </select>
-      <div className={css.chips} role="group" aria-label={t('filter.kind')}>
-        {orgKinds.map(kind => <button key={kind} type="button" className={css.chip} aria-pressed={filter.kind === kind}
-          disabled={!kindApplies(view.tab, kind)} onClick={() => { setView({ kind }) }}>{t(`kind.${kind}`)}</button>)}
+      <div id={panelId} className={css.panel} role="tabpanel" aria-labelledby={`${id}-${view.tab}`}
+        aria-busy={data.chart.loading || data.roster.loading}>
+        {view.tab === 'chart' && (chartReady ? <>
+          {staleChart}
+          <OrgChart model={model} graph={graph} onOpen={openNode} t={t} />
+        </> : chartMissing)}
+        {view.tab === 'graph' && (chartReady ? <>
+          {staleChart}
+          <OrgForceGraph t={t} labels={view.labels} onLabels={(labels) => { setView({ labels }) }} onOpen={openNode} graph={graph} />
+        </> : chartMissing)}
+        {view.tab === 'roles' && (chartReady ? <>
+          {staleChart}
+          <RoleList model={model} filter={filter} show={show} openPerson={openPerson} t={t} />
+        </> : chartMissing)}
+        {view.tab === 'roster' && <>
+          {directory.status !== 'ready' && <p className={css.muted} role="status">
+            {t(directory.status === 'loading' ? 'notice.membersLoading' : 'notice.membersUnavailable')}
+          </p>}
+          {data.roster.failure !== undefined && <Notice failure={data.roster.failure} reload={reload} t={t} />}
+          <Roster model={model} filter={filter} openPerson={openPerson} t={t} />
+        </>}
       </div>
+      {view.safety && <section className={css.safety} aria-label={t('page.safety')}>{renderSlot('org.governance', {})}</section>}
     </div>
-    <div id={panelId} role="tabpanel" aria-labelledby={`${id}-${view.tab}`} aria-busy={data.chart.loading || data.roster.loading}>
-      {view.tab === 'graph' && (chartReady ? <>
-        {staleChart}
-        <OrgForceGraph t={t} labels={view.labels} onLabels={(labels) => { setView({ labels }) }} onOpen={openNode}
-          graph={buildOrgGraph(model, filter, directory.spaceTitle)} />
-      </> : chartMissing)}
-      {view.tab === 'roles' && (chartReady ? <>
-        {staleChart}
-        <RoleList model={model} filter={filter} show={show} openPerson={openPerson} t={t} />
-      </> : chartMissing)}
-      {view.tab === 'roster' && <>
-        {directory.status !== 'ready' && <p className={css.muted} role="status">
-          {t(directory.status === 'loading' ? 'notice.membersLoading' : 'notice.membersUnavailable')}
-        </p>}
-        {data.roster.failure !== undefined && <Notice failure={data.roster.failure} reload={reload} t={t} />}
-        <Roster model={model} filter={filter} openPerson={openPerson} t={t} />
-      </>}
-    </div>
-    {view.safety && <section className={css.safety} aria-label={t('page.safety')}>{renderSlot('org.governance', {})}</section>}
-  </div>
+  </PageFrame>
 }

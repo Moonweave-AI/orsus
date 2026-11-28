@@ -7,7 +7,7 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { PluginCatalog, ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import { AgentConfigEditor, AgentConfigSummary } from '../src/agent/AgentConfigEditor.tsx'
-import { AgentCreator, type AgentCreatorProps } from '../src/agent/AgentCreator.tsx'
+import { AgentCreateDialog, type AgentCreateDialogProps } from '../src/agent/AgentCreateDialog.tsx'
 import { AgentDrafts } from '../src/agent/drafts.ts'
 import { useChoices } from '../src/agent/use-choices.ts'
 import { useRead } from '../src/agent/use-read.ts'
@@ -197,15 +197,24 @@ describe('configuration editor', () => {
   })
 })
 
-describe('creation form', () => {
-  function creator(props: Partial<AgentCreatorProps> = {}) {
-    const all: AgentCreatorProps = {
-      port: port(), drafts: new AgentDrafts(), loadModels, resolveText, showAgent: vi.fn(), t, ...props,
+describe('creation dialog', () => {
+  function creator(props: Partial<AgentCreateDialogProps> = {}) {
+    const all: AgentCreateDialogProps = {
+      port: port(), drafts: new AgentDrafts(), loadModels, resolveText, showAgent: vi.fn(), onClose: vi.fn(), t, ...props,
     }
-    return { all, view: render(<AgentCreator {...all} />) }
+    return { all, view: render(<AgentCreateDialog {...all} />) }
   }
   const name = () => screen.findByRole('textbox', { name: en['create.name'] })
+  const next = () => { fireEvent.click(screen.getByRole('button', { name: en['create.next'] })) }
   const submit = () => screen.getByRole('button', { name: en['create.submit'] })
+  /** Fill the name, accept the preferred model, and reach the last step. */
+  async function reachLastStep() {
+    fireEvent.change(await name(), { target: { value: 'Scout' } })
+    next()
+    await screen.findByDisplayValue('Provider · Model A')
+    next()
+    await screen.findByRole('group', { name: en['plugins.preset.label'] })
+  }
 
   it('offers a retry when the roster cannot be read', async () => {
     const scripted = port()
@@ -217,23 +226,57 @@ describe('creation form', () => {
     expect(scripted.listRoster).toHaveBeenCalledTimes(2)
   })
 
-  it('says what is still missing, edits the role and prompt, and clears the form', async () => {
+  it('tells a non-owner that only the owner can create agents', async () => {
+    const scripted = port()
+    scripted.listRoster.mockResolvedValueOnce(ok({ humans: [], agents: [], canManage: false }))
+    creator({ port: scripted })
+    expect(await screen.findByText(en['create.ownerOnly'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['create.next'] })).toBeNull()
+  })
+
+  it('walks three steps, blocking each until its required field is set, and goes back', async () => {
     const drafts = new AgentDrafts()
     creator({ drafts, roles: rolePort(), loadModels: () => Promise.resolve({ default: 'none', options: MODELS.options }) })
     await name()
-    expect(screen.getByText(en['create.needsNameAndModel'])).toBeTruthy()
-    fireEvent.change(await name(), { target: { value: 'Scout' } })
-    expect(screen.getByText(en['create.needsModel'])).toBeTruthy()
-    await screen.findByRole('option', { name: 'Provider · Model B' })
-    fireEvent.change(screen.getByRole('combobox', { name: en['config.model'] }), { target: { value: 'provider/other' } })
-    expect(drafts.creation.getSnapshot().values.model).toBe('provider/other')
+    expect(screen.getByRole('button', { name: en['create.next'] })).toHaveProperty('disabled', true)
+    expect(screen.getByText(en['create.needsName'])).toBeTruthy()
     await screen.findByRole('option', { name: 'Growth · Analyst' })
     fireEvent.change(screen.getByRole('combobox', { name: en['create.role'] }), { target: { value: 'role-free' } })
     expect(drafts.creation.getSnapshot().roleId).toBe('role-free')
-    fireEvent.change(await name(), { target: { value: '' } })
-    expect(screen.getByText(en['create.needsName'])).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en['create.clear'] }))
-    expect(drafts.creation.getSnapshot()).toMatchObject({ name: '', roleId: '' })
+    fireEvent.change(await name(), { target: { value: 'Scout' } })
+    next()
+    expect(screen.getByText(en['create.needsModel'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['create.next'] })).toHaveProperty('disabled', true)
+    await screen.findByRole('option', { name: 'Provider · Model B' })
+    fireEvent.change(screen.getByRole('combobox', { name: en['config.model'] }), { target: { value: 'provider/other' } })
+    expect(drafts.creation.getSnapshot().values.model).toBe('provider/other')
+    next()
+    expect(await screen.findByRole('group', { name: en['plugins.preset.label'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['create.submit'] })).toHaveProperty('disabled', false)
+    fireEvent.click(screen.getByRole('button', { name: en['create.back'] }))
+    expect(screen.getByRole('combobox', { name: en['config.model'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['create.back'] }))
+    expect(await name()).toHaveProperty('value', 'Scout')
+  })
+
+  it('sets a plugin level with the dial and with presets, never above the preset or the plugin', async () => {
+    const drafts = new AgentDrafts()
+    creator({ drafts })
+    await reachLastStep()
+    const files = CATALOG.plugins[0]!
+    fireEvent.click(await screen.findByRole('checkbox', { name: files.label }))
+    const dial = screen.getByRole('radiogroup', { name: en['plugins.permissionFor'].replace('{plugin}', files.label) })
+    expect(drafts.creation.getSnapshot().values.pluginPermissions[files.id]).toBe('ask')
+    fireEvent.click(within(dial).getByRole('radio', { name: en['permission.read'] }))
+    expect(drafts.creation.getSnapshot().values.pluginPermissions[files.id]).toBe('read')
+    fireEvent.click(screen.getByRole('button', { name: en['plugins.preset.balanced'] }))
+    expect(drafts.creation.getSnapshot().values.pluginPermissions[files.id]).toBe('ask')
+    fireEvent.keyDown(within(dial).getByRole('radio', { name: en['permission.ask'] }), { key: 'ArrowLeft' })
+    expect(drafts.creation.getSnapshot().values.pluginPermissions[files.id]).toBe('read')
+    expect(screen.getByRole('button', { name: en['plugins.preset.careful'] }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: en['plugins.preset.handsOff'] }))
+    const level = drafts.creation.getSnapshot().values.pluginPermissions[files.id]
+    expect(files.permissions).toContain(level)
   })
 
   it('keeps a preselected role listed when the chart fails, and rereads it on retry', async () => {
@@ -254,8 +297,7 @@ describe('creation form', () => {
     const showAgent = vi.fn()
     const drafts = new AgentDrafts()
     creator({ port: scripted, drafts, showAgent })
-    fireEvent.change(await name(), { target: { value: 'Scout' } })
-    await screen.findByDisplayValue('Provider · Model A')
+    await reachLastStep()
     fireEvent.click(submit())
     expect(await screen.findByRole('button', { name: en['create.creating'] })).toHaveProperty('disabled', true)
     expect(screen.queryByText(en['create.pending'])).toBeNull()
@@ -266,27 +308,45 @@ describe('creation form', () => {
     })
     expect(screen.getByText(en['error.role.occupied.stored'])).toBeTruthy()
     expect(screen.getByText(en['create.pending'])).toBeTruthy()
-    expect(await name()).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: en['create.retry'] })).toHaveProperty('disabled', false)
     fireEvent.click(screen.getByRole('button', { name: en['create.openStored'] }))
     expect(showAgent).toHaveBeenCalledExactlyOnceWith('res-7')
     fireEvent.click(screen.getByRole('button', { name: en['create.startOver'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['create.back'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['create.back'] }))
     expect(await name()).toHaveProperty('disabled', false)
   })
 
-  it('does not navigate when the form closed before the Host confirmed the agent', async () => {
-    const answer = deferred<Awaited<ReturnType<ReturnType<typeof port>['createAgent']>>>()
+  it('reopens an unconfirmed creation on its last step', async () => {
+    const drafts = new AgentDrafts()
+    const scripted = port({ createAgent: () => Promise.reject(new Error('offline')) })
+    const first = creator({ port: scripted, drafts })
+    await reachLastStep()
+    fireEvent.click(submit())
+    expect(await screen.findByText(en['error.transport'])).toBeTruthy()
+    first.view.unmount()
+    creator({ port: scripted, drafts })
+    expect(await screen.findByRole('button', { name: en['create.retry'] })).toBeTruthy()
+  })
+
+  it('shows the created agent and does not navigate when the dialog closed first', async () => {
     const showAgent = vi.fn()
-    const { view } = creator({ port: port({ createAgent: () => answer.promise }), showAgent })
-    fireEvent.change(await name(), { target: { value: 'Scout' } })
-    await screen.findByDisplayValue('Provider · Model A')
+    creator({ showAgent })
+    await reachLastStep()
+    fireEvent.click(submit())
+    await waitFor(() => { expect(showAgent).toHaveBeenCalledOnce() })
+    cleanup()
+    const answer = deferred<Awaited<ReturnType<ReturnType<typeof port>['createAgent']>>>()
+    const later = vi.fn()
+    const { view } = creator({ port: port({ createAgent: () => answer.promise }), showAgent: later })
+    await reachLastStep()
     fireEvent.click(submit())
     view.unmount()
     await act(async () => {
       answer.resolve(ok({ residentId: 'res-new', personaPageId: 'p', revision: 1 }))
       await answer.promise
     })
-    expect(showAgent).not.toHaveBeenCalled()
+    expect(later).not.toHaveBeenCalled()
   })
 })
 

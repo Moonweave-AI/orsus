@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The page's views, filter, notices, expanded drawers, and headings follow the shared organization data. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import type { SpaceMemberDirectory } from '@moonweaveai/dsh-client-ui-space/client'
 import type { AgentRoster, RosterAgent } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import { brandString } from '@moonweaveai/dsh-brand'
@@ -31,8 +31,23 @@ const press = async (view: ReturnType<Shell['page']>, name: string): Promise<voi
 const tab = (view: ReturnType<Shell['page']>, name: string): void => {
   fireEvent.click(view.getByRole('tab', { name }))
 }
-const disabled = (view: ReturnType<Shell['page']>, name: string): boolean =>
-  view.getByRole<HTMLButtonElement>('button', { name }).disabled
+/** Pick an option of a select control through its hidden native select. */
+const choose = (view: ReturnType<Shell['page']>, label: string, value: string): void => {
+  const trigger = view.getAllByRole('button').find(button => button.getAttribute('aria-label') === label)!
+  fireEvent.change(trigger.parentElement!.querySelector('select')!, { target: { value } })
+}
+/** Open the New menu and choose one entry. */
+const create = async (view: ReturnType<Shell['page']>, name: string): Promise<void> => {
+  await press(view, en['page.new'])
+  await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name })) })
+}
+const disabled = async (view: ReturnType<Shell['page']>, name: string): Promise<boolean> => {
+  await press(view, en['page.new'])
+  const item = await screen.findByRole('menuitem', { name })
+  const off = item.hasAttribute('disabled') || item.getAttribute('aria-disabled') === 'true'
+  fireEvent.keyDown(item, { key: 'Escape' })
+  return off
+}
 
 const row = (residentId: string, name: string, patch: Partial<RosterAgent>): RosterAgent => ({
   residentId, name, status: 'active', frozen: false, revision: 1, personaPageId: `persona-${residentId}`, roles: [], ...patch,
@@ -43,18 +58,18 @@ describe('page header and filters', () => {
     const shell = await setupShell()
     const view = shell.page()
     await view.findByRole('button', { name: 'Team: Product' })
-    expect(disabled(view, en['page.newAgent'])).toBe(true)
-    await press(view, en['page.invite'])
-    await press(view, en['page.newRole'])
-    fireEvent.change(view.getByLabelText(en['filter.team']), { target: { value: 'research' } })
-    await press(view, en['page.newRole'])
-    await press(view, en['page.newTeam'])
+    expect(await disabled(view, en['page.newAgent'])).toBe(true)
+    await create(view, en['page.invite'])
+    await create(view, en['page.newRole'])
+    choose(view, en['filter.team'], 'research')
+    await create(view, en['page.newRole'])
+    await create(view, en['page.newTeam'])
     expect(shell.sidePeek.open.mock.calls).toEqual([
       [{ kind: ORG_PEEK, id: 'invite:' }], [{ kind: ORG_PEEK, id: 'new-role:' }],
       [{ kind: ORG_PEEK, id: 'new-role:research' }], [{ kind: ORG_PEEK, id: 'new-team:' }],
     ])
     await shell.provideAgents()
-    await press(view, en['page.newAgent'])
+    await create(view, en['page.newAgent'])
     expect(shell.agents.create).toHaveBeenCalledExactlyOnceWith({})
   })
 
@@ -62,20 +77,22 @@ describe('page header and filters', () => {
     const shell = await setupShell()
     const view = shell.page()
     await view.findByRole('button', { name: 'Team: Product' })
+    expect(view.getByRole('group', { name: en['chart.label'] })).toBeTruthy()
     await press(view, 'Team: Product')
     expect(shell.sidePeek.open).toHaveBeenCalledWith({ kind: ORG_PEEK, id: 'team:product' })
     fireEvent.change(view.getByLabelText(en['filter.search']), { target: { value: 'drift' } })
     expect(view.queryByRole('button', { name: 'Team: Product' })).toBeNull()
     expect(view.getByRole('button', { name: 'Unassigned agent: Drifter' })).toBeTruthy()
     fireEvent.change(view.getByLabelText(en['filter.search']), { target: { value: '' } })
-    await press(view, en['kind.team'])
+    choose(view, en['filter.kind'], 'team')
     expect(view.queryByRole('button', { name: 'Unassigned agent: Drifter' })).toBeNull()
+    tab(view, en['tab.graph'])
     const labels = view.getByRole('button', { name: en['graph.labels'] })
     expect(labels.getAttribute('aria-pressed')).toBe('true')
     await press(view, en['graph.labels'])
     expect(labels.getAttribute('aria-pressed')).toBe('false')
     // Without the agent drawers an agent node opens nothing.
-    await press(view, en['kind.all'])
+    choose(view, en['filter.kind'], 'all')
     await press(view, 'Agent: Analyst')
     expect(shell.agents.open).not.toHaveBeenCalled()
   })
@@ -133,7 +150,7 @@ describe('organization notices', () => {
     const view = shell.page()
     expect(view.getByText(en['page.loading'])).toBeTruthy()
     expect(view.getByRole('tabpanel').getAttribute('aria-busy')).toBe('true')
-    expect(disabled(view, en['page.newTeam'])).toBe(true)
+    expect(await disabled(view, en['page.newTeam'])).toBe(true)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     await act(async () => { gate.resolve(offline) })
     expect(logged).toHaveBeenCalled()
@@ -209,10 +226,10 @@ describe('role list and roster rows', () => {
     fireEvent.change(view.getByLabelText(en['filter.search']), { target: { value: 'zzz' } })
     expect(view.getByText(en['roles.empty'])).toBeTruthy()
     fireEvent.change(view.getByLabelText(en['filter.search']), { target: { value: '' } })
-    fireEvent.change(view.getByLabelText(en['filter.team']), { target: { value: 'quiet' } })
-    expect(view.getAllByRole('button', { name: en['team.newRole'] })).toHaveLength(2)
+    choose(view, en['filter.team'], 'quiet')
+    expect(view.getAllByRole('button', { name: en['team.newRole'] })).toHaveLength(1)
     expect(view.queryByRole('button', { name: 'Lead' })).toBeNull()
-    await press(view, en['kind.agent'])
+    choose(view, en['filter.kind'], 'agent')
     expect(view.getByText(en['roles.empty'])).toBeTruthy()
     tab(view, en['tab.roster'])
     expect(view.getByText(en['roster.empty'])).toBeTruthy()

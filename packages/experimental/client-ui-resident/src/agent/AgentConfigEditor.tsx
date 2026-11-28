@@ -6,8 +6,10 @@ import type { AgentPluginPermission, PluginCatalog } from '@moonweaveai/dsh-expe
 import type { ModelChoices } from '../client/port.ts'
 import type { ProfileTranslate } from '../profile/model.ts'
 import { modelName, pluginName, type ResolveText } from './names.ts'
+import { PermissionDial } from './PermissionDial.tsx'
 import {
-  initialPermission, MAX_PROMPT_LENGTH, permissionChoices, withPermission, type AgentValues, type PluginPermissions,
+  activePreset, applyPreset, initialPermission, MAX_PROMPT_LENGTH, PERMISSION_PRESETS, permissionChoices, withPermission,
+  type AgentValues, type PermissionPreset, type PluginPermissions,
 } from './values.ts'
 import css from '../profile/ResidentProfile.module.css'
 
@@ -60,104 +62,151 @@ function pluginRows(
   ]
 }
 
+/** Inputs of the model and system prompt fields. */
+export interface ModelPromptFieldsProps extends Pick<AgentConfigEditorProps,
+  'value' | 'onChange' | 'disabled' | 'models' | 'agentName' | 'openModelSettings' | 't'> {
+  /** Show the section heading; the creation dialog names the step instead. */
+  readonly heading?: boolean
+}
+
+/**
+ * Edit the model and the system prompt.
+ * @param props - current values, model choices, and the change handler.
+ * @returns the two fields.
+ */
+export function ModelPromptFields({
+  value, onChange, disabled = false, models, agentName, openModelSettings, t, heading = true,
+}: ModelPromptFieldsProps): ReactNode {
+  const id = useId()
+  const options = models.value?.options ?? []
+  const listed = options.some(option => option.id === value.model)
+  return (
+    <section className={css.section} aria-labelledby={heading ? `${id}-model` : undefined}>
+      {heading && <h3 id={`${id}-model`} className={css.heading}>{t('config.modelAndPrompt')}</h3>}
+      <label className={css.field}>
+        <span>{t('config.model')}</span>
+        <select className={css.input} value={value.model} disabled={disabled}
+          onChange={(event) => { onChange({ ...value, model: event.target.value }) }}>
+          {value.model === '' && <option value="">{t('config.chooseModel')}</option>}
+          {value.model !== '' && !listed && <option value={value.model}>
+            {models.value === undefined ? value.model : t('config.modelUnlisted', { model: value.model })}
+          </option>}
+          {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>
+      </label>
+      <ChoicesStatus choices={models} loading={t('config.modelsLoading')} failure={t('config.modelsFailed')} t={t} />
+      {models.value !== undefined && options.length === 0 && <div className={css.notice} role="status">
+        <p>{t('config.noModels')}</p>
+        <div className={css.actions}>
+          {openModelSettings !== undefined && <Button size="sm" variant="primary" onClick={openModelSettings}>
+            {t('config.openModelSettings')}
+          </Button>}
+          <Button size="sm" variant="outline" onClick={models.retry}>{t('config.reloadModels')}</Button>
+        </div>
+      </div>}
+      <label className={css.field}>
+        <span>{t('config.prompt')}</span>
+        <textarea className={css.prompt} rows={8} maxLength={MAX_PROMPT_LENGTH} value={value.systemPrompt} disabled={disabled}
+          placeholder={t('config.promptHint')} onChange={(event) => { onChange({ ...value, systemPrompt: event.target.value }) }} />
+      </label>
+      <div className={css.fieldFoot}>
+        <span className={css.secondary}>{t('config.characters', { count: value.systemPrompt.length })}</span>
+        {value.systemPrompt.trim() === '' && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+          onChange({ ...value, systemPrompt: t('config.promptTemplate', { name: agentName.trim() || t('config.unnamed') }) })
+        }}>{t('config.usePromptTemplate')}</Button>}
+      </div>
+    </section>
+  )
+}
+
+/** Inputs of the plugin permission fields. */
+export interface PluginPermissionFieldsProps extends Pick<AgentConfigEditorProps,
+  'value' | 'held' | 'onChange' | 'disabled' | 'catalog' | 'resolveText' | 't'> {
+  /** Show the section heading; the creation dialog names the step instead. */
+  readonly heading?: boolean
+}
+
+const PRESETS = Object.keys(PERMISSION_PRESETS) as PermissionPreset[]
+
+/**
+ * Edit plugin permissions with one autonomy dial per plugin and three presets.
+ * @param props - current values, stored permissions, plugin catalog, and the change handler.
+ * @returns the plugin list.
+ */
+export function PluginPermissionFields({
+  value, held, onChange, disabled = false, catalog, resolveText, t, heading = true,
+}: PluginPermissionFieldsProps): ReactNode {
+  const id = useId()
+  const rows = pluginRows(catalog.value, value.pluginPermissions, held, resolveText)
+  const select = (plugin: string, level: AgentPluginPermission | undefined): void => {
+    onChange({ ...value, pluginPermissions: withPermission(value.pluginPermissions, plugin, level) })
+  }
+  const choicesOf = (plugin: string): readonly AgentPluginPermission[] => permissionChoices(
+    rows.find(row => row.id === plugin)?.plugin, Object.hasOwn(held, plugin) ? held[plugin] : undefined,
+  )
+  const selectedCount = Object.keys(value.pluginPermissions).length
+  const current = activePreset(value.pluginPermissions)
+  return (
+    <section className={css.section} aria-labelledby={heading ? `${id}-plugins` : undefined}>
+      {heading && <h3 id={`${id}-plugins`} className={css.heading}>
+        {t('plugins.title')} <span className={css.secondary}>{t('plugins.selected', { count: selectedCount })}</span>
+      </h3>}
+      <p className={css.secondary}>{t('plugins.description')}</p>
+      <ChoicesStatus choices={catalog} loading={t('plugins.loading')} failure={t('plugins.failed')} t={t} />
+      {catalog.value !== undefined && rows.length === 0 && <p className={css.empty}>{t('plugins.none')}</p>}
+      {rows.length > 0 && <div className={css.presets} role="group" aria-label={t('plugins.preset.label')}>
+        {PRESETS.map(preset => (
+          <button key={preset} type="button" className={css.preset} aria-pressed={current === preset}
+            disabled={disabled || selectedCount === 0}
+            onClick={() => { onChange({ ...value, pluginPermissions: applyPreset(value.pluginPermissions, preset, choicesOf) }) }}>
+            {t(`plugins.preset.${preset}`)}
+          </button>
+        ))}
+      </div>}
+      <ul className={css.plugins}>
+        {rows.map((row) => {
+          const selected = Object.hasOwn(value.pluginPermissions, row.id) ? value.pluginPermissions[row.id] : undefined
+          const stored = Object.hasOwn(held, row.id) ? held[row.id] : undefined
+          const choices = permissionChoices(row.plugin, stored)
+          const start = initialPermission(choices, stored)
+          return (
+            <li key={row.id} className={css.plugin}>
+              <div className={css.pluginHead}>
+                <Checkbox className={css.pluginName} label={row.label} checked={selected !== undefined}
+                  disabled={disabled || (selected === undefined && start === undefined)}
+                  onChange={(checked) => { select(row.id, checked ? start : undefined) }} />
+                {row.plugin !== undefined && <Tag tone="quiet">{t(`plugins.kind.${row.plugin.kind}`)}</Tag>}
+                {selected !== undefined && <PermissionDial label={t('plugins.permissionFor', { plugin: row.label })}
+                  value={selected} choices={choices} disabled={disabled} t={t} onChange={(level) => { select(row.id, level) }} />}
+              </div>
+              {row.plugin !== undefined && <p className={css.secondary}>
+                {[
+                  row.plugin.readTools.length > 0 ? t('plugins.reads', { tools: row.plugin.readTools.join(', ') }) : undefined,
+                  row.plugin.writeTools.length > 0 ? t('plugins.writes', { tools: row.plugin.writeTools.join(', ') }) : undefined,
+                ].filter(Boolean).join(' · ')}
+              </p>}
+              {row.plugin === undefined && catalog.value !== undefined && <p className={css.warning}>
+                {t(row.reason === undefined ? 'plugins.notOffered' : `plugins.reason.${row.reason}`)}
+                {stored === undefined ? '' : ` ${t('plugins.heldNote')}`}
+              </p>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 /**
  * Edit model, system prompt, and plugin permissions.
  * @param props - current values, stored permissions, Host choices, and the change handler.
  * @returns the three configuration fields.
  */
-export function AgentConfigEditor({
-  value, held, onChange, disabled = false, models, catalog, agentName, resolveText, openModelSettings, t,
-}: AgentConfigEditorProps): ReactNode {
-  const id = useId()
-  const options = models.value?.options ?? []
-  const listed = options.some(option => option.id === value.model)
-  const rows = pluginRows(catalog.value, value.pluginPermissions, held, resolveText)
-  const select = (plugin: string, level: AgentPluginPermission | undefined): void => {
-    onChange({ ...value, pluginPermissions: withPermission(value.pluginPermissions, plugin, level) })
-  }
+export function AgentConfigEditor(props: AgentConfigEditorProps): ReactNode {
   return (
     <div className={css.editor}>
-      <section className={css.section} aria-labelledby={`${id}-model`}>
-        <h3 id={`${id}-model`} className={css.heading}>{t('config.modelAndPrompt')}</h3>
-        <label className={css.field}>
-          <span>{t('config.model')}</span>
-          <select className={css.input} value={value.model} disabled={disabled}
-            onChange={(event) => { onChange({ ...value, model: event.target.value }) }}>
-            {value.model === '' && <option value="">{t('config.chooseModel')}</option>}
-            {value.model !== '' && !listed && <option value={value.model}>
-              {models.value === undefined ? value.model : t('config.modelUnlisted', { model: value.model })}
-            </option>}
-            {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        </label>
-        <ChoicesStatus choices={models} loading={t('config.modelsLoading')} failure={t('config.modelsFailed')} t={t} />
-        {models.value !== undefined && options.length === 0 && <div className={css.notice} role="status">
-          <p>{t('config.noModels')}</p>
-          <div className={css.actions}>
-            {openModelSettings !== undefined && <Button size="sm" variant="primary" onClick={openModelSettings}>
-              {t('config.openModelSettings')}
-            </Button>}
-            <Button size="sm" variant="outline" onClick={models.retry}>{t('config.reloadModels')}</Button>
-          </div>
-        </div>}
-        <label className={css.field}>
-          <span>{t('config.prompt')}</span>
-          <textarea className={css.prompt} rows={8} maxLength={MAX_PROMPT_LENGTH} value={value.systemPrompt} disabled={disabled}
-            placeholder={t('config.promptHint')} onChange={(event) => { onChange({ ...value, systemPrompt: event.target.value }) }} />
-        </label>
-        <div className={css.fieldFoot}>
-          <span className={css.secondary}>{t('config.characters', { count: value.systemPrompt.length })}</span>
-          {value.systemPrompt.trim() === '' && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
-            onChange({ ...value, systemPrompt: t('config.promptTemplate', { name: agentName.trim() || t('config.unnamed') }) })
-          }}>{t('config.usePromptTemplate')}</Button>}
-        </div>
-      </section>
-      <section className={css.section} aria-labelledby={`${id}-plugins`}>
-        <h3 id={`${id}-plugins`} className={css.heading}>
-          {t('plugins.title')} <span className={css.secondary}>{t('plugins.selected', { count: Object.keys(value.pluginPermissions).length })}</span>
-        </h3>
-        <p className={css.secondary}>{t('plugins.description')}</p>
-        <ChoicesStatus choices={catalog} loading={t('plugins.loading')} failure={t('plugins.failed')} t={t} />
-        {catalog.value !== undefined && rows.length === 0 && <p className={css.empty}>{t('plugins.none')}</p>}
-        <ul className={css.plugins}>
-          {rows.map((row) => {
-            const selected = Object.hasOwn(value.pluginPermissions, row.id) ? value.pluginPermissions[row.id] : undefined
-            const stored = Object.hasOwn(held, row.id) ? held[row.id] : undefined
-            const choices = permissionChoices(row.plugin, stored)
-            const start = initialPermission(choices, stored)
-            return (
-              <li key={row.id} className={css.plugin}>
-                <div className={css.pluginHead}>
-                  <Checkbox className={css.pluginName} label={row.label} checked={selected !== undefined}
-                    disabled={disabled || (selected === undefined && start === undefined)}
-                    onChange={(checked) => { select(row.id, checked ? start : undefined) }} />
-                  {row.plugin !== undefined && <Tag tone="quiet">{t(`plugins.kind.${row.plugin.kind}`)}</Tag>}
-                  {selected !== undefined && (
-                    <div className={css.levels} role="group" aria-label={t('plugins.permissionFor', { plugin: row.label })}>
-                      {[...new Set([...choices, selected])].map(level => (
-                        <button key={level} type="button" className={css.level} aria-pressed={level === selected}
-                          disabled={disabled} onClick={() => { select(row.id, level) }}>
-                          {t(`permission.${level}`)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {row.plugin !== undefined && <p className={css.secondary}>
-                  {[
-                    row.plugin.readTools.length > 0 ? t('plugins.reads', { tools: row.plugin.readTools.join(', ') }) : undefined,
-                    row.plugin.writeTools.length > 0 ? t('plugins.writes', { tools: row.plugin.writeTools.join(', ') }) : undefined,
-                  ].filter(Boolean).join(' · ')}
-                </p>}
-                {row.plugin === undefined && catalog.value !== undefined && <p className={css.warning}>
-                  {t(row.reason === undefined ? 'plugins.notOffered' : `plugins.reason.${row.reason}`)}
-                  {stored === undefined ? '' : ` ${t('plugins.heldNote')}`}
-                </p>}
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+      <ModelPromptFields {...props} />
+      <PluginPermissionFields {...props} />
     </div>
   )
 }

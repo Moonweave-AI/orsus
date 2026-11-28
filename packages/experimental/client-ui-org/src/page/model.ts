@@ -62,8 +62,8 @@ export const orgKinds = ['all', 'team', 'role', 'agent', 'member', 'unassigned',
 /** One filter chip. */
 export type OrgKind = typeof orgKinds[number]
 
-/** The page's three views. */
-export type OrgTab = 'graph' | 'roles' | 'roster'
+/** The page's four views. */
+export type OrgTab = 'chart' | 'graph' | 'roles' | 'roster'
 
 /** Filter shared by all views. */
 export interface OrgFilter {
@@ -74,6 +74,7 @@ export interface OrgFilter {
 }
 
 const tabKinds: Record<OrgTab, readonly OrgKind[]> = {
+  chart: ['all', 'team', 'role', 'agent', 'member', 'unassigned'],
   graph: ['all', 'team', 'role', 'agent', 'member', 'unassigned'],
   roles: ['all', 'agent', 'member', 'unassigned'],
   roster: ['all', 'agent', 'member', 'unassigned', 'archived'],

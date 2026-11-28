@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import { graphKinds, type OrgGraph, type OrgGraphKind, type OrgGraphTarget } from './graph-model.ts'
+import { type OrgGraph, type OrgGraphKind, type OrgGraphTarget } from './graph-model.ts'
 import { layoutGraph, positionsOf, type Point } from './graph-layout.ts'
 import type { OrgTranslate } from './locales.ts'
+import { OrgLegend } from './OrgLegend.tsx'
 import css from './OrgGraph.module.css'
 
 const MIN_ZOOM = 0.32
@@ -178,12 +179,7 @@ export function OrgForceGraph({ graph, labels, onLabels, onOpen, t }: {
 
   return <div className={css.graph}>
     <div className={css.tools}>
-      <ul className={css.legend}>
-        {graphKinds.map(kind => <li key={kind}>
-          <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle className={css.mark} data-kind={kind} r="5" /></svg>
-          <span>{t(`graph.kind.${kind}`)} {graph.nodes.filter(node => node.kind === kind).length}</span>
-        </li>)}
-      </ul>
+      <OrgLegend graph={graph} t={t} />
       <div className={css.controls}>
         <Button size="sm" variant="ghost" aria-pressed={labels} onClick={() => { onLabels(!labels) }}>{t('graph.labels')}</Button>
         <Button size="sm" variant="ghost" aria-label={t('graph.zoomOut')} onClick={() => { zoomCentre(1 / ZOOM_STEP) }}>−</Button>

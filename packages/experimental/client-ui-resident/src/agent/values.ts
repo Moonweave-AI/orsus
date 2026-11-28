@@ -118,3 +118,44 @@ export function withPermission(
   const rest = Object.fromEntries(Object.entries(permissions).filter(([key]) => key !== id))
   return level === undefined ? rest : { ...rest, [id]: level }
 }
+
+/** Autonomy presets: the widest level each one grants. */
+export const PERMISSION_PRESETS = {
+  careful: 'read',
+  balanced: 'ask',
+  handsOff: 'write',
+} as const satisfies Record<string, AgentPluginPermission>
+
+/** One autonomy preset id. */
+export type PermissionPreset = keyof typeof PERMISSION_PRESETS
+
+/**
+ * Set every selected plugin to a preset's level. A plugin that does not offer that level takes the widest level it
+ * offers below it; a plugin with none keeps its current level. A preset never grants a level wider than its own.
+ * @param permissions - current map; unselected plugins stay unselected.
+ * @param preset - preset to apply.
+ * @param choicesOf - selectable levels of a plugin, narrowest first.
+ * @returns the new map.
+ */
+export function applyPreset(
+  permissions: PluginPermissions, preset: PermissionPreset,
+  choicesOf: (id: string) => readonly AgentPluginPermission[],
+): PluginPermissions {
+  const limit = PERMISSION_ORDER.indexOf(PERMISSION_PRESETS[preset])
+  return Object.fromEntries(Object.entries(permissions).map(([id, current]) => {
+    const fitting = choicesOf(id).filter(level => PERMISSION_ORDER.indexOf(level) <= limit)
+    return [id, fitting.at(-1) ?? current] as const
+  }))
+}
+
+/**
+ * Find the preset every selected plugin currently matches.
+ * @param permissions - current map.
+ * @returns the preset, or undefined when nothing is selected or the levels differ.
+ */
+export function activePreset(permissions: PluginPermissions): PermissionPreset | undefined {
+  const levels = new Set(Object.values(permissions))
+  if (levels.size !== 1) return undefined
+  const [level] = [...levels]
+  return (Object.keys(PERMISSION_PRESETS) as PermissionPreset[]).find(preset => PERMISSION_PRESETS[preset] === level)
+}

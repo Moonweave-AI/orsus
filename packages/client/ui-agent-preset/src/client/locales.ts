@@ -70,10 +70,10 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   builtInGroup: 'Built-in', customGroup: 'Custom',
   sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to DSH.',
 
-  seatHint: 'Choose the agent preset for your new task',
-  seatLocked: 'This Session uses a dedicated agent preset',
-  headerHint: 'The agent preset chosen when this task started',
-  nav: 'Agent presets',
+  seatHint: 'Choose the session preset for your new task',
+  seatLocked: 'This Session uses a dedicated session preset',
+  headerHint: 'The session preset chosen when this task started',
+  nav: 'Session presets',
 
   setDefault: 'Set as new task default',
   view: 'View configuration',
@@ -101,7 +101,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   close: 'Close',
 
-  creatorDraft: 'Let the agent help me create a preset',
+  creatorDraft: 'Let the agent help me create a session preset',
   presetActions: 'Actions for {name}',
   duplicatePreset: 'Duplicate',
   editPreset: 'Edit with Creator',
@@ -113,7 +113,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   'presetPrompt.override': 'Help me customize the built-in agent preset with ID {id} in this profile. Inspect its loaded declaration and ask what I want to change. Prepare a profile-local override that leaves the shipped preset declaration intact, and ask before applying it.',
   'presetPrompt.delete': 'Help me remove the custom agent preset with ID {id} from this profile. First confirm that the ID is custom and is not the default, then check for references. Describe the exact changes and ask before applying them.',
   'presetPrompt.create': 'Help me author a custom agent preset for this profile from the following requirements. Check the tools, model, and permission options in this profile and ask before applying the configuration.\n\n{spec}',
-  newPreset: 'New preset',
+  newPreset: 'New session preset',
   presetName: 'Name',
   presetDescription: 'Description',
   presetInstructions: 'Instructions',
@@ -145,10 +145,10 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   builtInGroup: '内置', customGroup: '自定义',
   sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
 
-  seatHint: '选择新任务使用的 Agent 预设',
-  seatLocked: '此会话使用专用 Agent 预设',
-  headerHint: '本任务的 Agent 预设，在任务开始时确定',
-  nav: 'Agent 预设',
+  seatHint: '选择新任务使用的会话预设',
+  seatLocked: '此会话使用专用会话预设',
+  headerHint: '本任务的会话预设，在任务开始时确定',
+  nav: '会话预设',
 
   setDefault: '设为新任务默认',
   view: '查看配置',
@@ -172,7 +172,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
 
   close: '关闭',
 
-  creatorDraft: '让 Agent 帮我创建预设模式',
+  creatorDraft: '让 Agent 帮我创建会话预设',
   presetActions: '{name}的操作',
   duplicatePreset: '复制',
   editPreset: '用 Creator 编辑',
@@ -184,7 +184,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   'presetPrompt.override': '请帮我在当前配置中自定义 ID 为 {id} 的内置 Agent 预设。先查看当前载入的声明，并询问我要修改哪些内容。准备仅影响当前配置的覆盖项，保留产品随附的预设声明，并在应用前征求确认。',
   'presetPrompt.delete': '请帮我从当前配置中移除 ID 为 {id} 的自定义 Agent 预设。先核实它是自定义预设且并非默认预设，再检查是否有其他引用。说明具体修改内容，并在应用前征求确认。',
   'presetPrompt.create': '请根据以下要求帮我为当前配置编写自定义 Agent 预设。核实当前配置可用的工具、模型和权限选项，并在应用配置前征求确认。\n\n{spec}',
-  newPreset: '新建预设',
+  newPreset: '新建会话预设',
   presetName: '名称',
   presetDescription: '描述',
   presetInstructions: '指令',

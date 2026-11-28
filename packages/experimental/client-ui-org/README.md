@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-See teams, roles, agents, and Space members on one page at `#/org`. Switch between a force graph, a role list, and a roster that share one header and filter. Create and edit teams and roles, assign holders, invite and manage Space members, and open or create agents without leaving the page. Organization pages require access to the bound Space.
+See teams, roles, agents, and Space members on one page at `#/org`. Switch between an org chart, a force graph, a role list, and a roster that share one control row: search, team and kind filters, the view switch, and one **New** menu (agent, role, team, invite). **New agent** opens the three-step creation dialog. Create and edit teams and roles, assign holders, invite and manage Space members, and open or create agents without leaving the page. Organization pages require access to the bound Space.
 
 ## Table of Contents
 
@@ -45,7 +45,8 @@ With the [Agent Bus](../agent-bus/README.md) enabled, **Safety controls** shows 
 
 | View | Content |
 |---|---|
-| Graph | The Space, teams, roles, vacant roles, agents, unassigned agents, members, and unassigned members. Drag the background to pan, scroll or use the buttons to zoom, reset the view, and drag a node to place it. Labels can be hidden, and nodes accept keyboard focus. |
+| Chart | Teams as columns with their roles and holders, and people without a role in their own column; a narrow page shows the same tree as one indented list. An owner whose teams hold an agent that is paused, refused, or not active shows an escalation strip with a Review action. Agent avatars carry a state ring. Arrow keys move between cards. |
+| Graph | The Space, teams, roles, vacant roles, agents, unassigned agents, members, and unassigned members. Drag the background to pan, scroll or use the buttons to zoom, reset the view, and drag a node to place it. Labels can be hidden, and nodes accept keyboard focus. The legend lists only the node kinds currently shown. |
 | Roles | Each role with its team, holder, status, and the holder's spend today, with assign and manage actions. Archived teams are listed below. |
 | Roster | Space members and agents with their organization roles, status, and spend today. |
 
@@ -85,7 +86,7 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/page/org-data.ts`](src/page/org-data.ts) | Shared reads and access-bound writes |
 | [`src/page/graph-model.ts`](src/page/graph-model.ts) | Graph nodes and links |
 | [`src/page/graph-layout.ts`](src/page/graph-layout.ts) | d3-force layout that keeps positions and pinned nodes |
-| [`src/page/OrgPage.tsx`](src/page/OrgPage.tsx) | Header, tabs, filter, and views |
+| [`src/page/OrgPage.tsx`](src/page/OrgPage.tsx) | Header, control row, New menu, and views |
 | [`src/page/drawers/`](src/page/drawers/OrgDrawer.tsx) | Team, role, member, and invitation drawers |
 | [`src/page/locales.ts`](src/page/locales.ts) | English and Chinese copy |
 | [`src/governance/`](src/governance/controller.ts) | Bus handoffs and watchdog alerts |

@@ -1,5 +1,5 @@
 ---
-description: "Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions."
+description: "Choose session presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions.
+Choose session presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Choose Agent presets and the new-task default in Web, read what each mode does a
 
 The main Settings pane lists presets with name badges, marks the active default, and offers each preset’s view or help actions.
 
-Settings groups built-in and custom presets and highlights the default. **New preset** saves its name, description, literal system instructions, and selected file read, edit, and search tools in the current writable profile. Sessions use their normal model and permission settings. Form-owned presets can be edited, duplicated or removed from the picker. Removal requires confirmation, excludes the current default, and retains the saved definition for Sessions that already use it.
+Settings groups built-in and custom presets and highlights the default. **New session preset** saves its name, description, literal system instructions, and selected file read, edit, and search tools in the current writable profile. Sessions use their normal model and permission settings. Form-owned presets can be edited, duplicated or removed from the picker. Removal requires confirmation, excludes the current default, and retains the saved definition for Sessions that already use it.
 
 **View configuration** opens the declared plugin list as read-only Loader YAML, including `!!js` conditions. Escape closes the viewer and restores focus. If the deployment provides the `cordis` preset and a conversation flow, Creator prepares an unsent draft to author a bundle or edit a preset supplied by a bundle. The draft opens in a fresh Session.
 

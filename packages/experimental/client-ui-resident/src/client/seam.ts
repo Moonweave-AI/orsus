@@ -5,12 +5,12 @@
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Agent profile and agent creation in the side peek. */
+    /** Agent profile in the side peek and agent creation in a dialog. */
     uiResidentAgents: ResidentAgents
   }
 }
 
-/** Open an agent's drawer, start creating an agent, and observe agent changes. */
+/** Open an agent's drawer, open the agent creation dialog, and observe agent changes. */
 export interface ResidentAgents {
   /**
    * Show an agent's profile in the side peek; its expand command opens the full page.
@@ -19,9 +19,9 @@ export interface ResidentAgents {
    */
   open(residentId: string): boolean
   /**
-   * Show the create form in the side peek. An unfinished creation keeps its fields.
+   * Open the three-step creation dialog over the current page. An unfinished creation keeps its fields.
    * @param request - optional vacant role to preselect.
-   * @returns false when the right side or an unsaved sheet refused.
+   * @returns true; the dialog does not depend on the right side.
    */
   create(request?: { readonly roleId?: string }): boolean
   /**

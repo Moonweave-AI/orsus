@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { AgentCreator } from '../src/agent/AgentCreator.tsx'
+import { AgentCreateDialog } from '../src/agent/AgentCreateDialog.tsx'
 import { AgentDrafts } from '../src/agent/drafts.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { ResidentProfile, type ResidentProfileProps } from '../src/profile/ResidentProfile.tsx'
@@ -44,9 +44,9 @@ describe('agent profile', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'search' }))
     expect(screen.getByText(en['plugins.reason.mcp-not-connected'])).toBeTruthy()
     expect(screen.getByRole('checkbox', { name: 'docs' })).toHaveProperty('disabled', true)
-    const files = within(screen.getByRole('group', { name: 'Permission for files' }))
-    expect(files.queryByRole('button', { name: en['permission.write'] })).toBeNull()
-    fireEvent.click(files.getByRole('button', { name: en['permission.read'] }))
+    const files = within(screen.getByRole('radiogroup', { name: 'Permission for files' }))
+    expect(files.getByRole('radio', { name: en['permission.write'] })).toHaveProperty('disabled', true)
+    fireEvent.click(files.getByRole('radio', { name: en['permission.read'] }))
     fireEvent.click(screen.getByRole('button', { name: en['config.save'] }))
     await waitFor(() => { expect(scripted.updateAgent).toHaveBeenCalledOnce() })
     expect(scripted.updateAgent.mock.calls[0]?.[0].pluginPermissions).toEqual({ files: 'read', search: 'read' })
@@ -94,19 +94,22 @@ describe('agent profile', () => {
     open({ port: scripted })
     expect(await screen.findByRole('checkbox', { name: 'Bash' })).toBeTruthy()
     expect(screen.getByRole('checkbox', { name: 'files' })).toBeTruthy()
-    expect(screen.getByText(`Bash · ${en['permission.ask']}`)).toBeTruthy()
+    expect(within(screen.getByRole('radiogroup', { name: en['plugins.permissionFor'].replace('{plugin}', 'Bash') }))
+      .getByRole('radio', { name: en['permission.ask'] }).getAttribute('aria-checked')).toBe('true')
     expect(screen.queryByText(CONFIG.model)).toBeNull()
     expect(screen.queryByText(/@moonweaveai/)).toBeNull()
   })
 
   it('says why no model can be chosen and leads to the model settings', async () => {
     const openModelSettings = vi.fn()
-    render(<AgentCreator port={port()} drafts={new AgentDrafts()}
+    render(<AgentCreateDialog port={port()} drafts={new AgentDrafts()}
       loadModels={() => Promise.resolve({ default: 'provider/model', options: [] })}
-      resolveText={resolveText} openModelSettings={openModelSettings} showAgent={vi.fn()} t={t} />)
+      resolveText={resolveText} openModelSettings={openModelSettings} onClose={vi.fn()} showAgent={vi.fn()} t={t} />)
+    fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
     expect(await screen.findByText(en['config.noModels'])).toBeTruthy()
-    expect(screen.getByText(en['create.needsNameAndModel'])).toBeTruthy()
-    expect(screen.getByRole('button', { name: en['create.submit'] })).toHaveProperty('disabled', true)
+    expect(screen.getByText(en['create.needsModel'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['create.next'] })).toHaveProperty('disabled', true)
     fireEvent.click(screen.getByRole('button', { name: en['config.openModelSettings'] }))
     expect(openModelSettings).toHaveBeenCalledOnce()
   })
@@ -154,8 +157,8 @@ describe('agent profile', () => {
 describe('agent creation', () => {
   it('refuses a member who cannot manage agents', async () => {
     const scripted = port({ listRoster: () => Promise.resolve(ok({ humans: [], agents: [], canManage: false })) })
-    render(<AgentCreator port={scripted} drafts={new AgentDrafts()} loadModels={loadModels} resolveText={resolveText}
-      showAgent={vi.fn()} t={t} />)
+    render(<AgentCreateDialog port={scripted} drafts={new AgentDrafts()} loadModels={loadModels} resolveText={resolveText}
+      onClose={vi.fn()} showAgent={vi.fn()} t={t} />)
     expect(await screen.findByText(en['create.ownerOnly'])).toBeTruthy()
   })
 
@@ -164,10 +167,12 @@ describe('agent creation', () => {
     const drafts = new AgentDrafts()
     drafts.prepare('role-free')
     const showAgent = vi.fn()
-    render(<AgentCreator port={scripted} roles={rolePort()} drafts={drafts} loadModels={loadModels}
-      resolveText={resolveText} showAgent={showAgent} t={t} />)
+    render(<AgentCreateDialog port={scripted} roles={rolePort()} drafts={drafts} loadModels={loadModels}
+      resolveText={resolveText} onClose={vi.fn()} showAgent={showAgent} t={t} />)
     fireEvent.change(await screen.findByRole('textbox', { name: en['create.name'] }), { target: { value: 'Scout' } })
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
     await screen.findByDisplayValue('Provider · Model A')
+    fireEvent.click(screen.getByRole('button', { name: en['create.next'] }))
     fireEvent.click(screen.getByRole('button', { name: en['create.submit'] }))
     await waitFor(() => { expect(showAgent).toHaveBeenCalledExactlyOnceWith('res-new') })
     expect(scripted.createAgent.mock.calls[0]?.[0]).toMatchObject({
@@ -181,9 +186,9 @@ describe('copy and styles', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
   })
 
-  it('uses square corners and no font weight above medium', () => {
+  it('styles with design tokens: no literal radius, font size, or font weight above medium', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/profile/ResidentProfile.module.css'), 'utf8')
-    expect(css.match(/border-radius:[^;]+/g)?.every(value => value.endsWith('0'))).toBe(true)
+    expect(css).not.toMatch(/(?:border-radius|font-size):\s*\d/)
     expect(css).not.toMatch(/font-weight: (6|7|8|9)00/)
   })
 })

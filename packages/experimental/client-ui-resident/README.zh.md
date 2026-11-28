@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包渲染单个智能体的档案和新建智能体的表单。智能体恰好由三项内容配置：模型、系统提示词和插件权限。组织所有者通过 Host 控制器 `residentProfile` 新建、配置、暂停、归档和恢复智能体；其他成员看到只读档案。其他页面通过 `uiResidentAgents` 服务打开这些视图。
+本包渲染单个智能体的档案和分三步新建智能体的对话框。智能体恰好由三项内容配置：模型、系统提示词和插件权限。组织所有者通过 Host 控制器 `residentProfile` 新建、配置、暂停、归档和恢复智能体；其他成员看到只读档案。其他页面通过 `uiResidentAgents` 服务打开这些视图。
 
 ## 目录
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 
 ### 档案
 
-页头包含智能体名称与角色、Host 允许时的暂停或恢复运行、打开工作会话，以及含“在组织架构中查看”（所属页面提供时）和归档的菜单。归档需要确认，并说明会撤销哪些内容。扁平摘要显示头像、状态、模型和插件权限，其下是两个标签页。模型使用 Host 模型目录中的名称。插件使用插件页面显示的软件包标题；没有标题的模块显示去掉软件包作用域和 `dsh-` 前缀的名称，MCP 服务显示服务名称，没有所属插件的工具显示工具名称。
+页头包含智能体名称与角色、Host 允许时的暂停或恢复运行、打开工作会话，以及含“在组织架构中查看”（所属页面提供时）和归档的菜单。归档需要确认，并说明会撤销哪些内容。单列布局显示带状态环的头像、状态和模型，其下是两个标签页。模型使用 Host 模型目录中的名称。插件使用插件页面显示的软件包标题；没有标题的模块显示去掉软件包作用域和 `dsh-` 前缀的名称，MCP 服务显示服务名称，没有所属插件的工具显示工具名称。
 
 | 标签页 | 内容 |
 |---|---|
@@ -59,12 +59,12 @@ kind: "package-reference"
 | 方法 | 行为 |
 |---|---|
 | `open(residentId)` | 在侧边预览中显示档案。右侧区域或未保存的抽屉拒绝时返回 false。 |
-| `create({ roleId? })` | 在侧边预览中显示新建表单，并预选一个空缺角色。尚未完成的创建保留其原有字段。 |
+| `create({ roleId? })` | 在当前页面上打开新建对话框，预选一个空缺角色，并返回 true。第 1 步填写名称和可选的空缺角色（团队随角色确定），第 2 步选择模型并填写系统提示词，第 3 步设置插件权限。尚未完成的创建保留其原有字段。 |
 | `subscribe(listener)` | 在通过这些视图新建、配置、暂停、归档、恢复智能体或变更其角色之后调用监听器，包括结果未知的调用。返回销毁函数。 |
 
 使用方用 `ctx.inject(['uiResidentAgents'], …)` 等待该服务，并通过 `ctx.effect` 注册 `subscribe` 返回的销毁函数，这样卸载使用方时会移除其监听器。
 
-本包注册侧边预览类型 `resident` 和 `resident-new`、它们的 `shell.peek` 主体，以及预览展开命令所打开的 `resident-agent` 主面板。这些视图在没有 Space 访问权限时显示登录提示，访问权限变化时重新挂载。`resident.profile` 和 `resident.profile.directory` 插槽在自行控制访问的页面内渲染同一档案；两者接收 `residentId`，并可选接收 `goBack`、`openSession`、`showInOrganization` 和 `extraActions`。其他所有者属性会被忽略，`resident.charter.creator` 没有占用者。
+本包注册侧边预览类型 `resident`、其 `shell.peek` 主体、位于 `shell.overlay` 的新建对话框，以及预览展开命令所打开的 `resident-agent` 主面板。这些视图在没有 Space 访问权限时显示登录提示，访问权限变化时重新挂载。`resident.profile` 和 `resident.profile.directory` 插槽在自行控制访问的页面内渲染同一档案；两者接收 `residentId`，并可选接收 `goBack`、`openSession`、`showInOrganization` 和 `extraActions`。其他所有者属性会被忽略，`resident.charter.creator` 没有占用者。
 
 -----
 
@@ -79,7 +79,7 @@ kind: "package-reference"
 | 文件 | 职责 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | 词典、插槽占用者和共享服务 |
-| [`src/client/surfaces.tsx`](src/client/surfaces.tsx) | 侧边预览、整页、标题路径和服务 |
+| [`src/client/surfaces.tsx`](src/client/surfaces.tsx) | 侧边预览、整页、新建对话框宿主、标题路径和服务 |
 | [`src/client/seam.ts`](src/client/seam.ts) | `uiResidentAgents` 服务类型 |
 | [`src/agent/drafts.ts`](src/agent/drafts.ts) | 未保存的编辑和可续做的创建 |
 | [`src/agent/values.ts`](src/agent/values.ts) | 变基、变更字段和权限选项规则 |

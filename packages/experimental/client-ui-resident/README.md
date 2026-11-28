@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package renders one agent's profile and the form that creates an agent. An agent is configured by exactly three things: a model, a system prompt, and plugin permissions. The organization owner creates, configures, pauses, archives, and restores agents through the Host controller `residentProfile`; other members see a read-only profile. Other pages open these views through the `uiResidentAgents` service.
+This package renders one agent's profile and the three-step dialog that creates an agent. An agent is configured by exactly three things: a model, a system prompt, and plugin permissions. The organization owner creates, configures, pauses, archives, and restores agents through the Host controller `residentProfile`; other members see a read-only profile. Other pages open these views through the `uiResidentAgents` service.
 
 ## Table of Contents
 
@@ -30,7 +30,7 @@ Enable the package as a Web Client plugin on a Host that mounts [`resident-profi
 
 ### Profile
 
-The header has the agent's name and roles, Pause or Resume when the Host allows it, Open work session, and a menu with Show in organization chart (when the owning page supplies it) and Archive. Archive asks for confirmation and states what it revokes. A flat summary shows the avatar, status, model, and plugin permissions, followed by two tabs. Models carry the names of the Host model catalog. Plugins carry the package display titles the plugin pages show; a module without a title is shown without its package scope and `dsh-` prefix, an MCP server by its name, and a tool without a plugin by its tool name.
+The header has the agent's name and roles, Pause or Resume when the Host allows it, Open work session, and a menu with Show in organization chart (when the owning page supplies it) and Archive. Archive asks for confirmation and states what it revokes. A single column shows the avatar with a state ring, the status, and the model, followed by two tabs. Models carry the names of the Host model catalog. Plugins carry the package display titles the plugin pages show; a module without a title is shown without its package scope and `dsh-` prefix, an MCP server by its name, and a tool without a plugin by its tool name.
 
 | Tab | Content |
 |---|---|
@@ -59,12 +59,12 @@ When the frame provides `sidePeek`, `layout`, `breadcrumbs`, and `uiSpaceMemberA
 | Method | Behavior |
 |---|---|
 | `open(residentId)` | Shows the profile in the side peek. Returns false when the right side or an unsaved sheet refuses. |
-| `create({ roleId? })` | Shows the create form in the side peek, preselecting a vacant role. An unfinished creation keeps its own fields. |
+| `create({ roleId? })` | Opens the creation dialog over the current page, preselecting a vacant role, and returns true. Step 1 takes the name and an optional vacant role (its team comes with it), step 2 the model and system prompt, step 3 the plugin permissions. An unfinished creation keeps its own fields. |
 | `subscribe(listener)` | Calls the listener after agent creation, configuration, pause, archive, restore, or role changes made through these views, including calls with an unknown outcome. Returns the disposer. |
 
 A consumer waits for the service with `ctx.inject(['uiResidentAgents'], …)` and registers the disposer that `subscribe` returns through `ctx.effect`, so unloading the consumer removes its listener.
 
-The package registers the side-peek kinds `resident` and `resident-new`, their `shell.peek` bodies, and the `resident-agent` main panel that the peek's expand command opens. These views show a sign-in message without Space access and remount when access changes. The `resident.profile` and `resident.profile.directory` slots render the same profile inside a page that owns its own access gate; both take `residentId`, and optionally `goBack`, `openSession`, `showInOrganization`, and `extraActions`. Their other owner props are ignored, and `resident.charter.creator` has no occupant.
+The package registers the side-peek kind `resident`, its `shell.peek` body, the creation dialog in `shell.overlay`, and the `resident-agent` main panel that the peek's expand command opens. These views show a sign-in message without Space access and remount when access changes. The `resident.profile` and `resident.profile.directory` slots render the same profile inside a page that owns its own access gate; both take `residentId`, and optionally `goBack`, `openSession`, `showInOrganization`, and `extraActions`. Their other owner props are ignored, and `resident.charter.creator` has no occupant.
 
 -----
 
@@ -79,7 +79,7 @@ One draft owner per plugin registration holds unsaved edits and the pending crea
 | File | Role |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Dictionary, slot occupants, and shared services |
-| [`src/client/surfaces.tsx`](src/client/surfaces.tsx) | Side peeks, full page, headings, and the service |
+| [`src/client/surfaces.tsx`](src/client/surfaces.tsx) | Side peek, full page, creation dialog host, headings, and the service |
 | [`src/client/seam.ts`](src/client/seam.ts) | `uiResidentAgents` service type |
 | [`src/agent/drafts.ts`](src/agent/drafts.ts) | Unsaved edits and the resumable creation |
 | [`src/agent/values.ts`](src/agent/values.ts) | Rebase, changed-field, and permission-choice rules |

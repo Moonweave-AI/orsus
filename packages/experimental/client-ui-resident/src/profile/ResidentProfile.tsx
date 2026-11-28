@@ -1,8 +1,9 @@
 /** Two-tab agent profile: configuration, and roles with work sessions. */
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, Modal, PageFrame, SegmentedTabs, Tag,
+  Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, Modal, PageFrame, Tabs, Tag,
+  type AgentAvatarState,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -10,7 +11,7 @@ import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../cli
 import type { ResidentProfileOwnerProps } from '../client/slots.ts'
 import { AgentConfigEditor, AgentConfigSummary } from '../agent/AgentConfigEditor.tsx'
 import { isDirty, type AgentDrafts } from '../agent/drafts.ts'
-import { modelName, pluginName, type ResolveText } from '../agent/names.ts'
+import { modelName, type ResolveText } from '../agent/names.ts'
 import { useChoices } from '../agent/use-choices.ts'
 import { useRead } from '../agent/use-read.ts'
 import { EMPTY_VALUES } from '../agent/values.ts'
@@ -85,6 +86,13 @@ function Profile(props: ResidentProfileProps): ReactNode {
 
 type Tab = 'config' | 'roles'
 
+/** Ring of an agent's avatar: paused waits, an unfinished lifecycle step is in progress, archived has none. */
+function avatarState(profile: ResidentProfileView): Extract<AgentAvatarState, 'idle' | 'waiting' | 'working'> | undefined {
+  if (profile.status === 'archived') return undefined
+  if (profile.status !== 'active') return 'working'
+  return profile.paused === true ? 'waiting' : 'idle'
+}
+
 type Action = 'pause' | 'resume' | 'open' | 'archive' | 'restore'
 
 function Loaded({
@@ -100,7 +108,6 @@ function Loaded({
   const choices = useChoices(port, loadModels, accessSignal)
   const models = choices.models.value
   const catalog = choices.catalog.value
-  const id = useId()
   const [tab, setTab] = useState<Tab>('config')
   const [menu, setMenu] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -157,12 +164,13 @@ function Loaded({
   const subtitle = profile.roles.length > 0
     ? profile.roles.map(role => `${role.circle} · ${role.role}`).join(' / ')
     : t(canManage ? 'profile.standalone' : 'roles.noneVisible')
-  const plugins = Object.entries(profile.config?.pluginPermissions ?? {}).sort(([left], [right]) => left.localeCompare(right))
   const stateLabel = status === 'active' && profile.paused === true ? t('profile.paused') : t(`status.${status}`)
-  const tabItem = (value: Tab) => ({ value, label: t(`tab.${value}`), id: `${id}-tab-${value}`, panelId: `${id}-panel-${value}` })
+  const ring = avatarState(profile)
   return (
     <article aria-label={t('profile.label')}>
-      <PageFrame title={profile.name} subtitle={subtitle} width="full"
+      <PageFrame title={profile.name} subtitle={subtitle} width="content"
+        tabs={<Tabs ariaLabel={t('profile.label')} value={tab} onChange={(value) => { setTab(value as Tab) }}
+          tabs={[{ id: 'config', label: t('tab.config') }, { id: 'roles', label: t('tab.roles') }]} />}
         breadcrumb={goBack !== undefined && <nav className={css.breadcrumb} aria-label={t('profile.breadcrumb')}>
           <Button size="sm" variant="ghost" onClick={goBack}>{t('profile.organization')}</Button>
           <span aria-hidden="true">›</span>
@@ -204,23 +212,14 @@ function Loaded({
             onClick={() => { void run('archive', () => port.archiveAgent({ residentId })) }}>{t('archive.finish')}</Button>}
         </div>}
         <div className={css.identity}>
-          <Avatar kind="agent" size={56} name={profile.name} />
-          <div className={css.identityText}>
-            <div className={css.chips}>
-              <Tag tone={status === 'active' && profile.paused !== true ? 'success' : 'neutral'}>{stateLabel}</Tag>
-              {profile.config !== undefined && (models !== undefined || choices.models.failed === true)
-                && <Tag>{modelName(profile.config.model, models)}</Tag>}
-            </div>
-            {plugins.length > 0 && <ul className={css.chips} aria-label={t('plugins.title')}>
-              {plugins.map(([plugin, level]) => <li key={plugin}>
-                <Tag tone="quiet">{pluginName(plugin, catalog, resolveText)} · {t(`permission.${level}`)}</Tag>
-              </li>)}
-            </ul>}
+          <Avatar kind="agent" size={56} name={profile.name} {...ring === undefined ? {} : { state: ring, stateLabel: t(`state.${ring}`) }} />
+          <div className={css.chips}>
+            <Tag tone={status === 'active' && profile.paused !== true ? 'success' : 'neutral'}>{stateLabel}</Tag>
+            {profile.config !== undefined && (models !== undefined || choices.models.failed === true)
+              && <Tag>{modelName(profile.config.model, models)}</Tag>}
           </div>
         </div>
-        <SegmentedTabs items={[tabItem('config'), tabItem('roles')]} value={tab} onChange={setTab} appearance="line"
-          label={t('profile.label')} className={css.tabs} />
-        <div role="tabpanel" id={`${id}-panel-config`} aria-labelledby={`${id}-tab-config`} hidden={tab !== 'config'}>
+        <div role="tabpanel" aria-label={t('tab.config')} hidden={tab !== 'config'}>
           {canManage
             ? <ConfigTab profile={profile} port={port} drafts={drafts} choices={choices} resolveText={resolveText}
               openModelSettings={openModelSettings} reload={reload} t={t} />
@@ -229,7 +228,7 @@ function Loaded({
               : <AgentConfigSummary value={profile.config} models={models} catalog={catalog}
                 resolveText={resolveText} t={t} />}
         </div>
-        <div role="tabpanel" id={`${id}-panel-roles`} aria-labelledby={`${id}-tab-roles`} hidden={tab !== 'roles'}>
+        <div role="tabpanel" aria-label={t('tab.roles')} hidden={tab !== 'roles'}>
           {tab === 'roles' && <RolesAndSessions profile={profile} roles={roles} accessSignal={accessSignal}
             openSession={show} startSession={startSession} starting={busy !== undefined}
             onChanged={() => { drafts.changed() }} t={t} />}

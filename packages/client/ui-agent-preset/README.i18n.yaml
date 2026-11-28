@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-agent-preset/README.md
 /:
-  en: 290d1947ddeda434
+  en: d466f2c572af7624
   zh: e219aac056149526
 /moonweaveai-dsh-client-ui-agent-preset:
   en: 0e10f4edbf6a0ca4
   zh: 4b0eab220cf754a0
 /moonweaveai-dsh-client-ui-agent-preset/summary:
-  en: fbf3e89e4dea3456
+  en: c24b4664ba23d1d7
   zh: 289b1d491a4ab948
 /moonweaveai-dsh-client-ui-agent-preset/table-of-contents:
   en: d152484eb41ac6b4
   zh: b3ad7867f23dad1c
 /moonweaveai-dsh-client-ui-agent-preset/use-this-package:
-  en: ca89d5a9a7a27112
-  zh: a63f452b2fbad3e6
+  en: 429d0d1b77ebfcaf
+  zh: a0f9abc85061fa97
 /moonweaveai-dsh-client-ui-agent-preset/understand-the-implementation:
   en: 176a895778686820
   zh: 720be6ea54a6c551

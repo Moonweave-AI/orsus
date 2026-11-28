@@ -46,11 +46,12 @@ describe('organization page', () => {
     tab(view, en['tab.roster'])
     fireEvent.click(view.getByRole('button', { name: 'Drifter' }))
     expect(shell.agents.open).toHaveBeenCalledTimes(2)
-    fireEvent.click(view.getByRole('button', { name: en['kind.archived'] }))
+    const kind = view.getAllByRole('button').find(button => button.getAttribute('aria-label') === en['filter.kind'])!
+    fireEvent.change(kind.parentElement!.querySelector('select')!, { target: { value: 'archived' } })
     expect(view.getByRole('button', { name: 'Retired' })).toBeTruthy()
-    // A chip the next view cannot apply falls back to everything.
+    // A kind the next view cannot apply falls back to everything.
     tab(view, en['tab.graph'])
-    expect(view.getByRole('button', { name: en['kind.all'] }).getAttribute('aria-pressed')).toBe('true')
+    expect(kind.textContent).toContain(en['kind.all'])
   })
 
   it('withdraws organization data when member access ends', async () => {
