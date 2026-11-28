@@ -199,7 +199,7 @@ it('lists a rule that can no longer run with its reason, counts its pending appr
   const registry = ruleRegistry([{
     id: 'rule-1', title: 'Tag records', summary: () => 'Record created', inactive: false, unsupported: () => 'Retired trigger',
     setEnabled, latestRun: { at: Date.now(), outcome: 'pending-approval' },
-  }, { id: 'rule-2', title: 'Paused rule', summary: () => 'Record created', inactive: true, setEnabled: async () => undefined }])
+  }, { id: 'rule-2', title: 'Paused rule', summary: () => 'Record created', inactive: true, setEnabled: async () => null }])
   mount({ rules: registry }, [])
   expect(screen.getByRole('switch', { name: en['catalog.ruleToggle'].replace('{title}', 'Paused rule') }).getAttribute('aria-checked')).toBe('false')
   expect(screen.getByText('Retired trigger')).toBeTruthy()
@@ -215,7 +215,7 @@ it('lists a rule that can no longer run with its reason, counts its pending appr
 })
 
 it('keeps a rule editor with unsaved input open and says so when it is dismissed', async () => {
-  const Detail: AutomationRuleSource['Detail'] = ({ onDirtyChange }) => <button type="button" onClick={() => { onDirtyChange(true) }}>edit rule</button>
+  const Detail: AutomationRuleSource['Detail'] = ({ onDirtyChange }) => <button type="button" onClick={() => { onDirtyChange?.(true) }}>edit rule</button>
   const registry = ruleRegistry([{ id: 'rule-1', title: 'Tag records', summary: () => 'Record created', inactive: false }], Detail)
   mount({ rules: registry }, [])
   fireEvent.click(screen.getByRole('button', { name: 'Tag records' }))

@@ -339,6 +339,14 @@ describe('ui-schedule browser half', () => {
       const panel = injectedFace(ctx.slots.entries('plugins.tab')[0]!, undefined as never) as TaskManagerInjected
       panel.onNewTask()
       expect(startSession).toHaveBeenCalledOnce()
+      expect(startSession.mock.calls[0]![1]).not.toHaveProperty('source')
+      // With the Customize page present, returning from the creator reopens the Automations tab.
+      const openTab = vi.fn()
+      ctx.provide('pluginNavigation', { openBundle: vi.fn(), openTab })
+      panel.onNewTask()
+      const options = startSession.mock.calls[1]![1] as { source: { restore: () => void } }
+      options.source.restore()
+      expect(openTab).toHaveBeenCalledWith('automations')
     } finally {
       await fiber.dispose()
       owner()

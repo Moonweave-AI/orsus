@@ -56,7 +56,7 @@ async function bench() {
   const list = createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
   const commands = new Map<string, ShortcutCommand>()
   const layoutStore = createLayoutStore().create()
-  const layout = new LayoutController(layoutStore.actions, id => id === 'plugins', {
+  const layout = new LayoutController(layoutStore.actions, id => id === 'customize', {
     getSnapshot: () => layoutStore.getSnapshot().panelInfo,
     subscribe: listener => layoutStore.subscribe(listener),
   })
@@ -153,7 +153,7 @@ describe('open-in-app browser half', () => {
       const context = { region: 'page', modal: null, target: null } as const
       expect(command.resolve(context).status).toBe('handled')
 
-      layout.selectPanel('plugins' as MainPanelId)
+      layout.selectPanel('customize' as MainPanelId)
       expect(list.getSnapshot().byId[id]?.retainedBy.mainView).toBe(1)
       expect(command.resolve(context).status).toBe('blocked')
       expect(fetcher.mock.calls.filter(([input]) => input === 'open-in-app/open')).toEqual([])

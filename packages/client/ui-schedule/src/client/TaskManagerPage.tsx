@@ -51,7 +51,7 @@ export interface TaskManagerInjected extends TaskDetailInjected {
 }
 
 /** Root-scoped task catalog props derived from the framework and injected actions. */
-export type TaskManagerPageProps = PropsRuntime<'plugins.tab'>
+export type TaskManagerPageProps = Omit<PropsRuntime<'plugins.tab'>, 'install' | 'openPackage' | 'installedCount' | 'installedBundle'>
   & InjectFace<TaskManagerInjected>
   & PropsLocale<'schedule.manager'>
 
