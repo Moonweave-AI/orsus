@@ -60,3 +60,15 @@ it('releases selection and source subscriptions on disposal', () => {
   panel.set({ activePanelId: work })
   expect(registry.current.getSnapshot()).toEqual([])
 })
+
+it('starts every path at the page by dropping navigation-group crumbs', () => {
+  const { panel, registry } = bench()
+  const source = createSnapshotStore<readonly Crumb[]>([
+    { id: 'group', label: 'Organization' }, { id: 'inbox:group', label: 'Collaboration' }, { id: 'inbox', label: 'Inbox' },
+  ])
+  registry.register(work, source)
+  panel.set({ activePanelId: work })
+  expect(registry.current.getSnapshot().map(crumb => crumb.id)).toEqual(['inbox'])
+  source.set([{ id: 'group', label: 'Organization' }, { id: 'inbox', label: 'Inbox' }, { id: 'entity', label: 'Alert' }])
+  expect(registry.current.getSnapshot().map(crumb => crumb.id)).toEqual(['inbox', 'entity'])
+})

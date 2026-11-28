@@ -24,7 +24,7 @@ export interface AssistantConversationInjected {
 /**
  * Offer the conversation assistant on application panels that share the work area.
  * @param props - panel selection, localized copy, and the real Session opener.
- * @returns the themed circular launcher and any opening error.
+ * @returns the quiet top-bar icon button and any opening error.
  */
 export function AssistantLauncher({ usePanelInfo, openAssistant, t }:
 PropsRuntime<'shell.overlay'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
@@ -35,11 +35,11 @@ PropsRuntime<'shell.overlay'> & PropsLocale<'sidebarRight'> & InjectFace<Assista
   if (!showLauncher) return null
   return <div className={css.launcher}>
     {error === null ? null : <p className={css.error} role="alert">{error}</p>}
-    <Tooltip label={t('assistant.open')} side="top"><button type="button" className={css.button}
+    <Tooltip label={t('assistant.open')} side="bottom"><button type="button" className={css.button}
       aria-label={t('assistant.open')} disabled={pending} onClick={() => {
         setPending(true); setError(null)
         void openAssistant().catch(() => { setError(t('assistant.failed')) }).finally(() => { setPending(false) })
-      }}><IconAgentPresetOutlineRegular size={24} /></button></Tooltip>
+      }}><IconAgentPresetOutlineRegular size={16} /></button></Tooltip>
   </div>
 }
 

@@ -242,7 +242,7 @@ kind: "package-library"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`PageFrame` 在响应式内容列上方显示本地化标题、操作和页签；行宽不足时操作换到标题下方。内容与宽版预设的正文宽度上限分别为 720 和 1120 px。默认密度下，`Button` 的小、中、大三档高度分别为 28、32 和 40 px。强调按钮跟随个人强调色。菜单与卡片遵循[共享圆角规则](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)；功能样式保留控件几何。
+`PageFrame` 是页面布局的唯一规范：所有页面左对齐于同一 x，水平内边距相同（`--dsx-page-pad`），由 `PageHeader` 标题行提供唯一的顶部偏移，因此各页标题处于同一基线。`content` 与 `wide` 预设只限制右边缘；阅读型页面起点仍然相同，不居中。页面应采用它，而不是自行设置内边距、外边距或居中。`PageFrame` 在响应式内容列上方显示本地化标题、操作和页签；行宽不足时操作换到标题下方。内容与宽版预设的正文宽度上限分别为 720 和 1120 px。默认密度下，`Button` 的小、中、大三档高度分别为 28、32 和 40 px。强调按钮跟随个人强调色。菜单与卡片遵循[共享圆角规则](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)；功能样式保留控件几何。
 
 `Menu.listClassName` 独立控制菜单卡片样式，不影响入口容器，也适用于 portal 模式。前置图标使用 `--dsw-alias-menu-icon` 文本色；破坏性操作图标保留错误色。
 

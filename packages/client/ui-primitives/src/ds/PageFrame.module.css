@@ -1,16 +1,21 @@
+/*
+ * The single page spec: left-aligned at the same x on every page, the title row's
+ * own top padding (PageHeader) is the only vertical offset, and a width preset only
+ * caps the right edge. Pages never center.
+ */
 .page {
   box-sizing: border-box;
   width: 100%;
-  margin-inline: auto;
-  padding: 20px var(--dsx-page-pad) 48px;
+  margin-inline: 0;
+  padding: 0 var(--dsx-page-pad, 24px) 48px;
 }
 
 .content {
-  max-width: calc(var(--dsx-content-w) + var(--dsx-page-pad) * 2);
+  max-width: calc(var(--dsx-content-w) + var(--dsx-page-pad, 24px) * 2);
 }
 
 .wide {
-  max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad) * 2);
+  max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad, 24px) * 2);
 }
 
 .full {
@@ -20,12 +25,11 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--dsw-space-4);
 }
 
 @media (max-width: 760px) {
   .page {
     --dsx-page-pad: 16px;
-    padding-top: 12px;
   }
 }

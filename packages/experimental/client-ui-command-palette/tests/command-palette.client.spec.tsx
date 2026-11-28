@@ -665,17 +665,19 @@ describe('Browser entry', () => {
     const newProject = vi.fn(async () => true)
     const newAutomation = vi.fn(() => true)
     const hireAgent = vi.fn(() => true)
+    const newMessage = vi.fn(() => true)
     const setTheme = vi.fn()
     runtime.ctx.provide('uiSpaceNewTask', newTask)
     runtime.ctx.provide('uiSpaceNewProject', newProject)
     runtime.ctx.provide('uiNewAutomation', newAutomation)
     runtime.ctx.provide('uiHireAgent', hireAgent)
+    runtime.ctx.provide('uiNewMessage', newMessage)
     runtime.ctx.provide('theme', { getTheme: () => ({ active: { colorScheme: 'light' } }), setTheme })
     const service = runtime.ctx.commandPalette
     const actions = [
       ['create:task', newTask], ['create:project', newProject], ['create:automation', newAutomation],
       ['create:session', uiWorkspace.startSession], ['create:agent', hireAgent],
-      ['command:sidebar', layout.toggleSidebar], ['command:theme', setTheme],
+      ['command:sidebar', layout.toggleSidebar], ['command:theme', setTheme], ['create:message', newMessage],
     ] as const
     service.open({ filter: 'create' })
     await vi.waitFor(() => { expect(service.getRows().map(row => row.id)).toEqual(actions.map(([id]) => id)) })

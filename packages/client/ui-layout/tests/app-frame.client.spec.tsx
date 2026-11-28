@@ -256,7 +256,7 @@ it('replaces the history trail with the selected panel hierarchy while it has cr
   expect(mounted.getByRole('navigation', { name: 'trail.label' })).toBeTruthy()
   act(() => { path.set([{ id: 'group', label: 'Work sessions' }, { id: 'session', label: 'Plan' }]) })
   expect(mounted.queryByRole('navigation', { name: 'trail.label' })).toBeNull()
-  expect(mounted.getByRole('navigation', { name: 'breadcrumbs.label' }).textContent).toBe('Work sessionsPlan')
+  expect(mounted.getByRole('navigation', { name: 'breadcrumbs.label' }).textContent).toBe('Plan')
 })
 
 it('renders the peek body through the keyed slot and closes it for a new top-level sheet', async () => {

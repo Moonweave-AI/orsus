@@ -2,15 +2,15 @@
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { MainPanelId, PanelInfo } from './service.ts'
 
-/** One level of a hierarchy, from the navigation group down to the shown entity. */
+/** One level of a hierarchy, from the page down to the shown entity. */
 export interface Crumb {
   /** Identity unique within its path. */
   readonly id: string
   /** Localized label, or the entity's own name. */
   readonly label: string
   /**
-   * Open this ancestor through its owner. A crumb without it is plain text, as
-   * a navigation group is. The bar never invokes it on the last crumb.
+   * Open this ancestor through its owner. A crumb without it is plain text.
+   * The bar never invokes it on the last crumb.
    */
   readonly select?: () => void | Promise<void>
 }
@@ -21,6 +21,8 @@ export interface IBreadcrumbs {
    * Supply the path shown while a main panel is selected.
    * @param panelId - registered main key, or null for the Conversation.
    * @param source - the owner's current path; its snapshot is stable between changes, and an empty path hides the bar.
+   *   A crumb whose id is `group` or ends in `:group` names a navigation group that the sidebar no longer shows; it is dropped,
+   *   so every path starts at the page itself.
    * @returns the disposer that withdraws the source.
    * @throws if the panel already has a source.
    */
@@ -28,6 +30,14 @@ export interface IBreadcrumbs {
 }
 
 const NO_CRUMBS: readonly Crumb[] = []
+
+/** Whether a crumb names a navigation group, which paths no longer include. */
+const isGroup = (crumb: Crumb): boolean => crumb.id === 'group' || crumb.id.endsWith(':group')
+
+/** The path without navigation-group crumbs; the same array when it has none. */
+function withoutGroups(path: readonly Crumb[]): readonly Crumb[] {
+  return path.some(isGroup) ? path.filter(crumb => !isGroup(crumb)) : path
+}
 
 /** Projects the selected panel's registered path into one observable. */
 export class BreadcrumbRegistry implements IBreadcrumbs {
@@ -70,7 +80,7 @@ export class BreadcrumbRegistry implements IBreadcrumbs {
     if (next === this.followed) return
     this.unfollow?.()
     this.followed = next
-    this.unfollow = next?.subscribe(() => { this.path.set(next.getSnapshot()) })
-    this.path.set(next?.getSnapshot() ?? NO_CRUMBS)
+    this.unfollow = next?.subscribe(() => { this.path.set(withoutGroups(next.getSnapshot())) })
+    this.path.set(next === undefined ? NO_CRUMBS : withoutGroups(next.getSnapshot()))
   }
 }

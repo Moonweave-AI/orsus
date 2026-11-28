@@ -47,7 +47,7 @@ const SESSION_CONTENT_RESULT_LIMIT = 8
 /** Whether a query fits the Host content-search limits shared by Session and Space body search. */
 const searchable = (query: string): boolean => query.length <= SESSION_SEARCH_QUERY_LIMIT && !query.includes('\0')
 
-type CreationCapability = 'uiSpaceNewTask' | 'uiSpaceNewProject' | 'uiNewAutomation' | 'uiHireAgent'
+type CreationCapability = 'uiSpaceNewTask' | 'uiSpaceNewProject' | 'uiNewAutomation' | 'uiHireAgent' | 'uiNewMessage'
 type OpenCreation = () => boolean | Promise<boolean>
 
 /**
@@ -179,6 +179,7 @@ export function apply(ctx: ClientContext): void {
   registerCreation('uiSpaceNewProject', 'create:project', 'item.create.project')
   registerCreation('uiNewAutomation', 'create:automation', 'item.create.automation')
   registerCreation('uiHireAgent', 'create:agent', 'item.create.agent')
+  registerCreation('uiNewMessage', 'create:message', 'item.create.message')
 
   ctx.inject(['theme'], (scope) => {
     scope.effect(() => service.registerProvider(() => [{
