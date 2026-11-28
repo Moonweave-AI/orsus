@@ -6469,10 +6469,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string }, authorize: () => void): Promise<Stored<RevisionRecord>>',
-        description: 'Store one directory run\'s page text. The write waits for run, task, and tree changes already queued and holds those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage transaction that advances the page head and records the run output, so a refused write stores nothing.',
+        description: 'Store one directory run\'s page text. The write waits for run, task, and tree changes already queued and holds those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage transaction that advances the page head and records the run output, so a refused write stores nothing. The text may add a link only to a page the run can read; links the replaced head already names may stay.',
         parameters: [{ name: 'input', description: 'run, writable page, displayed head, and replacement text.' }, { name: 'authorize', description: 'the caller\'s synchronous restrictions, repeated inside that transaction.' }],
         returns: 'the new head.',
-        throws: ['SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.'],
+        throws: ['SpaceStateError when the run or its access closed or the text adds an outside link, or SpaceRevisionConflictError when the head moved.'],
       },
       {
         signature: 'async restoreRevision(pageId: string, revisionId: string, options: Pick<RevisionOptions, \'writeMountedFile\' | \'mountId\' | \'preconditions\' | \'authorPrincipalId\'> & { expectedHeadId?: string } = {}): Promise<Stored<RevisionRecord>>',

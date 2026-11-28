@@ -2659,11 +2659,13 @@ async appendRevision( pageId: string, expectedHeadId: string, body: { text?: str
 /**
  * Store one directory run's page text. The write waits for run, task, and tree changes already queued and holds
  * those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage
- * transaction that advances the page head and records the run output, so a refused write stores nothing.
+ * transaction that advances the page head and records the run output, so a refused write stores nothing. The text
+ * may add a link only to a page the run can read; links the replaced head already names may stay.
  * @param input - run, writable page, displayed head, and replacement text.
  * @param authorize - the caller's synchronous restrictions, repeated inside that transaction.
  * @returns the new head.
- * @throws SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.
+ * @throws SpaceStateError when the run or its access closed or the text adds an outside link, or
+ * SpaceRevisionConflictError when the head moved.
  */
 async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string }, authorize: () => void): Promise<Stored<RevisionRecord>>
 

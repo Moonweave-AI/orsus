@@ -1,10 +1,11 @@
 /** A person's run of a directory agent reaches only the task's pages, and only while the run executes. */
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { type SpaceDirectoryAgent, type SpaceDirectoryRunHost } from '../src/index.ts'
+import { contentReferenceLink } from '../src/references.ts'
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -266,4 +267,85 @@ it('closes access when the task is no longer assigned to the run’s agent', asy
   expect(() => { registry.assertDirectoryRunOpen(run.id) }).toThrow('no longer assigned')
   expect(() => { registry.assertWorkSetPage(workSet.id, task, 'read') }).toThrow('no longer assigned')
   await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {})).rejects.toThrow('no longer assigned')
+})
+
+describe('links a directory run may write', () => {
+  const link = (spaceId: string, pageId: string, revisionId?: string) => contentReferenceLink({ type: 'page', spaceId, pageId,
+    ...(revisionId === undefined ? {} : { revisionId }) })
+
+  /** A running directory run whose task page already links an outside page. */
+  async function running(existing: (outside: string, spaceId: string) => string = () => 'Survey') {
+    const host = await setup()
+    const taskHead = () => host.registry.getPage(host.task)?.headRevisionId ?? ''
+    await host.registry.appendRevision(host.task, taskHead(), { text: existing(host.outside, host.space.id) },
+      { authorPrincipalId: host.owner.principalId })
+    const { run } = await host.start()
+    const write = (body: string) => host.registry.commitDirectoryRunText(
+      { runId: run.id, pageId: host.task, expectedHeadId: taskHead(), text: body }, () => {})
+    return { ...host, run, write, taskHead }
+  }
+
+  const refusalOf = async (write: Promise<unknown>): Promise<string> => {
+    const error: unknown = await write.then(() => undefined, (reason: unknown) => reason)
+    expect(error).toMatchObject({ code: 'directory-run/outside-reference' })
+    return error instanceof Error ? error.message : ''
+  }
+
+  it('refuses a new link outside the run, with one message for another Space, a missing id, and an unreadable page', async () => {
+    const host = await running()
+    const other = await host.registry.createSpace('Elsewhere')
+    const foreign = (await host.registry.createPage({ spaceId: other.id, title: 'Foreign', kind: 'content',
+      bodyKind: 'prose', mediaType: 'text/plain', text: 'Secret' })).page.id
+    const head = host.taskHead()
+    const missing = '00000000-0000-4000-8000-000000000000'
+    const wiki = new Set<string>()
+    for (const target of [host.outside, foreign, missing]) wiki.add(await refusalOf(host.write(`See [[${target}]]`)))
+    expect([...wiki]).toEqual([expect.stringContaining('[[page]] link')])
+    const portable = new Set<string>()
+    for (const url of [link(host.space.id, host.outside), link(other.id, foreign), link(host.space.id, missing),
+      link(other.id, host.input), link(host.space.id, host.input, host.registry.getPage(host.outside)?.headRevisionId)]) {
+      portable.add(await refusalOf(host.write(`[see](${url})`)))
+    }
+    expect([...portable]).toEqual([expect.stringContaining('workspace page link')])
+    for (const id of [host.outside, foreign, missing]) expect([...wiki, ...portable].join()).not.toContain(id)
+    expect(host.taskHead()).toBe(head)
+    expect(host.registry.getRun(host.run.id).outputRevisionIds).toEqual([])
+  })
+
+  it('refuses other and disguised link forms', async () => {
+    const host = await running()
+    const url = link(host.space.id, host.outside)
+    const project = contentReferenceLink({ type: 'project', spaceId: host.space.id, mountId: null, path: 'a.ts', kind: 'file' })
+    const conversation = contentReferenceLink({ type: 'session', sessionId: 'another-conversation' })
+    for (const body of [`[[${host.outside}#block]]`, `[[ ${host.outside}|name]]`, `https://example.test/page${url}`,
+      `[a](${url.replace('-content', '\\-content')})`, `[a](${url.replace('#', '&#35;').replace('=', '&equals;')})`,
+      `\\[\\[${host.outside}\\]\\]`, '[a](<#cantilune-content={"type":"page","spaceId":"s","pageId":"p"}>)',
+      `[a](${project})`, `[a](#cantilune-project=space=${host.space.id}&path=a.ts)`, `[a](${conversation})`]) {
+      await refusalOf(host.write(body))
+    }
+    expect(host.registry.getRun(host.run.id).outputRevisionIds).toEqual([])
+  })
+
+  it('accepts links to pages of the run', async () => {
+    const host = await running()
+    const revision = host.registry.getPage(host.input)?.headRevisionId
+    await host.write(`[[${host.input}]] [[${host.task}]] [source](${link(host.space.id, host.input, revision)}) `
+      + '[web](https://example.test/a) plain text')
+    expect(host.registry.getRun(host.run.id).outputRevisionIds).toHaveLength(1)
+  })
+
+  it('keeps links the page already holds, without allowing another one beside them', async () => {
+    const host = await running((outside, spaceId) => `Old [[${outside}]] and [a](${link(spaceId, outside)})`)
+    await host.write(`Rewritten. Still [[${host.outside}]] and [a](${link(host.space.id, host.outside)})`)
+    const other = '11111111-1111-4111-8111-111111111111'
+    await refusalOf(host.write(`[[${host.outside}]] [[${other}]]`))
+    await host.write('Both removed')
+    await refusalOf(host.write(`Back again [[${host.outside}]]`))
+  })
+
+  it('leaves a person’s writes unchanged', async () => {
+    const host = await running()
+    await expect(host.registry.appendRevision(host.task, host.taskHead(), { text: `[[${host.outside}]]` },
+      { authorPrincipalId: host.owner.principalId })).resolves.toMatchObject({ pageId: host.task })
+  })
 })

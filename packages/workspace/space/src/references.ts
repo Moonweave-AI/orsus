@@ -130,3 +130,67 @@ export function pageReferences(text: string): string[] {
   }
   return ids
 }
+
+/** One reference written in text, with the identity under which a rewrite may keep it. */
+export interface AuthoredReference {
+  /** Two occurrences with one key name the same target. */
+  readonly key: string
+  readonly kind: 'a [[page]] link' | 'a workspace page link' | 'a project file link' | 'a conversation link' | 'a malformed workspace link'
+  /** Present for a link that names a page, with the space and fixed revision it also names. */
+  readonly page?: { readonly pageId: string; readonly spaceId?: string; readonly revisionId?: string }
+}
+
+const WIKI_TARGET = /\[\[\s*([0-9a-fA-F-]{8,})(?=[\s#|\]])/g
+const CONTENT_TOKEN = /cantilune-content=[^\s)<>"']*/g
+const PROJECT_TOKEN = /cantilune-project=[^)>"'\n]*/g
+const NAMED_ENTITIES: Readonly<Record<string, string>> = { num: '#', equals: '=', percnt: '%', lbrack: '[', lsqb: '[',
+  rbrack: ']', rsqb: ']' }
+
+/** Undo the Markdown character references and backslash escapes that can spell a link without its literal text. */
+function decodeMarkdown(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-z]+));/g, (match, decimal?: string, hex?: string, name?: string) => {
+    if (name !== undefined) return NAMED_ENTITIES[name] ?? match
+    const code = decimal === undefined ? Number.parseInt(hex ?? '', 16) : Number(decimal)
+    return code <= 0x10ffff ? String.fromCodePoint(code) : match
+  }).replace(/\\([!-/:-@[-`{-~])/g, '$1')
+}
+
+function writtenReferences(text: string): AuthoredReference[] {
+  const found: AuthoredReference[] = []
+  for (const match of text.matchAll(WIKI_TARGET)) {
+    const pageId = match[1] ?? ''
+    found.push({ key: `page:${pageId}`, kind: 'a [[page]] link', page: { pageId } })
+  }
+  // An unreadable link keeps the rest of its line as identity, so a truncated token cannot stand for another target.
+  const malformed = (index: number): AuthoredReference => {
+    const end = text.indexOf('\n', index)
+    return { key: `malformed:${text.slice(index, end < 0 ? text.length : end)}`, kind: 'a malformed workspace link' }
+  }
+  for (const match of text.matchAll(CONTENT_TOKEN)) {
+    const reference = parseContentReferenceLink(`#${match[0]}`)
+    if (reference === null) found.push(malformed(match.index))
+    else if (reference.type === 'page') {
+      found.push({ key: `page:${reference.pageId}`, kind: 'a workspace page link', page: { pageId: reference.pageId,
+        spaceId: reference.spaceId, ...(reference.revisionId === undefined ? {} : { revisionId: reference.revisionId }) } })
+    } else {
+      found.push({ key: `target:${JSON.stringify(reference)}`,
+        kind: reference.type === 'project' ? 'a project file link' : 'a conversation link' })
+    }
+  }
+  for (const match of text.matchAll(PROJECT_TOKEN)) found.push({ key: match[0], kind: 'a project file link' })
+  return found
+}
+
+/**
+ * Find the references a replacement text adds. Page links are identified by page id, other links by their exact
+ * target. Literal text and its Markdown-decoded form are each compared with the same form of the replaced text.
+ * @param next - replacement text.
+ * @param previous - text being replaced.
+ * @returns references of `next` whose target `previous` does not name.
+ */
+export function introducedReferences(next: string, previous: string): AuthoredReference[] {
+  return [(text: string) => text, decodeMarkdown].flatMap((form) => {
+    const kept = new Set(writtenReferences(form(previous)).map(reference => reference.key))
+    return writtenReferences(form(next)).filter(reference => !kept.has(reference.key))
+  })
+}

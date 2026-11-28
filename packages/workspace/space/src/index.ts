@@ -46,7 +46,7 @@ import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
   StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 import { mentionedAgent } from './mention.ts'
-import { pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
+import { introducedReferences, pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
 import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
 import { pageMutationRevision, type PageWritePreconditions, type SpaceWritePreconditions } from './mutation.ts'
 import {
@@ -413,7 +413,7 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
     super(message, options)
   }
 }
@@ -1534,11 +1534,13 @@ export default class SpaceRegistry extends Service {
   /**
    * Store one directory run's page text. The write waits for run, task, and tree changes already queued and holds
    * those queues until it is stored. The run, its page access, and `authorize` are checked in the same storage
-   * transaction that advances the page head and records the run output, so a refused write stores nothing.
+   * transaction that advances the page head and records the run output, so a refused write stores nothing. The text
+   * may add a link only to a page the run can read; links the replaced head already names may stay.
    * @param input - run, writable page, displayed head, and replacement text.
    * @param authorize - the caller's synchronous restrictions, repeated inside that transaction.
    * @returns the new head.
-   * @throws SpaceStateError when the run or its access closed, or SpaceRevisionConflictError when the head moved.
+   * @throws SpaceStateError when the run or its access closed or the text adds an outside link, or
+   * SpaceRevisionConflictError when the head moved.
    */
   async commitDirectoryRunText(input: { runId: string; pageId: string; expectedHeadId: string; text: string },
     authorize: () => void): Promise<Stored<RevisionRecord>> {
@@ -1551,6 +1553,7 @@ export default class SpaceRegistry extends Service {
       const { authorizedBy } = set
       if (authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
       this.assertPageAction(pageId, authorizedBy, 'write')
+      this.assertNoOutsideReference(this.requireExecutionWorkSet(set.id), pageId, text)
       return authorizedBy
     }
     return this.exclusive('run-state', () => this.exclusive('tree', () => this.exclusive(`page:${pageId}`,
@@ -4742,6 +4745,22 @@ export default class SpaceRegistry extends Service {
     if (this.directoryRunHost(this.requirePage(agent.pageId).spaceId, agent.id)?.canWork(agent.id) !== true) {
       throw new SpaceStateError('directory-run/read-only', 'this agent\'s autonomy limits do not let it read and write pages; '
         + 'raise its read and write levels to 2 or higher, or release its cap, in Organization')
+    }
+  }
+
+  /**
+   * Refuse text that adds a link the run does not reach. A missing page and an unreadable one give the same message,
+   * which names no id.
+   */
+  private assertNoOutsideReference(set: WorkSetRecord, pageId: string, text: string): void {
+    const head = this.requireRevision(this.requirePage(pageId).headRevisionId)
+    const refused = introducedReferences(text, head.text ?? '').find(({ page }) => page === undefined
+      || !this.workSetCan(set, page.pageId, 'read')
+      || page.spaceId !== undefined && page.spaceId !== set.spaceId
+      || page.revisionId !== undefined && this.requireRevisions().get(page.revisionId)?.pageId !== page.pageId)
+    if (refused !== undefined) {
+      throw new SpaceStateError('directory-run/outside-reference', `the text adds ${refused.kind} that this run may not add. `
+        + 'Remove it and save again. A run may link only pages it can read; links already in the page may stay.')
     }
   }
 
