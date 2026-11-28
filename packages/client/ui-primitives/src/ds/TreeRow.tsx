@@ -17,23 +17,23 @@ export interface TreeRowProps {
   /** Plain text of the row, matched by typeahead. */
   name: string
   /** Localized row content; truncated to one line. */
-  label?: ReactNode
+  label?: ReactNode | undefined
   /** Nesting depth; 0 for the first level. */
-  depth?: number
+  depth?: number | undefined
   /** `branch` rows can expand and show a chevron; `leaf` rows keep the chevron's space. */
-  kind?: 'branch' | 'leaf'
+  kind?: 'branch' | 'leaf' | undefined
   /** Whether a branch is expanded. */
-  expanded?: boolean
+  expanded?: boolean | undefined
   /** Whether the row is the current selection. */
-  selected?: boolean
+  selected?: boolean | undefined
   /** Leading icon after the chevron. */
-  icon?: ReactNode
+  icon?: ReactNode | undefined
   /** Right-aligned secondary text such as a size or a count. */
-  meta?: ReactNode
+  meta?: ReactNode | undefined
   /** Tooltip text for the row. */
-  title?: string
+  title?: string | undefined
   /** Accessible name of the chevron toggle. */
-  toggleLabel?: string
+  toggleLabel?: string | undefined
   /** Activates the row: opens a leaf or a branch destination. */
   onOpen: () => void
   /** Toggles a branch from the chevron; arrow keys call it too. Omit for a branch that cannot fold. */
