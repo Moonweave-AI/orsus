@@ -105,11 +105,12 @@ import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTas
 import { databaseSystemFields } from './public-types.ts'
 import type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 export type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
-import type { SpaceAgentDirectory, SpaceDirectoryAgent } from './public-types.ts'
-export type { SpaceAgentDirectory, SpaceDirectoryAgent } from './public-types.ts'
+import type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost } from './public-types.ts'
+export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost, SpaceDirectoryRunTool,
+  SpaceDirectoryRunToolGrant } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
-import type { RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
+import type { RecordRunReview, RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
   PageRevisionsPage, TeamMessageRequest, TeamActivityPage, ActivityOriginAccess, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
 export type { AgentAvatar, AgentRecord, BlobRecord, CommentRecord, GrantRecord, MemberRecord, PageRecord, RevisionRecord,
@@ -393,7 +394,16 @@ export class SpaceRevisionConflictError extends Error {
 
 const invitationHashPrefix = 'invite:'
 const DIRECTORY_AGENT_RUN_REFUSAL = 'task runs are not available for this assignee: it has no Space agent record, '
-  + 'and its own runtime is not connected to task execution'
+  + 'and only a run that a person starts for an agent with a connected runtime can execute it'
+
+/** Trusted Host options of a run start; a request received over a Remote never supplies them. */
+export interface RunAdmissionOptions {
+  /**
+   * A person is starting the run through a Host entry point they operate. Only such a start may execute a directory
+   * agent and give it the run's pages.
+   */
+  readonly personStartsDirectoryRun?: boolean
+}
 
 /** A task transition is not allowed. */
 export class SpaceStateError extends Error {
@@ -403,7 +413,7 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
     super(message, options)
   }
 }
@@ -3197,6 +3207,7 @@ export default class SpaceRegistry extends Service {
    * Failed preparation removes its unstarted run and restores the record; retry requires a fresh preview.
    * Recovery failures retain a partial receipt and report both failures.
    * @param input - record, authorizer, loaded head, confirmed preset, and optional prior preview.
+   * @param options - trusted Host options; a Remote request never supplies them.
    * @returns a preview or the held run together with its immutable execution inputs.
    */
   async prepareRecordRun(input: {
@@ -3211,7 +3222,7 @@ export default class SpaceRegistry extends Service {
     inputPageIds: readonly string[]
     sessionId: string | null
     pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[]
-  }): Promise<RecordRunPreparation> {
+  }, options: RunAdmissionOptions = {}): Promise<RecordRunPreparation> {
     return this.exclusive('run-state', () => this.exclusive('tree', () => this.exclusive(`page:${input.pageId}`,
       () => this.exclusive('properties', async () => {
         const page = this.requirePage(input.pageId)
@@ -3233,15 +3244,29 @@ export default class SpaceRegistry extends Service {
             throw new SpaceStateError('illegal-transition', 'the task must be prepared for another attempt before execution')
           }
           if (page.assigneeAgentId === null) throw new SpaceStateError('page/forbidden', 'select a responsible AI member before execution')
-          if (this.directoryAgent(page.spaceId, page.assigneeAgentId) !== undefined) {
-            throw new SpaceStateError('page/forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+          const listed = this.directoryAgent(page.spaceId, page.assigneeAgentId)
+          let owner: RecordExecutionSnapshot['owner']
+          let ownerPageId: string
+          if (listed === undefined) {
+            const member = this.requireAgent(page.assigneeAgentId)
+            this.assertPageAction(member.pageId, input.actorId, 'read')
+            if (member.spaceId !== page.spaceId || member.status !== 'active' || !member.mayOwnTasks) {
+              throw new SpaceStateError('page/forbidden', 'the responsible AI member cannot execute this record')
+            }
+            if (input.toolPreset !== member.toolPreset) throw new SpaceStateError('page/revision-conflict', 'the member permissions changed')
+            owner = { id: page.assigneeAgentId, name: member.name, instructions: member.instructions,
+              instructionsRevision: member.instructionsRevision, modelId: member.modelId, toolPreset: member.toolPreset }
+            ownerPageId = member.pageId
+          } else {
+            if (options.personStartsDirectoryRun !== true) throw new SpaceStateError('page/forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+            this.assertDirectoryRunStart(listed, input.actorId)
+            this.assertDirectoryRunRequest({ sessionId: input.sessionId, command: input.command,
+              executionRootPageId: input.executionRootPageId })
+            // The owner supplies its model and instructions to the run's Session itself, so the snapshot records neither.
+            owner = { id: listed.id, name: listed.name, instructions: '', instructionsRevision: 0, modelId: '',
+              toolPreset: input.toolPreset }
+            ownerPageId = listed.pageId
           }
-          const owner = this.requireAgent(page.assigneeAgentId)
-          this.assertPageAction(owner.pageId, input.actorId, 'read')
-          if (owner.spaceId !== page.spaceId || owner.status !== 'active' || !owner.mayOwnTasks) {
-            throw new SpaceStateError('page/forbidden', 'the responsible AI member cannot execute this record')
-          }
-          if (input.toolPreset !== owner.toolPreset) throw new SpaceStateError('page/revision-conflict', 'the member permissions changed')
           const command = input.command ?? null
           if (command !== null) {
             const mount = this.requireMounts().get(command.mountId)
@@ -3290,14 +3315,18 @@ export default class SpaceRegistry extends Service {
             acceptanceCriteria: agreement?.acceptanceCriteria ?? '', toolPreset: input.toolPreset,
             properties: definitions.map(property => ({ id: property.id, name: property.name, type: property.type,
               text: this.requirePropertyValues().get(`${input.pageId}\0${property.id}`)?.text ?? null })),
-            owner: { id: page.assigneeAgentId, name: owner.name, instructions: owner.instructions,
-              instructionsRevision: owner.instructionsRevision, modelId: owner.modelId, toolPreset: owner.toolPreset },
+            owner,
           }
-          const review = { title: execution.title, agentId: execution.owner.id, agentName: execution.owner.name,
-            instruction: execution.objective, inputs, command, sessionId: input.sessionId, executionRoot }
+          const pageAccess = listed === undefined ? undefined
+            : this.directoryRunPages(input.pageId, inputs.map(source => source.pageId), input.actorId)
+          const review: RecordRunReview = { title: execution.title, agentId: owner.id, agentName: owner.name,
+            instruction: execution.objective, inputs, command, sessionId: input.sessionId, executionRoot,
+            ...(pageAccess === undefined ? {} : { pageAccess }) }
           const previewId = await this.consumeConfirm(page.spaceId, 'run', input.actorId, input.pageId, input.previewId, {
             targetSpaceId: null, parentId: page.parentId, granteePrincipalId: page.assigneeAgentId, actions: [], expiresAt: null,
             payload: { page: { ...page, project: projectForConfirmation(page.project) }, execution,
+              // A changed output destination changes what a directory agent may write, so it voids the preview.
+              ...(pageAccess === undefined ? {} : { pageAccess }),
               agreement: agreement === undefined ? null : { ...agreement,
                 candidateId: agreement.candidateId ?? null, handoffReceipts: agreement.handoffReceipts ?? null,
                 acceptedDecisionId: agreement.acceptedDecisionId ?? null, deliveryBaselineId: agreement.deliveryBaselineId ?? null,
@@ -3312,7 +3341,7 @@ export default class SpaceRegistry extends Service {
           if (previewId !== null) return { previewId, run: null, workSet: null, execution: null, review }
           this.assertPageAction(input.pageId, input.actorId, 'write')
           this.assertPageAction(input.pageId, input.actorId, 'read')
-          this.assertPageAction(owner.pageId, input.actorId, 'read')
+          this.assertPageAction(ownerPageId, input.actorId, 'read')
           const nextAgreement = { ...(agreement ?? this.emptyTask()), objective,
             ownerPrincipalId: page.assigneeAgentId, revision: (agreement?.revision ?? 0) + 1 }
           preparing = true
@@ -3323,7 +3352,7 @@ export default class SpaceRegistry extends Service {
             status: 'succeeded', errorCode: null })
           const started = await this.startRunRecord({ taskPageId: input.pageId, ownerPrincipalId: page.assigneeAgentId,
             actorId: input.actorId, readablePageIds: inputs.map(source => source.pageId), toolPreset: input.toolPreset,
-            instruction: JSON.stringify(execution), pinRanges: input.pinRanges ?? [], hold: true }, execution)
+            instruction: JSON.stringify(execution), pinRanges: input.pinRanges ?? [], hold: true }, execution, options)
           this.changed(page.spaceId, 'record-execution-prepared')
           return { previewId: null, ...started, execution, review }
         } catch (error) {
@@ -3388,6 +3417,7 @@ export default class SpaceRegistry extends Service {
    * Start a task attempt and bind its first work set.
    * @param input - task, owner, and the pages this attempt may read.
    * @param authorize - current delegated permission checked after waiting for the run queue.
+   * @param options - trusted Host options; a Remote request never supplies them.
    * @returns the run and work set.
    */
   async startRun(input: {
@@ -3414,11 +3444,13 @@ export default class SpaceRegistry extends Service {
     pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[]
     /** Leave the run at `starting` until the caller attaches a session and calls {@link activateRun}. */
     hold?: boolean
-  }, authorize?: () => void): Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }> {
-    return this.exclusive('run-state', () => { authorize?.(); return this.startRunRecord(input) })
+  }, authorize?: () => void, options: RunAdmissionOptions = {}):
+  Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }> {
+    return this.exclusive('run-state', () => { authorize?.(); return this.startRunRecord(input, null, options) })
   }
 
-  private async startRunRecord(input: Parameters<SpaceRegistry['startRun']>[0], executionSnapshot: RecordExecutionSnapshot | null = null):
+  private async startRunRecord(input: Parameters<SpaceRegistry['startRun']>[0],
+    executionSnapshot: RecordExecutionSnapshot | null, options: RunAdmissionOptions):
   Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }> {
     this.requireVerifications().assertTask(input.taskPageId, input.actorId ?? 'owner')
     this.requireVerifications().assertAdmission(input.verificationAttemptId, input.taskPageId, input.actorId ?? 'owner')
@@ -3433,10 +3465,27 @@ export default class SpaceRegistry extends Service {
       throw new SpaceStateError('forbidden', 'human assignments use manual task actions; select an AI member for native execution')
     }
     const ownerAgent = this.getAgent(input.ownerPrincipalId)
-    // A run for an assignee without an agent record would hold a work set that no agent configuration or limit confines.
-    if (ownerAgent === undefined && (page.assigneeAgentId === input.ownerPrincipalId
-      || this.directoryAgent(page.spaceId, input.ownerPrincipalId) !== undefined)) {
-      throw new SpaceStateError('forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+    const listed = ownerAgent === undefined ? this.directoryAgent(page.spaceId, input.ownerPrincipalId) : undefined
+    // A run for an assignee without an agent record has no Space configuration or limit confining it. Only a person's
+    // start of a directory agent is admitted, and its work set is then limited to the pages of this task.
+    if (ownerAgent === undefined && (page.assigneeAgentId === input.ownerPrincipalId || listed !== undefined)) {
+      if (listed === undefined || options.personStartsDirectoryRun !== true) {
+        throw new SpaceStateError('forbidden', DIRECTORY_AGENT_RUN_REFUSAL)
+      }
+      if (page.assigneeAgentId !== listed.id) {
+        throw new SpaceStateError('directory-run/unavailable', 'assign this task to the agent before starting its run')
+      }
+      this.assertDirectoryRunStart(listed, input.actorId ?? 'owner')
+      this.assertDirectoryRunRequest({ sessionId: input.sessionId, command: executionSnapshot?.command,
+        executionRootPageId: executionSnapshot?.executionRootPageId, spaceReadable: input.spaceReadable,
+        spaceWritable: input.spaceWritable, executionResource: input.executionResource,
+        writablePageIds: input.writablePageIds, projectContextPageId: input.projectContextPageId,
+        inputRevisionIds: input.inputRevisionIds, inputBindings: input.inputBindings,
+        verificationAttemptId: input.verificationAttemptId })
+      if (executionSnapshot === null && input.readablePageIds.some(id => id !== taskPageId)) {
+        throw new SpaceStateError('directory-run/widening',
+          'input pages for this agent must be confirmed in the run preview; start the run from the task')
+      }
     }
     if (ownerAgent !== undefined && (ownerAgent.status === 'paused' || ownerAgent.status === 'archived')) {
       throw new SpaceStateError('forbidden', 'a paused or archived agent cannot start a run')
@@ -3543,6 +3592,7 @@ export default class SpaceRegistry extends Service {
     const outputPageIds = this.taskOutputPageIds(taskPageId, actorId)
     const writablePageIds = [...new Set([taskPageId, ...(input.writablePageIds ?? []), ...outputPageIds])]
     for (const pageId of writablePageIds) this.assertPageAction(pageId, actorId, 'write')
+    if (listed !== undefined) this.directoryRunPages(taskPageId, readablePageIds, actorId)
     try {
       const workSet = await this.bindWorkSet({
         spaceId: page.spaceId,
@@ -3567,6 +3617,7 @@ export default class SpaceRegistry extends Service {
         executionSnapshot, submissionNote: null,
         spaceId: page.spaceId,
         taskPageId,
+        ...(listed === undefined ? {} : { assigneeSource: 'directory' as const }),
         attempt,
         phase: input.hold === true ? 'starting' : 'running',
         sessionId: input.sessionId ?? null,
@@ -4549,7 +4600,9 @@ export default class SpaceRegistry extends Service {
    */
   assertWorkSetRestorablePage(workSetId: string, pageId: string): void {
     const page = this.requirePage(pageId)
-    if (page.lifecycle !== 'trashed' || !this.workSetCan(this.requireExecutionWorkSet(workSetId), pageId, 'write', true)) {
+    const set = this.requireExecutionWorkSet(workSetId)
+    this.assertScopeMayAddPages(set)
+    if (page.lifecycle !== 'trashed' || !this.workSetCan(set, pageId, 'write', true)) {
       throw new SpaceStateError('page/forbidden', 'the trashed page is outside the current authorized execution scope')
     }
   }
@@ -4581,6 +4634,7 @@ export default class SpaceRegistry extends Service {
   createWorkSetPage(workSetId: string, parentId: string, title: string, text: string, authorize?: () => void):
   Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
     const set = this.requireExecutionWorkSet(workSetId)
+    this.assertScopeMayAddPages(set)
     return this.createPageRecord({ spaceId: set.spaceId, parentId, title, text, kind: 'content', bodyKind: 'prose',
       mediaType: 'text/markdown', actorId: set.authorizedBy }, undefined, undefined, workSetId, authorize)
   }
@@ -4595,6 +4649,7 @@ export default class SpaceRegistry extends Service {
   uploadWorkSetFile(workSetId: string, parentId: string, file: { fileName: string; mediaType: string; data: string }):
   Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
     const set = this.requireExecutionWorkSet(workSetId)
+    this.assertScopeMayAddPages(set)
     this.assertWorkSetPage(workSetId, parentId, 'write')
     return this.uploadFileRecord({ spaceId: set.spaceId, parentId, ...file, authorId: set.authorizedBy }, undefined, workSetId)
   }
@@ -4606,6 +4661,7 @@ export default class SpaceRegistry extends Service {
       const run = this.requireRun(set.runId)
       if (run.phase !== 'running' || run.endedAt !== null) throw new SpaceStateError('page/forbidden', 'the run is not running')
       if (this.getRunWorkSet(set.runId).id !== workSetId) throw new SpaceStateError('page/forbidden', 'the run scope changed')
+      if (run.assigneeSource === 'directory') this.assertDirectoryRunOpen(set.runId)
     } else if (set.sessionId !== null && this.getSessionWorkSet(set.sessionId)?.id !== workSetId) {
       throw new SpaceStateError('page/forbidden', 'the conversation scope changed')
     }
@@ -4621,16 +4677,124 @@ export default class SpaceRegistry extends Service {
     this.assertPageAction(pageId, actorId, 'write')
   }
 
+  /** Refuse a directory run start unless a person asks and the agent can execute it now. */
+  private assertDirectoryRunStart(agent: SpaceDirectoryAgent, actorId: string): void {
+    const kind = this.getPrincipal(actorId)?.kind
+    if (actorId !== 'owner' && kind !== 'local-user' && kind !== 'account') {
+      throw new SpaceStateError('directory-run/unavailable', 'only a person can start a run for this agent')
+    }
+    if (agent.status !== 'active' || this.requirePages().get(agent.pageId)?.lifecycle !== 'active') {
+      throw new SpaceStateError('directory-run/inactive', `this agent is ${agent.status === 'archived' ? 'archived' : 'paused or unavailable'}; `
+        + 'resume or restore it in Organization before starting a run')
+    }
+    if (!this.spaceDirectoryAgents(this.requirePage(agent.pageId).spaceId).some(item => item.id === agent.id && item.runnable)) {
+      throw new SpaceStateError('directory-run/unavailable', 'this agent has no connected runtime that can execute tasks')
+    }
+    this.assertPageAction(agent.pageId, actorId, 'read')
+  }
+
+  /** Refuse every request field that would reach beyond the task page, confirmed inputs, and declared outputs. */
+  private assertDirectoryRunRequest(request: Readonly<Record<string, unknown>>): void {
+    const widening = Object.entries(request).filter(([, value]) => value !== undefined && value !== null && value !== false
+      && !(Array.isArray(value) && value.length === 0)).map(([field]) => field)
+    if (widening.length > 0) {
+      throw new SpaceStateError('directory-run/widening', `a run of this agent reaches only the task page, confirmed inputs, and declared outputs; remove ${widening.join(', ')}`)
+    }
+  }
+
+  /**
+   * Resolve the pages one directory run reaches, refusing mounted files because they reach into a directory on disk.
+   * Writable pages are the task page and its declared output destinations.
+   */
+  private directoryRunPages(taskPageId: string, inputPageIds: readonly string[], actorId: string):
+  NonNullable<RecordRunReview['pageAccess']> {
+    const spaceId = this.requirePage(taskPageId).spaceId
+    const writableIds = [...new Set([taskPageId, ...this.declaredTaskOutputPageIds(taskPageId)])]
+    const describe = (pageId: string, action: GrantAction): { pageId: string; title: string } => {
+      const page = this.requirePage(pageId)
+      if (page.spaceId !== spaceId || page.lifecycle !== 'active') {
+        throw new SpaceStateError('page/forbidden', 'a page of this run is unavailable in this space')
+      }
+      if (page.bodyKind === 'mount-file') {
+        throw new SpaceStateError('directory-run/widening', `a run of this agent cannot use the mounted file '${page.title}'; remove it from the task inputs and outputs`)
+      }
+      this.assertPageAction(pageId, actorId, action)
+      return { pageId, title: page.title }
+    }
+    return {
+      readable: [...new Set([...writableIds, ...inputPageIds])].map(pageId => describe(pageId, 'read')),
+      writable: writableIds.map(pageId => describe(pageId, 'write')),
+    }
+  }
+
+  /**
+   * Check at the time of use that a directory run still grants its pages: it is running, its agent is active with a
+   * connected runtime, and its authorizer can still edit the Space and read and write the task page. Everything is read
+   * from stored records and the registered directory, so the answer is the same after a Host restart.
+   * @param runId - run of a directory agent.
+   * @throws SpaceStateError naming the condition that closed access.
+   */
+  assertDirectoryRunOpen(runId: string): void {
+    const run = this.requireRun(runId)
+    if (run.assigneeSource !== 'directory' || run.phase !== 'running' || run.endedAt !== null) {
+      throw new SpaceStateError('page/forbidden', 'the run is not running')
+    }
+    const agent = this.directoryAgent(run.spaceId, run.ownerPrincipalId)
+    if (agent?.runnable !== true || this.requirePages().get(agent.pageId)?.lifecycle !== 'active') {
+      throw new SpaceStateError('directory-run/inactive', 'the agent is paused, archived, or unavailable, so the run grants no access')
+    }
+    const { authorizedBy } = this.getRunWorkSet(runId)
+    if (authorizedBy === null || this.requirePage(run.taskPageId).lifecycle !== 'active') {
+      throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
+    }
+    this.requireEditor(run.spaceId, authorizedBy)
+    this.assertPageAction(run.taskPageId, authorizedBy, 'read')
+    this.assertPageAction(run.taskPageId, authorizedBy, 'write')
+  }
+
+  /**
+   * Find the runtime that executes a directory agent's runs.
+   * @param spaceId - Space of the agent.
+   * @param agentId - directory agent.
+   * @returns the owner's run host, or undefined when the agent is unknown or its owner cannot execute runs.
+   */
+  directoryRunHost(spaceId: string, agentId: string): SpaceDirectoryRunHost | undefined {
+    if (this.getAgent(agentId) !== undefined) return undefined
+    return [...this.agentDirectories].find(directory => directory.list(spaceId)
+      .some(agent => agent.id === agentId && this.requirePages().get(agent.pageId)?.spaceId === spaceId))?.runs
+  }
+
+  /**
+   * List directory runs that were executing a model turn or preparing one. After a Host restart nothing continues them.
+   * @returns every unended `starting` or `running` directory run.
+   */
+  executingDirectoryRuns(): Stored<RunRecord>[] {
+    return this.rows(this.requireRuns(), run => run.assigneeSource === 'directory' && run.endedAt === null
+      && (run.phase === 'starting' || run.phase === 'running'))
+  }
+
+  /** A directory run reaches only the pages listed when it started, so it creates and restores none. */
+  private assertScopeMayAddPages(set: WorkSetRecord): void {
+    if (set.runId !== null && this.requireRun(set.runId).assigneeSource === 'directory') {
+      throw new SpaceStateError('directory-run/widening', 'a run of this agent cannot create, upload, or restore pages')
+    }
+  }
+
   private workSetCan(set: WorkSetRecord, pageId: string, action: 'read' | 'write', allowTrashed = false): boolean {
     const page = this.requirePages().get(pageId)
     if (page === undefined || page.spaceId !== set.spaceId
       || (page.lifecycle !== 'active' && !(allowTrashed && page.lifecycle === 'trashed')) || set.authorizedBy === null
       || (action === 'read' ? this.resolveReadableRevision(pageId, set.authorizedBy) === undefined
         : !this.principalCan(pageId, set.authorizedBy, action))) return false
+    const listed = set.writablePageIds.includes(pageId) || (action === 'read' && set.readablePageIds.includes(pageId))
+    // No space-wide, subtree, or run-output expansion applies to a directory run.
+    if (set.runId !== null && this.requireRuns().get(set.runId)?.assigneeSource === 'directory') {
+      return listed && page.bodyKind !== 'mount-file'
+    }
     const member = set.aiMemberId === null ? null : this.getAgent(set.aiMemberId)
     if ((action === 'read' && set.spaceReadable && (member === null || member?.readableScope === 'space'))
       || (action === 'write' && set.spaceWritable && (member === null || member?.writableScope === 'space'))) return true
-    if (set.writablePageIds.includes(pageId) || (action === 'read' && set.readablePageIds.includes(pageId))) return true
+    if (listed) return true
     if (set.executionRootPageId === null) {
       return set.runId !== null && this.requireRun(set.runId).outputRevisionIds.some(id => this.requireRevision(id).pageId === pageId)
     }
@@ -5727,7 +5891,9 @@ export default class SpaceRegistry extends Service {
   /**
    * Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks
    * and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record.
-   * Starting a run for such an agent is refused.
+   * A run of such an agent starts only when a person asks through {@link RunAdmissionOptions.personStartsDirectoryRun}
+   * and the directory supplies {@link SpaceAgentDirectory.runs}. Its work set holds the task page, the confirmed inputs,
+   * and the declared output destinations, and grants them only while {@link assertDirectoryRunOpen} passes.
    * @param directory - synchronous reader of the owner's current agents.
    * @returns disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.
    */
@@ -5763,9 +5929,10 @@ export default class SpaceRegistry extends Service {
 
   /** Directory agents anchored in this Space, before viewer filtering. A Space agent's id always takes precedence. */
   private spaceDirectoryAgents(spaceId: string): SpaceDirectoryAgent[] {
-    return [...this.agentDirectories].flatMap(directory => directory.list(spaceId))
+    return [...this.agentDirectories].flatMap(directory => directory.list(spaceId)
       .filter(agent => this.getAgent(agent.id) === undefined && this.requirePages().get(agent.pageId)?.spaceId === spaceId)
-      .map(agent => ({ id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status }))
+      .map(agent => ({ id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status,
+        runnable: directory.runs !== undefined && agent.status === 'active' })))
   }
 
   private directoryAgent(spaceId: string, agentId: string): SpaceDirectoryAgent | undefined {

@@ -11,6 +11,7 @@ import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequ
 import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import { projectLinkRefusal } from './project-links.ts'
+import { directoryRunRefusalCopy } from './run-refusal.ts'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
@@ -2008,7 +2009,12 @@ export class SpaceScreenStore {
         })
         return false
       }
-      if (!prepared.ok) { this.fail(prepared.error.message); return true }
+      if (!prepared.ok) {
+        const refusal = directoryRunRefusalCopy(prepared.error)
+        if (refusal === undefined) this.fail(prepared.error.message)
+        else this.replace({ ...this.screen, executionIssue: refusal })
+        return true
+      }
       this.replace({ ...this.screen, executionPageId: null, executionCreatedPageId: null,
         executionSelection: null })
       const previewId = prepared.value.previewId
@@ -2024,7 +2030,13 @@ export class SpaceScreenStore {
         }
         const confirmed = await this.api.prepareRecordRun({ ...request, previewId })
         if (!confirmed.ok) {
-          this.failConfirmation(previewId, confirmed.error.message)
+          const refusal = directoryRunRefusalCopy(confirmed.error)
+          const operation = this.confirmations.get(previewId)
+          if (refusal === undefined || operation === undefined) this.failConfirmation(previewId, confirmed.error.message)
+          else {
+            operation.dialog = { ...operation.dialog, pending: false, issue: refusal }
+            if (this.screen.confirmation?.previewId === previewId) this.replace({ ...this.screen, confirmation: operation.dialog })
+          }
           await this.refresh()
           return
         }

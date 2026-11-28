@@ -1,32 +1,56 @@
 /**
- * Offer the organization's agents to Space as task assignees. The resident registry stays the only record of an agent;
- * Space reads these facts on each use and stores just the resident id.
+ * Offer the organization's agents to Space as task assignees and execute the runs a person starts for them. The
+ * resident registry stays the only record of an agent; Space reads these facts on each use and stores just the resident
+ * id.
  * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-directory
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type { SpaceDirectoryAgent } from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/dsh-experimental-duty'
+import { ResidentId, TopicKey, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type { SpaceDirectoryAgent, SpaceDirectoryRunHost } from '@moonweaveai/dsh-space'
 import type { AgentStatus } from './types.ts'
+
+/**
+ * Execute a Space run in a resident thread keyed by the run, so the resident's charter, budget, tool policy, read
+ * isolation, and admission checks apply unchanged and no other thread of the resident is touched.
+ */
+function runHost(ctx: Context): SpaceDirectoryRunHost {
+  return {
+    openSession: async (agentId, runId) =>
+      String((await ctx.residents.openThread(ResidentId(agentId), TopicKey(`space-run:${runId}`))).id),
+    grantTools: (grant) => {
+      // A composition without a resident tool policy filters no resident tool, so there is nothing to admit past.
+      const policy = ctx.get('residentToolPolicy')
+      if (policy === undefined) return () => {}
+      return policy.admit({ sessionId: SessionId(grant.sessionId), residentId: ResidentId(grant.agentId),
+        tools: grant.tools, open: grant.open })
+    },
+  }
+}
 
 /**
  * Register residents with the Space registry for the caller's lifetime and refresh a Space when one of its residents
  * changes. A resident belongs to the Space of its persona page.
- * @param ctx - Host context with `spaceRegistry` and `residents`; `residentControls` is read when mounted.
+ * @param ctx - Host context with `spaceRegistry` and `residents`; `residentControls`, `duties`, and
+ *   `residentToolPolicy` are read when mounted.
  * @param status - lifecycle status people see for a stored agent.
  */
 export function registerAgentDirectory(ctx: Context, status: (resident: ResidentView) => AgentStatus): void {
   const assignment = (resident: ResidentView): SpaceDirectoryAgent['status'] => {
     if (resident.state === 'archived') return 'archived'
-    // An unfinished creation, archive, or restore and a freeze all refuse the agent new work.
+    // An unfinished creation, archive, or restore, a freeze, and a duty pause all refuse the agent new work.
     return resident.state === 'active' && status(resident) === 'active'
-      && ctx.get('residentControls')?.isResidentFrozen(resident.id) !== true ? 'active' : 'paused'
+      && ctx.get('residentControls')?.isResidentFrozen(resident.id) !== true
+      && ctx.get('duties')?.isPaused(resident.id) !== true ? 'active' : 'paused'
   }
   ctx.effect(() => ctx.spaceRegistry.registerAgentDirectory({
     list: spaceId => ctx.residents.list()
       .filter(resident => resident.charter.personaPage.spaceId === spaceId)
       .map(resident => ({ id: resident.id, name: resident.name, pageId: resident.charter.personaPage.pageId,
         status: assignment(resident) })),
+    runs: runHost(ctx),
   }), 'agents as Space task assignees')
   ctx.effect(() => ctx.residents.onChange((change) => {
     ctx.spaceRegistry.refreshAgentDirectory(change.resident.charter.personaPage.spaceId)

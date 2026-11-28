@@ -1,4 +1,5 @@
 /** Database views share persisted properties, filters, and row editing. */
+import type { RunRefusalKey } from './assignees.ts'
 import { DiagramPreview } from './SpaceDiagram.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
@@ -85,7 +86,7 @@ type Translate = (key: SpaceKey, values?: Record<string, string | number>) => st
 type AssignmentAgent = Member & {
   readonly avatar: AgentRecord['avatar']
   /** False for an agent that can hold a record and cannot execute it. */
-  readonly runnable?: false
+  readonly runRefusal?: RunRefusalKey
 }
 type Assignment = {
   readonly agents: readonly AssignmentAgent[]
@@ -1123,8 +1124,8 @@ function RecordAssignment({ row, assignment, t }: { row: Row; assignment: Assign
   const [blocked, setBlocked] = useState(false)
   const former = assignment.former?.find(agent => agent.id === row.assigneeAgentId)
   const choices = former === undefined ? assignment.agents : [...assignment.agents, former]
-  const unrunnable = choices.find(agent => agent.id === row.assigneeAgentId)?.runnable === false
-  const runLabel = t(unrunnable ? 'run.directoryAgent' : 'record.execute')
+  const runRefusal = choices.find(agent => agent.id === row.assigneeAgentId)?.runRefusal
+  const runLabel = t(runRefusal ?? 'record.execute')
   return <div className={css.assignment}>
     <SpaceValuePicker label={t('task.assignee')} value={row.assigneeAgentId ?? ''} locked={saving} t={t}
       options={[{ id: '', label: t('agent.unassigned'), icon: <IconAgentPresetOutlineRegular /> },
@@ -1137,7 +1138,7 @@ function RecordAssignment({ row, assignment, t }: { row: Row; assignment: Assign
         void assignment.onAssign(row.id, id === '' ? null : id).finally(() => { setSaving(false) })
       }} />
     <Tooltip label={runLabel}><button type="button" className={css.iconButton} aria-label={runLabel}
-      disabled={saving || row.assigneeAgentId === null || unrunnable} onClick={() => {
+      disabled={saving || row.assigneeAgentId === null || runRefusal !== undefined} onClick={() => {
         void assignment.onExecute(row.id).then((accepted) => { setBlocked(!accepted) })
       }}>
       <IconPlayOutlineRegular size={15} />

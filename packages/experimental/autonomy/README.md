@@ -101,6 +101,8 @@ An agent stored without a map has `read` for every plugin. A tool of the residen
 
 An `ask` approval covers one call: its Session, call id, tool, and SHA-256 of the arguments, together with the charter revision, level, permission, and provider lease. It is spent at the first body entry. An answer from another approval answerer does not satisfy `ask`. Rejection, expiry, cancellation, the `never` approval policy, or a missing inbox or approval service leaves the call unexecuted. A call waiting when the Host stops does not run later; the inbox expires its item at the next start.
 
+A definition that the resident tool policy has admitted for the calling Session, such as the page tools of a Space task run, skips the autonomy gate: plugin permissions, levels, and drafts do not apply to it, and the admission's own check decides each call. Every other tool in that Session stays governed.
+
 ### Input trust
 
 With `verifyHumanPrompts: true`, a turn of a resident's own thread (not a child or fork Session) becomes verified when it appends a `user` message that meets all of these conditions:

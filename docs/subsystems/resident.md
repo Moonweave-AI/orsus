@@ -614,7 +614,27 @@ Host registration available only when the Resident composition requires tool pol
  * @throws when the owner is closing or a delegate is already installed.
  */
 register(guard: ResidentToolGuard): () => void
+
+/**
+ * Admit exact definitions in one resident Session without consulting the policy delegate. Freeze, archive, and
+ * read isolation still refuse them, `open` is checked at every call, and every other call is unaffected.
+ * @param admission - Session, definitions, and use-time check.
+ * @returns the disposer that withdraws this admission.
+ * @throws when the owner is closing.
+ */
+admit(admission: ResidentToolAdmission): () => void
+
+/**
+ * Report whether an admission decides this definition for this Agent, open or not, so a policy gate that runs
+ * before the body leaves the decision to the body check.
+ * @param agent - calling Agent.
+ * @param tool - resolved definition.
+ * @returns whether an admission covers the exact Session and definition.
+ */
+admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean
 ```
+
+Types: [Agent](core.md) · [ResidentToolAdmission](../../packages/experimental/resident/README.md#minimal-configuration) · [ToolDefinition](tools.md)
 
 Source: [`packages/experimental/resident/src/tool-policy.ts`](../../packages/experimental/resident/src/tool-policy.ts)
 

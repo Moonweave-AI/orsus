@@ -18,6 +18,7 @@
     { "path": "../budget" },
     { "path": "../duty" },
     { "path": "../resident" },
+    { "path": "../../core/session" },
     { "path": "../space-peer-auth/tsconfig.host.json" },
     { "path": "../human-inbox" },
     { "path": "../workforce" },

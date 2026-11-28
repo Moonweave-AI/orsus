@@ -37,6 +37,7 @@ kind: "package-reference"
 
 当常驻 agent、它们的章程与生命周期状态必须在重启后保留，并被多个包共享时使用。若只需要单次激活内的短期队友，请改用 Agent Team；团队成员不是常驻 agent。
 
+<a id="minimal-configuration"></a>
 ### 最小配置
 
 ```yaml
@@ -57,6 +58,8 @@ kind: "package-reference"
 省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。提取提示对单一主体事实请求可选的 `entity`（主体名称，也包含在 `entities` 中）和 `predicate`（稳定的属性名称，而非属性值）；不明确时省略两者，属性值变化时复用两者，以便整合解决冲突。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 在触发记录能提供更高可信等级的证据前，自动提取的事实使用 `untrusted`。
 
 `requireReadIsolation`（默认 `false`；随附的组织配置设为 `true`；需要 `requireToolPolicy`）在没有沙箱策略执行读取隔离时拒绝所有常驻代理的工具调用。
+
+提供方可以通过 `residentToolPolicy.admit({ sessionId, residentId, tools, open })` 为单个会话准入特定工具。准入只匹配该常驻代理该会话中完全相同的已注册定义对象，仅在 `open()` 返回 true 时生效，并随其释放函数或策略停用而移除。准入冻结和读取隔离会先行检查，仍然可以拒绝。`residentToolPolicy.admitted(agent, definition)` 供其他检查关口识别这类调用。
 
 当 `ctx.sandboxPolicy` 已挂载时，本包限制常驻会话及其后代会话，以及任何无法读取常驻祖先链的会话。它们无法读取 Harness 主目录（`DSH_HOME` 和默认主目录）或 `ctx.credentials.secretPaths()` 指定的文件；主目录下的 `dsh-runtimes`、`skills` 和 `AGENTS.md` 仍可读取，严格位于主目录内部的工作区也可读取。凭据提供方所改写文件的 `<file>.*` 同级文件同样被拒绝。文件工具在所有平台上执行该限制。Shell 命令仅在 Seatbelt 或 bubblewrap 下运行；在 Windows、仅有 Landlock 的 Linux、SSH、自定义运行器或无约束执行器以及 `danger-full-access` 下会被拒绝，审批无法覆盖该拒绝。
 

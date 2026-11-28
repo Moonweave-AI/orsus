@@ -4323,6 +4323,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the disposer for this exact delegate.',
         throws: ['when the owner is closing or a delegate is already installed.'],
       },
+      {
+        signature: 'admit(admission: ResidentToolAdmission): () => void',
+        description: 'Admit exact definitions in one resident Session without consulting the policy delegate. Freeze, archive, and read isolation still refuse them, `open` is checked at every call, and every other call is unaffected.',
+        parameters: [{ name: 'admission', description: 'Session, definitions, and use-time check.' }],
+        returns: 'the disposer that withdraws this admission.',
+        throws: ['when the owner is closing.'],
+      },
+      {
+        signature: 'admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean',
+        description: 'Report whether an admission decides this definition for this Agent, open or not, so a policy gate that runs before the body leaves the decision to the body check.',
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'tool', description: 'resolved definition.' }],
+        returns: 'whether an admission covers the exact Session and definition.',
+      },
     ],
   },
   {
@@ -6779,9 +6792,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'principal id, or null.' }],
       },
       {
-        signature: 'async prepareRecordRun(input: { pageId: string actorId: string expectedHeadId: string previewId: string | null executionRootPageId?: string | null toolPreset: string command?: { mountId: string; command: string } | null instruction: string inputPageIds: readonly string[] sessionId: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] }): Promise<RecordRunPreparation>',
+        signature: 'async prepareRecordRun(input: { pageId: string actorId: string expectedHeadId: string previewId: string | null executionRootPageId?: string | null toolPreset: string command?: { mountId: string; command: string } | null instruction: string inputPageIds: readonly string[] sessionId: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] }, options: RunAdmissionOptions = {}): Promise<RecordRunPreparation>',
         description: 'Confirm an existing record\'s content and start its first or next task attempt. The first request writes only a preview; confirmation retains the page identity, parent, body, and properties. Failed preparation removes its unstarted run and restores the record; retry requires a fresh preview. Recovery failures retain a partial receipt and report both failures.',
-        parameters: [{ name: 'input', description: 'record, authorizer, loaded head, confirmed preset, and optional prior preview.' }],
+        parameters: [{ name: 'input', description: 'record, authorizer, loaded head, confirmed preset, and optional prior preview.' }, { name: 'options', description: 'trusted Host options; a Remote request never supplies them.' }],
         returns: 'a preview or the held run together with its immutable execution inputs.',
       },
       {
@@ -6797,9 +6810,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'distinct active destination page identities in this space.',
       },
       {
-        signature: 'async startRun(input: { executionResource?: RunExecutionResource | null maxTokens?: number | null taskPageId: string ownerPrincipalId: string actorId?: string writablePageIds?: readonly string[] spaceReadable?: boolean spaceWritable?: boolean sessionId?: string | null readablePageIds: readonly string[] /** Explicit source revisions, including bound project pages and multiple versions; omitted inputs resolve through current ACLs. */ inputRevisionIds?: readonly { pageId: string; revisionId: string }[] /** Only explicit accepted upstream contributions follow later approved output versions. */ inputBindings?: readonly TaskEvidenceInputBinding[] /** Trusted project orchestration\'s exact context baseline; never converts anchored or resource-bound evidence. */ projectContextPageId?: string /** Trusted bounded case admission; ordinary model JSON cannot supply it. */ verificationAttemptId?: VerificationAttemptId toolPreset: string instruction?: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] /** Leave the run at `starting` until the caller attaches a session and calls {@link activateRun}. */ hold?: boolean }, authorize?: () => void): Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }>',
+        signature: 'async startRun(input: { executionResource?: RunExecutionResource | null maxTokens?: number | null taskPageId: string ownerPrincipalId: string actorId?: string writablePageIds?: readonly string[] spaceReadable?: boolean spaceWritable?: boolean sessionId?: string | null readablePageIds: readonly string[] /** Explicit source revisions, including bound project pages and multiple versions; omitted inputs resolve through current ACLs. */ inputRevisionIds?: readonly { pageId: string; revisionId: string }[] /** Only explicit accepted upstream contributions follow later approved output versions. */ inputBindings?: readonly TaskEvidenceInputBinding[] /** Trusted project orchestration\'s exact context baseline; never converts anchored or resource-bound evidence. */ projectContextPageId?: string /** Trusted bounded case admission; ordinary model JSON cannot supply it. */ verificationAttemptId?: VerificationAttemptId toolPreset: string instruction?: string | null pinRanges?: readonly { pageId: string; start: number; end: number; unit: string; blockId?: string; expectedRevisionId?: string }[] /** Leave the run at `starting` until the caller attaches a session and calls {@link activateRun}. */ hold?: boolean }, authorize?: () => void, options: RunAdmissionOptions = {}): Promise<{ run: Stored<RunRecord>; workSet: WorkSetRecord & { id: string } }>',
         description: 'Start a task attempt and bind its first work set.',
-        parameters: [{ name: 'input', description: 'task, owner, and the pages this attempt may read.' }, { name: 'authorize', description: 'current delegated permission checked after waiting for the run queue.' }],
+        parameters: [{ name: 'input', description: 'task, owner, and the pages this attempt may read.' }, { name: 'authorize', description: 'current delegated permission checked after waiting for the run queue.' }, { name: 'options', description: 'trusted Host options; a Remote request never supplies them.' }],
         returns: 'the run and work set.',
       },
       {
@@ -6961,6 +6974,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Retain selected file bytes beneath an authorized delegated destination.',
         parameters: [{ name: 'workSetId', description: 'current execution work set.' }, { name: 'parentId', description: 'writable task or content destination.' }, { name: 'file', description: 'selected file metadata and base64 bytes.' }],
         returns: 'the retained file page and immutable revision.',
+      },
+      {
+        signature: 'assertDirectoryRunOpen(runId: string): void',
+        description: 'Check at the time of use that a directory run still grants its pages: it is running, its agent is active with a connected runtime, and its authorizer can still edit the Space and read and write the task page. Everything is read from stored records and the registered directory, so the answer is the same after a Host restart.',
+        parameters: [{ name: 'runId', description: 'run of a directory agent.' }],
+        throws: ['SpaceStateError naming the condition that closed access.'],
+      },
+      {
+        signature: 'directoryRunHost(spaceId: string, agentId: string): SpaceDirectoryRunHost | undefined',
+        description: 'Find the runtime that executes a directory agent\'s runs.',
+        parameters: [{ name: 'spaceId', description: 'Space of the agent.' }, { name: 'agentId', description: 'directory agent.' }],
+        returns: 'the owner\'s run host, or undefined when the agent is unknown or its owner cannot execute runs.',
+      },
+      {
+        signature: 'executingDirectoryRuns(): Stored<RunRecord>[]',
+        description: 'List directory runs that were executing a model turn or preparing one. After a Host restart nothing continues them.',
+        parameters: [],
+        returns: 'every unended `starting` or `running` directory run.',
       },
       {
         signature: 'latestWorkSet(agentId: string, authorizedBy?: string): (WorkSetRecord & { id: string }) | undefined',
@@ -7208,7 +7239,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'registerAgentDirectory(directory: SpaceAgentDirectory): () => void',
-        description: 'Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record. Starting a run for such an agent is refused.',
+        description: 'Register the owner of agent identities that this registry does not store. Its active agents can be assigned to tasks and records of their Space; assignment stores the agent id and creates no member, principal, grant, or agent record. A run of such an agent starts only when a person asks through RunAdmissionOptions.personStartsDirectoryRun and the directory supplies SpaceAgentDirectory.runs. Its work set holds the task page, the confirmed inputs, and the declared output destinations, and grants them only while assertDirectoryRunOpen passes.',
         parameters: [{ name: 'directory', description: 'synchronous reader of the owner\'s current agents.' }],
         returns: 'disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.',
       },
@@ -13883,7 +13914,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecordRunReview',
-    declaration: 'export interface RecordRunReview {\n    executionRoot: {\n        pageId: string;\n        title: string;\n    } | null;\n    command: {\n        mountId: string;\n        command: string;\n    } | null;\n    title: string;\n    agentId: string;\n    agentName: string;\n    instruction: string;\n    inputs: {\n        pageId: string;\n        revisionId: string;\n        title: string;\n        mediaType: string;\n    }[];\n    sessionId: string | null;\n}',
+    declaration: 'export interface RecordRunReview {\n    executionRoot: {\n        pageId: string;\n        title: string;\n    } | null;\n    command: {\n        mountId: string;\n        command: string;\n    } | null;\n    title: string;\n    agentId: string;\n    agentName: string;\n    instruction: string;\n    inputs: {\n        pageId: string;\n        revisionId: string;\n        title: string;\n        mediaType: string;\n    }[];\n    sessionId: string | null;\n    pageAccess?: {\n        readable: {\n            pageId: string;\n            title: string;\n        }[];\n        writable: {\n            pageId: string;\n            title: string;\n        }[];\n    };\n}',
   },
   {
     name: 'RecurringDispatchOccurrence',
@@ -14134,6 +14165,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResidentThreadRecord {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n    readonly kind: ThreadKind;\n    readonly state: ThreadState;\n    readonly lastActivityAt: number;\n}',
   },
   {
+    name: 'ResidentToolAdmission',
+    declaration: 'export interface ResidentToolAdmission {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly tools: readonly {\n        readonly name: string;\n    }[];\n    readonly open: () => boolean;\n}',
+  },
+  {
     name: 'ResidentToolGuard',
     declaration: 'export type ResidentToolGuard = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>, resident: ResidentId, agent: Agent) => string | undefined;',
   },
@@ -14216,6 +14251,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RpcId',
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
+  },
+  {
+    name: 'RunAdmissionOptions',
+    declaration: 'export interface RunAdmissionOptions {\n    readonly personStartsDirectoryRun?: boolean;\n}',
   },
   {
     name: 'RunArtifactInput',
@@ -15227,7 +15266,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceAgentDirectory',
-    declaration: 'export interface SpaceAgentDirectory {\n    list(spaceId: string): readonly SpaceDirectoryAgent[];\n}',
+    declaration: 'export interface SpaceAgentDirectory {\n    list(spaceId: string): readonly SpaceDirectoryAgent[];\n    readonly runs?: SpaceDirectoryRunHost;\n}',
   },
   {
     name: 'SpaceAgentIdRequest',
@@ -15295,7 +15334,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceDirectoryAgent',
-    declaration: 'export interface SpaceDirectoryAgent {\n    readonly id: string;\n    readonly name: string;\n    readonly pageId: string;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n}',
+    declaration: 'export interface SpaceDirectoryAgent {\n    readonly id: string;\n    readonly name: string;\n    readonly pageId: string;\n    readonly status: \'active\' | \'paused\' | \'archived\';\n    readonly runnable?: boolean;\n}',
+  },
+  {
+    name: 'SpaceDirectoryRunHost',
+    declaration: 'export interface SpaceDirectoryRunHost {\n    openSession(agentId: string, runId: string): Promise<string>;\n    grantTools(grant: SpaceDirectoryRunToolGrant): () => void;\n}',
+  },
+  {
+    name: 'SpaceDirectoryRunTool',
+    declaration: 'export interface SpaceDirectoryRunTool {\n    readonly name: string;\n}',
+  },
+  {
+    name: 'SpaceDirectoryRunToolGrant',
+    declaration: 'export interface SpaceDirectoryRunToolGrant {\n    readonly agentId: string;\n    readonly sessionId: string;\n    readonly tools: readonly SpaceDirectoryRunTool[];\n    readonly open: () => boolean;\n}',
   },
   {
     name: 'SpaceGrantRequest',
@@ -15423,7 +15474,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceRecordRunReview',
-    declaration: 'export interface SpaceRecordRunReview {\n    readonly executionRoot: {\n        readonly pageId: string;\n        readonly title: string;\n    } | null;\n    readonly command: {\n        readonly mountId: string;\n        readonly command: string;\n    } | null;\n    readonly title: string;\n    readonly agentId: string;\n    readonly agentName: string;\n    readonly instruction: string;\n    readonly inputs: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n        readonly title: string;\n        readonly mediaType: string;\n    }[];\n    readonly sessionId: string | null;\n}',
+    declaration: 'export interface SpaceRecordRunReview {\n    readonly executionRoot: {\n        readonly pageId: string;\n        readonly title: string;\n    } | null;\n    readonly command: {\n        readonly mountId: string;\n        readonly command: string;\n    } | null;\n    readonly title: string;\n    readonly agentId: string;\n    readonly agentName: string;\n    readonly instruction: string;\n    readonly inputs: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n        readonly title: string;\n        readonly mediaType: string;\n    }[];\n    readonly sessionId: string | null;\n    readonly pageAccess?: {\n        readonly readable: readonly {\n            readonly pageId: string;\n            readonly title: string;\n        }[];\n        readonly writable: readonly {\n            readonly pageId: string;\n            readonly title: string;\n        }[];\n    };\n}',
   },
   {
     name: 'SpaceRecordRunValue',

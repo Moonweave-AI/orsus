@@ -11,6 +11,7 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, TopicKey, pluginPermission, type ApprovalRef } from '@moonweaveai/dsh-experimental-resident'
 import { makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import type ResidentProfileController from '../src/index.ts'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { agentJournalDomainSpec } from '../src/agent-journal.ts'
 import type { AgentRoster, CreateAgentResult, PluginCatalog, ResidentProfileView } from '../src/types.ts'
 import { boot, MCP, MEMORY, TODO } from './lifecycle-harness.ts'
@@ -498,5 +499,26 @@ describe('agents as task assignees', () => {
     const mine = await taskIn(host, 'Local work')
     await expect(registry.assignTask(mine, 1, unfinished?.id ?? '', host.identity.owner.principalId))
       .rejects.toMatchObject({ code: 'page/forbidden' })
+  })
+})
+
+describe('agents as task executors', () => {
+  it('opens one dedicated resident Session per run, usable by Space, and refuses it once the agent is paused', async () => {
+    const host = await boot(await makeDisk())
+    const { residentId } = await host.must<CreateAgentResult>('createAgent', host.creation())
+    const { spaceId, owner } = host.identity
+    const registry = host.ctx.spaceRegistry
+    const listed = () => registry.snapshot(spaceId, owner.principalId).directoryAgents?.[0]
+    const runs = registry.directoryRunHost(spaceId, residentId)!
+    expect(listed()).toMatchObject({ status: 'active', runnable: true })
+    const session = SessionId(await runs.openSession(residentId, 'run-1'))
+    expect(session).toMatch(/^resident-/)
+    expect(await runs.openSession(residentId, 'run-1')).toBe(session)
+    expect(await runs.openSession(residentId, 'run-2')).not.toBe(session)
+    expect(host.ctx.agents.get(session)).toBeDefined()
+    expect(host.ctx.sessions.checkUse(session, 'open')).toBeUndefined()
+    await host.must('setPaused', { residentId, paused: true })
+    expect(listed()).toMatchObject({ status: 'paused', runnable: false })
+    await expect(runs.openSession(residentId, 'run-3')).rejects.toThrow()
   })
 })

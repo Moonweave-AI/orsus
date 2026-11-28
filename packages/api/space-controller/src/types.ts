@@ -366,6 +366,11 @@ export interface SpaceRecordRunReview {
   readonly instruction: string
   readonly inputs: readonly { readonly pageId: string; readonly revisionId: string; readonly title: string; readonly mediaType: string }[]
   readonly sessionId: string | null
+  /** Present for a directory agent: the only pages its run can reach. Writable pages are also readable. */
+  readonly pageAccess?: {
+    readonly readable: readonly { readonly pageId: string; readonly title: string }[]
+    readonly writable: readonly { readonly pageId: string; readonly title: string }[]
+  }
 }
 
 /** Real conversation candidates available to the selected agent and authorizing person. */
@@ -588,6 +593,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'teams/member-description-conflict': {}
     /** The authenticated caller cannot manage this data scope. */
     'project-graph/failure': { readonly kind: string }
+    /** A directory agent's run was refused; `reason` selects the localized explanation. */
+    'space/directory-run-refused': { readonly reason: 'unavailable' | 'inactive' | 'widening' }
     'data/forbidden': {}
     /** The original target cannot safely satisfy this reference; never relocate it to nearby content. */
     'space-reference/unavailable': { readonly reason: 'forbidden' | 'changed' | 'missing-anchor' }

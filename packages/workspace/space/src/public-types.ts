@@ -109,6 +109,14 @@ export interface RecordRunReview {
   instruction: string
   inputs: { pageId: string; revisionId: string; title: string; mediaType: string }[]
   sessionId: string | null
+  /**
+   * Present for a directory agent: the only pages the run can reach, each also subject to the authorizer's current
+   * access. Writable pages are also readable.
+   */
+  pageAccess?: {
+    readable: { pageId: string; title: string }[]
+    writable: { pageId: string; title: string }[]
+  }
 }
 
 /** A confirmation preview or a held run with its durable execution inputs. */
@@ -217,6 +225,49 @@ export interface SpaceDirectoryAgent {
   readonly pageId: string
   /** Only an `active` agent accepts a new assignment; the others stay listed so earlier assignments keep their name. */
   readonly status: 'active' | 'paused' | 'archived'
+  /**
+   * Set by Space on agents it returns: true while the agent is `active` and its directory supplies
+   * {@link SpaceAgentDirectory.runs}, so a person may start a run for it. Directories leave it unset.
+   */
+  readonly runnable?: boolean
+}
+
+/** A tool definition that a directory run host admits by object identity. */
+export interface SpaceDirectoryRunTool {
+  readonly name: string
+}
+
+/** The tools one open directory run adds to its dedicated Session. */
+export interface SpaceDirectoryRunToolGrant {
+  readonly agentId: string
+  readonly sessionId: string
+  /** Exact registered definitions. A copy or a same-named definition is not admitted. */
+  readonly tools: readonly SpaceDirectoryRunTool[]
+  /**
+   * Check the run at the time of one tool call.
+   * @returns whether the run still grants its pages.
+   */
+  readonly open: () => boolean
+}
+
+/** Runtime of directory agents that can execute task runs. */
+export interface SpaceDirectoryRunHost {
+  /**
+   * Open the agent's Session dedicated to one run, applying every restriction the owner applies to that agent.
+   * Repeating the call for one run returns the same Session, and the Session is never one the agent uses otherwise.
+   * @param agentId - directory agent executing the run.
+   * @param runId - run the Session belongs to.
+   * @returns the live Session's identity.
+   * @throws when the owner refuses the agent new work.
+   */
+  openSession(agentId: string, runId: string): Promise<string>
+  /**
+   * Admit exactly these definitions in exactly this Session past the owner's tool policy, which otherwise
+   * stays unchanged. The owner keeps refusing them while the agent itself is refused tool use or `open` is false.
+   * @param grant - Session, definitions, and use-time run check.
+   * @returns disposer that withdraws the admission.
+   */
+  grantTools(grant: SpaceDirectoryRunToolGrant): () => void
 }
 
 /** Owner of agent identities that Space does not store. */
@@ -227,6 +278,8 @@ export interface SpaceAgentDirectory {
    * @returns every agent belonging to that Space, archived ones included.
    */
   list(spaceId: string): readonly SpaceDirectoryAgent[]
+  /** Absent when this owner cannot execute task runs; Space then refuses to start them. */
+  readonly runs?: SpaceDirectoryRunHost
 }
 
 /** One space as a client renders it. */

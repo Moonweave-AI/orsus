@@ -158,6 +158,8 @@ The session exposes `space_read`, `space_write`, `space_create`, `space_execute`
 
 Task status commands update the attempt and stop its session when execution fails, is cancelled, or is submitted by a person. Requesting rework closes the previous submission without accepting it and preserves its outputs; another attempt requires a fresh execution confirmation. Closed submissions cannot subsequently be accepted. Paused or waiting attempts must resume before submission.
 
+Runs of [agent-directory](../../workspace/space/README.md) assignees start only from a person through `prepareRecordRun` or `startRun`. The controller asks the directory's run host for the run's dedicated Session and installs no persona, permission preset, goal, or working directory, so the owner's own restrictions apply. It registers exactly `space_list`, `space_read`, `space_write`, and `space_run_status` there, asks the host to admit those definitions, and logs the execution context, task, and inputs as Session events. Each call rechecks the run, its Session, and the authorizer's access; writes also refuse read-only permissions, and submission follows the same output checks as other runs without accepting the work. The tools are removed after submission or the end of the run. Refused requests return `space/directory-run-refused` with reason `unavailable`, `inactive`, or `widening`; a refused Session fails the run with `directory-run-admission`. A Host restart fails a starting or running directory run with `directory-run-interrupted`; a paused or waiting one keeps no access until its authorizer resumes it into the same Session. Conversation tools cannot resume these runs.
+
 ### Workspace refresh and page history
 
 <a id="page-revision-results"></a>

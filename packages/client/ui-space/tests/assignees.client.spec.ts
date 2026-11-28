@@ -1,10 +1,10 @@
-/** Assignee choices cover every agent the Space accepts, and mark those that cannot execute a task. */
+/** Assignee choices cover every agent the Space accepts, and explain why one cannot execute a task. */
 import { describe, expect, it } from 'vitest'
-import { directoryAssignee, recordAssignees } from '../src/client/assignees.ts'
+import { directoryAssignee, directoryRunRefusal, recordAssignees } from '../src/client/assignees.ts'
 import { taskAssigneeCandidates } from '../src/client/SpaceWorkTaskForm.tsx'
 import type { SpaceScreen } from '../src/client/store-types.ts'
 
-const scout = { id: 'scout', name: 'Scout', pageId: 'persona-scout', status: 'active' as const }
+const scout = { id: 'scout', name: 'Scout', pageId: 'persona-scout', status: 'active' as const, runnable: true }
 const paused = { id: 'sleeper', name: 'Sleeper', pageId: 'persona-sleeper', status: 'paused' as const }
 const former = { id: 'retired', name: 'Retired', pageId: 'persona-retired', status: 'archived' as const }
 const snapshot = {
@@ -20,10 +20,12 @@ describe('directory agent assignees', () => {
     expect(recordAssignees(snapshot).agents.map(item => item.id)).toEqual([scout.id])
   })
 
-  it('keeps former holders readable and marks every directory agent as unable to execute', () => {
+  it('keeps former holders readable and refuses a run only for agents that cannot execute one', () => {
     const { agents, former: holders } = recordAssignees(snapshot)
-    expect(holders.map(item => item.name)).toEqual([paused.name, former.name])
-    expect([...agents, ...holders].every(item => 'runnable' in item && !item.runnable)).toBe(true)
+    expect(holders.map(item => [item.name, 'runRefusal' in item ? item.runRefusal : undefined]))
+      .toEqual([[paused.name, 'run.directoryAgent.paused'], [former.name, 'run.directoryAgent.archived']])
+    expect(agents[0]).not.toHaveProperty('runRefusal')
+    expect(directoryRunRefusal({ ...scout, runnable: false })).toBe('run.directoryAgent.unavailable')
     expect(directoryAssignee(snapshot, former.id)?.name).toBe(former.name)
     expect(directoryAssignee(snapshot, 'person')).toBeUndefined()
     expect(directoryAssignee(null, scout.id)).toBeUndefined()

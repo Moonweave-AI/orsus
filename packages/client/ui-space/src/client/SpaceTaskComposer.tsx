@@ -8,7 +8,7 @@ import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import css from './SpaceTaskComposer.module.css'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
 import { spacePagePath } from './page-location.ts'
-import { directoryAssignee } from './assignees.ts'
+import { directoryAssignee, directoryRunRefusal } from './assignees.ts'
 
 /**
  * Keep user-authored requirements separate from the page body and review exact inputs before execution.
@@ -57,7 +57,9 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
   const agents = screen.snapshot?.agents.filter(item => item.status === 'active' && item.mayOwnTasks) ?? []
   const agentId = screen.executionSelection === null ? page?.assigneeAgentId : selectedAgent
   const listed = directoryAssignee(screen.snapshot, agentId)
-  // Only a Space agent record has conversations a run can continue.
+  const runRefusal = listed === undefined ? undefined : directoryRunRefusal(listed)
+  // A directory agent's run takes a new Session of its own and no execution root, command, or mounted file, so those
+  // choices are neither offered nor sent. Only a Space agent record has conversations a run can continue.
   const sessionAgentId = listed === undefined ? agentId : undefined
   useEffect(() => {
     let active = true
@@ -79,19 +81,22 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
   const authorizedLocation = selectedParent === null ? screen.snapshot?.canCreateRoot === true
     : screen.snapshot?.creatableParentPageIds.includes(selectedParent) === true
   const pages = (screen.snapshot?.pages ?? []).filter(item => item.lifecycle === 'active'
+    && (listed === undefined || item.bodyKind !== 'mount-file')
     && (query === '' || item.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())))
   return <Modal open title={t(showManagement ? 'execution.manageRun' : 'execution.compose')} closeLabel={t('confirm.cancel')} onClose={actions.dismissExecution}
     className={css.dialog ?? ''} contentClassName={css.scrollContent ?? ''} footer={showManagement ?
       <Button size="sm" variant="ghost" onClick={() => { setShowManagement(false) }}>{t('execution.backToCompose')}</Button> : <>
         <Button size="sm" variant="ghost" onClick={actions.dismissExecution}>{t('confirm.cancel')}</Button>
-        <Button size="sm" variant="primary" disabled={busy || blockedByLifecycle || (screen.executionSelection !== null && createdTask === undefined && !authorizedLocation) || sessionChoice === null || instruction.trim() === '' || !agentId || listed !== undefined || (command.trim() !== '' && mountId === '')}
+        <Button size="sm" variant="primary" disabled={busy || blockedByLifecycle || (screen.executionSelection !== null && createdTask === undefined && !authorizedLocation) || (listed === undefined && sessionChoice === null) || instruction.trim() === '' || !agentId || runRefusal !== undefined || (listed === undefined && command.trim() !== '' && mountId === '')}
           onClick={() => {
-            if (!agentId || sessionChoice === null) return
+            const choice = listed === undefined ? sessionChoice : { kind: 'new' as const }
+            if (!agentId || choice === null) return
             setBusy(true)
             setInputError(null)
-            void actions.prepareRecordRun(page.id, { executionRootPageId, instruction, inputPageIds: inputs, sessionId: sessionChoice.kind === 'new' ? null : sessionChoice.id, agentId,
+            void actions.prepareRecordRun(page.id, { executionRootPageId: listed === undefined ? executionRootPageId : null,
+              instruction, inputPageIds: inputs, sessionId: choice.kind === 'new' ? null : choice.id, agentId,
               ...(screen.executionSelection === null ? {} : { parentId: selectedParent }),
-              ...(command.trim() === '' ? {} : { command: { mountId, command } }) })
+              ...(listed !== undefined || command.trim() === '' ? {} : { command: { mountId, command } }) })
               .then((handled) => { if (!handled) setInputError(t('record.unsaved')) })
               .catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
               .finally(() => { setBusy(false) })
@@ -105,7 +110,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
           : activeRun.phase === 'submitted' ? 'execution.awaitingAcceptance' : 'execution.activeRun')}</p>
         {management === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { setShowManagement(true) }}>{t('execution.manageRun')}</Button>}
       </div>}
-      {screen.executionIssue === undefined ? null : <p className={css.error} role="alert">{t('execution.sourceChanged')}</p>}
+      {screen.executionIssue === undefined ? null : <p className={css.error} role="alert">{t(screen.executionIssue === 'sourceChanged' ? 'execution.sourceChanged' : screen.executionIssue)}</p>}
       <div className={css.target}><IconDeliverDocRegular size={17} />
         <span>{spacePagePath(screen.snapshot?.pages ?? [], page.id)}</span></div>
       {screen.executionSelection === null || screen.snapshot === null ? null : <div className={css.field}>
@@ -113,7 +118,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         <SpaceTaskLocation snapshot={screen.snapshot} value={selectedParent} onChange={setParentId}
           locked={busy || screen.executionCreatedPageId !== null} t={t} />
       </div>}
-      <div className={css.field}><span><IconDeliverDocRegular size={15} />{t('execution.root')}</span>
+      {listed !== undefined ? null : <div className={css.field}><span><IconDeliverDocRegular size={15} />{t('execution.root')}</span>
         <SpaceValuePicker t={t} label={t('execution.root')} value={executionRootPageId ?? ''} locked={busy}
           options={[{ id: '', label: t('execution.rootTask'), icon: null }, ...(screen.snapshot?.pages ?? [])
             .filter(item => screen.snapshot?.creatableParentPageIds.includes(item.id))
@@ -121,7 +126,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
               icon: <IconDeliverDocRegular size={15} /> }))]}
           onSelect={(value) => { setExecutionRootPageId(value || null) }} />
         <small>{t('execution.rootHint')}</small>
-      </div>
+      </div>}
       {screen.executionSelection === null ? null : <blockquote className={css.selection}>{screen.executionSelection.text}</blockquote>}
       <label className={css.requirement}><span>{t('execution.instruction')}</span>
         <textarea autoFocus rows={5} aria-label={t('execution.instruction')} placeholder={t('execution.placeholder')}
@@ -135,39 +140,41 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
             if (screen.executionSelection === null) void actions.assign(page.id, id)
             else setSelectedAgent(id)
           }} />
-        {listed === undefined ? null : <small role="status">{t('run.directoryAgent')}</small>}
+        {listed === undefined ? null : <small role="status">{t(runRefusal ?? 'run.directoryAgent.scope')}</small>}
       </div>
-      <div className={css.field}><span><IconNewChatOutlineRegular size={15} />{t('execution.session')}</span>
-        <SpaceValuePicker t={t} label={t('execution.session')} value={sessionChoice === null ? '' : sessionChoice.kind === 'new' ? 'new' : `session:${sessionChoice.id}`} locked={busy}
-          options={[{ id: '', label: t('execution.chooseSession'), icon: <IconNewChatOutlineRegular /> },
-            { id: 'new', label: t('execution.newSession'), icon: <IconPlusOutlineRegular /> },
-            ...matchingSessions.map(item => ({
-              id: `session:${item.sessionId}`, label: item.title || t('execution.untitledSession', { id: item.sessionId.slice(0, 8) }), icon: <IconNewChatOutlineRegular />,
-            }))]}
-          onSelect={(id) => {
-            if (id === '') setSessionChoice(null)
-            else if (id === 'new') setSessionChoice({ kind: 'new' })
-            else { const session = matchingSessions.find(item => `session:${item.sessionId}` === id)
-              if (session !== undefined) setSessionChoice({ kind: 'existing', id: session.sessionId }) }
-          }} />
-      </div>
-      {sessionLoading ? <p className={css.sessionHint} role="status">{t('execution.loadingSessions')}</p>
-        : sessionError === null && idleSessions.length === 0
-          ? <p className={css.sessionHint}>{t('execution.noSessions')}</p> : null}
-      {idleSessions.length === matchingSessions.length ? null : <p className={css.sessionHint}>{t('execution.sessionDirectoryMismatch')}</p>}
-      {sessionError === null ? null : <p className={css.error} role="alert">{sessionError}
-        <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
-      </p>}
-      <details className={css.executionCommand} open={screen.executionSelection?.allowWrite === false || undefined}>
-        <summary>{t('execution.command')}</summary>
-        <p>{t('execution.commandHint')}</p>
-        <SpaceValuePicker t={t} label={t('execution.directory')} value={mountId} locked={busy}
-          options={(screen.snapshot?.mounts ?? []).filter(mount => mount.status === 'active').map(mount => ({
-            id: mount.id, label: mount.label ?? mount.directoryWorkspaceId, icon: <IconDeliverDocRegular />,
-          }))} onSelect={setMountId} />
-        <Input className={css.inlineInput ?? ''} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
-          onChange={(event) => { setCommand(event.target.value) }} />
-      </details>
+      {listed !== undefined ? null : <>
+        <div className={css.field}><span><IconNewChatOutlineRegular size={15} />{t('execution.session')}</span>
+          <SpaceValuePicker t={t} label={t('execution.session')} value={sessionChoice === null ? '' : sessionChoice.kind === 'new' ? 'new' : `session:${sessionChoice.id}`} locked={busy}
+            options={[{ id: '', label: t('execution.chooseSession'), icon: <IconNewChatOutlineRegular /> },
+              { id: 'new', label: t('execution.newSession'), icon: <IconPlusOutlineRegular /> },
+              ...matchingSessions.map(item => ({
+                id: `session:${item.sessionId}`, label: item.title || t('execution.untitledSession', { id: item.sessionId.slice(0, 8) }), icon: <IconNewChatOutlineRegular />,
+              }))]}
+            onSelect={(id) => {
+              if (id === '') setSessionChoice(null)
+              else if (id === 'new') setSessionChoice({ kind: 'new' })
+              else { const session = matchingSessions.find(item => `session:${item.sessionId}` === id)
+                if (session !== undefined) setSessionChoice({ kind: 'existing', id: session.sessionId }) }
+            }} />
+        </div>
+        {sessionLoading ? <p className={css.sessionHint} role="status">{t('execution.loadingSessions')}</p>
+          : sessionError === null && idleSessions.length === 0
+            ? <p className={css.sessionHint}>{t('execution.noSessions')}</p> : null}
+        {idleSessions.length === matchingSessions.length ? null : <p className={css.sessionHint}>{t('execution.sessionDirectoryMismatch')}</p>}
+        {sessionError === null ? null : <p className={css.error} role="alert">{sessionError}
+          <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
+        </p>}
+        <details className={css.executionCommand} open={screen.executionSelection?.allowWrite === false || undefined}>
+          <summary>{t('execution.command')}</summary>
+          <p>{t('execution.commandHint')}</p>
+          <SpaceValuePicker t={t} label={t('execution.directory')} value={mountId} locked={busy}
+            options={(screen.snapshot?.mounts ?? []).filter(mount => mount.status === 'active').map(mount => ({
+              id: mount.id, label: mount.label ?? mount.directoryWorkspaceId, icon: <IconDeliverDocRegular />,
+            }))} onSelect={setMountId} />
+          <Input className={css.inlineInput ?? ''} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
+            onChange={(event) => { setCommand(event.target.value) }} />
+        </details>
+      </>}
       <section className={css.inputs}>
         {inputError === null ? null : <p className={css.error} role="alert">{inputError}</p>}
         <div className={css.inputHeading}><span><IconPaperclipOutlineRegular size={15} />{t('execution.inputs')}</span>

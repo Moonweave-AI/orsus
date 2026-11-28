@@ -73,8 +73,8 @@ afterEach(async () => {
   }
 })
 
-async function boot(config: Config = {}, withAgentLoop = false) {
-  const root = await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
+async function boot(config: Config = {}, withAgentLoop = false, previousRoot?: string) {
+  const root = previousRoot ?? await mkdtemp(join(tmpdir(), 'cantilune-space-host-'))
   const ctx = new Context()
   resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -2199,4 +2199,132 @@ it('records the local owner on task edits and assignments and refuses links no i
   await expect(controller.applyProject({ spaceId: target.id, requestId: 'linked', action: 'create',
     project: { title: 'Linked', teamId: ProjectTeamId('circle:research') } }))
     .rejects.toMatchObject({ code: 'space-project-link/unverifiable', details: { link: 'team', linkId: 'circle:research' } })
+})
+
+it('runs a directory agent in its dedicated Session with page tools that close when the run is submitted', async () => {
+  const { ctx, root, controller, space } = await boot({ autoReview: false }, true)
+  const { space: created } = await controller.createSpace({ title: 'Directory runs' })
+  const page = (title: string, text: string, kind: 'content' | 'task' = 'content') =>
+    controller.createPage({ spaceId: created.id, title, kind, bodyKind: 'prose', mediaType: 'text/plain', text })
+  const anchor = await page('Scout persona', 'Charter')
+  const outside = await page('Unrelated', 'Secret measurements')
+  const task = await page('Survey', 'Survey notes', 'task')
+  const adapter = new MockAdapter([
+    toolCallResponse('list', 'space_list', {}),
+    toolCallResponse('read', 'space_read', { page_id: task.page.id }),
+    toolCallResponse('outside', 'space_read', { page_id: outside.page.id }),
+    toolCallResponse('write', 'space_write', { page_id: task.page.id, expected_head_id: task.revision.id, text: 'Checked survey' }),
+    toolCallResponse('submit', 'space_run_status', { phase: 'submitted', message: 'Checked the survey.' }),
+    textResponse('Done'),
+  ])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } },
+    defaultPreset: 'workspace-write' })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const grants: { tools: string[]; open: () => boolean; withdrawn: boolean }[] = []
+  ctx.effect(() => space.registerAgentDirectory({
+    list: spaceId => spaceId === created.id ? [{ id: 'scout', name: 'Scout', pageId: anchor.page.id, status: 'active' }] : [],
+    runs: {
+      openSession: async (_agentId, runId) => {
+        const id = SessionId(`scout-run-${runId}`)
+        if (ctx.agents.get(id) === undefined) await ctx.agentLoop.create(id, { provider: 'fixture', model: 'fixture' }, { cwd: root })
+        return id
+      },
+      grantTools: ({ tools, open }) => {
+        const grant = { tools: tools.map(tool => tool.name), open, withdrawn: false }
+        grants.push(grant)
+        return () => { grant.withdrawn = true }
+      },
+    },
+  }))
+  await space.assignTask(task.page.id, 1, 'scout', 'owner')
+  await controller.saveTask({ pageId: task.page.id,
+    expectedRevision: space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)!.revision,
+    objective: 'Check the survey', acceptanceCriteria: 'Save the checked survey' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+  const start = () => controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'scout', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write' })
+  await expect(controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'scout', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: 'chat' }))
+    .rejects.toMatchObject({ code: 'space/directory-run-refused', details: { reason: 'widening' } })
+  const { run } = await start()
+  const sessionId = SessionId(`scout-run-${run.id}`)
+  expect(run.sessionId).toBe(sessionId)
+  await expect.poll(() => space.getRun(run.id).phase, { timeout: 3_000 }).toBe('submitted')
+  const agent = ctx.agents.get(sessionId)!
+  await agent.whenIdle()
+  const results = agent.session.snapshotEvents().flatMap(event => event.type === 'tool/result'
+    ? [{ id: String(event.data.message.toolCallId), error: event.data.message.isError === true }] : [])
+  expect(results).toEqual([
+    { id: 'list', error: false }, { id: 'read', error: false }, { id: 'outside', error: true },
+    { id: 'write', error: false }, { id: 'submit', error: false },
+  ])
+  expect(JSON.stringify(adapter.requests)).toContain('outside the current authorized')
+  expect(JSON.stringify(adapter.requests)).not.toContain('Secret measurements')
+  expect(space.getRun(run.id)).toMatchObject({ assigneeSource: 'directory', outputRevisionIds: [space.getPage(task.page.id)!.headRevisionId] })
+  expect(adapter.requests[0]!.tools?.map(tool => tool.name).filter(name => name.startsWith('space_')).sort())
+    .toEqual(['space_list', 'space_read', 'space_run_status', 'space_write'])
+  expect(grants).toHaveLength(1)
+  expect(grants[0]!.tools.sort()).toEqual(['space_list', 'space_read', 'space_run_status', 'space_write'])
+  expect(grants[0]!.open()).toBe(false)
+  await expect.poll(() => grants[0]!.withdrawn).toBe(true)
+  expect(ctx.tools.get('space_read', agent)).toBeUndefined()
+  const other = await ctx.agentLoop.create(SessionId('scout-chat'), { provider: 'fixture', model: 'fixture' }, { cwd: root })
+  expect(ctx.tools.get('space_read', other)).toBeUndefined()
+})
+
+it('closes a directory run on pause and fails the one a Host restart interrupted', async () => {
+  const first = await boot({ autoReview: false }, true)
+  const { ctx, root, controller, space } = first
+  const { space: created } = await controller.createSpace({ title: 'Interrupted runs' })
+  const page = (title: string, kind: 'content' | 'task' = 'content') =>
+    controller.createPage({ spaceId: created.id, title, kind, bodyKind: 'prose', mediaType: 'text/plain', text: title })
+  const anchor = await page('Scout persona')
+  const task = await page('Survey', 'task')
+  const adapter = new MockAdapter(['hang', 'hang'])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } },
+    defaultPreset: 'workspace-write' })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const grants: (() => boolean)[] = []
+  ctx.effect(() => space.registerAgentDirectory({
+    list: spaceId => spaceId === created.id ? [{ id: 'scout', name: 'Scout', pageId: anchor.page.id, status: 'active' }] : [],
+    runs: {
+      openSession: async (_agentId, runId) => {
+        const id = SessionId(`scout-run-${runId}`)
+        if (ctx.agents.get(id) === undefined) await ctx.agentLoop.create(id, { provider: 'fixture', model: 'fixture' }, { cwd: root })
+        return id
+      },
+      grantTools: ({ open }) => { grants.push(open); return () => {} },
+    },
+  }))
+  await space.assignTask(task.page.id, 1, 'scout', 'owner')
+  await controller.saveTask({ pageId: task.page.id,
+    expectedRevision: space.snapshot(created.id).taskMeta.find(meta => meta.pageId === task.page.id)!.revision,
+    objective: 'Check the survey', acceptanceCriteria: 'Save the checked survey' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: 'owner' })
+  const { run } = await controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: 'scout', actorId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write' })
+  await expect.poll(() => adapter.requests.length).toBe(1)
+  expect(grants[0]!()).toBe(true)
+  await controller.transitionTask({ pageId: task.page.id, status: 'paused', actorId: 'owner' })
+  expect(grants[0]!()).toBe(false)
+  await ctx.agents.get(SessionId(`scout-run-${run.id}`))!.whenIdle()
+  await controller.transitionTask({ pageId: task.page.id, status: 'running', actorId: 'owner' })
+  await expect.poll(() => adapter.requests.length).toBe(2)
+  expect(grants[0]!()).toBe(true)
+
+  await ctx.fiber.dispose()
+  resources.splice(resources.findIndex(item => item.ctx === ctx), 1)
+  const second = await boot({ autoReview: false }, true, root)
+  await expect.poll(() => second.space.getRun(run.id)).toMatchObject({ phase: 'failed',
+    failure: { code: 'directory-run-interrupted' } })
 })

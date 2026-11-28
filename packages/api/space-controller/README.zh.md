@@ -162,6 +162,8 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 
 任务状态命令会同步执行尝试；执行失败、被取消或由人员提交时，会停止其会话。请求返工会关闭上次提交并保留输出，不会将其验收通过；下一次尝试必须重新确认执行。已关闭的提交不能再被验收。暂停或等待中的尝试必须先恢复才能提交。
 
+[智能体目录](../../workspace/space/README.zh.md)受派人的运行只能由人通过 `prepareRecordRun` 或 `startRun` 开始。控制器向目录的运行宿主请求该运行的专用会话，不安装人设、权限预设、目标或工作目录，因此所有者自身的限制照常生效。它在其中仅注册 `space_list`、`space_read`、`space_write` 和 `space_run_status`，请宿主准入这些定义，并将执行上下文、任务和输入记录为会话事件。每次调用都重新检查运行、其会话和授权人的访问权；写入还会拒绝只读权限，提交沿用其他运行相同的输出检查，且不构成验收。提交或运行结束后移除这些工具。被拒绝的请求返回 `space/directory-run-refused`，原因值为 `unavailable`、`inactive` 或 `widening`；会话被拒绝时运行以 `directory-run-admission` 失败。宿主重启会使启动中或执行中的目录运行以 `directory-run-interrupted` 失败；已暂停或等待中的运行在授权人将其恢复到同一会话前没有任何访问权。对话工具不能恢复这类运行。
+
 ### 工作空间刷新与页面历史
 
 <a id="page-revision-results"></a>

@@ -431,6 +431,7 @@ export class ResidentProfileController extends TypertRemoteService {
     const actor = { kind: 'human' as const, principal: member.principalId }
     if (request.paused) await duties.pause(resident.id, 'Paused by the Space owner', actor)
     else await duties.resume(resident.id, actor)
+    this.ctx.spaceRegistry.refreshAgentDirectory(resident.charter.personaPage.spaceId)
     return { paused: duties.isPaused(resident.id) }
   }
 

@@ -20,7 +20,8 @@ import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { taskAssigneeCandidates, workDueOptions } from './SpaceWorkTaskForm.tsx'
-import { directoryAssignee } from './assignees.ts'
+import { directoryAssignee, directoryRunRefusal } from './assignees.ts'
+import { runFailureKey } from './run-failure.ts'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
 
@@ -101,9 +102,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
   const showHumanActions = task?.human === true && resource.status === 'live' && humanAction !== null
   const canManageRun = task?.human === false && resource.status === 'live' && canWrite
-  const showRunUnavailable = listed !== undefined && canManageRun && activeRun === undefined && (canStart || page?.status === 'failed')
-  const showStartRun = listed === undefined && canManageRun && activeRun === undefined && canStart
-  const showRetryPreparation = listed === undefined && workLayout && tab === 'execution' && canManageRun && activeRun === undefined
+  const runRefusal = listed === undefined ? undefined : directoryRunRefusal(listed)
+  const showRunUnavailable = runRefusal !== undefined && canManageRun && activeRun === undefined && (canStart || page?.status === 'failed')
+  const showStartRun = runRefusal === undefined && canManageRun && activeRun === undefined && canStart
+  const showRetryPreparation = runRefusal === undefined && workLayout && tab === 'execution' && canManageRun && activeRun === undefined
     && page?.status === 'failed'
   const showManualReview = canManageRun && submittedRun !== null && (!workLayout || tab === 'execution')
   const advanceHuman = (): void => {
@@ -169,7 +171,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       void actions.prepareRecordRun(taskId).then((handled) => { setBlocked(!handled) }).finally(() => { setPending(false) })
     }}>{t('run.start')}</Button></div> : null}
     {blocked ? <p role="status" className={css.notice}>{t('record.unsaved')}</p> : null}
-    {showRunUnavailable ? <p role="status" className={css.notice}>{t('run.directoryAgent')}</p> : null}
+    {showRunUnavailable ? <p role="status" className={css.notice}>{t(runRefusal)}</p> : null}
   </>
   const runReview = task?.human !== false || resource.status !== 'live' || runs.length === 0 ? null : <div className={css.reviewArea}>
     <SpaceAiReview taskId={taskId} screen={screen} t={t} actions={actions} useResource={useResource}
@@ -379,6 +381,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               const accepted = acceptance !== undefined
               const label = spaceRunLabel(run, snapshot?.acceptances ?? [], t)
               const executing = run.endedAt === null && (run.phase === 'running' || run.phase === 'starting')
+              const failureKey = runFailureKey(run)
               return <article key={run.id} className={css.execution}>
                 <div className={css.executionHeader}><strong className={css.runState}>
                   <StateDot state={accepted ? 'done' : executing ? 'ongoing' : run.phase === 'failed' ? 'error' : run.phase === 'submitted' ? 'warning' : 'idle'} />{label}</strong>
@@ -397,7 +400,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                 {run.failure === null ? null : workLayout && run.failure.code === 'CONTEXT_WINDOW_EXCEEDED'
                   ? <div><p className={css.failure} role="alert">{t('work.task.contextLimit')}</p>
                     <details><summary>{t('native.review.failureDetails')}</summary><p className={css.secondary}>{run.failure.message}</p></details>
-                  </div> : <p className={css.failure} role="alert">{run.failure.message}</p>}
+                  </div> : failureKey === undefined ? <p className={css.failure} role="alert">{run.failure.message}</p>
+                    : <div><p className={css.failure} role="alert">{t(failureKey)}</p>
+                      <details><summary>{t('native.review.failureDetails')}</summary><p className={css.secondary}>{run.failure.message}</p></details>
+                    </div>}
                 {!showRetryPreparation || index !== 0 ? null : <Button size="sm" variant="outline" disabled={pending}
                   onClick={requestRework}>{t('work.task.prepareRetry')}</Button>}
                 {run.sessionId === null ? null : <Button size="sm" variant="ghost"

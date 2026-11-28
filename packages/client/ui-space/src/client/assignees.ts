@@ -7,7 +7,7 @@ import type { SpaceScreen } from './store.ts'
 type Snapshot = NonNullable<SpaceScreen['snapshot']>
 
 /**
- * Find an assignee that comes from the Space's agent directory. It can hold a task; the Host refuses to run it.
+ * Find an assignee that comes from the Space's agent directory.
  * @param snapshot - current authorized Space snapshot, or null while none is loaded.
  * @param id - stored assignee id.
  * @returns the directory agent, or undefined for a person, a Space agent record, or no assignee.
@@ -16,13 +16,27 @@ export function directoryAssignee(snapshot: Snapshot | null, id: string | null |
   return snapshot?.directoryAgents?.find(agent => agent.id === id)
 }
 
+/** Copy explaining why a directory agent cannot start a run now. */
+export type RunRefusalKey = 'run.directoryAgent.paused' | 'run.directoryAgent.archived' | 'run.directoryAgent.unavailable'
+
+/**
+ * Explain why a person cannot start a run for a directory agent.
+ * @param agent - directory agent as the Host listed it.
+ * @returns the copy key, or undefined when a run can start.
+ */
+export function directoryRunRefusal(agent: SpaceDirectoryAgent): RunRefusalKey | undefined {
+  if (agent.runnable === true) return undefined
+  return agent.status === 'paused' ? 'run.directoryAgent.paused'
+    : agent.status === 'archived' ? 'run.directoryAgent.archived' : 'run.directoryAgent.unavailable'
+}
+
 /** One assignee choice of a record table. */
 export interface RecordAssigneeChoice {
   readonly id: string
   readonly name: string
   readonly avatar: AgentRecord['avatar']
-  /** False for an agent that can hold a record and cannot execute it. */
-  readonly runnable?: false
+  /** Present for an agent that can hold a record and cannot execute it now. */
+  readonly runRefusal?: RunRefusalKey
 }
 
 /**
@@ -36,13 +50,16 @@ export function recordAssignees(snapshot: Snapshot | null): {
   readonly former: readonly RecordAssigneeChoice[]
 } {
   const directory = snapshot?.directoryAgents ?? []
+  const choice = (agent: SpaceDirectoryAgent): RecordAssigneeChoice => {
+    const runRefusal = directoryRunRefusal(agent)
+    return { id: agent.id, name: agent.name, avatar: { kind: 'monogram' },
+      ...(runRefusal === undefined ? {} : { runRefusal }) }
+  }
   return {
     agents: [
       ...(snapshot?.agents ?? []).filter(agent => agent.status === 'active' && agent.mayOwnTasks),
-      ...directory.filter(agent => agent.status === 'active')
-        .map(agent => ({ id: agent.id, name: agent.name, avatar: { kind: 'monogram' as const }, runnable: false as const })),
+      ...directory.filter(agent => agent.status === 'active').map(choice),
     ],
-    former: directory.filter(agent => agent.status !== 'active')
-      .map(agent => ({ id: agent.id, name: agent.name, avatar: { kind: 'monogram' as const }, runnable: false as const })),
+    former: directory.filter(agent => agent.status !== 'active').map(choice),
   }
 }

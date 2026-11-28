@@ -24,7 +24,7 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
         onClick={() => { void actions.confirmOperation() }}>{t(confirmation?.pending ? 'confirm.working' : 'confirm.apply')}</Button></>}>
     <div className={css.content}>
       {confirmation?.error === undefined ? null : <p className={css.error} role="alert">{confirmation.error}</p>}
-      {confirmation?.issue === undefined ? null : <p className={css.error} role="alert">{t('record.unsaved')}</p>}
+      {confirmation?.issue === undefined ? null : <p className={css.error} role="alert">{t(confirmation.issue === 'unsaved' ? 'record.unsaved' : confirmation.issue)}</p>}
       {confirmation?.pending ? <p className={css.pending} role="status"><StateDot state="ongoing" />{t('confirm.working')}</p> : null}
       {confirmation === null ? null : <p className={css.description}>{t(`confirm.${confirmation.kind}`)}</p>}
       {review === undefined ? null : <>
@@ -34,14 +34,24 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
             <Avatar avatar={agent?.avatar ?? { kind: 'monogram' }} name={review.agentName}
               src={agent?.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined} />
             <span>{review.agentName}</span></dd></div>
-          <div><dt><IconFolderOpenOutlineRegular size={15} />{t('execution.root')}</dt>
-            <dd>{review.executionRoot?.title ?? t('execution.rootTask')}</dd></div>
+          {review.pageAccess !== undefined ? null : <div><dt><IconFolderOpenOutlineRegular size={15} />{t('execution.root')}</dt>
+            <dd>{review.executionRoot?.title ?? t('execution.rootTask')}</dd></div>}
           <div><dt><IconNewChatOutlineRegular size={15} />{t('execution.session')}</dt>
             <dd>{t(review.sessionId === null ? 'execution.newSession' : 'execution.continueSession')}</dd></div>
         </dl>
         <section className={css.section} aria-label={t('execution.instruction')}>
           <h4>{t('execution.instruction')}</h4><div className={css.instruction}>{review.instruction}</div>
         </section>
+        {review.pageAccess === undefined ? null : <>
+          <p className={css.description}>{t('execution.agentAccessHint')}</p>
+          {(['readable', 'writable'] as const).map(kind => <section key={kind} className={css.section}
+            aria-label={t(kind === 'readable' ? 'execution.agentReads' : 'execution.agentWrites')}>
+            <h4>{t(kind === 'readable' ? 'execution.agentReads' : 'execution.agentWrites')}
+              <span className={css.count}>{review.pageAccess?.[kind].length}</span></h4>
+            <ul className={css.inputs}>{review.pageAccess?.[kind].map(item => <li key={item.pageId}>
+              <IconDeliverDocRegular size={18} /><span>{item.title}</span></li>)}</ul>
+          </section>)}
+        </>}
         {review.command === null ? null : <section className={css.section} aria-label={t('execution.command')}>
           <h4>{t('execution.command')}</h4><pre className={css.command}>{review.command.command}</pre>
         </section>}

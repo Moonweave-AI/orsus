@@ -407,6 +407,11 @@ export const runRecord = z.object({
   submissionNote: z.string().nullable().default(null),
   spaceId: id,
   taskPageId: id,
+  /**
+   * `directory` marks a run for an agent without a Space agent record. Such a run reaches only the pages listed in its
+   * work set, and only while it is running; absent on every other run.
+   */
+  assigneeSource: z.literal('directory').optional(),
   attempt: z.number().int().positive(),
   phase: z.enum(['starting', 'running', 'waiting', 'paused', 'failed', 'cancelled', 'submitted']),
   sessionId: id.nullable(),

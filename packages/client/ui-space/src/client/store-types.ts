@@ -3,6 +3,8 @@
  * @module @moonweaveai/dsh-client-ui-space/client/store-types
  */
 
+import type { SpaceRecordRunReview } from '@moonweaveai/dsh-api-space-controller/types'
+import type { DirectoryRunRefusalCopy } from './run-refusal.ts'
 import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { ProjectLinkRefusal } from './project-links.ts'
@@ -653,6 +655,8 @@ export interface SpaceExecutionReview {
   readonly sessionId: string | null
   readonly command: { mountId: string; command: string } | null
   readonly inputs: readonly { pageId: string; revisionId: string; title: string; mediaType: string }[]
+  /** Present for a directory agent: the only pages its run can reach. */
+  readonly pageAccess?: SpaceRecordRunReview['pageAccess']
 }
 
 /** Loaded historical metadata and only the bodies explicitly opened by the current person. */
@@ -723,7 +727,7 @@ export interface SpaceScreen {
     readonly name: string
     readonly kind: 'opened' | 'revealed' | 'unavailable' | 'changed' | 'denied' | 'failed' } | null
 
-  readonly executionIssue?: 'sourceChanged' | undefined
+  readonly executionIssue?: 'sourceChanged' | DirectoryRunRefusalCopy | undefined
   readonly executionSelection: {
     text: string
     start: number
@@ -777,6 +781,6 @@ export interface SpaceScreen {
     review?: SpaceExecutionReview
     pending?: boolean
     error?: string
-    issue?: 'unsaved'
+    issue?: 'unsaved' | DirectoryRunRefusalCopy
   } | null
 }

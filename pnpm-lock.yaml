@@ -11389,6 +11389,9 @@ importers:
       '@moonweaveai/dsh-package-manifest':
         specifier: workspace:*
         version: link:../../util/package-manifest
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-skill':
         specifier: workspace:*
         version: link:../../skill/skill

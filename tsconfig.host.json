@@ -11,6 +11,7 @@
   "files": [
     "packages/client/ui-space/src/client/store.ts",
     "packages/client/ui-space/src/client/store-types.ts",
+    "packages/client/ui-space/src/client/run-refusal.ts",
     "packages/client/ui-space/src/client/store-helpers.ts",
     "packages/client/ui-space/src/client/space-actions.ts",
     "packages/client/ui-space/src/client/project.ts",

@@ -23,6 +23,22 @@ export type ResidentToolGuard = (
   agent: Agent,
 ) => string | undefined
 
+/** Definitions one task owner adds to one resident Session while its own grant is open. */
+export interface ResidentToolAdmission {
+  /** The resident's own thread Session. Sessions descending from it gain nothing. */
+  readonly sessionId: SessionId
+  readonly residentId: ResidentId
+  /** Exact registered definitions; a copy or a same-named definition is not admitted. */
+  readonly tools: readonly { readonly name: string }[]
+  /**
+   * Check the owner's grant at the time of one call.
+   * @returns whether the call may still run.
+   */
+  readonly open: () => boolean
+}
+
+const ADMISSION_CLOSED = 'The task run that provided this tool no longer grants it.'
+
 /** Host registration available only when the Resident composition requires tool policy. */
 export interface ResidentToolPolicy {
   /**
@@ -32,12 +48,29 @@ export interface ResidentToolPolicy {
    * @throws when the owner is closing or a delegate is already installed.
    */
   register(guard: ResidentToolGuard): () => void
+  /**
+   * Admit exact definitions in one resident Session without consulting the policy delegate. Freeze, archive, and
+   * read isolation still refuse them, `open` is checked at every call, and every other call is unaffected.
+   * @param admission - Session, definitions, and use-time check.
+   * @returns the disposer that withdraws this admission.
+   * @throws when the owner is closing.
+   */
+  admit(admission: ResidentToolAdmission): () => void
+  /**
+   * Report whether an admission decides this definition for this Agent, open or not, so a policy gate that runs
+   * before the body leaves the decision to the body check.
+   * @param agent - calling Agent.
+   * @param tool - resolved definition.
+   * @returns whether an admission covers the exact Session and definition.
+   */
+  admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean
 }
 
 /** Resident's ancestor binding lookup and opt-in fallback at the tool body. */
 export class ResidentToolPolicySeat implements ResidentToolPolicy {
   private delegate: { readonly guard: ResidentToolGuard } | undefined
   private installed = false
+  private readonly admissions = new Set<ResidentToolAdmission>()
 
   /**
    * @param bindings - exact resident Session ownership, including archived associations.
@@ -65,7 +98,27 @@ export class ResidentToolPolicySeat implements ResidentToolPolicy {
     return () => {
       this.installed = false
       this.delegate = undefined
+      this.admissions.clear()
     }
+  }
+
+  /** @inheritdoc */
+  admit(admission: ResidentToolAdmission): () => void {
+    if (!this.installed) throw new Error(POLICY_UNAVAILABLE)
+    const entry = { ...admission, tools: [...admission.tools] }
+    this.admissions.add(entry)
+    return () => { this.admissions.delete(entry) }
+  }
+
+  /** @inheritdoc */
+  admitted(agent: Agent, tool: Readonly<ToolDefinition>): boolean {
+    const resident = residentBindingForSession(this.bindings, agent.session, this.getSession)?.residentId
+    return resident !== undefined && this.admissionsFor(agent, tool, resident).length > 0
+  }
+
+  private admissionsFor(agent: Agent, tool: Readonly<ToolDefinition>, resident: ResidentId): ResidentToolAdmission[] {
+    return [...this.admissions].filter(admission => admission.sessionId === agent.session.id
+      && admission.residentId === resident && admission.tools.includes(tool))
   }
 
   /** @inheritdoc */
@@ -91,6 +144,8 @@ export class ResidentToolPolicySeat implements ResidentToolPolicy {
     if (resident === undefined) return undefined
     if (this.denied(resident)) return 'Resident admissions are frozen.'
     if (!this.isolated()) return 'Resident read isolation is unavailable.'
+    const admissions = this.admissionsFor(agent, tool, resident)
+    if (admissions.length > 0) return admissions.some(admission => admission.open()) ? undefined : ADMISSION_CLOSED
     const delegate = this.delegate
     if (delegate === undefined) return POLICY_UNAVAILABLE
     return delegate.guard(execution, tool, resident, agent)

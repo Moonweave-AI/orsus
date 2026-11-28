@@ -185,6 +185,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (exec.name === RUN_CODE_NAME) return deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
 
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    // A task owner's admission of this exact definition is decided at the body by the policy seat.
+    if (definition !== undefined && ctx.get('residentToolPolicy')?.admitted(agent, definition) === true) return next()
     const lease = definition === undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
     const access = lease === undefined ? undefined : accessOf(exec.name, charter, lease)
     if (access !== undefined && 'code' in access) return deny(access.code, access.reason)

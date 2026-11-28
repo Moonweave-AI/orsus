@@ -64,7 +64,9 @@ A failed call can have stored part of its work, and the agent stays refused unti
 
 Archiving requires the Human Inbox and Workforce's revocation service; restoring also requires agent messaging and Duty. Restore returns no credential grant, scope, or role. Workforce still refuses an agent whose probation failed or whose enrollment ended.
 
-Agents are also the Space [agent directory](../../workspace/space/README.md), so a task can be assigned to one. A finished, unarchived agent without a pause freeze is assignable in the Space of its persona page. An archived agent keeps the tasks it holds and accepts no new one. Assignment grants the agent no page access, tool permission, or approval authority.
+Agents are also the Space [agent directory](../../workspace/space/README.md), so a task can be assigned to one. A finished, unarchived agent without a pause freeze or paused duties is assignable in the Space of its persona page. An archived agent keeps the tasks it holds and accepts no new one. Assignment grants the agent no page access, tool permission, or approval authority.
+
+The directory also supplies the Space run host, so a person can start a run for an assigned agent. Each run opens its own resident thread with topic `space-run:<runId>`; the agent's model, system prompt, plugin permissions, budget, sandbox, and admission checks apply there unchanged, and a refused thread fails the run. With the resident tool policy mounted, the host admits exactly the page tool definitions Space registers, only in that Session and only while the run reports itself open. Other threads of the agent gain nothing.
 
 ### Agent defaults
 
