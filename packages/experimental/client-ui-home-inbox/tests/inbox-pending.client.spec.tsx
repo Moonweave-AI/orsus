@@ -293,6 +293,7 @@ describe('an approval that did not succeed', () => {
     ['another member signed in', () => Promise.resolve(fail(new RemoteError('inbox/identity-changed', 'changed', {}))), en['approval.identityChanged']],
     ['no verified member', () => Promise.resolve(fail(new RemoteError('inbox/unauthenticated', 'sign in', { reason: 'x' }))), en['approval.notSent']],
     ['the Host refused the item', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'not-open' }] })), 'Could not approve 1 item.'],
+    ['the member lost the approving role', () => Promise.resolve(ok<InboxDecisionReport>({ settled: [], failed: [{ id: 'a1', code: 'role-required' }] })), en['approval.roleRequired.one'].replace('{count}', '1')],
     ['the transport failed', () => Promise.resolve(fail(new RemoteError('gateway/internal', 'boom', {}))), en['approval.unknown']],
     ['the call threw', () => Promise.reject(new Error('down')), en['approval.unknown']],
   ])('keeps saying so until dismissed when %s, and keeps the note', async (_name, answer, text) => {

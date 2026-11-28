@@ -13,7 +13,8 @@ import { inject as homeInject, PANEL_ID, registerHome } from '../src/home/mount.
 import type { HomeGoalsPort } from '../src/home/supplements.ts'
 import { InboxIcon } from '../src/inbox/InboxIcon.tsx'
 import { en as inboxEn } from '../src/inbox/locales.ts'
-import { PANEL_ID as INBOX_PANEL } from '../src/inbox/mount.ts'
+import { inject as inboxInject, PANEL_ID as INBOX_PANEL, registerInbox } from '../src/inbox/mount.ts'
+import type { HomePort } from '../src/home/port.ts'
 import type { InboxRow } from '../src/inbox/types.ts'
 import { PlannerIcon } from '../src/planner/PlannerIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
@@ -43,6 +44,7 @@ async function setup(
   inboxItems: readonly InboxRow[] = [],
   shell: Readonly<Record<string, unknown>> = {},
   plannerRemote: Readonly<Record<string, unknown>> = {},
+  homePatch: Partial<HomePort> = {},
 ) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
@@ -70,7 +72,7 @@ async function setup(
   runtime.ctx.provide('sidePeek', sidePeek)
   const showPanel = (id: string | null): void => { panels.set({ activePanelId: id as MainPanelId | null }) }
   runtime.remote.provideNamespaces({
-    home: scripted,
+    home: { ...scripted, ...homePatch },
     ...(goalsPage === undefined ? {} : { goalsPage }),
     inbox: {
       list: () => Promise.resolve(ok({ generatedAt: 0, viewer: { spaceId: 'space-1', principalId: 'member-me' }, items: inboxItems, truncated: false })),
@@ -93,7 +95,11 @@ async function setup(
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
-  for (const [name, service] of Object.entries(shell)) runtime.ctx.provide(name, service as never)
+  for (const [name, service] of Object.entries(shell)) {
+    // The runtime already owns `sessions`; a spec only substitutes the list it observes.
+    if (name === 'sessions') Object.defineProperty(runtime.sessions, 'list', { value: (service as { list: unknown }).list })
+    else runtime.ctx.provide(name, service as never)
+  }
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
@@ -458,6 +464,188 @@ describe('home browser plugin', () => {
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
     const { container } = render(<HomeIcon size={16} />)
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+  })
+})
+
+describe('home shell commands', () => {
+  const setupProgressView = () => view({ setup: { invite: false, folder: false, project: false, agent: false, task: false } })
+
+  function sessionList() {
+    type Summary = { id: string; blank: boolean; retainedBy: { mainView?: number } }
+    return createSnapshotStore<{ byId: Record<string, Summary | undefined> }>({ byId: {} })
+  }
+
+  function shellServices() {
+    const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
+    const selectPanel = vi.fn<(id: string) => void>()
+    const sessions = sessionList()
+    const visits: { id: string; restore: () => void }[] = []
+    return {
+      panelInfo, selectPanel, sessions, visits,
+      navigateSetup: vi.fn<(target: string) => void>(),
+      openPalette: vi.fn<(options: { query: string }) => void>(),
+      services(): Record<string, unknown> {
+        return {
+          layout: { selectPanel, panelInfo }, sessions: { list: sessions },
+          uiSpaceNavigateSetup: this.navigateSetup, commandPalette: { open: this.openPalette },
+          navigationTrail: { visit: (entry: { id: string; restore: () => void }) => { visits.push(entry) } },
+        }
+      },
+    }
+  }
+
+  it('offers the question mode, setup destinations, and a way back to Home', async () => {
+    const shell = shellServices()
+    const { runtime } = await setup(false, undefined, [], shell.services(), {}, {
+      getToday: () => Promise.resolve(ok(setupProgressView())),
+      capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
+    })
+    runtime.remote.provideNamespaces({ knowledgePage: {} })
+    await runtime.mount({ inject: ['slots'], apply: (ctx) => {
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'teams' as MainPanelId }, () => null))
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'org-chart' as MainPanelId }, () => null))
+    } })
+    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await home.view.findByRole('button', { name: en['capture.askLabel'] }))
+    expect(shell.openPalette).toHaveBeenCalledExactlyOnceWith({ query: '@' })
+    const step = (name: keyof typeof en) => {
+      fireEvent.click(home.view.getByRole('button', { name: en['firstRun.startStep'].replace('{step}', en[name]) }))
+    }
+    step('firstRun.step.invite')
+    step('firstRun.step.folder')
+    step('firstRun.step.project')
+    step('firstRun.step.agent')
+    expect(shell.navigateSetup.mock.calls.map(call => call[0])).toEqual(['members', 'settings', 'project'])
+    expect(shell.selectPanel).toHaveBeenLastCalledWith('org-chart')
+    expect(shell.visits).toHaveLength(4)
+    shell.visits[0]!.restore()
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
+    // Panels that are not mounted are never selected.
+    shell.selectPanel.mockClear()
+    fireEvent.click(home.view.getAllByRole('button', { name: en['today.openPlan'] })[0]!)
+    expect(shell.selectPanel).toHaveBeenCalledExactlyOnceWith(PLANNER_PANEL)
+  })
+
+  it('sends the agent step to members when no organization chart is mounted', async () => {
+    const shell = shellServices()
+    const { runtime } = await setup(false, undefined, [], shell.services(), {}, {
+      getToday: () => Promise.resolve(ok(setupProgressView())),
+      capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
+    })
+    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    const agentStep = en['firstRun.startStep'].replace('{step}', en['firstRun.step.agent'])
+    fireEvent.click(await home.view.findByRole('button', { name: agentStep }))
+    expect(shell.navigateSetup).toHaveBeenCalledExactlyOnceWith('members')
+    shell.selectPanel.mockClear()
+    fireEvent.click(home.view.getByRole('button', { name: new RegExp(en['today.activeAgents']) }))
+    expect(shell.selectPanel).not.toHaveBeenCalled()
+  })
+
+  it('captures only under a live member access, and drops an answer the member lost access to', async () => {
+    let finish: ((value: Awaited<ReturnType<NonNullable<HomePort['capture']>>>) => void) | undefined
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 't', projectId: 'p' })))
+    const { runtime, setMemberAccess } = await setup(false, undefined, [], {}, {}, { capture })
+    await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
+    const run = runtime.ctx.get('uiHomeCaptureTask')!
+    const request = { title: 'Ship', requestId: 'r' }
+    await expect(run(request)).resolves.toEqual({ id: 't', projectId: 'p' })
+    await expect(run(request, new AbortController().signal)).resolves.toEqual({ id: 't', projectId: 'p' })
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ ...request, inboxProjectTitle: en['capture.project'] })
+    await expect(run(request, AbortSignal.abort())).resolves.toBeUndefined()
+    capture.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const pending = run(request)
+    act(() => { setMemberAccess(AbortSignal.abort()) })
+    finish!(ok({ id: 't', projectId: 'p' }))
+    await expect(pending).resolves.toEqual({ id: 't', projectId: 'p' })
+    await expect(run(request)).resolves.toBeUndefined()
+    act(() => { setMemberAccess(undefined) })
+    await expect(run(request)).resolves.toBeUndefined()
+    expect(capture).toHaveBeenCalledTimes(3)
+  })
+
+  it('discards a captured task whose access ended before the Host answered', async () => {
+    const lease = new AbortController()
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => {
+      lease.abort()
+      return Promise.resolve(ok({ id: 't', projectId: 'p' }))
+    })
+    const { runtime, setMemberAccess } = await setup(false, undefined, [], {}, {}, { capture })
+    await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
+    act(() => { setMemberAccess(lease.signal) })
+    await expect(runtime.ctx.get('uiHomeCaptureTask')!({ title: 'Ship', requestId: 'r' })).resolves.toBeUndefined()
+    expect(capture).toHaveBeenCalledOnce()
+  })
+
+  describe('landing after Session restoration', () => {
+    const blank = (mainView: number, isBlank = true) => ({ id: 's1', blank: isBlank, retainedBy: { mainView } })
+    const landed = async (shell: ReturnType<typeof shellServices>) => {
+      await act(async () => { await Promise.resolve() })
+      return shell.selectPanel.mock.calls.filter(call => call[0] === PANEL_ID).length
+    }
+
+    it('shows Home once when the restored Session is blank', async () => {
+      const shell = shellServices()
+      await setup(false, undefined, [], shell.services())
+      expect(await landed(shell)).toBe(0)
+      act(() => { shell.sessions.set({ byId: { s0: undefined, s1: blank(0) } }) })
+      act(() => { shell.sessions.set({ byId: { s1: blank(1) } }) })
+      expect(await landed(shell)).toBe(1)
+      act(() => { shell.sessions.set({ byId: { s1: blank(2) } }) })
+      expect(await landed(shell)).toBe(1)
+    })
+
+    it.each([
+      ['the Session has content', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: blank(1, false) } })
+      }],
+      ['a panel is already open', (shell: ReturnType<typeof shellServices>) => {
+        shell.panelInfo.set({ activePanelId: 'inbox' as MainPanelId })
+        shell.sessions.set({ byId: { s1: blank(1) } })
+      }],
+      ['a panel opens before the Workspace commits', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: blank(1) } })
+        shell.panelInfo.set({ activePanelId: 'inbox' as MainPanelId })
+      }],
+      ['no view retains the Session', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: { id: 's1', blank: true, retainedBy: {} } } })
+      }],
+      ['the Session is released before the Workspace commits', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: blank(1) } })
+        shell.sessions.set({ byId: { s1: { id: 's1', blank: true, retainedBy: {} } } })
+      }],
+      ['the Session leaves the main view first', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: blank(1) } })
+        shell.sessions.set({ byId: { s1: blank(0) } })
+      }],
+      ['the Session disappears first', (shell: ReturnType<typeof shellServices>) => {
+        shell.sessions.set({ byId: { s1: blank(1) } })
+        shell.sessions.set({ byId: {} })
+      }],
+    ])('stays put when %s', async (_label, change) => {
+      const shell = shellServices()
+      await setup(false, undefined, [], shell.services())
+      act(() => { change(shell) })
+      expect(await landed(shell)).toBe(0)
+    })
+  })
+})
+
+describe('Inbox without an invalidation channel', () => {
+  it('sends a missing Space to Space setup and registers no sidebar count', async () => {
+    const navigateSetup = vi.fn()
+    const directory = { spaceId: null, status: 'ready' }
+    const spaces = { getSnapshot: () => directory, subscribe: () => () => {}, refresh: vi.fn(async () => {}) }
+    const { runtime, handle, setMemberAccess } = await setup()
+    await handle.dispose()
+    runtime.ctx.provide('uiSpaceMembers', spaces as never)
+    runtime.ctx.provide('uiSpaceNavigateSetup', navigateSetup as never)
+    await runtime.mount({ inject: [...inboxInject], apply: (ctx) => { registerInbox(ctx) } })
+    expect(runtime.slots.entries('sidebar.panel.badge')).toHaveLength(0)
+    act(() => { setMemberAccess(undefined) })
+    const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
+    fireEvent.click(await inbox.view.findByRole('button', { name: inboxEn['space.setup'] }))
+    expect(navigateSetup).toHaveBeenCalledExactlyOnceWith('home')
+    expect(spaces.refresh).toHaveBeenCalled()
   })
 })
 

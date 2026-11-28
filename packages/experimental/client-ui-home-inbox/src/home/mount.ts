@@ -78,10 +78,20 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const knowledge: unknown = ctx.get('remote.knowledgePage')
     const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
     const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-    const setup = (destination: () => void) => () => {
-      if (layout === undefined) return
-      ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) } })
-      destination()
+    const setupActions = (shell: NonNullable<typeof layout>, navigate: NonNullable<typeof navigateSetup>) => {
+      const setup = (destination: () => void) => () => {
+        ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })
+        destination()
+      }
+      return {
+        invite: setup(() => { navigate('members') }),
+        folder: setup(() => { navigate('settings') }),
+        ...(hasPanel('teams') ? { project: setup(() => { navigate('project') }) } : {}),
+        agent: setup(() => {
+          if (hasPanel('org-chart')) shell.selectPanel('org-chart' as MainPanelId)
+          else navigate('members')
+        }),
+      }
     }
     return {
       formatLocale, port: ctx.remote.home, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
@@ -95,15 +105,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       openPanel: layout === undefined ? undefined : (id: Parameters<NonNullable<HomeInjected['openPanel']>>[0]) => {
         if (hasPanel(id)) layout.selectPanel(id as MainPanelId)
       },
-      setupActions: layout === undefined || navigateSetup === undefined ? undefined : {
-        invite: setup(() => { navigateSetup('members') }),
-        folder: setup(() => { navigateSetup('settings') }),
-        ...(hasPanel('teams') ? { project: setup(() => { navigateSetup('project') }) } : {}),
-        agent: setup(() => {
-          if (hasPanel('org-chart')) layout.selectPanel('org-chart' as MainPanelId)
-          else navigateSetup('members')
-        }),
-      },
+      setupActions: layout === undefined || navigateSetup === undefined ? undefined : setupActions(layout, navigateSetup),
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))

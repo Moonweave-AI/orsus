@@ -376,8 +376,8 @@ export class HomeController extends TypertRemoteService {
 
 function activityDays(since: Date, visible: readonly ResidentActivity[]): HomeActivityDay[] {
   const records = visible.flatMap(entry => entry.records)
-  const billed = visible.filter(entry => entry.charges !== undefined)
-  const charges = billed.flatMap(entry => entry.charges ?? [])
+  const billed = visible.flatMap(entry => entry.charges === undefined ? [] : [entry.charges])
+  const charges = billed.flat()
   return Array.from({ length: TREND_DAYS }, (_, index) => {
     const start = new Date(since)
     start.setDate(start.getDate() + index)

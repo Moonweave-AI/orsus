@@ -25,6 +25,7 @@ export function revealHidden(text: string): readonly TextSegment[] {
   let from = 0
   for (const match of text.matchAll(HIDDEN)) {
     if (match.index > from) segments.push({ kind: 'text', text: text.slice(from, match.index) })
+    /* v8 ignore next -- a match is never empty; the fallback only satisfies the optional return type. */
     const point = match[0].codePointAt(0) ?? 0
     segments.push({ kind: 'hidden', code: `U+${point.toString(16).toUpperCase().padStart(4, '0')}` })
     from = match.index + match[0].length
@@ -57,6 +58,7 @@ export function argumentText(stored: string): ArgumentText {
     // SyntaxError: the page shows the stored text as it is and says it is not valid JSON.
     return { valid: false, text: stored }
   }
+  /* v8 ignore next -- text that parsed as JSON has at least one token. */
   const tokens = stored.match(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/gu) ?? []
   const out: string[] = []
   let depth = 0

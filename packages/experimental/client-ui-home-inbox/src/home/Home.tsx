@@ -162,6 +162,7 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
       if (!result.ok) { setChecklistFailed(true); return }
       const confirmed = result.value.dismissed
       activeRead.current?.abort()
+      /* v8 ignore next -- the checklist exists only on a ready page, and leaving that state aborts this request. */
       setLoad(current => current.status === 'ready'
         ? { ...current, view: { ...current.view, checklistDismissed: confirmed } }
         : current)
@@ -170,7 +171,7 @@ export function Home({ port, planner, goals, automations, watchInbox, t, formatL
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) setChecklistFailed(true)
     } finally {
-      if (checklistRequest.current === controller) checklistRequest.current = undefined
+      checklistRequest.current = undefined
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the request is awaited.
       if (!signal.aborted) setSavingChecklist(false)
     }
@@ -326,7 +327,7 @@ function Loaded({
     } catch {
       if (!signal.aborted) setCreateFailed(true)
     } finally {
-      if (captureRequest.current === controller) captureRequest.current = undefined
+      captureRequest.current = undefined
       if (!signal.aborted) setCreating(false)
     }
   }
@@ -680,6 +681,7 @@ function Trend({ values }: { readonly values: readonly number[] }): ReactNode {
   }))
   const first = points[0]
   const last = points.at(-1)
+  /* v8 ignore next -- both callers pass at least one value; the check narrows the array reads. */
   if (first === undefined || last === undefined) return null
   const curve = points.reduce((path, point, index) => {
     const previous = points[index - 1]

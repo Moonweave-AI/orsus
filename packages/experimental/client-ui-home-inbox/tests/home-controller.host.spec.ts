@@ -289,6 +289,17 @@ describe('inbox', () => {
     expect((await controller.getToday(signal())).awaiting[0]).toMatchObject({ from: 'Resident res-1', fromAgent: true })
   })
 
+  it('marks an item that would run a tool, and omits a viewer name the registry does not hold', async () => {
+    const { controller, ctx } = await fixture({
+      items: [item('a1', { toolCall: { sessionId: 's', toolName: 'shell' } } as Partial<HumanInboxItem>)],
+    })
+    const registry = ctx.get('spaceRegistry') as { getPrincipal: (id: string) => unknown }
+    registry.getPrincipal = () => undefined
+    const view = await controller.getToday(signal())
+    expect(view.awaiting).toMatchObject([{ id: 'a1', runsToolCall: true }])
+    expect('viewerName' in view).toBe(false)
+  })
+
   it('reports a read brief as not unread and omits the brief when none exists', async () => {
     const read = await fixture({ items: [item('b1', { kind: 'brief', state: 'done' })] })
     expect((await read.controller.getToday(signal())).brief).toMatchObject({ id: 'b1', unread: false })

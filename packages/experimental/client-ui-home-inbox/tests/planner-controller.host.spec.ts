@@ -70,6 +70,8 @@ interface Options {
   readonly ledger?: Record<string, readonly { readonly cost?: number }[]>
   readonly threads?: Record<string, readonly { readonly state: string; readonly kind: string }[]>
   readonly principals?: readonly { readonly id: string; readonly kind: string; readonly displayName?: string }[]
+  readonly agents?: readonly { readonly id: string; readonly name: string }[]
+  readonly directoryAgents?: readonly { readonly id: string; readonly name: string }[]
   readonly queuedWrite?: Promise<void>
   readonly setProperty?: (
     pageId: string,
@@ -126,6 +128,8 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
         return [{ pageId: task.id, createdBy: task.createdBy, properties: options.pageProperties?.[task.id] ?? [] }]
       }),
     ],
+    ...(options.agents === undefined ? {} : { agents: options.agents }),
+    ...(options.directoryAgents === undefined ? {} : { directoryAgents: options.directoryAgents }),
     databases: [
       { pageId: 'other-db', properties: [{ id: 'start', type: 'text' }] },
       { pageId: 'database-1', properties },
@@ -600,6 +604,84 @@ describe('planner time blocks', () => {
     }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'order' } })
     await expect(controller.updateBlock({ id: PlannerBlockId('missing'), expectedRevision: 1, title: 'X' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
     await expect(controller.deleteBlock({ id: PlannerBlockId('missing') }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
+  })
+})
+
+describe('time block refusals', () => {
+  const draft = { title: 'Deep work', kind: 'focus' as const, start: START, end: END }
+
+  it.each([
+    ['a title that is not text', { title: 7 as never }, 'title'],
+    ['an unknown kind', { kind: 'meeting' as never }, 'kind'],
+    ['an unreadable start', { start: 'soon' }, 'instant'],
+    ['an unreadable end', { end: 'later' }, 'instant'],
+    ['a blank task link', { taskId: '  ' }, 'task'],
+  ])('refuses to create a block with %s', async (_label, patch, reason) => {
+    const { controller } = await fixture()
+    await expect(controller.createBlock({ ...draft, ...patch }, signal()))
+      .rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason } })
+    expect(await controller.listBlocks(signal())).toEqual([])
+  })
+
+  it.each([
+    ['a blank title', { title: ' ' }, 'title'],
+    ['an unknown kind', { kind: 'meeting' as never }, 'kind'],
+    ['an unreadable start', { start: 'soon' }, 'instant'],
+    ['an unreadable end', { end: 'later' }, 'instant'],
+    ['an inverted range', { end: START }, 'order'],
+  ])('refuses an update with %s and keeps the stored block', async (_label, patch, reason) => {
+    const { controller } = await fixture()
+    const created = await controller.createBlock(draft, signal())
+    await expect(controller.updateBlock({ id: created.id, expectedRevision: 1, ...patch }, signal()))
+      .rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason } })
+    expect(await controller.listBlocks(signal())).toEqual([created])
+  })
+
+  it('moves a linked block, but keeps a personal task placement a task block', async () => {
+    const { controller } = await fixture({ config: { blockStartPropertyId: '', blockEndPropertyId: '' } })
+    await controller.place(request(), signal())
+    const [placed] = await controller.listBlocks(signal())
+    await expect(controller.updateBlock({ id: placed!.id, expectedRevision: placed!.revision, kind: 'focus' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'kind' } })
+    const later = '2026-11-12T19:00:00.000Z'
+    await expect(controller.updateBlock({ id: placed!.id, expectedRevision: placed!.revision, start: END, end: later }, signal()))
+      .resolves.toMatchObject({ start: END, end: later, revision: placed!.revision + 1 })
+  })
+
+  it('refuses a write when the signed-in member changes before the transaction runs', async () => {
+    const { controller, blocks } = await fixture()
+    vi.mocked(peerAuth.verifiedSpaceMember)
+      .mockReturnValueOnce({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+      .mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: 'other' } as never)
+    await expect(controller.createBlock(draft, signal())).rejects.toMatchObject({ code: 'planner/unauthenticated' })
+    expect([...blocks.table('blocks').entries()]).toEqual([])
+  })
+})
+
+describe('block order', () => {
+  it('orders blocks that start together by id', async () => {
+    const { controller } = await fixture()
+    const draft = { title: 'Deep work', kind: 'focus' as const, start: START, end: END }
+    const ids = [(await controller.createBlock(draft, signal())).id, (await controller.createBlock(draft, signal())).id,
+      (await controller.createBlock(draft, signal())).id]
+    expect((await controller.listBlocks(signal())).map(block => block.id)).toEqual(ids.toSorted((a, b) => a.localeCompare(b)))
+  })
+})
+
+describe('agent names', () => {
+  it('names the agent that proposed a linked block and the agent that owns a task', async () => {
+    const { controller, blocks } = await fixture({
+      agents: [{ id: 'native-agent', name: 'Researcher' }],
+      directoryAgents: [{ id: 'agent-owner', name: 'Scheduler' }],
+      tasks: [{ id: 'task-1' }, { id: 'task-2', owner: 'agent-owner' }],
+    })
+    const id = PlannerBlockId('f1babc97-cf16-4934-80bc-9d61cf3610e1')
+    await blocks.table('blocks').put(id, {
+      id, title: 'Review', kind: 'proposal', start: START, end: END, taskId: 'task-1', proposedBy: 'native-agent',
+      spaceId: SPACE, principalId: ME, revision: 1,
+    })
+    expect(await controller.listBlocks(signal())).toMatchObject([{ id, proposedByName: 'Researcher' }])
+    await expect(controller.getTask('task-2', signal())).resolves.toMatchObject({ ownerName: 'Scheduler' })
   })
 })
 

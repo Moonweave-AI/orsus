@@ -165,11 +165,27 @@ function fixture(options: Options = {}) {
   })
   let listener: InboxChangeListener | undefined
   const stop = vi.fn(() => { listener = undefined })
-  ctx.provide('humanInbox', { list, decide, get: (id: string) => stored.get(id), onChange: (callback: InboxChangeListener) => { listener = callback; return stop } } as never)
+  const moved = (id: string) => Promise.resolve(stored.get(id))
+  const mutations = {
+    setLater: vi.fn((id: string, _later: boolean, _actor: MemberRef, _authorize: () => boolean) => moved(id)),
+    snooze: vi.fn((id: string, _until: number, _actor: MemberRef, _authorize: () => boolean) => moved(id)),
+    reopen: vi.fn((id: string, _completion: number, _actor: MemberRef, _authorize: () => boolean) =>
+      stored.has(id) ? moved(id) : Promise.reject(named('InboxReopenInvalid'))),
+    reply: vi.fn((id: string, _body: string, _actor: MemberRef, authorize: (sender: string) => boolean) =>
+      authorize(ME) && !authorize(OTHER) ? moved(id) : Promise.reject(named('InboxDecisionForbidden'))),
+    isDeferred: undefined,
+  }
+  ctx.provide('humanInbox', {
+    ...mutations, list, decide, get: (id: string) => stored.get(id),
+    onChange: (callback: InboxChangeListener) => { listener = callback; return stop },
+  } as never)
   const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)
-  return { controller, list, decide, audit, stored, resolveNotice, stop, change: (event: InboxChange) => { listener?.(event) } }
+  return {
+    ...mutations, controller, list, decide, audit, stored, resolveNotice, stop,
+    change: (event: InboxChange) => { listener?.(event) },
+  }
 }
 
 it('streams only newly posted agent requests for the verified recipient and stops on abort', async () => {
@@ -199,6 +215,74 @@ it('drops a queued approval if the subscriber has lost access', async () => {
 })
 
 const signal = () => new AbortController().signal
+
+it('streams a request rerouted to this member, and not one rerouted to someone else', async () => {
+  const f = fixture()
+  const controller = new AbortController()
+  const stream = f.controller.watchApprovals(controller.signal)[Symbol.asyncIterator]()
+  const first = stream.next()
+  f.change({ type: 'rerouted', item: item('elsewhere'), added: [OTHER] })
+  f.change({ type: 'rerouted', item: item('unlisted') })
+  f.change({ type: 'rerouted', item: item('mine'), added: [ME] })
+  expect(await first).toEqual({ done: false, value: 'mine' })
+  controller.abort()
+  await stream.return?.()
+})
+
+describe('Later, snooze, restore, and reply', () => {
+  it('forwards each queue change for the authenticated member', async () => {
+    const f = fixture({ items: [item('a1')] })
+    const actor = { kind: 'human', principal: ME }
+    const done = { settled: ['a1'], failed: [] }
+    await expect(f.controller.setLater({ ids: ['a1'], later: true }, signal())).resolves.toEqual(done)
+    await expect(f.controller.snooze({ ids: ['a1'], until: 9 }, signal())).resolves.toEqual(done)
+    await expect(f.controller.reopen({ id: 'a1', completion: 2 }, signal())).resolves.toEqual(done)
+    await expect(f.controller.reply({ id: 'a1', body: '  Thanks  ' }, signal())).resolves.toEqual(done)
+    expect(f.setLater.mock.calls[0]?.slice(0, 3)).toEqual(['a1', true, actor])
+    expect(f.snooze.mock.calls[0]?.slice(0, 3)).toEqual(['a1', 9, actor])
+    expect(f.reopen.mock.calls[0]?.slice(0, 3)).toEqual(['a1', 2, actor])
+    expect(f.reply.mock.calls[0]?.slice(0, 3)).toEqual(['a1', 'Thanks', actor])
+    await expect(f.controller.reopen({ id: 'gone', completion: 1 }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'gone', code: 'invalid' }] })
+  })
+
+  it.each([
+    ['a fractional wake time', (f: ReturnType<typeof fixture>) => f.controller.snooze({ ids: ['a1'], until: 1.5 }, signal())],
+    ['a fractional acknowledgement', (f: ReturnType<typeof fixture>) => f.controller.reopen({ id: 'a1', completion: 1.5 }, signal())],
+    ['a zero acknowledgement', (f: ReturnType<typeof fixture>) => f.controller.reopen({ id: 'a1', completion: 0 }, signal())],
+    ['a blank reply', (f: ReturnType<typeof fixture>) => f.controller.reply({ id: 'a1', body: '  ' }, signal())],
+    ['a long reply', (f: ReturnType<typeof fixture>) => f.controller.reply({ id: 'a1', body: 'x'.repeat(4001) }, signal())],
+  ])('refuses %s', async (_label, call) => {
+    await expect(call(fixture({ items: [item('a1')] }))).rejects.toMatchObject({ code: 'inbox/invalid-request' })
+  })
+
+  it('falls back to the member id when the registry refuses a name read', async () => {
+    const f = fixture({
+      items: [item('a1', { kind: 'mention' }), item('h1', { kind: 'mention', from: { kind: 'human', principal: OTHER } })],
+      residentError: named('SpaceStateError'), principalError: named('SpaceStateError'),
+    })
+    const listed = await f.controller.list(signal())
+    expect(listed.items.map(row => row.from).toSorted()).toEqual([OTHER, 'res-1'])
+    const broken = fixture({ items: [item('a1', { kind: 'mention' })], residentError: new Error('offline') })
+    await expect(broken.controller.list(signal())).rejects.toThrow('offline')
+  })
+})
+
+it('reports an item the inbox rejects as invalid and shows a timed deferral and an acknowledgement', async () => {
+  const until = NOW.getTime() + 60_000
+  const f = fixture({
+    items: [
+      item('asleep', { kind: 'mention', section: 'mention', snoozedFor: [{ principal: ME, until }] } as ItemPatch),
+      item('read', { kind: 'mention', section: 'mention', state: 'done', completion: 3 } as ItemPatch),
+    ],
+  })
+  const { items } = await f.controller.list(signal())
+  expect(items.find(row => row.id === 'asleep')).toMatchObject({ deferred: true, snoozedUntil: until, section: 'later' })
+  expect(items.find(row => row.id === 'read')).toMatchObject({ completion: 3 })
+  f.setLater.mockRejectedValueOnce(named('InboxItemInvalid'))
+  await expect(f.controller.setLater({ ids: ['asleep'], later: true }, signal()))
+    .resolves.toEqual({ settled: [], failed: [{ id: 'asleep', code: 'invalid' }] })
+})
 
 describe('authorization', () => {
   it('refuses a call outside a Remote invocation', async () => {

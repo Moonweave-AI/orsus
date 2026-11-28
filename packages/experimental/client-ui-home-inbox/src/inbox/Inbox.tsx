@@ -293,6 +293,7 @@ export function Inbox({
   }
 
   function reopen(item: InboxRow): void {
+    /* v8 ignore next -- The reopen control exists only when the port can reopen and the item has a completion. */
     if (port.reopen === undefined || item.completion === undefined) return
     const restore = port.reopen.bind(port)
     const request = { id: item.id, completion: item.completion }
@@ -450,7 +451,7 @@ function Loaded({
     if (!columnRef.current?.contains(focused) || (focused instanceof HTMLButtonElement && focused.disabled)) columnRef.current?.focus()
   }, [cancellable])
   const query = search.trim().toLocaleLowerCase(locale)
-  const grouped = new Map<ReturnType<typeof kindKey>, InboxRow[]>()
+  const grouped = new Map<ReturnType<typeof kindKey>, [InboxRow, ...InboxRow[]]>()
   for (const item of view.items) {
     if (!belongsToSection(item, section)) continue
     if (query !== '' && ![item.title, item.body, item.from].some(field => field.toLocaleLowerCase(locale).includes(query))) continue
@@ -691,7 +692,7 @@ function Loaded({
           ))}
         </div>
       </div>
-      {view.items.length === 0 ? <EmptyState className={css.inboxEmpty ?? ''}
+      {view.items.length === 0 ? <EmptyState className={/* v8 ignore next -- CSS Modules type every class as optional. */ css.inboxEmpty ?? ''}
         icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('section.empty')} body={t('section.emptyBody')} /> :
         <div className={css.panes} data-pane={showDetail && focused ? 'detail' : 'queue'}>
           <div className={css.queue}>
@@ -713,7 +714,7 @@ function Loaded({
               </div>}
             </div>
             {section === 'later' ? <p className={css.later}>{t('later.note')}</p> : null}
-            {visible.length === 0 ? <EmptyState className={css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
+            {visible.length === 0 ? <EmptyState className={/* v8 ignore next -- CSS Modules type every class as optional. */ css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
               title={t(query === '' ? 'section.clear' : 'section.noResults')}
               body={t(query === '' ? 'section.clearBody' : 'section.noResultsBody')}
               primary={query === '' ? undefined : <Button variant="ghost" size="sm" onClick={() => { setSearch('') }}>{t('list.clearSearch')}</Button>} /> : (
@@ -743,7 +744,7 @@ function Loaded({
                 >
                   {groups.map(([kind, items]) => (
                     <section key={kind} className={css.group}>
-                      <h3 className={css.groupHead}><KindIcon kind={items[0]?.kind ?? ''} size={14} />{t(kind)}
+                      <h3 className={css.groupHead}><KindIcon kind={items[0].kind} size={14} />{t(kind)}
                         <span className={css.count}>{items.length}</span></h3>
                       <ul className={css.groupRows}>{items.map(item => (
                         <Row
@@ -1113,6 +1114,7 @@ function LaterMenu({ t, disabled, open, setOpen, onPick }: {
     onSelect={(id) => {
       setOpen(false)
       const preset = LATER_PRESETS.find(value => value === id)
+      /* v8 ignore next -- The menu reports only selectable ids, and every selectable row is a preset. */
       if (preset === undefined) return
       const now = new Date()
       const until = new Date(now)

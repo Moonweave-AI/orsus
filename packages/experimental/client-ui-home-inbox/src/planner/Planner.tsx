@@ -274,6 +274,7 @@ export function Planner({
   const adopt = (result: Awaited<ReturnType<NonNullable<PlannerPort['updateBlock']>>>): typeof result => {
     if (result.ok) {
       const { id, revision } = result.value
+      /* v8 ignore next -- Writes start only from a loaded calendar, and a loaded calendar never leaves that state. */
       setLoad(state => state.status !== 'ready' ? state
         : { ...state, blocks: state.blocks.map(block => block.id === id ? { ...block, revision } : block) })
     }
@@ -318,6 +319,7 @@ export function Planner({
 
   const removeBlock = async (block: PlannerBlock, report = true): Promise<SaveResult> => {
     const remove = port.deleteBlock
+    /* v8 ignore next -- Every removal control exists only when the port can delete. */
     return remove === undefined ? 'skipped' : await mutate(signal => remove({ id: block.id }, signal), report)
   }
 
@@ -333,6 +335,7 @@ export function Planner({
       }, signal).then(adopt), false, 'block.saved')
     }
     const create = port.createBlock
+    /* v8 ignore next -- A draft without a block opens only when the port can create. */
     if (create === undefined) return 'skipped'
     return await mutate(signal => create({
       title, kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
@@ -357,6 +360,7 @@ export function Planner({
   }
 
   const offsetTask = (task: BoardItem, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void => {
+    /* v8 ignore next -- Move keys are bound only to blocks drawn on the calendar. */
     if (!isPlaced(task)) return
     const start = new Date(task.start)
     if (mode === 'month') start.setDate(start.getDate() + MONTH_STEP[key])
@@ -609,8 +613,8 @@ function Loaded({
   const hours = HOURS.filter(hour => allHours || (hour >= 7 && hour < 21)
     || columns.some(({ blocks, suggestions }) => [...blocks, ...suggestions].some(block =>
       hour * 60 < block.endMinute && (hour + 1) * 60 > block.startMinute)))
-  const firstHour = hours[0] ?? 7
-  const lastHour = hours.at(-1) ?? 20
+  const firstHour = Math.min(...hours)
+  const lastHour = Math.max(...hours)
   const visibleHours = HOURS.slice(firstHour, lastHour + 1)
   const placementDay = columns.find(({ day }) => day.toDateString() === anchor.toDateString())?.day ?? columns[0]?.day
   const clock = (hour: number) => String(hour).padStart(2, '0') + ':00'
@@ -621,6 +625,7 @@ function Loaded({
     onNewBlock?.(start.getTime())
   }
   const create = async () => {
+    /* v8 ignore next -- The command is rendered only with a handler and is disabled while it runs. */
     if (!newTask || creating) return
     setCreating(true)
     setCreateFailed(false)
@@ -657,6 +662,7 @@ function Loaded({
           <Tooltip label={t('page.next')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.next')} onClick={() => { onShift(1) }}><IconChevronRightOutlineRegular size={16} /></Button></Tooltip>
           {onNewBlock && <Button size="md" variant="accent" disabled={placing} onClick={() => {
             const today = columns.find(({ day }) => day.toDateString() === now.toDateString())?.day
+            /* v8 ignore next -- Every calendar mode has at least one day column. */
             newBlock(today ?? columns[0]?.day ?? anchor, 9)
           }}>
             <IconPlusOutlineRegular size={14} />{t('block.new')}
@@ -769,7 +775,7 @@ function Loaded({
                           onResize={(change) => { resizeTask(task, change) }} />}
                       {task.block !== undefined && onEditBlock !== undefined && <Tooltip label={t('block.edit')} portal>
                         <button className={css.editBlock} type="button" aria-label={t('block.editNamed', { title: task.title })}
-                          onClick={() => { if (task.block) onEditBlock(task.block) }}><IconEditOutlineRegular size={14} /></button>
+                          onClick={onEditBlock.bind(undefined, task.block)}><IconEditOutlineRegular size={14} /></button>
                       </Tooltip>}
                       {task.block === undefined && openDue !== undefined && <Tooltip label={t('task.open')} portal>
                         <button className={css.editBlock} type="button" aria-label={t('task.openNamed', { title: task.title })}
@@ -870,7 +876,8 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   ) => Promise<SaveResult>
 }): ReactNode {
   const formId = useId()
-  const linkedTask = draft.block?.taskId
+  const edited = draft.block
+  const linkedTask = edited?.taskId
   const [title, setTitle] = useState(draft.block?.title ?? '')
   const [kind, setKind] = useState<'event' | 'focus'>(draft.block?.kind === 'event' ? 'event' : 'focus')
   const [fields, setFields] = useState<BlockTimeFields>(() => {
@@ -914,11 +921,8 @@ function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete, o
   const close = () => { if (!pending) onClose() }
   return <Sheet open title={t(draft.block ? 'block.edit' : 'block.new')} closeLabel={t('block.cancel')} onClose={close}
     footer={<div className={css.editorActions}>
-      {draft.block !== undefined && onDelete !== undefined && <Button type="button" className={css.deleteBlock}
-        disabled={pending} onClick={() => {
-          const block = draft.block
-          if (block !== undefined) void onDelete(block).then(finish)
-        }}>{t('block.delete')}</Button>}
+      {edited !== undefined && onDelete !== undefined && <Button type="button" className={css.deleteBlock}
+        disabled={pending} onClick={() => { void onDelete(edited).then(finish) }}>{t('block.delete')}</Button>}
       {linkedTask !== undefined && onOpenTask !== undefined && <Button type="button" variant="ghost" disabled={pending}
         onClick={() => { onOpenTask(linkedTask) }}>{t('task.open')}</Button>}
       <Button type="button" className={css.cancelBlock} variant="ghost" disabled={pending} onClick={close}>{t('block.cancelAction')}</Button>
