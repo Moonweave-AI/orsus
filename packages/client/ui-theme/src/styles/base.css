@@ -1,5 +1,7 @@
-/* Base variables referenced by the token sheets and component CSS — font
- * stacks, radii, motion curves, typography roles, and density geometry. Code
+/* Font stacks, legacy aliases of the tokens.css scales (radius, motion, type,
+ * control height), and density geometry. New code reads the `--dsw-*` tokens in
+ * tokens.css; every `--dsx-*`, `--ds-*`, and size-named `--dsw-radius-*` name
+ * below is a LEGACY ALIAS kept until its consumers migrate. Code
  * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
  * back to SimSun otherwise). */
 :root {
@@ -11,31 +13,31 @@
     Menlo, 'PingFang SC', 'Microsoft YaHei UI';
   --ds-font-family-code: var(--dsh-font-family-code-default);
 
-  /* Radii (concentric: inner = outer - inset). */
-  --dsw-radius-xs: 6px;
-  --dsw-radius-sm: 8px;
-  --dsw-radius-md: 10px;
-  --dsw-radius-lg: 12px;
-  --dsw-radius-xl: 16px;
-  --dsw-radius-panel: 16px;
-  --dsw-radius-2xl: 20px;
-  --dsx-radius-2xl: 20px;
-  --dsx-radius-pill: 9999px;
+  /* LEGACY ALIAS radii. Sizes 10/16/20 collapse to the 8/12 steps. */
+  --dsw-radius-xs: var(--dsw-radius-6);
+  --dsw-radius-sm: var(--dsw-radius-8);
+  --dsw-radius-md: var(--dsw-radius-8);
+  --dsw-radius-lg: var(--dsw-radius-12);
+  --dsw-radius-xl: var(--dsw-radius-12);
+  --dsw-radius-panel: var(--dsw-radius-12);
+  --dsw-radius-2xl: var(--dsw-radius-12);
+  --dsx-radius-2xl: var(--dsw-radius-12);
+  --dsx-radius-pill: var(--dsw-radius-full);
 
-  /* Motion. */
-  --dsx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --dsx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --dsx-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dsx-dur-instant: 120ms;
-  --dsx-dur-quick: 160ms;
-  --dsx-dur-std: 220ms;
-  --dsx-dur-calm: 320ms;
-  --dsx-dur-slow: 420ms;
+  /* LEGACY ALIAS motion. */
+  --dsx-ease-out: var(--dsw-ease-out);
+  --dsx-ease-standard: var(--dsw-ease-standard);
+  --dsx-ease-pop: var(--dsw-ease-out);
+  --dsx-dur-instant: var(--dsw-dur-color);
+  --dsx-dur-quick: var(--dsw-dur-move-fast);
+  --dsx-dur-std: var(--dsw-dur-move);
+  --dsx-dur-calm: var(--dsw-dur-move-slow);
+  --dsx-dur-slow: var(--dsw-dur-move-slow);
   --dsx-exit-factor: 0.65;
-  --ds-ease-in-out: var(--dsx-ease-standard);
-  --ds-transition-duration: var(--dsx-dur-std);
-  --ds-transition-duration-fast: var(--dsx-dur-instant);
-  --ds-transition-duration-slow: var(--dsx-dur-calm);
+  --ds-ease-in-out: var(--dsw-ease-standard);
+  --ds-transition-duration: var(--dsw-dur-move);
+  --ds-transition-duration-fast: var(--dsw-dur-color);
+  --ds-transition-duration-slow: var(--dsw-dur-move-slow);
 
   /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
   --dsx-track-display: 0;
@@ -44,10 +46,9 @@
   --dsx-track-kpi: 0;
   --dsx-features: 'cv11', 'ss03';
   --dsx-features-num: 'cv11', 'ss03', 'tnum';
-  --dsx-body-lh: 22px;
+  --dsx-body-lh: var(--dsw-leading-14);
 
   /* Density: html[data-density] re-derives these. */
-  --dsx-h-md: 32px;
   --dsx-row-h: 52px;
   --dsx-table-row-h: 44px;
   --dsx-nav-h: 32px;
@@ -78,7 +79,6 @@
 
 html[data-density='compact'],
 [data-density-scope='compact'] {
-  --dsx-h-md: 28px;
   --dsx-row-h: 44px;
   --dsx-table-row-h: 36px;
   --dsx-nav-h: 28px;
@@ -89,7 +89,6 @@ html[data-density='compact'],
 
 html[data-density='comfortable'],
 [data-density-scope='comfortable'] {
-  --dsx-h-md: 36px;
   --dsx-row-h: 60px;
   --dsx-table-row-h: 52px;
   --dsx-nav-h: 36px;
@@ -98,33 +97,22 @@ html[data-density='comfortable'],
   --dsx-card-pad: 24px;
 }
 
-/* Derived control heights re-resolve wherever a density is applied. */
+/* LEGACY ALIAS control heights; re-resolve wherever a density is applied. */
 :root,
 [data-density-scope] {
-  --dsx-h-sm: calc(var(--dsx-h-md) - 4px);
-  --dsx-h-lg: calc(var(--dsx-h-md) + 8px);
-  --dsx-h-input: calc(var(--dsx-h-md) + 4px);
+  --dsx-h-md: var(--dsw-control-h-md);
+  --dsx-h-sm: var(--dsw-control-h-sm);
+  --dsx-h-lg: var(--dsw-control-h-lg);
+  --dsx-h-input: var(--dsw-control-h-lg);
 }
 
-/* Touch: 40px minimum targets. */
-@media (pointer: coarse) {
-  :root {
-    --dsx-h-md: 40px;
-    --dsx-nav-h: 40px;
+/* Touch: control heights come from tokens.css; rows and nav match them. */
+@media (max-width: 767.98px), (pointer: coarse) {
+  :root,
+  html[data-density],
+  [data-density-scope] {
+    --dsx-nav-h: var(--dsw-control-h-touch);
     --dsx-row-h: 56px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dsx-dur-instant: 80ms;
-    --dsx-dur-quick: 80ms;
-    --dsx-dur-std: 80ms;
-    --dsx-dur-calm: 80ms;
-    --dsx-dur-slow: 80ms;
-    --ds-transition-duration: 80ms;
-    --ds-transition-duration-fast: 80ms;
-    --ds-transition-duration-slow: 80ms;
   }
 }
 
@@ -134,19 +122,32 @@ html[data-density='comfortable'],
 body {
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
-  --dsx-type-display: 650 32px/38px var(--dsw-font-family);
-  --dsx-type-title: 640 24px/30px var(--dsw-font-family);
-  --dsx-type-section: 600 16px/24px var(--dsw-font-family);
-  --dsx-type-card: 600 14px/20px var(--dsw-font-family);
-  --dsx-type-body: 400 14px/22px var(--dsw-font-family);
-  --dsx-type-ui: 500 13px/20px var(--dsw-font-family);
-  --dsx-type-ui-regular: 400 13px/20px var(--dsw-font-family);
-  --dsx-type-meta: 450 12px/16px var(--dsw-font-family);
-  --dsx-type-meta-strong: 600 12px/16px var(--dsw-font-family);
-  --dsx-type-micro: 500 11px/14px var(--dsw-font-family);
-  --dsx-type-kpi: 650 30px/36px var(--dsw-font-family);
-  --dsx-type-kpi-hero: 650 40px/44px var(--dsw-font-family);
-  --dsx-type-mono: 400 12px/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
+  /* Type roles: weight size/line-height family. Weights are 400/500/600 only. */
+  --dsw-type-caption: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
+  --dsw-type-caption-strong: var(--dsw-font-weight-semibold) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
+  --dsw-type-label: var(--dsw-font-weight-medium) var(--dsw-font-size-13)/var(--dsw-leading-13) var(--dsw-font-family);
+  --dsw-type-label-regular: var(--dsw-font-weight-regular) var(--dsw-font-size-13)/var(--dsw-leading-13) var(--dsw-font-family);
+  --dsw-type-body: var(--dsw-font-weight-regular) var(--dsw-font-size-14)/var(--dsw-leading-14) var(--dsw-font-family);
+  --dsw-type-body-strong: var(--dsw-font-weight-semibold) var(--dsw-font-size-14)/var(--dsw-leading-14) var(--dsw-font-family);
+  --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
+  --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
+  --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-32)/var(--dsw-leading-32) var(--dsw-font-family);
+  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
+
+  /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
+  --dsx-type-display: var(--dsw-type-display);
+  --dsx-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-24)/var(--dsw-leading-24) var(--dsw-font-family);
+  --dsx-type-section: var(--dsw-type-heading);
+  --dsx-type-card: var(--dsw-type-body-strong);
+  --dsx-type-body: var(--dsw-type-body);
+  --dsx-type-ui: var(--dsw-type-label);
+  --dsx-type-ui-regular: var(--dsw-type-label-regular);
+  --dsx-type-meta: var(--dsw-type-caption);
+  --dsx-type-meta-strong: var(--dsw-type-caption-strong);
+  --dsx-type-micro: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
+  --dsx-type-kpi: var(--dsw-font-weight-semibold) 30px/36px var(--dsw-font-family);
+  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) 40px/44px var(--dsw-font-family);
+  --dsx-type-mono: var(--dsw-type-mono);
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
   font-feature-settings: var(--dsx-features);
@@ -157,10 +158,11 @@ body {
 }
 
 body:lang(zh) {
-  --dsx-body-lh: 24px;
-  --dsx-type-body: 400 14px/24px var(--dsw-font-family);
-  --dsx-type-title: 640 24px/34px var(--dsw-font-family);
-  --dsx-type-display: 650 32px/44px var(--dsw-font-family);
+  --dsw-leading-14: 24px;
+  --dsw-leading-20: 30px;
+  --dsw-leading-24: 34px;
+  --dsw-leading-32: 44px;
+  --dsx-body-lh: var(--dsw-leading-14);
 }
 
 /* CJK: no italics, no negative tracking. */

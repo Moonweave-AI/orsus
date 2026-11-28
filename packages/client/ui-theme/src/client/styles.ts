@@ -1,4 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
+import tokens from '../styles/tokens.css?inline'
 import base from '../styles/base.css?inline'
 import cornerShape from '../styles/corner-shape.css?inline'
 import designPlatform from '../styles/design-platform.css?inline'
@@ -11,6 +12,7 @@ import shiki from '../styles/shiki.css?inline'
 const PLUGIN_ID = '@moonweaveai/dsh-client-ui-theme'
 
 const STYLES = [
+  ['tokens.css', tokens],
   ['base.css', base],
   ['corner-shape.css', cornerShape],
   ['design-platform.css', designPlatform],

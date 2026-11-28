@@ -19,7 +19,7 @@ body[data-ds-dark-theme] [data-menu-material] {
  * --dsw-elevation-stroke-color re-substitutes cleanly. */
 body,
 body * {
-  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
+  --dsw-elevation-stroke: 0 0 0 var(--dsw-border-width) var(--dsw-elevation-stroke-color);
   --dsw-elevation-panel:
     var(--dsw-elevation-stroke), 0 1px 2px rgb(var(--dsx-shadow-rgb) / 5%), var(--dsx-sh-inset);
   --dsw-elevation-prominent:

@@ -1,0 +1,56 @@
+{
+  "client/ui-chat/src/client/chat/TurnNavigator.module.css": [
+    "dsh-turn-preview-enter"
+  ],
+  "client/ui-layout/src/client/AppFrame.module.css": [
+    "panel-enter"
+  ],
+  "client/ui-layout/src/client/SidePeek.module.css": [
+    "peek-enter"
+  ],
+  "client/ui-primitives/src/Modal.module.css": [
+    "maskIn",
+    "dialogIn"
+  ],
+  "client/ui-primitives/src/Toast.module.css": [
+    "dsh-toast-in"
+  ],
+  "client/ui-primitives/src/Tooltip.module.css": [
+    "tooltip-in"
+  ],
+  "client/ui-primitives/src/Menu.module.css": [
+    "menuIn"
+  ],
+  "client/ui-primitives/src/ConnectionIndicator.module.css": [
+    "indicator-enter"
+  ],
+  "client/ui-primitives/src/ds/EmptyState.module.css": [
+    "settle"
+  ],
+  "client/ui-space/src/client/SpacePage.module.css": [
+    "space-panel-enter",
+    "space-content-enter"
+  ],
+  "client/ui-space/src/client/SpaceTaskPeek.module.css": [
+    "peek-in"
+  ],
+  "client/ui-dockkit/src/components/dockkit.module.css": [
+    "dockHintIn",
+    "dockScrimIn"
+  ],
+  "client/ui-attachment/src/DropOverlay.module.css": [
+    "fade-in"
+  ],
+  "client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css": [
+    "wide-in"
+  ],
+  "client/ui-agent-preset/src/client/AgentPresetSeat.module.css": [
+    "seat-icon-in",
+    "seat-char-in"
+  ],
+  "client/ui-sidebar/src/client/SidebarRoot.module.css": [
+    "wide-in",
+    "rail-in",
+    "rail-fade-in"
+  ]
+}

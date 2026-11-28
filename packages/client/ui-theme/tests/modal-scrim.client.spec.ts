@@ -8,7 +8,7 @@ const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../..
 describe('modal scrims', () => {
   it('defines one light scrim and points the dialog mask token at it', () => {
     const tokens = read('ui-theme/src/styles/design-platform.css')
-    expect(tokens.match(/--dsx-scrim: [^;]+;/g)).toEqual(['--dsx-scrim: rgb(15 23 42 / 16%);'])
+    expect(tokens.match(/--dsx-scrim: [^;]+;/g)).toEqual(['--dsx-scrim: rgb(18 17 15 / 16%);'])
     expect(tokens).toContain('--dsw-alias-bg-mask-1: var(--dsx-scrim);')
   })
 

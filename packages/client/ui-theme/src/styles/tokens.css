@@ -1,0 +1,228 @@
+/* Canonical design tokens: one `--dsw-` family for neutrals, roles, spacing,
+ * type, radius, borders, floating-layer shadows, control heights, and motion.
+ * New code reads only these names. The `--dsx-*`, `--ds-*`, `--dsw-alias-*`,
+ * `--dsw-static-*`, and legacy `--dsw-radius-*` names in base.css and
+ * design-platform.css are LEGACY ALIASES of these tokens, kept so existing
+ * consumers keep rendering until they migrate.
+ *
+ * Non-color tokens live on :root. Color tokens live on body because the dark
+ * theme and accent presets rebind through body attributes. */
+
+:root {
+  /* Spacing: 4px grid. Component padding, gaps, and margins use these steps only. */
+  --dsw-space-0: 0;
+  --dsw-space-1: 4px;
+  --dsw-space-2: 8px;
+  --dsw-space-3: 12px;
+  --dsw-space-4: 16px;
+  --dsw-space-5: 20px;
+  --dsw-space-6: 24px;
+  --dsw-space-8: 32px;
+  --dsw-space-10: 40px;
+  --dsw-space-12: 48px;
+  --dsw-space-16: 64px;
+
+  /* Type scale. 12 captions and dense meta, 13 controls and rows, 14 body,
+   * 16 headings, 20 page titles; 24 and 32 are display sizes for hero text only. */
+  --dsw-font-size-12: 12px;
+  --dsw-font-size-13: 13px;
+  --dsw-font-size-14: 14px;
+  --dsw-font-size-16: 16px;
+  --dsw-font-size-20: 20px;
+  --dsw-font-size-24: 24px;
+  --dsw-font-size-32: 32px;
+  --dsw-font-weight-regular: 400;
+  --dsw-font-weight-medium: 500;
+  --dsw-font-weight-semibold: 600;
+  --dsw-leading-12: 16px;
+  --dsw-leading-13: 20px;
+  --dsw-leading-14: 22px;
+  --dsw-leading-16: 24px;
+  --dsw-leading-20: 28px;
+  --dsw-leading-24: 32px;
+  --dsw-leading-32: 40px;
+
+  /* Radius: 4 inline chips and checkboxes, 6 small controls, 8 controls and
+   * cards, 12 panels, dialogs, and sheets, full for pills and avatars. */
+  --dsw-radius-4: 4px;
+  --dsw-radius-6: 6px;
+  --dsw-radius-8: 8px;
+  --dsw-radius-12: 12px;
+  --dsw-radius-full: 9999px;
+
+  /* Structure lines are always 1px; hierarchy comes from color, not width. */
+  --dsw-border-width: 1px;
+
+  /* Control heights: xs 24, sm 28, md 32, lg 36. md is the density anchor. */
+  --dsw-control-h-touch: 44px;
+  --dsw-control-h-md: 32px;
+
+  /* Motion. Color changes are fast; position and size changes are slower and
+   * decelerate. Menus enter slower than they exit. Reduced motion collapses
+   * every duration and cancels offsets and press scaling. */
+  --dsw-dur-color: 100ms;
+  --dsw-dur-move-fast: 150ms;
+  --dsw-dur-move: 200ms;
+  --dsw-dur-move-slow: 250ms;
+  --dsw-dur-menu-enter: 140ms;
+  --dsw-dur-menu-exit: 90ms;
+  --dsw-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsw-ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1);
+  --dsw-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dsw-press-scale: 0.97;
+  --dsw-enter-offset: 6px;
+  /* Entrances start at this opacity, never at 0, so content stays readable
+   * when the animation clock is paused (hidden window, throttled tab). */
+  --dsw-enter-opacity-from: 0.7;
+  --dsw-menu-scale-from: 0.97;
+}
+
+html[data-density='compact'],
+[data-density-scope='compact'] {
+  --dsw-control-h-md: 28px;
+}
+
+html[data-density='comfortable'],
+[data-density-scope='comfortable'] {
+  --dsw-control-h-md: 36px;
+}
+
+/* Derived heights re-resolve wherever a density is applied. */
+:root,
+[data-density-scope] {
+  --dsw-control-h-xs: max(24px, calc(var(--dsw-control-h-md) - 8px));
+  --dsw-control-h-sm: calc(var(--dsw-control-h-md) - 4px);
+  --dsw-control-h-lg: calc(var(--dsw-control-h-md) + 4px);
+}
+
+/* Narrow windows and coarse pointers: every height becomes the touch size. */
+@media (max-width: 767.98px), (pointer: coarse) {
+  :root,
+  html[data-density],
+  [data-density-scope] {
+    --dsw-control-h-md: var(--dsw-control-h-touch);
+    --dsw-control-h-xs: var(--dsw-control-h-touch);
+    --dsw-control-h-sm: var(--dsw-control-h-touch);
+    --dsw-control-h-lg: var(--dsw-control-h-touch);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dsw-dur-color: 1ms;
+    --dsw-dur-move-fast: 1ms;
+    --dsw-dur-move: 1ms;
+    --dsw-dur-move-slow: 1ms;
+    --dsw-dur-menu-enter: 1ms;
+    --dsw-dur-menu-exit: 1ms;
+    --dsw-press-scale: 1;
+    --dsw-enter-offset: 0px;
+    --dsw-menu-scale-from: 1;
+  }
+}
+
+/* Shared enter animations. Every keyframe set starts at a visible opacity;
+ * tokens.client.spec.ts rejects `opacity: 0` in any `*enter*` keyframes. */
+@keyframes dsw-enter {
+  from { opacity: var(--dsw-enter-opacity-from); transform: translateY(var(--dsw-enter-offset)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dsw-enter-menu {
+  from { opacity: var(--dsw-enter-opacity-from); transform: scale(var(--dsw-menu-scale-from)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dsw-exit-menu {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(var(--dsw-menu-scale-from)); }
+}
+
+.dsw-enter {
+  animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
+}
+
+.dsw-enter-menu {
+  animation: dsw-enter-menu var(--dsw-dur-menu-enter) var(--dsw-ease-out) both;
+}
+
+.dsw-exit-menu {
+  animation: dsw-exit-menu var(--dsw-dur-menu-exit) var(--dsw-ease-standard) both;
+}
+
+body {
+  /* Neutral ramp: warm, untinted gray (hue near 60 degrees, chroma under 0.01).
+   * Do not use stops directly in components; use the role tokens below. */
+  --dsw-gray-0: #ffffff;
+  --dsw-gray-50: #f8f7f4;
+  --dsw-gray-100: #f3f2ee;
+  --dsw-gray-150: #edebe6;
+  --dsw-gray-200: #e5e3dd;
+  --dsw-gray-300: #d6d3cb;
+  --dsw-gray-400: #b0ada5;
+  --dsw-gray-450: #9a968e;
+  --dsw-gray-500: #8a867e;
+  --dsw-gray-600: #66625b;
+  --dsw-gray-700: #4b4843;
+  --dsw-gray-800: #34322e;
+  --dsw-gray-850: #2a2926;
+  --dsw-gray-875: #262522;
+  --dsw-gray-900: #1d1c1a;
+  --dsw-gray-925: #181715;
+  --dsw-gray-950: #121110;
+  --dsw-gray-1000: #000000;
+
+  /* Surface roles: canvas < surface < raised; sunken wells; elevated floating layers. */
+  --dsw-bg-canvas: var(--dsw-gray-50);
+  --dsw-bg-surface: var(--dsw-gray-0);
+  --dsw-bg-raised: var(--dsw-gray-0);
+  --dsw-bg-sunken: #f0eee9;
+  --dsw-bg-elevated: var(--dsw-gray-0);
+
+  /* Text roles. text-3 holds 4.5:1 on canvas, surface, and sunken in both themes. */
+  --dsw-text-1: var(--dsw-gray-900);
+  --dsw-text-2: var(--dsw-gray-700);
+  --dsw-text-3: var(--dsw-gray-600);
+  --dsw-text-disabled: var(--dsw-gray-500);
+
+  /* Interaction and line roles; translucent so they sit on any surface. */
+  --dsw-state-hover: rgb(29 28 26 / 5%);
+  --dsw-state-selected: rgb(29 28 26 / 8%);
+  --dsw-state-pressed: rgb(29 28 26 / 11%);
+  --dsw-border-subtle: rgb(29 28 26 / 7%);
+  --dsw-border-default: rgb(29 28 26 / 12%);
+  --dsw-border-strong: rgb(29 28 26 / 20%);
+
+  /* Shadows belong to floating layers only; cards and panels use a border. */
+  --dsw-shadow-rgb: 29 28 26;
+  --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 8%);
+  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 16%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 8%);
+  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 20%);
+  --dsw-shadow-toast: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 22%);
+}
+
+body[data-ds-dark-theme] {
+  --dsw-bg-canvas: var(--dsw-gray-950);
+  --dsw-bg-surface: var(--dsw-gray-925);
+  --dsw-bg-raised: var(--dsw-gray-900);
+  --dsw-bg-sunken: #0d0c0b;
+  --dsw-bg-elevated: var(--dsw-gray-875);
+
+  --dsw-text-1: var(--dsw-gray-100);
+  --dsw-text-2: var(--dsw-gray-400);
+  --dsw-text-3: var(--dsw-gray-450);
+  --dsw-text-disabled: var(--dsw-gray-600);
+
+  --dsw-state-hover: rgb(243 242 238 / 5%);
+  --dsw-state-selected: rgb(243 242 238 / 8%);
+  --dsw-state-pressed: rgb(243 242 238 / 11%);
+  --dsw-border-subtle: rgb(243 242 238 / 7%);
+  --dsw-border-default: rgb(243 242 238 / 12%);
+  --dsw-border-strong: rgb(243 242 238 / 20%);
+
+  --dsw-shadow-rgb: 0 0 0;
+  --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 35%);
+  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 60%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 35%);
+  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 70%);
+  --dsw-shadow-toast: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 65%);
+}
