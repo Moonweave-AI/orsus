@@ -223,3 +223,16 @@ it('counts one planned milestone and one unreadable item, and offers the task li
   fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
   expect(onTasks).toHaveBeenCalledTimes(2)
 })
+
+it('counts unreadable prerequisites and mappings once and ignores shared-phase self links and unreadable dates', () => {
+  const state = plan()
+  const shared = project(['a'], { phases: [
+    { id: 'research', title: 'Research', state: 'in_progress', taskIds: ['a'], taskCounts: counts },
+    { id: 'publish', title: 'Publish', state: 'not_started', taskIds: ['a'], taskCounts: counts },
+  ] as object as ProjectOverview['phases'], milestones: [{ id: 'release', title: 'Release', acceptedAt: null,
+    taskIds: ['hidden'], taskCounts: counts, state: 'not_started' }] })
+  const result = projectMap({ project: shared, tasks: [task('a')], relations: [relation('a', ['hidden']), relation('other', ['a'])],
+    plan: state, pages: [page('a', 'not a date')] })
+  expect(result).toMatchObject({ unavailable: 1, edges: [], dates: null })
+  expect(result.nodes.find(node => node.id === 'task:a')).toMatchObject({ dueAt: null, cycle: false })
+})
