@@ -276,7 +276,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:154`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:155`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -2153,7 +2153,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:70`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:72`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
