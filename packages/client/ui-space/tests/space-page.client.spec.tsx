@@ -1711,7 +1711,7 @@ it('keeps accepted and closed attempt history separate from the task current sta
     const accepted = store.getSnapshot().snapshot!
     expect(accepted.pages.find(page => page.id === taskId)?.status).toBe('done')
     // The durable submission label stays unchanged; the rendered outcome must use its acceptance.
-    expect(accepted.runs.find(run => run.id === first.run.id)).toMatchObject({ phase: 'submitted', stageLabel: '待验收' })
+    expect(accepted.runs.find(run => run.id === first.run.id)).toMatchObject({ phase: 'submitted', stageLabel: null })
     expect(history().getByText(zh['run.accepted'])).toBeTruthy()
     expect(history().queryByText(zh['agent.workspace.phase.submitted'])).toBeNull()
     expect(history().queryByText('待验收')).toBeNull()

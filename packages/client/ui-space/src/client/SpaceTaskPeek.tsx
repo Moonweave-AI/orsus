@@ -395,7 +395,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                   : <WorkRunMetrics t={t} useResource={useResource} spaceId={screen.spaceId}
                     actorId={screen.actorId ?? 'owner'} taskId={taskId} run={run}
                     acceptedAt={acceptance?.acceptedAt} executing={executing} />}
-                {run.stageLabel === '' || run.stageLabel === label || accepted ? null : <p>{run.stageLabel}</p>}
+                {!run.stageLabel || run.stageLabel === label || accepted ? null : <p>{run.stageLabel}</p>}
                 {!workLayout || run.submissionNote === null ? null : <p>{run.submissionNote}</p>}
                 {run.failure === null ? null : workLayout && run.failure.code === 'CONTEXT_WINDOW_EXCEEDED'
                   ? <div><p className={css.failure} role="alert">{t('work.task.contextLimit')}</p>

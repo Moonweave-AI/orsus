@@ -3829,7 +3829,7 @@ export default class SpaceRegistry extends Service {
           : this.candidateEvidence(run, meta, actorId, { expectedCandidateId: meta.candidateId ?? null })
         this.stageCandidate(tx, candidate, meta)
         const now = new Date().toISOString(), { id, ...body } = run
-        const next = { ...body, revision: body.revision + 1, phase: 'submitted' as const, stageLabel: '待验收',
+        const next = { ...body, revision: body.revision + 1, phase: 'submitted' as const, stageLabel: null,
           submissionNote: note, sessionSeqTo: seqTo ?? body.sessionSeqTo }
         tx.table('runs').put(id, next)
         tx.table('stage_events').put(randomUUID(), { runId, phase: 'submitted', at: now })
