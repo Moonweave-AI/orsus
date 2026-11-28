@@ -234,3 +234,113 @@ it('fixes a dragged node until the user releases it', async () => {
   fireEvent.click(screen.getByRole('button', { name: en['work.graph.release'] }))
   expect(chart.setOption.mock.lastCall?.[0].series[0].data[0]).not.toHaveProperty('fixed')
 })
+
+const nodeEvent = (dataIndex: number, extra: object = {}): ECElementEvent => ({ componentType: 'series', seriesType: 'graph',
+  dataType: 'node', dataIndex, ...extra }) as object as ECElementEvent
+
+it('pins, relabels, and relayouts the graph from its toolbar and every roam key', async () => {
+  const onExpand = vi.fn()
+  const source: ProjectForceModel = { nodes: model().nodes.map(item => ({ ...item, description: item.title })),
+    edges: model().edges.map(edge => ({ ...edge, label: 'Depends on' })) }
+  render(<SpaceProjectForceGraph model={source} selected="a" t={t} onSelect={vi.fn()} onExpand={onExpand} />)
+  await waitFor(() => { expect(screen.getByRole('button', { name: en['projectGraph.relayout'] }).hasAttribute('disabled')).toBe(false) })
+  act(() => { chart.events.get('dblclick')?.(nodeEvent(1)) })
+  expect(onExpand.mock.calls).toEqual([['b']])
+  act(() => {
+    chart.events.get('dblclick')?.(nodeEvent(9))
+    chart.events.get('dblclick')?.(nodeEvent(0, { dataType: 'edge' }))
+    chart.events.get('click')?.(nodeEvent(0, { componentType: 'title' }))
+    chart.events.get('click')?.(nodeEvent(9))
+  })
+  expect(onExpand).toHaveBeenCalledTimes(1)
+  const fixed = (): unknown => chart.setOption.mock.lastCall?.[0].series[0].data[0]
+  fireEvent.click(screen.getByRole('button', { name: en['work.graph.pin'] }))
+  expect(fixed()).toMatchObject({ fixed: true })
+  fireEvent.click(screen.getByRole('button', { name: en['work.graph.releaseAll'] }))
+  expect(fixed()).not.toHaveProperty('fixed')
+  const labels = screen.getByRole('button', { name: en['projectGraph.edgeLabels'] })
+  fireEvent.click(labels)
+  expect(labels.getAttribute('aria-pressed')).toBe('true')
+  expect(chart.setOption.mock.lastCall?.[0]).toMatchObject({ series: [{ edgeLabel: { show: true } }] })
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.zoomOut'] }))
+  expect(chart.dispatchAction).toHaveBeenLastCalledWith({ type: 'graphRoam', seriesId: 'project-force', zoom: 0.8, originX: 400, originY: 220 })
+  const region = screen.getByRole('region', { name: en['workbench.projectMap.graph'] })
+  const roams: readonly [string, object][] = [['ArrowLeft', { dx: 40, dy: 0 }], ['ArrowUp', { dx: 0, dy: 40 }],
+    ['ArrowDown', { dx: 0, dy: -40 }], ['+', { zoom: 1.25 }], ['=', { zoom: 1.25 }], ['-', { zoom: 0.8 }], ['Home', { dx: 100, dy: 20 }]]
+  for (const [key, action] of roams) {
+    expect(fireEvent.keyDown(region, { key })).toBe(false)
+    expect(chart.dispatchAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'graphRoam', ...action }))
+  }
+  chart.dispatchAction.mockClear()
+  expect(fireEvent.keyDown(region, { key: 'Tab' })).toBe(true)
+  expect(chart.dispatchAction).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: en['work.graph.pin'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.relayout'] }))
+  await waitFor(() => { expect(echarts.init).toHaveBeenCalledTimes(2) })
+  expect(chart.dispose).toHaveBeenCalledTimes(1)
+  expect(fixed()).not.toHaveProperty('fixed')
+})
+
+it('reports a repaint or resize failure and releases the failed chart', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  render(<SpaceProjectForceGraph model={model()} selected={null} t={t} onSelect={vi.fn()} />)
+  await waitFor(() => { expect(echarts.init).toHaveBeenCalledTimes(1) })
+  chart.resize.mockImplementationOnce(() => { throw new Error('Resize failed') })
+  act(() => { resizes[0]!.callback([], resizes[0]!) })
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(chart.dispose).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: en['reference.retry'] }))
+  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull(); expect(echarts.init).toHaveBeenCalledTimes(2) })
+  chart.setOption.mockImplementationOnce(() => { throw new Error('Repaint failed') })
+  act(() => { themes.findLast(observer => observer.observe.mock.calls.length === 2)!.callback([], themes[0]!) })
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(chart.dispose).toHaveBeenCalledTimes(2)
+})
+
+it('leaves node positions unchanged when a drag cannot be located', async () => {
+  const current = model()
+  render(<SpaceProjectForceGraph model={current} selected={null} t={t} onSelect={vi.fn()} />)
+  await waitFor(() => { expect(echarts.init).toHaveBeenCalledTimes(1) })
+  const original = { getModel: chart.getModel, convertFromPixel: chart.convertFromPixel }
+  const drag = (dataIndex = 0, extra: object = { event: { offsetX: 100, offsetY: 100 } }, end = true): void => {
+    act(() => {
+      chart.events.get('mousedown')?.(nodeEvent(dataIndex, extra))
+      chart.dragEvents.get('drag')?.()
+      if (end) chart.dragEvents.get('dragend')?.({ offsetX: 130, offsetY: 90 })
+    })
+  }
+  drag(0, {})
+  drag(9)
+  const unreadable: readonly unknown[] = [undefined, () => null, () => ({}), () => ({ getSeriesByIndex: () => null }),
+    () => ({ getSeriesByIndex: () => ({}) }), () => ({ getSeriesByIndex: () => ({ preservedPoints: null }) }),
+    () => ({ getSeriesByIndex: () => ({ preservedPoints: { a: [Infinity, 0] } }) })]
+  for (const getModel of unreadable) { Reflect.set(chart, 'getModel', getModel); drag() }
+  Reflect.set(chart, 'getModel', original.getModel)
+  chart.convertFromPixel = () => [Number.NaN, 0]
+  drag()
+  // The pointer converts on press but not on release.
+  chart.convertFromPixel = original.convertFromPixel
+  drag(0, undefined, false)
+  chart.convertFromPixel = () => [Number.NaN, 0]
+  act(() => { chart.dragEvents.get('dragend')?.({ offsetX: 1, offsetY: 1 }) })
+  expect(chart.points.a).toEqual([10, 20])
+  expect(chart.setOption).toHaveBeenCalledTimes(1)
+})
+
+it('skips unmeasurable shapes when fitting and keeps the view when none can be measured', async () => {
+  render(<SpaceProjectForceGraph model={model()} selected={null} t={t} onSelect={vi.fn()} />)
+  await waitFor(() => { expect(echarts.init).toHaveBeenCalledTimes(1) })
+  const display = chart.getZr().storage.getDisplayList()[0]!
+  chart.dispatchAction.mockClear()
+  display.ignore = true
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.fit'] }))
+  display.ignore = false
+  const rect = display.getBoundingRect()
+  rect.x = Number.NaN
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.fit'] }))
+  expect(chart.dispatchAction.mock.calls.map(([action]) => action.type)).toEqual(['hideTip', 'hideTip'])
+  rect.x = 100
+  chart.getOption = () => ({}) as ReturnType<typeof chart.getOption>
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.fit'] }))
+  expect(chart.dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ zoom: 1.8 }))
+})

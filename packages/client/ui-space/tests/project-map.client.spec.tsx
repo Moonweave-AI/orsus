@@ -205,3 +205,21 @@ it('shows deadline facts alongside a separate lane for tasks without dates', () 
   expect(within(timeline).getByRole('img', { name: /^Due / })).toBeTruthy()
   expect(within(timeline).getByText(en['workbench.projectMap.dependencyOrder'])).toBeTruthy()
 })
+
+it('counts one planned milestone and one unreadable item, and offers the task list with either locked view', () => {
+  const onTasks = vi.fn()
+  const view = render(<SpaceProjectMap project={project(['a', 'hidden'], { progress: { accepted: 0, planned: 1, ratio: 0 } })}
+    tasks={[task('a')]} relations={[]} plan={undefined} pages={[]} t={t} onTask={vi.fn()} onTasks={onTasks} />)
+  expect(screen.getByText(t('workbench.acceptedProgress.one', { accepted: 0, planned: 1 }))).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe(t('workbench.projectMap.unavailable.one', { count: 1 }))
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.graph'] }))
+  expect(screen.getByText(en['projectGraph.failed'])).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
+  view.rerender(<SpaceProjectMap lockedView="gantt" project={project(['hidden', 'removed'])} tasks={[]} relations={[]}
+    plan={undefined} pages={[]} t={t} onTask={vi.fn()} onTasks={onTasks} />)
+  expect(screen.getByText(en['workbench.projectMap.empty'])).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe(t('workbench.projectMap.unavailable', { count: 2 }))
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
+  expect(onTasks).toHaveBeenCalledTimes(2)
+})

@@ -144,3 +144,48 @@ it.each(['direct', 'project-browser', 'content-browser', 'text-only'] as const)(
       else Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeRect)
     }
   })
+
+it('reports a failed mention lookup, retries it, and opens stored references through their owners', async () => {
+  const url = contentReferenceLink({ type: 'page', spaceId: 'space', pageId: 'source' })
+  const project = projectLink('space', 'project', 'src/main.ts', 'file')
+  const rangeRect = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 120, 20) })
+  try {
+    let offline = true
+    const opened: unknown[] = []
+    render(<SpaceDocumentEditor {...props([{ id: 'prose', type: 'paragraph', text: `Before [file](${project}) [page](${url}) @Source` }], [])}
+      textOnly
+      loadContentReferences={async () => {
+        if (offline) throw new Error('Reference index offline')
+        return { candidates: [{ label: 'Source', url, kind: 'session' as const, description: 'Retained run' }], truncated: false }
+      }}
+      onOpenProject={(reference) => { opened.push(reference.path) }}
+      onOpenReference={async (target) => { opened.push(target); throw new Error('The reference moved') }} />)
+    fireEvent.click(screen.getByRole('link', { name: 'file' }))
+    await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'page' })) })
+    expect(opened).toEqual(['src/main.ts', url])
+    expect(screen.getByRole('alert').textContent).toBe('The reference moved')
+    await act(async () => {
+      editor().focus()
+      editor().update(() => {
+        const paragraph = $getRoot().getFirstChildOrThrow()
+        if (!$isElementNode(paragraph)) throw new Error('Paragraph missing')
+        const text = paragraph.getLastChildOrThrow()
+        if (!$isTextNode(text)) throw new Error('Text missing')
+        text.select(text.getTextContentSize(), text.getTextContentSize())
+      }, { discrete: true })
+    })
+    const retry = await screen.findByRole('button', { name: en['editor.retry'] })
+    expect(screen.getByRole('alert').textContent).toContain('Reference index offline')
+    offline = false
+    await act(async () => { fireEvent.click(retry) })
+    const option = await screen.findByRole('option', { name: /Source/ })
+    expect(option.textContent).toContain('Retained run')
+    fireEvent.mouseEnter(option)
+    expect(option.getAttribute('aria-selected')).toBe('true')
+  } finally {
+    cleanup()
+    if (rangeRect === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeRect)
+  }
+})
