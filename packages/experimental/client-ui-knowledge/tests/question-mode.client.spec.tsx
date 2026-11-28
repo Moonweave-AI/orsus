@@ -87,6 +87,23 @@ describe('knowledge questions', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
+  it('scrolls the newest turn and a revealed source into view when the browser can scroll', async () => {
+    const scroll = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+    try {
+      setup()
+      submit()
+      await screen.findByRole('status', { name: en['aria.answer'] })
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      scroll.mockClear()
+      fireEvent.click(screen.getByRole('button', { name: 'Show source 1' }))
+      expect(scroll).toHaveBeenCalledOnce()
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole('list', { name: en['aria.citations'] }).firstElementChild)
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
   it('submits an example and opens the real IDs returned by save and task', async () => {
     const { remote, open } = setup(port(), '')
     fireEvent.click(screen.getByRole('button', { name: en['example.launch'] }))

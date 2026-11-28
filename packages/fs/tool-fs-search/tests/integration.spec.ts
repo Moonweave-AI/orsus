@@ -11,7 +11,7 @@
 
 import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
+import { existsSync, symlinkSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ import { ToolCallId } from '@moonweaveai/dsh-llm'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/dsh-tools'
 import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
 import * as ToolFsSearch from '@moonweaveai/dsh-tool-fs-search'
 
 const testToolSignal = new AbortController().signal
@@ -72,6 +73,38 @@ describe('search tools over the real subprocess service + the packaged rg', () =
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true })
+  })
+
+  describe('for a Session with a read denial', () => {
+    beforeEach(async () => {
+      // The policy only registers its mode projection here; read restrictions do not consult projected state.
+      ctx.provide('sessionProjections', { register: () => () => {}, stateOf: () => undefined } as never)
+      await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: dir })
+      ctx.sandboxPolicy.restrictReads(() => ({ roots: [join(dir, 'src')], files: [], allow: [] }))
+    })
+
+    it('omits denied files from glob and grep results and keeps the rest', async () => {
+      const paths = text(await call('glob', { pattern: '**/*.ts' }, agent())).split('\n')
+      expect(paths).toContain('.hidden.ts')
+      expect(paths.some(path => path.startsWith('src'))).toBe(false)
+      const output = text(await call('grep', { pattern: 'alpha' }, agent()))
+      expect(output).toContain('notes.md')
+      expect(output).not.toContain('alpha.ts')
+    })
+
+    it('refuses a search root inside the denial, whether named directly or through a symlink', async () => {
+      symlinkSync(join(dir, 'src'), join(dir, 'link'))
+      for (const [tool, args] of [
+        ['glob', { pattern: '*.ts', path: 'src' }],
+        ['grep', { pattern: 'alpha', path: 'src' }],
+        ['grep', { pattern: 'alpha', path: 'link' }],
+      ] as const) {
+        const result = await call(tool, args, agent())
+        expect(result.isError).toBe(true)
+        expect(result.error).toMatchObject({ info: { code: 'SEARCH_FAILED' } })
+        expect(text(result)).toContain('may not search Harness secret or state files')
+      }
+    })
   })
 
   describe('glob', () => {

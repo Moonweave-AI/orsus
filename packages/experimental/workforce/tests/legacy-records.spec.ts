@@ -95,4 +95,32 @@ describe('stored lifecycle records', () => {
     expect(progress.table('assembly_progress').get('req-1')).toMatchObject({ template })
     await progress.close()
   })
+
+  it('lists records oldest hire first with ties broken by resident id, and reports no assembly for a resident without a persona page', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk)
+    const ids = [
+      (await first.ctx.residents.provision(provisionRequest('Ada'), approval)).id,
+      (await first.ctx.residents.provision(provisionRequest('Bob'), approval)).id,
+      (await first.ctx.residents.provision(provisionRequest('Cy'), approval)).id,
+    ]
+    await first.ctx.fiber.dispose()
+    const record = (residentId: WorkforceRecord['residentId'], hiredAt: number): WorkforceRecord => ({
+      residentId, state: 'probation', kind: 'standing', role: 'Analyst', circleId: CircleId('circle'),
+      requisitionId: RequisitionId(`req-${residentId}`), hiredAt, since: hiredAt,
+      probation: { passRate: 0, evaluated: 4, passed: false, threshold: 0.75 },
+      history: [{ kind: 'transition', seq: 1, from: 'assembly', to: 'probation', at: hiredAt,
+        by: { kind: 'human', principal: 'owner' }, approvalRequestId: 'decision-1' }],
+    })
+    const [late, tieB, tieA] = [record(ids[0]!, 9), record(ids[1]!, 3), record(ids[2]!, 3)]
+    const tied = [tieA, tieB].sort((a, b) => a.residentId.localeCompare(b.residentId))
+    await seeded(disk, async (ctx) => {
+      const domain = await ctx.storageDomain.open(workforceRecordDomainSpec)
+      for (const row of [late, tieB, tieA]) await domain.table('records').put(row.residentId, row)
+      await domain.close()
+    })
+    const { ctx } = await restarted(disk)
+    expect(ctx.workforce.records()).toEqual([...tied, late])
+    expect(ctx.workforce.assembling(ids[0]!)).toBe(false)
+  })
 })

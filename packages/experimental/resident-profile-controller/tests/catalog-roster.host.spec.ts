@@ -54,6 +54,20 @@ describe('plugin catalog classification', () => {
     ])
   })
 
+  it('carries the package title for a toolless module only when the host has a base URL and the package declares one', async () => {
+    const rows = [{ moduleName: 'preset/silent', enabled: true }, { moduleName: 'preset/plain', enabled: true }]
+    const metaOf = (module: string, base: string) => module === 'preset/silent' ? { title: { en: `Silent ${base}` } } : undefined
+    const withMeta = { ...services(rows), pluginPackages: { metaOf } }
+    const hosted = { get: (name: string) => (withMeta as Record<string, unknown>)[name], baseUrl: 'file:///host/' }
+    const titled = await readPluginCatalog(hosted as Partial<Context> as Context, 'resident', [])
+    expect(titled.unavailable.filter(item => item.kind === 'preset')).toEqual([
+      { id: 'preset/plain', kind: 'preset', reason: 'no-attested-tools' },
+      { id: 'preset/silent', kind: 'preset', reason: 'no-attested-tools', title: { en: 'Silent file:///host/' } },
+    ])
+    const untitled = await readPluginCatalog(context(withMeta), 'resident', [])
+    expect(untitled.unavailable.filter(item => item.kind === 'preset').every(item => !('title' in item))).toBe(true)
+  })
+
   it('is unavailable without the preset registry, the tool registry, or a usable preset', async () => {
     const refusal = { code: 'resident-profile/agent-unavailable' }
     await expect(readPluginCatalog(context({}), 'resident', [])).rejects.toMatchObject(refusal)

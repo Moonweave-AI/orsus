@@ -95,6 +95,20 @@ describe('ui-settings-general shell', () => {
     expect(c.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe(prior)
   }, COLD_BOOT_TIMEOUT_MS)
 
+  it('opens a named Settings section for other plugins and hosts the page in the node the main pane attaches', async ({ start }) => {
+    const c = await start()
+    const navigation = c.ctx.get('settingsNavigation')!
+    navigation.openSection('general')
+    expect(c.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('settings')
+    const main = c.ctx.slots.entries('main').find(entry => entry.options.key === 'settings')!
+    const { attach } = (main.inject as () => { attach: (node: HTMLDivElement | null) => void })()
+    const node = document.createElement('div')
+    attach(node)
+    expect(injectedOf(c).pageHost!.getSnapshot()).toBe(node)
+    attach(null)
+    expect(injectedOf(c).pageHost!.getSnapshot()).toBeNull()
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('projects the section ledger: product sections in order, defaults for bare rows, stable snapshots', async ({ start }) => {
     const c = await start()
     const { sections } = injectedOf(c).hooks

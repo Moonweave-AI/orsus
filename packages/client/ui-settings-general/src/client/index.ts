@@ -172,6 +172,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('settings.general.item', () => {
     const refresh = (): void => {
       generalItems.set(ctx.slots.entries('settings.general.item')
+        /* v8 ignore next -- list-slot registration requires id (SlotCore rejects an entry without one) */
         .flatMap(entry => entry.options.id === undefined ? [] : [entry.options.id]))
     }
     refresh()

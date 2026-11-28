@@ -264,8 +264,8 @@ describe.skipIf(process.platform === 'win32')('snapshots of a repository whose c
     return { root, marker, program }
   }
 
-  async function snapshot(root: string): Promise<string> {
-    const { git: command } = await runner()
+  async function snapshot(root: string, limits?: { timeoutMs: number; outputMaxBytes: number }): Promise<string> {
+    const { git: command } = await runner(limits)
     const store = await scratchDir('dsh-git-planted-store-', cleanups)
     const workspace = await locateGitWorkspace(command, root, () => Promise.resolve(store), signal)
     if (workspace === null) throw new Error('fixture is a repository')
@@ -324,5 +324,43 @@ describe.skipIf(process.platform === 'win32')('snapshots of a repository whose c
     await rm(marker, { force: true })
     await snapshot(root)
     expect(await ran(marker)).toBe('')
+  })
+
+  /** A repository whose `nested` directory is recorded as a gitlink to a repository of its own. */
+  async function withGitlink(): Promise<{ root: string; nested: string }> {
+    const { root } = await planted()
+    const nested = join(root, 'nested')
+    await mkdir(nested)
+    git(nested, 'init', '-q', '-b', 'main')
+    await writeFile(join(nested, 'inner.txt'), 'one\n')
+    git(nested, 'add', 'inner.txt')
+    git(nested, 'commit', '-q', '-m', 'inner')
+    git(root, '-c', 'advice.addEmbeddedRepo=false', 'add', 'nested')
+    git(root, 'commit', '-q', '-m', 'gitlink')
+    return { root, nested }
+  }
+
+  it('refuses to snapshot when the configured programs or the index listing exceed the output cap', async () => {
+    const limits = { timeoutMs: 30_000, outputMaxBytes: 512 }
+    const configured = await planted()
+    git(configured.root, 'config', `filter.${'x'.repeat(600)}.clean`, 'cat')
+    await expect(snapshot(configured.root, limits)).rejects.toThrow(/git config in .* exceeded the configured output cap/)
+    const listed = await planted()
+    for (let index = 0; index < 20; index++) await writeFile(join(listed.root, `${'f'.repeat(40)}-${index}.txt`), 'x\n')
+    git(listed.root, 'add', '.')
+    await expect(snapshot(listed.root, limits)).rejects.toThrow(/git ls-files in .* exceeded the configured output cap/)
+  })
+
+  it('skips a gitlink whose directory has no repository of its own, and reports a gitlink it cannot inspect', async () => {
+    const missing = await withGitlink()
+    await rm(join(missing.nested, '.git'), { recursive: true })
+    expect(await snapshot(missing.root)).toMatch(/^[0-9a-f]{40,64}$/)
+    const unreadable = await withGitlink()
+    await chmod(unreadable.nested, 0o000)
+    try {
+      await expect(snapshot(unreadable.root)).rejects.toThrow(/EACCES|permission denied/i)
+    } finally {
+      await chmod(unreadable.nested, 0o755)
+    }
   })
 })

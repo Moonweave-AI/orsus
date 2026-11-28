@@ -61,6 +61,7 @@ function setup(bound = true) {
     readOwner: () => ({ kind: 'space-member', spaceId: brandString(persona.spaceId), principalId: brandString(owner.principal) }),
   })
   ctx.provide('agentPresets', { list: () => Promise.resolve([{ id: 'resident' }, { id: 'unusable', broken: 'Bad preset' }]) } as never)
+  ctx.provide('skills', { list: () => Promise.resolve([{ name: 'review' }]) } as never)
   const mount = () => ctx.plugin({ apply: registerCharterAccess })
   const verify = (approval: ApprovalRef = request, page = persona) =>
     resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, page)
@@ -119,6 +120,16 @@ describe('resident charter verification', () => {
     const presets = resolvers.find(resolver => resolver.hasPreset !== undefined)
     expect(await presets?.hasPreset?.('resident')).toBe(true)
     expect(await presets?.hasPreset?.('unusable')).toBe(false)
+    const skills = resolvers.find(resolver => resolver.hasSkill !== undefined)
+    expect(await skills?.hasSkill?.('review')).toBe(true)
+    expect(await skills?.hasSkill?.('absent')).toBe(false)
+  })
+
+  it('refuses a decided draft that names no operation', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.item = { ...fixture.values.item, basis: {} }
+    expect(fixture.verify()).toBe('request-not-granted')
   })
 })
 
