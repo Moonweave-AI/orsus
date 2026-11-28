@@ -1546,12 +1546,10 @@ export default class SpaceRegistry extends Service {
     authorize: () => void): Promise<Stored<RevisionRecord>> {
     const { runId, pageId, expectedHeadId, text } = input
     const check = (): string => {
-      this.assertDirectoryRunOpen(runId)
+      const authorizedBy = this.openDirectoryRunAuthorizer(runId)
       const set = this.getRunWorkSet(runId)
       this.assertWorkSetPage(set.id, pageId, 'write')
       authorize()
-      const { authorizedBy } = set
-      if (authorizedBy === null) throw new SpaceStateError('page/forbidden', 'the run is no longer authorized')
       this.assertPageAction(pageId, authorizedBy, 'write')
       this.assertNoOutsideReference(this.requireExecutionWorkSet(set.id), pageId, text)
       return authorizedBy
@@ -4816,6 +4814,11 @@ export default class SpaceRegistry extends Service {
    * @throws SpaceStateError naming the condition that closed access.
    */
   assertDirectoryRunOpen(runId: string): void {
+    this.openDirectoryRunAuthorizer(runId)
+  }
+
+  /** The person whose access an open directory run uses; throws as {@link assertDirectoryRunOpen} does. */
+  private openDirectoryRunAuthorizer(runId: string): string {
     const run = this.requireRun(runId)
     if (run.assigneeSource !== 'directory' || run.phase !== 'running' || run.endedAt !== null) {
       throw new SpaceStateError('page/forbidden', 'the run is not running')
@@ -4835,6 +4838,7 @@ export default class SpaceRegistry extends Service {
     this.requireEditor(run.spaceId, authorizedBy)
     this.assertPageAction(run.taskPageId, authorizedBy, 'read')
     this.assertPageAction(run.taskPageId, authorizedBy, 'write')
+    return authorizedBy
   }
 
   /**

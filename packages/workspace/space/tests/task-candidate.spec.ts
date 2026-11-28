@@ -1359,3 +1359,49 @@ it('refreshes downstream evidence from a sparse receipt only after its exact rev
   expect(restored.getAcceptanceDecision(attempt.runId)).toEqual(retainedDecision)
   expect(restored.getAcceptanceDecision(consumer.runId)).toBeUndefined()
 })
+
+async function submittedAttempt() {
+  const { registry, pool, ctx } = await boot(), space = await registry.createSpace('Stored selection')
+  const output = await registry.createPage({ spaceId: space.id, title: 'Output', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Retained output' })
+  const attempt = await task(registry, space.id, 'Producer', output.page.id)
+  await register(registry, attempt.runId, output.page.id, output.revision.id)
+  await registry.submitRun(attempt.runId)
+  return { registry, pool, ctx, space, attempt, candidate: selected(registry, attempt.taskId) }
+}
+
+it.each(['no task agreement row', 'an agreement without a selector'])('selects evidence over stored data with %s', async (stored) => {
+  const { pool, ctx, attempt, candidate } = await submittedAttempt()
+  await ctx.fiber.dispose()
+  const rows = pool.media.get('space')?.tables.get('task_meta')
+  if (rows === undefined) throw new Error('The task agreement table is required')
+  if (stored === 'no task agreement row') rows.delete(attempt.taskId)
+  else {
+    const { candidateId: _candidateId, ...meta } = taskMetaRecord.parse(rows.get(attempt.taskId))
+    rows.set(attempt.taskId, meta)
+  }
+  const restored = (await boot(pool)).registry
+  await expect(restored.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: candidate.id }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict' })
+  const next = await restored.selectTaskEvidenceCandidate(attempt.runId, 'owner', { expectedCandidateId: null,
+    artifacts: candidate.artifacts })
+  expect(next.artifacts).toEqual(candidate.artifacts)
+  expect(selected(restored, attempt.taskId).id).toBe(next.id)
+})
+
+it('adopts nothing when the stored receipt names different evidence than it reconstructs', async () => {
+  const { registry, pool, ctx, attempt, candidate } = await submittedAttempt()
+  const receipt = await registry.acceptRun(attempt.runId, 'owner', 'Independent approval')
+  const reviewed = await approveSuccessor(registry, attempt.taskId, attempt.runId, 'independent-review', candidate)
+  expect(reviewed.id).not.toBe(receipt.id)
+  await ctx.fiber.dispose()
+  const decisions = pool.media.get('space')?.tables.get('acceptances')
+  if (decisions === undefined) throw new Error('The historical decisions are required')
+  decisions.set(reviewed.id, { ...acceptanceRecord.parse(decisions.get(reviewed.id)), candidateId: 'f'.repeat(64) })
+  const restored = (await boot(pool)).registry
+  restored.registerAcceptanceBaseline((_run, decision) => decision.reviewedInputs)
+  const before = selected(restored, attempt.taskId)
+  await expect(restored.adoptAcceptedTaskEvidenceCandidate(attempt.runId, 'owner',
+    { expectedCandidateId: before.id, expectedAcceptanceDecisionId: reviewed.id })).resolves.toBeUndefined()
+  expect(selected(restored, attempt.taskId)).toEqual(before)
+})

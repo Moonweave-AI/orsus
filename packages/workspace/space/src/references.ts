@@ -150,7 +150,8 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = { num: '#', equals: '='
 function decodeMarkdown(text: string): string {
   return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-z]+));/g, (match, decimal?: string, hex?: string, name?: string) => {
     if (name !== undefined) return NAMED_ENTITIES[name] ?? match
-    const code = decimal === undefined ? Number.parseInt(hex ?? '', 16) : Number(decimal)
+    // The pattern captures exactly one of the three groups, so hex digits remain when the others are absent.
+    const code = Number(decimal ?? `0x${String(hex)}`)
     return code <= 0x10ffff ? String.fromCodePoint(code) : match
   }).replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
@@ -158,7 +159,7 @@ function decodeMarkdown(text: string): string {
 function writtenReferences(text: string): AuthoredReference[] {
   const found: AuthoredReference[] = []
   for (const match of text.matchAll(WIKI_TARGET)) {
-    const pageId = match[1] ?? ''
+    const pageId = String(match[1])
     found.push({ key: `page:${pageId}`, kind: 'a [[page]] link', page: { pageId } })
   }
   // An unreadable link keeps the rest of its line as identity, so a truncated token cannot stand for another target.

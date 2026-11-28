@@ -1,5 +1,5 @@
 /** Task assignee changes move the page assignee and agreement owner together, under membership checks. */
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -13,6 +13,10 @@ afterEach(async () => {
 })
 
 async function boot() {
+  return (await bootWithContext()).registry
+}
+
+async function bootWithContext() {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(Storage)
@@ -21,7 +25,7 @@ async function boot() {
   ctx.storage.mount('domain', domain)
   ctx.provide('storageDomain', domain)
   await ctx.plugin(SpaceRegistry)
-  return ctx.spaceRegistry
+  return { ctx, registry: ctx.spaceRegistry }
 }
 
 it('assigns a task to a person or AI member, notifies the new person and records who changed it', async () => {
@@ -168,4 +172,108 @@ it('refuses a run for a directory agent and for its stored assignment after the 
   await expect(registry.assignTask(await task('After removal'), 1, 'scout', owner.principalId))
     .rejects.toMatchObject({ code: 'page/forbidden' })
   expect(registry.snapshot(space.id, owner.principalId).workSets).toEqual([])
+})
+
+it('keeps the assignee of anything but an open, active, unreviewed task unchanged', async () => {
+  const { registry, ctx } = await bootWithContext()
+  const space = await registry.createSpace('Refusals')
+  const owner = await registry.inviteMember(space.id, null, 'Ada', 'owner', 'password-ada')
+  const person = await registry.inviteMember(space.id, owner.principalId, 'Grace', 'member', 'password-grace')
+  const agent = (spaceId: string, name: string, mayOwnTasks = true) => registry.upsertAgent({ spaceId, name, duty: '',
+    instructions: 'Build.', modelId: 'provider/model', toolPreset: 'read', mayOwnTasks, avatar: { kind: 'monogram' } })
+  const builder = await agent(space.id, 'Builder')
+  const observer = await agent(space.id, 'Observer', false)
+  const elsewhere = await registry.createSpace('Other')
+  const outsider = await agent(elsewhere.id, 'Outsider')
+  const create = async (title: string, kind: 'task' | 'content' = 'task') => (await registry.createPage({ spaceId: space.id,
+    title, kind, bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner.principalId })).page.id
+  const revision = (id: string) => registry.snapshot(space.id, owner.principalId).taskMeta
+    .find(item => item.pageId === id)?.revision ?? 1
+  const assign = (id: string, assignee: string | null) => registry.assignTask(id, revision(id), assignee, owner.principalId)
+
+  const note = await create('Note', 'content')
+  await expect(assign(note, person.principalId)).rejects.toMatchObject({ code: 'not-a-task' })
+  const work = await create('Work')
+  for (const ineligible of [observer.id, outsider.id]) {
+    await expect(assign(work, ineligible)).rejects.toThrow('this AI member cannot own the task')
+  }
+  const held = await assign(work, person.principalId)
+  await expect(assign(work, person.principalId)).resolves.toEqual(held)
+  await registry.transitionTask(work, 'running', owner.principalId)
+  await expect(assign(work, builder.id)).rejects.toThrow('work started by a person cannot move to an AI member')
+  for (const status of ['review', 'cancelled', 'done'] as const) {
+    await ctx.storageDomain.get('space')?.table('pages').update(work, page => ({ ...(page as object), status }))
+    await expect(assign(work, null)).rejects.toMatchObject({ code: 'illegal-transition' })
+  }
+  await ctx.storageDomain.get('space')?.table('pages').update(work, page => ({ ...(page as object), status: 'queued' }))
+  await registry.startRun({ taskPageId: work, ownerPrincipalId: 'worker', readablePageIds: [], toolPreset: 'read' })
+  await expect(assign(work, null)).rejects.toMatchObject({ code: 'task/active-run' })
+
+  const trashed = await create('Trashed')
+  await registry.trashPage(trashed)
+  await expect(assign(trashed, person.principalId)).rejects.toThrow('restore the task before changing its assignee')
+
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project', action: 'create',
+    project: { title: 'Verified' } })
+  const check = await create('Check')
+  await registry.relateTask({ taskPageId: check, actorId: 'owner', requestId: 'relate', expectedRevision: 0,
+    projectIds: [project.projectId], dependencies: [] })
+  await registry.markVerificationTask(check, { projectRunId: 'project-run', projectId: project.projectId,
+    kind: 'delivery', milestoneId: null })
+  await expect(assign(check, person.principalId)).rejects.toThrow('a verification task keeps the assignee')
+})
+
+it('reports a lost activity record without failing the stored assignee change', async () => {
+  const { registry, ctx } = await bootWithContext()
+  const space = await registry.createSpace('Activity')
+  const owner = await registry.inviteMember(space.id, null, 'Ada', 'owner', 'password-ada')
+  const task = (await registry.createPage({ spaceId: space.id, title: 'Work', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: '', actorId: owner.principalId })).page.id
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  const failure = new Error('activity storage is full')
+  vi.spyOn(registry, 'recordTeamActivity').mockRejectedValue(failure)
+  await expect(registry.assignTask(task, 1, owner.principalId, owner.principalId))
+    .resolves.toMatchObject({ ownerPrincipalId: owner.principalId })
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('the task change remains saved'), failure)
+})
+
+it('lets a directory agent own tasks and content only, and shows it as a participant while it is usable', async () => {
+  const { registry, space, owner, set, task, revision, pageId } = await directorySetup()
+  const create = (kind: 'content' | 'database') => registry.createPage({ spaceId: space.id, title: `Owned ${kind}`, kind,
+    bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner.principalId, assigneeAgentId: 'scout' })
+  await expect(create('database')).rejects.toThrow('the selected member cannot own this record')
+  await expect(create('content')).resolves.toBeDefined()
+  await expect(registry.createPage({ spaceId: space.id, title: 'No actor', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: '', assigneeAgentId: 'scout' })).resolves.toBeDefined()
+
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project', action: 'create',
+    project: { title: 'Survey' } })
+  const work = await task('Survey')
+  await registry.assignTask(work, revision(work), 'scout', owner.principalId)
+  await registry.relateTask({ taskPageId: work, actorId: 'owner', requestId: 'relate', expectedRevision: 0,
+    projectIds: [project.projectId], dependencies: [] })
+  const participant = () => registry.projectOverview(project.projectId, owner.principalId).participants
+    .find(item => item.principalId === 'scout')
+  expect(participant()).toMatchObject({ kind: 'ai' })
+  set('archived')
+  expect(participant()).toBeUndefined()
+  set('active')
+  await registry.trashPage(pageId)
+  expect(participant()).toBeUndefined()
+})
+
+it('announces directory changes only for a Space that exists', async () => {
+  const { registry, ctx } = await bootWithContext()
+  const space = await registry.createSpace('Announced')
+  const changed: string[] = []
+  ctx.on('space/changed', (event) => { changed.push(`${event.spaceId} ${event.reason}`) })
+  registry.refreshAgentDirectory('missing')
+  registry.refreshAgentDirectory(space.id)
+  expect(changed).toEqual([`${space.id} agent-directory`])
+})
+
+it('lists team members from a snapshot that carries no directory', async () => {
+  const { registry, space, owner } = await directorySetup()
+  const { directoryAgents: _directoryAgents, ...snapshot } = registry.snapshot(space.id, owner.principalId)
+  expect(teamMembers(snapshot).map(member => member.id)).not.toContain('scout')
 })

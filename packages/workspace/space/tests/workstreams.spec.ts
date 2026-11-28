@@ -1250,3 +1250,26 @@ it('loads project metadata stored before team and objective links existed', () =
   expect(parsed.teamId).toBeUndefined()
   expect(parsed.objectiveIds).toBeUndefined()
 })
+
+it('binds an edit confirmation to the project fields the person saw', async () => {
+  const { registry } = await boot()
+  const space = await registry.createSpace('Confirmed projects')
+  await registry.updateSettings(space.id, space.settings.revision, { confirm: { ...space.settings.confirm, edit: 'confirm' } })
+  const previewOf = async (pageId: string, previewId: string | null) => registry.previewOperation({ pageId, op: 'edit',
+    actorId: 'owner', expectedHeadId: registry.getPage(pageId)?.headRevisionId ?? '', payload: { title: 'Next' }, previewId })
+  // A capture creates the reserved project, which records a purpose and no links.
+  const captured = await registry.captureTask({ spaceId: space.id, actorId: 'owner', requestId: 'capture', title: 'First',
+    inboxProjectTitle: 'Inbox' })
+  const inbox = captured.projectId
+  await expect(previewOf(inbox, await previewOf(inbox, null))).resolves.toBeNull()
+  const dropTeams = contexts.at(-1)?.provide('org', { circle: () => ({}) } as never)
+  const dropObjectives = contexts.at(-1)?.provide('objectives', { objective: () => ({}) } as never)
+  const linked = await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'linked',
+    project: { title: 'Linked', teamId: ProjectTeamId('circle:research'), objectiveIds: [ProjectObjectiveId('objective:a')] } })
+  const seen = await previewOf(linked.projectId, null)
+  await registry.applyProject({ spaceId: space.id, actorId: 'owner', action: 'update', requestId: 'unlink',
+    projectId: linked.projectId, expectedRevision: linked.revision, project: { teamId: null, objectiveIds: [] } })
+  await expect(previewOf(linked.projectId, seen)).rejects.toMatchObject({ code: 'confirm/required' })
+  dropTeams?.()
+  dropObjectives?.()
+})

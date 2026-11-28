@@ -56,7 +56,7 @@ async function setup(host: SpaceDirectoryRunHost | null = runs) {
     await registry.activateRun(started.run.id)
     return started
   }
-  return { registry, space, owner, person, task, input, outside, anchor, request, start, unregister, options: trusted,
+  return { ctx, registry, space, owner, person, task, input, outside, anchor, request, start, unregister, options: trusted,
     setStatus: (next: SpaceDirectoryAgent['status']) => { status = next },
     setAnchor: (next: string) => { anchorPage = next } }
 }
@@ -269,6 +269,94 @@ it('closes access when the task is no longer assigned to the run’s agent', asy
   await expect(registry.commitDirectoryRunText(text(run.id, task, head), () => {})).rejects.toThrow('no longer assigned')
 })
 
+it('refuses to start for an agent the task is not assigned to, and names why an archived agent cannot run', async () => {
+  const host = await setup()
+  await host.registry.updatePage(host.task, { assigneeAgentId: null })
+  const agreement = host.registry.snapshot(host.space.id, host.owner.principalId)
+    .taskMeta.find(item => item.pageId === host.task)
+  await host.registry.saveTask(host.task, agreement?.revision ?? 1, { objective: 'Survey' })
+  await host.registry.transitionTask(host.task, 'queued', host.owner.principalId)
+  const direct = { taskPageId: host.task, ownerPrincipalId: 'scout', readablePageIds: [], toolPreset: 'default' }
+  await expect(host.registry.startRun({ ...direct, actorId: host.person.principalId }, undefined, host.options))
+    .rejects.toThrow('assign this task to the agent before starting its run')
+  const archived = await setup()
+  archived.setStatus('archived')
+  await expect(archived.registry.prepareRecordRun(archived.request(null), archived.options)).rejects.toThrow('this agent is archived')
+})
+
+it('starts a trusted run without a named actor on behalf of the owner account', async () => {
+  const { registry, task, options } = await setup()
+  const revision = registry.snapshot(registry.getPage(task)?.spaceId ?? '', 'owner')
+    .taskMeta.find(item => item.pageId === task)?.revision ?? 1
+  await registry.saveTask(task, revision, { objective: 'Survey' })
+  await registry.transitionTask(task, 'queued', 'owner')
+  const started = await registry.startRun(
+    { taskPageId: task, ownerPrincipalId: 'scout', readablePageIds: [], toolPreset: 'default' }, undefined, options)
+  expect(started.workSet).toMatchObject({ authorizedBy: 'owner', writablePageIds: [task] })
+})
+
+it('refuses inputs a directory run cannot reach: another Space, trash, and mounted files', async () => {
+  const host = await setup()
+  const other = await host.registry.createSpace('Elsewhere')
+  const foreign = (await host.registry.createPage({ spaceId: other.id, title: 'Foreign', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Secret' })).page.id
+  const mount = await host.registry.attachMount(host.space.id, 'workspace-files', 'Files', null)
+  const mounted = (await host.registry.createPage({ spaceId: host.space.id, title: 'Disk notes', kind: 'content',
+    bodyKind: 'mount-file', mediaType: 'text/plain', mountId: mount.id, mountRelativePath: 'notes.txt', text: 'On disk' })).page.id
+  const withInput = (pageId: string) => host.registry.prepareRecordRun(
+    { ...host.request(null, host.owner.principalId), inputPageIds: [pageId] }, host.options)
+  await expect(withInput(mounted)).rejects.toThrow("cannot use the mounted file 'Disk notes'")
+  await expect(withInput(foreign)).rejects.toMatchObject({ code: 'page/forbidden' })
+  const trashed = (await host.registry.createPage({ spaceId: host.space.id, title: 'Old', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Old' })).page.id
+  const revision = host.registry.snapshot(host.space.id, 'owner').taskMeta.find(item => item.pageId === host.task)?.revision ?? 1
+  await host.registry.saveTask(host.task, revision, { outputPageId: trashed })
+  await host.registry.trashPage(trashed)
+  await expect(host.registry.prepareRecordRun(host.request(null, host.owner.principalId), host.options)).rejects.toThrow()
+})
+
+it('closes a run whose stored task is no longer active', async () => {
+  const { ctx, registry, task, start } = await setup()
+  const { run } = await start()
+  await expect(registry.trashPage(task)).rejects.toThrow('a task with an open run stays in the tree')
+  // A stored row can still disagree with the open run, so access is judged from the row itself.
+  await ctx.storageDomain.get('space')?.table('pages').update(task, page => ({ ...(page as object), lifecycle: 'trashed' }))
+  expect(() => { registry.assertDirectoryRunOpen(run.id) }).toThrow('the run is no longer authorized')
+})
+
+it('never restores a trashed page for a directory run', async () => {
+  const { registry, input, start } = await setup()
+  const { workSet } = await start()
+  await registry.trashPage(input)
+  expect(() => { registry.assertWorkSetRestorablePage(workSet.id, input) }).toThrow('cannot create, upload, or restore')
+})
+
+it('names no run host for an agent that has its own Space record', async () => {
+  const { registry, space } = await setup()
+  const member = await registry.upsertAgent({ spaceId: space.id, name: 'Builder', duty: '', instructions: 'Build.',
+    modelId: 'provider/model', toolPreset: 'default', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  expect(registry.directoryRunHost(space.id, member.id)).toBeUndefined()
+  expect(registry.directoryRunHost(space.id, 'scout')).toBeDefined()
+  expect(registry.directoryRunHost(space.id, 'unknown')).toBeUndefined()
+})
+
+it('refuses a write whose page head moved while the transaction waited', async () => {
+  const { ctx, registry, task, input, start } = await setup()
+  const { run } = await start()
+  const head = registry.getPage(task)?.headRevisionId ?? ''
+  const other = registry.getPage(input)?.headRevisionId
+  const pages = ctx.storageDomain.get('space')?.table('pages')
+  let checks = 0
+  let moved: Promise<unknown> | undefined
+  // A writer outside the page lock queues its head change ahead of the commit transaction.
+  const write = registry.commitDirectoryRunText(text(run.id, task, head), () => {
+    if (++checks === 1) moved = pages?.update(task, page => ({ ...(page as object), headRevisionId: other }))
+  })
+  await expect(write).rejects.toMatchObject({ name: 'SpaceRevisionConflictError', actual: other })
+  await moved
+  expect(registry.getRun(run.id).outputRevisionIds).toEqual([])
+})
+
 describe('links a directory run may write', () => {
   const link = (spaceId: string, pageId: string, revisionId?: string) => contentReferenceLink({ type: 'page', spaceId, pageId,
     ...(revisionId === undefined ? {} : { revisionId }) })
@@ -326,6 +414,20 @@ describe('links a directory run may write', () => {
     expect(host.registry.getRun(host.run.id).outputRevisionIds).toEqual([])
   })
 
+  it('treats unknown character references as text and refuses a malformed link on an inner line', async () => {
+    const host = await running()
+    await host.write('Plain &copy; &#x110000; &#1114112; text')
+    await refusalOf(host.write('[a](#cantilune-content=%7Bbroken)\nnext line'))
+    await refusalOf(host.write(`[a](${link(host.space.id, host.outside).replace('#', '&#x23;')})`))
+    expect(host.registry.getRun(host.run.id).outputRevisionIds).toHaveLength(1)
+  })
+
+  it('judges every link as new when the page head has no text', async () => {
+    const host = await running()
+    await host.registry.appendRevision(host.task, host.taskHead(), { text: null }, { authorPrincipalId: host.owner.principalId })
+    await refusalOf(host.write(`[[${host.outside}]]`))
+  })
+
   it('accepts links to pages of the run', async () => {
     const host = await running()
     const revision = host.registry.getPage(host.input)?.headRevisionId
@@ -348,4 +450,16 @@ describe('links a directory run may write', () => {
     await expect(host.registry.appendRevision(host.task, host.taskHead(), { text: `[[${host.outside}]]` },
       { authorPrincipalId: host.owner.principalId })).resolves.toMatchObject({ pageId: host.task })
   })
+})
+
+it('lets only an ordinary run restore a trashed page that its grant still covers', async () => {
+  const { registry, space, owner, input } = await setup()
+  const work = (await registry.createPage({ spaceId: space.id, title: 'Own work', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: '', actorId: owner.principalId })).page.id
+  await registry.transitionTask(work, 'queued', owner.principalId)
+  const { workSet } = await registry.startRun({ taskPageId: work, ownerPrincipalId: 'worker', actorId: owner.principalId,
+    readablePageIds: [], writablePageIds: [input], toolPreset: 'write' })
+  expect(() => { registry.assertWorkSetRestorablePage(workSet.id, input) }).toThrow('the trashed page is outside')
+  await registry.trashPage(input)
+  expect(() => { registry.assertWorkSetRestorablePage(workSet.id, input) }).not.toThrow()
 })
