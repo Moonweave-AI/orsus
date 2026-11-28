@@ -1,19 +1,33 @@
-.field { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
-.field + .field { border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.head label { color: var(--dsw-alias-label-primary); font: var(--dsx-type-ui); }
-.head button { padding: 0 4px; border: none; border-radius: var(--dsw-radius-xs); background: none; color: var(--dsw-alias-accent-text); font: var(--dsx-type-meta-strong); cursor: pointer; }
-.head button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.head button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
-.field input, .field select, .field textarea {
-  box-sizing: border-box; min-height: var(--dsx-h-lg); padding: 5px 10px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: var(--dsx-type-ui-regular);
-  transition: border-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+/* Generated and custom config fields on the shared settings row spec: label on the left,
+   the control on the right, one subtle divider between rows. */
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 280px);
+  grid-template-areas: 'head control' 'message control';
+  align-items: center;
+  column-gap: var(--dsw-space-6);
+  row-gap: var(--dsw-space-1);
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
+  box-sizing: border-box;
 }
-.field input:hover, .field select:hover, .field textarea:hover { border-color: color-mix(in srgb, var(--dsx-ink) 28%, transparent); }
-.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary); }
-.field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.55; background: var(--dsw-alias-bg-sunken); cursor: not-allowed; }
+.field + .field { border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.head { grid-area: head; display: flex; align-items: center; gap: var(--dsw-space-2); min-width: 0; }
+.head label { color: var(--dsw-text-1); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
+.head button { padding: 0 var(--dsw-space-1); border: none; border-radius: var(--dsw-radius-4); background: none; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); cursor: pointer; }
+.head button:hover { color: var(--dsw-text-1); text-decoration: underline; text-underline-offset: 3px; }
+.head button:focus-visible { outline: var(--dsw-border-width) solid var(--dsw-border-strong); outline-offset: 1px; }
+.field input, .field select, .field textarea {
+  grid-area: control; min-width: 0;
+  box-sizing: border-box; min-height: var(--dsw-control-h-md); padding: var(--dsw-space-1) var(--dsw-space-3); border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-surface); color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13);
+  transition: border-color var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+.field input:hover, .field select:hover, .field textarea:hover { border-color: var(--dsw-border-strong); }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--dsw-border-strong); }
+.field input:disabled, .field select:disabled, .field textarea:disabled { color: var(--dsw-text-disabled); background: var(--dsw-bg-sunken); cursor: not-allowed; }
 .field textarea { resize: vertical; }
-.field [aria-invalid='true'] { border-color: var(--dsw-alias-state-error-primary); }
-.field p { margin: 0; color: var(--dsw-alias-state-error-primary); font: var(--dsx-type-meta); }
-@media (pointer: coarse) { .field input, .field select, .field textarea { font-size: 16px; } }
+.field [aria-invalid='true'] { border-color: var(--dsw-text-1); }
+.field p { grid-area: message; margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
+@media (pointer: coarse) { .field input, .field select, .field textarea { font-size: var(--dsw-font-size-16); } }
+@media (max-width: 480px) { .field { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'head' 'message' 'control'; } }

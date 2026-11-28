@@ -23,7 +23,7 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, IconPlusOutlineRegular, IconSparkleRegular, Modal, SegmentedControl, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
@@ -515,91 +515,97 @@ function Loaded({ injected, renderSlot, fullPage }: {
           }) : null
           return (
             <li key={row.entry.provider} className={styles['rowCard']} data-unavailable={unavailable || undefined}>
-              <div className={styles['rowHead']}>
-                <span className={styles['rowIdentity']}>
-                  {fullPage && <span className={styles['providerMark']} aria-hidden="true"
-                    data-provider-kind={row.entry.provider === 'cantilune-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
-                    {Array.from(row.entry.displayName)[0]}
-                  </span>}
-                  <span className={styles['rowName']}>{row.entry.displayName}</span>
-                  {/* Only the adapter can tell a hand-declared route from a
+              <ListRow
+                density="lg"
+                className={styles['providerRow']}
+                leading={fullPage ? <span className={styles['providerMark']} aria-hidden="true"
+                  data-provider-kind={row.entry.provider === 'cantilune-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
+                  {Array.from(row.entry.displayName)[0]}
+                </span> : undefined}
+                title={
+                  <span className={styles['rowIdentity']}>
+                    <span className={styles['rowName']}>{row.entry.displayName}</span>
+                    {/* Only the adapter can tell a hand-declared route from a
                       shipped one it also has a stored profile for, so the tag
                       follows its answer and stays off when it gives none. */}
-                  {row.entry.declared === true
-                    ? <span className={styles['rowTag']}>{t('customTag')}</span>
-                    : null}
-                  {/* The store keeps the account row only while the account lists models. */}
-                  {row.entry.provider === 'cantilune-account'
-                    ? (
-                      <span className={styles['accountStatus']}>
-                        <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
-                        {t('accountSignedIn')}
-                      </span>
-                    )
-                    : null}
-                  {credentialConfigured
-                    ? (
-                      <span
-                        className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`}
-                        role="img"
-                        aria-label={t('credentialConfigured')}
-                        title={t('credentialConfigured')}
-                      />
-                    )
-                    : credentialMissing
+                    {row.entry.declared === true
+                      ? <span className={styles['rowTag']}>{t('customTag')}</span>
+                      : null}
+                    {/* The store keeps the account row only while the account lists models. */}
+                    {row.entry.provider === 'cantilune-account'
                       ? (
-                        <span
-                          className={`${styles['credentialDot']} ${styles['credentialDotMissing']}`}
-                          role="img"
-                          aria-label={t('credentialMissing')}
-                          title={t('credentialMissing')}
-                        />
+                        <span className={styles['accountStatus']}>
+                          <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
+                          {t('accountSignedIn')}
+                        </span>
                       )
                       : null}
-                </span>
-                <span className={styles['rowActions']}>
-                  {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
-                  {row.entry.provider === 'cantilune-account'
-                    ? null
-                    : (
-                      <button
-                        type="button"
-                        className={styles['secondaryButton']}
-                        aria-label={providerCopy(t('editProvider'), target)}
-                        disabled={!open && state.status !== 'ready'}
-                        onClick={() => {
-                          if (!open && controller.store.getSnapshot().status !== 'ready') return
-                          setSavedTarget(undefined)
-                          // One card at a time: the add card closes with whatever
-                          // it held, since closing either card would otherwise
-                          // discard the other's draft.
-                          setAddOpen(false)
-                          setEditing(open ? undefined : target)
-                        }}
-                      >
-                        {t('edit')}
-                      </button>
-                    )}
-                  {row.removable
-                    ? (
-                      <button
-                        type="button"
-                        className={styles['dangerButton']}
-                        aria-label={providerCopy(t('removeProvider'), target)}
-                        disabled={!state.writable || state.status !== 'ready'}
-                        onClick={() => {
-                          if (controller.store.getSnapshot().status !== 'ready') return
-                          setSavedTarget(undefined)
-                          setDeleteFailure(undefined)
-                          setDeleteTarget(target)
-                        }}
-                      >
-                        {t('remove')}
-                      </button>
-                    )
-                    : null}
-                </span>
-              </div>
+                    {credentialConfigured
+                      ? (
+                        <span
+                          className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`}
+                          role="img"
+                          aria-label={t('credentialConfigured')}
+                          title={t('credentialConfigured')}
+                        />
+                      )
+                      : credentialMissing
+                        ? (
+                          <span
+                            className={`${styles['credentialDot']} ${styles['credentialDotMissing']}`}
+                            role="img"
+                            aria-label={t('credentialMissing')}
+                            title={t('credentialMissing')}
+                          />
+                        )
+                        : null}
+                  </span>
+                }
+                actions={
+                  <>
+                    {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
+                    {row.entry.provider === 'cantilune-account'
+                      ? null
+                      : (
+                        <button
+                          type="button"
+                          className={styles['secondaryButton']}
+                          aria-label={providerCopy(t('editProvider'), target)}
+                          disabled={!open && state.status !== 'ready'}
+                          onClick={() => {
+                            if (!open && controller.store.getSnapshot().status !== 'ready') return
+                            setSavedTarget(undefined)
+                            // One card at a time: the add card closes with whatever
+                            // it held, since closing either card would otherwise
+                            // discard the other's draft.
+                            setAddOpen(false)
+                            setEditing(open ? undefined : target)
+                          }}
+                        >
+                          {t('edit')}
+                        </button>
+                      )}
+                    {row.removable
+                      ? (
+                        <button
+                          type="button"
+                          className={styles['dangerButton']}
+                          aria-label={providerCopy(t('removeProvider'), target)}
+                          disabled={!state.writable || state.status !== 'ready'}
+                          onClick={() => {
+                            if (controller.store.getSnapshot().status !== 'ready') return
+                            setSavedTarget(undefined)
+                            setDeleteFailure(undefined)
+                            setDeleteTarget(target)
+                          }}
+                        >
+                          {t('remove')}
+                        </button>
+                      )
+                      : null}
+                  </>
+                }
+              />
               {unavailableReason === undefined ? null : (
                 <p className={styles['unavailableReason']} data-testid="provider-unavailable-reason">
                   <span>{unavailableReason}</span>
@@ -688,22 +694,20 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       : <p role="alert" className={styles['error']}>{addRow.entry.error}</p>}
                     <div className={styles['field']}>
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
-                      <select
-                        className={`${styles['input']} ${styles['selectInput']}`}
+                      <Select
+                        className={styles['selectControl']}
+                        ariaLabel={t('provider')}
+                        placeholder={t('provider')}
                         value={draft.target.provider}
-                        aria-label={t('provider')}
                         disabled={catalogBusy}
-                        onChange={(event) => {
-                          const picked = addable.find(candidate => candidate.row.entry.provider === event.target.value)
+                        options={addable.map(({ row }) => ({ id: row.entry.provider, label: row.entry.displayName }))}
+                        onChange={(provider) => {
+                          const picked = addable.find(candidate => candidate.row.entry.provider === provider)
                           /* v8 ignore next -- the select only lists addable rows */
                           if (picked === undefined) return
                           setEditing(targetOf(picked.row))
                         }}
-                      >
-                        {addable.map(({ row }) => (
-                          <option key={row.entry.provider} value={row.entry.provider}>{row.entry.displayName}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <ProviderEditor
                       key={draft.target.provider}

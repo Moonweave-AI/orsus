@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Reasoning levels of hand-declared pi-ai models: echo, level rows, API values, refusals, and placement. */
+import { chooseOption, optionNames, selectTrigger, selectTriggers } from './select-helpers.ts'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -34,8 +35,11 @@ function renderGroup(initial: CantiluneModelDraft, options: { disabled?: boolean
 }
 
 const toggle = () => screen.getByRole('switch', { name: `${en.modelReasoning} 1` })
-const levels = () => screen.queryAllByRole<HTMLSelectElement>('combobox').map(select => select.value)
-const select = (row: number) => screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoningLevel} ${String(row)}` })
+const rowLabel = (row: number) => `${en.modelReasoningLevel} ${String(row)}`
+const levels = () => selectTriggers(en.modelReasoningLevel).map(trigger => trigger.textContent ?? '')
+const optionsOf = (row: number) => optionNames(rowLabel(row))
+const choose = (row: number, level: string) => { chooseOption(rowLabel(row), level) }
+const rowDisabled = (row: number) => selectTrigger(rowLabel(row)).hasAttribute('disabled')
 const value = (level: string) => screen.getByRole<HTMLInputElement>('textbox', { name: `${level} ${en.modelReasoningValue}` })
 const remove = (level: string) => screen.getByRole<HTMLButtonElement>('button', { name: `${en.modelReasoningRemove} ${level}` })
 const add = () => screen.getByRole<HTMLButtonElement>('button', { name: en.modelReasoningAdd })
@@ -63,7 +67,7 @@ describe('ModelReasoningEfforts', () => {
     expect(value('max').value).toBe('ultra')
     expect(value('high').value).toBe('high')
     // Each select offers its own level and the levels no other row uses.
-    expect([...select(3).options].map(option => option.value)).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh'])
+    expect(optionsOf(3)).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh'])
     expect(screen.queryByText(en.modelReasoningValueRequired)).toBeNull()
   })
 
@@ -103,14 +107,14 @@ describe('ModelReasoningEfforts', () => {
 
   it('changes a level in place, carrying a custom value only between thinking levels', () => {
     const { efforts } = renderGroup({ id: 'chat', reasoningEfforts: { low: 'low', high: 'deep', max: 'max' } })
-    fireEvent.change(select(1), { target: { value: 'xhigh' } })
+    choose(1, 'xhigh')
     expect(levels()).toEqual(['xhigh', 'high', 'max'])
     expect(entriesOf(efforts())).toEqual([['xhigh', 'xhigh'], ['high', 'deep'], ['max', 'max']])
-    fireEvent.change(select(2), { target: { value: 'medium' } })
+    choose(2, 'medium')
     expect(entriesOf(efforts())).toEqual([['xhigh', 'xhigh'], ['medium', 'deep'], ['max', 'max']])
-    fireEvent.change(select(2), { target: { value: 'off' } })
+    choose(2, 'off')
     expect(entriesOf(efforts())).toEqual([['xhigh', 'xhigh'], ['off', null], ['max', 'max']])
-    fireEvent.change(select(2), { target: { value: 'low' } })
+    choose(2, 'low')
     expect(entriesOf(efforts())).toEqual([['xhigh', 'xhigh'], ['low', 'low'], ['max', 'max']])
   })
 
@@ -177,7 +181,7 @@ describe('ModelReasoningEfforts', () => {
     const { efforts } = renderGroup({ id: 'gateway' }, { levels: ['off', 'low', 'high', 'ultra'] })
     fireEvent.click(toggle())
     expect(entriesOf(efforts())).toEqual([['off', null], ['low', 'low'], ['high', 'high']])
-    expect([...select(3).options].map(option => option.value)).toEqual(['high', 'ultra'])
+    expect(optionsOf(3)).toEqual(['high', 'ultra'])
     fireEvent.click(add())
     expect(levels()).toEqual(['off', 'low', 'high', 'ultra'])
     expect(add().disabled).toBe(true)
@@ -186,7 +190,7 @@ describe('ModelReasoningEfforts', () => {
   it('keeps a stored key the offered levels do not name', () => {
     const { efforts } = renderGroup({ id: 'gateway', reasoningEfforts: { turbo: 'turbo-x', high: 'high' } })
     expect(levels()).toEqual(['turbo', 'high'])
-    expect([...select(1).options].map(option => option.value)).toEqual(['turbo', 'off', 'minimal', 'low', 'medium', 'xhigh', 'max'])
+    expect(optionsOf(1)).toEqual(['turbo', 'off', 'minimal', 'low', 'medium', 'xhigh', 'max'])
     fireEvent.change(value('high'), { target: { value: 'deep' } })
     expect(entriesOf(efforts())).toEqual([['turbo', 'turbo-x'], ['high', 'deep']])
   })
@@ -194,7 +198,7 @@ describe('ModelReasoningEfforts', () => {
   it('disables every control while read-only or saving', () => {
     const { writes } = renderGroup({ id: 'chat', reasoningEfforts: { high: 'deep' } }, { disabled: true })
     expect((toggle() as HTMLButtonElement).disabled).toBe(true)
-    expect(select(1).disabled).toBe(true)
+    expect(rowDisabled(1)).toBe(true)
     expect(value('high').disabled).toBe(true)
     expect(remove('high').disabled).toBe(true)
     expect(add().disabled).toBe(true)

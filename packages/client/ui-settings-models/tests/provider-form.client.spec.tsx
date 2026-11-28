@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Model-list editing, endpoint interrogation, and hand-declared provider creation. */
+import { chooseOption, optionNames, selectTriggers, selectValue } from './select-helpers.ts'
 import { within, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Schema from '@moonweaveai/schemastery'
@@ -939,8 +940,8 @@ describe('hand-declared providers', () => {
     // control could only be set to a value some of them reject — which would
     // take the whole provider out of the picker. The composer's model picker
     // owns the choice, and a switch there records provider+model+effort together.
-    const fields = () => [...document.querySelectorAll('input,select')]
-      .map(el => el.getAttribute('aria-label')).filter(Boolean)
+    const fields = () => [...document.querySelectorAll('input,button[aria-haspopup="listbox"]')]
+      .map(el => el.getAttribute('aria-label') ?? (selectTriggers(en.customApi).includes(el as HTMLElement) ? en.customApi : null)).filter(Boolean)
 
     mountCard()
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
@@ -1064,9 +1065,8 @@ describe('hand-declared providers', () => {
     })
     openEditor('acme-gateway')
 
-    const protocol = screen.getByLabelText<HTMLSelectElement>(en.customApi)
-    expect(protocol.value).toBe('openai-completions')
-    fireEvent.change(protocol, { target: { value: 'anthropic-messages' } })
+    expect(selectValue(en.customApi)).toContain(en.protocolOpenAiCompletions)
+    chooseOption(en.customApi, en.protocolAnthropicMessages)
     fireEvent.click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
@@ -1089,7 +1089,7 @@ describe('hand-declared providers', () => {
     })
     openEditor('acme-gateway')
 
-    expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
+    expect(selectValue(en.customApi)).toContain(en.customApiUnset)
   })
 
   it.each([
@@ -1449,15 +1449,14 @@ describe('hand-declared providers', () => {
   it('creates with the chosen protocol and no display name', async () => {
     const { mutate, onClose } = mountCard()
     const baseUrl = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
-    const protocol = screen.getByLabelText(en.customApi)
 
     expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
-    fireEvent.change(protocol, { target: { value: 'openai-responses' } })
+    chooseOption(en.customApi, en.protocolOpenAiResponses)
     expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
 
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     fireEvent.change(baseUrl, { target: { value: 'https://acme.test/anthropic' } })
-    fireEvent.change(protocol, { target: { value: 'anthropic-messages' } })
+    chooseOption(en.customApi, en.protocolAnthropicMessages)
     expect(baseUrl.placeholder).toBe('https://gateway.example')
     expect(baseUrl.value).toBe('https://acme.test/anthropic')
     fireEvent.click(screen.getByRole('button', { name: en.addModel }))
@@ -1478,7 +1477,7 @@ describe('hand-declared providers', () => {
 
   it('offers no protocol when the namespace declares none', () => {
     mountCard({ protocols: [] })
-    expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
+    expect(selectValue(en.customApi)).toContain(en.customApiUnset)
   })
 
   it('closes without writing on cancel, and honors a read-only deployment', () => {
@@ -1519,13 +1518,11 @@ describe('hand-declared providers', () => {
 
   it('names each protocol by its product name and falls back to the identifier of an unknown one', () => {
     mountCard({ protocols: [...PROTOCOLS, 'google-generative-ai'] })
-    const protocol = screen.getByLabelText<HTMLSelectElement>(en.customApi)
-    const labels = [...protocol.options].map(option => [option.value, option.textContent])
-    expect(labels).toEqual([
-      ['openai-completions', en.protocolOpenAiCompletions],
-      ['openai-responses', en.protocolOpenAiResponses],
-      ['anthropic-messages', en.protocolAnthropicMessages],
-      ['google-generative-ai', 'google-generative-ai'],
+    expect(optionNames(en.customApi)).toEqual([
+      en.protocolOpenAiCompletions,
+      en.protocolOpenAiResponses,
+      en.protocolAnthropicMessages,
+      'google-generative-ai',
     ])
   })
 

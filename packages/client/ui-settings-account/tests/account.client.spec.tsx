@@ -60,13 +60,17 @@ function operationsOf(state: Omit<AccountView, 'links'>, details?: Partial<Accou
 }
 
 function mount(state: Omit<AccountView, 'links'>, copy: typeof en | typeof zh = en, details?: Partial<AccountDetails>,
-  platform?: PlatformBridge, avatar?: AccountAvatarSnapshot, notices?: readonly BonusNotice[]) {
+  platform?: PlatformBridge, avatar?: AccountAvatarSnapshot, notices?: readonly BonusNotice[], fullPage = false,
+  hasRunning?: AccountSectionInjected['hasRunningAccountTasks']) {
   const pages = platform === undefined ? undefined : createPlatformPages()
-  const operations = operationsOf(state, details, pages, avatar)
+  const operations = {
+    ...operationsOf(state, details, pages, avatar),
+    ...hasRunning === undefined ? {} : { hasRunningAccountTasks: hasRunning },
+  }
   // AccountSection consumes no global hooks; the slot supplies them in the application.
   const globals = {} as GlobalStandardProps
   render(<>
-    <AccountSection {...globals} {...operations}
+    <AccountSection {...globals} {...operations} {...fullPage ? { fullPage } : {}}
       useAccount={selector => selector({ ...operations.hooks.account.getSnapshot(), ...(notices === undefined ? {} : { notices }) })}
       useTheme={selector => selector(operations.hooks.theme.getSnapshot())}
       close={() => {}} t={key => key in copy ? copy[key as AccountKey] : key} />
@@ -85,6 +89,15 @@ it('renders and dismisses the pending Platform bonus in Account settings', () =>
   expect(screen.getByText(notice.message)).toBeTruthy()
   fireEvent.click(screen.getByText(en.bonusNoticeDismiss, { selector: 'button' }))
   expect(operations.bonusNoticeDismissed).toHaveBeenCalledExactlyOnceWith(notice.orderId)
+})
+
+it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers sign-out as one settings row that confirms first (running tasks: %s)', async (running, description) => {
+  mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
+    running === 'unknown' ? () => Promise.reject(new Error('unreadable')) : () => Promise.resolve(false))
+  expect(screen.getByText(en.sessionRowTitle)).toBeTruthy()
+  expect(screen.getByText(en.signOutRowDescription)).toBeTruthy()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signOut })) })
+  expect(screen.getByText(en[description])).toBeTruthy()
 })
 
 it('retries an unavailable wallet without reporting a zero balance', () => {

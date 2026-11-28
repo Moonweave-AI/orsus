@@ -3,7 +3,7 @@ import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/dsh-c
 import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createSettingsShellStore } from '../src/client/shell-store.ts'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
@@ -39,6 +39,8 @@ type ConnectionSnapshot = Parameters<Parameters<SettingsRootComponentProps['useC
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SettingsRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
+const pageNode = document.createElement('div')
+
 function mount({
   shortcuts = [],
   wide = true,
@@ -56,6 +58,7 @@ function mount({
     { id: 'welcome', order: -100 },
     { id: 'credential', order: 0 },
   ],
+  page = false,
 }: {
   shortcuts?: readonly ShortcutCatalogEntry[]
   wide?: boolean
@@ -66,6 +69,8 @@ function mount({
   mainView?: boolean
   rows?: Row[]
   steps?: Step[]
+  /** Host the settings in the main pane's page node instead of the dialog. */
+  page?: boolean
 } = {}) {
   // Mutable row source standing in for the bound useSections hook; bump()
   // plays a ledger change through the same observable contract.
@@ -130,6 +135,7 @@ function mount({
       return select(current)
     },
     renderSlot,
+    ...page ? { pageHost: { subscribe: () => () => {}, getSnapshot: () => pageNode } } : {},
   }
   const view = render(<SettingsRoot {...props} />)
   const bump = (next: Row[]) => {
@@ -406,6 +412,38 @@ describe('SettingsPanel navigation', () => {
     const workspace = screen.getByRole('group', { name: 'Workspace' })
     expect([...personal.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Account', 'General'])
     expect([...workspace.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Models', 'Contributed'])
+  })
+
+  it('moves between sections with Arrow keys, Home and End, wrapping at the ends, and ignores other keys', () => {
+    mount()
+    openPanel()
+    const current = () => document.activeElement as HTMLElement
+    const general = screen.getByRole('button', { name: 'General' })
+    general.focus()
+    fireEvent.keyDown(general, { key: 'a' })
+    expect(current()).toBe(general)
+    fireEvent.keyDown(general, { key: 'ArrowDown' })
+    expect(current().textContent).toBe('Models')
+    expect(current().getAttribute('aria-current')).toBe('true')
+    fireEvent.keyDown(current(), { key: 'End' })
+    expect(current().textContent).toBe('Agent presets')
+    fireEvent.keyDown(current(), { key: 'ArrowDown' })
+    expect(current().textContent).toBe('General')
+    fireEvent.keyDown(current(), { key: 'ArrowUp' })
+    expect(current().textContent).toBe('Agent presets')
+    fireEvent.keyDown(current(), { key: 'Home' })
+    expect(current().textContent).toBe('General')
+    // A key pressed while focus is outside the section buttons moves nothing.
+    current().blur()
+    fireEvent.keyDown(general.closest('nav')!.querySelector('div')!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('marks the current section with aria-current page when settings fill the main pane', () => {
+    mount({ page: true })
+    const nav = within(pageNode)
+    expect(nav.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('page')
+    expect(nav.getByRole('button', { name: 'Models' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('omits a group header when the group has no section', () => {

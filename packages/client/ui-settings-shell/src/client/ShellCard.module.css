@@ -1,8 +1,10 @@
 .runtime {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
   margin: 0;
-  font: var(--dsx-type-ui);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .runtime > div {
@@ -10,8 +12,11 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  min-height: 36px;
+  gap: var(--dsw-space-2);
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
+  box-sizing: border-box;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
-.runtime dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.runtime dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--dsw-text-2); }

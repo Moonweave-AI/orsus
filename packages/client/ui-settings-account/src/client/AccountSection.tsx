@@ -190,7 +190,7 @@ export function AccountSection({
               <Button variant="ghost" size="sm" onClick={() => { setTopUpOpen(true) }}>{t('topUp')}</Button>}
           </header>
           {walletRows.length === 0 ? <p className={css.status}>{t('walletEmpty')}</p> : <dl className={css.walletKpis}>
-            {walletRows.map(row => <div key={row.id}><dt>{row.label}</dt>
+            {walletRows.map(row => <div key={row.id} className={css.row}><dt>{row.label}</dt>
               <dd>{row.wallets.map(wallet => formatBalance(wallet.balance, wallet.currency === 'CNY' ? '¥' : '$')).join(' · ')}</dd>
             </div>)}
           </dl>}
@@ -208,9 +208,15 @@ export function AccountSection({
               <a className={`${css.linkButton} ${css.topUpConfirm}`} href={state.links.topUpUrl} target="_blank" rel="noreferrer"
                 onClick={() => { setTopUpOpen(false) }}>{t('topUpOpenBrowser')}</a>}
           </>} />
-        {fullPage && <div className={css.actions}><Button variant="outline" disabled={busy} onClick={() => {
-          void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
-        }}>{t('signOut')}</Button></div>}
+        {fullPage && <div className={css.row}>
+          <div className={css.rowCopy}>
+            <span className={css.rowTitle}>{t('sessionRowTitle')}</span>
+            <span className={css.rowDescription}>{t('signOutRowDescription')}</span>
+          </div>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => {
+            void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
+          }}>{t('signOut')}</Button>
+        </div>}
         {signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
           close={() => { setSignOutImpact(undefined) }} t={t} />}
       </>}

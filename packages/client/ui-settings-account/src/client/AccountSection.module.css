@@ -68,9 +68,13 @@
 .walletHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .walletHead h3 { margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); }
 .walletHead p { margin: 2px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-3); }
-.walletKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; margin: 0; padding: 16px; border: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-12); }
-.walletKpis dt { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
-.walletKpis dd { margin: 4px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: var(--dsw-font-weight-medium); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.walletKpis { display: flex; flex-direction: column; margin: 0; padding: 0; }
+.walletKpis .row { gap: var(--dsw-space-4); }
+.walletKpis dt { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-1); }
+.walletKpis dd { margin: 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.rowCopy { display: flex; flex-direction: column; gap: var(--dsw-space-1); min-width: 0; }
+.rowTitle { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-1); }
+.rowDescription { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
 .balance > .status { margin: 0; }
 
 .balanceCard {

@@ -1,35 +1,46 @@
-/* Settings form fields: label, control, override badge, and hint. */
+/* Settings form fields on the shared settings row spec: label and hint on the left,
+   the control on the right, one subtle divider between rows. */
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 240px);
+  grid-template-areas:
+    'head control'
+    'message control'
+    'help help';
+  align-items: center;
+  column-gap: var(--dsw-space-6);
+  row-gap: var(--dsw-space-1);
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
+  box-sizing: border-box;
 }
 
 .field + .field {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .head {
+  grid-area: head;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
+  min-width: 0;
 }
 
 .label {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  font-weight: var(--dsw-font-weight-regular);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .labelGroup {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--dsw-space-1);
   flex: 1;
   min-width: 0;
 }
@@ -43,32 +54,34 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--dsw-control-h-xs);
+  height: var(--dsw-control-h-xs);
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   cursor: pointer;
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .helpButton:hover,
 .helpButton[aria-expanded='true'] {
-  background: var(--dsw-alias-bg-layer-4);
-  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-2);
 }
 
 .helpButton:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-border-width) solid var(--dsw-border-strong);
   outline-offset: 1px;
 }
 
 .help {
-  padding: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--dsw-alias-label-secondary);
+  grid-area: help;
+  padding: var(--dsw-space-2) 0 0;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
 }
 
 .help > p {
@@ -76,13 +89,13 @@
 }
 
 .help > p + p {
-  margin-top: 8px;
+  margin-top: var(--dsw-space-2);
 }
 
 .badges {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
 }
 
 .reset {
@@ -90,14 +103,14 @@
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
   cursor: pointer;
 }
 
 .reset:hover:not(:disabled) {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .reset:disabled {
@@ -105,41 +118,55 @@
 }
 
 .input {
-  height: 34px;
-  padding: 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
+  grid-area: control;
+  min-width: 0;
+  height: var(--dsw-control-h-md);
+  padding: 0 var(--dsw-space-3);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-surface);
   font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-1);
+  transition: border-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .input:focus-visible {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-border-strong);
 }
 
 .input:disabled {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-disabled);
   cursor: default;
 }
 
 .input[aria-invalid='true'] {
-  border-color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-text-1);
 }
 
-.invalid {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dsw-alias-state-error-primary);
-}
-
+.invalid,
 .hint {
+  grid-area: message;
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-3);
+}
+
+/* An invalid draft is corrected input, not a failure: stronger text, no alarm colour. */
+.invalid {
+  color: var(--dsw-text-1);
+}
+
+@media (max-width: 480px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'message'
+      'control'
+      'help';
+  }
 }

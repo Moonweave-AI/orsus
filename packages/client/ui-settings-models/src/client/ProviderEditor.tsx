@@ -25,7 +25,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/dsh-api-remotes/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { Button, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Select, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import {
   CantiluneModelsEditor, modelDrafts, validateCantiluneModels,
 } from './CantiluneModelsEditor.tsx'
@@ -506,22 +506,19 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               ? (
                 <div className={styles['field']}>
                   <span className={styles['fieldLabel']}>{t('customApi')}</span>
-                  <select
-                    className={`${styles['input']} ${styles['selectInput']}`}
-                    value={probeApi ?? ''}
-                    aria-label={t('customApi')}
+                  {/* A profile naming no protocol — hand-written into
+                      cordis.patch.yml with no model to need one — selects
+                      nothing and shows the unset placeholder rather than
+                      reading as if it had picked the first choice. */}
+                  <Select
+                    className={styles['selectControl']}
+                    ariaLabel={t('customApi')}
+                    placeholder={t('customApiUnset')}
+                    value={probeApi ?? null}
                     disabled={disabled}
-                    onChange={(event) => { setField('api', event.target.value) }}
-                  >
-                    {/* A profile naming no protocol — hand-written into
-                        cordis.patch.yml with no model to need one — selects
-                        nothing rather than reading as if it had picked the
-                        first choice. The option is named because a screen
-                        reader announces it either way, and an empty one is
-                        announced as a choice with no identity. */}
-                    {probeApi === undefined ? <option value="">{t('customApiUnset')}</option> : null}
-                    {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
-                  </select>
+                    options={protocols.map(choice => ({ id: choice, label: protocolLabel(t, choice) }))}
+                    onChange={(choice) => { setField('api', choice) }}
+                  />
                 </div>
               )
               : null}

@@ -27,6 +27,7 @@
 
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Select } from '@moonweaveai/dsh-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
@@ -264,15 +265,15 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       {baseUrlInvalid ? <p className={styles['error']}>{t('customBaseUrlInvalid')}</p> : null}
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('customApi')}</span>
-        <select
-          className={`${styles['input']} ${styles['selectInput']}`}
-          value={protocol}
-          aria-label={t('customApi')}
+        <Select
+          className={styles['selectControl']}
+          ariaLabel={t('customApi')}
+          placeholder={t('customApiUnset')}
+          value={protocol === '' ? null : protocol}
           disabled={profileDisabled}
-          onChange={(event) => { setProtocol(event.target.value) }}
-        >
-          {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
-        </select>
+          options={protocols.map(choice => ({ id: choice, label: protocolLabel(t, choice) }))}
+          onChange={setProtocol}
+        />
       </div>
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('keyInput')}</span>

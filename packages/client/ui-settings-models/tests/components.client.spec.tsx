@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Section, setup-card, and hand-written editor behavior over a scripted wire face. */
+import { chooseOption, optionNames, selectTrigger, selectTriggers, selectValue } from './select-helpers.ts'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Schema from '@moonweaveai/schemastery'
@@ -524,7 +525,7 @@ describe('ModelsSection', () => {
       snapshot.mockRestore()
     }
     fireEvent.click(add)
-    expect(screen.getByLabelText(en.provider)).toBeTruthy()
+    expect(selectTrigger(en.provider)).toBeTruthy()
   })
 
   it('blocks new Add and Remove actions while a joined refresh retains an open add draft', async () => {
@@ -622,8 +623,7 @@ describe('ModelsSection', () => {
     // is the catalog form alone: no mode switch, no custom panel.
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
-    expect(screen.queryByRole('option', { name: 'anthropic' })).toBeNull()
-    expect(screen.getByRole('option', { name: 'plain' })).toBeTruthy()
+    expect(optionNames(en.provider)).toEqual(['plain'])
   })
 
   it('shows a catalog diagnostic while keeping the provider editable', async () => {
@@ -661,7 +661,7 @@ describe('ModelsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: en.add }))
 
     expect(screen.getByRole('alert').textContent).toBe(failure)
-    expect(screen.getByRole('option', { name: 'Cantilune' })).toBeTruthy()
+    expect(optionNames(en.provider)).toContain('Cantilune')
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
     expect(screen.queryByRole('button', { name: cantiluneCopy(en.editProvider) })).toBeNull()
   })
@@ -701,7 +701,7 @@ describe('ModelsSection', () => {
     const { renderSlot } = await mountFace(scripted)
     renderSlot.mockClear()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    fireEvent.change(screen.getByLabelText(en.provider), { target: { value: 'anthropic' } })
+    chooseOption(en.provider, 'anthropic')
     // The dormant row names no reference yet; the seat still reports the
     // derived ANTHROPIC_API_KEY the editor itself displays as configured.
     expect(cardSeatCalls(renderSlot)).toContainEqual(['anthropic', false, true, 'llm-pi-ai'])
@@ -726,7 +726,7 @@ describe('ModelsSection', () => {
     expect(screen.getByText('openai')).toBeTruthy()
     expect(screen.queryByRole('button', { name: cantiluneCopy(en.editProvider) })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    expect(screen.getByRole('option', { name: 'Cantilune' })).toBeTruthy()
+    expect(optionNames(en.provider)).toContain('Cantilune')
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
     expect(screen.queryByText('Active')).toBeNull()
     expect(screen.queryByText('Inactive')).toBeNull()
@@ -749,7 +749,7 @@ describe('ModelsSection', () => {
     expect(configured.closest('li')?.textContent).toContain('openai')
     expect(screen.queryByRole('button', { name: cantiluneCopy(en.editProvider) })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    expect(screen.getByRole('option', { name: 'Cantilune' })).toBeTruthy()
+    expect(optionNames(en.provider)).toContain('Cantilune')
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
   })
 
@@ -1526,9 +1526,9 @@ describe('ModelsSection', () => {
   it('adds a dormant provider with a derived reference and stores its key', async () => {
     const { mutate, set } = await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    const pick = await screen.findByLabelText<HTMLSelectElement>(en.provider)
-    expect([...pick.options].map(option => option.value)).toEqual(['anthropic', 'broken', 'plain'])
-    expect(pick.value).toBe('anthropic')
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
+    expect(optionNames(en.provider)).toEqual(['anthropic', 'broken', 'plain'])
+    expect(selectValue(en.provider)).toContain('anthropic')
     // A dormant route shows its catalog endpoint and the first variable its
     // provider reads; a typed key still stores under the derived reference.
     fireEvent.click(screen.getByText(en.customized))
@@ -1549,7 +1549,7 @@ describe('ModelsSection', () => {
   it('keeps pi-ai provider-native authentication when no key is entered', async () => {
     const { mutate, set } = await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    await screen.findByLabelText(en.provider)
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
     fireEvent.click(screen.getByText(en.apply))
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     expect(mutate.mock.calls[0]).toEqual([
@@ -1580,7 +1580,7 @@ describe('ModelsSection', () => {
       .mockResolvedValueOnce(remoteOk(undefined))
     const { face, controller, mirror } = await mountSection({ mutate, set })
     fireEvent.click(screen.getByText(en.add))
-    await screen.findByLabelText(en.provider)
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
     fireEvent.change(screen.getByLabelText<HTMLInputElement>(en.keyInput), { target: { value: 'sk-ant' } })
     fireEvent.click(screen.getByText(en.apply))
     await screen.findByText('credential store unavailable')
@@ -1606,10 +1606,10 @@ describe('ModelsSection', () => {
   it('switches the add card target and degrades unknown or broken targets loudly', async () => {
     await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    const pick = await screen.findByLabelText<HTMLSelectElement>(en.provider)
-    fireEvent.change(pick, { target: { value: 'broken' } })
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
+    chooseOption(en.provider, 'broken')
     await screen.findByText(/unresolvable settings path/)
-    fireEvent.change(pick, { target: { value: 'plain' } })
+    chooseOption(en.provider, 'plain')
     await waitFor(() => {
       expect(screen.getAllByText(content => content.includes(en.advancedHint)).length).toBeGreaterThan(0)
     })
@@ -1623,7 +1623,7 @@ describe('ModelsSection', () => {
       mutate: vi.fn(() => Promise.resolve(remoteFail('llm-pi-ai: unknown pi-ai provider "bogus"', 'settings/rejected'))),
     })
     fireEvent.click(screen.getByText(en.add))
-    await screen.findByLabelText(en.provider)
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
     fireEvent.change(screen.getByLabelText<HTMLInputElement>(en.keyInput), { target: { value: 'sk-x' } })
     fireEvent.click(screen.getByText(en.apply))
     await screen.findByText(/unknown pi-ai provider/)
@@ -1818,7 +1818,7 @@ describe('ModelsSection', () => {
     expect(within(modes).getByRole('tab', { name: en.addCustom }).getAttribute('aria-selected')).toBe('false')
     expect(screen.getByText(en.addCatalogHint)).toBeTruthy()
     expect(screen.queryByText(en.addCustomHint)).toBeNull()
-    expect(screen.getByRole('combobox', { name: en.provider })).toBeTruthy()
+    expect(selectTrigger(en.provider)).toBeTruthy()
     // The custom panel is mounted but hidden, so its fields are not reachable.
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
   })
@@ -1831,7 +1831,7 @@ describe('ModelsSection', () => {
     fireEvent.click(screen.getByRole('tab', { name: en.addCustom }))
     expect(screen.getByText(en.addCustomHint)).toBeTruthy()
     expect(screen.queryByText(en.addCatalogHint)).toBeNull()
-    expect(screen.queryByRole('combobox', { name: en.provider })).toBeNull()
+    expect(selectTriggers(en.provider)).toHaveLength(0)
     fireEvent.change(screen.getByRole('textbox', { name: en.customRoute }), { target: { value: 'acme' } })
 
     // Both panels stay mounted from here on, so the shown one is queried by name.
@@ -1876,7 +1876,7 @@ describe('ModelsSection', () => {
     await mountFace(scripted)
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.queryByRole('combobox', { name: en.provider })).toBeNull()
+    expect(selectTriggers(en.provider)).toHaveLength(0)
     expect(screen.getByRole('textbox', { name: en.customRoute })).toBeTruthy()
   })
 
@@ -1900,7 +1900,7 @@ describe('ModelsSection', () => {
   it('shows the custom panel when a refresh drops every configurable row mid-card', async () => {
     const { face, controller } = await mountSection()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    expect(screen.getByRole('combobox', { name: en.provider })).toBeTruthy()
+    expect(selectTrigger(en.provider)).toBeTruthy()
     // The directory empties while the card is open: the only mode left is the
     // custom one, whose panel was never visited.
     face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([]))
@@ -1928,7 +1928,7 @@ describe('ModelsSection', () => {
     const catalog = screen.getByRole<HTMLButtonElement>('tab', { name: en.addCatalog })
     expect(catalog.disabled).toBe(false)
     fireEvent.click(catalog)
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: en.provider }).value).toBe('anthropic')
+    expect(selectValue(en.provider)).toContain('anthropic')
     expect(within(screen.getByRole('tabpanel', { name: en.addCatalog })).getByLabelText(en.keyInput)).toBeTruthy()
   })
 
@@ -1950,13 +1950,13 @@ describe('ModelsSection', () => {
     // to create a route the Host would refuse; the catalog form stands alone.
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.getByRole('combobox', { name: en.provider })).toBeTruthy()
+    expect(selectTrigger(en.provider)).toBeTruthy()
   })
 
   it('forgets the catalog target when the custom form closes, so a later refresh opens no row editor', async () => {
     const { face, controller, mirror } = await mountSection()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: en.provider }).value).toBe('anthropic')
+    expect(selectValue(en.provider)).toContain('anthropic')
     fireEvent.click(screen.getByRole('tab', { name: en.addCustom }))
     fireEvent.click(within(screen.getByRole('tabpanel', { name: en.addCustom })).getByText(en.cancel))
     expect(screen.queryByRole('tablist')).toBeNull()
@@ -2074,7 +2074,7 @@ describe('ModelsSection', () => {
   it('cancels the add card back to the add button', async () => {
     await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    await screen.findByLabelText(en.provider)
+    await waitFor(() => { expect(selectTriggers(en.provider)).toHaveLength(1) })
     fireEvent.click(screen.getByText(en.cancel))
     await screen.findByText(en.add)
     expect(screen.queryByLabelText(en.provider)).toBeNull()
@@ -2083,7 +2083,7 @@ describe('ModelsSection', () => {
   it('returns an unkeyed provider to the add list on cancel', async () => {
     await mountFirstRun()
     fireEvent.click(screen.getByText(en.add))
-    expect(screen.getByRole('option', { name: 'Cantilune' })).toBeTruthy()
+    expect(optionNames(en.provider)).toContain('Cantilune')
     fireEvent.click(screen.getByText(en.cancel))
     expect(screen.queryByLabelText(en.keyInput)).toBeNull()
     expect(screen.queryByRole('button', { name: cantiluneCopy(en.editProvider) })).toBeNull()
@@ -2465,4 +2465,67 @@ it('renders the localized account row as signed in without an edit action', asyn
   const item = screen.getByText(en.cantiluneAccount).closest('li')!
   expect(within(item).getByText(en.accountSignedIn)).toBeTruthy()
   expect(within(item).queryByText(en.edit)).toBeNull()
+})
+
+it('dims the account row with its reason when the account lists no models', async () => {
+  const { controller } = await mountFace(scriptedFace({}))
+  const row = controller.store.getSnapshot().rows[0]!
+  await act(async () => { controller.store.update((state) => {
+    state.rows = [{ ...row, accountAvailable: false, entry: { ...row.entry, provider: 'cantilune-account' } }]
+  }) })
+  const item = screen.getByText(en.cantiluneAccount).closest('li')!
+  expect(within(item).getByTestId('provider-unavailable-reason').textContent).toBe(en.unavailableAccount)
+  expect(within(item).queryByRole('button', { name: en.addKey })).toBeNull()
+})
+
+it('marks each provider row with its kind in the main pane and offers one add action', async () => {
+  const { face } = scriptedFace()
+  const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
+  await controller.load()
+  render(<ModelsSection
+    controller={controller}
+    useSnapshot={bindSnapshotSelector(controller.store)}
+    operations={operationsWith(face)}
+    schema={settingsSchema}
+    t={t}
+    fullPage
+    renderSlot={() => null}
+  />)
+  expect(document.querySelectorAll('[data-provider-kind="catalog"]').length).toBeGreaterThan(0)
+  const row = controller.store.getSnapshot().rows[0]!
+  await act(async () => { controller.store.update((state) => {
+    state.rows = [
+      { ...row, accountAvailable: true, entry: { ...row.entry, provider: 'cantilune-account' } },
+      { ...row, entry: { ...row.entry, provider: 'hand-made', displayName: 'hand-made', declared: true } },
+    ]
+  }) })
+  expect(document.querySelectorAll('[data-provider-kind="managed"]')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-provider-kind="custom"]')).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: en.add })).toHaveLength(1)
+})
+
+it('waits for a ready catalog before opening the editor from the add-key action', async () => {
+  const { face } = scriptedFace()
+  face.credentials.describe.mockImplementation((refs: string[]) => Promise.resolve(remoteOk(
+    Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])),
+  )))
+  const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
+  await controller.load()
+  render(<ModelsSection
+    controller={controller}
+    useSnapshot={bindSnapshotSelector(controller.store)}
+    operations={operationsWith(face)}
+    schema={settingsSchema}
+    t={t}
+    renderSlot={() => null}
+  />)
+  const action = screen.getAllByRole('button', { name: en.addKey })[0]!
+  const ready = controller.store.getSnapshot()
+  const snapshot = vi.spyOn(controller.store, 'getSnapshot').mockReturnValue({ ...ready, status: 'loading' })
+  try {
+    fireEvent.click(action)
+    expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+  } finally {
+    snapshot.mockRestore()
+  }
 })
