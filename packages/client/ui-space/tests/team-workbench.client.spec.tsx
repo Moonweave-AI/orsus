@@ -1381,3 +1381,21 @@ it('undoes a trashed task from its notice, reports a refused undo, and expires t
     expect(screen.queryByRole('button', { name: en['work.project.undo'] })).toBeNull()
   } finally { vi.useRealTimers() }
 })
+
+it('creates a project with the chosen owning team and objective', async () => {
+  const value = await fixture()
+  const applied = vi.spyOn(value.host.api, 'applyProject')
+  render(<value.Workbench extensions={{ loadProjectLinks: async () => ({
+    teams: { state: 'ready', items: [{ id: 'platform' as ProjectTeamId, label: 'Platform' }] },
+    objectives: { state: 'ready', items: [{ id: 'ship' as ProjectObjectiveId, label: 'Ship' }] },
+  }) }} />)
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
+  const dialog = within(screen.getByRole('dialog', { name: en['workbench.newProject'] }))
+  fireEvent.change(dialog.getByPlaceholderText(en['work.project.titlePlaceholder']), { target: { value: 'Linked work' } })
+  fireEvent.change(await dialog.findByRole('combobox', { name: en['work.links.team'] }), { target: { value: 'platform' } })
+  fireEvent.click(dialog.getByRole('checkbox', { name: 'Ship' }))
+  await act(async () => { fireEvent.click(dialog.getByRole('button', { name: en['work.project.createAction'] })) })
+  await waitFor(() => { expect(applied).toHaveBeenCalled() })
+  expect(applied.mock.calls[0]?.[0].project).toMatchObject({ title: 'Linked work', teamId: 'platform', objectiveIds: ['ship'] })
+})
