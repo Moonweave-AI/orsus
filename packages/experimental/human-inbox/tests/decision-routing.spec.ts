@@ -101,6 +101,40 @@ it('sends an organization escalation to the owners of the deciding Space', async
   expect(fromAgent.to).not.toContain(workOwner)
 })
 
+it('decides an organization escalation in the sender Spaces when its first addressee has no membership', async () => {
+  const h = await fixture()
+  const workOwner = await h.member(h.work.id, 'Wren', 'owner')
+  const labOwner = await h.member(h.lab.id, 'Lee', 'owner')
+  const sender = await h.member(h.lab.id, 'Sam', 'member')
+  const item = await h.ctx.humanInbox.post(h.draft('nobody-here', {
+    kind: 'proposal', from: { kind: 'human', principal: sender }, basis: { trigger: 'org-decision:d2' },
+  }))
+  expect(item.to).toContain(labOwner)
+  expect(item.to).not.toContain(workOwner)
+})
+
+it('keeps stored recipients and logs when routing cannot store them', async () => {
+  const h = await fixture()
+  const alice = await h.member(h.work.id, 'Alice', 'owner')
+  const bob = await h.member(h.work.id, 'Bob', 'member')
+  const item = await h.ctx.humanInbox.post(h.draft(alice))
+  const warnings: string[] = []
+  vi.spyOn(Object.getPrototypeOf(h.ctx.logger) as typeof h.ctx.logger, 'warn')
+    .mockImplementation((message: unknown) => { warnings.push(String(message)) })
+  vi.spyOn(h.ctx.humanInbox, 'reroute').mockRejectedValue(new Error('disk full'))
+  await h.space.setMember(h.work.id, bob, 'owner')
+  await vi.waitFor(() => { expect(warnings.join(' ')).toContain('after an ownership change failed: Error: disk full') })
+  // A failing router rejects the first pass over stored items, which registration reports.
+  vi.mocked(h.ctx.humanInbox.reroute).mockRestore()
+  const release = h.ctx.humanInbox.registerRecipientRouter(() => { throw new Error('router broke') })
+  await vi.waitFor(() => {
+    expect(warnings.join(' ')).toContain('adding recipients to stored open decisions failed: Error: router broke')
+  })
+  expect(h.recipients(item.id)).toEqual([alice])
+  release()
+  vi.restoreAllMocks()
+})
+
 it('routes open decisions that were stored before routing started', async () => {
   const media = new MemoryStorageMedia()
   let persona = ''

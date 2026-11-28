@@ -5,6 +5,7 @@ import {
   type AgentLoopTestHarness,
 } from '@moonweaveai/dsh-agent-loop-testkit'
 import { brandString } from '@moonweaveai/dsh-brand'
+import type { ToolCallId } from '@moonweaveai/dsh-llm'
 import { scopeTarget } from '@moonweaveai/dsh-scope'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
@@ -472,6 +473,56 @@ describe('Later and replies', () => {
   })
 })
 
+describe('snooze deadlines', () => {
+  it('refuses a deadline that is not a future timestamp and any snooze of an expired item', async () => {
+    const inbox = h.ctx.humanInbox
+    const now = h.clock.now().getTime()
+    const item = await inbox.post(draft({ kind: 'approval', expiresAt: now + 60_000 }))
+    for (const until of [now, now - 1, now + 0.5, Number.MAX_SAFE_INTEGER]) {
+      await expect(inbox.snooze(item.id, until, alice), String(until)).rejects.toThrow('not a future timestamp')
+    }
+    expect(inbox.audit(item.id).map(row => row.action)).toEqual(['posted'])
+    vi.spyOn(h.clock, 'now').mockReturnValue(new Date(now + 60_000))
+    await expect(inbox.snooze(item.id, now + 120_000, alice)).rejects.toMatchObject({ code: 'item-not-open' })
+    expect(inbox.get(item.id)?.snoozedFor).toBeUndefined()
+  })
+})
+
+describe('described tool calls', () => {
+  const detail = {
+    sessionId: SessionId('sess-scout'), callId: brandString<ToolCallId>('call-1'), toolName: 'send_email',
+    arguments: '{"to":"a"}',
+  }
+
+  it('holds one description per call and ignores the release of a claim that no longer owns it', async () => {
+    const inbox = h.ctx.humanInbox as HumanInboxProvider
+    const first = inbox.describeToolApproval(detail)
+    expect(() => inbox.describeToolApproval(detail)).toThrow('already waits for an approval')
+    first.release()
+    const second = inbox.describeToolApproval(detail)
+    first.release()
+    expect(() => inbox.describeToolApproval(detail)).toThrow('already waits for an approval')
+    second.release()
+    inbox.describeToolApproval(detail).release()
+  })
+
+  it('stores the described arguments, naming a plugin only when the policy named one', async () => {
+    const inbox = h.ctx.humanInbox as HumanInboxProvider
+    const claim = inbox.describeToolApproval(detail)
+    const stored = await inbox.postToolApproval(draft({ kind: 'approval' }), detail)
+    expect(stored.toolCall).toEqual({
+      sessionId: 'sess-scout', callId: 'call-1', toolName: 'send_email', arguments: '{"to":"a"}',
+    })
+    expect(claim.approved()).toBe(false)
+    await inbox.decide(stored.id, 'approved', alice)
+    expect(claim.approved()).toBe(true)
+    claim.release()
+    inbox.describeToolApproval({ ...detail, pluginId: '@scope/mail' })
+    const named = await inbox.postToolApproval(draft({ kind: 'approval' }), detail)
+    expect(named.toolCall?.pluginId).toBe('@scope/mail')
+  })
+})
+
 describe('list, audit, and change listeners', () => {
   it('lists newest first per principal, section, state, and page', async () => {
     const inbox = h.ctx.humanInbox
@@ -535,6 +586,14 @@ describe('approval answerer', () => {
   it('delegates Agents that no resident owns', async () => {
     h.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
     expect(await ask(h, 'sess-other')).toBe('allowed-once')
+    expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
+  })
+
+  it('delegates, with a warning, when the resident binding of a Session cannot be resolved', async () => {
+    h.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('unavailable'))
+    vi.spyOn(owners, 'get').mockImplementation(() => { throw new Error('parent chain is cyclic') })
+    expect(await ask(h, 'sess-scout')).toBe('unavailable')
+    expect(h.warnings.join(' ')).toContain("resident lookup for Session 'sess-scout' failed: Error: parent chain is cyclic")
     expect(h.ctx.humanInbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
   })
 
