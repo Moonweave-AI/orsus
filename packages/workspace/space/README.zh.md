@@ -18,7 +18,6 @@ kind: "package-reference"
 - [访问权限与持久化写入](#access-and-durable-writes)
 - [活动来源](#activity-origin)
 - [已保存视图类型](#saved-view-kinds)
-- [仪表盘页面文档](#dashboard-page-documents)
 - [成员属性](#member-properties)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
@@ -168,11 +167,6 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 `registerViewKind(kind, spec)` 添加一种类型并返回其注销函数。`spec.validate` 校验已存储的 `config`，`spec.propertyRefPaths` 列出 `config` 中保存属性引用的位置（`field`、`field.field`、`field[]`、`field[].field`），供 Host 检查和重命名。注册内置类型或已注册的类型会失败。类型没有校验器的已存储视图会原样读回（含其 `config`）并原样复制，但在重新注册校验器之前，任何写入都会被拒绝。
 
-<a id="dashboard-page-documents"></a>
-## 仪表盘页面文档
-
-仪表盘是普通内容页。它的 `kind` 仍是 `content`，卡片文档是修订正文，修订的 `mediaType` 为 `application/vnd.cantilune.dashboard+json`。这与已保存数据库视图类型 `dashboard` 不同，后者仍然不接受 `config`。`parseDashboardDocument` 拒绝非 JSON、不符合卡片模式或卡片 id 重复的正文。已存储的修订正文可能含有 `signal-radar` 或 `workforce` 卡片：解析器先校验它，再从结果中略去，不改动已存储的正文；`serializeDashboardDocument` 拒绝写入这类卡片。现有读者仍把 `mediaType` 当作开放字符串，因此一份仪表盘修订不会让旧读者拒绝页面记录。没有新增领域表或页面类型枚举，已声明的页面记录和修订记录也没有变化，所以这种存储不需要持久化类型确认。
-
 <a id="member-properties"></a>
 ## 成员属性
 
@@ -199,9 +193,8 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 - 账户主体保存账户标识。本包不读取账户目录。
 - Office 文件内容保存在文件表中。将其渲染为 PDF 由 Office 转换服务负责。
 - 页面转换支持正文在纯文本和 Markdown 之间转换；二进制文件及其他媒体转换需要转换服务，本包会拒绝此类请求。
-- 仪表盘卡片文档是内容页的修订正文。本包不新增页面类型，也不提升领域版本。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-账本与控制器测试使用 SQLite 提供方，覆盖排队写入、权限变化和重启恢复。仪表盘文档在 `dashboard-page.ts` 校验；已声明的页面记录和修订记录没有变化。
+账本与控制器测试使用 SQLite 提供方，覆盖排队写入、权限变化和重启恢复。

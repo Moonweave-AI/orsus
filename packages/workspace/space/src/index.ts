@@ -9461,15 +9461,3 @@ export default class SpaceRegistry extends Service {
     }
   }
 }
-
-export {
-  DASHBOARD_MEDIA_TYPE,
-  DASHBOARD_TASK_STATUSES,
-  DEFAULT_DASHBOARD_LIMITS,
-  DashboardDocumentError,
-  parseDashboardDocument,
-  serializeDashboardDocument,
-} from './dashboard-page.ts'
-export type {
-  DashboardCard, DashboardChartSource, DashboardDocument, DashboardLimits, DashboardMetricSource, DashboardTaskStatus,
-} from './dashboard-page.ts'

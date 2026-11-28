@@ -12,7 +12,6 @@
     "src/types.ts",
     "src/protocol.ts",
     "src/automation-endpoints.ts",
-    "src/dashboard-endpoints.ts",
     "src/public-link-controller.ts",
     "src/public-link-route.ts",
     "src/public-link-types.ts",

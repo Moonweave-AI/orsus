@@ -109,7 +109,7 @@ describe('organization system profile bundle', () => {
     expect(rows.map(entry => entry.id).filter(id => ['task-market', 'rituals', 'a2a', 'tool-workforce'].includes(id))).toEqual([])
   })
 
-  it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {
+  it('mounts every organization page, binding Goals to the local or configured Space', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
     expect(pages).toEqual([
       'client-ui-knowledge', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-org', 'client-ui-resident',

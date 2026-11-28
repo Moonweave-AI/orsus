@@ -2,7 +2,6 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { automationPageEndpoints } from './automation-endpoints.ts'
-import { dashboardPageEndpoints } from './dashboard-endpoints.ts'
 
 /** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [
@@ -62,7 +61,6 @@ export const spacePeerUnaryEndpoints = [
   'orgGovernance/getBoard',
   'orgGovernance/dispatch',
   'orgGovernance/setFrozen',
-  ...dashboardPageEndpoints,
   ...automationPageEndpoints,
   'goalsPage/getTree',
   'goalsPage/updateObjective',

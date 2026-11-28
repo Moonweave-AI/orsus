@@ -77,7 +77,7 @@ Resident Sessions cannot read Harness secret and state files, and their shell co
 
 ### Web pages
 
-On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals and Dashboards join an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
+On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals joins an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
 
 -----
 

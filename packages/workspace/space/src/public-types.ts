@@ -9,9 +9,6 @@ import type { ReferenceView, ReferenceSourceGroup } from './reference-spec.ts'
 export type { ReferenceView, ReferenceSourceGroup, ReferenceClaimView, ReferenceOwner, ReferenceClaimId, ReferenceRelationId } from './reference-spec.ts'
 import type { TaskOutputView } from './task-output-view.ts'
 export type { VerificationTargetView, VerificationHistory } from './verification-types.ts'
-export type {
-  DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus,
-} from './dashboard-page.ts'
 export type { VerificationTargetId, VerificationCaseId, VerificationAttemptId } from './verification-records.ts'
 export type { TaskOutputView, TaskOutputHistoryPage } from './task-output-view.ts'
 export type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions } from './run-resources.ts'

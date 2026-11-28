@@ -5,12 +5,12 @@ import css from './Illustration.module.css'
 
 /** Domain scenes supported by {@link Illustration}. */
 export type IllustrationVariant =
-  | 'tasks' | 'agents' | 'automations' | 'signals' | 'dashboards' | 'docs'
+  | 'tasks' | 'agents' | 'automations' | 'signals' | 'docs'
   | 'inbox-zero' | 'search-none' | 'offline' | 'error' | 'goals' | 'people'
 
 /** Every illustration variant in display order. */
 export const ILLUSTRATION_VARIANTS: readonly IllustrationVariant[] = [
-  'tasks', 'agents', 'automations', 'signals', 'dashboards', 'docs',
+  'tasks', 'agents', 'automations', 'signals', 'docs',
   'inbox-zero', 'search-none', 'offline', 'error', 'goals', 'people',
 ]
 
@@ -19,7 +19,6 @@ const hue: Record<IllustrationVariant, string> = {
   agents: 'violet',
   automations: 'amber',
   signals: 'sky',
-  dashboards: 'emerald',
   docs: 'orange',
   'inbox-zero': 'emerald',
   'search-none': 'slate',
@@ -36,7 +35,6 @@ function Glyph({ variant }: { variant: IllustrationVariant }): ReactNode {
     case 'agents': return <g {...p}><rect x="-14" y="-10" width="28" height="22" rx="8" /><path d="M0 -10v-6" /><circle cx="0" cy="-18" r="2.2" fill="currentColor" /><circle cx="-6" cy="0" r="1.8" fill="currentColor" stroke="none" /><circle cx="6" cy="0" r="1.8" fill="currentColor" stroke="none" /><path d="M-5 6h10" /></g>
     case 'automations': return <g {...p}><path d="M3 -17 -9 3h10l-4 14 14 -21H4z" /></g>
     case 'signals': return <g {...p}><circle cx="0" cy="4" r="3" fill="currentColor" stroke="none" /><path d="M-8 -3a11 11 0 0 1 16 0" /><path d="M-14 -9a19 19 0 0 1 28 0" /></g>
-    case 'dashboards': return <g {...p}><path d="M-14 14V-2M-5 14V-12M4 14V4M13 14V-6" strokeWidth="5" /></g>
     case 'docs': return <g {...p}><path d="M-11 -16h14l9 9v23H-11z" /><path d="M3 -16v9h9" /><path d="M-5 2h12M-5 9h8" strokeOpacity=".6" /></g>
     case 'inbox-zero': return <g {...p}><circle cx="0" cy="0" r="15" /><path d="m-7 0 5 5 10 -11" strokeWidth="3" /></g>
     case 'search-none': return <g {...p}><circle cx="-3" cy="-3" r="12" /><path d="m6 6 10 10" strokeWidth="3" /><path d="M-8 -3h10" strokeOpacity=".6" /></g>

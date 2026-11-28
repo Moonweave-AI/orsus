@@ -97,9 +97,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/dsh-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
   '@moonweaveai/dsh-space': [
-    'DASHBOARD_MEDIA_TYPE', 'DASHBOARD_TASK_STATUSES', 'DEFAULT_DASHBOARD_LIMITS', 'DashboardDocumentError',
-    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'parseDashboardDocument', 'resolvePeerLogin',
-    'serializeDashboardDocument', 'setAuthorizedSpaceProperty', 'spacePublicDocuments',
+    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'resolvePeerLogin',
+    'setAuthorizedSpaceProperty', 'spacePublicDocuments',
   ],
   '@moonweaveai/dsh-space/references': ['contentReferenceLink', 'parseContentReferenceLink'],
   '@moonweaveai/dsh-storage-domain': ['defineDomain', 'domainTable'],
