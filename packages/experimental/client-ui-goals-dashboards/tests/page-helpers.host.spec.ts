@@ -1,12 +1,10 @@
-/** Rule binding choices, binding drafts, the dashboard header path, and the local-Space mount retry. */
+/** Rule binding choices, binding drafts, and the local-Space mount retry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { compileDraft, parseDraft } from '../src/automations/compile.ts'
 import { readDirectory } from '../src/automations/directory.ts'
 import { editBinding } from '../src/automations/edit.ts'
-import { dashboardBreadcrumbs } from '../src/dashboards/breadcrumbs.ts'
-import { summaryFacts } from '../src/dashboards/summary-facts.ts'
 import { bindLocalSpace } from '../src/local-space.ts'
 import type { EditorDraft } from '../src/automations/types.ts'
 
@@ -93,32 +91,6 @@ describe('directory', () => {
   })
 })
 
-describe('dashboard header path', () => {
-  it('names the open dashboard until its own disposer runs, and follows copy changes', () => {
-    let panel = 'Dashboards'
-    const path = dashboardBreadcrumbs(() => panel)
-    const heard = vi.fn()
-    const stop = path.source.subscribe(heard)
-    const close = vi.fn()
-    const first = path.showDetail({ id: 'a', label: 'First', close })
-    expect(path.source.getSnapshot()).toEqual([
-      { id: 'dashboards', label: 'Dashboards', select: close }, { id: 'dashboards:a', label: 'First' },
-    ])
-    const second = path.showDetail({ id: 'b', label: 'Second', close })
-    first()
-    expect(path.source.getSnapshot()[1]?.label).toBe('Second')
-    panel = 'Boards'
-    path.refresh()
-    expect(path.source.getSnapshot()[0]?.label).toBe('Boards')
-    second()
-    expect(path.source.getSnapshot()).toEqual([{ id: 'dashboards', label: 'Boards' }])
-    expect(heard).toHaveBeenCalledTimes(4)
-    stop()
-    path.refresh()
-    expect(heard).toHaveBeenCalledTimes(4)
-  })
-})
-
 describe('a local Space bound after startup', () => {
   it('refuses a Host that accepts remote authorities', async () => {
     const ctx = context()
@@ -148,14 +120,5 @@ describe('a local Space bound after startup', () => {
     await vi.waitFor(() => { expect(logged).toHaveBeenCalledWith(failure) })
     ctx.emit('space/changed', { spaceId: 'space-1', reason: 'member' })
     await vi.waitFor(() => { expect(mount).toHaveBeenCalledTimes(2) })
-  })
-})
-
-describe('summary draft facts', () => {
-  it('names the task status beside each task-status chart value', () => {
-    expect(summaryFacts([{
-      id: 'p', title: 'Shares', kind: 'pie', source: 'task-status', status: 'ok', truncated: false,
-      points: [{ label: 'done', value: 2 }],
-    }])).toEqual([{ title: 'Shares', kind: 'pie', values: { values: [{ status: 'done', count: 2 }], truncated: false } }])
   })
 })

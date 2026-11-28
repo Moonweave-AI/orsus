@@ -23,6 +23,18 @@ export function ObjectiveId(value: string): ObjectiveId {
   return value as ObjectiveId
 }
 
+/** Identifies a Space project page that an objective links to. */
+export type LinkedProjectId = Branded<'LinkedProjectId'>
+
+/**
+ * Brand a linked project id.
+ * @param value - Space project page id.
+ * @returns the same string with its compile-time brand.
+ */
+export function LinkedProjectId(value: string): LinkedProjectId {
+  return value as LinkedProjectId
+}
+
 /** Identifies one key result. */
 export type KeyResultId = Branded<'KeyResultId'>
 
@@ -113,6 +125,8 @@ export interface Objective {
   readonly owner: ObjectiveOwner
   /** Members who contribute besides the owner, each listed once. Absent when there are none. */
   readonly participants?: readonly MemberRef[] | undefined
+  /** Space projects this objective is linked to, each listed once. Absent when there are none. */
+  readonly projects?: readonly LinkedProjectId[] | undefined
   readonly period: ObjectivePeriod
   readonly state: ObjectiveState
   /** Owner confidence; absent on older objectives without an assessment. */
@@ -130,6 +144,8 @@ export interface NewObjective {
   readonly owner: ObjectiveOwner
   /** Contributing members. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[] | undefined
+  /** Linked Space projects. The service drops repeats. */
+  readonly projects?: readonly LinkedProjectId[] | undefined
   readonly period: ObjectivePeriod
   /** Defaults to `draft`. */
   readonly state?: ObjectiveState | undefined
@@ -143,6 +159,8 @@ export interface ObjectivePatch {
   readonly owner?: ObjectiveOwner
   /** Replaces the whole list; an empty list clears it. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[]
+  /** Replaces the whole list of linked projects; an empty list clears it. The service drops repeats. */
+  readonly projects?: readonly LinkedProjectId[]
   readonly period?: ObjectivePeriod
   readonly state?: ObjectiveState | undefined
   /** Supply null to clear the stored assessment. */

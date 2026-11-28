@@ -11,7 +11,7 @@ import { memberRefSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
   MAX_CHECK_IN_NOTE_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
-  MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
+  LinkedProjectId, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
 } from './types.ts'
 import type { KeyResult, KeyResultBinding, KeyResultTarget, MemberRef, Objective } from './types.ts'
 
@@ -84,6 +84,7 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   title,
   owner,
   participants: z.array(memberRefSchema).optional(),
+  projects: z.array(z.string().min(1).transform(value => LinkedProjectId(value))).optional(),
   period: z.object({ startsAt: epochMs, endsAt: epochMs }),
   state: z.enum(OBJECTIVE_STATES),
   confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),

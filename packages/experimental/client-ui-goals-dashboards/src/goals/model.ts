@@ -4,7 +4,7 @@ import type { ObjectiveOwner } from '@moonweaveai/dsh-experimental-objectives'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { GoalsKey, NS } from './locales.ts'
-import type { GoalsHistoryPoint, GoalsKeyResult } from './types.ts'
+import type { GoalsKeyResult } from './types.ts'
 
 /** Translator supplied by the Goals registration. */
 export type GoalsTranslate = TranslateNS<typeof NS>
@@ -54,32 +54,4 @@ export function ownerId(owner: ObjectiveOwner): string {
     /* v8 ignore next -- The discriminant is a closed union at a typed same-process call. */
     default: return assertNever(owner)
   }
-}
-
-/**
- * Lay out a value sparkline in a 100 by 24 view box, preserving gaps for unavailable readings.
- * Timestamps, including repeated or decreasing clock readings, keep their original sample order.
- * @param history - persisted measurements in write order.
- * @returns one point string per uninterrupted run with data; single samples remain visible as dots.
- */
-export function sparkline(history: readonly GoalsHistoryPoint[]): readonly string[] {
-  const values = history.filter(point => point.state === 'ok')
-  if (values.length === 0) return []
-  const min = Math.min(...values.map(point => point.value))
-  const max = Math.max(...values.map(point => point.value))
-  const first = Math.min(...history.map(point => point.at))
-  const last = Math.max(...history.map(point => point.at))
-  let run: string[] = []
-  const segments: string[][] = [run]
-  for (const point of history) {
-    if (point.state !== 'ok') {
-      run = []
-      segments.push(run)
-      continue
-    }
-    const x = first === last ? 50 : 2 + (point.at - first) / (last - first) * 96
-    const y = min === max ? 12 : 22 - (point.value - min) / (max - min) * 20
-    run.push(`${x},${y}`)
-  }
-  return segments.filter(points => points.length > 0).map(points => points.join(' '))
 }

@@ -1,7 +1,7 @@
 /** Adapter from the Host's objectives service to one explicitly configured Space. */
 import { Context } from '@moonweaveai/cordis'
 import {
-  KeyResultBound, KeyResultNotFound, KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE,
+  KeyResultBound, KeyResultNotFound, KeyResultId, LinkedProjectId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE,
   MAX_TITLE_CHARS, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId, ObjectiveNotFound, ObjectivesInvalid,
   ObjectivesLimitExceeded, type BindingReading, type MemberRef, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -12,10 +12,11 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import z from '@moonweaveai/schemastery'
 import type {
   GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCreateRequest, GoalsMutationReceipt, GoalsNode,
-  GoalsMember, GoalsMemberRef, GoalsParticipant, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsMember, GoalsMemberRef, GoalsParticipant, GoalsProject, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
-import { canInheritSpaceAccess } from '../dashboards/project.ts'
+import { canInheritSpaceAccess } from '../space-access.ts'
+import { goalMetrics } from './metrics.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
@@ -66,14 +67,16 @@ export class GoalsController extends TypertRemoteService {
     const canCreate = this.canWrite(member)
     const viewer = canCreate ? member.principalId : undefined
     const roster = this.roster()
-    const roots = this.ctx.objectives.tree().map(node => project(node, signal, viewer, {
+    const tree = this.ctx.objectives.tree()
+    const roots = tree.map(node => project(node, signal, viewer, {
       owner: principal => this.ctx.spaceRegistry.getPrincipal(principal)?.displayName,
       participant: ref => this.participant(ref, roster),
+      projects: refs => this.linkedProjects(refs, member),
     }))
     signal.throwIfAborted()
     return {
-      roots, viewer: member.principalId, canCreate,
-      ...(canCreate ? { ownerChoices: this.owners(member), participantChoices: roster } : {}),
+      roots, viewer: member.principalId, canCreate, summary: goalMetrics(tree),
+      ...(canCreate ? { ownerChoices: this.owners(member), participantChoices: roster, projectChoices: this.projectChoices(member) } : {}),
     }
   }
 
@@ -88,7 +91,7 @@ export class GoalsController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
+    const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
     if (!validId(objectiveId)) throw invalid()
     if (title !== undefined && !validTitle(title)) throw invalid()
     if (state !== undefined && !OBJECTIVE_STATES.includes(state)) throw invalid()
@@ -100,11 +103,18 @@ export class GoalsController extends TypertRemoteService {
       period = { startsAt, endsAt }
     }
     const contributors = participants === undefined ? undefined : memberRefs(participants)
+    const requestedProjects = projectIds === undefined ? undefined : projectRefs(projectIds)
     if (title === undefined && state === undefined && period === undefined && ownerId === undefined && confidence === undefined
-      && contributors === undefined) throw invalid()
+      && contributors === undefined && requestedProjects === undefined) throw invalid()
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
     const owner = ownerId === undefined ? undefined : this.goalOwner(member, ownerId)
+    const linked = requestedProjects === undefined ? undefined : [
+      ...requestedProjects,
+      // Projects the member cannot read are not offered for editing, so a replacement list keeps them.
+      ...(this.ctx.objectives.objective(id)?.projects ?? []).filter(stored =>
+        !requestedProjects.includes(stored) && this.readableProject(stored, member) === undefined),
+    ]
     return this.mutate(() => this.ctx.objectives.updateObjective(id, {
       ...(title === undefined ? {} : { title: title.trim() }),
       ...(state === undefined ? {} : { state }),
@@ -112,7 +122,8 @@ export class GoalsController extends TypertRemoteService {
       ...(owner === undefined ? {} : { owner }),
       ...(confidence === undefined ? {} : { confidence }),
       ...(contributors === undefined ? {} : { participants: contributors }),
-    }, this.ownedWrite(member, signal, ownerId, contributors)))
+      ...(linked === undefined ? {} : { projects: linked }),
+    }, this.ownedWrite(member, signal, ownerId, contributors, linked)))
   }
 
   /**
@@ -172,13 +183,16 @@ export class GoalsController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    const { title, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
+    const { title, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
     if (!validTitle(title) || !validDate(startsAt) || !validDate(endsAt) || startsAt >= endsAt) throw invalid()
     if (confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
     const contributors = participants === undefined ? undefined : memberRefs(participants)
     if (contributors !== undefined) this.assertListed(contributors, [])
+    const linked = projectIds === undefined ? undefined : projectRefs(projectIds)
+    if (linked !== undefined) this.assertProjects(linked, [], member)
     return this.mutate(() => this.ctx.objectives.createObjective({
       ...(contributors === undefined ? {} : { participants: contributors }),
+      ...(linked === undefined ? {} : { projects: linked }),
       title: title.trim(), period: { startsAt, endsAt }, state: 'active',
       owner: ownerId === undefined ? this.actor(member) : this.goalOwner(member, ownerId),
       ...(confidence === undefined ? {} : { confidence }),
@@ -300,6 +314,44 @@ export class GoalsController extends TypertRemoteService {
     if (!requested.every(ref => known.has(memberKey(wireRef(ref))))) throw invalid()
   }
 
+  private canReadPage(pageId: string, member: VerifiedSpaceMember): boolean {
+    try {
+      this.ctx.spaceRegistry.assertPageAction(pageId, member.principalId, 'read')
+      return true
+    } catch (denied: unknown) {
+      if (denied instanceof Error && denied.name === 'SpaceStateError') return false
+      throw denied
+    }
+  }
+
+  /** The active project at `id` when the viewer may read it. */
+  private readableProject(id: string, member: VerifiedSpaceMember): GoalsProject | undefined {
+    const page = this.ctx.spaceRegistry.getPage(id)
+    if (page?.spaceId !== member.spaceId || page.kind !== 'organization' || page.organizationRole !== 'project'
+      || page.lifecycle !== 'active' || !this.canReadPage(id, member)) return undefined
+    return { id, title: page.title }
+  }
+
+  private projectChoices(member: VerifiedSpaceMember): readonly GoalsProject[] {
+    return this.ctx.spaceRegistry.listPages(member.spaceId).flatMap((page) => {
+      const found = page.kind === 'organization' && page.organizationRole === 'project' ? this.readableProject(page.id, member) : undefined
+      return found === undefined ? [] : [found]
+    }).sort((left, right) => left.title.localeCompare(right.title))
+  }
+
+  private linkedProjects(refs: readonly LinkedProjectId[], member: VerifiedSpaceMember): readonly GoalsProject[] {
+    return refs.flatMap((id) => {
+      const found = this.readableProject(id, member)
+      return found === undefined ? [] : [found]
+    })
+  }
+
+  /** Projects already stored on an objective may stay after they become unreadable; anything newly linked must be a readable project. */
+  private assertProjects(requested: readonly LinkedProjectId[], stored: readonly LinkedProjectId[], member: VerifiedSpaceMember): void {
+    const kept = new Set<string>(stored)
+    if (!requested.every(id => kept.has(id) || this.readableProject(id, member) !== undefined)) throw invalid()
+  }
+
   private owners(viewer: VerifiedSpaceMember): NonNullable<GoalsView['ownerChoices']> {
     const registry = this.ctx.spaceRegistry
     const members = registry.listMembers(viewer.spaceId)
@@ -378,7 +430,7 @@ export class GoalsController extends TypertRemoteService {
   }
 
   private ownedWrite(member: VerifiedSpaceMember, signal: AbortSignal, nextOwner?: string,
-    participants?: readonly MemberRef[]): ObjectiveWriteCheck {
+    participants?: readonly MemberRef[], projects?: readonly LinkedProjectId[]): ObjectiveWriteCheck {
     return (current) => {
       signal.throwIfAborted()
       const active = this.member()
@@ -386,6 +438,7 @@ export class GoalsController extends TypertRemoteService {
       this.assertOwned(current, active)
       if (nextOwner !== undefined) this.goalOwner(active, nextOwner)
       if (participants !== undefined) this.assertListed(participants, current.participants ?? [])
+      if (projects !== undefined) this.assertProjects(projects, current.projects ?? [], active)
     }
   }
 
@@ -429,6 +482,9 @@ function validValue(value: unknown): value is number {
 /** Longest participant list one request may carry. The objective service applies the configured limit. */
 const MAX_REQUEST_PARTICIPANTS = 500
 
+/** Longest project list one request may carry. The objective service applies the configured limit. */
+const MAX_REQUEST_PROJECTS = 200
+
 function memberRefs(value: unknown): readonly MemberRef[] {
   if (!Array.isArray(value) || value.length > MAX_REQUEST_PARTICIPANTS) throw invalid()
   return value.map((entry: Partial<GoalsMemberRef> | null): MemberRef => {
@@ -437,6 +493,14 @@ function memberRefs(value: unknown): readonly MemberRef[] {
     if (entry?.kind === 'human') return { kind: 'human', principal: id }
     if (entry?.kind === 'agent') return { kind: 'agent', resident: ResidentId(id) }
     throw invalid()
+  })
+}
+
+function projectRefs(value: unknown): readonly LinkedProjectId[] {
+  if (!Array.isArray(value) || value.length > MAX_REQUEST_PROJECTS) throw invalid()
+  return value.map((id: unknown) => {
+    if (!validId(id)) throw invalid()
+    return LinkedProjectId(id)
   })
 }
 
@@ -451,6 +515,7 @@ function memberKey(ref: GoalsMemberRef): string {
 interface MemberNames {
   owner(principal: string): string | undefined
   participant(ref: MemberRef): GoalsParticipant
+  projects(refs: readonly LinkedProjectId[]): readonly GoalsProject[]
 }
 
 function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined, names: MemberNames): GoalsNode {
@@ -460,11 +525,13 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
     && (objective.state === 'active' || objective.state === 'draft')
   const ownerName = objective.owner.kind === 'human' ? names.owner(objective.owner.principal)
     : objective.owner.kind === 'agent' ? names.participant(objective.owner).name : undefined
+  const projects = objective.projects === undefined ? [] : names.projects(objective.projects)
   return {
     id: objective.id,
     title: objective.title, owner: objective.owner, state: objective.state, period: objective.period, progress,
     ...(ownerName === undefined ? {} : { ownerName }),
     ...(objective.participants === undefined ? {} : { participants: objective.participants.map(ref => names.participant(ref)) }),
+    ...(projects.length === 0 ? {} : { projects }),
     ...(objective.confidence === undefined ? {} : { confidence: objective.confidence }),
     keyResults: keyResults.map(row => ({
       id: row.id, title: row.title, target: row.target, current: row.current, state: row.state, progress: row.progress,

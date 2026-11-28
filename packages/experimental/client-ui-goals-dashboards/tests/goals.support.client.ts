@@ -20,7 +20,7 @@ export function node(patch: Partial<GoalsNode> = {}): GoalsNode {
 }
 
 export function view(patch: Partial<GoalsView> = {}): GoalsView {
-  return { roots: [node()], ...patch }
+  return { roots: [node()], summary: { active: 1, achieved: 0, atRisk: 0, unmeasured: 0, progress: 0.5 }, ...patch }
 }
 
 export function port() {

@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
   apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, retainedNorthStarSchema, objectiveDomainSpec,
-  objectiveSchema, ObjectiveId, BindingSourceId, bindingSchema, targetSchema,
+  objectiveSchema, ObjectiveId, LinkedProjectId, BindingSourceId, bindingSchema, targetSchema,
 } from '../src/index.ts'
 import { ada, alice, boot, contexts, keyResult, MINUTE, objective, PERIOD, START } from './harness.ts'
 
@@ -20,6 +20,7 @@ describe('plugin wiring', () => {
       refreshMinutes: 15, refreshConcurrency: 4, resolveTimeoutSeconds: 30, maxDepth: 6, maxObjectives: 500,
       maxKeyResultsPerObjective: 20, maxHistory: 200,
       maxParticipantsPerObjective: 50,
+      maxProjectsPerObjective: 20,
     })
   })
 
@@ -28,7 +29,7 @@ describe('plugin wiring', () => {
       { refreshMinutes: 0 }, { refreshMinutes: 35792 }, { refreshMinutes: 1.5 }, { refreshConcurrency: 0 }, { refreshConcurrency: 33 },
       { resolveTimeoutSeconds: 0 }, { maxDepth: 0 }, { maxDepth: 33 }, { maxObjectives: 0 }, { maxObjectives: 10_001 },
       { maxKeyResultsPerObjective: 0 }, { maxHistory: 0 }, { maxHistory: 2001 }, { maxParticipantsPerObjective: 0 },
-      { maxParticipantsPerObjective: 501 },
+      { maxParticipantsPerObjective: 501 }, { maxProjectsPerObjective: 0 }, { maxProjectsPerObjective: 201 },
     ]) {
       expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
     }
@@ -55,11 +56,12 @@ describe('plugin wiring', () => {
     const first = await boot({ prefix: 'a' })
     const o = await objective(first)
     const k = await keyResult(first, o.id, { binding: { kind: 'record-aggregate', source: BindingSourceId('s'), op: 'count' } }, alice)
-    await first.objectives.updateObjective(o.id, { state: 'active', participants: [alice] })
+    await first.objectives.updateObjective(o.id, { state: 'active', participants: [alice], projects: [LinkedProjectId('project-a')] })
     await first.ctx.fiber.dispose()
     contexts.splice(contexts.indexOf(first.ctx), 1)
     const second = await boot({ media: first.media, prefix: 'b' })
     expect(second.objectives.objective(o.id)?.participants).toEqual([alice])
+    expect(second.objectives.objective(o.id)?.projects).toEqual(['project-a'])
     expect(second.objectives.objective(o.id)?.state).toBe('active')
     expect(second.objectives.keyResult(k.id)).toMatchObject({ setBy: alice, binding: { kind: 'record-aggregate', op: 'count' } })
     await expect(second.objectives.updateKeyResult(k.id, { weight: 2 }, alice)).resolves.toBeDefined()

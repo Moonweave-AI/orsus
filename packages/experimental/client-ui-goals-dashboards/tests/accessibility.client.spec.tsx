@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Keyboard, labels, and long-list behavior of the Dashboards, Goals, and Automations pages. */
+/** Keyboard, labels, and long-list behavior of the Goals and Automations pages. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,8 +7,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Automations } from '../src/automations/Automations.tsx'
 import { en as automationsEn, zh as automationsZh } from '../src/automations/locales.ts'
-import { Dashboards } from '../src/dashboards/Dashboards.tsx'
-import { en as dashboardsEn } from '../src/dashboards/locales.ts'
 import { Goals } from '../src/goals/Goals.tsx'
 import { en as goalsEn } from '../src/goals/locales.ts'
 import {
@@ -16,7 +14,6 @@ import {
 } from '../src/client/long-list.ts'
 import { card, draft, history, list, ok, port as automationsPort } from './automations.support.client.ts'
 import { node, port as goalsPort, view as goalsView } from './goals.support.client.ts'
-import { port as dashboardsPort } from './support.client.ts'
 
 afterEach(cleanup)
 
@@ -36,30 +33,6 @@ describe('long-list threshold', () => {
 
   it('names the error class', () => {
     expect(new GoalsDashboardsConfigError('x').name).toBe('GoalsDashboardsConfigError')
-  })
-})
-
-describe('Dashboards', () => {
-  it('labels the card group and each card, and gives line charts a text alternative', async () => {
-    render(<Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={3} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Operations' }))
-    const group = await screen.findByRole('region', { name: dashboardsEn.cards })
-    expect(group.getAttribute('data-long')).toBe('true')
-    const card = screen.getByRole('region', { name: 'Open tasks' })
-    expect(card.getAttribute('aria-label')).toBeNull()
-    expect(card.getAttribute('aria-labelledby')).toBe(card.querySelector('h2')?.id)
-    expect(screen.getByRole('img', { name: dashboardsEn['chart.line'].replace('{title}', 'Trend') })).toBeTruthy()
-  })
-
-  it('does not mark a short list and rejects an invalid threshold', async () => {
-    render(<Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={1000} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Operations' }))
-    expect((await screen.findByRole('region', { name: dashboardsEn.cards })).hasAttribute('data-long')).toBe(false)
-    cleanup()
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const bad = <Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={0} />
-    expect(() => render(bad)).toThrow(/positive integer/)
-    quiet.mockRestore()
   })
 })
 
@@ -118,12 +91,11 @@ describe('Automations', () => {
 
 describe('stylesheets', () => {
   it('skip off-screen layout for long lists and show focus rings', () => {
-    expect(sheet('dashboards/Dashboards.module.css')).toContain('content-visibility: auto')
     expect(sheet('goals/Goals.module.css')).toContain('content-visibility: auto')
     const automations = sheet('automations/Automations.module.css')
     expect(automations).toContain('content-visibility: auto')
     expect(automations).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
-    for (const file of ['dashboards/Dashboards', 'goals/Goals', 'automations/Automations']) {
+    for (const file of ['goals/Goals', 'automations/Automations']) {
       expect(sheet(`${file}.module.css`)).toMatch(/@(?:container|media) \(max-width/)
     }
   })

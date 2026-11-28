@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/dashboards-removal/guide.md
+/:
+  en: 144e930d8504ced8
+  zh: 7aa1127b90d33741
+/dashboards-are-removed-goals-link-projects-and-share-one-metrics-source:
+  en: a84b6be30a5fd241
+  zh: 35b1393d9567ef65
+/dashboards-are-removed-goals-link-projects-and-share-one-metrics-source/change:
+  en: 6cfe1a0c2b806031
+  zh: 0a6411e13512329c
+/dashboards-are-removed-goals-link-projects-and-share-one-metrics-source/migration:
+  en: 38cc1d9e68857450
+  zh: 855ad5faf8f794d9

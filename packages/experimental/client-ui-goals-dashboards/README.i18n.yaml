@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-goals-dashboards/README.md
 /:
-  en: 617ad90a3d9162cf
-  zh: 7912bd2663e10628
+  en: e2ba45ca6f63f4be
+  zh: 51613118197e226a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards:
   en: 0a6e047c737db752
   zh: 93de641ed72cf36a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
-  en: 6b3a3e7842080dec
-  zh: 6954d3bf39d85e86
+  en: 29f5d3bdc690f095
+  zh: 6e856a4f726cd3f7
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
-  en: faec820bf8a61e5b
-  zh: e6497e65a16db5f8
-/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/dashboards:
-  en: c651af783a858ca0
-  zh: ba50350d0d8856c1
+  en: b3c8bbd37e74a267
+  zh: cbc0f7ce5a1b6abb
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/work-metrics:
+  en: 976bc1dcb2f5ae7a
+  zh: e040621c8bff2ef5
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/automation-editor:
   en: 8af934838c8adabe
   zh: 7cbc63d81837ecfd
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/goals:
-  en: b5467f2ff4ca4855
-  zh: 8eb466dcdce8a635
+  en: a5a2e5932fe4dcea
+  zh: 48d75b46e1eed35e
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/app-center:
   en: edae20bfb701de56
   zh: 0d58b296f7756eea
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/accessibility-and-responsive-behavior:
-  en: 2d9d5d38bef4a1f6
-  zh: 335eed11bb1a7ecb
+  en: f63703a35a1dc280
+  zh: a960fd7f2dec458e
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
-  en: 71ea79ec33297f1f
-  zh: 6f32717ee88e8a4e
+  en: b0867dd1770eaa4f
+  zh: 65de900df4a3649d
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
-  en: c940094bcb28dc9d
-  zh: 8fdff522fc417def
+  en: 540aca91367f4f1a
+  zh: ae52568c22cb32a9
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 4e31442f903d9b1b
@@ -45,8 +45,8 @@
   en: 4f0eadf94828e66e
   zh: 97d3eb3e79199354
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
-  en: 5a984d8efdb7db79
-  zh: c99c47a7cda0da6e
+  en: 65f3db5804536a48
+  zh: c79ae4b11fc5ac9a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
-  en: 3149d6e1377dbdcf
-  zh: fc60fc0c7bd3ee63
+  en: d97b03085b4aa53c
+  zh: 6cac4ccf02f487d2

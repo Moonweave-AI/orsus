@@ -280,15 +280,15 @@ describe('measurements', () => {
     expect(scripted.removeKeyResult.mock.calls[0]).toEqual([{ resultId: 'kr' }, expect.any(AbortSignal)])
   })
 
-  it('draws separate runs of history and the note on a sample', async () => {
+  it('lists every sample and the note on one', async () => {
     const history = [
       { at: 1, value: 1, state: 'ok' as const, note: 'Baseline' }, { at: 2, value: 2, state: 'no-data' as const },
       { at: 3, value: 3, state: 'ok' as const }, { at: 4, value: 4, state: 'ok' as const },
     ]
     await open(goalsPort(board([mine({ keyResults: [result({ history })] })])))
     const row = screen.getByRole('heading', { name: 'Adoption' }).closest('li') as HTMLElement
-    expect(row.querySelectorAll('circle')).toHaveLength(1)
-    expect(row.querySelectorAll('polyline')).toHaveLength(1)
+    expect(row.querySelectorAll('svg')).toHaveLength(0)
+    expect(row.querySelectorAll('ol > li')).toHaveLength(4)
     expect(within(row).getByText('Baseline')).toBeDefined()
     expect(within(row).queryByRole('button', { name: en.checkIn })).toBeNull()
     expect(within(row).queryByRole('button', { name: en.removeResult })).toBeNull()
@@ -415,19 +415,18 @@ describe('pending and obsolete writes', () => {
 })
 
 describe('tree view', () => {
-  it('filters, clears an empty filter, and collapses every objective', async () => {
+  it('filters, clears an empty filter, and opens every objective', async () => {
     await open(goalsPort(board([mine({ confidence: 'on-track' })])))
-    const filters = within(screen.getByRole('group', { name: en['filter.label'] }))
-    fireEvent.click(filters.getByRole('button', { name: new RegExp(en['filter.off-track']) }))
+    const filters = within(screen.getByRole('radiogroup', { name: en['filter.label'] }))
+    fireEvent.click(filters.getByRole('radio', { name: new RegExp(en['filter.off-track']) }))
     expect(screen.getByText(en.emptyFiltered)).toBeDefined()
     await press(en.clearFilter)
-    fireEvent.click(filters.getByRole('button', { name: new RegExp(en['filter.mine']) }))
-    const details = (): HTMLDetailsElement => screen.getByRole('list', { name: en.tree }).querySelector('details') as HTMLDetailsElement
-    expect(details().open).toBe(true)
-    await press(en.collapseAll)
-    expect(details().open).toBe(false)
-    await press(en.expandAll)
-    expect(details().open).toBe(true)
+    fireEvent.click(filters.getByRole('radio', { name: new RegExp(en['filter.mine']) }))
+    expect(filters.getByRole('radio', { name: new RegExp(en['filter.mine']) }).getAttribute('aria-checked')).toBe('true')
+    const details = screen.getByRole('list', { name: en.tree }).querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(true)
+    fireEvent.click(filters.getByRole('radio', { name: new RegExp(en['filter.mine']) }))
+    expect(filters.getByRole('radio', { name: new RegExp(en['filter.all']) }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('offers no creation in the empty state to a reader', async () => {

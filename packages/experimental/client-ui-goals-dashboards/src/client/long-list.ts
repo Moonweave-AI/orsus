@@ -1,4 +1,4 @@
-/** Validated long-list threshold shared by the Dashboards, Goals, and Automations pages. */
+/** Validated long-list threshold shared by the Goals and Automations pages. */
 
 /** Items above which off-screen items skip layout. */
 export const DEFAULT_LONG_LIST_THRESHOLD = 100

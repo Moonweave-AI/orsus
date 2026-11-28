@@ -6,7 +6,7 @@ exports[`Goals reading > records the localized target tree output without browse
     class="page wide page"
   >
     <header
-      class="header"
+      class="root"
     >
       <div
         class="titleRow"
@@ -44,102 +44,105 @@ exports[`Goals reading > records the localized target tree output without browse
     <div
       class="body"
     >
-      <dl
-        class="metrics"
+      <div
+        class="summaryTiles"
       >
         <div
-          class="metric metricRadial"
+          class="root"
         >
-          <dt>
-            Average progress
-          </dt>
-          <dd>
-            50
-            <small>
-              %
-            </small>
-          </dd>
-          <span
-            class="metricCaption"
+          <div
+            class="label"
           >
-            Across 1 objective
-          </span>
-          <span
-            aria-label="Average progress"
-            aria-valuenow="50"
-            class="radial"
-            role="progressbar"
+            Overall progress
+          </div>
+          <div
+            class="row"
           >
-            <svg
-              aria-hidden="true"
-              data-content="e920109f"
-              viewBox="0 0 68 68"
-            />
-            <span>
+            <div
+              class="value"
+            >
               50%
-            </span>
-          </span>
+            </div>
+          </div>
         </div>
         <div
-          class="metric"
+          class="root"
         >
-          <dt>
-            Key results achieved
-          </dt>
-          <dd>
-            1
-            <small>
-              / 4
-            </small>
-          </dd>
-          <progress
-            aria-label="Key results achieved"
-            max="4"
-            value="1"
-          />
-        </div>
-        <div
-          class="metric"
-        >
-          <dt>
-            Need attention
-          </dt>
-          <dd>
-            0
-          </dd>
-          <progress
-            aria-label="Need attention"
-            max="1"
-            value="0"
-          />
-        </div>
-        <div
-          class="metric"
-        >
-          <dt>
-            Next deadline
-          </dt>
-          <dd>
-            —
-          </dd>
-          <span
-            class="metricCaption"
+          <div
+            class="label"
           >
-            Until the next objective ends
-          </span>
+            Active objectives
+          </div>
+          <div
+            class="row"
+          >
+            <div
+              class="value"
+            >
+              1
+            </div>
+          </div>
         </div>
-      </dl>
+        <div
+          class="root"
+        >
+          <div
+            class="label"
+          >
+            At-risk objectives
+          </div>
+          <div
+            class="row"
+          >
+            <div
+              class="value"
+            >
+              0
+            </div>
+          </div>
+        </div>
+        <div
+          class="root"
+        >
+          <div
+            class="label"
+          >
+            Unmeasured objectives
+          </div>
+          <div
+            class="row"
+          >
+            <div
+              class="value"
+            >
+              0
+            </div>
+          </div>
+        </div>
+      </div>
       <div
         aria-label="Filter objectives"
-        class="filters"
-        role="group"
+        aria-orientation="horizontal"
+        class="group filters"
+        data-orientation="horizontal"
+        data-rac=""
+        role="radiogroup"
       >
         <button
-          aria-pressed="true"
-          class="pill interactive active"
+          aria-checked="true"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          data-selected="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          All
+          <span
+            class="label"
+          >
+            All
+          </span>
           <span
             class="count"
           >
@@ -147,11 +150,19 @@ exports[`Goals reading > records the localized target tree output without browse
           </span>
         </button>
         <button
-          aria-pressed="false"
-          class="pill interactive"
+          aria-checked="false"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          On track
+          <span
+            class="label"
+          >
+            On track
+          </span>
           <span
             class="count"
           >
@@ -159,11 +170,19 @@ exports[`Goals reading > records the localized target tree output without browse
           </span>
         </button>
         <button
-          aria-pressed="false"
-          class="pill interactive"
+          aria-checked="false"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          At risk
+          <span
+            class="label"
+          >
+            At risk
+          </span>
           <span
             class="count"
           >
@@ -171,11 +190,19 @@ exports[`Goals reading > records the localized target tree output without browse
           </span>
         </button>
         <button
-          aria-pressed="false"
-          class="pill interactive"
+          aria-checked="false"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          Off track
+          <span
+            class="label"
+          >
+            Off track
+          </span>
           <span
             class="count"
           >
@@ -183,11 +210,19 @@ exports[`Goals reading > records the localized target tree output without browse
           </span>
         </button>
         <button
-          aria-pressed="false"
-          class="pill interactive"
+          aria-checked="false"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          Owned by agents
+          <span
+            class="label"
+          >
+            Owned by agents
+          </span>
           <span
             class="count"
           >
@@ -195,22 +230,24 @@ exports[`Goals reading > records the localized target tree output without browse
           </span>
         </button>
         <button
-          aria-pressed="false"
-          class="pill interactive"
+          aria-checked="false"
+          class="chip"
+          data-rac=""
+          data-react-aria-pressable="true"
+          role="radio"
+          tabindex="0"
           type="button"
         >
-          Missing data
+          <span
+            class="label"
+          >
+            Missing data
+          </span>
           <span
             class="count"
           >
             0
           </span>
-        </button>
-        <button
-          class="button ghost sm"
-          type="button"
-        >
-          Collapse all
         </button>
       </div>
       <ul
@@ -226,21 +263,20 @@ exports[`Goals reading > records the localized target tree output without browse
             <summary
               class="summary"
             >
-              <span
-                aria-label="Grow adoption"
-                aria-valuenow="50"
-                class="radial"
-                role="progressbar"
-              >
-                <svg
-                  aria-hidden="true"
-                  data-content="e920109f"
-                  viewBox="0 0 68 68"
-                />
-                <span>
-                  50%
-                </span>
-              </span>
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-chevron-right chevron"
+                data-content="d19db581"
+                fill="none"
+                height="14"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+                width="14"
+                xmlns="http://www.w3.org/2000/svg"
+              />
               <span
                 class="objectiveMain"
               >
@@ -282,25 +318,23 @@ exports[`Goals reading > records the localized target tree output without browse
                 </span>
               </span>
               <span
-                class="objectiveState"
+                class="tag"
+                data-tone="info"
               >
-                <span
-                  class="tag"
-                  data-tone="info"
-                >
-                  Active
-                </span>
-                <svg
-                  aria-hidden="true"
-                  data-content="199019d7"
-                  fill="none"
-                  height="14"
-                  stroke-width="1"
-                  viewBox="0 0 16 16"
-                  width="14"
-                  xmlns="http://www.w3.org/2000/svg"
-                />
+                Active
               </span>
+              <div
+                class="progress"
+              >
+                <progress
+                  aria-label="Grow adoption"
+                  max="1"
+                  value="0.5"
+                />
+                <span>
+                  50%
+                </span>
+              </div>
             </summary>
             <div
               class="body"

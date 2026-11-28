@@ -36,8 +36,22 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
     registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
     updateObjective, removeObjective,
   } as never)
+  const pages = [
+    { id: 'beta', title: 'Beta', kind: 'organization', organizationRole: 'project', lifecycle: 'active', spaceId: 'space' },
+    { id: 'alpha', title: 'Alpha', kind: 'organization', organizationRole: 'project', lifecycle: 'active', spaceId: 'space' },
+    { id: 'secret', title: 'Secret', kind: 'organization', organizationRole: 'project', lifecycle: 'active', spaceId: 'space' },
+    { id: 'trashed', title: 'Trashed', kind: 'organization', organizationRole: 'project', lifecycle: 'trashed', spaceId: 'space' },
+    { id: 'foreign', title: 'Foreign', kind: 'organization', organizationRole: 'project', lifecycle: 'active', spaceId: 'other' },
+    { id: 'folder', title: 'Folder', kind: 'organization', organizationRole: 'folder', lifecycle: 'active', spaceId: 'space' },
+    { id: 'task', title: 'Task', kind: 'task', organizationRole: null, lifecycle: 'active', spaceId: 'space' },
+  ]
   ctx.provide('spaceRegistry', { getPrincipal: () => ({ kind: 'account' }),
-    listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
+    listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }],
+    listPages: () => pages,
+    getPage: (id: string) => pages.find(page => page.id === id),
+    assertPageAction: (id: string) => {
+      if (id === 'secret') throw Object.assign(new Error('forbidden'), { name: 'SpaceStateError' })
+    } } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
   return {
     ctx, controller, verifiedSpaceMember, registerResolver, refresh, tree, objective, keyResult, recordValue,
@@ -196,6 +210,69 @@ describe('Goals Host adapter', () => {
       .resolves.toEqual({ id: root.objective.id })
     expect(removeObjective).toHaveBeenCalledWith(root.objective.id, expect.any(Function))
     await expect(controller.removeObjective({ objectiveId: ' ' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
+  })
+})
+
+describe('Goals linked projects', () => {
+  const request = { title: 'Linked goal', startsAt: 1, endsAt: 10 }
+
+  it('offers the readable active projects and shows each goal only the linked ones it can read', async () => {
+    const root = hostNode()
+    const { controller } = fixture({ roots: [{
+      ...root, objective: { ...root.objective, projects: ['beta', 'secret', 'trashed', 'gone'] as never },
+    }] })
+    const view = await controller.getTree(signal())
+    expect(view.projectChoices).toEqual([{ id: 'alpha', title: 'Alpha' }, { id: 'beta', title: 'Beta' }])
+    expect(view.roots[0]?.projects).toEqual([{ id: 'beta', title: 'Beta' }])
+    expect(view.summary).toMatchObject({ active: 1, progress: 0.5 })
+  })
+
+  it('leaves out the list when no linked project is readable and withholds choices from a reader', async () => {
+    const root = hostNode()
+    const { controller } = fixture({ role: 'guest', roots: [{ ...root, objective: { ...root.objective, projects: ['secret'] as never } }] })
+    const view = await controller.getTree(signal())
+    expect(view.roots[0]).not.toHaveProperty('projects')
+    expect(view).not.toHaveProperty('projectChoices')
+  })
+
+  it('rethrows a registry failure that is not a denial', async () => {
+    const root = hostNode()
+    const { ctx, controller } = fixture({ roots: [{ ...root, objective: { ...root.objective, projects: ['beta'] as never } }] })
+    Object.assign(ctx.spaceRegistry, { assertPageAction: () => { throw new Error('registry failure') } })
+    await expect(controller.getTree(signal())).rejects.toThrow('registry failure')
+  })
+
+  it('creates with readable projects and refuses any other page', async () => {
+    const { controller, createObjective } = fixture()
+    await controller.createObjective({ ...request, projectIds: ['beta', 'alpha'] }, signal())
+    expect(createObjective).toHaveBeenCalledWith(expect.objectContaining({ projects: ['beta', 'alpha'] }))
+    createObjective.mockClear()
+    for (const projectIds of [['secret'], ['trashed'], ['foreign'], ['folder'], ['task'], ['gone'], [' '], [1], 'beta',
+      Array.from({ length: 201 }, () => 'beta')]) {
+      await expect(controller.createObjective({ ...request, projectIds: projectIds as never }, signal()))
+        .rejects.toMatchObject({ code: 'goals/invalid' })
+    }
+    expect(createObjective).not.toHaveBeenCalled()
+  })
+
+  it('keeps links the member cannot read when it replaces the list, and admits only readable new ones', async () => {
+    const { controller, objective, updateObjective } = fixture()
+    const root = hostNode()
+    const current = { ...root.objective, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const,
+      projects: ['beta', 'secret'] }
+    objective.mockReturnValue(current as never)
+    updateObjective.mockImplementation((async (id: string, _patch: unknown, authorize: (row: unknown) => void) => {
+      authorize(current)
+      return { id }
+    }) as never)
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, projectIds: ['alpha'] }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    expect(updateObjective).toHaveBeenCalledWith(root.objective.id, { projects: ['alpha', 'secret'] }, expect.any(Function))
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, projectIds: [] }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    expect(updateObjective).toHaveBeenLastCalledWith(root.objective.id, { projects: ['secret'] }, expect.any(Function))
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, projectIds: ['foreign'] }, signal()))
       .rejects.toMatchObject({ code: 'goals/invalid' })
   })
 })

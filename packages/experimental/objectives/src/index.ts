@@ -1,5 +1,5 @@
 /**
- * Objective tree: objectives, their owners and participants, and key results whose values follow bound records.
+ * Objective tree: objectives, their owners, participants, linked projects, and key results whose values follow bound records.
  * Provided as `ctx.objectives`.
  * @module @moonweaveai/dsh-experimental-objectives
  */
@@ -51,6 +51,8 @@ export interface Config {
   maxHistory: number
   /** Most participants one objective may list. */
   maxParticipantsPerObjective: number
+  /** Most linked projects one objective may list. */
+  maxProjectsPerObjective: number
 }
 
 /** Config input as written in cordis.yml. Every field has a default. */
@@ -66,6 +68,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxKeyResultsPerObjective: z.number().step(1).min(1).max(200).default(20),
   maxHistory: z.number().step(1).min(1).max(2000).default(200),
   maxParticipantsPerObjective: z.number().step(1).min(1).max(500).default(50),
+  maxProjectsPerObjective: z.number().step(1).min(1).max(200).default(20),
 })
 
 /** Same-process dependencies for creating an objectives plugin with a custom clock or id source. */
@@ -128,6 +131,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     maxKeyResultsPerObjective: config.maxKeyResultsPerObjective,
     maxHistory: config.maxHistory,
     maxParticipantsPerObjective: config.maxParticipantsPerObjective,
+    maxProjectsPerObjective: config.maxProjectsPerObjective,
     clock: options.clock,
     ids: options.ids ?? randomUUID,
     report: (error) => { ctx.logger.error(error) },

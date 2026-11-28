@@ -47,6 +47,7 @@ kind: "package-reference"
 | `maxObjectives` | 500 | 工作区最多可保存的目标数。 |
 | `maxKeyResultsPerObjective` | 20 | 一个目标最多可拥有的关键结果数。 |
 | `maxParticipantsPerObjective` | 50 | 一个目标最多可列出的参与者数，1 到 500。 |
+| `maxProjectsPerObjective` | 20 | 单个目标最多可关联的项目数，范围 1 到 200。 |
 | `maxHistory` | 200 | 每个关键结果保留的历史点数上限，最旧的先丢弃。 |
 
 ### 使用服务
@@ -66,7 +67,7 @@ kind: "package-reference"
 
 解析器返回 `{ value, sampledAt }`，来源已消失时返回 `{ missing: true }`，对空集合求比率时返回 `{ denominator: 0 }`。本包不依赖任何 Space 或 project-graph 包；由适配器提供解析器，并在匹配的记录变化时调用 `notifyChanged({ kind: 'source', source })` 或 `notifyChanged({ kind: 'scope', scope })`。
 
-`participants` 列出负责人之外的贡献者。服务会去掉重复项和负责人，不保存空列表，并拒绝超过 `maxParticipantsPerObjective` 的列表；更新会替换整个列表。服务不检查参与者是否仍是成员，成员资格规则由调用方执行。负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
+`participants` 列出负责人之外的贡献者。服务会去掉重复项和负责人，不保存空列表，并拒绝超过 `maxParticipantsPerObjective` 的列表；更新会替换整个列表。服务不检查参与者是否仍是成员，成员资格规则由调用方执行。`projects` 列出目标关联的 Space 项目页面。服务会去掉重复项，不保存空列表，并拒绝超过 `maxProjectsPerObjective` 的列表；更新会替换整个列表。本包不依赖 Space，因此不检查页面是否存在或是否为项目，由调用方校验 id。负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

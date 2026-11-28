@@ -18,6 +18,15 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
+/**
+ * Map a product locale id to the BCP 47 tag used for date formatting.
+ * @param active - active product locale id.
+ * @returns the formatting tag.
+ */
+export function formatTag(active: string): string {
+  return active === 'zh' ? 'zh-CN' : active
+}
+
 /** Goals main-panel identity. */
 export const PANEL_ID = 'goals' as MainPanelId
 
@@ -33,7 +42,7 @@ export function registerGoals(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'))
   const port = ctx.get('remote.goalsPage') as NonNullable<Context['remote']['goalsPage']>
-  const injected = (): GoalsInjected => ({ port })
+  const injected = (): GoalsInjected => ({ port, locale: formatTag(ctx.locale.getLocale().active) })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 10, locale: NS, label: () => t('panel'),

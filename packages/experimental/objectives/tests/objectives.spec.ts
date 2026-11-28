@@ -2,7 +2,7 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  BindingSourceId, KeyResultId, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveId, ObjectiveNotFound, ObjectivesClosed,
+  BindingSourceId, KeyResultId, LinkedProjectId, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveId, ObjectiveNotFound, ObjectivesClosed,
   ObjectivesInvalid, ObjectivesLimitExceeded,
 } from '../src/index.ts'
 import { ada, alice, boot, contexts, objective, PERIOD, rawEngine } from './harness.ts'
@@ -53,6 +53,40 @@ describe('participants', () => {
     contexts.splice(contexts.indexOf(first.ctx), 1)
     const second = await boot({ media: first.media, config: { maxParticipantsPerObjective: 1 } })
     await expect(second.objectives.updateObjective(id, { title: 'still editable' })).resolves.toMatchObject({ participants: [bob, alice] })
+  })
+})
+
+describe('linked projects', () => {
+  const alpha = LinkedProjectId('project-a')
+  const beta = LinkedProjectId('project-b')
+
+  it('keeps each project once in first-mention order and stores no empty list', async () => {
+    const h = await boot()
+    const created = await h.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, projects: [beta, alpha, beta] })
+    expect(h.objectives.objective(created.id)?.projects).toEqual([beta, alpha])
+    const bare = await h.objectives.createObjective({ title: 'p', owner: ada, period: PERIOD, projects: [] })
+    expect(bare).not.toHaveProperty('projects')
+  })
+
+  it('keeps the list on unrelated edits, replaces it, and clears it with an empty list', async () => {
+    const h = await boot()
+    const { id } = await h.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, projects: [alpha] })
+    await expect(h.objectives.updateObjective(id, { title: 'renamed' })).resolves.toMatchObject({ projects: [alpha] })
+    await expect(h.objectives.updateObjective(id, { projects: [beta, beta] })).resolves.toMatchObject({ projects: [beta] })
+    await expect(h.objectives.updateObjective(id, { projects: [] })).resolves.not.toHaveProperty('projects')
+  })
+
+  it('limits a new list without blocking other edits of an objective above a lowered limit', async () => {
+    const first = await boot({ config: { maxProjectsPerObjective: 2 } })
+    await expect(first.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, projects: [alpha, beta, LinkedProjectId('c')] }))
+      .rejects.toBeInstanceOf(ObjectivesLimitExceeded)
+    const { id } = await first.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, projects: [alpha, beta] })
+    await expect(first.objectives.updateObjective(id, { projects: [alpha, beta, LinkedProjectId('c')] }))
+      .rejects.toBeInstanceOf(ObjectivesLimitExceeded)
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const second = await boot({ media: first.media, config: { maxProjectsPerObjective: 1 } })
+    await expect(second.objectives.updateObjective(id, { title: 'still editable' })).resolves.toMatchObject({ projects: [alpha, beta] })
   })
 })
 

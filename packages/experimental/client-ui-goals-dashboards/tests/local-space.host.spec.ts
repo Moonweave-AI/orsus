@@ -1,13 +1,11 @@
 /** Host startup and durable first-use Space selection for organization pages. */
 
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { mountLocalOrganizationSpace, resolveLocalOwner, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import Space from '@moonweaveai/dsh-space'
 import * as Pages from '../src/index.ts'
-import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
 
 const roots: Context[] = []
 const automatic = { spaceId: '$local' }
@@ -15,11 +13,6 @@ const signal = () => new AbortController().signal
 function goals(ctx: Context): Pages.GoalsController {
   const controller: unknown = ctx.get('goalsPage')
   if (!(controller instanceof Pages.GoalsController)) throw new Error('Goals page is unavailable.')
-  return controller
-}
-function dashboard(ctx: Context): Pages.DashboardsController {
-  const controller: unknown = ctx.get('dashboardPage')
-  if (!(controller instanceof Pages.DashboardsController)) throw new Error('Dashboard page is unavailable.')
   return controller
 }
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
@@ -41,6 +34,8 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   ctx.provide('verifiedSpaceMember', () => member)
   ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
+  ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)
+  ctx.provide('agents', { get: () => undefined } as never)
   ctx.provide('automations', { list: () => [], get: () => undefined, runs: () => [] } as never)
   const create = async (title: string): Promise<string> => {
     const space = await ctx.spaceRegistry.createSpace(title)
@@ -61,40 +56,6 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   }
 }
 
-describe('stored dashboard revisions with a signal-radar card', () => {
-  it('reads the head, the revision history, and a restored revision without the card and refuses to add one', async () => {
-    const stored = readFileSync(new URL('./fixtures/dashboard-signal-radar.json', import.meta.url), 'utf8').trimEnd()
-    const host = await fixture()
-    await host.mount()
-    const home = await host.create('Upgraded')
-    await vi.waitFor(() => { expect(host.ctx.get('dashboardPage')).toBeDefined() })
-    host.as(home)
-    const ledger = host.ctx.spaceRegistry
-    const { page, revision } = await ledger.createPage({
-      spaceId: home, title: 'Board', kind: 'content', bodyKind: 'prose', mediaType: DASHBOARD_MEDIA_TYPE, text: stored,
-    })
-    const pages = dashboard(host.ctx)
-    await expect(pages.list(signal())).resolves.toMatchObject([{ id: page.id, cardKinds: ['task-list'] }])
-    const first = await pages.get({ pageId: page.id }, signal())
-    expect(first.cards.map(card => card.id)).toEqual(['tasks'])
-
-    const emptied = await pages.save({ pageId: page.id, expectedHeadId: first.page.headRevisionId, document: { cards: [] } }, signal())
-    // History keeps the stored bytes; only reads leave the card out.
-    expect(ledger.listRevisions(page.id).find(row => row.id === revision.id)?.text).toBe(stored)
-    const restored = await ledger.restoreRevision(page.id, revision.id, { expectedHeadId: emptied.page.headRevisionId })
-    expect(restored.text).toBe(stored)
-    const after = await pages.get({ pageId: page.id }, signal())
-    expect(after.cards.map(card => card.id)).toEqual(['tasks'])
-
-    const radar = JSON.parse(stored) as { cards: unknown[] }
-    await expect(pages.edit({ pageId: page.id, expectedHeadId: after.page.headRevisionId,
-      edit: { kind: 'add', card: radar.cards[0] as never } }, signal())).rejects
-      .toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'schema' } })
-    await expect(pages.save({ pageId: page.id, expectedHeadId: after.page.headRevisionId, document: radar as never }, signal()))
-      .rejects.toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'schema' } })
-  })
-})
-
 describe('local organization pages', () => {
   it('waits for the first Space and owner, then opens the scopes through that real Space id', async () => {
     const host = await fixture()
@@ -111,7 +72,7 @@ describe('local organization pages', () => {
     await vi.waitFor(() => { expect(ready).toHaveBeenCalledExactlyOnceWith(home, home) })
 
     await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
-    expect(host.ctx.get('dashboardPage')).toBeInstanceOf(Pages.DashboardsController)
+    expect(host.ctx.get('workMetrics')).toBeInstanceOf(Pages.WorkMetricsService)
     expect(host.ctx.get('automationsPage')).toBeInstanceOf(Pages.AutomationsController)
     await pages.dispose()
     expect(host.ctx.get('organizationPagesSpace')).toBeUndefined()
@@ -136,7 +97,6 @@ describe('local organization pages', () => {
 
     second.as(foreign)
     await expect(goals(second.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
-    await expect(dashboard(second.ctx).pulse(signal())).rejects.toMatchObject({ code: 'dashboard/forbidden' })
     second.as(home)
     await expect(goals(second.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
   })
@@ -149,7 +109,7 @@ describe('local organization pages', () => {
     await host.mount()
     expect(host.ctx.get('goalsPage')).toBeUndefined()
     expect(host.ctx.get('automationsPage')).toBeUndefined()
-    expect(host.ctx.get('dashboardPage')).toBeUndefined()
+    expect(host.ctx.get('workMetrics')).toBeUndefined()
   })
 
   it('withdraws all locally bound pages when the Host begins accepting remote authorities', async () => {
@@ -165,7 +125,6 @@ describe('local organization pages', () => {
 
     host.allowRemote()
     await expect(goals(host.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
-    await expect(dashboard(host.ctx).pulse(signal())).rejects.toMatchObject({ code: 'dashboard/forbidden' })
     await expect(automations.list(signal())).rejects.toMatchObject({ code: 'automationsPage/forbidden' })
   })
 

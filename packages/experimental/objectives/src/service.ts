@@ -16,7 +16,7 @@ import type { objectiveDomainSpec } from './schema.ts'
 import { KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_WEIGHT, MAX_TITLE_CHARS, OBJECTIVE_CONFIDENCES, ObjectiveId } from './types.ts'
 import type {
   BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
-  NewKeyResult, NewObjective, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
+  LinkedProjectId, NewKeyResult, NewObjective, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
   ObjectiveOwner, ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
 } from './types.ts'
 
@@ -44,6 +44,8 @@ export interface ObjectivesEngineOptions {
   readonly maxHistory: number
   /** Most participants one objective may list. */
   readonly maxParticipantsPerObjective: number
+  /** Most linked projects one objective may list. */
+  readonly maxProjectsPerObjective: number
   /**
    * Receives a failure that happens outside a caller's request, such as a timer refresh.
    * @param error - the failure.
@@ -135,6 +137,10 @@ function contributors(members: readonly MemberRef[], owner: ObjectiveOwner): rea
   })
 }
 
+function distinctProjects(projects: readonly LinkedProjectId[]): readonly LinkedProjectId[] {
+  return [...new Set(projects)]
+}
+
 function byCreation<T extends { readonly createdAt: number; readonly id: string }>(a: T, b: T): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 }
@@ -204,9 +210,11 @@ export class ObjectivesEngine implements ObjectivesService {
     const id = this.mintObjective()
     const now = this.now()
     const participants = this.checkParticipants(contributors(input.participants ?? [], input.owner))
+    const projects = this.checkProjects(distinctProjects(input.projects ?? []))
     const next: Objective = {
       id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
       ...(participants.length === 0 ? {} : { participants }),
+      ...(projects.length === 0 ? {} : { projects }),
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
     }
     await this.domain.transaction((tx) => {
@@ -231,11 +239,16 @@ export class ObjectivesEngine implements ObjectivesService {
       const current = table.get(id)
       if (current === undefined) throw new ObjectiveNotFound(id)
       authorize?.(current)
-      const { confidence: previousConfidence, archived: wasArchived, participants: previousParticipants, ...existing } = current
+      const {
+        confidence: previousConfidence, archived: wasArchived,
+        participants: previousParticipants, projects: previousProjects, ...existing
+      } = current
       const owner = patch.owner ?? current.owner
       const participants = contributors(patch.participants ?? previousParticipants ?? [], owner)
       // A lowered limit must not block unrelated edits of an objective that already exceeds it.
       if (patch.participants !== undefined) this.checkParticipants(participants)
+      const projects = distinctProjects(patch.projects ?? previousProjects ?? [])
+      if (patch.projects !== undefined) this.checkProjects(projects)
       const confidence = patch.confidence === undefined ? previousConfidence : patch.confidence
       const archived = patch.archived ?? wasArchived
       if (archived === true && [...table.entries()].some(([, row]) => row.parent === id && row.archived !== true)) {
@@ -249,6 +262,7 @@ export class ObjectivesEngine implements ObjectivesService {
       const next: Objective = {
         ...existing, parent, title: title ?? current.title, owner,
         ...(participants.length === 0 ? {} : { participants }),
+        ...(projects.length === 0 ? {} : { projects }),
         period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
         ...(confidence == null ? {} : { confidence }),
         ...(archived === true ? { archived: true as const } : {}),
@@ -507,6 +521,13 @@ export class ObjectivesEngine implements ObjectivesService {
       throw new ObjectivesLimitExceeded('participants of one objective', this.options.maxParticipantsPerObjective)
     }
     return participants
+  }
+
+  private checkProjects(projects: readonly LinkedProjectId[]): readonly LinkedProjectId[] {
+    if (projects.length > this.options.maxProjectsPerObjective) {
+      throw new ObjectivesLimitExceeded('linked projects of one objective', this.options.maxProjectsPerObjective)
+    }
+    return projects
   }
 
   private view(keyResult: KeyResult): KeyResultView {

@@ -1,4 +1,4 @@
-/** Browser entry: the Goals page, the dashboard page, the automation editor, and the app center card. */
+/** Browser entry: the Goals page, the automation editor, and the app center card. */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'

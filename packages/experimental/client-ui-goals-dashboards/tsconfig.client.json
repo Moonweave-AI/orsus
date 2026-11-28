@@ -8,8 +8,6 @@
   "include": [
     "src/automations",
     "src/client",
-    "src/dashboards",
-    "src/dashboards/summary-facts.ts",
     "src/goals",
     "src/app-center",
     "src/css-modules.d.ts"
@@ -24,10 +22,9 @@
     "src/automations/failures.ts",
     "src/automations/project.ts",
     "src/automations/sample-event.ts",
-    "src/dashboards/controller.ts",
-    "src/dashboards/document.ts",
-    "src/dashboards/project.ts",
     "src/goals/controller.ts",
+    "src/goals/metrics.ts",
+    "src/space-access.ts",
     "src/app-center/authority.ts",
     "src/app-center/classify.ts",
     "src/app-center/controller.ts",

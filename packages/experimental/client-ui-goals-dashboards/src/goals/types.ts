@@ -1,4 +1,5 @@
 /** Read-only Goals responses; actor and binding details stay on the Host. */
+import type { WorkMetricsGoals } from './metrics-types.ts'
 import type {
   KeyResultId, KeyResultState, KeyResultTarget, ObjectiveConfidence, ObjectiveId, ObjectiveOwner, ObjectiveState,
 } from '@moonweaveai/dsh-experimental-objectives'
@@ -29,6 +30,14 @@ export interface GoalsKeyResult {
   readonly removable?: boolean
 }
 
+/** A Space project that an objective is linked to. */
+export interface GoalsProject {
+  /** Project page id. */
+  readonly id: string
+  /** Current project title. */
+  readonly title: string
+}
+
 /** An objective with its own weighted progress, independent of its children. */
 export interface GoalsNode {
   readonly id: ObjectiveId
@@ -42,6 +51,8 @@ export interface GoalsNode {
   readonly ownerName?: string
   /** Contributors besides the owner. Absent when there are none. */
   readonly participants?: readonly GoalsParticipant[]
+  /** Linked projects the viewer can read. Absent when there are none or the viewer can read none. */
+  readonly projects?: readonly GoalsProject[]
   readonly progress: number
   readonly keyResults: readonly GoalsKeyResult[]
   readonly children: readonly GoalsNode[]
@@ -75,6 +86,10 @@ export interface GoalsView {
   readonly ownerChoices?: readonly { readonly id: string; readonly name: string }[]
   /** Active people and residents of the Space that a writer may add as contributors. */
   readonly participantChoices?: readonly GoalsMember[]
+  /** Active projects the viewer can read that a writer may link to an objective. */
+  readonly projectChoices?: readonly GoalsProject[]
+  /** Counts over the whole tree, from the shared work metrics. */
+  readonly summary: WorkMetricsGoals
   readonly roots: readonly GoalsNode[]
 }
 
@@ -86,6 +101,8 @@ export interface GoalsCreateRequest {
   readonly ownerId?: string
   readonly confidence?: ObjectiveConfidence
   readonly participants?: readonly GoalsMemberRef[]
+  /** Project page ids to link. */
+  readonly projectIds?: readonly string[]
 }
 
 /**
@@ -123,6 +140,8 @@ export interface GoalsUpdateRequest {
   readonly confidence?: ObjectiveConfidence | null
   /** Replaces the contributor list; an empty list clears it. */
   readonly participants?: readonly GoalsMemberRef[]
+  /** Replaces the linked projects; an empty list clears them. */
+  readonly projectIds?: readonly string[]
 }
 
 /** Identifier of an owned objective to remove. */

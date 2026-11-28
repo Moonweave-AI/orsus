@@ -1,13 +1,12 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Avatar, AvatarStack, Button, Checkbox, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, Pill, Sheet, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, AvatarStack, Button, Checkbox, EmptyState, FilterChips, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, SkeletonRows, Sheet, StatTile, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
-import { failureKey, ownerId, sparkline, targetValue, type GoalsTranslate } from './model.ts'
+import { failureKey, ownerId, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
 import type { GoalsPort } from './port.ts'
-import type { GoalsKeyResult, GoalsMember, GoalsMemberRef, GoalsNode, GoalsUpdateRequest, GoalsView } from './types.ts'
+import type { GoalsKeyResult, GoalsMember, GoalsMemberRef, GoalsNode, GoalsProject, GoalsUpdateRequest, GoalsView } from './types.ts'
 import css from './Goals.module.css'
-import insight from '../client/insight-page.module.css'
 
 const STATES = ['draft', 'active', 'achieved', 'dropped'] as const
 const CONFIDENCES = ['on-track', 'at-risk', 'off-track'] as const
@@ -39,6 +38,8 @@ function filterTree(nodes: readonly GoalsNode[], filter: GoalFilter, viewer: str
 /** Port injected by the registration owner. */
 export interface GoalsInjected {
   readonly port: GoalsPort
+  /** BCP 47 tag of the active product locale for dates; the environment default when absent. */
+  readonly locale?: string | undefined
 }
 
 /** Goals component's injected port and localized copy. */
@@ -61,14 +62,12 @@ type Load =
  * @param props - read-only Remote port and translator.
  * @returns localized Goals page.
  */
-export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps): ReactNode {
+export function Goals({ port, t, locale, longListThreshold, accessSignal }: GoalsProps): ReactNode {
   const formId = useId()
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [filter, setFilter] = useState<GoalFilter>('all')
-  const [expanded, setExpanded] = useState(true)
-  const [disclosure, setDisclosure] = useState(0)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [undo, setUndo] = useState<GoalsNode | null>(null)
   const [restoreError, setRestoreError] = useState<GoalsKey | null>(null)
@@ -96,6 +95,8 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     }
     const members = (): readonly GoalsMemberRef[] | undefined => data?.has(PARTICIPANTS_OFFERED) === true
       ? data.getAll('participant').map(value => parseMemberKey(value as string)) : undefined
+    const linked = (): readonly string[] | undefined => data?.has(PROJECTS_OFFERED) === true
+      ? data.getAll('project').map(value => value as string) : undefined
     const controller = new AbortController()
     mutation.current = controller
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
@@ -106,7 +107,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     const report = choice.kind === 'restore' ? setRestoreError : inlineResult ? setResultError : setError
     if (inlineResult) setResultError(null)
     try {
-      const result = await sendGoalMutation(port, choice, str, members(), signal)
+      const result = await sendGoalMutation(port, choice, str, members(), linked(), signal)
       if (signal.aborted) return
       /* v8 ignore next -- every offered control has its port command, so a missing one is not reachable here. */
       if (result === undefined || !result.ok) {
@@ -157,9 +158,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   const reload = (): void => { setAttempt(value => value + 1) }
   if (load.status === 'loading') {
     /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
-    return <PageFrame title={t('panel')} className={css.page ?? ''}><div className={css.loading} role="status" aria-label={t('loading')}>
-      <span /><span /><span />
-    </div></PageFrame>
+    return <PageFrame title={t('panel')} className={css.page ?? ''}><SkeletonRows rows={3} label={t('loading')} /></PageFrame>
   }
   const edited = dialog?.kind === 'edit' && load.status === 'ready'
     ? findObjective(load.view.roots, dialog.node.id) : undefined
@@ -181,7 +180,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
       subtitle={load.status === 'ready' ? t(load.view.roots.length === 1 ? 'subtitle.one' : 'subtitle', { count: load.view.roots.length }) : null}
       actions={<div className={css.headerActions}>
         <Button variant="ghost" size="sm" onClick={reload} disabled={load.busy}>{t('refresh')}</Button>
-        {!canCreate ? null : <Button variant="accent" onClick={() => { open({ kind: 'objective' }) }} icon={<IconPlusOutlineRegular size={14} />}>
+        {!canCreate ? null : <Button variant="primary" onClick={() => { open({ kind: 'objective' }) }} icon={<IconPlusOutlineRegular size={14} />}>
           {t('newObjective')}</Button>}
       </div>}>
       {load.failure === undefined ? null : (
@@ -192,20 +191,20 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
       )}
       {load.status !== 'ready' ? null : (
         <>
-          {load.view.roots.length === 0 ? null : <GoalsMetrics nodes={load.view.roots} t={t} />}
-          {load.view.roots.length > 0 ? <div className={css.filters} role="group" aria-label={t('filter.label')}>
-            {FILTERS.filter(item => item !== 'mine' || load.view.viewer !== undefined).map(item => (
-              <Pill key={item} active={item === filter} aria-pressed={item === filter} onClick={() => { setFilter(item) }}>
-                {t(`filter.${item}`)}<span className={css.count}>{filterTree(load.view.roots, item, load.view.viewer).length}</span></Pill>
-            ))}
-            <Button size="sm" variant="ghost" onClick={() => { setExpanded(value => !value); setDisclosure(value => value + 1) }}>
-              {t(expanded ? 'collapseAll' : 'expandAll')}</Button>
-          </div> : null}
-          {roots.length === 0 ? <div className={css.empty}><IconGoalOutlineRegular size={20} /><p>{t(filter === 'all' ? 'empty' : 'emptyFiltered')}</p>
-            {filter !== 'all' ? <Button size="sm" variant="outline" onClick={() => { setFilter('all') }}>{t('clearFilter')}</Button>
-              : !canCreate ? null : <Button size="sm" variant="primary" onClick={() => { open({ kind: 'objective' }) }}>{t('newObjective')}</Button>}</div> : (
-            <ul key={disclosure} className={css.tree} aria-label={t('tree')} data-long={longAttribute(roots.length, threshold)}>
-              {roots.map(node => <Objective key={node.id} node={node} t={t} expanded={expanded} edit={edit} />)}
+          {load.view.roots.length === 0 ? null : <GoalsSummary summary={load.view.summary} t={t} />}
+          {load.view.roots.length > 0 ? <FilterChips className={css.filters} ariaLabel={t('filter.label')} value={[filter]}
+            onChange={(next) => { setFilter(FILTERS.find(item => item === next[0]) ?? 'all') }}
+            options={FILTERS.filter(item => item !== 'mine' || load.view.viewer !== undefined).map(item => ({
+              id: item, label: t(`filter.${item}`), count: filterTree(load.view.roots, item, load.view.viewer).length,
+            }))} /> : null}
+          {roots.length === 0 ? <EmptyState
+            /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+            className={css.empty ?? ''} icon={<IconGoalOutlineRegular size={20} />}
+            title={t(filter === 'all' ? 'empty' : 'emptyFiltered')}
+            action={filter !== 'all' ? <Button size="sm" variant="outline" onClick={() => { setFilter('all') }}>{t('clearFilter')}</Button>
+              : !canCreate ? null : <Button size="sm" variant="primary" onClick={() => { open({ kind: 'objective' }) }}>{t('newObjective')}</Button>} /> : (
+            <ul className={css.tree} aria-label={t('tree')} data-long={longAttribute(roots.length, threshold)}>
+              {roots.map(node => <Objective key={node.id} node={node} t={t} locale={locale} edit={edit} />)}
             </ul>
           )}
         </>
@@ -252,6 +251,10 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
               <ParticipantFields choices={load.view.participantChoices} node={dialog.kind === 'edit' ? dialog.node : undefined}
                 owner={formOwner(pickedOwner, dialog.kind === 'edit' ? dialog.node : undefined, load.view.viewer)} t={t} />
             ) : null}
+          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+            && load.view.projectChoices !== undefined ? (
+              <ProjectFields choices={load.view.projectChoices} node={dialog.kind === 'edit' ? dialog.node : undefined} t={t} />
+            ) : null}
           {dialog.kind === 'objective' || dialog.kind === 'edit' ? <div className={css.objectiveMetadata}>
             <PeriodFields period={dialog.kind === 'edit' ? dialog.node.period : undefined} t={t} />
             {dialog.kind === 'edit' ? <label>{t('confidenceField')}<select name="confidence" defaultValue={dialog.node.confidence ?? ''}>
@@ -269,7 +272,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
           <h3>{t('results')}</h3>
           {edited.keyResults.length === 0 ? <p>{t('noResults')}</p> : <ul className={css.results}>
             {edited.keyResults.map(result => <KeyResult key={result.id} result={result} t={t}
-              onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} />)}
+              onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} locale={locale} />)}
           </ul>}
           {edit?.onAdd === undefined ? null : addingResult ? <form className={css.editForm} onSubmit={(event) => {
             event.preventDefault()
@@ -303,7 +306,7 @@ function dialogTitle(dialog: Dialog | null): GoalsKey {
 }
 
 function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string) => string,
-  participants: readonly GoalsMemberRef[] | undefined, signal: AbortSignal) {
+  participants: readonly GoalsMemberRef[] | undefined, projectIds: readonly string[] | undefined, signal: AbortSignal) {
   const ownerId = field('ownerId')
   const confidence = CONFIDENCES.find(value => value === field('confidence'))
   switch (dialog.kind) {
@@ -314,6 +317,7 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
       ...(ownerId === '' ? {} : { ownerId }),
       confidence: 'on-track',
       ...(participants === undefined || participants.length === 0 ? {} : { participants }),
+      ...(projectIds === undefined || projectIds.length === 0 ? {} : { projectIds }),
     }, signal)
     case 'result': {
       const result = { objectiveId: dialog.objectiveId, title: field('title') }
@@ -335,6 +339,7 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
         ...(ownerId === '' || (dialog.node.owner.kind === 'human' && dialog.node.owner.principal === ownerId) ? {} : { ownerId }),
         confidence: confidence ?? null,
         ...(participants === undefined || sameMembers(participants, dialog.node.participants ?? []) ? {} : { participants }),
+        ...(projectIds === undefined || sameIds(projectIds, (dialog.node.projects ?? []).map(project => project.id)) ? {} : { projectIds }),
       }
       return port.updateObjective?.(update, signal)
     }
@@ -355,10 +360,10 @@ type GoalEditing = {
   readonly onMeasure: ((result: GoalsKeyResult) => void) | undefined
 }
 
-function Objective({ node, t, expanded, edit }: {
+function Objective({ node, t, locale, edit }: {
   readonly node: GoalsNode
   readonly t: GoalsTranslate
-  readonly expanded: boolean
+  readonly locale: string | undefined
   readonly edit: GoalEditing | undefined
 }): ReactNode {
   const owns = node.owner.kind === 'human' && node.owner.principal === edit?.viewer &&
@@ -370,24 +375,29 @@ function Objective({ node, t, expanded, edit }: {
   const owner = node.ownerName ?? t(`owner.${node.owner.kind}`, { id })
   return (
     <li className={css.node} data-confidence={node.confidence}>
-      <details open={expanded}>
+      <details open>
         <summary className={css.summary}>
-          <Radial title={node.title} value={node.progress} t={t} />
+          <IconChevronRightOutlineRegular size={14} className={css.chevron} />
           <span className={css.objectiveMain}>
             <span className={css.title}>{node.title}</span>
-            <CardMeta node={node} owner={owner} t={t} />
+            <CardMeta node={node} owner={owner} locale={locale} t={t} />
           </span>
-          <span className={css.objectiveState}>
-            {node.confidence === undefined ? <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
-              : <Tag tone={node.confidence === 'on-track' ? 'success' : node.confidence === 'at-risk' ? 'warning' : 'danger'}>{t(`filter.${node.confidence}`)}</Tag>}
-            <IconChevronRightOutlineRegular size={14} />
-          </span>
+          {node.confidence === undefined ? <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
+            : <Tag tone={node.confidence === 'on-track' ? 'success' : node.confidence === 'at-risk' ? 'warning' : 'danger'}>{t(`filter.${node.confidence}`)}</Tag>}
+          <Progress title={node.title} value={node.progress} t={t} />
         </summary>
         <div className={css.body}>
           {node.keyResults.length === 0 ? <p>{t('noResults')}</p> : (
             <ul className={css.results}>
               {node.keyResults.map(result => (
-                <KeyResult key={result.id} result={result} t={t} onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} />
+                <KeyResult
+                  key={result.id}
+                  result={result}
+                  t={t}
+                  locale={locale}
+                  onMeasure={edit?.onMeasure}
+                  onRemove={edit?.onRemoveResult}
+                />
               ))}
             </ul>
           )}
@@ -404,7 +414,7 @@ function Objective({ node, t, expanded, edit }: {
           </div>}
           {node.children.length === 0 ? null : (
             <ul className={css.tree}>
-              {node.children.map(child => <Objective key={child.id} node={child} t={t} expanded={expanded} edit={edit} />)}
+              {node.children.map(child => <Objective key={child.id} node={child} t={t} locale={locale} edit={edit} />)}
             </ul>
           )}
         </div>
@@ -414,6 +424,7 @@ function Objective({ node, t, expanded, edit }: {
 }
 
 const PARTICIPANTS_OFFERED = 'participantsOffered'
+const PROJECTS_OFFERED = 'projectsOffered'
 /** Contributor avatars shown on a card before the overflow count. */
 const SHOWN_CONTRIBUTORS = 5
 
@@ -431,7 +442,17 @@ function sameMembers(a: readonly GoalsMemberRef[], b: readonly GoalsMemberRef[])
   return a.length === b.length && a.every(member => keys.has(memberKey(member)))
 }
 
-function CardMeta({ node, owner, t }: { readonly node: GoalsNode; readonly owner: string; readonly t: GoalsTranslate }): ReactNode {
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  const keys = new Set(b)
+  return a.length === b.length && a.every(id => keys.has(id))
+}
+
+function CardMeta({ node, owner, locale, t }: {
+  readonly node: GoalsNode
+  readonly owner: string
+  readonly locale: string | undefined
+  readonly t: GoalsTranslate
+}): ReactNode {
   const contributors = (node.participants ?? []).map(member => ({
     kind: member.kind, name: member.former === true ? t('participants.former', { name: member.name }) : member.name,
   }))
@@ -444,9 +465,11 @@ function CardMeta({ node, owner, t }: { readonly node: GoalsNode; readonly owner
         <AvatarStack people={contributors} size={20} max={SHOWN_CONTRIBUTORS} /><span className={css.count}>{contributors.length}</span>
       </span>}
       {node.period === undefined ? null : <>
-        <span>{new Date(node.period.startsAt).toLocaleDateString()} – {new Date(node.period.endsAt).toLocaleDateString()}</span>
+        <span>{new Date(node.period.startsAt).toLocaleDateString(locale)} – {new Date(node.period.endsAt).toLocaleDateString(locale)}</span>
         <span className={days <= 0 ? css.warning : undefined}>{days <= 0 ? t('card.ended') : t(days === 1 ? 'card.daysLeft.one' : 'card.daysLeft', { days })}</span>
       </>}
+      {node.projects === undefined ? null : <span className={css.metaGroup}><span className={css.metaLabel}>{t('card.projects')}</span>
+        {node.projects.map(project => <Tag key={project.id} tone="neutral">{project.title}</Tag>)}</span>}
     </span>
   )
 }
@@ -495,6 +518,32 @@ function ParticipantFields({ choices, node, owner, t }: {
   )
 }
 
+/** Project checkboxes. Linked projects the viewer cannot read are not offered and stay linked. */
+function ProjectFields({ choices, node, t }: {
+  readonly choices: readonly GoalsProject[]
+  readonly node: GoalsNode | undefined
+  readonly t: GoalsTranslate
+}): ReactNode {
+  const [selected, setSelected] = useState(() => new Set((node?.projects ?? []).map(project => project.id)))
+  return (
+    <fieldset className={css.participants}>
+      <legend>{t('projectsField')}</legend>
+      <input type="hidden" name={PROJECTS_OFFERED} value="yes" />
+      {[...selected].map(id => <input key={id} type="hidden" name="project" value={id} />)}
+      {choices.length === 0 ? <p>{t('projects.none')}</p> : choices.map(project => (
+        <Checkbox key={project.id} label={project.title} checked={selected.has(project.id)} onChange={(checked) => {
+          setSelected((current) => {
+            const next = new Set(current)
+            if (checked) next.add(project.id)
+            else next.delete(project.id)
+            return next
+          })
+        }} />
+      ))}
+    </fieldset>
+  )
+}
+
 function Progress({ title, value, t }: { readonly title: string; readonly value: number; readonly t: GoalsTranslate }): ReactNode {
   return (
     <div className={css.progress}>
@@ -504,13 +553,13 @@ function Progress({ title, value, t }: { readonly title: string; readonly value:
   )
 }
 
-function KeyResult({ result, t, onMeasure, onRemove }: {
+function KeyResult({ result, t, locale, onMeasure, onRemove }: {
   readonly result: GoalsKeyResult
   readonly t: GoalsTranslate
+  readonly locale: string | undefined
   readonly onMeasure: GoalEditing['onMeasure']
   readonly onRemove: GoalEditing['onRemoveResult']
 }): ReactNode {
-  const segments = sparkline(result.history)
   return (
     <li className={css.result}>
       <div className={css.resultHeader}>
@@ -519,16 +568,6 @@ function KeyResult({ result, t, onMeasure, onRemove }: {
       </div>
       <div className={css.resultMetrics}>
         <Progress title={result.title} value={result.progress} t={t} />
-        {segments.length === 0 ? null : (
-          <svg className={css.sparkline} viewBox="0 0 100 24" aria-hidden="true">
-            {segments.map((points, index) => {
-              const [x, y] = points.split(',')
-              return points.includes(' ')
-                ? <polyline key={index} points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
-                : <circle key={index} cx={x} cy={y} r="2" fill="currentColor" />
-            })}
-          </svg>
-        )}
         {onMeasure === undefined || result.checkIn !== true ? null : <Tooltip label={t('checkIn')} portal>
           <Button size="sm" aria-label={t('checkIn')} icon={<IconCheckOutlineRegular size={14} />} onClick={() => { onMeasure(result) }} />
         </Tooltip>}
@@ -544,7 +583,7 @@ function KeyResult({ result, t, onMeasure, onRemove }: {
             {result.history.map((point, index) => (
               <li key={index}>
                 {t('history.sample', {
-                  at: new Date(point.at).toLocaleString(), value: point.value, state: t(`measurement.${point.state}`),
+                  at: new Date(point.at).toLocaleString(locale), value: point.value, state: t(`measurement.${point.state}`),
                 })}
                 {point.note === undefined ? null : <p>{point.note}</p>}
               </li>
@@ -621,37 +660,13 @@ function inputDate(value: Date): string {
   return [value.getFullYear(), String(value.getMonth() + 1).padStart(2, '0'), String(value.getDate()).padStart(2, '0')].join('-')
 }
 
-function Radial({ title, value, t }: { readonly title: string; readonly value: number; readonly t: GoalsTranslate }): ReactNode {
-  const percent = Math.round(value * 100)
+function GoalsSummary({ summary, t }: { readonly summary: GoalsView['summary']; readonly t: GoalsTranslate }): ReactNode {
   return (
-    <span className={css.radial} role="progressbar" aria-label={title} aria-valuenow={percent}>
-      <svg viewBox="0 0 68 68" aria-hidden="true">
-        <circle cx="34" cy="34" r="29" />
-        <circle cx="34" cy="34" r="29" pathLength="100" strokeDasharray={`${percent} 100`} />
-      </svg>
-      <span>{t('progress', { percent })}</span>
-    </span>
-  )
-}
-
-function GoalsMetrics({ nodes, t }: { readonly nodes: readonly GoalsNode[]; readonly t: GoalsTranslate }): ReactNode {
-  const average = Math.round(nodes.reduce((sum, node) => sum + node.progress, 0) / nodes.length * 100)
-  const results = nodes.flatMap(node => node.keyResults)
-  const complete = results.filter(result => result.state === 'ok' && result.progress >= 1).length
-  const risks = nodes.filter(node => (node.confidence !== undefined && node.confidence !== 'on-track')
-    || node.keyResults.some(result => result.state === 'source-missing')).length
-  const now = Date.now()
-  const futureDates = nodes.flatMap(node => node.period === undefined || node.state === 'dropped' || node.state === 'achieved'
-    || node.period.endsAt < now ? [] : [node.period.endsAt])
-  const next = futureDates.length === 0 ? '—' : Math.ceil((Math.min(...futureDates) - now) / DAY_MS)
-  return (
-    <dl className={insight.metrics}>
-      <div className={`${insight.metric} ${css.metricRadial}`}><dt>{t('metrics.progress')}</dt><dd>{average}<small>%</small></dd>
-        <span className={insight.metricCaption}>{t(nodes.length === 1 ? 'metrics.progressCaption.one' : 'metrics.progressCaption', { count: nodes.length })}</span>
-        <Radial title={t('metrics.progress')} value={average / 100} t={t} /></div>
-      <div className={insight.metric}><dt>{t('metrics.complete')}</dt><dd>{complete}<small>/ {results.length}</small></dd><progress aria-label={t('metrics.complete')} value={complete} max={Math.max(1, results.length)} /></div>
-      <div className={insight.metric}><dt>{t('metrics.risk')}</dt><dd>{risks}</dd><progress aria-label={t('metrics.risk')} value={risks} max={nodes.length} /></div>
-      <div className={insight.metric}><dt>{t('metrics.deadline')}</dt><dd>{next}{typeof next === 'number' ? <small>{t('metrics.days')}</small> : null}</dd><span className={insight.metricCaption}>{t('metrics.deadlineCaption')}</span></div>
-    </dl>
+    <div className={css.summaryTiles}>
+      <StatTile label={t('metrics.progress')} value={summary.progress === null ? '—' : t('progress', { percent: Math.round(summary.progress * 100) })} />
+      <StatTile label={t('metrics.active')} value={summary.active} />
+      <StatTile label={t('metrics.risk')} value={summary.atRisk} />
+      <StatTile label={t('metrics.unmeasured')} value={summary.unmeasured} />
+    </div>
   )
 }

@@ -47,6 +47,7 @@ The plugin needs `storageDomain`. Every field has a default.
 | `maxObjectives` | 500 | Most objectives the workspace may hold. |
 | `maxKeyResultsPerObjective` | 20 | Most key results one objective may hold. |
 | `maxParticipantsPerObjective` | 50 | Most participants one objective may list, from 1 to 500. |
+| `maxProjectsPerObjective` | 20 | Most linked projects one objective may list, from 1 to 200. |
 | `maxHistory` | 200 | Most history points kept per key result; the oldest are dropped. |
 
 ### Using the service
@@ -66,7 +67,7 @@ A key result target is `number` (`start`, `goal`, optional `unit`), `currency` (
 
 A resolver returns `{ value, sampledAt }`, `{ missing: true }` when the source is gone, or `{ denominator: 0 }` for a rate over nothing. The package depends on no Space or project-graph package; adapters supply resolvers and call `notifyChanged({ kind: 'source', source })` or `notifyChanged({ kind: 'scope', scope })` when matching records change.
 
-`participants` lists the members who contribute besides the owner. The service drops repeats and the owner, stores no empty list, and rejects a list longer than `maxParticipantsPerObjective`; an update replaces the whole list. It does not check that a participant is still a member, so the caller applies its own membership rule. Owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
+`participants` lists the members who contribute besides the owner. The service drops repeats and the owner, stores no empty list, and rejects a list longer than `maxParticipantsPerObjective`; an update replaces the whole list. It does not check that a participant is still a member, so the caller applies its own membership rule. `projects` lists the Space project pages an objective is linked to. The service drops repeats, stores no empty list, and rejects a list longer than `maxProjectsPerObjective`; an update replaces the whole list. It does not check that a page exists or is a project, because this package has no Space dependency; the caller validates ids. Owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
