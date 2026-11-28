@@ -63,7 +63,7 @@ describe('app center card', () => {
     const scripted = port()
     render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
     expect(screen.getByRole('status', { name: en['loading'] })).toBeTruthy()
-    expect(await screen.findByRole('heading', { level: 1, name: en['title'] })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: en['title'] })).toBeTruthy()
     expect(screen.getByText(en['emptyServers'])).toBeTruthy()
     expect(screen.getByText(en['emptySync'])).toBeTruthy()
     expect(screen.getByText(en['gap.webhooks'])).toBeTruthy()
@@ -150,7 +150,7 @@ describe('app center card', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(en[key])
     scripted.read = vi.fn(async () => ok(view()))
     fireEvent.click(screen.getByRole('button', { name: en['retry'] }))
-    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: en['title'] })).toBeTruthy()
   })
 
   it('reports a rejected load, and a failed refresh keeps the draft', async () => {
@@ -160,12 +160,12 @@ describe('app center card', () => {
     first.unmount()
     const scripted = port()
     render(<AppCenter view="page" port={scripted} notices={notices} t={makeTranslate(zh)} />)
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(zh['title'])
+    expect((await screen.findByRole('heading', { level: 2, name: zh['title'] })).textContent).toBe(zh['title'])
     scripted.read = vi.fn(async () => fail(new RemoteError('app-center/forbidden', 'x', { reason: 'principal' })))
     fireEvent.click(screen.getByRole('button', { name: zh['refresh'] }))
     await vi.waitFor(() => { expect(notices.get()).toMatchObject({ key: 'error.forbidden', tone: 'failure' }) })
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: zh['title'] })).toBeTruthy()
   })
 
   it('ignores a read or save that finishes after the card unmounts', async () => {
@@ -179,7 +179,7 @@ describe('app center card', () => {
     rejecting.reject(new Error('down'))
     const saving = pending<RemoteResult<AppCenterView>>()
     const third = render(<AppCenter view="page" port={port(async () => ok(view()), () => saving.promise)} notices={notices} t={t} />)
-    await screen.findByRole('heading', { level: 1 })
+    await screen.findByRole('heading', { level: 2, name: en['title'] })
     fireEvent.click(screen.getByRole('button', { name: en['addServer'] }))
     fireEvent.change(screen.getByLabelText(en['serverName']), { target: { value: 'files' } })
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))

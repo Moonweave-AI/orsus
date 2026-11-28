@@ -1,5 +1,5 @@
 /**
- * Plugin manager, browser half: the **Plugins** entry of the sidebar and the
+ * Plugin manager, browser half: the **Customize** entry of the sidebar and the
  * management page it opens in the main column. The page installs, enables,
  * disables, and removes the bundles of the Host's profile through the
  * `pluginManager` Remote and switches their rows in the profile's user layer.
@@ -33,7 +33,7 @@ import type {} from './slot-contract.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Cross-plugin navigation to the Plugins panel. */
+    /** Cross-plugin navigation to the Customize panel. */
     pluginNavigation: {
       /**
        * Open a bundle's details without changing the current Session.
@@ -41,6 +41,11 @@ declare module '@moonweaveai/cordis' {
        * @param packageName - npm package name of the bundle.
        */
       openBundle(packageName: string): void
+      /**
+       * Open the Customize page on one tab.
+       * @param tabId - `installed`, or the id of a `plugins.tab` contribution such as `discover`, `connectors`, or `automations`.
+       */
+      openTab(tabId: string): void
     }
   }
 }
@@ -65,7 +70,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const NS = 'pluginManager'
 
 /** The id shared by the sidebar entry and the main panel it opens. */
-export const PANEL_ID = 'plugins' as MainPanelId
+export const PANEL_ID = 'customize' as MainPanelId
 
 /** Services required by the sidebar registration and the Remote methods; the inventory says whether the Host manages a profile. */
 export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout', 'breadcrumbs']
@@ -150,6 +155,11 @@ export function apply(ctx: ClientContext): void {
         ctx.layout.selectPanel(PANEL_ID)
         instance.actions.setTab(INSTALLED_TAB)
         instance.actions.setView({ kind: 'package', name: packageName })
+      },
+      openTab: (tabId: string) => {
+        ctx.layout.selectPanel(PANEL_ID)
+        instance.actions.setView({ kind: 'list' })
+        instance.actions.setTab(tabId)
       },
     })
     yield () => { void disposeNavigation() }

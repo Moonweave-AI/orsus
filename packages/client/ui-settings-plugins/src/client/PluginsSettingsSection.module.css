@@ -9,13 +9,13 @@
 
 .heading {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--dsw-font-size-16);
   font-weight: 600;
 }
 
 .intro {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -35,7 +35,7 @@
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
   cursor: pointer;
 }
@@ -60,7 +60,7 @@
 .tab:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--dsw-radius-4);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -80,7 +80,7 @@
 
 .empty {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -102,7 +102,20 @@
 
 .presetSettingsTitle {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--dsw-font-size-14);
   line-height: 22px;
   font-weight: 600;
+}
+
+.moved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-3);
+  margin-block: var(--dsw-space-3);
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-13);
 }

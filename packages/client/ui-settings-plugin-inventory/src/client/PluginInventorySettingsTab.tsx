@@ -66,13 +66,22 @@ function phaseLabel(phase: PluginFiberPhase, t: Translate): string {
   return phase === null ? t('unobserved') : t(PHASE_KEYS[phase])
 }
 
-/** Compact technical names for Settings without changing their module identity. */
+/**
+ * Readable title for a module whose metadata declares none. Names in the harness scope or without a scope lose their
+ * `cordis:`, `cordis-plugin-`, and `dsh-` (with `host-`, `client-`, `experimental-`) prefixes and get capitalized
+ * hyphenated words, matching the Customize page's fallback. A name in another scope is an installed identity: it
+ * loses only its scope and prefixes. The module identity stays on the card's tooltip.
+ */
 function moduleShortName(moduleName: string): string {
+  const thirdParty = moduleName.startsWith('@') && !moduleName.startsWith('@moonweaveai/')
   const unscoped = moduleName.startsWith('@') ? moduleName.slice(moduleName.indexOf('/') + 1) : moduleName
-  return unscoped
+  const bare = unscoped
     .replace(/^cordis:/, '')
     .replace(/^cordis-plugin-/, '')
     .replace(/^dsh-(?:host-|client-)?/, '')
+  if (thirdParty) return bare
+  const words = bare.replace(/^(?:experimental-)+/, '').split(/[-_/.\s]+/).filter(word => word !== '')
+  return words.length === 0 ? moduleName : words.map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
 }
 
 /** Display an entry identity without the composition-only `include:` marker. */
@@ -82,7 +91,8 @@ function entrySubtitle(entryId: string): string {
 
 /** Whether a card shows its entry id: the id exists and, without its `include:` marker, differs from the title. */
 function idAddsToTitle(entryId: string | null, title: string): entryId is string {
-  return entryId !== null && entrySubtitle(entryId) !== title
+  const same = (value: string): string => value.toLowerCase().replace(/[\s-]+/g, '-')
+  return entryId !== null && same(entrySubtitle(entryId)) !== same(title)
 }
 
 /** Accessible card name: the title, the complete entry id when the card shows one, then the enablement state. */

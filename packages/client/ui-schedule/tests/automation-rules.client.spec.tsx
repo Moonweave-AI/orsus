@@ -69,7 +69,6 @@ function mount(options: {
   readonly dictionary?: typeof en | typeof zh
   readonly sessionState?: SessionListState
   readonly workspaceState?: WorkspaceSnapshot
-  readonly onShowDetail?: TaskManagerPageProps['onShowDetail']
 } = {}) {
   const snapshot: CatalogSnapshot<ScheduleCatalogEntry> = {
     records: options.records ?? [task], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0,
@@ -96,7 +95,6 @@ function mount(options: {
     t: makeTranslate(options.dictionary ?? en),
     ...options.rules === undefined ? {} : { rules: options.rules },
     ...(options.rules === undefined ? {} : { onCreateSchedule: vi.fn(async () => ({ code: 'unavailable' as const })) }),
-    ...(options.onShowDetail === undefined ? {} : { onShowDetail: options.onShowDetail }),
   }
   const view = render(<TaskManagerPage {...props} />)
   return { props, view }
@@ -138,14 +136,14 @@ afterEach(() => {
 describe('Automation execution subjects', () => {
   it('shows the Host-bound conversation and the provider execution subject', () => {
     mount({ rules: catalogWithSubjects(), sessionState: taskSession(true, 'Release planning') })
-    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Release planning/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: active.title, description: 'Runs as · Rule engine' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: dormant.title, description: 'Runs as · Unassigned' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: task.title, description: /Owner · Release planning/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: active.title, description: 'Owner · Rule engine' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: dormant.title, description: 'Owner · Unassigned' })).toBeTruthy()
   })
 
   it('keeps the schedule visible without showing a deleted conversation’s cached title', () => {
     mount({ rules: catalogWithSubjects(), sessionState: taskSession(false, 'Stale title'), dictionary: zh })
-    expect(screen.getByRole('button', { name: task.title, description: /执行主体 · 原会话不可用/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: task.title, description: /所属会话 · 原会话不可用/ })).toBeTruthy()
     expect(screen.queryByText('Stale title')).toBeNull()
   })
 
@@ -154,59 +152,14 @@ describe('Automation execution subjects', () => {
       rules: catalogWithSubjects(), sessionState: taskSession(true, 'Old planning'),
       workspaceState: { ...workspaces, archivedSessionIds: [task.sessionId] },
     })
-    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Conversation archived/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: task.title, description: /Owner · Conversation archived/ })).toBeTruthy()
     expect(screen.queryByText('Old planning')).toBeNull()
     expect(props.onOpenSession).not.toHaveBeenCalled()
   })
 
   it('labels an available conversation with no title', () => {
     mount({ rules: catalogWithSubjects(), sessionState: taskSession(true) })
-    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Untitled conversation/ })).toBeTruthy()
-  })
-})
-
-describe('open detail naming', () => {
-  /** The path owner's half: the shown detail and whether its disposer ran. */
-  function detailOwner() {
-    let shown: Parameters<NonNullable<TaskManagerPageProps['onShowDetail']>>[0] | undefined
-    const onShowDetail: NonNullable<TaskManagerPageProps['onShowDetail']> = (detail) => {
-      shown = detail
-      return () => { if (shown === detail) shown = undefined }
-    }
-    return { onShowDetail, shown: () => shown }
-  }
-
-  it('names the open task and the open rule, and closes either on request', () => {
-    const registry = new AutomationRuleRegistry()
-    const provider = fakeSource({ status: 'ready', rows: [active] })
-    registry.register(provider.source)
-    const owner = detailOwner()
-    mount({ rules: registry, onShowDetail: owner.onShowDetail })
-    expect(owner.shown()).toBeUndefined()
-
-    fireEvent.click(screen.getByRole('button', { name: task.title }))
-    expect(owner.shown()).toMatchObject({ id: task.id, label: task.title })
-    act(() => { owner.shown()!.close() })
-    expect(owner.shown()).toBeUndefined()
-
-    fireEvent.click(screen.getByRole('button', { name: active.title }))
-    expect(owner.shown()).toMatchObject({ id: `rule:${active.id}`, label: active.title })
-    // A rule the feed stops listing is named by its kind while its detail stays open.
-    provider.set({ status: 'ready', rows: [] })
-    expect(owner.shown()).toMatchObject({ id: `rule:${active.id}`, label: en['rule.detail'] })
-    act(() => { owner.shown()!.close() })
-    expect(owner.shown()).toBeUndefined()
-    expect(screen.queryByTestId('rule-detail')).toBeNull()
-  })
-
-  it('names an unsaved rule with the provider new-rule label', () => {
-    const registry = new AutomationRuleRegistry()
-    registry.register(fakeSource({ status: 'ready', rows: [] }).source)
-    const owner = detailOwner()
-    mount({ rules: registry, records: [], onShowDetail: owner.onShowDetail })
-    fireEvent.click(screen.getAllByRole('button', { name: en['new.action'] })[0]!)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
-    expect(owner.shown()).toMatchObject({ id: 'rule:new', label: 'Rule' })
+    expect(screen.getByRole('button', { name: task.title, description: /Owner · Untitled conversation/ })).toBeTruthy()
   })
 })
 
@@ -249,12 +202,12 @@ describe('Automations page without a rule provider', () => {
     expect(screen.queryByRole('group', { name: en['typeFilter.label'] })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
     expect(props.onNewTask).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Automations' })).toBeTruthy()
   })
 
   it('titles the page in Chinese', () => {
     mount({ dictionary: zh })
-    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeTruthy()
   })
 })
 

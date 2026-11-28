@@ -109,13 +109,13 @@ const presetToggle = (): HTMLElement => screen.getByRole('button', { name: en.pr
 describe('PluginInventorySettingsTab', () => {
   it.each(['global', 'preset'])('shortens package and module name fallbacks in the %s inventory', async (scope) => {
     const names = [
-      ['@moonweaveai/dsh-tool-subagent', 'tool-subagent'],
-      ['@moonweaveai/dsh-host-web', 'web'],
-      ['@moonweaveai/dsh-client-tabs', 'tabs'],
-      ['@moonweaveai/cordis-plugin-hmr', 'hmr'],
-      ['cordis:timer', 'timer'],
+      ['@moonweaveai/dsh-tool-subagent', 'Tool Subagent'],
+      ['@moonweaveai/dsh-host-web', 'Web'],
+      ['@moonweaveai/dsh-client-tabs', 'Tabs'],
+      ['@moonweaveai/cordis-plugin-hmr', 'Hmr'],
+      ['cordis:timer', 'Timer'],
       ['@acme/dsh-sidebar/navigation', 'sidebar/navigation'],
-      ['plain-plugin', 'plain-plugin'],
+      ['plain-plugin', 'Plain Plugin'],
     ] as const
     const rows = names.flatMap(([moduleName], index) => [false, true].map(fromManifest => ({
       entryId: `include:short-${String(index)}-${String(fromManifest)}` as PluginEntryId,
@@ -146,7 +146,7 @@ describe('PluginInventorySettingsTab', () => {
       target: { value: '@moonweaveai/dsh-tool-subagent' },
     })
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: /^tool-subagent, include:short-0-/ })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Tool Subagent, include:short-0-/ })).toHaveLength(2)
   })
 
   it('keeps authored locale titles verbatim when they resemble module names', async () => {
@@ -406,19 +406,19 @@ describe('PluginInventorySettingsTab', () => {
       }],
     })
 
-    expect(screen.getByRole('button', { name: 'tool-subagent, tool-subagent-primary, Enabled' })
+    expect(screen.getByRole('button', { name: 'Tool Subagent, tool-subagent-primary, Enabled' })
       .getAttribute('aria-expanded')).toBe('false')
-    const secondary = screen.getByRole('button', { name: `tool-subagent, ${longId}, Disabled` })
+    const secondary = screen.getByRole('button', { name: `Tool Subagent, ${longId}, Disabled` })
     expect(secondary.getAttribute('aria-expanded')).toBe('false')
     expect(secondary.children).toHaveLength(2)
-    expect(secondary.children[0]?.textContent).toContain('tool-subagent')
+    expect(secondary.children[0]?.textContent).toContain('Tool Subagent')
     expect(secondary.children[0]?.textContent).toContain('Disabled')
     expect(secondary.children[1]?.textContent).toBe(subtitle)
     expect(screen.getByTitle(longId).textContent).toBe(subtitle)
 
     fireEvent.change(screen.getByRole('searchbox', { name: en.search }), { target: { value: 'include:agent-presets:tool-subagent-secondary' } })
-    expect(screen.queryByRole('button', { name: 'tool-subagent, tool-subagent-primary, Enabled' })).toBeNull()
-    const filteredSecondary = screen.getByRole('button', { name: `tool-subagent, ${longId}, Disabled` })
+    expect(screen.queryByRole('button', { name: 'Tool Subagent, tool-subagent-primary, Enabled' })).toBeNull()
+    const filteredSecondary = screen.getByRole('button', { name: `Tool Subagent, ${longId}, Disabled` })
     fireEvent.click(filteredSecondary)
     expect(filteredSecondary.getAttribute('aria-expanded')).toBe('true')
   })
@@ -434,9 +434,9 @@ describe('PluginInventorySettingsTab', () => {
     fireEvent.click(globalToggle())
 
     // An id equal to the title leaves both the card and its accessible name.
-    expect(screen.getByRole('button', { name: 'timer, Enabled' }).querySelector('code')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Timer, Enabled' }).querySelector('code')).toBeNull()
     // A composition id that matches the title once its include: marker drops is left out the same way.
-    expect(screen.getByRole('button', { name: 'hmr, Enabled' }).querySelector('code')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Hmr, Enabled' }).querySelector('code')).toBeNull()
     const typert = screen.getByRole('button', { name: 'typert-registry, typert, Enabled' }).querySelector('code')
     expect(typert?.textContent).toBe('typert')
     expect(typert?.getAttribute('title')).toBe('typert')
@@ -456,7 +456,7 @@ describe('PluginInventorySettingsTab', () => {
     // Rows the presets took over sit inline, marked instead of plainly disabled.
     expect(screen.getAllByText(en.presetEnabledTag)).toHaveLength(2)
 
-    fireEvent.click(screen.getByRole('button', { name: 'tool-bash, bash-host, Via presets' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tool Bash, bash-host, Via presets' }))
     expect(screen.getByText(en.presetProvidedDetail)).toBeTruthy()
     expect(screen.getByText(en.enabledIn)).toBeTruthy()
     expect(screen.getByText('标准模式 · ptc')).toBeTruthy()
@@ -487,7 +487,7 @@ describe('PluginInventorySettingsTab', () => {
 
     pickPreset('ptc')
     expect(view.container.querySelectorAll('[data-plugin-scope="preset"] li')).toHaveLength(3)
-    fireEvent.click(screen.getByRole('button', { name: 'tool-bash, bash, Enabled' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tool Bash, bash, Enabled' }))
     // An unnamed preset labels its source by id.
     expect(screen.getByText(en.fromPreset).nextElementSibling?.textContent).toBe('ptc')
 
@@ -540,7 +540,7 @@ describe('PluginInventorySettingsTab', () => {
     expect(screen.getByText(en.fromPreset).nextElementSibling?.textContent).toBe('Localized standard')
 
     fireEvent.click(globalToggle())
-    fireEvent.click(screen.getByRole('button', { name: 'tool-bash, bash-host, Via presets' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tool Bash, bash-host, Via presets' }))
     expect(screen.getByText('Localized standard · Localized ptc')).toBeTruthy()
   })
 
@@ -589,7 +589,7 @@ describe('PluginInventorySettingsTab', () => {
     expect(globalToggle().getAttribute('aria-expanded')).toBe('true')
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
 
-    fireEvent.click(screen.getByRole('button', { name: 'hmr, Enabled' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hmr, Enabled' }))
     expect(screen.getByText(en.runtime)).toBeTruthy()
     expect(view.container.querySelector('[data-loader-entry]')?.textContent).toBe('hmr')
     fireEvent.click(screen.getByRole('button', { name: 'off, Disabled' }))

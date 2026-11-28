@@ -41,14 +41,14 @@
 }
 
 .taskName {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 16px;
   color: #FFFFFF;
   overflow-wrap: break-word;
 }
 
 .taskTiming {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 16px;
   color: #CFD3D6;
 }
@@ -63,7 +63,7 @@
 }
 
 .omitted {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 16px;
   color: #ADB2B8;
 }

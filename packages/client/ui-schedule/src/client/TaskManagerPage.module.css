@@ -7,7 +7,7 @@
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-base);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 1.6;
 }
 
@@ -73,7 +73,7 @@
   min-width: 0;
   max-width: 100%;
   margin: 0;
-  font-size: 20px;
+  font-size: var(--dsw-font-size-20);
   line-height: 28px;
   font-weight: 500;
 }
@@ -90,10 +90,10 @@
 /* The Plugins toolbar's Add-plugin step: a 32px capsule with the 13px label. */
 .newButton {
   height: 32px;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--dsw-radius-12);
 }
 
 /* The mock's `.list-tools`: the one row of filter tabs, 8px between chips and
@@ -123,11 +123,11 @@
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-12);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 22px;
   white-space: nowrap;
   cursor: pointer;
@@ -152,8 +152,8 @@
   height: 36px;
   margin: 0 0 16px;
   padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 12px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-12);
   color: var(--dsw-alias-label-tertiary);
   transition: border-color 0.15s;
 }
@@ -242,7 +242,7 @@
   width: 100%;
   height: auto;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-12);
   text-align: left;
   white-space: normal;
 }
@@ -282,14 +282,14 @@
   display: block;
   margin-top: 2px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 21px;
   overflow-wrap: anywhere;
 }
 
 .metadata {
   color: inherit;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 21px;
   overflow-wrap: anywhere;
 }
@@ -336,10 +336,10 @@
   gap: 9px;
   margin: 0 0 20px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 20px;
 }
 
@@ -361,7 +361,7 @@
   padding: 48px 20px;
   text-align: center;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
 }
 
 .empty h2,
@@ -376,7 +376,7 @@
 .empty .emptyTitle {
   margin-bottom: 8px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 1.6;
   font-weight: 400;
 }
@@ -395,7 +395,7 @@
 }
 
 /* The mock's `.detail` override: the panel's left edge is the `l4` hairline,
-   while the width stays the repository's 0.5px invariant. */
+   while the width stays the repository's var(--dsw-border-width) invariant. */
 .detail {
   --detail-gutter: 24px;
   position: relative;
@@ -404,7 +404,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-left: 0.5px solid var(--dsw-alias-border-l4);
+  border-left: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   background: var(--dsw-alias-bg-base);
 }
 
@@ -485,7 +485,7 @@
   outline: 0;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 20px;
+  font-size: var(--dsw-font-size-20);
   line-height: 28px;
   font-weight: 500;
 }
@@ -505,7 +505,7 @@
   min-width: 0;
   margin: 0;
   padding: 2px 0;
-  font-size: 20px;
+  font-size: var(--dsw-font-size-20);
   line-height: 28px;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -521,7 +521,7 @@
   min-height: 20px;
   margin-bottom: 20px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
 }
 
@@ -549,7 +549,7 @@
    left, their actions at its right end, on the bar's 44px height, 20px gap, and
    `--detail-gutter` inset; the right-panel placement below states 37px so its rule
    meets the conversation header's. The actions' -8px inset matches
-   `.detail-actions`, and the rule's token and 0.5px width are the header's own. */
+   `.detail-actions`, and the rule's token and var(--dsw-border-width) width are the header's own. */
 .detailTabsBar {
   display: flex;
   flex-shrink: 0;
@@ -559,7 +559,7 @@
   height: 44px;
   min-height: 44px;
   padding: 0 var(--detail-gutter);
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
 }
 
 .detailTabs {
@@ -600,7 +600,7 @@
 }
 
 /* 13/16 text with 13px below it, the Tasks page's own 44px bar, so the label
-   reads vertically centered above the strip's 0.5px rule; the embedded task
+   reads vertically centered above the strip's var(--dsw-border-width) rule; the embedded task
    tab's copy of this strip states its own step. */
 .detailTab {
   flex: none;
@@ -608,7 +608,7 @@
   padding: 0 0 13px;
   border: none;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 16px;
   font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
@@ -622,7 +622,7 @@
   bottom: -1px;
   left: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--dsw-radius-4);
   background: transparent;
 }
 
@@ -672,7 +672,7 @@
   flex: none;
   padding: 0 var(--detail-gutter) 16px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 20px;
 }
 
@@ -692,7 +692,7 @@
   height: 24px;
   padding: 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--dsw-radius-4);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -710,7 +710,7 @@
 .retentionRule {
   margin-top: 12px;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -742,7 +742,7 @@
 .ruleCard h3 {
   margin: 0 0 8px 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
   font-weight: 400;
 }
@@ -751,8 +751,8 @@
   display: flex;
   flex-direction: column;
   padding: 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 16px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-12);
 }
 
 /* Escape-key guard around a dropdown: the wrapper takes no box of its own, so
@@ -770,7 +770,7 @@
 
 /* A stronger rule makes the unlabeled recent block read as a distinct section. */
 .zoneMenu [role='separator'] {
-  height: 0.5px;
+  height: var(--dsw-border-width);
   margin: 6px 4px;
   background: var(--dsw-alias-border-l3);
 }
@@ -779,7 +779,7 @@
 .ruleRowMenu {
   display: flex;
   width: 100%;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
 }
 
 .ruleRow {
@@ -799,7 +799,7 @@
 .ruleLabel {
   flex: none;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 1.6;
 }
 
@@ -830,7 +830,7 @@
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 1.6;
   text-align: left;
   cursor: pointer;
@@ -846,7 +846,7 @@
   min-width: 0;
   min-height: 32px;
   padding: 0 8px;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-12);
   transition: background 0.15s;
 }
 
@@ -889,13 +889,13 @@
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 7px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-8);
   outline: none;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 20px;
 }
 
@@ -934,11 +934,11 @@
   padding: 5px 8px;
   margin-right: 0;
   border: none;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-12);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   text-align: right;
   transition: background 0.15s;
 }
@@ -972,7 +972,7 @@
   justify-content: center;
   min-width: 72px;
   height: 36px;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-alias-bg-module-platform);
 }
 
@@ -1031,7 +1031,7 @@
   height: 12px;
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--dsw-radius-4);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 75%, transparent);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
@@ -1049,7 +1049,7 @@
 .ruleIntervalUnit {
   flex: none;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
 }
 
 /* The Date and Time rows open their picker from a read-only value button, which
@@ -1076,7 +1076,7 @@
 .ruleHint {
   margin: 8px 0 0 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 1.6;
 }
 
@@ -1104,13 +1104,13 @@
   field-sizing: content;
   margin: 0;
   padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 16px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-12);
   outline: 0;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 24px;
   resize: none;
   transition: border-color 0.15s;
@@ -1133,7 +1133,7 @@
    affordance, on the field's own 14px/24px step. */
 .readonlyPrompt {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 24px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1151,8 +1151,8 @@
   gap: 12px;
   margin: 0 -8px;
   padding: 14px 8px;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: var(--dsw-radius-8);
+  font-size: var(--dsw-font-size-14);
   line-height: 22px;
 }
 
@@ -1172,9 +1172,9 @@
 .delivery::after {
   position: absolute;
   /* The glyph centre (8px row padding + half the 16px glyph) minus half the
-     hairline's own 0.5px, so the line sits exactly on the centre. */
+     hairline's own var(--dsw-border-width), so the line sits exactly on the centre. */
   left: 15.75px;
-  width: 0.5px;
+  width: var(--dsw-border-width);
   background: var(--dsw-alias-border-l3);
 }
 
@@ -1215,7 +1215,7 @@
 .deliveryTime {
   display: block;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 22px;
   font-weight: 500;
 }
@@ -1236,7 +1236,7 @@
   overflow: hidden;
   margin: 6px 0 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 22px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1261,7 +1261,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 20px;
   cursor: pointer;
 }
@@ -1316,13 +1316,13 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 20px var(--detail-gutter);
-  border-top: 0.5px solid var(--dsw-alias-border-l4);
+  border-top: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   background: var(--dsw-alias-bg-base);
 }
 
 .saveFooter > button {
   height: 32px;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .saveFooter > :last-child {
@@ -1332,7 +1332,7 @@
 .saveNotice {
   margin-right: auto;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 /* One staged save's localized failure: it can name the task name, the
@@ -1344,7 +1344,7 @@
   padding: 12px var(--detail-gutter) 0;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-state-error-primary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 1.6;
 }
 
@@ -1360,7 +1360,7 @@
   border: 0;
   /* The strip's icon buttons are 28px `sm` capsules (14px), so this pill keeps
      the same corner. */
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-12);
   text-align: left;
 }
 
@@ -1375,7 +1375,7 @@
   margin: 0;
   padding: 0 var(--detail-gutter) 6px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   overflow-wrap: anywhere;
   background: var(--dsw-alias-bg-base);
 }
@@ -1383,7 +1383,7 @@
 .linkedSessionLabel {
   flex-shrink: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .linkedSessionTarget {
@@ -1405,7 +1405,7 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .confirmDialog {
@@ -1505,17 +1505,17 @@
 .listHeader {
   min-height: 32px;
   padding: 0 8px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 .listHeader > :first-child { grid-column: span 2; }
-.listEntry { position: relative; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.listEntry { position: relative; border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l2); }
 .listEntry .row { min-height: calc(58px + var(--dsh-ui-density-offset, 0px)); border-radius: 0; }
 .nextCell, .lastCell, .statusCell {
   min-width: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -1534,7 +1534,7 @@
   .rowGlyph { grid-row: 1; }
   .rowContent { grid-row: 1; grid-column: 2; }
   .statusCell { grid-row: 1; grid-column: 3; }
-  .nextCell, .lastCell { grid-column: 2; font-size: 11px; }
+  .nextCell, .lastCell { grid-column: 2; font-size: var(--dsw-font-size-12); }
   .lastCell { display: none; }
 }
 
@@ -1604,7 +1604,7 @@
 .metrics dd {
   margin: 0;
   color: var(--dsx-text-1);
-  font-size: 28px;
+  font-size: var(--dsw-font-size-32);
   line-height: 34px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1756,3 +1756,5 @@
 .ruleSheet {
   --ds-sheet-w: 560px;
 }
+
+.lastResult { color: var(--dsw-text-2); }

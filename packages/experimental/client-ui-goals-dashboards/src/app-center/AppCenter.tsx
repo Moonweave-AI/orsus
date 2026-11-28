@@ -54,6 +54,15 @@ export function AppCenter({ view, port, notices, t }: AppCenterProps): ReactNode
   return <AppCenterPage port={port} notices={notices} t={t} />
 }
 
+/**
+ * The Connectors tab of the Customize page: the owner editor without the one-liner view.
+ * @param props - the Remote port, the notices holder, and the translator.
+ * @returns the app center editor.
+ */
+export function AppCenterTab({ port, notices, t }: AppCenterInjected & Pick<AppCenterProps, 't'>): ReactNode {
+  return <AppCenterPage port={port} notices={notices} t={t} />
+}
+
 function AppCenterPage({ port, notices, t }: {
   readonly port: AppCenterPort
   readonly notices: AppCenterNotices
@@ -134,7 +143,7 @@ function AppCenterPage({ port, notices, t }: {
   return (
     <form className={css.page} onSubmit={(event) => { event.preventDefault(); save() }}>
       <header className={css.heading}>
-        <h1 className={css.title}>{t('title')}</h1>
+        <h2 className={css.title}>{t('title')}</h2>
         <Button variant="outline" size="sm" type="button" disabled={load.busy} onClick={() => { setAttempt(value => value + 1) }}>
           {t('refresh')}
         </Button>

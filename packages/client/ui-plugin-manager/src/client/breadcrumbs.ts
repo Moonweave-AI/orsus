@@ -35,7 +35,7 @@ export function pluginBreadcrumbs(inputs: PluginBreadcrumbInputs): {
   const { navigation, manager, ledger, resolveText, panel } = inputs
   const derive = (): readonly Crumb[] => {
     const { view, tab } = navigation.getSnapshot()
-    const root: Crumb = { id: 'plugins', label: panel(), select: () => { navigation.actions.setView({ kind: 'list' }) } }
+    const root: Crumb = { id: 'customize', label: panel(), select: () => { navigation.actions.setView({ kind: 'list' }) } }
     if (view.kind === 'list' || tab !== INSTALLED_TAB) return [root]
     if (view.kind === 'item') {
       const item = ledger.getSnapshot().items.find(entry => entry.id === view.id)

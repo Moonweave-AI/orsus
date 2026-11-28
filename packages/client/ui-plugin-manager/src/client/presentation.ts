@@ -109,23 +109,39 @@ export function shortName(name: string): string {
 }
 
 /**
+ * Turn a package or module name into a readable title. This is the last step of the title rule: the package's
+ * own metadata title, when it declares one, always wins; otherwise the name loses its scope, its `dsh-` harness
+ * prefix with the `host-` / `client-` / `experimental-` markers, and its hyphen-separated words are capitalized
+ * (`@moonweaveai/dsh-experimental-tool-bash` reads `Tool Bash`). A name under another scope is an identity the
+ * person installed and stays as written.
+ * @param name - the package or module name.
+ * @returns the readable title; the name itself when nothing readable remains.
+ */
+export function humanTitle(name: string): string {
+  if (name.startsWith('@') && !name.startsWith('@moonweaveai/')) return name
+  const words = shortName(name).replace(/^(?:experimental-)+/, '').split(/[-_/.\s]+/).filter(word => word !== '')
+  if (words.length === 0) return name
+  return words.map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
+
+/**
  * Resolve installed package metadata without changing its technical identity.
  * @param pkg - package identity and local metadata.
  * @param resolveText - current-locale package text resolver.
- * @returns localized copy with a technical-name fallback and the independent beta status.
+ * @returns localized copy whose title falls back to {@link humanTitle}, and the independent beta status.
  */
 export function packageText(
   pkg: Pick<PackageView, 'name' | 'meta'>, resolveText: PluginManagerFace['resolveText'],
 ): { title: string; description: string | undefined; beta: boolean } {
   return {
-    title: pkg.meta?.title === undefined ? pkg.name : resolveText(pkg.meta.title),
+    title: pkg.meta?.title === undefined ? humanTitle(pkg.name) : resolveText(pkg.meta.title),
     description: pkg.meta?.description === undefined ? undefined : resolveText(pkg.meta.description) || undefined,
     beta: pkg.name.startsWith('@moonweaveai/dsh-experimental-'),
   }
 }
 
 /**
- * Resolve a bundle row's plugin metadata, using its full module specifier as the final title fallback.
+ * Resolve a bundle row's plugin metadata, using {@link humanTitle} of its module specifier as the title fallback.
  * @param row - row identity and local metadata.
  * @param resolveText - current-locale package text resolver.
  * @returns the row's display title and optional description.
@@ -134,7 +150,7 @@ export function rowText(
   row: Pick<PackageRow, 'moduleName' | 'meta'>, resolveText: PluginManagerFace['resolveText'],
 ): { title: string; description: string | undefined } {
   return {
-    title: row.meta?.title === undefined ? row.moduleName : resolveText(row.meta.title),
+    title: row.meta?.title === undefined ? humanTitle(row.moduleName) : resolveText(row.meta.title),
     description: row.meta?.description === undefined ? undefined : resolveText(row.meta.description) || undefined,
   }
 }

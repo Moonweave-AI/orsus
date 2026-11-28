@@ -26,7 +26,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .field > :first-child,
@@ -44,7 +44,7 @@
 .stepBody p {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .tags,
@@ -74,7 +74,7 @@
 .kind {
   gap: 2px;
   padding: 2px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-md);
   background: var(--dsx-sunken);
 }
@@ -100,7 +100,7 @@
   border-radius: var(--dsw-radius-md);
   background: var(--dsx-sunken);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 .stepBody {
@@ -109,7 +109,7 @@
 
 .stepBody h3 {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .control,
@@ -119,12 +119,12 @@
   min-width: 0;
   max-width: 100%;
   padding: 7px 10px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-primary);
   background: var(--dsx-sunken);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 textarea.control {
@@ -139,7 +139,7 @@ textarea.control {
 
 .error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   color: var(--dsw-alias-state-error-primary);
 }
 

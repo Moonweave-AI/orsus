@@ -7,9 +7,9 @@ export const INSTALL_PATH_EXAMPLE = '/Users/name/my-plugin'
 
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
-  panel: '插件',
-  title: '插件中心',
-  intro: '为智能体添加能力。插件以你批准的权限运行。',
+  panel: '自定义',
+  title: '自定义',
+  intro: '管理插件、连接应用和自动化任务，为智能体添加能力。插件以你批准的权限运行。',
   infoLabel: '插件说明',
   infoDescription: '在这里配置官方插件，安装和管理其他插件。内置插件列表及运行状态可在「设置 → 内置插件」中查看',
   loading: '正在读取插件…',
@@ -31,8 +31,8 @@ export const zh = {
   bundlesTitle: '外部服务集成与已安装插件',
   basicTitle: '核心内置能力',
   extensionsTitle: '官方扩展包',
-  tabsLabel: '插件视图',
-  installedTab: '已安装与内置能力',
+  tabsLabel: '自定义视图',
+  installedTab: '插件',
   statusBuiltIn: '内置',
   search: '搜索插件',
   searchEmpty: '没有匹配的插件',
@@ -131,6 +131,7 @@ export const zh = {
   installedTitle: '已安装',
   statusNotInstalled: '未安装',
   statusMissingFiles: '包不可用',
+  unavailableReason: '包文件缺失，请重新安装或移除。',
   statusUpdateAvailable: '可更新',
   sourceNotInstalled: '未安装',
   sourceTargetSpec: '当前 DSH 对应来源',
@@ -263,9 +264,9 @@ export type PluginManagerLocaleKey = keyof typeof zh
 
 /** English dictionary checked against the Chinese key set. */
 export const en = {
-  panel: 'Plugins',
-  title: 'Plugins',
-  intro: 'Add capabilities to your agents. Plugins run with the permissions you approve.',
+  panel: 'Customize',
+  title: 'Customize',
+  intro: 'Manage plugins, connected apps and automations that give your agents their capabilities. Plugins run with the permissions you approve.',
   infoLabel: 'About plugins',
   infoDescription: 'Configure official plugins and install or manage other plugins here. View the built-in plugin list and runtime status in Settings → Built-in plugins.',
   loading: 'Reading plugins…',
@@ -287,8 +288,8 @@ export const en = {
   bundlesTitle: 'Installed integrations & packages',
   basicTitle: 'Core built-in capabilities',
   extensionsTitle: 'Official optional bundles',
-  tabsLabel: 'Plugin views',
-  installedTab: 'Installed & built-in',
+  tabsLabel: 'Customize views',
+  installedTab: 'Plugins',
   statusBuiltIn: 'Built-in',
   search: 'Search plugins',
   searchEmpty: 'No plugins match your search',
@@ -387,6 +388,7 @@ export const en = {
   installedTitle: 'Installed',
   statusNotInstalled: 'Not installed',
   statusMissingFiles: 'Package unavailable',
+  unavailableReason: 'Package files are missing. Reinstall or remove it.',
   statusUpdateAvailable: 'Update available',
   sourceNotInstalled: 'Not installed',
   sourceTargetSpec: 'Source for this DSH',

@@ -95,4 +95,16 @@ describe('ui-settings-plugins apply', () => {
 
     expect(slots.entries('settings.section')).toHaveLength(0)
   })
+
+  it('injects the Customize redirect only while the plugin manager provides navigation', async () => {
+    const { ctx, slots } = await bench()
+    declareRoot(slots)
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    const entry = slots.entries('settings.section')[0]!
+    expect((entry.inject!() as PluginsSettingsSectionInjected).openCustomize).toBeUndefined()
+    const openTab = vi.fn()
+    ctx.provide('pluginNavigation', { openBundle: vi.fn(), openTab })
+    ;(entry.inject!() as PluginsSettingsSectionInjected).openCustomize!()
+    expect(openTab).toHaveBeenCalledWith('installed')
+  })
 })

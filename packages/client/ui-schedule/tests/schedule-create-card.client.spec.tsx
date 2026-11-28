@@ -294,10 +294,10 @@ describe('ScheduleCreateCard', () => {
 
   it('keeps the delivery card text steps, icon frame, and box', () => {
     const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/ScheduleCreateCard.module.css'), 'utf8')
-    expect(stylesheet).toMatch(/\.title\s*\{[^}]*font-size:\s*13px;[^}]*line-height:\s*20px;[^}]*font-weight:\s*500;/)
+    expect(stylesheet).toMatch(/\.title\s*\{[^}]*font-size:\s*var\(--dsw-font-size-13\);[^}]*line-height:\s*20px;[^}]*font-weight:\s*500;/)
     const frequency = /\.frequency\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(frequency).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(frequency).toMatch(/font-size:\s*10px;/)
+    expect(frequency).toMatch(/font-size:\s*var\(--dsw-font-size-12\);/)
     expect(frequency).toMatch(/line-height:\s*16px;/)
     const card = /\.card\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(card).toMatch(/padding:\s*8px 10px;/)
@@ -306,6 +306,6 @@ describe('ScheduleCreateCard', () => {
     expect(stylesheet).toMatch(/\.card:has\(\.cardOpen\):hover\s*\{[^}]*background:\s*var\(--card-hover\);/)
     expect(stylesheet).toMatch(/\.row\s*\{[^}]*min-height:\s*44px;/)
     expect(stylesheet).toMatch(/\.cardOpen\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;/)
-    expect(stylesheet).toMatch(/\.leading\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*10px;/)
+    expect(stylesheet).toMatch(/\.leading\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*var\(--dsw-radius-12\);/)
   })
 })

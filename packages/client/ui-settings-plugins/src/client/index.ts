@@ -14,6 +14,8 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 // (client bundle purity gate).
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+// Type-only: the Customize page's `pluginNavigation` service.
+import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
 import { PluginsSettingsSection } from './PluginsSettingsSection.tsx'
@@ -40,6 +42,7 @@ export function apply(ctx: ClientContext): void {
   let tabsRevision = -1
   let tabs: readonly PluginsSettingsTabEntry[] = []
   const sectionInjected = (): PluginsSettingsSectionInjected => ({
+    ...ctx.get('pluginNavigation') === undefined ? {} : { openCustomize: () => { ctx.get('pluginNavigation')?.openTab('installed') } },
     hooks: {
       tabs: {
         getSnapshot: () => {

@@ -19,7 +19,7 @@ import {
   IconRefreshOutlineRegular, IconTrashOutlineRegular,
   HoldToConfirm, IconWarningOutlineRegular, Input, Menu, MenuItemButton, Modal, pointerModality,
   PluginArtworkDefault, PluginArtworkLoop, PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal,
-  SegmentedTabs, StateDot, Switch, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer,
+  PageHeader, SegmentedTabs, StateDot, Switch, Tabs, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer,
   type IconProps, type StateDotState, type TerminalBlockLabels,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
@@ -550,10 +550,13 @@ function PackageCard({ pkg, t, resolveText, busy, highlighted, onOpen, onSetEnab
 }): ReactNode {
   const { title, description, beta } = packageText(pkg, resolveText)
   const status = packageStatus(pkg)
+  // An installed package whose files are gone cannot run: the card is dimmed and says why in its own text.
+  const unavailable = pkg.installed && pkg.availability === 'missing'
   return (
     <li
-      className={`${css.card} ${css.cardLink}`}
+      className={`${css.card} ${css.cardLink}${unavailable ? ` ${css.cardDim}` : ''}`}
       data-plugin-package={pkg.name}
+      {...unavailable ? { 'data-plugin-unavailable': '' } : {}}
       data-plugin-status={status}
       {...highlighted ? { 'data-plugin-highlight': '' } : {}}
     >
@@ -570,7 +573,7 @@ function PackageCard({ pkg, t, resolveText, busy, highlighted, onOpen, onSetEnab
             {updateAvailable(pkg) ? <Tag className={css.statusTag} tone="info">{t('statusUpdateAvailable')}</Tag> : null}
           </>
         )}
-        description={description}
+        description={unavailable ? <>{description === undefined ? null : <>{description}{' '}</>}{t('unavailableReason')}</> : description}
         end={<EnableSwitch pkg={pkg} title={title} t={t} busy={busy} onSetEnabled={onSetEnabled} />}
       />
       <MetadataError error={pkg.meta?.error} t={t} />
@@ -1608,7 +1611,6 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     setTab(INSTALLED_TAB)
     setSearch('')
   }, [state.highlight, setTab])
-  const tabsId = useId()
   const [activation, setActivation] = useState<string | null>(null)
   useEffect(() => { ensure() }, [ensure])
   // Installation highlights visible cards without changing the user's current page.
@@ -1680,7 +1682,6 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const mineCards = mine.filter(matchesPackage).map(packageCard)
   const unmatched = query !== '' && itemCards.length + officialCards.length + mineCards.length === 0
   const total = ledger.items.length + listed.length
-  const installedLabel = <>{t('installedTab')}{state.status === 'ready' && <span className={css.tabCount} aria-hidden="true">{total}</span>}</>
   const renderGroup = (id: 'basic' | 'extensions' | 'bundles', heading: string, cards: readonly ReactNode[], empty?: ReactNode): ReactNode => {
     if (cards.length === 0 && empty === undefined) return null
     return (
@@ -1758,19 +1759,17 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
 
   return (
     <section className={css.page} data-plugin-panel aria-busy={state.status === 'loading' || refreshing}>
-      <header className={css.pageHead} data-window-drag>
-        <div className={css.pageHeading}>
-          <h1 className={css.pageTitle} data-plugin-panel-title tabIndex={-1}>{t('title')}</h1>
-          <div className={css.pageIntro}>
-            <span>{t('intro')}</span>
-            <Tooltip label={t('infoDescription')} side="bottom" delayMs={300} maxWidth={300} portal openOnClick>
-              <Button variant="ghost" size="sm" className={css.infoButton} aria-label={t('infoLabel')}>
-                <IconInfoOutlineRegular size={11} aria-hidden="true" />
-              </Button>
-            </Tooltip>
-          </div>
-        </div>
-        <div className={css.toolbar}>
+      <PageHeader
+        title={t('title')}
+        subtitle={<span className={css.pageIntro}>
+          <span>{t('intro')}</span>
+          <Tooltip label={t('infoDescription')} side="bottom" delayMs={300} maxWidth={300} portal openOnClick>
+            <Button variant="ghost" size="sm" className={css.infoButton} aria-label={t('infoLabel')}>
+              <IconInfoOutlineRegular size={11} aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        </span>}
+        actions={<div className={css.toolbar}>
           {onInstalled && <Tooltip label={t('refresh')} delayMs={500} focusDelayMs={500} side="bottom" portal disabled={!loaded || refreshing}>
             <button type="button" className={css.iconButton} aria-label={t('refresh')} aria-busy={refreshing} disabled={!loaded || refreshing} onClick={props.refresh}>
               <span className={css.iconWrap} aria-hidden="true">
@@ -1778,27 +1777,23 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
               </span>
             </button>
           </Tooltip>}
-          {state.install.requestId === undefined
+          {(onInstalled || tab === MARKET_TAB) && (state.install.requestId === undefined
             ? <AddPluginMenu t={t} disabled={!loaded} openInstall={props.openInstall} browseMarket={browseMarket} renderSlot={renderSlot} />
             : <Button variant="primary" size="sm" className={css.addButton} icon={<IconPlusOutlineRegular size={13} />} disabled={!loaded} onClick={props.openInstall}>
               {t('installViewTask')}
-            </Button>}
-        </div>
-      </header>
-      <div className={css.pageTabs}>
-        <SegmentedTabs
-          className={css.pageTabList}
-          appearance="line"
-          label={t('tabsLabel')}
+            </Button>)}
+        </div>}
+        tabs={<Tabs
+          ariaLabel={t('tabsLabel')}
           value={tab}
           onChange={(next) => { setTab(next) }}
-          items={[
-            { value: INSTALLED_TAB, label: installedLabel, id: `${tabsId}-${INSTALLED_TAB}`, panelId: `${tabsId}-${INSTALLED_TAB}-panel` },
-            ...tabs.map(item => ({ value: item.id, label: item.label, id: `${tabsId}-${item.id}`, panelId: `${tabsId}-${item.id}-panel` })),
+          tabs={[
+            { id: INSTALLED_TAB, label: t('installedTab'), ...state.status === 'ready' ? { count: total } : {} },
+            ...tabs.map(item => ({ id: item.id, label: item.label })),
           ]}
-        />
-      </div>
-      <div role="tabpanel" id={`${tabsId}-${tab}-panel`} aria-labelledby={`${tabsId}-${tab}`}
+        />}
+      />
+      <div role="tabpanel" aria-label={tabs.find(item => item.id === tab)?.label ?? t('installedTab')}
         className={onInstalled ? css.installedPanel : css.tabPanel}>
         {!onInstalled
           ? renderSlot('plugins.tab', {

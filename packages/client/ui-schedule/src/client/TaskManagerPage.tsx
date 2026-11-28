@@ -1,4 +1,4 @@
-/** Cross-session retained reminders with local search and selection. */
+/** Customize > Automations tab: cross-session retained reminders with local search, run history, and selection. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import {
@@ -8,8 +8,9 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+// Type-only: the `plugins.tab` slot declaration this page is registered into.
+import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
-import type { ScheduleDetailCrumb } from './breadcrumbs.ts'
 import {
   AutomationRuleRegistry, type AutomationCatalogRun, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
 } from './automation-rules.ts'
@@ -38,8 +39,6 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   readonly onCreateSchedule?: CreateScheduleFromEditor
   /** Pause or resume one stored task and return a localized failure if its state could not be confirmed. */
   readonly onSetSchedulePaused?: (task: ScheduleCatalogEntry, paused: boolean) => Promise<string | null>
-  /** Name the open task or rule in the page's breadcrumb until the returned disposer runs. */
-  readonly onShowDetail?: (detail: ScheduleDetailCrumb) => () => void
   /** Store or restore one schedule and confirm its catalog change. */
   readonly onSetScheduleTrashed?: (task: ScheduleCatalogEntry, trashed: boolean) => Promise<boolean>
   /**
@@ -52,7 +51,7 @@ export interface TaskManagerInjected extends TaskDetailInjected {
 }
 
 /** Root-scoped task catalog props derived from the framework and injected actions. */
-export type TaskManagerPageProps = PropsRuntime<'main'>
+export type TaskManagerPageProps = PropsRuntime<'plugins.tab'>
   & InjectFace<TaskManagerInjected>
   & PropsLocale<'schedule.manager'>
 
@@ -224,8 +223,6 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const ruleName = ruleSelection === null || source === undefined ? undefined
     : ruleSelection.id === undefined ? source.newLabel() : openRuleRow?.title ?? t('rule.detail')
   const shownId = selected !== undefined ? selected.id : ruleName === undefined ? undefined : `rule:${ruleSelection?.id ?? 'new'}`
-  const shownName = selected !== undefined ? taskName(selected) : ruleName
-  const { onShowDetail } = props
   useEffect(() => () => {
     drawerDirty.current = false
     setRefused(false)
@@ -268,12 +265,6 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     }
     discardDetails()
   }
-  const closeRef = useRef(closeDetails)
-  closeRef.current = closeDetails
-  useEffect(() => {
-    if (onShowDetail === undefined || shownId === undefined || shownName === undefined) return
-    return onShowDetail({ id: shownId, label: shownName, close: () => { closeRef.current() } })
-  }, [onShowDetail, shownId, shownName])
   const openRule = (id: string | undefined): void => {
     setSelectedId(null)
     setRuleSelection({ id })
@@ -341,7 +332,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         <div className={css.pageScroll}>
           <div className={css.pageContent}>
             <div className={css.pageHeading}>
-              <div><h1 ref={headingRef} tabIndex={-1}>{t('title')}</h1>
+              <div><h2 ref={headingRef} tabIndex={-1}>{t('title')}</h2>
                 {!settled ? null : <p className={css.subtitle}>{t('catalog.subtitle', { active: activeCount, total: totalCount })}</p>}</div>
               <div className={css.creationActions}>
                 {source === undefined && onCreateSchedule === undefined
@@ -505,8 +496,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                           {record.status === 'inactive' || record.paused === true ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
                             {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
                         </span>
-                        <span className={css.lastCell}>{record.lastDelivery === undefined ? '–'
-                          : <time dateTime={record.lastDelivery.deliveredAt}>{nextRunParts(record.lastDelivery.deliveredAt, t('time.locale'), now, t).absolute}</time>}</span>
+                        <span className={css.lastCell}>{record.lastDelivery === undefined ? t('catalog.neverRun')
+                          : <><span className={css.lastResult}>{t('catalog.lastDelivered')}</span>{' '}
+                            <time dateTime={record.lastDelivery.deliveredAt}>{nextRunParts(record.lastDelivery.deliveredAt, t('time.locale'), now, t).absolute}</time></>}</span>
                         {canToggleTask && record.status === 'active' ? <span className={css.statusCell} /> :
                           <span className={css.statusCell}><StateDot state={record.status === 'active' && record.paused !== true ? 'done' : 'idle'} size={8} />
                             {t(record.paused === true ? 'catalog.paused' : `status.${record.status}`)}</span>}

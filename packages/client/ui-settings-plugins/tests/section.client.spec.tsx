@@ -2,7 +2,7 @@
 /** The Built-in plugins section: its heading, its tab row, and which tab is mounted. */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginsSettingsSection } from '../src/client/PluginsSettingsSection.tsx'
 import type { PluginsSettingsSectionProps, PluginsSettingsTabEntry } from '../src/client/PluginsSettingsSection.tsx'
 import { en } from '../src/client/locales.ts'
@@ -11,9 +11,10 @@ afterEach(cleanup)
 
 const t = (key: keyof typeof en) => en[key]
 
-function renderSection(rows: readonly PluginsSettingsTabEntry[]) {
+function renderSection(rows: readonly PluginsSettingsTabEntry[], openCustomize?: () => void) {
   const props = {
     t,
+    ...openCustomize === undefined ? {} : { openCustomize },
     useTabs: (selector: (value: readonly PluginsSettingsTabEntry[]) => unknown) => selector(rows),
     renderSlot: (_name: string, _owner: unknown, options: { only?: string }) => (
       <span>{options.only}</span>
@@ -89,5 +90,15 @@ describe('PluginsSettingsSection', () => {
     fireEvent.keyDown(configurable, { key: 'Escape' })
     expect(document.activeElement).toBe(configurable)
     expect(configurable.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('offers a way into Customize only when the page is available', () => {
+    renderSection([])
+    expect(screen.queryByText(en.moved)).toBeNull()
+    cleanup()
+    const open = vi.fn()
+    renderSection([], open)
+    fireEvent.click(screen.getByRole('button', { name: en.openCustomize }))
+    expect(open).toHaveBeenCalledOnce()
   })
 })

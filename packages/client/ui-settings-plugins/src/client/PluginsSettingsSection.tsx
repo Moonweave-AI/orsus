@@ -1,6 +1,7 @@
 /** Plugins settings section: localized tabs around feature-owned pages. */
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { Button } from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/dsh-client-ui-slots'
@@ -16,6 +17,8 @@ export interface PluginsSettingsTabEntry {
 
 /** Registration-side business face for the section. */
 export interface PluginsSettingsSectionInjected {
+  /** Open the Customize page; absent while the plugin manager is not loaded, which hides the redirect. */
+  readonly openCustomize?: () => void
   hooks: {
     /** Ordered, locale-aware projection of the Plugins tab ledger. */
     tabs: HostObservable<readonly PluginsSettingsTabEntry[]>
@@ -30,7 +33,7 @@ export type PluginsSettingsSectionProps =
   & InjectFace<PluginsSettingsSectionInjected>
 
 /** Render one Plugins page whose contents arrive from feature-owned tabs; one contribution shows as the page itself. */
-export function PluginsSettingsSection({ t, renderSlot, useTabs, fullPage }: PluginsSettingsSectionProps) {
+export function PluginsSettingsSection({ t, renderSlot, useTabs, fullPage, openCustomize }: PluginsSettingsSectionProps) {
   const tabsId = useId()
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const rows = useTabs(value => value)
@@ -54,6 +57,12 @@ export function PluginsSettingsSection({ t, renderSlot, useTabs, fullPage }: Plu
     <div className={css.section}>
       {!fullPage && <h2 className={css.heading}>{t('title')}</h2>}
       <p className={css.intro}>{t('intro')}</p>
+      {openCustomize === undefined ? null : (
+        <div className={css.moved} role="note">
+          <span>{t('moved')}</span>
+          <Button variant="outline" size="sm" onClick={openCustomize}>{t('openCustomize')}</Button>
+        </div>
+      )}
       {rows.length === 0 ? <p className={css.empty}>{t('empty')}</p> : single !== undefined ? (
         <div className={css.panel}>{renderSlot('settings.plugins.tab', { view: 'page' }, { only: single.id })}</div>
       ) : (

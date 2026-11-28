@@ -113,17 +113,6 @@ it('reports a failed pause write inside the open sheet', async () => {
   expect((await within(sheet).findByRole('alert')).textContent).toBe('The schedule is read-only.')
 })
 
-it('tells the open sheet about the task through the breadcrumb callback and closes it from there', async () => {
-  const onShowDetail = vi.fn<NonNullable<TaskManagerPageProps['onShowDetail']>>(() => () => {})
-  mount({ onCreateSchedule: vi.fn(async () => ({ code: 'unavailable' as const })), onShowDetail })
-  fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
-  await screen.findByRole('dialog')
-  const crumb = onShowDetail.mock.calls.at(-1)![0]
-  expect(crumb).toMatchObject({ id: 'task-at', label: 'Review release' })
-  crumb.close()
-  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-})
-
 it('runs a task now and states whether the original conversation received it', async () => {
   const onRunNow = vi.fn<NonNullable<TaskManagerPageProps['onRunNow']>>()
   mount({ onCreateSchedule: vi.fn(async () => ({ code: 'unavailable' as const })), onRunNow })

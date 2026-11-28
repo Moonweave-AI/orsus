@@ -101,6 +101,10 @@ ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
 
 其他插件可向 `plugins.tab` 列表 slot 注册标签页。**发现**等贡献标签页排在**已安装与内置能力**之后。条目的 `label` 为标签页命名，`order` 决定其位置。离开**插件**后，所选标签页保持不变；所选标签页的条目被移除时，回到**已安装**。页面渲染所选条目以代替自身的分组，并保留从来源安装操作。刷新按钮仅用于“已安装”标签页。owner props 提供 `install({ spec, registry?, title, version })` 和 `openPackage(name)`。`install` 用于用户已在标签页中确认的版本：安装对话框在检查界面打开，不显示 spec 表单，在以较小等宽字显示的 spec 上方用 `title` 和 `version` 标明插件，并在进度和结果界面保持该名称，完成后显示已安装的版本；只在这一次安装中首先使用 `registry`，且从不记住它；被拒绝后提供**重试**；如果有隐藏中的安装任务，则改为重新打开该任务。`openPackage` 切换到**已安装**，并在该标签页列出该组合包时打开其页面；页面不列出的组合包（例如内置 profile 组合包）只打开「已安装」列表。已确认的安装不提供 GitHub 镜像恢复，因为该恢复会重新打开 spec 表单；其返回按钮用于取消正在进行的安装。[`ui-plugin-market`](../ui-plugin-market/README.zh.md) 在这里贡献**发现**标签页。
 
+### 自定义页
+
+该页面是**自定义**面板（面板 id 为 `customize`）。页签依次为**插件**（本包）、**发现**（[`ui-plugin-market`](../ui-plugin-market/README.zh.md)）、**连接与应用**（应用中心）和**自动化**（[`ui-schedule`](../ui-schedule/README.zh.md)），后三者注册到 `plugins.tab`。`ctx.pluginNavigation.openTab(id)` 在指定页签打开面板。包的标题取自元数据标题；未声明时，名称去掉 `@moonweaveai/` 范围和 `dsh-`、`host-`、`client-`、`experimental-` 前缀并将其余单词首字母大写（`Tool Bash`），其他范围下的包显示完整名称。已安装但文件缺失的包会变暗，卡片上说明原因。
+
 -----
 
 内置配图遵循[功能配图创作指引](../../../docs/cookbook/adding-a-plugin-preview.zh.md)：可选，每种语言一张 640×300 SVG，必须同时提供英文和中文。内部映射及素材测试约束格式，包没有配图声明接口。

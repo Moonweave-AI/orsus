@@ -22,9 +22,9 @@
   align-items: center;
   justify-content: center;
   min-height: 32px;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-12);
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
   cursor: pointer;

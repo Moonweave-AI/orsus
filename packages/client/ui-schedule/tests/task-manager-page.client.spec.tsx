@@ -10,7 +10,6 @@ import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controlle
 import type { ScheduleCatalogEntry, ScheduleDeleteResult, ScheduleId, ScheduleUpdateResult } from '@moonweaveai/dsh-schedule/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { TaskManagerPage, type TaskManagerPageProps } from '../src/client/TaskManagerPage.tsx'
-import { TaskManagerIcon } from '../src/client/TaskManagerIcon.tsx'
 import { createCatalogSource, type CatalogSnapshot } from '../src/client/catalog-source.ts'
 import {
   FALLBACK_ZONES, formatScheduleAbsolute, formatScheduleFrequency, formatScheduleNextRun,
@@ -631,7 +630,7 @@ describe('Task manager catalog', () => {
     expect(scroll.contains(content)).toBe(true)
     // The heading row: the title and enabled count beside the creation actions.
     const heading = page.querySelector<HTMLElement>(`.${css.pageHeading!}`)!
-    expect(heading.querySelector('h1')?.textContent).toBe(en['title'])
+    expect(heading.querySelector('h2')?.textContent).toBe(en['title'])
     expect(heading.querySelector('p')).not.toBeNull()
     expect(heading.querySelector(`.${css.creationActions!}`)?.textContent).toBe(en['new.action'])
     // Without a rule provider there are no type tabs; status is one select.
@@ -665,7 +664,7 @@ describe('Task manager catalog', () => {
 
   it('lists cross-session active records by target time without unsupported actions', () => {
     mount()
-    expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: 'Automations' })).toBeDefined()
     expect(taskNames()).toEqual(['Send summary', 'Review release', 'Check metrics'])
     expect(screen.queryByText('session-alpha')).toBeNull()
     expect(screen.queryByText('session-beta')).toBeNull()
@@ -1520,12 +1519,12 @@ describe('Task manager details', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'metrics' } })
     expect(instructionField().value).toContain(at.prompt)
     fireEvent.click(screen.getByRole('button', { name: en['detail.close'] }))
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
   })
 
   it('renders Chinese labels and local time without translating stored user data', () => {
     mount({}, zh)
-    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeDefined()
     expect(screen.getByRole('searchbox', { name: '搜索任务' })).toBeDefined()
     const statuses = screen.getByRole('combobox', { name: '任务状态' })
     expect(within(statuses).getAllByRole('option')[0]?.textContent).toBe(zh['catalog.allStatuses'])
@@ -1554,7 +1553,7 @@ describe('Task manager details', () => {
     h.view.rerender(<TaskManagerPage {...h.props} t={makeTranslate(zh)} />)
     expect(time?.textContent).toBe(absoluteNextRun(at.scheduledAt, zh))
     expect(relativeText(row)).toBe(relativeNextRun(at.scheduledAt, zh))
-    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 2, name: '自动化' })).toBeDefined()
   })
 
   it('states the next run in the device zone even when the rule stores another one', () => {
@@ -1575,44 +1574,6 @@ describe('Task manager details', () => {
     expect(nextRunTime(detail)?.textContent).toBe(device)
     // The rule keeps stating its own zone where the zone belongs.
     expect(zoneButton().textContent).toContain(displayedZone('America/New_York'))
-  })
-
-  /**
-   * Render the sidebar glyph with the sidebar's owner share and nothing else:
-   * every runtime hook throws, because the glyph must read no application state.
-   * @param size - the edge the sidebar requests for this row.
-   * @returns the render result of the clock occupant.
-   */
-  function renderSidebarGlyph(size: number) {
-    const unread = (): never => { throw new Error('The sidebar icon must not read application state') }
-    return render(<TaskManagerIcon
-      size={size}
-      active={false}
-      usePanelInfo={unread}
-      useSessions={unread}
-      useWorkspaces={unread}
-      useResource={unread}
-      useSessionStatus={unread}
-      useSessionRetainInfo={unread}
-      {...allowAllAccess}
-    />)
-  }
-
-  it('renders the requested sidebar glyph edge on the row icon itself', () => {
-    // The sidebar centres the row's direct icon child; an inline wrapper makes
-    // the clock a line-box baseline and lifts it above the label beside it.
-    const glyph = renderSidebarGlyph(18).container.firstElementChild
-    expect(glyph?.tagName.toLowerCase()).toBe('svg')
-    expect(glyph?.getAttribute('width')).toBe('18')
-    expect(glyph?.getAttribute('height')).toBe('18')
-  })
-
-  it('renders only a decorative sidebar glyph', () => {
-    const view = renderSidebarGlyph(16)
-    expect(view.container.querySelector('svg')).not.toBeNull()
-    expect(view.container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
-    expect(screen.queryByRole('button')).toBeNull()
-    expect(view.container.textContent).toBe('')
   })
 })
 
@@ -3666,7 +3627,7 @@ describe('Task detail name and instruction edits', () => {
 
   it('applies the detail metrics to the header, the next-run line, and the instruction box', () => {
     const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/TaskManagerPage.module.css'), 'utf8')
-    expect(stylesheet).toMatch(/\.editName\s*\{[^}]*font-size:\s*20px;[^}]*font-weight:\s*500;/)
+    expect(stylesheet).toMatch(/\.editName\s*\{[^}]*font-size:\s*var\(--dsw-font-size-20\);[^}]*font-weight:\s*500;/)
     expect(stylesheet).toMatch(/\.editName:hover\s*\{[^}]*box-shadow:\s*0 1px var\(--dsw-alias-border-l3\);/)
     expect(stylesheet).toMatch(
       /\.editName:focus\s*\{[^}]*box-shadow:\s*0 1px var\(--dsw-focus-ring-color, var\(--dsw-alias-state-business-primary\)\);/,
@@ -3689,7 +3650,7 @@ describe('Task detail name and instruction edits', () => {
     expect(stylesheet).not.toMatch(/\.detailScroll:has\(/)
     const nextRun = /\.nextRun\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(nextRun).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(nextRun).toMatch(/font-size:\s*13px;/)
+    expect(nextRun).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
     expect(nextRun).toMatch(/line-height:\s*20px;/)
     const instruction = /\.instruction\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(instruction).toMatch(/min-height:\s*112px;/)
@@ -3697,14 +3658,14 @@ describe('Task detail name and instruction edits', () => {
     expect(instruction).toMatch(/max-height:\s*160px;/)
     expect(instruction).toMatch(/field-sizing:\s*content;/)
     expect(instruction).toMatch(/padding:\s*12px;/)
-    expect(instruction).toMatch(/border:\s*0\.5px solid var\(--dsw-alias-border-l3\);/)
-    expect(instruction).toMatch(/border-radius:\s*16px;/)
+    expect(instruction).toMatch(/border:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l3\);/)
+    expect(instruction).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
     // The mock inherits the instruction's 14px text and pins its own 24px leading.
-    expect(instruction).toMatch(/font-size:\s*14px;/)
+    expect(instruction).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
     expect(instruction).toMatch(/line-height:\s*24px;/)
     expect(stylesheet).toMatch(/\.instruction:hover\s*\{[^}]*border-color:\s*var\(--dsw-alias-border-l2\);/)
     expect(stylesheet).toMatch(/\.instruction:focus\s*\{[^}]*border-color:\s*var\(--dsw-alias-state-business-primary\);/)
-    expect(stylesheet).toMatch(/\.ruleRows\s*\{[^}]*border-radius:\s*16px;/)
+    expect(stylesheet).toMatch(/\.ruleRows\s*\{[^}]*border-radius:\s*var\(--dsw-radius-12\);/)
   })
 })
 
@@ -3719,7 +3680,7 @@ describe('Mock detail metrics shared with the task list', () => {
     // The mock's `.notice` is 12px/20px; without a stated size the text inherits
     // the host's 16px inside the detail pane.
     const notice = rule('notice')
-    expect([/font-size:\s*12px;/.test(notice)]).toEqual([true])
+    expect([/font-size:\s*var\(--dsw-font-size-12\);/.test(notice)]).toEqual([true])
     expect([/line-height:\s*20px;/.test(notice)]).toEqual([true])
     // The mock's notice box: its own 12px/14px padding, 9px gap, top
     // alignment, surface fill, 10px radius, and 20px below.
@@ -3727,7 +3688,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(notice).toMatch(/gap:\s*9px;/)
     expect(notice).toMatch(/align-items:\s*flex-start;/)
     expect(notice).toMatch(/background:\s*var\(--dsw-specific-sidebar-fill\);/)
-    expect(notice).toMatch(/border-radius:\s*10px;/)
+    expect(notice).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
     expect(notice).toMatch(/margin:\s*0 0 20px;/)
     // The notice keeps the colour this box had before it took the mock's
     // surface fill; the retired deletion-failure variant leaves no rule behind.
@@ -3744,7 +3705,7 @@ describe('Mock detail metrics shared with the task list', () => {
     const empty = rule('empty')
     expect(empty).toMatch(/padding:\s*48px 20px;/)
     expect(empty).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(empty).toMatch(/font-size:\s*14px;/)
+    expect(empty).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
     // The mock spaces the empty state through its children's margins, so the
     // container states no gap that would double them.
     expect(empty).not.toMatch(/gap:/)
@@ -3753,7 +3714,7 @@ describe('Mock detail metrics shared with the task list', () => {
     const heading = /\.empty h2,\s*\.empty h3,\s*\.empty \.emptyTitle\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(heading).toMatch(/margin-bottom:\s*8px;/)
     expect(heading).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(heading).toMatch(/font-size:\s*14px;/)
+    expect(heading).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
     expect(heading).toMatch(/font-weight:\s*400;/)
     expect(rule('emptyGlyph')).toMatch(/margin-bottom:\s*12px;/)
     // The mock's `.empty h3 + .btn`.
@@ -3789,12 +3750,12 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(rule('creationActions')).toMatch(/gap:\s*16px;/)
     const newButton = rule('newButton')
     expect(newButton).toMatch(/height:\s*32px;/)
-    expect(newButton).toMatch(/font-size:\s*13px;/)
+    expect(newButton).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
     expect(newButton).toMatch(/padding:\s*0 12px;/)
-    expect(newButton).toMatch(/border-radius:\s*16px;/)
+    expect(newButton).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
     const headingTitle = /\.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     // The standalone catalog keeps its compact heading step.
-    expect(headingTitle).toMatch(/font-size:\s*20px;/)
+    expect(headingTitle).toMatch(/font-size:\s*var\(--dsw-font-size-20\);/)
     expect(headingTitle).toMatch(/line-height:\s*28px;/)
     // The mock's `.list-tools` and `.tab`.
     expect(rule('filters')).toMatch(/gap:\s*8px 12px;/)
@@ -3802,16 +3763,16 @@ describe('Mock detail metrics shared with the task list', () => {
     const tab = rule('filterTab')
     expect(tab).toMatch(/height:\s*28px;/)
     expect(tab).toMatch(/padding:\s*0 10px;/)
-    expect(tab).toMatch(/border-radius:\s*14px;/)
-    expect(tab).toMatch(/font-size:\s*14px;/)
+    expect(tab).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
+    expect(tab).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
     // The selected chip keeps the chip's own weight; only the fill marks it.
     expect(rule('filterTabActive')).not.toMatch(/font-weight/)
     // The mock's `.searchbox` keeps its hairline at the repository's 0.5px.
     const field = rule('searchField')
     expect(field).toMatch(/height:\s*36px;/)
     expect(field).toMatch(/padding:\s*0 10px;/)
-    expect(field).toMatch(/border:\s*0\.5px solid var\(--dsw-alias-border-l3\);/)
-    expect(field).toMatch(/border-radius:\s*12px;/)
+    expect(field).toMatch(/border:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l3\);/)
+    expect(field).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
     expect(stylesheet).toMatch(/\.searchField:hover\s*\{[^}]*border-color:\s*var\(--dsw-alias-border-l2\);/)
     expect(stylesheet)
       .toMatch(/\.searchField:focus-within\s*\{[^}]*border-color:\s*var\(--dsw-alias-state-business-primary\);/)
@@ -3830,7 +3791,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(row).toMatch(/width:\s*100%;/)
     expect(row).not.toMatch(/margin:/)
     expect(row).toMatch(/padding:\s*8px;/)
-    expect(row).toMatch(/border-radius:\s*12px;/)
+    expect(row).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
     expect(row).not.toMatch(/border(?:-(?!radius)|:)/)
     expect(stylesheet)
       .toMatch(/\.row:hover\s*\{[^}]*background:\s*var\(--dsw-alias-interactive-bg-hover\);/)
@@ -3846,7 +3807,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(title).toMatch(/line-height:\s*23px;/)
     const summary = rule('rowSummary')
     expect(summary).toMatch(/margin-top:\s*2px;/)
-    expect(summary).toMatch(/font-size:\s*13px;/)
+    expect(summary).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
     expect(summary).toMatch(/line-height:\s*21px;/)
     expect(summary).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
     // Compact standalone typography stays the same across breakpoints.
@@ -3871,7 +3832,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(rule('ruleCard h3')).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
     expect(rule('ruleCard h3')).toMatch(/line-height:\s*20px;/)
     expect(rule('ruleCard h3')).toMatch(/font-weight:\s*400;/)
-    expect(rule('detail')).toMatch(/border-left:\s*0\.5px solid var\(--dsw-alias-border-l4\);/)
+    expect(rule('detail')).toMatch(/border-left:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l4\);/)
   })
 
   it('steps the detail gutter at the mock breakpoints and drops the retired 18px step', () => {
@@ -3972,7 +3933,7 @@ describe('Task manager deletion', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(h.props.onDelete).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
   })
 
   it('retains a task whose rule update is pending and disables its deletion', async () => {
@@ -4031,7 +3992,7 @@ describe('Task manager deletion', () => {
     expect(taskNames()).toEqual([])
     expect(screen.getByRole('status').textContent).toContain(en['list.empty'])
     // The deleted row is gone, so the close falls back to the page heading.
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: en.title }))
   })
 
   it('retains failed deletions and permits another confirmed attempt', async () => {

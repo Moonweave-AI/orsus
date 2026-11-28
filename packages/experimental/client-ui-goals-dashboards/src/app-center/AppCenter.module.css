@@ -5,7 +5,7 @@
   max-width: 100%;
   min-width: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   line-height: 22px;
   overflow-wrap: anywhere;
 }
@@ -33,7 +33,7 @@
 .title {
   margin: 0;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--dsw-font-size-16);
   font-weight: 500;
   line-height: 22px;
 }
@@ -42,7 +42,7 @@
 
 .sectionTitle {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 500;
   line-height: 22px;
 }
@@ -57,7 +57,7 @@
   height: 32px;
   min-width: 0;
   padding: 0 8px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
   color: inherit;

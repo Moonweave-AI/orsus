@@ -6,6 +6,7 @@ export const NS = 'appCenter'
 /** Chinese dictionary and key source. */
 export const zh = {
   'title': '应用中心',
+  'connectorsTab': '连接与应用',
   'summary': '管理 MCP 动作类别、允许的常驻智能体，以及外部项目字段的所属方',
   'loading': '正在加载应用中心',
   'refresh': '刷新',
@@ -75,6 +76,7 @@ export type AppCenterKey = keyof typeof zh
 /** English dictionary checked against Chinese keys. */
 export const en = {
   'title': 'App center',
+  'connectorsTab': 'Connectors & apps',
   'summary': 'Manage MCP action classes, allowed residents, and which side owns each external project field.',
   'loading': 'Loading app center',
   'refresh': 'Refresh',
