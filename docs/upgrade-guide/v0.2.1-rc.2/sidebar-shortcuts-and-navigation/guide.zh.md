@@ -11,7 +11,7 @@ description: "`sidebar.left.toggle` 由 Mod+B 改为 Mod+反斜杠，`pane.split
 
 左侧栏开关的默认快捷键改为 Mod+反斜杠（Web 为 Mod+Alt+反斜杠），取代 Mod+B（Web 为 Mod+Alt+B）。右侧栏窗格拆分由 Mod+反斜杠改为 Mod+Shift+反斜杠，以腾出该键。已保存的自定义绑定不受影响，只有默认值变化。
 
-侧栏用一个扁平列表依次显示首页、收件箱、消息、项目与任务、目标、组织和自定义。`planner`、`dashboards` 与 `schedules` 面板不再有入口，`g p` 与 `g d` 序列已删除。消息由 `g c` 改为 `g m`，`g l` 打开自定义页面；在注册 `customize` 之前打开插件面板。`group.personal` 与 `group.work` 词条以及保存的 `dsh.sidebar.folded-groups` 值不再存在。
+侧栏用一个扁平列表依次显示首页、收件箱、消息、项目与任务、目标、组织和自定义。`planner` 面板不再有入口，`g p`、`g d` 与 `g a` 序列已删除。消息由 `g c` 改为 `g m`，`g l` 打开自定义页面。`group.personal` 与 `group.work` 词条以及保存的 `dsh.sidebar.folded-groups` 值不再存在。
 
 受影响者：使用默认快捷键的用户、按这些键或以被移除入口为目标的脚本、读取 `SidebarRootInjected.setGroupFolded` 的插件。
 

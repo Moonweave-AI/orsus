@@ -43,7 +43,7 @@ A page that registers a breadcrumb path shows its hierarchy. Opening a different
 
 ### Flat navigation
 
-The shell lists registered panels in one flat list: `home`, `inbox`, `space-chat` (Messages), `teams` (Projects & tasks), `goals`, `org-chart`, then Customize. Customize shows the `customize` panel when registered and the `plugins` panel until then, always labelled by the sidebar. The `planner`, `dashboards` and `schedules` panels have no row; they stay reachable from the command palette and the `g` sequences. Other registered panels follow in registration order. Rows are dimmed so content leads, and the Space tree and Workspace sessions sit below in bounded blocks that disappear while empty. The 56px Web rail shows every row icon.
+The shell lists registered panels in one flat list: `home`, `inbox`, `space-chat` (Messages), `teams` (Projects & tasks), `goals`, `org-chart`, then Customize. Customize points at the `customize` panel, labelled by the sidebar. The `planner` panel has no row; it stays reachable from the command palette. Other registered panels follow in registration order. Rows are dimmed so content leads, and the Space tree and Workspace sessions sit below in bounded blocks that disappear while empty. The 56px Web rail shows every row icon.
 
 Narrow windows show a navigation drawer. Use the header button below 1024px and More in the tab bar at 760px or narrower. Escape closes the drawer and restores focus to the opener. The opener retains focus when it moves between the header and tab bar.
 

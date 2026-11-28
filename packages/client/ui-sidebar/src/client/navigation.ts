@@ -10,14 +10,11 @@ import type { SidebarPanelMetadata } from './contract/slots.ts'
  */
 export const NAVIGATION_ORDER: readonly string[] = ['home', 'inbox', 'space-chat', 'teams', 'goals', 'org-chart']
 
-/**
- * The Customize destination, one row after the main navigation. The first id that is registered is shown: the
- * Customize page's own id wins, and the plugin panel stands in until it is registered.
- */
-export const CUSTOMIZE_PANEL_IDS: readonly string[] = ['customize', 'plugins']
+/** The Customize destination, one row after the main navigation. */
+export const CUSTOMIZE_PANEL_ID = 'customize'
 
 /** Panels registered by other packages that have no navigation row; they stay reachable from the palette and jump keys. */
-export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner', 'dashboards', 'schedules'])
+export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner'])
 
 /**
  * Arrange registered panels into the navigation rows.
@@ -28,9 +25,8 @@ export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner', 'dash
  */
 export function arrangeNavigation(panels: readonly SidebarPanelMetadata[]): readonly SidebarPanelMetadata[] {
   const byId = new Map<string, SidebarPanelMetadata>(panels.map(panel => [panel.id, panel]))
-  const customize = CUSTOMIZE_PANEL_IDS.find(id => byId.has(id))
-  const placed = new Set<string>([...NAVIGATION_ORDER, ...CUSTOMIZE_PANEL_IDS, ...UNLISTED_PANEL_IDS])
-  const listed = [...NAVIGATION_ORDER, ...(customize === undefined ? [] : [customize])]
+  const placed = new Set<string>([...NAVIGATION_ORDER, CUSTOMIZE_PANEL_ID, ...UNLISTED_PANEL_IDS])
+  const listed = [...NAVIGATION_ORDER, CUSTOMIZE_PANEL_ID]
   const rows = listed.flatMap((id) => {
     const panel = byId.get(id)
     return panel === undefined ? [] : [panel]

@@ -11,7 +11,7 @@ English | [中文](guide.zh.md)
 
 The left sidebar toggle default is now Mod+Backslash (Web: Mod+Alt+Backslash), replacing Mod+B (Web: Mod+Alt+B). Splitting a right-sidebar pane moves from Mod+Backslash to Mod+Shift+Backslash to free the key. Saved custom bindings are unaffected; only defaults change.
 
-The sidebar lists Home, Inbox, Messages, Projects & tasks, Goals, Org and Customize in one flat list. The `planner`, `dashboards` and `schedules` panels have no row and the `g p` and `g d` sequences are gone. Messages moves from `g c` to `g m`, and `g l` opens the Customize page, or the plugin panel until `customize` is registered. The `group.personal` and `group.work` dictionary keys and the persisted `dsh.sidebar.folded-groups` value no longer exist.
+The sidebar lists Home, Inbox, Messages, Projects & tasks, Goals, Org and Customize in one flat list. The `planner` panel has no row and the `g p`, `g d` and `g a` sequences are gone. Messages moves from `g c` to `g m`, and `g l` opens the Customize page. The `group.personal` and `group.work` dictionary keys and the persisted `dsh.sidebar.folded-groups` value no longer exist.
 
 Affected: users of the default shortcuts, scripts that press them or target the removed rows, and plugins that read `SidebarRootInjected.setGroupFolded`.
 

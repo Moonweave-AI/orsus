@@ -15,7 +15,7 @@ import type { SidebarPanelMetadata, SidebarRootInjected } from './contract/slots
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
-import { arrangeNavigation, CUSTOMIZE_PANEL_IDS } from './navigation.ts'
+import { arrangeNavigation, CUSTOMIZE_PANEL_ID } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -79,7 +79,7 @@ export function apply(ctx: ClientContext): void {
     }).sort((a, b) => a.order - b.order)
     // The Customize row is named by the sidebar, whichever page currently registers it.
     const next = arrangeNavigation(registered).map(panel =>
-      CUSTOMIZE_PANEL_IDS.includes(panel.id) ? { ...panel, label: ctx.locale.bind(NS)('nav.customize') } : panel)
+      panel.id === CUSTOMIZE_PANEL_ID ? { ...panel, label: ctx.locale.bind(NS)('nav.customize') } : panel)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
       const candidate = next[index] as SidebarPanelMetadata
@@ -93,7 +93,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
 
   const selectPanel: SidebarRootInjected['selectPanel'] = (id) => {
-    if (id === 'plugins' || id === 'schedules') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: id === 'plugins' ? 'plugin' : 'cron' })
+    if (id === 'customize') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: 'plugin' })
     // Panels without a breadcrumb source still record a history trail; a destination
     // chosen here starts that history over.
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== id) ctx.get('navigationTrail')?.clear()

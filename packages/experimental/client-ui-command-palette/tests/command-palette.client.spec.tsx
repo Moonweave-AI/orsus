@@ -368,6 +368,13 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: 'a' })
   })
 
+  it('offers a clear action on the empty state that resets the query and filter', async () => {
+    const { service } = await mounted()
+    act(() => { service.open({ query: 'zzzz' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(service.getSnapshot()).toMatchObject({ query: '', filter: 'all' })
+  })
+
   it('runs the highlighted row on Enter but not during IME composition', async () => {
     const { service, calls } = await mounted()
     act(() => { service.open() })

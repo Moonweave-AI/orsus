@@ -3,22 +3,15 @@ import type { ShortcutCommandId, Shortcuts } from '@moonweaveai/dsh-client-short
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
-/** Second key of each `g` sequence; `L` reaches the Customize page, or the plugin panel until it is registered. */
+/** Second key of each `g` sequence (`L` reaches Customize). */
 const SECOND_KEY_PANEL = new Map([
   ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyM', 'space-chat'],
   ['KeyO', 'org-chart'], ['KeyT', 'teams'],
-  ['KeyG', 'goals'], ['KeyA', 'schedules'], ['KeyL', 'customize'],
+  ['KeyG', 'goals'], ['KeyL', 'customize'],
 ])
-/** Registered panel ids that stand in for a jump target, in preference order. */
-const TARGET_ALIASES = new Map([['customize', ['customize', 'plugins']]])
-
 /** Find the registered panel for a jump target. */
 function resolveTarget(current: readonly SidebarPanelMetadata[], target: string | undefined): SidebarPanelMetadata | undefined {
-  for (const id of TARGET_ALIASES.get(target ?? '') ?? [target]) {
-    const panel = current.find(candidate => candidate.id === id)
-    if (panel !== undefined) return panel
-  }
-  return undefined
+  return current.find(candidate => candidate.id === target)
 }
 const JUMP_PREFIX = 'KeyG'
 const INTERKEY_MS = 1200
