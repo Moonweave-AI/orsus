@@ -2,7 +2,8 @@
 import { appLocale } from './format-locale.ts'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import { Button, EmptyState, Input, Menu, MenuItemButton, Pill, SegmentedTabs, Sheet, StateDot, Toast, Tooltip, IconPlusOutlineRegular,
+import { Button, EmptyState, FilterChips, Input, Menu, MenuItemButton, PageHeader, Pill, SegmentedTabs, Sheet, Tabs,
+  StateDot, Toast, Tooltip, IconPlusOutlineRegular,
   IconFolderOpenOutlineRegular, IconChevronRightOutlineRegular, IconPinOutlineRegular, IconPinFillRegular,
   IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   IconWarningOutlineRegular, IconChecklistOutlineRegular, IconChevronLeftOutlineRegular, IconEllipsisOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
@@ -93,7 +94,6 @@ function Workbench(props: WorkbenchProps) {
   const [now] = useState(() => Date.now())
   const mainRef = useRef<HTMLElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const tabsId = useId()
   const actorId = screen.actorId ?? 'owner'
   const viewerRole = screen.actorId === null ? 'owner' : snapshot?.members.find(member =>
     member.principalId === actorId && member.status === 'active')?.role
@@ -288,19 +288,18 @@ function Workbench(props: WorkbenchProps) {
           onSuccess={(text) => { setFeedback({ text }) }} />
       </> : <>
         {project === undefined ? <>
-          <header className={pageCss.header} data-window-drag>
-            <div><h1>{t('teams.panel')}</h1><p>{taskMode
+          <PageHeader title={t('teams.panel')}
+            subtitle={taskMode
               ? workTaskSubtitle(t, tasks.filter(workTaskOpen).length, activeProjects.length)
               : t(activeProjects.length === 1 ? 'work.page.projectSubtitle.one' : 'work.page.projectSubtitle',
-                { count: activeProjects.length })}</p></div>
-            <div className={pageCss.actions}>{taskMode ? <>
+                { count: activeProjects.length })}
+            actions={taskMode ? <>
               {restoreTask === undefined || purgeTask === undefined ? null : <Button variant="ghost" onClick={() => { actions.setTeamSelection({ trash: true, taskId: null }) }}>
                 <IconTrashOutlineRegular size={14} />{t('work.page.trashCount', { count: trashedTasks.length })}</Button>}
-              {newTask}</> : newProject}</div>
-          </header>
-          <SegmentedTabs<TeamWorkbenchSelection['mode']> label={t('teams.panel')} appearance="line" value={selection.mode}
-            className={pageCss.tabs} onChange={changeMode}
-            items={workTabs(['tasks', 'projects'], tabsId, mode => t(mode === 'tasks' ? 'teams.tasks' : 'workbench.projects'))} />
+              {newTask}</> : newProject}
+            tabs={<Tabs ariaLabel={t('teams.panel')} value={selection.mode}
+              onChange={(next) => { changeMode(next === 'projects' ? 'projects' : 'tasks') }}
+              tabs={[{ id: 'tasks', label: t('teams.tasks') }, { id: 'projects', label: t('workbench.projects') }]} />} />
         </> : null}
         {screen.error === null ? null : <div className={css.notice} role="alert">{screen.error}<Button size="sm" variant="ghost"
           onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></div>}
@@ -331,9 +330,10 @@ function Workbench(props: WorkbenchProps) {
               <Input ref={searchRef} icon={<IconSearchOutlineRegular size={14} />} value={selection.projectQuery}
                 aria-label={t('workbench.searchProjects')} placeholder={t('workbench.searchProjects')}
                 onChange={(event) => { actions.setTeamSelection({ projectQuery: event.target.value }) }} />
-              {PROJECT_FILTERS.map(filter => <Pill key={filter} active={projectFilter === filter} aria-pressed={projectFilter === filter}
-                onClick={() => { setProjectFilter(filter) }}>{t(`work.page.projectFilter.${filter}`)}
-                {filter === 'mine' ? null : <span className={pageCss.filterCount}>{projects.filter(item => filterProjects(item, filter)).length}</span>}</Pill>)}
+              <FilterChips ariaLabel={t('workbench.projectList')} value={[projectFilter]}
+                onChange={(next) => { setProjectFilter(PROJECT_FILTERS.find(item => item === next[0]) ?? 'all') }}
+                options={PROJECT_FILTERS.map(filter => ({ id: filter, label: t(`work.page.projectFilter.${filter}`),
+                  ...(filter === 'mine' ? {} : { count: projects.filter(item => filterProjects(item, filter)).length }) }))} />
             </div>
             {dashboard.cards}
           </> : <>
@@ -342,13 +342,14 @@ function Workbench(props: WorkbenchProps) {
                 <Input ref={searchRef} icon={<IconSearchOutlineRegular size={14} />} value={selection.taskQuery}
                   aria-label={t('workbench.searchTasks')} placeholder={t('workbench.searchTasks')}
                   onChange={(event) => { actions.setTeamSelection({ taskQuery: event.target.value }) }} />
-                {TASK_FILTERS.map(filter => <Pill key={filter} active={taskFilter === filter} aria-pressed={taskFilter === filter}
-                  onClick={() => { setTaskFilter(filter) }}>{t(`work.page.filter.${filter}`)}
-                  <span className={pageCss.filterCount}>{taskScope.filter(task => filterTasks(task, filter)).length}</span></Pill>)}
+                <FilterChips ariaLabel={t('workbench.views')} value={[taskFilter]}
+                  onChange={(next) => { setTaskFilter(TASK_FILTERS.find(item => item === next[0]) ?? 'all') }}
+                  options={TASK_FILTERS.map(filter => ({ id: filter, label: t(`work.page.filter.${filter}`),
+                    count: taskScope.filter(task => filterTasks(task, filter)).length }))} />
               </div>
-              <SegmentedTabs<TaskView> label={t('work.page.view')} appearance="line" value={taskView} className={pageCss.viewTabs}
-                onChange={setTaskView} items={workTabs(TASK_VIEWS, `${tabsId}-task-view`,
-                  view => t(view === 'board' ? 'view.board' : `work.page.${view}`))} />
+              <Tabs ariaLabel={t('work.page.view')} value={taskView} className={pageCss.viewTabs ?? ''}
+                onChange={(next) => { setTaskView(TASK_VIEWS.find(item => item === next) ?? 'list') }}
+                tabs={TASK_VIEWS.map(view => ({ id: view, label: t(view === 'board' ? 'view.board' : `work.page.${view}`) }))} />
             </div>
             <div className={pageCss.scope}>
               <select aria-label={t('workbench.projects')} value={taskProject?.projectId ?? ''}
@@ -368,7 +369,7 @@ function Workbench(props: WorkbenchProps) {
                 {WORK_GROUPS.map(item => <option key={item} value={item}>{t(`work.page.group.${item}`)}</option>)}
               </select>}
             </div>
-            <section role="tabpanel" id={`${tabsId}-task-view-panel`} aria-labelledby={`${tabsId}-task-view-${taskView}`} aria-label={t(taskView === 'board' ? 'view.board' : `work.page.${taskView}`)}>
+            <section role="tabpanel" aria-label={t(taskView === 'board' ? 'view.board' : `work.page.${taskView}`)}>
               {taskView === 'board' ? <WorkBoard tasks={matchingTasks} allTasks={tasks} snapshot={snapshot} avatars={screen.avatars} t={t} onSelect={selectTask}
                 onAdd={() => { startCreation('task') }} canCreate={canCreate} canManage={canManage} error={screen.error}
                 onSaveLimits={(boardWipLimits, revision) => actions.saveSettings({ boardWipLimits }, revision)}
