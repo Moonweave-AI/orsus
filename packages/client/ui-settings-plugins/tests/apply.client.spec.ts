@@ -101,10 +101,12 @@ describe('ui-settings-plugins apply', () => {
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     const entry = slots.entries('settings.section')[0]!
-    expect((entry.inject!() as unknown as PluginsSettingsSectionInjected).openCustomize).toBeUndefined()
+    expect(entry.inject!()).not.toHaveProperty('openCustomize')
     const openTab = vi.fn()
     ctx.provide('pluginNavigation', { openBundle: vi.fn(), openTab })
-    ;(entry.inject!() as unknown as PluginsSettingsSectionInjected).openCustomize!()
+    const open = entry.inject!()['openCustomize']
+    if (typeof open !== 'function') throw new Error('openCustomize was not injected')
+    open()
     expect(openTab).toHaveBeenCalledWith('installed')
   })
 })
