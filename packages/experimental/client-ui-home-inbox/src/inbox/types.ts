@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/types
  */
 
-import type { InboxRisk } from './risk.ts'
+import type { InboxRisk, PlainApproval } from './risk.ts'
 
 /** Wire sections, in the order the Host places items. The page shows `important` as Priority and every other section as Other. */
 export const INBOX_SECTIONS = ['important', 'other', 'later', 'cleared'] as const
@@ -105,6 +105,8 @@ export interface InboxRow {
   readonly basis: InboxBasisView
   /** Present when approving the item runs a tool call. */
   readonly toolCall?: InboxToolCallView
+  /** The call the item is about, in words; absent when the item names no tool. */
+  readonly plain?: PlainApproval
   /** Risk class of an open decision, assigned by the Host; absent on other items. */
   readonly risk?: InboxRisk
   /** Service that raised a system alert, such as `automations` or `watchdog`. Absent for other items. */

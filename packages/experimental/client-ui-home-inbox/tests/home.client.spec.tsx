@@ -254,14 +254,14 @@ it('settles an approval by calling the Inbox port and refreshes the summary', as
 })
 
 describe('loading and failure', () => {
-  it('centers a signed-out failure in the same stage as the first load', async () => {
+  it('keeps the page title while the first load and a signed-out failure show', async () => {
     const pending = Promise.withResolvers<never>()
     const loading = render(<Home port={port({ getToday: () => pending.promise })} t={makeTranslate(en)} />)
-    const stage = loading.getByRole('status').className
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['page.title'])
     loading.unmount()
     render(<Home port={port({ getToday: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} />)
-    const alert = await screen.findByRole('alert')
-    expect(alert.parentElement?.className).toBe(stage)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['page.title'])
   })
 
   it('shows quiet loading placeholders with an accessible loading label', () => {

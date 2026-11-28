@@ -9,15 +9,6 @@
   line-height: var(--dsw-leading-20);
 }
 
-.column, .page > .loading {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 800px;
-  margin-inline: auto;
-  padding: var(--dsw-space-8) var(--dsw-space-6) var(--dsw-space-12);
-}
-
-.column { display: flex; flex-direction: column; gap: var(--dsw-space-6); container-type: inline-size; }
 .loading { display: flex; flex-direction: column; gap: var(--dsw-space-4); }
 .failureBlock { text-align: center; }
 .failure { margin: 0; color: var(--dsx-danger); }

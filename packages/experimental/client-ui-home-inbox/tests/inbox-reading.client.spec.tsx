@@ -30,12 +30,12 @@ function scripted(initial: readonly InboxRow[]) {
     decide: vi.fn<InboxPort['decide']>((request) => {
       items = items.map(item => request.ids.includes(item.id)
         ? { ...item, state: request.decision === 'approved' ? 'approved' : request.decision === 'rejected' ? 'rejected' : 'done',
-          section: 'cleared', ...(request.decision === 'done' ? { completion: 3 } : {}) } as InboxRow
+          section: 'cleared', ...(request.decision === 'done' ? { completion: 3 } : {}) }
         : item)
       return Promise.resolve(ok({ settled: request.ids, failed: [] }))
     }),
     reopen: vi.fn<NonNullable<InboxPort['reopen']>>((request) => {
-      items = items.map(item => item.id === request.id ? { ...item, state: 'open', section: 'other' } as InboxRow : item)
+      items = items.map(item => item.id === request.id ? { ...item, state: 'open', section: 'other' } : item)
       return Promise.resolve(ok({ settled: [request.id], failed: [] }))
     }),
   }
@@ -64,14 +64,46 @@ async function settleApproval(): Promise<void> {
 describe('risk and preview', () => {
   it('labels the risk and says in one sentence what approving runs', async () => {
     const call = { toolName: 'bash', arguments: '{"command":"rm -rf build"}' }
-    await open(scripted([row('a', { risk: 'high', toolCall: call })]))
+    await open(scripted([row('a', { risk: 'high', toolCall: call, plain: { call: { kind: 'command', target: 'rm -rf build' }, toolName: 'bash' } })]))
     expect(screen.getAllByText(en['risk.high']).length).toBeGreaterThan(0)
-    expect(screen.getByText(en['preview.command'].replace('{target}', 'rm -rf build'))).toBeTruthy()
+    expect(screen.getByText(en['plain.command'].replace('{from}', 'Analyst').replace('{target}', 'rm -rf build'))).toBeTruthy()
   })
 
   it('falls back to a generic sentence when the call names no target', async () => {
-    await open(scripted([row('a', { risk: 'medium', toolCall: { toolName: 'custom_tool' } })]))
-    expect(screen.getByText(en['preview.generic'])).toBeTruthy()
+    await open(scripted([row('a', { risk: 'medium', toolCall: { toolName: 'custom_tool' }, plain: { call: { kind: 'generic' }, toolName: 'custom_tool' } })]))
+    expect(screen.getByText(en['plain.generic'].replace('{from}', 'Analyst').replace('{tool}', 'custom_tool'))).toBeTruthy()
+  })
+
+  it('words an autonomy draft in plain language and keeps the raw text under Details', async () => {
+    const raw = 'bash (write-domain) at autonomy level 1\nThe turn carried untrusted input.\nArguments: {"command":"echo probe"}'
+    await open(scripted([row('a', {
+      kind: 'draft', title: 'Draft: bash', body: raw, risk: 'high', basis: { trigger: 'session resident-1234' },
+      plain: {
+        call: { kind: 'command', target: 'echo probe' }, toolName: 'bash', arguments: '{"command":"echo probe"}',
+        autonomy: true, untrusted: true, session: 'resident-1234',
+      },
+    })]))
+    expect(screen.getAllByText(en['plain.command'].replace('{from}', 'Analyst').replace('{target}', 'echo probe')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(en['reason.draftUntrusted']).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Draft: bash')).toBeNull()
+    expect(screen.queryByText(en['basis.trigger'])).toBeNull()
+    const details = screen.getByText(en['details.title']).closest('details')!
+    expect(details.open).toBe(false)
+    expect(details.textContent).toContain('resident-1234')
+    expect(details.textContent).toContain('autonomy level 1')
+  })
+})
+
+describe('autonomy wording', () => {
+  it('explains a plain draft and a report of a call already made', async () => {
+    await open(scripted([
+      row('a', { kind: 'draft', title: 'Draft: web_fetch', plain: { call: { kind: 'fetch', target: 'https://x.test' }, toolName: 'web_fetch', autonomy: true } }),
+      row('b', { kind: 'brief', title: 'Ran: grep', section: 'other', state: 'open', plain: { call: { kind: 'generic' }, toolName: 'grep', autonomy: true, ran: true } }),
+    ]))
+    expect(screen.getAllByText(en['reason.draft']).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    expect(screen.getAllByText(en['reason.ran']).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(en['plain.ran.generic'].replace('{from}', 'Analyst').replace('{tool}', 'grep')).length).toBeGreaterThan(0)
   })
 })
 

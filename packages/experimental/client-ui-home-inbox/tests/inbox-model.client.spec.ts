@@ -103,7 +103,7 @@ describe('tabs', () => {
 
 describe('risk and plain-language preview', () => {
   it.each([
-    ['bash', 'high'], ['Shell_Exec', 'high'], ['mcp__git__push', 'high'], ['write_file', 'medium'], ['apply-patch', 'medium'], ['read_file', 'low'],
+    ['bash', 'high'], ['terminal_open', 'high'], ['edit', 'medium'], ['apply_patch', 'medium'], ['web_fetch', 'medium'], ['read_file', 'low'],
   ])('classifies the tool %s as %s', (toolName, risk) => {
     expect(inboxRisk({ kind: 'approval', toolCall: { toolName } })).toBe(risk)
   })

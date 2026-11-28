@@ -13,7 +13,7 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { decisionAuthority } from './authority.ts'
-import { inboxRisk } from './risk.ts'
+import { describeApproval, inboxRisk, riskSource } from './risk.ts'
 import { INBOX_DECISIONS, isDecisionKind, sectionOf, type InboxDecisionName } from './sections.ts'
 import type {
   InboxBasisView,
@@ -157,7 +157,7 @@ export class InboxController extends TypertRemoteService {
         || !DECISION_KINDS.includes(item.kind) || !item.to.includes(member.principalId)) return
       const expiresSoon = item.expiresAt !== undefined
         && item.expiresAt - Date.now() <= this.config.home.urgentWithinMinutes * 60_000
-      if (!expiresSoon && inboxRisk({ kind: item.kind, ...(item.toolCall === undefined ? {} : { toolCall: item.toolCall }) }) !== 'high') return
+      if (!expiresSoon && inboxRisk(riskSource(item)) !== 'high') return
       pending = item.id
       wake?.()
     })
@@ -342,6 +342,8 @@ export class InboxController extends TypertRemoteService {
     const snoozedUntil = inboxSnoozedUntil(item, viewer.principalId, now)
     const completion = isPersonalAcknowledgement(item, viewer.principalId, now) ? item.completion : undefined
     const canReply = item.from.kind === 'human' && item.from.principal !== viewer.principalId && recipients.has(item.from.principal)
+    const source = riskSource(item)
+    const plain = describeApproval(source)
     const alertSource = item.kind === 'alert' ? SYSTEM_ALERT_ID.exec(item.id)?.[1] : undefined
     const row: InboxRow = {
       ...(alertSource === undefined ? {} : { alertSource }),
@@ -362,8 +364,8 @@ export class InboxController extends TypertRemoteService {
       createdAt: item.createdAt,
       basis: basisView(item.basis),
       ...(item.toolCall === undefined ? {} : { toolCall: toolCallView(item.toolCall) }),
-      ...(item.state === 'open' && isDecisionKind(item.kind)
-        ? { risk: inboxRisk({ kind: item.kind, ...(item.toolCall === undefined ? {} : { toolCall: item.toolCall }) }) } : {}),
+      ...(plain === undefined ? {} : { plain }),
+      ...(item.state === 'open' && isDecisionKind(item.kind) ? { risk: inboxRisk(source) } : {}),
     }
     return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
   }

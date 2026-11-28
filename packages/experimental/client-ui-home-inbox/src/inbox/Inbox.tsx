@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Avatar, EmptyState, Illustration, Button, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, EmptyState, Illustration, Button, PageHeader, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
@@ -15,8 +15,8 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import {
   INBOX_TABS, accepts, actionsFor, applicableIds, moveFocus, permits, readingKey, tabOf, type InboxDecisionName, type InboxTab,
 } from './sections.ts'
-import { plainCall } from './risk.ts'
-import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxToolCallView, InboxView, InboxViewer } from './types.ts'
+import { plainKey, type PlainApproval } from './risk.ts'
+import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView, InboxViewer } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface InboxInjected {
@@ -340,7 +340,7 @@ export function Inbox({
   if (load.status === 'loading') {
     return (
       <div className={css.column}>
-        <header className={css.appBar}><p className={css.pageTitle}>{t('page.title')}</p></header>
+        <PageHeader title={t('page.title')} />
         <div className={css.loading} role="status" aria-label={t('page.loading')}>
           <PageSkeleton variant="split" />
         </div>
@@ -350,7 +350,7 @@ export function Inbox({
   if (load.status === 'failed') {
     return (
       <article className={css.column}>
-        <header className={css.appBar}><p className={css.pageTitle}>{t('page.title')}</p></header>
+        <PageHeader title={t('page.title')} />
         <div className={css.loading}>
           <div className={css.failureBlock}>
             <Illustration variant="error" size={144} />
@@ -719,15 +719,12 @@ function Loaded({
 
   return (
     <article ref={columnRef} className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
-      <header className={css.appBar}>
-        <div>
-          <h1 className={css.pageTitle}>{t('page.title')}</h1>
-          <p>{waiting > 0 ? t('page.waiting', { count: waiting }) : t('page.caughtUp')}</p>
-        </div>
-        <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
+      <PageHeader
+        title={t('page.title')}
+        subtitle={waiting > 0 ? t('page.waiting', { count: waiting }) : t('page.caughtUp')}
+        actions={<Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
           <IconRefreshOutlineRegular size={16} />
-        </Button>
-      </header>
+        </Button>} />
       {load.failure === undefined ? null : failureNotice}
       {toasts}
       <div className={css.queueBar}>
@@ -947,10 +944,10 @@ function Row({
         <span className={css.text}>
           <span className={css.titleLine}>
             {item.section === 'important' && <span className={css.unread} aria-hidden="true" />}
-            <span className={css.title} title={item.title}>{item.title}</span>
+            <span className={css.title} title={shownTitle(item, t)}>{shownTitle(item, t)}</span>
             <span className={css.time}>{formatTime(item.createdAt, day, locale)}</span>
           </span>
-          <span className={css.summary}>{item.body.trim() === '' ? t('list.summaryEmpty') : item.body}</span>
+          <span className={css.summary}>{shownBody(item, t).trim() === '' ? t('list.summaryEmpty') : shownBody(item, t)}</span>
           <span className={css.meta}>
             {item.from !== '' && <>
               <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={20} />
@@ -1039,22 +1036,24 @@ function Detail({
       </div>
       <div className={css.detailScroll}>
         <div className={css.detailContent}>
-          <h2 id="inbox-detail-title" className={css.detailTitle}>{item.title}</h2>
+          <h2 id="inbox-detail-title" className={css.detailTitle}>{shownTitle(item, t)}</h2>
           <div className={css.statusLine}>
             <span className={css.detailStatus} data-state={item.state}>{t(state ?? 'state.open')}</span>
             {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
             {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
           </div>
-          {item.body.trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{item.body}</p>}
-          {item.toolCall === undefined ? null : <ToolPreview call={item.toolCall} t={t} />}
-          {item.toolCall === undefined ? null : <ToolCallDetail call={item.toolCall} t={t} />}
+          {shownBody(item, t).trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{shownBody(item, t)}</p>}
+          {item.toolCall === undefined || item.plain === undefined ? null
+            : <p className={css.preview}>{plainSentence(item, item.plain, t)}</p>}
+          {item.plain === undefined && item.toolCall === undefined ? null : <CallDetails item={item} t={t} />}
           <div className={css.basis}>
             <h3 className={css.basisTitle}>{t('basis.title')}</h3>
-            {item.basis.trigger === undefined && item.basis.triage === undefined && facts.length === 0 && item.basis.diff === undefined
+            {(item.basis.trigger === undefined || item.plain?.autonomy === true) && item.basis.triage === undefined
+              && facts.length === 0 && item.basis.diff === undefined
               ? <p className={css.field}>{t('basis.empty')}</p>
               : (
                 <>
-                  {item.basis.trigger === undefined ? null : (
+                  {item.basis.trigger === undefined || item.plain?.autonomy === true ? null : (
                     <p className={css.field}><span className={css.fieldName}>{t('basis.trigger')}</span>{item.basis.trigger}</p>
                   )}
                   {item.basis.triage === undefined ? null : (
@@ -1125,10 +1124,55 @@ function Detail({
   )
 }
 
-/** What approving does, in one sentence; the exact stored call follows it. */
-function ToolPreview({ call, t }: { readonly call: InboxToolCallView; readonly t: InboxTranslate }): ReactNode {
-  const { kind, target } = plainCall(call)
-  return <p className={css.preview}>{target === undefined ? t(`preview.${kind}`) : t(`preview.${kind}`, { target })}</p>
+/** The sentence that says what the call does, with the agent's name. */
+function plainSentence(item: InboxRow, plain: PlainApproval, t: InboxTranslate): string {
+  return t(`plain.${plainKey(plain)}`, {
+    from: item.from === '' ? t('plain.someone') : item.from,
+    target: plain.call.target ?? '',
+    tool: plain.toolName,
+  })
+}
+
+/** An autonomy item is worded from its parsed call; its stored title is technical text. */
+function shownTitle(item: InboxRow, t: InboxTranslate): string {
+  return item.plain?.autonomy === true ? plainSentence(item, item.plain, t) : item.title
+}
+
+/** An autonomy item explains why it waits; its stored body moves under Details. */
+function shownBody(item: InboxRow, t: InboxTranslate): string {
+  const plain = item.plain
+  if (plain?.autonomy !== true) return item.body
+  if (plain.ran === true) return t('reason.ran')
+  return t(plain.untrusted === true ? 'reason.draftUntrusted' : 'reason.draft')
+}
+
+/** The exact tool, arguments, and stored text, collapsed until the reader asks for them. */
+function CallDetails({ item, t }: { readonly item: InboxRow; readonly t: InboxTranslate }): ReactNode {
+  const plain = item.plain
+  return (
+    <details className={css.details}>
+      <summary>{t('details.title')}</summary>
+      {item.toolCall !== undefined || plain === undefined ? null : (
+        <>
+          <p className={css.field}><span className={css.fieldName}>{t('toolCall.tool')}</span>{plain.toolName}</p>
+          {plain.arguments === undefined ? null : (
+            <div className={css.field}>
+              <span className={css.fieldName}>{t('toolCall.arguments')}</span>
+              <pre className={css.toolCallArguments}>{plain.arguments}</pre>
+            </div>
+          )}
+          {plain.session === undefined ? null : (
+            <p className={css.field}><span className={css.fieldName}>{t('details.session')}</span>{plain.session}</p>
+          )}
+          <div className={css.field}>
+            <span className={css.fieldName}>{t('details.original')}</span>
+            <pre className={css.toolCallArguments}>{item.body}</pre>
+          </div>
+        </>
+      )}
+      {item.toolCall === undefined ? null : <ToolCallDetail call={item.toolCall} t={t} />}
+    </details>
+  )
 }
 
 /** Open the record behind an item, in the side peek or on its owning page. */

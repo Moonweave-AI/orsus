@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/types
  */
 
+import type { PlainApproval } from '../inbox/risk.ts'
 import type { InboxDecisionAuthority } from '../inbox/types.ts'
 
 /** Authorization state the Home page derives for one resident from live Host services. */
@@ -57,6 +58,8 @@ export interface HomeAwaitingItem {
   readonly createdAt: number
   /** What the viewer may decide now. */
   readonly authority?: InboxDecisionAuthority
+  /** The call the item is about, in words; absent when the item names no tool. */
+  readonly plain?: PlainApproval
   /** Present when approving runs a tool call. Home does not show the call, so it offers no Approve for the item. */
   readonly runsToolCall?: true
 }

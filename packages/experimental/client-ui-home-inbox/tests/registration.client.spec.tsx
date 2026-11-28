@@ -280,9 +280,9 @@ describe('home browser plugin', () => {
     const { breadcrumbs, showPanel, handle } = await setup()
     const labels = () => breadcrumbs.current.getSnapshot().map(crumb => crumb.label)
     showPanel(PANEL_ID)
-    expect(labels()).toEqual([en['crumb.group'], en['panel']])
+    expect(labels()).toEqual([en['panel']])
     showPanel(INBOX_PANEL)
-    expect(labels()).toEqual([inboxEn['crumb.group'], inboxEn['panel']])
+    expect(labels()).toEqual([inboxEn['panel']])
     await handle.dispose()
     expect(labels()).toEqual([])
   })
@@ -645,9 +645,9 @@ describe('header paths', () => {
     const first = commands.show({ id: 'a', label: 'First', close: () => {} })
     const second = commands.show({ id: 'b', label: 'Second', close: () => {} })
     first()
-    expect(labels()).toEqual(['Group', 'Inbox', 'Second'])
+    expect(labels()).toEqual(['Inbox', 'Second'])
     second()
-    expect(labels()).toEqual(['Group', 'Inbox'])
+    expect(labels()).toEqual(['Inbox'])
 
     const heading = commands.headings.source(peekId('a'))
     const names = () => heading.getSnapshot().map(crumb => crumb.label)
@@ -658,7 +658,7 @@ describe('header paths', () => {
     expect(heading.getSnapshot()).toBe(named)
     group = 'Renamed group'
     act(() => { locale.setLocale('zh') })
-    expect(labels()[0]).toBe('Renamed group')
+    expect(labels()[0]).toBe('Inbox')
     expect(names()).toEqual(['Renamed group', 'Inbox', 'Named'])
     revision += 1
     for (const listener of listeners) listener()

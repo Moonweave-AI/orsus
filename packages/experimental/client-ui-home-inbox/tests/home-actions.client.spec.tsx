@@ -109,6 +109,19 @@ describe('navigation', () => {
     expect(screen.getByText(en['today.reviewInInbox'])).toBeTruthy()
   })
 
+  it('words an autonomy draft as a sentence with the agent name instead of its stored title', async () => {
+    const draft = approval({
+      kind: 'draft', title: 'Draft: bash', runsToolCall: true,
+      plain: { call: { kind: 'command', target: 'echo probe' }, toolName: 'bash', autonomy: true },
+    })
+    await open({ port: homePort(view({ awaiting: [draft] })), openInbox: vi.fn() })
+    expect(screen.getByText(en['plain.command'].replace('{from}', 'Analyst').replace('{target}', 'echo probe'))).toBeTruthy()
+    expect(screen.queryByText('Draft: bash')).toBeNull()
+    cleanup()
+    await open({ port: homePort(view({ awaiting: [{ ...draft, plain: { call: { kind: 'generic' }, toolName: 'grep', autonomy: true } }] })) })
+    expect(screen.getByText(en['plain.generic'].replace('{from}', 'Analyst').replace('{tool}', 'grep'))).toBeTruthy()
+  })
+
   it('opens an awaiting item in the peek, with the limit the viewer has', async () => {
     const openInboxItem = vi.fn()
     await open({
@@ -274,7 +287,9 @@ describe('inline decisions', () => {
   const decisions = () => view({ awaiting: [approval({ authority: { canApprove: true, canReject: true } })] })
 
   function inbox(decide: InboxPort['decide']) {
-    return { decide: vi.fn(decide) } as unknown as InboxPort & { decide: ReturnType<typeof vi.fn> }
+    const spy = vi.fn(decide)
+    const port: InboxPort & { decide: typeof spy } = { list: () => Promise.resolve(internal()), decide: spy }
+    return port
   }
 
   const button = (name: string) => screen.getByRole('button', { name })

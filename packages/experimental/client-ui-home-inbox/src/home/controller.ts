@@ -18,6 +18,7 @@ import { SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { decisionAuthority } from '../inbox/authority.ts'
+import { describeApproval, riskSource } from '../inbox/risk.ts'
 import type { PlannerBlockDomain } from '../planner/block-storage.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
 import type {
@@ -355,6 +356,7 @@ export class HomeController extends TypertRemoteService {
   }
 
   private awaitingView(item: AwaitingInboxItem, viewer: VerifiedSpaceMember): HomeAwaitingItem {
+    const plain = describeApproval(riskSource(item))
     return {
       authority: decisionAuthority(this.ctx, item, viewer),
       id: item.id,
@@ -363,7 +365,8 @@ export class HomeController extends TypertRemoteService {
       from: this.memberName(item.from),
       fromAgent: item.from.kind === 'agent',
       createdAt: item.createdAt,
-      ...(item.toolCall === undefined ? {} : { runsToolCall: true as const }),
+      ...(plain === undefined ? {} : { plain }),
+      ...(item.toolCall === undefined && plain === undefined ? {} : { runsToolCall: true as const }),
     }
   }
 

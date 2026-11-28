@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
-  Avatar, Button, Card, EmptyState, ListRow, PageHeader, Select, Skeleton, StatusChip, Toast, Tooltip,
+  Avatar, Button, Card, EmptyState, ListRow, PageFrame, Select, Skeleton, StatusChip, Toast, Tooltip,
   IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
   type StatusChipStatus,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -13,6 +13,7 @@ import type { PlannerPort } from '../planner/port.ts'
 import type { PlannerBlock } from '../planner/types.ts'
 import type { InboxPort } from '../inbox/port.ts'
 import { authorityKey } from '../inbox/model.ts'
+import { plainKey } from '../inbox/risk.ts'
 import { permits } from '../inbox/sections.ts'
 import {
   dueWork, failureMessage, formatAgo, formatDay, formatDueDay, formatTime, sinceLeft,
@@ -172,23 +173,23 @@ export function Home({ port, planner, watchInbox, t, formatLocale, accessSignal,
   if (load.status === 'loading') {
     return (
       <div className={css.page}>
-        <div className={css.loading} role="status" aria-label={t('page.loading')}>
+        <PageFrame title={t('page.title')}><div className={css.loading} role="status" aria-label={t('page.loading')}>
           <Skeleton height={56} radius={12} />
           <Skeleton height={160} radius={12} />
           <Skeleton height={160} radius={12} />
-        </div>
+        </div></PageFrame>
       </div>
     )
   }
   if (load.status === 'failed') {
     return (
       <article className={css.page}>
-        <div className={css.loading}>
+        <PageFrame title={t('page.title')}>
           <div className={css.failureBlock} role="alert">
             <EmptyState illustration="error" title={t(load.message.key)}
               primary={<Button variant="accent" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>} />
           </div>
-        </div>
+        </PageFrame>
       </article>
     )
   }
@@ -340,15 +341,14 @@ function Loaded({
     : t('today.summary', { needs: t(needsTotal === 1 ? 'needs.count.one' : 'needs.count', { count: needsTotal }), today: t(todayCount === 1 ? 'today.count.one' : 'today.count', { count: todayCount }) })
   return (
     <article className={css.page} aria-label={greeting}>
-      <div className={css.column}>
-        <PageHeader
-          title={greeting}
-          subtitle={<><span className={css.date}>{formatDay(view.generatedAt, locale)}</span> · {summary}</>}
-          actions={<Tooltip label={t('page.refresh')} side="bottom">
-            <Button variant="ghost" size="sm" aria-label={t('page.refresh')} onClick={reload} disabled={readOnly || load.refreshing || pending !== undefined}>
-              <IconRefreshOutlineRegular size={16} />
-            </Button>
-          </Tooltip>} />
+      <PageFrame
+        title={greeting}
+        subtitle={<><span className={css.date}>{formatDay(view.generatedAt, locale)}</span> · {summary}</>}
+        actions={<Tooltip label={t('page.refresh')} side="bottom">
+          <Button variant="ghost" size="sm" aria-label={t('page.refresh')} onClick={reload} disabled={readOnly || load.refreshing || pending !== undefined}>
+            <IconRefreshOutlineRegular size={16} />
+          </Button>
+        </Tooltip>}>
         {load.failure !== undefined && <div className={css.notice}>
           <p className={css.failure} role="alert">{t(load.failure.key)}</p>
           <Button variant="outline" size="sm" onClick={reload} disabled={readOnly || load.refreshing}>{t('page.retry')}</Button>
@@ -431,7 +431,7 @@ function Loaded({
                 locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })} />)}
             </ol>}
         </section>
-      </div>
+      </PageFrame>
     </article>
   )
 }
@@ -532,11 +532,15 @@ function DecisionRow({ item, day, locale, t, disabled, decide, open, openInbox }
 }): ReactNode {
   const review = open ?? openInbox
   const limit = authorityKey(item.authority)
+  const plain = item.plain
+  const title = plain?.autonomy === true
+    ? t(`plain.${plainKey(plain)}`, { from: item.from, target: plain.call.target ?? '', tool: plain.toolName })
+    : item.title
   return (
     <li className={css.row}>
       <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={24} />
       <div className={css.rowContent}>
-        {open ? <button className={css.link} type="button" onClick={open}>{item.title}</button> : <p className={css.title}>{item.title}</p>}
+        {open ? <button className={css.link} type="button" onClick={open}>{title}</button> : <p className={css.title}>{title}</p>}
         <p className={css.sub}>
           <span>{t(`kind.${item.kind}`)}</span>
           <span>{t('today.awaitingFrom', { from: item.from })}</span>
@@ -555,7 +559,7 @@ function DecisionRow({ item, day, locale, t, disabled, decide, open, openInbox }
             onClick={() => { void decide(item.id, 'rejected') }}>{t('today.reject')}</Button>
         </>}
         {open && <Tooltip label={t('today.details')} side="bottom">
-          <Button variant="ghost" size="sm" aria-label={t('today.detailsFor', { title: item.title })} onClick={open}>
+          <Button variant="ghost" size="sm" aria-label={t('today.detailsFor', { title })} onClick={open}>
             <IconChevronRightOutlineRegular size={14} />
           </Button>
         </Tooltip>}
