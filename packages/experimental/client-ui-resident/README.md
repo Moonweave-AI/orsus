@@ -85,7 +85,7 @@ One draft owner per plugin registration holds unsaved edits and the pending crea
 | [`src/agent/values.ts`](src/agent/values.ts) | Rebase, changed-field, and permission-choice rules |
 | [`src/agent/AgentConfigEditor.tsx`](src/agent/AgentConfigEditor.tsx) | Configuration editor and read-only summary |
 | [`src/agent/names.ts`](src/agent/names.ts) | Model and plugin display names |
-| [`src/agent/AgentCreator.tsx`](src/agent/AgentCreator.tsx) | Create form |
+| [`src/agent/AgentCreateDialog.tsx`](src/agent/AgentCreateDialog.tsx) | Three-step creation dialog |
 | [`src/profile/ResidentProfile.tsx`](src/profile/ResidentProfile.tsx) | Profile, lifecycle actions, and tabs |
 | [`src/profile/RolesAndSessions.tsx`](src/profile/RolesAndSessions.tsx) | Role bindings and work sessions |
 | [`src/profile/model.ts`](src/profile/model.ts) | Failure messages |

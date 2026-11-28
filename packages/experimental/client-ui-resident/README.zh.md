@@ -85,7 +85,7 @@ kind: "package-reference"
 | [`src/agent/values.ts`](src/agent/values.ts) | 变基、变更字段和权限选项规则 |
 | [`src/agent/AgentConfigEditor.tsx`](src/agent/AgentConfigEditor.tsx) | 配置编辑器和只读摘要 |
 | [`src/agent/names.ts`](src/agent/names.ts) | 模型与插件的显示名称 |
-| [`src/agent/AgentCreator.tsx`](src/agent/AgentCreator.tsx) | 新建表单 |
+| [`src/agent/AgentCreateDialog.tsx`](src/agent/AgentCreateDialog.tsx) | 三步新建对话框 |
 | [`src/profile/ResidentProfile.tsx`](src/profile/ResidentProfile.tsx) | 档案、生命周期操作和标签页 |
 | [`src/profile/RolesAndSessions.tsx`](src/profile/RolesAndSessions.tsx) | 角色绑定和工作会话 |
 | [`src/profile/model.ts`](src/profile/model.ts) | 失败消息 |
