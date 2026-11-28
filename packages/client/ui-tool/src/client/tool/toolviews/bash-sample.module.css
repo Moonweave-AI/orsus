@@ -75,7 +75,7 @@
 }
 
 .ioText[data-error] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .commandInput {
@@ -187,11 +187,11 @@
 
 /* Error row's collapsed summary: the failure's first line in the error color. */
 .errorSummary {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .stoppedSummary {
-  color: var(--dsw-alias-state-warn-label);
+  color: var(--dsw-warn-fg);
 }
 
 /* Hover-revealed Inspect pill under the expanded terminal's bottom-left —
@@ -250,7 +250,7 @@
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-16);
-  color: var(--dsw-alias-state-warn-label);
+  color: var(--dsw-warn-fg);
 }
 
 /* Card row matching ToolRow: bordered 44px header with the status on the right. */
@@ -262,7 +262,7 @@
 }
 
 .card:has([data-state='error']) {
-  border-color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-danger-border);
 }
 
 .card .root {

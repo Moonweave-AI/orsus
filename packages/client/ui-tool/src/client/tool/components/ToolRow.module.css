@@ -63,17 +63,17 @@
    the row's box-centering (a transform, so flex layout is untouched). */
 .diffStat {
   margin-left: var(--dsw-space-3);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   font-size: calc(var(--dsh-content-font-size-secondary, var(--dsw-font-size-13)) - 2px);
   transform: translateY(0.5px);
 }
 
 .row:is(:hover, [aria-expanded='true']) .diffAdded {
-  color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-success-fg);
 }
 
 .row:is(:hover, [aria-expanded='true']) .diffRemoved {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 /* File-tool path: same type as .summary, with a persistent link affordance.
@@ -105,12 +105,12 @@
 
 /* Error row's collapsed summary: the failure's first line in the error color. */
 .errorSummary {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 /* Interrupted rows retain their business glyph and replace the summary with a visible warning. */
 .stoppedSummary {
-  color: var(--dsw-alias-state-warn-label);
+  color: var(--dsw-warn-fg);
 }
 
 /* Expanded body + Inspect pill wrapper (sibling of .row: clicks never toggle). */
@@ -248,7 +248,7 @@
 
 /* A failed call's OUT text shares the collapsed summary's error color. */
 .ioText[data-error] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 /* The block-shaped expanded bodies: the code variant's run_code program
@@ -331,7 +331,7 @@
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-16);
-  color: var(--dsw-alias-state-warn-label);
+  color: var(--dsw-warn-fg);
 }
 
 /* Card row: one bordered 44px header; the status cluster sits on the right. */
@@ -343,7 +343,7 @@
 }
 
 .root[data-state='error'] {
-  border-color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-danger-border);
 }
 
 .root .row {

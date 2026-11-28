@@ -21,6 +21,9 @@ export const zh = {
   'what.files': '将修改工作区中的文件。',
   'what.network': '将访问互联网。',
   'what.other': '将使用工具 {toolName}。',
+  'resolved.allowed': '{time} 已允许 {toolName}（你）',
+  'resolved.rejected': '{time} 已拒绝 {toolName}（你）',
+  'resolved.dismiss': '关闭审批记录',
 } satisfies Record<string, string>
 
 /** Approval dictionary key union. */
@@ -47,4 +50,7 @@ export const en = {
   'what.files': 'Changes files in your workspace.',
   'what.network': 'Reads from the internet.',
   'what.other': 'Uses the {toolName} tool.',
+  'resolved.allowed': 'Allowed {toolName} at {time} (you)',
+  'resolved.rejected': 'Rejected {toolName} at {time} (you)',
+  'resolved.dismiss': 'Dismiss approval record',
 } satisfies Record<ApprovalKey, string>

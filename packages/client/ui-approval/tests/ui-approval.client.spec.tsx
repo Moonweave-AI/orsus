@@ -5,7 +5,10 @@ import type { ToolCallId } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useSyncExternalStore } from 'react'
 import { ApprovalPanel } from '../src/client/ApprovalPanel.tsx'
+import { ApprovalResolvedRow } from '../src/client/ApprovalResolvedRow.tsx'
+import { ResolvedApprovals } from '../src/client/resolved-approvals.ts'
 import type { ApprovalComposerProps, ApprovalInjected } from '../src/client/contract/slots.ts'
 import { PendingApproval } from '../src/client/contract/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -23,6 +26,25 @@ type ApprovalListener = (
   next: () => Promise<'unavailable'>,
 ) => Promise<unknown>
 
+interface FixedCommand {
+  id: string
+  keys: readonly string[]
+  bindings: readonly unknown[]
+  label(): string
+}
+
+interface DockRegistration {
+  options: {
+    name: string
+    id: string
+    inject(): {
+      hooks: { resolvedApprovals: { getSnapshot(): ReadonlyMap<SessionId, unknown> } }
+      dismiss(sessionId: SessionId): void
+    }
+  }
+  component: unknown
+}
+
 interface PluginBench {
   readonly ctx: Context
   readonly listener: ApprovalListener
@@ -32,6 +54,8 @@ interface PluginBench {
   readonly disposeLocale: ReturnType<typeof vi.fn>
   readonly register: ReturnType<typeof vi.fn>
   readonly injectSlot: ReturnType<typeof vi.fn>
+  readonly dock: () => DockRegistration
+  readonly registerFixed: ReturnType<typeof vi.fn>
   releasePending(): Promise<void>
   registration(): {
     options: {
@@ -63,11 +87,13 @@ async function setupPlugin(): Promise<PluginBench> {
     pending.set(value, delegate)
     return () => { pending.delete(value) }
   })
+  let dock: DockRegistration | undefined
   const register = vi.fn((
-    options: NonNullable<typeof registration>['options'],
+    options: NonNullable<typeof registration>['options'] & DockRegistration['options'],
     component: unknown,
   ) => {
-    registration = { options, component }
+    if (options.name === 'conversation.composer.dock') dock = { options, component }
+    else registration = { options, component }
     return disposeSlot
   })
   const injectSlot = vi.fn((_name: string, mount: () => () => void) => {
@@ -80,11 +106,14 @@ async function setupPlugin(): Promise<PluginBench> {
       return () => {}
     },
   } as never)
+  const registerFixed = vi.fn((_command: FixedCommand) => () => {})
+  ctx.provide('shortcuts', { registerFixed, describeBinding: () => ({ keys: ['Mod', 'Enter'] }) } as never)
   ctx.provide('sessions', { scopeOf } as never)
   ctx.provide('uiSession', { registerPendingInteraction } as never)
   ctx.provide('slots', { inject: injectSlot, register } as never)
   ctx.provide('locale', {
     register: vi.fn(() => disposeLocale),
+    bind: () => (key: string) => key === 'allowOnce' ? 'Allow once' : 'Reject',
     resolveText: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
   } as never)
 
@@ -104,6 +133,11 @@ async function setupPlugin(): Promise<PluginBench> {
       const delegates = [...pending.values()]
       pending.clear()
       await Promise.allSettled(delegates.map(delegate => delegate()))
+    },
+    registerFixed,
+    dock: () => {
+      if (dock === undefined) throw new Error('approval dock row was not registered')
+      return dock
     },
     registration: () => {
       if (registration === undefined) throw new Error('approval slot was not registered')
@@ -210,7 +244,7 @@ describe('approval Remote Event consumer', () => {
       .resolves.toBe('unavailable')
     expect(next).toHaveBeenCalledOnce()
     expect(bench.pending.getSnapshot()).toEqual([])
-    expect(bench.register).toHaveBeenCalledOnce()
+    expect(bench.register).toHaveBeenCalledTimes(2)
   })
 
   it('publishes one scoped takeover, returns the answer, and keeps stable registrations', async () => {
@@ -247,7 +281,7 @@ describe('approval Remote Event consumer', () => {
     await expect(result).resolves.toBe('allowed-once')
     expect(next).not.toHaveBeenCalled()
     expect(bench.pending.getSnapshot()).toEqual([])
-    expect(bench.register).toHaveBeenCalledOnce()
+    expect(bench.register).toHaveBeenCalledTimes(2)
     expect(bench.disposeSlot).not.toHaveBeenCalled()
     await scope.fiber.dispose()
   })
@@ -307,7 +341,7 @@ describe('approval Remote Event consumer', () => {
   it('removes stable registrations with the plugin lifetime', async () => {
     const bench = await setupPlugin()
     await bench.ctx.fiber.dispose()
-    expect(bench.disposeSlot).toHaveBeenCalledOnce()
+    expect(bench.disposeSlot).toHaveBeenCalledTimes(2)
     expect(bench.disposeLocale).toHaveBeenCalledOnce()
   })
 })
@@ -535,4 +569,65 @@ describe('package entries', () => {
     expect(inject).toEqual(['sessions', 'remote', 'uiSession', 'slots', 'locale'])
     expect(() => { nodeApply() }).not.toThrow()
   })
+})
+
+describe('approval shortcuts', () => {
+  it('reserves Cmd/Ctrl+Enter to allow and Escape to reject', async () => {
+    const bench = await setupPlugin()
+    await waitFor(() => { expect(bench.registerFixed).toHaveBeenCalledTimes(2) })
+    const commands = bench.registerFixed.mock.calls.map(([command]) => command as FixedCommand)
+    expect(commands.map(command => command.id)).toEqual(['approval.allow', 'approval.reject'])
+    expect(commands[0]).toMatchObject({ keys: ['Mod', 'Enter'], bindings: [{ code: 'Enter', modifiers: ['primary'] }] })
+    expect(commands[1]).toMatchObject({ keys: ['Esc'], bindings: [{ code: 'Escape', modifiers: [] }] })
+    expect(commands.map(command => command.label())).toEqual(['Allow once', 'Reject'])
+  })
+})
+
+describe('resolved approval row', () => {
+  it('records the answered decision per Session and dismisses it', async () => {
+    const bench = await setupPlugin()
+    const scope = createScope(bench.ctx, id('s1'))
+    await scope.fiber.await()
+    const result = bench.listener.call(scope.ctx, { toolName: 'bash' }, () => Promise.resolve('unavailable'))
+    await bench.pending.getSnapshot()[0]!.answer('allowed-once')
+    await result
+    const { hooks, dismiss } = bench.dock().options.inject()
+    expect(hooks.resolvedApprovals.getSnapshot().get(id('s1'))).toMatchObject({ toolName: 'bash', outcome: 'allowed-once' })
+    dismiss(id('s1'))
+    expect(hooks.resolvedApprovals.getSnapshot().has(id('s1'))).toBe(false)
+    dismiss(id('s1'))
+    await scope.fiber.dispose()
+  })
+
+  it('does not record a delegated request', async () => {
+    const bench = await setupPlugin()
+    const scope = createScope(bench.ctx, id('s1'))
+    await scope.fiber.await()
+    const result = bench.listener.call(scope.ctx, { toolName: 'bash' }, () => Promise.resolve('unavailable'))
+    await bench.releasePending()
+    await result
+    expect(bench.dock().options.inject().hooks.resolvedApprovals.getSnapshot().size).toBe(0)
+    await scope.fiber.dispose()
+  })
+
+  it.each([['allowed-once', 'Allowed bash at'], ['rejected', 'Rejected bash at']] as const)(
+    'renders the %s fold with its time and dismisses it', (outcome, text) => {
+      const store = new ResolvedApprovals()
+      const seen: unknown[] = []
+      store.subscribe(() => { seen.push(true) })
+      const dismiss = vi.fn((sessionId: SessionId) => { store.dismiss(sessionId) })
+      const t = ((key: string, vars?: Record<string, unknown>) => key === 'resolved.dismiss' ? 'Dismiss'
+        : `${key === 'resolved.allowed' ? 'Allowed' : 'Rejected'} ${String(vars?.toolName)} at ${String(vars?.time)}`) as never
+      const useResolved = ((selector: (map: ReturnType<typeof store.getSnapshot>) => unknown) =>
+        useSyncExternalStore(store.subscribe, () => selector(store.getSnapshot()))) as never
+      const view = render(<ApprovalResolvedRow sessionId={id('s1')} useResolvedApprovals={useResolved} dismiss={dismiss} t={t} />)
+      expect(view.container.firstChild).toBeNull()
+      act(() => { store.record(id('s1'), { key: 'k', toolName: 'bash', outcome, time: 0 }) })
+      expect(view.getByRole('status').textContent).toContain(text)
+      fireEvent.click(view.getByRole('button', { name: 'Dismiss' }))
+      expect(dismiss).toHaveBeenCalledWith(id('s1'))
+      expect(view.container.firstChild).toBeNull()
+      expect(seen).toHaveLength(2)
+    },
+  )
 })

@@ -218,3 +218,26 @@ describe('enter animations', () => {
     expect(found).toEqual(pending)
   })
 })
+
+describe('status roles', () => {
+  const surfaces = ['canvas', 'surface', 'raised', 'sunken', 'elevated']
+
+  it.each([['light', light], ['dark', dark]] as const)('keeps danger, success and warn text at 4.5:1 on every surface in %s', (theme, tokens) => {
+    for (const status of ['danger', 'success', 'warn']) {
+      for (const surface of surfaces) {
+        const ratio = contrast(hex(tokens, `--dsw-${status}-fg`), hex(tokens, `--dsw-bg-${surface}`))
+        expect(ratio, `${theme} ${status} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('defines fill and outline tints for each status in both themes and aliases the code font', () => {
+    for (const tokens of [light, dark]) {
+      for (const status of ['danger', 'success', 'warn']) {
+        expect(tokens.get(`--dsw-${status}-bg`)).toMatch(/^rgb\(/)
+        expect(tokens.get(`--dsw-${status}-border`)).toMatch(/^rgb\(/)
+      }
+      expect(tokens.get('--dsw-font-family-code')).toBe('var(--ds-font-family-code)')
+    }
+  })
+})

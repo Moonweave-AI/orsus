@@ -185,6 +185,20 @@ body {
   --dsw-text-3: var(--dsw-gray-600);
   --dsw-text-disabled: var(--dsw-gray-500);
 
+  /* Status roles: fg is text-safe (4.5:1 on every surface role); bg and border are tints of fg for fills and outlines. */
+  --dsw-danger-fg: #b42318;
+  --dsw-danger-bg: rgb(180 35 24 / 10%);
+  --dsw-danger-border: rgb(180 35 24 / 35%);
+  --dsw-success-fg: #067647;
+  --dsw-success-bg: rgb(6 118 71 / 10%);
+  --dsw-success-border: rgb(6 118 71 / 35%);
+  --dsw-warn-fg: #92400e;
+  --dsw-warn-bg: rgb(146 64 14 / 10%);
+  --dsw-warn-border: rgb(146 64 14 / 35%);
+
+  /* Code font: the user-selected monospace stack. */
+  --dsw-font-family-code: var(--ds-font-family-code);
+
   /* Interaction and line roles; translucent so they sit on any surface. */
   --dsw-state-hover: rgb(29 28 26 / 5%);
   --dsw-state-selected: rgb(29 28 26 / 8%);
@@ -212,6 +226,16 @@ body[data-ds-dark-theme] {
   --dsw-text-2: var(--dsw-gray-400);
   --dsw-text-3: var(--dsw-gray-450);
   --dsw-text-disabled: var(--dsw-gray-600);
+
+  --dsw-danger-fg: #ff8a7a;
+  --dsw-danger-bg: rgb(255 138 122 / 12%);
+  --dsw-danger-border: rgb(255 138 122 / 40%);
+  --dsw-success-fg: #5fd29b;
+  --dsw-success-bg: rgb(95 210 155 / 12%);
+  --dsw-success-border: rgb(95 210 155 / 40%);
+  --dsw-warn-fg: #f5b94a;
+  --dsw-warn-bg: rgb(245 185 74 / 12%);
+  --dsw-warn-border: rgb(245 185 74 / 40%);
 
   --dsw-state-hover: rgb(243 242 238 / 5%);
   --dsw-state-selected: rgb(243 242 238 / 8%);
