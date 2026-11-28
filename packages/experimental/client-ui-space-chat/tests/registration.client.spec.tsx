@@ -97,8 +97,36 @@ describe('chat browser plugin', () => {
       text: 'Chat from Analyst', references: [{ source: CONTEXT_SOURCE, ref: 'quoted frame\n\n', label: 'Chat from Analyst',
         clipboardText: 'Chat from Analyst', offset: 0, length: 'Chat from Analyst'.length }],
     } })
-    const codec = registerSource.mock.calls[0]?.[0].codec
+    const source = registerSource.mock.calls[0]?.[0]
+    const codec = source?.codec
     await expect(codec?.serialize('quoted frame\n\n', new AbortController().signal)).resolves.toBe('\nquoted frame\n\n')
+    expect(codec?.clipboardText('quoted frame\n\n')).toBe(en['work.contextClipboard'])
+    await expect(source?.candidates('', new AbortController().signal)).resolves.toEqual([])
+    expect(source?.onPick?.({ id: 'none', label: 'none' }, new AbortController().signal)).toBeUndefined()
+  })
+
+  it('opens Space setup from the empty state only where Space navigation is mounted', async () => {
+    const { runtime } = await setup()
+    const injected = () => runtime.slots.entries('main')[0]?.inject?.() as Partial<SpaceChatInjected>
+    expect(injected().setupSpace).toBeUndefined()
+    const navigate = vi.fn()
+    runtime.ctx.provide('uiSpaceNavigateSetup', navigate as never)
+    injected().setupSpace?.()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('home')
+  })
+
+  it('retains a native run Session through the Session service and refuses without it', async () => {
+    const { runtime } = await setup()
+    const run = () => runtime.slots.entries('spaceChat.run')[0]?.inject?.() as { retainRun: (id: string, signal: AbortSignal) => unknown }
+    const signal = new AbortController().signal
+    const retain = vi.fn(() => 'retained')
+    let sessions: { retain: typeof retain } | undefined = { retain }
+    const lookup = vi.spyOn(runtime.ctx, 'get').mockImplementation((name: string) => name === 'sessions' ? sessions : undefined)
+    expect(run().retainRun('session-1', signal)).toBe('retained')
+    expect(retain).toHaveBeenCalledExactlyOnceWith('session-1', { source: 'spaceChatRun', signal })
+    sessions = undefined
+    expect(() => run().retainRun('session-1', signal)).toThrow(en['run.unavailable'])
+    lookup.mockRestore()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

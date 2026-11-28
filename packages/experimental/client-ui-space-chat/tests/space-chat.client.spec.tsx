@@ -291,6 +291,57 @@ describe('work sessions', () => {
   })
 })
 
+describe('replying', () => {
+  it('quotes the chosen message above the composer and drops the quote when it is cancelled', async () => {
+    await open(port())
+    await screen.findByText('Plain text')
+    fireEvent.click(screen.getAllByRole('button', { name: en['message.reply'] })[0]!)
+    const cancel = screen.getByRole('button', { name: en['message.replyCancel'] })
+    expect(screen.getByText(new RegExp(en['message.replyTo'].replace('{name}', '.+')))).toBeTruthy()
+    fireEvent.click(cancel)
+    expect(screen.queryByRole('button', { name: en['message.replyCancel'] })).toBeNull()
+  })
+})
+
+describe('member access', () => {
+  type Spaces = NonNullable<SpaceChatProps['spaces']>
+  type Directory = ReturnType<Spaces['getSnapshot']>
+  const withdrawn = (): NonNullable<SpaceChatProps['memberAccess']> => {
+    const signal = new AbortController()
+    signal.abort()
+    const snapshot = { revision: 1, signal: signal.signal }
+    return { subscribe: () => () => {}, getSnapshot: () => snapshot }
+  }
+  const directory = (snapshot: Partial<Directory>) => {
+    const refresh = vi.fn(() => Promise.resolve())
+    const spaces = { subscribe: () => () => {}, getSnapshot: () => snapshot as Directory, refresh } as Partial<Spaces> as Spaces
+    return { spaces, refresh }
+  }
+
+  it('asks the member to sign in while access is withdrawn, rereading the Spaces once', () => {
+    const { spaces, refresh } = directory({ spaceId: 'space-1', status: 'ready' })
+    render(<SpaceChat port={port()} t={makeTranslate(en)} memberAccess={withdrawn()} spaces={spaces} />)
+    expect(screen.getByRole('status').textContent).toBe(en['error.unauthenticated'])
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('leads a member without a Space to set one up, and keeps asking for sign-in while the Spaces load', () => {
+    const setupSpace = vi.fn()
+    const missing = directory({ spaceId: null, status: 'ready' })
+    render(<SpaceChat port={port()} t={makeTranslate(en)} memberAccess={withdrawn()} spaces={missing.spaces} setupSpace={setupSpace} />)
+    fireEvent.click(screen.getByRole('button', { name: en['space.setup'] }))
+    expect(setupSpace).toHaveBeenCalledOnce()
+    expect(screen.getByText(en['space.none'])).toBeTruthy()
+    cleanup()
+    const loading = directory({ spaceId: null, status: 'loading' })
+    render(<SpaceChat port={port()} t={makeTranslate(en)} memberAccess={withdrawn()} spaces={loading.spaces} setupSpace={setupSpace} />)
+    expect(screen.getByRole('status').textContent).toBe(en['error.unauthenticated'])
+    cleanup()
+    render(<SpaceChat port={port()} t={makeTranslate(en)} memberAccess={withdrawn()} spaces={missing.spaces} />)
+    expect(screen.getByRole('status').textContent).toBe(en['error.unauthenticated'])
+  })
+})
+
 describe('loading failures', () => {
   it('asks an unauthenticated member to sign in and recovers on Retry', async () => {
     let attempts = 0

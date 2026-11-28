@@ -73,6 +73,27 @@ describe('native run confirmations', () => {
       run: { channelId: 'chan-1', sessionId: 'session-1' }, reason: 'Ready for release' }, undefined)
   })
 
+  it('reassigns the selected run to the chosen resident and reports the handoff', async () => {
+    const { scripted } = openRunAction(en['run.reassign'], port({
+      reassign: () => Promise.resolve(ok({ taskWrite: 'channel' as const, delivery: { status: 'delivered' as const } } as never)),
+    }))
+    const dialog = screen.getByRole('dialog', { name: en['run.reassignTitle'] })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: en['action.reassign.owner'] }), { target: { value: BUILDER.id } })
+    fireEvent.click(within(dialog).getByRole('button', { name: en['run.reassign'] }))
+    expect((await screen.findByRole('status')).textContent).toBe(en['run.handoff'].replace('{name}', BUILDER.name))
+    expect(scripted.reassign).toHaveBeenCalledExactlyOnceWith({ messageId: 'msg-1',
+      run: { channelId: 'chan-1', sessionId: 'session-1' }, residentId: BUILDER.id }, undefined)
+  })
+
+  it('escalates the selected run and names the inbox that received it', async () => {
+    const { scripted } = openRunAction(en['action.escalate'])
+    const dialog = screen.getByRole('dialog', { name: en['run.escalateTitle'] })
+    fireEvent.click(within(dialog).getByRole('button', { name: en['action.escalate'] }))
+    expect((await screen.findByRole('status')).textContent).toBe(en['run.escalated'].replace('{name}', 'Lead'))
+    expect(scripted.escalate).toHaveBeenCalledExactlyOnceWith({ messageId: 'msg-1',
+      run: { channelId: 'chan-1', sessionId: 'session-1' } }, undefined)
+  })
+
   it('shows a refused escalation inside its open confirmation', async () => {
     openRunAction(en['action.escalate'], port({ escalate: async () => rejected('no-channel-supervisor') }))
     const dialog = screen.getByRole('dialog', { name: en['run.escalateTitle'] })

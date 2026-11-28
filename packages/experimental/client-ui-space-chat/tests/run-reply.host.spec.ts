@@ -39,4 +39,10 @@ describe('channel replies', () => {
     expect(channelReply([first, step, user({ ...source, eventId: 'chat:msg-one:another-resident' }), assistant, completed], run, resident))
       .toEqual({ status: 'pending' })
   })
+
+  it('ignores Session events that do not change the reply', () => {
+    const other = event('step/end', { turn: 1, step: 1 })
+    expect(channelReply([first, step, user(source), other, assistant, other, completed], run, resident))
+      .toEqual({ status: 'ready', markdown: 'Visible answer' })
+  })
 })
