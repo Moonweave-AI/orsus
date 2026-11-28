@@ -243,7 +243,43 @@ it('observes and controls a retained project only with current ordinary owner au
   expect(JSON.stringify(readOnlyStart.content)).toContain('permit reading only')
   expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toEqual([])
 
+  const reviewRequest = () => run('canti_review_request', { taskId: task.page.id, reviewerAgentId: reviewer.id,
+    requestId: 'independent-review' })
+  const readOnlyReview = await reviewRequest()
+  expect(JSON.stringify(readOnlyReview.content)).toContain('permissions permit reading only')
+
   ctx.permissionPresets.set(agent.session, 'workspace-write')
+  // The tool gate admits the conversation, but the operation's own authority check no longer finds it among the roots.
+  const rootAgents = ctx.agents.roots.bind(ctx.agents)
+  for (const [refusedCall, reason] of [[() => projectRun(observe), 'project execution requires current ordinary owner authority'],
+    [reviewRequest, 'requires current ordinary owner execution authority']] as const) {
+    const roots = vi.spyOn(ctx.agents, 'roots')
+      .mockImplementation(() => String(new Error().stack).includes('holdsOwnerConversation') ? [] : rootAgents())
+    const refused = await refusedCall()
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain(reason)
+    roots.mockRestore()
+  }
+  // With its authority intact, the same check lets the review reach the review service.
+  const reviews = ctx.get('nativeReviews')!
+  const checked = vi.spyOn(reviews, 'request').mockImplementationOnce((_input, authorize) => {
+    expect(() => { authorize?.() }).not.toThrow()
+    return Promise.reject(new Error('review admission stopped after its authority check'))
+  })
+  expect(JSON.stringify((await reviewRequest()).content)).toContain('stopped after its authority check')
+  checked.mockRestore()
+
+  const agreement = () => registry.snapshot(space.id, 'owner').taskMeta.find(item => item.pageId === task.page.id)!
+  const { objective, acceptanceCriteria } = agreement()
+  await registry.updatePage(task.page.id, { assigneeAgentId: null })
+  await registry.saveTask(task.page.id, agreement().revision, { objective: ' ', acceptanceCriteria: '' })
+  const unready = await projectRun({ ...start, requestId: 'start-unready' })
+  expect(unready.isError).toBe(true)
+  expect(JSON.stringify(unready.content)).toContain('is missing: executor, objective, acceptance criteria.')
+  expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toEqual([])
+  await registry.saveTask(task.page.id, agreement().revision, { objective, acceptanceCriteria })
+  await registry.updatePage(task.page.id, { assigneeAgentId: delivery.id })
+
   const missingMembers = await projectRun({ action: 'start', requestId: 'start-without-members' })
   expect(missingMembers.isError).toBe(true)
   expect(JSON.stringify(missingMembers.content)).toContain('select actual independent reviewer and delivery members')
@@ -279,6 +315,15 @@ it('observes and controls a retained project only with current ordinary owner au
   expect(ctx.nativeProjectRuns.get(retained.id)).toEqual(paused)
   ctx.permissionPresets.set(agent.session, 'workspace-write')
   expect(resultValue(await projectRun(cancel))).toMatchObject({ id: retained.id, phase: 'cancelled' })
+  // A task can lose its AI executor after the project was admitted; dispatch checks it again.
+  await registry.updatePage(task.page.id, { assigneeAgentId: null })
+  const runs = ctx.nativeProjectRuns
+  // The admission check would refuse first, so only the executor check at dispatch is exercised.
+  const admission = runs['assert']
+  runs['assert'] = () => {}
+  await expect(runs['execute'](ctx.nativeProjectRuns.get(retained.id), task.page.id, 'dispatch')).rejects.toThrow('The task needs an AI executor.')
+  runs['assert'] = admission
+  await registry.updatePage(task.page.id, { assigneeAgentId: delivery.id })
   expect(registry.snapshot(space.id, 'owner').runs).toEqual([])
   expect(registry.snapshot(space.id, 'owner').acceptances).toEqual([])
 })

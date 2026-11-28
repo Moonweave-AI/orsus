@@ -324,3 +324,119 @@ it.each(['unknown', 'absent'] as const)('keeps the page head when a mounted save
   expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
   expect(f.ctx.spaceRegistry.listRevisions(page.pageId)).toHaveLength(1)
 })
+
+/** Run `during` after the save has prepared its access and before the Data Tree applies the change. */
+function duringApply(f: Fixture, during: (access: Parameters<DataTree['apply']>[0]) => Promise<void> | void) {
+  const apply = f.ctx.dataTree.apply.bind(f.ctx.dataTree)
+  return vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async (...args) => { await during(args[0]); return apply(...args) })
+}
+
+/** Make the host resolve the linked workspace to another directory from now on. */
+function relinkWorkspace(f: Fixture) {
+  const get = f.ctx.workspaceRegistry.get.bind(f.ctx.workspaceRegistry)
+  return vi.spyOn(f.ctx.workspaceRegistry, 'get').mockImplementation((id) => {
+    const workspace = get(id)
+    return workspace === undefined ? undefined : { ...workspace, path: join(f.root, 'relinked') }
+  })
+}
+
+it('denies the publication once the linked root differs from the one the save started with', async () => {
+  const f = await boot()
+  const seen: unknown[] = []
+  duringApply(f, async (access) => {
+    const relinked = relinkWorkspace(f)
+    seen.push(await access.authorize?.())
+    expect(() => access.authorizeSync?.()).toThrow('The linked project changed while saving.')
+    relinked.mockRestore()
+    seen.push(await access.authorize?.())
+  })
+  await save(f, 'Saved')
+  expect(seen).toEqual([false, true])
+})
+
+it('reports the save as absent when the record is refused and the file can no longer be read', async () => {
+  const f = await boot()
+  const loaded = await f.controller.readProject(f.request)
+  vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async () => {
+    await rm(join(f.folder, 'area', 'notes.md'))
+    return { status: 'unavailable', message: 'The source is offline.' } as never
+  })
+  await expect(f.controller.saveProject({ ...f.request, expectedDigest: loaded.digest, text: 'Draft' }))
+    .rejects.toMatchObject({ code: 'space-project/save-failed', message: expect.stringContaining('The source is offline.') as string,
+      details: { outcome: 'absent' } })
+})
+
+it('reports an unknown outcome when the file already holds the text of a refused record', async () => {
+  const f = await boot()
+  const log = vi.spyOn(f.ctx.logger, 'error').mockImplementation(() => {})
+  const loaded = await f.controller.readProject(f.request)
+  const failure = { status: 'unavailable', message: 'The source is offline.' }
+  vi.spyOn(f.ctx.dataTree, 'apply').mockImplementationOnce(async () => {
+    await writeFile(join(f.folder, 'area', 'notes.md'), 'Landed')
+    return failure as never
+  })
+  await expect(f.controller.saveProject({ ...f.request, expectedDigest: loaded.digest, text: 'Landed' }))
+    .rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'unknown' } })
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('could not confirm the save'), failure)
+})
+
+it.each(['the retried receipt cannot be read', 'the operation stays unresolved'])(
+  'keeps the outcome unknown when %s', async (when) => {
+    const f = await boot()
+    const log = vi.spyOn(f.ctx.logger, 'error').mockImplementation(() => {})
+    const loaded = await f.controller.readProject(f.request)
+    const pending = { status: 'resolved', value: { status: 'unknown_outcome', operations: [{ status: 'unknown_outcome' }] } }
+    const offline = { status: 'unavailable', message: 'The receipt store is offline.' }
+    const apply = vi.spyOn(f.ctx.dataTree, 'apply').mockResolvedValueOnce(pending as never)
+      .mockResolvedValueOnce((when === 'the operation stays unresolved' ? pending : offline) as never)
+    await expect(f.controller.saveProject({ ...f.request, expectedDigest: loaded.digest, text: 'Draft' }))
+      .rejects.toMatchObject({ code: 'space-project/save-failed', details: { outcome: 'unknown' } })
+    expect(apply).toHaveBeenCalledTimes(2)
+    expect(apply.mock.calls[1]![1]).toEqual(apply.mock.calls[0]![1])
+    expect(log).toHaveBeenCalledWith(expect.any(String), when === 'the operation stays unresolved' ? 'unknown_outcome' : offline)
+  })
+
+it('refuses a mounted save whose path resolves elsewhere before publication', async () => {
+  const f = await boot()
+  const page = await memberPage(f)
+  await mkdir(join(f.root, 'relinked', 'area'), { recursive: true })
+  await writeFile(join(f.root, 'relinked', 'area', 'notes.md'), 'Other project')
+  const append = f.ctx.spaceRegistry.appendRevision.bind(f.ctx.spaceRegistry)
+  vi.spyOn(f.ctx.spaceRegistry, 'appendRevision').mockImplementationOnce((...args) => {
+    relinkWorkspace(f)
+    return append(...args)
+  })
+  await expect(f.controller.saveMount({ ...page, text: 'Draft' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { relativePath: 'area/notes.md' } })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  expect(await readFile(join(f.root, 'relinked', 'area', 'notes.md'), 'utf8')).toBe('Other project')
+})
+
+it('publishes over a mounted page whose head recorded no file digest, through restore and save', async () => {
+  const f = await boot()
+  const mount = f.ctx.spaceRegistry.snapshot(f.space.id).mounts[0]!
+  const created = await f.ctx.spaceRegistry.createPage({ spaceId: f.space.id, title: 'Notes', kind: 'content',
+    bodyKind: 'mount-file', mediaType: 'text/markdown', mountId: mount.id, mountRelativePath: f.request.relativePath,
+    text: 'Retained text' })
+  expect(created.revision.digest).toBeNull()
+  const page = { pageId: created.page.id, actorId: 'owner' }
+  const undigested = await f.ctx.spaceRegistry.appendRevision(page.pageId, created.revision.id, { text: 'Unrecorded edit' })
+  // Neither head has a digest to compare with the disk, so both publications continue from the file as it is.
+  const restored = await f.controller.restore({ ...page, expectedHeadId: undigested.id, revisionId: created.revision.id })
+  expect(restored.revision).not.toBeNull()
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Retained text')
+  const next = await f.ctx.spaceRegistry.appendRevision(page.pageId, restored.revision!.id, { text: 'Second unrecorded edit' })
+  await f.controller.saveMount({ ...page, expectedHeadId: next.id, text: 'Page edit' })
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Page edit')
+})
+
+it('removes the mounted original only after the person confirms', async () => {
+  const f = await boot()
+  const adopted = await f.controller.adopt({ spaceId: f.space.id, relativePath: f.request.relativePath, title: 'Notes', actorId: 'owner' })
+  const request = { pageId: adopted.page.id, actorId: 'owner' }
+  const { previewId } = await f.controller.deleteOriginal({ ...request, previewId: null })
+  expect(previewId).not.toBeNull()
+  expect(await readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).toBe('Initial source')
+  await expect(f.controller.deleteOriginal({ ...request, previewId })).resolves.toEqual({ previewId: null })
+  await expect(readFile(join(f.folder, 'area', 'notes.md'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+})
