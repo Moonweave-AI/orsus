@@ -899,7 +899,7 @@ export type SpaceInjected = InjectFace<{
   /** Preview a database card in the shell side peek. */
   peekCard: (pageId: string) => void
   /** Preview a task in the shell side peek. Call from an event or microtask. */
-  peekTask?: (taskId: string, tab?: SpaceTaskPeekTab) => void
+  peekTask?: ((taskId: string, tab?: SpaceTaskPeekTab) => void) | undefined
   /** Record a mounted task preview; returns its withdrawal. */
   reportTaskPeek?: () => () => void
   /** Read the team and objective choices offered by installed organization features. */

@@ -239,7 +239,8 @@ it('opens source destinations from a selected node and reports a refused file so
   expect((await screen.findByText('That version was removed')).getAttribute('role')).toBe('alert')
   fireEvent.click(screen.getByRole('button', { name: en['reference.close'] }))
   expect(screen.queryByRole('region', { name: en['workbench.projectMap.details'] })).toBeNull()
-  view.rerender(<SpaceProjectGraph {...input} openGraphDataReference={undefined} />)
+  const { openGraphDataReference: _removed, ...withoutReference } = input
+  view.rerender(<SpaceProjectGraph {...withoutReference} />)
   select('File')
   expect(screen.getByText(en['projectGraph.noDestination'])).toBeTruthy()
 })

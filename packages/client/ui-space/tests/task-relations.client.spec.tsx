@@ -132,7 +132,7 @@ it('groups prerequisites by status, opens them, and counts the unreadable ones',
 it.each([
   ['done', 'done'], ['failed', 'error'], ['running', 'ongoing'], ['review', 'warning'],
   ['waiting', 'warning'], ['paused', 'warning'], ['queued', 'idle'],
-] as const)('shows a %s prerequisite under its status heading', async (status) => {
+] as const)('shows a %s prerequisite under its status heading', async (status, _tone) => {
   const f = await fixture()
   const snapshot = f.store.getSnapshot().snapshot!
   render(<WorkDependencyGroups t={t} taskIds={[f.survey.id]} snapshot={{ ...snapshot,

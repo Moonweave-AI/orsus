@@ -103,7 +103,7 @@ it('seeds meeting and plan pages from the Space home', async () => {
 
 it('saves, discards, rewrites, and discusses a code page through its source editor', async () => {
   const { host, store, spaceId, mount, actions, release, docks } = await fixture()
-  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'file',
     mediaType: 'text/typescript', text: 'const ready = true' })
   await store.refresh()
   await act(async () => { await store.selectPage(created.page.id); store.show('page') })
@@ -266,7 +266,7 @@ it('saves the sharing level chosen for an agent', async () => {
 
 it('keeps another panel open when a stale dock request closes the discussion, and claims once under double-invoked effects', async () => {
   const { host, store, spaceId, props, docks, release } = await fixture()
-  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'file',
     mediaType: 'text/typescript', text: 'const ready = true' })
   await store.refresh()
   await act(async () => { await store.selectPage(created.page.id); store.show('page') })
@@ -282,7 +282,7 @@ it('keeps another panel open when a stale dock request closes the discussion, an
 
 it('does not claim the dock when the page unmounts before the claim runs', async () => {
   const { host, store, spaceId, props, docks } = await fixture()
-  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'file',
     mediaType: 'text/typescript', text: 'const ready = true' })
   await store.refresh()
   await act(async () => { await store.selectPage(created.page.id); store.show('page') })
@@ -337,9 +337,9 @@ it.each([
   function Shown() {
     const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
     const snapshot = state.snapshot!
-    const shown = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'dir', name: 'Directory runner', status, runnable }],
+    const shown: typeof state = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'dir', name: 'Directory runner', pageId: created.page.id, status, runnable }],
       pages: snapshot.pages.map(page => page.id === created.page.id ? { ...page, assigneeAgentId: 'dir' } : page) } }
-    return <SpacePage {...props} useSpace={selector => selector(shown as typeof state)} />
+    return <SpacePage {...props} useSpace={selector => selector(shown)} />
   }
   render(<Shown />)
   const detail = within(await screen.findByRole('region', { name: en['home.taskInstructions'] }))

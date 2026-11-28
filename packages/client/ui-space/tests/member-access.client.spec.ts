@@ -247,9 +247,9 @@ describe('local owner switch identity', () => {
     const signal = new AbortController().signal
     const identity = new AbortController().signal
     const detach = holder.attach({ ...fakeOwner(signal).binding, getIdentity: () => identity })
-    expect(holder.getIdentity('space-1')).toBe(identity)
+    expect(holder.getIdentity?.('space-1')).toBe(identity)
     detach()
     holder.attach(fakeOwner(signal).binding)
-    expect(holder.getIdentity('space-1')).toBe(signal)
+    expect(holder.getIdentity?.('space-1')).toBe(signal)
   })
 })

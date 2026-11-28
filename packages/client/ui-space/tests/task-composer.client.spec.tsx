@@ -129,9 +129,9 @@ it('lists a directory agent assignee beside the Space agents and starts it in a 
   function Composer() {
     const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
     const snapshot = state.snapshot!
-    const shown = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'directory-runner', name: 'Directory runner', status: 'active', runnable: true }],
+    const shown: typeof state = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'directory-runner', name: 'Directory runner', pageId: sourceId, status: 'active', runnable: true }],
       pages: snapshot.pages.map(page => page.id === sourceId ? { ...page, assigneeAgentId: 'directory-runner' } : page) } }
-    return <SpaceTaskComposer screen={shown as typeof state} actions={actions} t={translate} />
+    return <SpaceTaskComposer screen={shown} actions={actions} t={translate} />
   }
   render(<Composer />)
   const assignee = screen.getByRole('button', { name: new RegExp(`^${en['task.assignee']}`) })

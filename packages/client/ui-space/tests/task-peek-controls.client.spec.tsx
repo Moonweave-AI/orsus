@@ -44,7 +44,7 @@ function commands() {
   return {
     accept: vi.fn(async (_basis: string) => false), transition: vi.fn(async (): Promise<void> => {}),
     renamePage: vi.fn(async () => true), prepareRecordRun: vi.fn(async () => false), assignTask: vi.fn(async (): Promise<void> => {}),
-    setDue: vi.fn(async () => {}), saveAgreement: vi.fn(async () => {}), retryAgreement: vi.fn(async () => {}),
+    setDue: vi.fn(async () => {}), saveAgreement: vi.fn(async () => {}), retryAgreement: vi.fn(async () => true),
     refresh: vi.fn(async () => {}), loadRevisionHistory: vi.fn(async () => {}), closeRevisionHistory: vi.fn(),
     prepareComment: vi.fn(async () => null), dropPlan: done, acceptPlan: vi.fn(async () => {}),
   }
@@ -167,7 +167,7 @@ it('closes loaded revision history when leaving it', async () => {
   const value = await fixture()
   const { actions } = peek(value, { props: { workLayout: true }, screen: { revisionHistory: {
     pageId: value.taskId, items: [], nextBeforeSequence: null, loading: false, error: null,
-  } as object as Screen['revisionHistory'] } })
+  } as object as NonNullable<Screen['revisionHistory']> } })
   await click(screen.getByRole('tab', { name: en['work.page.taskHistory'] }))
   await click(screen.getByRole('tab', { name: en['work.page.taskDetails'] }))
   expect(actions.closeRevisionHistory).toHaveBeenCalledOnce()

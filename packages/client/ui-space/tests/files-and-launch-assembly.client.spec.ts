@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { act } from '@testing-library/react'
+import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { Crumb, IBreadcrumbs } from '@moonweaveai/dsh-client-ui-layout/client'
 import { expect, onTestFinished, vi } from 'vitest'
 import { usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
@@ -30,6 +32,13 @@ function face(client: TestClient, slot: 'main' | 'sidebar.navigation' | 'shell.o
   const injected = entry?.inject?.()
   if (injected === undefined) throw new Error(`${key} did not provide its injection`)
   return injected
+}
+
+/** Read the path the breadcrumb registry currently shows; the registry exposes it beside the `IBreadcrumbs` contract. */
+function currentCrumbs(breadcrumbs: IBreadcrumbs): readonly Crumb[] {
+  const hasCurrent = (value: IBreadcrumbs): value is IBreadcrumbs & { readonly current: ObservableSnapshot<readonly Crumb[]> } => 'current' in value
+  if (!hasCurrent(breadcrumbs)) throw new Error('The breadcrumb registry exposes no current path')
+  return breadcrumbs.current.getSnapshot()
 }
 
 const hooksOf = (value: unknown): unknown => (value as { readonly hooks: unknown }).hooks
@@ -93,7 +102,7 @@ test('opens Work forms, setup destinations, task previews and linked files throu
   release()
 
   const signIn = face(client, 'shell.overlay', 'space.member-sign-in') as SpaceSignInInjected
-  const signInOpen = getHookSnapshot(signIn.hooks, 'signInOpen')
+  const signInOpen = getHookSnapshot(hooksOf(signIn), 'signInOpen')
   ctx.uiSpaceMembers.openSignIn()
   expect(signInOpen()).toBe(true)
   signIn.close()
@@ -175,7 +184,7 @@ test('returns the Work selection to its top level from the breadcrumb', async ({
   const screen = getHookSnapshot(hooksOf(face(client, 'main', 'spaces')), 'space')
   await expect.poll(screen, { timeout: 5000 }).toMatchObject({ status: 'ready', spaceId: f.space.id })
   await act(async () => { await ctx.uiSpaceNewProject() })
-  const crumb = ctx.breadcrumbs.path.getSnapshot().find(item => item.id === 'work')
+  const crumb = currentCrumbs(ctx.breadcrumbs).find(item => item.id === 'work')
   act(() => { crumb?.select?.() })
   expect(screen()).toMatchObject({ teamWorkbenches: { [JSON.stringify([f.space.id, 'owner'])]: { projectId: null, taskId: null, trash: false } } })
 }, 120_000)

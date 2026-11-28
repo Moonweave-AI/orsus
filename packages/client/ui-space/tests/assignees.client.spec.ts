@@ -34,7 +34,9 @@ describe('directory agent assignees', () => {
 
 describe('without a loaded Space', () => {
   it('offers no task assignee from an absent directory', () => {
-    expect(taskAssigneeCandidates({ ...snapshot, directoryAgents: undefined })).toEqual([])
+    const { directoryAgents, ...absent } = snapshot
+    expect(directoryAgents).toBeDefined()
+    expect(taskAssigneeCandidates(absent)).toEqual([])
   })
 
   it('offers nobody while no snapshot or directory is available', () => {

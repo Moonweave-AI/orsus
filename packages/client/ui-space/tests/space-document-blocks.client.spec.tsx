@@ -63,7 +63,7 @@ describe('nested and configurable blocks', () => {
   }
 
   it.each(['callout', 'toggle'] as const)('keeps text typed into the nested editor of a %s', async (type) => {
-    const changes = mount(type === 'callout' ? { id: 'outer', type, text: '' } : { id: 'outer', type, text: 'Summary' })
+    const changes = mount(type === 'callout' ? { id: 'outer', type, tone: 'info' as const, text: '' } : { id: 'outer', type, text: 'Summary' })
     const editors = screen.getAllByRole('textbox').map(element => getNearestEditorFromDOMNode(element)).filter(value => value !== null)
     const nested = editors.at(-1)!
     await act(async () => {
