@@ -152,6 +152,8 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly onOpen: (id: string) => void
   /** Inspect a row in its collection while leaving related-page navigation intact. */
   readonly onInspectRow?: ((id: string) => void) | undefined
+  /** Open a row centered; used by the gallery and calendar views instead of the side peek. */
+  readonly onInspectCenter?: ((id: string) => void) | undefined
   readonly onTrashRow?: ((id: string) => Promise<unknown>) | undefined
   readonly canTrashRow?: ((id: string) => boolean) | undefined
   readonly onRename: (pageId: string, title: string, expectedTitle: string) => Promise<boolean>
@@ -671,7 +673,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       aria-description={props.rowPaths?.[row.id]}
       className={css.rowTitle}
       onClick={() => {
-        const inspect = props.onInspectRow ?? onOpen
+        const inspect = (kind === 'gallery' || kind === 'calendar' ? props.onInspectCenter : undefined) ?? props.onInspectRow ?? onOpen
         inspect(row.id)
       }}
     >

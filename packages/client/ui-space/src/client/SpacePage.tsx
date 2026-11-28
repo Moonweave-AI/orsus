@@ -54,6 +54,8 @@ import Papa from 'papaparse'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
 import type { SpaceInjected } from './index.ts'
 import { SpaceCreationWizard } from './SpaceCreationWizard.tsx'
+import { SpaceCardPeek } from './SpaceCardPeek.tsx'
+import { spaceCardPeekId } from './card-peek.ts'
 import { displayPageTitle } from './page-title.ts'
 import css from './SpacePage.module.css'
 import { SpaceDocumentEditor } from './SpaceDocumentEditor.tsx'
@@ -304,6 +306,12 @@ export function SpacePage({
     destination === 'agent' ||
     destination === 'external' ||
     destination === 'help'
+  const [centerCard, setCenterCard] = useState<string | null>(null)
+  /** Calendar and gallery cards open centered; table, board, list and timeline cards open in the side peek. */
+  const inspectCard = (id: string, kind: string): void => {
+    if (kind === 'calendar' || kind === 'gallery') setCenterCard(id)
+    else peekCard(id)
+  }
   const openPage = (id: string): void => {
     setAgentTab('chat')
     setSearchOpen(false)
@@ -742,7 +750,7 @@ export function SpacePage({
                       properties: databaseProperties,
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
-                      onOpen: (id) => { if (viewRows.some(row => row.id === id)) peekCard(id); else openPage(id) },
+                      onOpen: (id) => { if (viewRows.some(row => row.id === id)) inspectCard(id, view.kind); else openPage(id) },
                       activity: view.kind === 'activity' ? {
                         spaceId: page.spaceId,
                         actorId: screen.actorId ?? 'owner',
@@ -790,6 +798,7 @@ export function SpacePage({
                   onCell={(pageId, propertyId, text, expectedText) => store.setCell(pageId, propertyId, text, expectedText)}
                   onOpen={openPage}
                   onInspectRow={peekCard}
+                  onInspectCenter={(id) => { setCenterCard(id) }}
                   onView={(patch) => {
                     void store.saveDatabaseView(patch)
                   }}
@@ -993,6 +1002,12 @@ export function SpacePage({
             onSelect={openComment} onOpenPage={openPage} onClose={() => { setPanel(null) }} onNew={() => { void beginComment('page', 'page') }} /> : null}
         </div>
       </main>
+      <Modal open={centerCard !== null} onClose={() => { setCenterCard(null) }} title={t('database.rowName')}
+        closeLabel={t('confirm.cancel')} className={css.modal ?? ''}>
+        {centerCard === null || screen.spaceId === null ? null : <SpaceCardPeek id={spaceCardPeekId({ spaceId: screen.spaceId,
+          actorId: screen.actorId, pageId: centerCard })} useSpace={useSpace} actions={store} t={t} openPage={openPage}
+        closePeek={() => { setCenterCard(null) }} />}
+      </Modal>
       <Modal
         open={management}
         onClose={() => {

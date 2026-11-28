@@ -55,6 +55,8 @@ function translate(key: SpaceKey, values?: Record<string, string | number>): str
 }
 
 interface DatabaseOptions {
+  /** Route row inspection to recorded side and center peeks instead of page navigation. */
+  peeks?: boolean
   readonlySchema?: boolean
   bare?: boolean
   detailControls?: boolean
@@ -100,6 +102,7 @@ async function database(options: DatabaseOptions = {}) {
   let selectedViewId: string | null = definition.view.id
   let pending = Promise.resolve()
   let openedPageId: string | null = null
+  const inspected: string[] = []
   let propertiesOpened = false
   const refresh = () => {
     mounted.rerender(content())
@@ -115,6 +118,8 @@ async function database(options: DatabaseOptions = {}) {
       <SpaceDatabaseView
         pages={snapshot.pages}
         {...(options.detailControls === true ? { detailControls: true } : {})}
+        {...(options.peeks === true ? { onInspectRow: (id: string) => { inspected.push(`side:${id}`) },
+          onInspectCenter: (id: string) => { inspected.push(`center:${id}`) } } : {})}
         assignment={options.bare === true ? undefined : {
           agents: snapshot.agents.filter(agent => options.former?.includes(agent.id) !== true),
           ...(options.former === undefined ? {} : { former: snapshot.agents.filter(agent => options.former?.includes(agent.id) === true) }),
@@ -273,6 +278,7 @@ async function database(options: DatabaseOptions = {}) {
     },
     settled: () => pending,
     openedPage: () => openedPageId,
+    inspected: () => inspected,
     propertiesOpened: () => propertiesOpened,
   }
 }
@@ -763,7 +769,7 @@ it('keeps system status and assignee grouping independent in saved Board and Lis
 })
 
 it('sorts a saved Gallery by numbers or text and opens a task dependency', async () => {
-  const host = await database()
+  const host = await database({ peeks: true })
   const { controller, ctx } = host
   const snapshot = () => ctx.spaceRegistry.snapshot(host.space.id)
   const reading = host.definition.database.properties[0]
@@ -794,6 +800,8 @@ it('sorts a saved Gallery by numbers or text and opens a task dependency', async
     await host.settled()
   })
   expect(screen.getByRole('tab', { name: galleryName, selected: true })).toBeDefined()
+  fireEvent.click(within(screen.getAllByRole('article')[0]!).getByRole('button', { name: /^(Primary|Follow-up) sample$/u }))
+  expect(host.inspected().at(-1)).toMatch(/^center:/u)
 
   const galleryOrder = () => screen.getAllByRole('article').map(card =>
     within(card).getByRole('button', { name: /^(Primary|Follow-up) sample$/u }).getAttribute('aria-label'))
