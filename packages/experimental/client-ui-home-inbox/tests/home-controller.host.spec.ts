@@ -251,17 +251,17 @@ describe('due tasks', () => {
       .toEqual([['ghost', false]])
   })
 
-  it('applies the configured window and list limit', async () => {
+  it('lists candidates through the end of the viewer\'s day plus a day of slack, and applies the list limit', async () => {
     const at = (offsetHours: number) => new Date(NOW.getTime() + offsetHours * hour).toISOString()
     const { controller } = await fixture({
-      config: { home: { dueWindowHours: 2, dueTaskLimit: 1 } },
-      tasks: [{ id: 'a', dueAt: at(1) }, { id: 'b', dueAt: at(2) }, { id: 'c', dueAt: at(3) },
-        { id: 'past', dueAt: at(-240) }, { id: 'week', dueAt: at(144) }, { id: 'outside', dueAt: at(240) }],
+      config: { home: { dueTaskLimit: 1 } },
+      tasks: [{ id: 'a', dueAt: at(1) }, { id: 'b', dueAt: at(2) }, { id: 'past', dueAt: at(-240) }, { id: 'far', dueAt: at(240) }],
     })
     const home = await controller.getToday(signal())
-    expect(home.due).toMatchObject({ windowHours: 2, limit: 1 })
-    expect(home.due.candidates.map(task => task.id)).toEqual(['a', 'b', 'c', 'past', 'week'])
+    expect(home.due.limit).toBe(1)
+    expect(home.due.candidates.map(task => task.id)).toEqual(['a', 'b', 'past'])
   })
+
 })
 
 describe('inbox', () => {
@@ -549,6 +549,15 @@ describe('what needs the member', () => {
     })
   })
 
+  it('takes due tasks from the shared work metrics service when it is mounted', async () => {
+    const started = await fixture({ tasks: [{ id: 'own-copy', dueAt: NOW.toISOString() }] })
+    const dueTasks = vi.fn(() => [{ id: 'shared', title: 'Shared task', due: NOW.toISOString(), mine: true, extra: 1 }])
+    started.ctx.provide('workMetrics', { dueTasks } as never)
+    const today = await started.controller.getToday(signal())
+    expect(today.due.candidates).toEqual([{ id: 'shared', title: 'Shared task', due: NOW.toISOString(), mine: true }])
+    expect(dueTasks).toHaveBeenCalledWith(expect.objectContaining({ principalId: ME }))
+  })
+
   it('keys the last visit by Space and member', async () => {
     const started = await fixture()
     expect((await started.controller.getToday(signal())).visitKey).toBe(JSON.stringify([SPACE, ME]))
@@ -576,7 +585,7 @@ describe('plugin', () => {
     expect(plugin.name).toBe('client-ui-home-inbox')
     expect(Config({})).toEqual({
       home: {
-        dueWindowHours: 24, dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000,
+        dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000,
         budgetNearPercent: 90, urgentWithinMinutes: 60,
       },
     })

@@ -805,9 +805,8 @@ function Loaded({
                     {resolved.filter(entry => entry.tab === section
                       && view.items.find(item => item.id === entry.id)?.state !== 'open').map((entry) => {
                       const settled = view.items.find(item => item.id === entry.id)
-                      const undo = entry.decision === 'approved' ? cancellable === undefined ? undefined : onUndoApproval
-                        : entry.decision === 'done' && settled?.completion !== undefined && onReopen !== undefined
-                          ? () => { onReopen(settled) } : undefined
+                      const undo = entry.decision === 'done' && settled?.completion !== undefined && onReopen !== undefined
+                        ? () => { onReopen(settled) } : undefined
                       return <li key={entry.id}>
                         <IconCheckOutlineRegular size={14} />
                         <span className={css.foldedTitle}>{t(`resolved.${entry.decision}`, { title: entry.title })}</span>

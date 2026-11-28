@@ -45,8 +45,6 @@ const AWAITING_KINDS: readonly HomeAwaitingKind[] = ['approval', 'draft', 'requi
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
 export interface HomeConfig {
-  /** Tasks due within this many hours, and overdue tasks, count as due. */
-  dueWindowHours: number
   /** Most due tasks returned. */
   dueTaskLimit: number
   /** Most awaiting items returned; `awaitingTotal` still counts all. */
@@ -73,7 +71,6 @@ export interface HomeControllerConfig {
 /** Configuration as written in cordis.yml. Every field may be omitted. */
 export interface HomeControllerConfigInput {
   readonly home?: {
-    readonly dueWindowHours?: number | null
     readonly dueTaskLimit?: number | null
     readonly awaitingLimit?: number | null
     readonly inboxScanLimit?: number | null
@@ -86,7 +83,6 @@ export interface HomeControllerConfigInput {
 /** Loader config validator. Absent fields use the defaults below. */
 export const Config = z.object({
   home: z.object({
-    dueWindowHours: z.number().step(1).min(1).default(24),
     dueTaskLimit: z.number().step(1).min(1).default(20),
     awaitingLimit: z.number().step(1).min(1).default(10),
     inboxScanLimit: z.number().step(1).min(1).default(500),
@@ -100,6 +96,14 @@ export const Config = z.object({
 export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember']
 
 const PAGE_SIZE = 100
+
+/** The part of the goals package's `ctx.workMetrics` that Home reads. The service is optional: Home runs without Goals. */
+interface SharedWorkMetrics {
+  /** Open dated tasks the member may read, with the viewer's ownership flag. */
+  dueTasks(
+    member: VerifiedSpaceMember,
+  ): readonly { readonly id: string; readonly title: string; readonly due: string; readonly mine: boolean }[]
+}
 
 type AwaitingInboxItem = HumanInboxItem & { readonly kind: HomeAwaitingKind }
 type BriefInboxItem = HumanInboxItem & { readonly kind: 'brief' }
@@ -283,10 +287,22 @@ export class HomeController extends TypertRemoteService {
     return member
   }
 
+  /**
+   * Candidate dated tasks. When the shared work metrics service is mounted, its `dueTasks` list, cut by its one
+   * `workMetrics.dueWindowHours`, is the only source, so Home and Goals list the same tasks. Otherwise the same rules run
+   * here over the Space snapshot, reaching to the end of the viewer's day plus a day for date-only deadlines.
+   */
   private dueWork(member: VerifiedSpaceMember, snapshot: SpaceSnapshot, now: Date): HomeDue {
-    const { dueWindowHours, dueTaskLimit } = this.config.home
-    // A date-only deadline can start up to a day away from its UTC instant, and the week view reaches past today.
-    const horizon = now.getTime() + Math.max(dueWindowHours, (TREND_DAYS + 2) * HOURS_PER_DAY) * MS_PER_HOUR
+    const { dueTaskLimit } = this.config.home
+    const shared = this.ctx.get('workMetrics') as SharedWorkMetrics | undefined
+    if (shared !== undefined) {
+      const tasks = shared.dueTasks(member)
+      const candidates = tasks.map(({ id, title, due, mine }) => ({ id, title, due, mine }))
+      return { candidates, limit: dueTaskLimit }
+    }
+    const endOfDay = new Date(now)
+    endOfDay.setHours(24, 0, 0, 0)
+    const horizon = endOfDay.getTime() + HOURS_PER_DAY * MS_PER_HOUR
     const candidates: HomeDueCandidate[] = []
     for (const page of snapshot.pages) {
       if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled') continue
@@ -303,7 +319,7 @@ export class HomeController extends TypertRemoteService {
         && (owner.kind === 'local-user' || owner.kind === 'account') && !snapshot.runs.some(run => run.taskPageId === page.id)
       candidates.push({ id: page.id, title: page.title, due: page.dueAt, mine })
     }
-    return { candidates, windowHours: dueWindowHours, limit: dueTaskLimit }
+    return { candidates, limit: dueTaskLimit }
   }
 
   /**

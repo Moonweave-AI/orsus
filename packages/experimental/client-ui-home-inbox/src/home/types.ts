@@ -31,14 +31,12 @@ export interface HomeDueCandidate {
 }
 
 /**
- * The Space's due work and the viewer's share of it. The browser decides what is overdue, due soon and due this week,
+ * The Space's due work and the viewer's share of it. The browser decides what is overdue or due today,
  * because a date without a time of day belongs to the viewer's local day.
  */
 export interface HomeDue {
-  /** Overdue tasks and tasks that can fall in the due window or the next seven days in any time zone. */
+  /** Overdue tasks and tasks that can fall on the viewer's local today in any time zone. */
   readonly candidates: readonly HomeDueCandidate[]
-  /** `home.dueWindowHours`. */
-  readonly windowHours: number
   /** `home.dueTaskLimit`. */
   readonly limit: number
 }

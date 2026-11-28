@@ -6,9 +6,6 @@ import type { HomeKey, NS } from './locales.ts'
 import { dueDay, isDateOnly } from '../planner/model.ts'
 import type { HomeBrief, HomeDue, HomeResidentBudget, HomeView } from './types.ts'
 
-const MS_PER_HOUR = 3_600_000
-/** Days after today that the weekly due count includes. */
-const WEEK_DAYS_AHEAD = 7
 
 /** Translate in the Home namespace. */
 export type HomeTranslate = TranslateNS<typeof NS>
@@ -126,10 +123,8 @@ export interface HomeDueTask {
 
 /** The due work shown on the Home page. */
 export interface HomeDueWork {
-  /** The viewer's overdue and soon due tasks, earliest due first, up to the configured limit. */
+  /** The viewer's overdue tasks and tasks due today, earliest due first, up to the configured limit. */
   readonly tasks: readonly HomeDueTask[]
-  /** Every candidate that is overdue or due through the next seven days, with daily counts from today. */
-  readonly week: { readonly total: number; readonly counts: readonly number[] }
 }
 
 /** Local midnight `days` after the day of `epochMs`. */
@@ -142,32 +137,21 @@ function localMidnight(epochMs: number, days: number): number {
 
 /**
  * Place dated tasks on local calendar days.
- * @param due - candidates and limits from the Host.
+ * @param due - candidates and the limit from the Host.
  * @param now - the page's generated instant.
- * @returns the listed tasks and the weekly counts.
+ * @returns the viewer's overdue tasks and tasks due before the end of the local day.
  */
 export function dueWork(due: HomeDue, now: number): HomeDueWork {
-  const horizon = now + due.windowHours * MS_PER_HOUR
-  const dayEnds = Array.from({ length: WEEK_DAYS_AHEAD + 1 }, (_, index) => localMidnight(now, index + 1))
-  const weekLimit = localMidnight(now, WEEK_DAYS_AHEAD + 1)
-  const today = localMidnight(now, 0)
-  const counts = dayEnds.map(() => 0)
-  let total = 0
+  const tomorrow = localMidnight(now, 1)
   const tasks: HomeDueTask[] = []
   for (const candidate of due.candidates) {
     const dateOnly = isDateOnly(candidate.due)
     const dueAt = dateOnly ? dueDay(candidate.due).getTime() : Date.parse(candidate.due)
-    if (dueAt < weekLimit) total += 1
-    if (dueAt >= today) {
-      const bin = dayEnds.findIndex(end => end > dueAt)
-      const count = counts[bin]
-      if (count !== undefined) counts[bin] = count + 1
-    }
-    if (!candidate.mine || dueAt > horizon) continue
+    if (!candidate.mine || dueAt >= tomorrow) continue
     const overdue = dateOnly ? now >= localMidnight(dueAt, 1) : dueAt < now
     tasks.push({ id: candidate.id, title: candidate.title, dueAt, dateOnly, overdue })
   }
-  return { tasks: tasks.toSorted((left, right) => left.dueAt - right.dueAt).slice(0, due.limit), week: { total, counts } }
+  return { tasks: tasks.toSorted((left, right) => left.dueAt - right.dueAt).slice(0, due.limit) }
 }
 
 /**

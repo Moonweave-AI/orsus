@@ -31,7 +31,7 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
   config:
     home:
-      dueWindowHours: 24
+      dueTaskLimit: 20
     planner:
       blockStartPropertyId: prop_start
       blockEndPropertyId: prop_end
@@ -45,7 +45,6 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 
 | Field | Default | Meaning |
 |---|---|---|
-| `dueWindowHours` | 24 | Tasks due within this many hours, and overdue tasks, count as due. |
 | `dueTaskLimit` | 20 | Most due tasks listed. |
 | `awaitingLimit` | 10 | Most waiting items listed; the total still counts all of them. |
 | `inboxScanLimit` | 500 | Room Inbox leaves for rows other than open decisions, and the most items Home reads to find the latest brief. Open decisions are never cut. |
@@ -57,7 +56,7 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 
 ### What Home shows
 
-Home shows the date, a one-line summary, Needs you, and Today. Needs you lists the open decisions addressed to the member, the member’s tasks that are ready to review, waiting for input, or failed, and a link to the Inbox for the rest. Every count comes from the same Inbox and Space reads as the lists beside it. Today lists time blocks and tasks due today, and Open calendar opens the calendar when Projects and tasks is registered. When the capture Remote is available, submitting a title saves a task without leaving Home. With no project or assignee chosen, it goes to the current Space’s reserved Inbox project, which is created on the first capture. The project and assignee menus list the Space’s active projects, human members, and agents that may own tasks; the Space registry checks the member’s write access to the chosen project and the assignee’s eligibility. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies today’s time blocks and the command palette opens Space questions. Today’s tasks and time blocks open the task preview, and waiting items and the brief open the Inbox item preview.
+Home shows the date, a one-line summary, Needs you, and Today. Needs you lists the open decisions addressed to the member, the member’s tasks that are ready to review, waiting for input, or failed, and a link to the Inbox for the rest. Every count comes from the same Inbox and Space reads as the lists beside it. Today lists time blocks and tasks due today (when the goals plugin is mounted, its `workMetrics.dueWindowHours` decides which tasks count, so Home and Goals list the same ones), and Open calendar opens the calendar when Projects and tasks is registered. When the capture Remote is available, submitting a title saves a task without leaving Home. With no project or assignee chosen, it goes to the current Space’s reserved Inbox project, which is created on the first capture. The project and assignee menus list the Space’s active projects, human members, and agents that may own tasks; the Space registry checks the member’s write access to the chosen project and the assignee’s eligibility. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies today’s time blocks and the command palette opens Space questions. Today’s tasks and time blocks open the task preview, and waiting items and the brief open the Inbox item preview.
 
 The setup checklist reads active members, mounts, projects, residents, and tasks from the current Space. Its steps open the corresponding management page or focus quick capture. Dismissal is saved per Space member. Show setup checklist restores it.
 
@@ -69,7 +68,7 @@ Until the Space has any activity, Home shows only the capture field and the chec
 
 | Part | Source and behavior |
 |---|---|
-| Tasks due | Today’s due list holds the member's own human tasks that are overdue or inside the due window, earliest first; it leaves out tasks assigned to someone else or to an agent and tasks with a run. Accepted and cancelled tasks are skipped. The browser places them in the member's time zone: a deadline chosen as a date keeps that date, shows no clock time, and is overdue after that day ends, as in the calendar. |
+| Tasks due | Today’s due list holds the member's own human tasks that are overdue or due today, earliest first; it leaves out tasks assigned to someone else or to an agent and tasks with a run. Accepted and cancelled tasks are skipped. The browser places them in the member's time zone: a deadline chosen as a date keeps that date, shows no clock time, and is overdue after that day ends, as in the calendar. |
 | Waiting for your decision | Open inbox items of kind approval, draft, requisition, or proposal addressed to the member, newest first, with the kind, the poster's name, and the time. The page shows how many more exist. |
 | Tasks needing you | Tasks the member owns whose status is review, waiting, or failed. Each opens in the task preview. |
 | Morning brief | The newest inbox item of kind brief addressed to the member, shown in the Since you left card when it arrived after the last visit. |

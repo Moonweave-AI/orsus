@@ -447,7 +447,7 @@ describe('quick capture with a project and an assignee', () => {
   }
 
   it('sends the chosen project and person, or agent, with the new task', async () => {
-    const capture = vi.fn(async () => ok({ id: 'task-1', projectId: 'p1' }))
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(async () => ok({ id: 'task-1', projectId: 'p1' }))
     render(<Home port={sourceWith(capture)} t={makeTranslate(en)} />)
     const input = await screen.findByRole('textbox', { name: en['capture.label'] })
     await pick(en['capture.projectLabel'], 'Launch')

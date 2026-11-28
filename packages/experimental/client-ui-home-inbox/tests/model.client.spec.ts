@@ -1,7 +1,7 @@
 /** Pure Home page model. */
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, dueWork, formatDueDay } from '../src/home/model.ts'
+import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, dueWork, formatDueDay, formatAgo, sinceLeft } from '../src/home/model.ts'
 
 describe('formatting', () => {
   it('shows the clock on the same local day and adds the date on another day, never the seconds', () => {
@@ -54,8 +54,8 @@ describe('failure messages', () => {
 
 describe('due work in the viewer\'s time zone', () => {
   const noon = new Date(2026, 10, 12, 12).getTime()
-  const work = (values: readonly string[], now = noon) => dueWork({
-    candidates: values.map(due => ({ id: due, title: due, due, mine: true })), windowHours: 24, limit: 20,
+  const work = (values: readonly string[], now = noon, limit = 20) => dueWork({
+    candidates: values.map(due => ({ id: due, title: due, due, mine: true })), limit,
   }, now)
 
   it('keeps a date-only deadline on its date and overdue only after that day ends', () => {
@@ -66,32 +66,54 @@ describe('due work in the viewer\'s time zone', () => {
       ])
     }
     expect(work([today], new Date(2026, 10, 13).getTime()).tasks[0]?.overdue).toBe(true)
-    expect(work([today]).week).toEqual({ total: 1, counts: [1, 0, 0, 0, 0, 0, 0, 0] })
   })
 
-  it('lists tomorrow\'s date inside the window, leaves the day after out, and counts both this week', () => {
+  it('leaves tomorrow and later out of Today', () => {
     const result = work(['2026-11-14T00:00:00.000Z', '2026-11-13T00:00:00.000Z', '2026-11-30T00:00:00.000Z'])
-    expect(result.tasks.map(task => task.id)).toEqual(['2026-11-13T00:00:00.000Z'])
-    expect(result.week.total).toBe(2)
-  })
-
-  it('orders timed deadlines, marks past ones overdue, and applies the window, limit and week', () => {
-    const at = (hours: number) => new Date(noon + hours * 3_600_000).toISOString()
-    const values = [at(1), at(2), at(3), at(-240), at(144), at(240)]
-    const result = dueWork({ candidates: values.map(due => ({ id: due, title: due, due, mine: true })), windowHours: 2, limit: 3 }, noon)
-    expect(result.tasks.map(task => [task.id, task.overdue])).toEqual([[at(-240), true], [at(1), false], [at(2), false]])
-    expect(result.week.total).toBe(5)
-    expect(result.week.counts.reduce((total, count) => total + count, 0)).toBe(4)
-  })
-
-  it('counts a task that is not the viewer\'s without listing it', () => {
-    const due = '2026-11-12T00:00:00.000Z'
-    const result = dueWork({ candidates: [{ id: 'draft', title: 'Draft', due, mine: false }], windowHours: 24, limit: 20 }, noon)
     expect(result.tasks).toEqual([])
-    expect(result.week.total).toBe(1)
+  })
+
+  it('orders timed deadlines, marks past ones overdue, and applies the limit', () => {
+    const at = (hours: number) => new Date(noon + hours * 3_600_000).toISOString()
+    const result = work([at(3), at(1), at(2), at(-240), at(40)], noon, 3)
+    expect(result.tasks.map(task => [task.id, task.overdue])).toEqual([[at(-240), true], [at(1), false], [at(2), false]])
+  })
+
+  it('does not list a task that is not the viewer\'s', () => {
+    const due = '2026-11-12T00:00:00.000Z'
+    expect(dueWork({ candidates: [{ id: 'draft', title: 'Draft', due, mine: false }], limit: 20 }, noon).tasks).toEqual([])
   })
 
   it('formats a deadline day without a clock time', () => {
     expect(formatDueDay(new Date(2026, 10, 12).getTime(), 'en-US')).toBe('11/12')
+  })
+})
+
+describe('since you left', () => {
+  const now = 1_700_000_000_000
+  const base = { generatedAt: now, awaiting: [{ id: 'i', createdAt: now - 60_000 }] } as never
+  const view = (patch: object) => ({ ...(base as object), ...patch }) as never
+
+  it('says nothing on a first visit or after a short absence', () => {
+    expect(sinceLeft(base, undefined)).toBeUndefined()
+    expect(sinceLeft(base, now - 5 * 60_000)).toBeUndefined()
+  })
+
+  it('counts decisions that arrived after the last visit and a newer brief', () => {
+    const brief = { id: 'b', title: 'T', body: '', createdAt: now - 1000, unread: true }
+    expect(sinceLeft(view({ brief }), now - 3_600_000)).toEqual({ since: now - 3_600_000, decisions: 1, brief })
+    expect(sinceLeft(base, now - 3_600_000)).toEqual({ since: now - 3_600_000, decisions: 1 })
+  })
+
+  it('says nothing when everything arrived before the last visit', () => {
+    const brief = { id: 'b', title: 'T', body: '', createdAt: now - 7_200_000, unread: true }
+    expect(sinceLeft(view({ brief, awaiting: [] }), now - 3_600_000)).toBeUndefined()
+  })
+})
+
+describe('how long ago', () => {
+  const now = 1_700_000_000_000
+  it.each([[30_000, /1 minute/], [5 * 60_000, /5 minutes/], [3 * 3_600_000, /3 hours/], [2 * 86_400_000, /2 days/]])('words %i ms', (age, text) => {
+    expect(formatAgo(now - age, now, 'en-US')).toMatch(text)
   })
 })

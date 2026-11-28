@@ -14,7 +14,7 @@ export function resident(patch: Partial<HomeResident> = {}): HomeResident {
 }
 
 export function due(candidates: HomeView['due']['candidates'] = []): HomeView['due'] {
-  return { candidates, windowHours: 24, limit: 20 }
+  return { candidates, limit: 20 }
 }
 
 export function view(patch: Partial<HomeView> = {}): HomeView {
