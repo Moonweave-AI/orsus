@@ -5,12 +5,11 @@ import { cleanup } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
-import { AppCenter } from '../src/app-center/AppCenter.tsx'
+import { AppCenterTab } from '../src/app-center/AppCenter.tsx'
 import { AppCenterToast } from '../src/app-center/AppCenterToast.tsx'
 import { en } from '../src/app-center/locales.ts'
 import { ITEM_ID, ORDER } from '../src/app-center/mount.ts'
 import { port as goalsPort } from './goals.support.client.ts'
-import { port as dashboardsPort } from './support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
 
 const contribution = vi.hoisted(() => ({ package: 'fixture-goals-dashboards', descriptors: [] }))
@@ -38,7 +37,7 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
   runtime.ctx.provide('sidePeek', { register: () => () => {} } as never)
   runtime.ctx.provide('breadcrumbs', { register: () => () => {} } as never)
   runtime.remote.provideNamespaces({
-    goalsPage: goalsPort(), dashboardPage: dashboardsPort(),
+    goalsPage: goalsPort(),
     automationsPage: automationsPort(), appCenterPage: { read, replace: read },
   })
   const locale = new LocaleRuntime(runtime.ctx)
@@ -48,7 +47,7 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
-    'plugins.item': { kind: 'list', scope: 'root' },
+    'plugins.tab': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   })
   const remoteMount = vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
@@ -60,34 +59,32 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
 }
 
 describe('app center browser plugin', () => {
-  it('registers the Plugins card and removes it on dispose', async () => {
+  it('registers the Connectors tab and removes it on dispose', async () => {
     const { runtime, handle, remoteMount } = await setup((runtime) => {
-      expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
+      expect(runtime.slots.entries('plugins.tab')).toHaveLength(0)
       expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
     })
     expect(remoteMount).toHaveBeenCalledExactlyOnceWith(contribution)
-    const entries = runtime.slots.entries('plugins.item')
+    const entries = runtime.slots.entries('plugins.tab')
     expect(entries).toHaveLength(1)
-    expect(entries[0]).toMatchObject({ component: AppCenter, locale: 'appCenter' })
+    expect(entries[0]).toMatchObject({ component: AppCenterTab, locale: 'appCenter' })
     expect(entries[0]?.options).toMatchObject({ id: ITEM_ID, order: ORDER })
     const options = entries[0]?.options
     const label = options !== undefined && 'label' in options && typeof options.label === 'function' ? options.label() : undefined
-    expect(label).toBe(en['title'])
+    expect(label).toBe(en['connectorsTab'])
     const overlays = runtime.slots.entries('shell.overlay')
     expect(overlays).toHaveLength(1)
     expect(overlays[0]).toMatchObject({ component: AppCenterToast, locale: 'appCenter' })
     expect(overlays[0]?.options).toMatchObject({ id: 'app-center.toast' })
     expect(overlays[0]?.inject?.()).toHaveProperty('notices.publish')
     await handle.dispose()
-    expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
+    expect(runtime.slots.entries('plugins.tab')).toHaveLength(0)
     expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
   })
 
-  it('renders the summary and the page through the Plugins slot', async () => {
+  it('renders the page through the Customize tab slot', async () => {
     const { runtime } = await setup()
-    const slot = runtime.renderSlot('plugins.item', { view: 'summary' })
-    expect(slot.view.getByText(en['summary'])).toBeTruthy()
-    slot.update({ view: 'page' })
-    expect(await slot.view.findByRole('heading', { level: 1, name: en['title'] })).toBeTruthy()
+    const slot = runtime.renderSlot('plugins.tab', {})
+    expect(await slot.view.findByRole('heading', { level: 2, name: en['title'] })).toBeTruthy()
   })
 })

@@ -73,9 +73,9 @@ kind: "package-group"
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
 | [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面（每次阅读都按查看者当前权限重检卡片） | `ctx.dashboardPage` |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 单个成员的工作统计：待决事项、到期任务、运行中的智能体和目标进度 | `ctx.workMetrics` |
 | [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人身份和数值历史 | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人、贡献者、关联项目和数值历史 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 自动化编辑器：触发、扁平条件和动作，对一条示例记录做干运行，以及运行记录 | `ctx.automationsPage` |
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 已保存表单视图的提交，以及其他空间已保存视图类型的渲染器插槽与安装提示 | `ctx.form` |
@@ -92,7 +92,7 @@ kind: "package-group"
 | [`autonomy`](autonomy/README.zh.md) | 常驻智能体自治矩阵执行：动作类别、pre-execute 闸门，以及越级动作转为收件箱草稿或审批 | `ctx.autonomy` |
 | [`org`](org/README.zh.md) | 圈子、角色、任命与整合决策记录 | `ctx.org` |
 | [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权，以及访问撤销 | `ctx.workforce` |
-| [`objectives`](objectives/README.zh.md) | 目标树：带参与者的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
+| [`objectives`](objectives/README.zh.md) | 目标树：带参与者和关联项目的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |

@@ -73,9 +73,9 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read | `ctx.dashboardPage` |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Work counts of one member: pending decisions, due tasks, running agents, and goal progress | `ctx.workMetrics` |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owners, contributors, linked projects, and value history | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Automation editor: a trigger, flat conditions, and actions, a dry run against one sample record, and run history | `ctx.automationsPage` |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Form submission for a saved form view, plus the renderer slot and install notice for other Space saved view kinds | `ctx.form` |
@@ -92,7 +92,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`autonomy`](autonomy/README.md) | Autonomy matrix enforcement for resident agents: action classes, the pre-execute gate, and out-of-level actions as inbox drafts or approvals | `ctx.autonomy` |
 | [`org`](org/README.md) | Circles, roles, assignments, and integrative decision records | `ctx.org` |
 | [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, and access revocation | `ctx.workforce` |
-| [`objectives`](objectives/README.md) | Objective tree: objectives with participants, and key results whose values follow bound records | `ctx.objectives` |
+| [`objectives`](objectives/README.md) | Objective tree: objectives with participants and linked projects, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
