@@ -25,7 +25,7 @@ This package provides the Web GUI's three-column AppFrame, edge-column widths, a
 <a id="use-this-package"></a>
 ## Use this package
 
-Desktop Mod+B toggles the left sidebar through the same layout action used by its controls. The shortcut command is unavailable behind modal dialogs and yields to terminal input.
+Mod+Backslash (Web: Mod+Alt+Backslash) toggles the left sidebar through the same layout action used by its controls. The shortcut command is unavailable behind modal dialogs and yields to terminal input. The right sidebar splits panes with Mod+Shift+Backslash.
 
 The root registration follows the Session controller and UI scope adapter lifetimes, withdrawing before either provider becomes unavailable and registering again after replacement. The root slot composes the sidebar, a flat center panel separated from it by a hairline, and the right column. The sidebar spans 248–420px, defaults to 256px, and retains a 56px rail when collapsed in wide Web windows. Below 1024px, the sidebar opens as a drawer over the inset content panel. At 760px or narrower, bottom tabs replace the header and the content panel fills the width. Opening the right panel dismisses an open drawer. The right dock defaults to 36% of the width beside the sidebar, between 360px and 520px. Dragging sets a pixel preference that survives closing and resizing, with the displayed width capped at 70% of the frame. To protect 400px for the center, the frame first reduces the right panel to 300px, then reports insufficient room so its occupant closes it, and only then compresses the center further. Dragging has no transition delay; the right handle is absent while closed or fullscreen.
 

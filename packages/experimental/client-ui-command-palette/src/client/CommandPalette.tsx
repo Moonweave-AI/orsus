@@ -16,7 +16,7 @@ import {
   IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular,
   IconEnhanceOutlineRegular,
-  Modal, MenuSurface, Toast,
+  EmptyState, Modal, MenuSurface, Toast,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import { parseQuery } from './filter.ts'
@@ -196,10 +196,15 @@ export function CommandPalette({
               {rows.length === 0
                 ? (
                   <div className={css.empty} role="status">
-                    <div className={css.emptyTitle}>{state.searching ? t('searching') : t('empty.title')}</div>
-                    {!state.searching && <div className={css.emptyDesc}>{t('empty.description')}</div>}
-                    {!state.searching && (state.query !== '' || state.filter !== 'all') &&
-                      <button type="button" className={css.categoryPill} onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</button>}
+                    <EmptyState
+                      compact
+                      icon={<IconSearchOutlineRegular size={20} />}
+                      title={state.searching ? t('searching') : t('empty.title')}
+                      body={state.searching ? undefined : t('empty.description')}
+                      action={!state.searching && (state.query !== '' || state.filter !== 'all')
+                        ? <button type="button" className={css.categoryPill} onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</button>
+                        : undefined}
+                    />
                   </div>
                 )
                 : rows.map((row, index) => (

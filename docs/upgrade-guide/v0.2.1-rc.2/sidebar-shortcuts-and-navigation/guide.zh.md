@@ -1,0 +1,23 @@
+---
+kind: upgrade-guide
+description: "`sidebar.left.toggle` 由 Mod+B 改为 Mod+反斜杠，`pane.split` 由 Mod+反斜杠改为 Mod+Shift+反斜杠，侧栏不再有仪表盘、规划与自动化入口。"
+---
+
+# 侧栏快捷键与扁平导航取代 Mod+B 与分组入口
+
+[English](guide.md) | 中文
+
+## 变更
+
+左侧栏开关的默认快捷键改为 Mod+反斜杠（Web 为 Mod+Alt+反斜杠），取代 Mod+B（Web 为 Mod+Alt+B）。右侧栏窗格拆分由 Mod+反斜杠改为 Mod+Shift+反斜杠，以腾出该键。已保存的自定义绑定不受影响，只有默认值变化。
+
+侧栏用一个扁平列表依次显示首页、收件箱、消息、项目与任务、目标、组织和自定义。`planner`、`dashboards` 与 `schedules` 面板不再有入口，`g p` 与 `g d` 序列已删除。消息由 `g c` 改为 `g m`，`g l` 打开自定义页面；在注册 `customize` 之前打开插件面板。`group.personal` 与 `group.work` 词条以及保存的 `dsh.sidebar.folded-groups` 值不再存在。
+
+受影响者：使用默认快捷键的用户、按这些键或以被移除入口为目标的脚本、读取 `SidebarRootInjected.setGroupFolded` 的插件。
+
+## 迁移
+
+1. 用 Mod+反斜杠开关侧栏、Mod+Shift+反斜杠拆分窗格，或在快捷键参考中重新绑定。
+2. 把 `g p`、`g d`、`g c` 换成命令面板、无、`g m`。
+3. 删除对 `setGroupFolded` 与 `foldedGroups` 的使用。
+4. 在快捷键参考中确认两个命令显示新按键。

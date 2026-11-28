@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Avatar, Card, EmptyState, FilterChips, ListRow, PageFrame, PageHeader, SearchField, Select, Skeleton,
-  SkeletonRows, SKELETON_DELAY_MS, StatTile, Tabs,
+  SkeletonRows, SKELETON_DELAY_MS, StatTile, Tabs, TreeRow, useTreeKeys,
 } from '../src/index.ts'
 
 // jsdom has no CSS.escape, which react-aria's selection and popover code calls.
@@ -291,5 +291,61 @@ describe('Avatar agent state', () => {
     const { container } = render(<Avatar kind="agent" name="Ops" state="idle" artwork={<svg data-testid="art" />} />)
     expect(screen.getByTestId('art')).toBeTruthy()
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('TreeRow and useTreeKeys', () => {
+  function Tree({ onToggle }: { onToggle: (name: string) => void }) {
+    const onKeyDown = useTreeKeys()
+    const [open, setOpen] = useState(false)
+    return (
+      <div role="tree" onKeyDown={onKeyDown}>
+        <TreeRow name="src" kind="branch" expanded={open} toggleLabel="toggle src" meta="2"
+          onOpen={() => { onToggle('open') }} onToggle={() => { setOpen(value => !value); onToggle('toggle') }} />
+        {open && <TreeRow name="main.ts" depth={1} onOpen={() => { onToggle('file') }} selected />}
+        <TreeRow name="readme" kind="branch" onOpen={() => { onToggle('open-readme') }} />
+        <TreeRow name="Zeta" label={<b>Zeta</b>} icon={<i />} title="tip" onOpen={() => { onToggle('zeta') }} />
+      </div>
+    )
+  }
+
+  it('renders rows with depth, state and tooltip, and separates chevron from row activation', () => {
+    const calls: string[] = []
+    render(<Tree onToggle={name => calls.push(name)} />)
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-tree-row]')]
+    expect(rows.map(row => row.dataset['treeName'])).toEqual(['src', 'readme', 'Zeta'])
+    expect(rows[0]!.getAttribute('aria-expanded')).toBe('false')
+    expect(rows[2]!.title).toBe('tip')
+    fireEvent.click(rows[0]!.querySelector('[data-tree-toggle]')!)
+    expect(calls).toEqual(['toggle'])
+    fireEvent.click(document.querySelector('[data-tree-name="src"]')!)
+    expect(calls).toEqual(['toggle', 'open'])
+    const leaf = document.querySelector<HTMLElement>('[data-tree-name="main.ts"]')!
+    expect(leaf.dataset['treeDepth']).toBe('1')
+    expect(leaf.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('moves focus with arrows, folds with Left and Right, and matches typeahead', () => {
+    render(<Tree onToggle={() => {}} />)
+    const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-tree-row]')]
+    rows()[0]!.focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(rows()[0]!.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(rows()[1])
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(rows()[0])
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(document.activeElement!, { key: 'z' })
+    expect(document.activeElement!.getAttribute('data-tree-name')).toBe('Zeta')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(document.activeElement).toBe(rows()[0])
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000)
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(document.activeElement!.getAttribute('data-tree-name')).toBe('readme')
+    vi.restoreAllMocks()
   })
 })

@@ -174,18 +174,7 @@
   font-size: 12px;
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin: 24px 16px;
-  color: var(--dsx-text-3);
-  text-align: center;
-  font-size: 13px;
-}
-
-.emptyDesc { font-size: 12px; }
+.empty { margin: var(--dsw-space-4) 0; }
 
 .mode {
   flex: 1 1 0;

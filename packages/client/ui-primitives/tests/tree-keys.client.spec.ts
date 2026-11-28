@@ -1,6 +1,6 @@
 /** Pure key resolution for the file tree. */
 import { describe, expect, it } from 'vitest'
-import { treeKeyAction, type TreeRow } from '../src/client/tree-keys.ts'
+import { treeKeyAction, type TreeRow } from '../src/ds/tree-keys.ts'
 
 const rows: TreeRow[] = [
   { name: 'src', depth: 0, directory: true, expanded: true },

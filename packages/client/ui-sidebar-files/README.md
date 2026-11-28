@@ -39,9 +39,11 @@ The root is the session's working directory, read from `useSessions().byId[sessi
 
 | Entry type | Row |
 |---|---|
-| `directory` | Toggles; reopening lists again and restores still-present expanded descendants. Displayed entries remain cached while collapsed. |
+| `directory` | A click expands it and opens a folder destination: breadcrumbs, an item count and a flat list of its entries, where a folder navigates in, a file opens, and the first breadcrumb returns to the tree. The chevron toggles expansion alone; reopening lists again and restores still-present expanded descendants. Displayed entries remain cached while collapsed. |
 | `file` | Opens `dsh-resource://file/session/<sessionId>/<encoded path relative to the root>`, built by `fileAddressFor` from `@moonweaveai/dsh-util-workspace-path` from the entry's absolute path and the tree's root, through `useTabInfo().tab.actions.openResource`, landing in the tab's own pane. |
 | `other` | Shown greyed and not clickable, so the directory is reported whole. |
+
+Arrow Up, Arrow Down, Home and End move between visible rows, Arrow Right expands or enters a folder, Arrow Left collapses or climbs to the parent, and typing letters jumps to the next row whose name starts with them (`tree-keys.ts`). `folder` in the store names the open destination.
 
 A level cut by the endpoint's entry cap ends with a marker; an empty level says so; a level that failed shows one line per code — `workspace-file/not-found`, `outside-workspace`, `not-directory` — and the transport's own message otherwise. Reload refreshes the root and expanded levels in place, retaining displayed entries during reads instead of resetting the whole tree; collapsed levels are fetched again when they next open. A session without a working directory shows a single line instead of a tree.
 

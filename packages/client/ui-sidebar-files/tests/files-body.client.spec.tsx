@@ -152,7 +152,7 @@ describe('FilesBody', () => {
     const { view, script } = mountBody()
     await act(() => script.watches.ready(ROOT))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
-    const buttons = (): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>('[data-files-row-button]')]
+    const buttons = (): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>('[data-tree-row]')]
     buttons()[0]!.focus()
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(buttons()[1])
@@ -175,19 +175,19 @@ describe('FilesBody', () => {
     await act(() => script.watches.ready(ROOT))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     const dir = view.container.querySelector(`[data-files-path="${ROOT}/src"] > button`)!
-    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
+    act(() => { fireEvent.click(dir.querySelector('[data-tree-toggle]')!) })
     expect(script.list).toHaveBeenCalledTimes(1)
     const childStream = await act(() => script.watches.ready(`${ROOT}/src`))
     expect(script.list).toHaveBeenLastCalledWith(SESSION, `${ROOT}/src`, expect.any(AbortSignal))
     expect(dir.getAttribute('aria-expanded')).toBe('true')
     await act(() => script.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }], truncated: false } }))
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
-    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
+    act(() => { fireEvent.click(dir.querySelector('[data-tree-toggle]')!) })
     expect(childStream.signal.aborted).toBe(true)
     await childStream.released.promise
     expect(dir.getAttribute('aria-expanded')).toBe('false')
     expect(names(view.container)).not.toContain(`${ROOT}/src/a.ts`)
-    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
+    act(() => { fireEvent.click(dir.querySelector('[data-tree-toggle]')!) })
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
     expect(script.list).toHaveBeenCalledTimes(2)
     await act(() => script.watches.ready(`${ROOT}/src`, 1))

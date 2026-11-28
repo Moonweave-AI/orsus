@@ -97,7 +97,7 @@ async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
   const event: InvokeFixture = { sender: contents, senderFrame: frame }
   const call = async <T>(channel: string, ...args: unknown[]): Promise<T> => await handlers.get(channel)!(event, ...args) as T
   const definitions: readonly ShortcutDefinition[] = [
-    { id: 'sidebar.left.toggle' as ShortcutCommandId, defaults: desktopDefaults({ code: 'KeyB', modifiers: ['primary'] }) },
+    { id: 'sidebar.left.toggle' as ShortcutCommandId, defaults: desktopDefaults({ code: 'Backslash', modifiers: ['primary'] }) },
   ]
   return { keyboard, window, updateOverlays, contents, frame, event, handlers, call, definitions, updateMenu,
     detach: () => { current = undefined } }
@@ -552,7 +552,7 @@ it.each(['macos', 'windows'] as const)('keeps %s native interception identical f
   const f = await fixture(platform)
   let snapshot = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
   for (const operation of [null,
-    { type: 'set', id: 'sidebar.left.toggle', binding: { code: 'KeyB', modifiers: ['primary'] } },
+    { type: 'set', id: 'sidebar.left.toggle', binding: { code: 'Backslash', modifiers: ['primary'] } },
     { type: 'reset', id: 'sidebar.left.toggle' }]) {
     if (operation !== null) {
       const result = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit, operation, snapshot.revision)

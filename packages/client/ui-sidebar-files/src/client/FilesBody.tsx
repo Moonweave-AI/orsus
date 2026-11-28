@@ -9,21 +9,19 @@
  * PathLabel for the root, followed by reload and workspace directory actions.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import clsx from 'clsx'
+import type { ReactNode } from 'react'
 import type { RemoteFailure } from '@moonweaveai/dsh-api-remotes/client'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, TranslateNS,
 } from '@moonweaveai/dsh-client-ui-slots'
 import {
-  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconRefreshOutlineRegular, Tooltip,
-  IconPauseOutlineRegular, IconPlayOutlineRegular, PathLabel,
+  IconFolderCloseRegular, IconRefreshOutlineRegular, Tooltip,
+  IconPauseOutlineRegular, IconPlayOutlineRegular, PathLabel, TreeRow, useTreeKeys,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { fileAddressFor, relativizeToCwd } from '@moonweaveai/dsh-util-workspace-path'
 import type { WorkspaceDirectoryEntry } from '@moonweaveai/dsh-api-workspace-files/types'
 import { FileTile, displaySize } from './FileTile.tsx'
 import { childPath } from './face.ts'
-import { treeKeyAction, TYPEAHEAD_MS, type TreeRow } from './tree-keys.ts'
 import type { FilesInjected } from './face.ts'
 import type {} from './locales.ts'
 import type { FilesTabState, createFilesStore } from './store.ts'
@@ -76,19 +74,19 @@ interface FileRowProps {
  */
 export function FileRow({ name, kind, active, expanded, size, depth, path, onOpen, onToggle, toggleLabel }: FileRowProps): ReactNode {
   const directory = kind === 'directory'
-  const style = depth === undefined ? undefined : { '--file-tree-depth': depth } as CSSProperties
-  return <button type="button" className={css.row} style={style} aria-expanded={expanded} aria-current={active ? 'true' : undefined}
-    data-files-row-button title={path ?? name} onClick={onOpen}>
-    {directory
-      ? <span className={css.chevron} role="presentation" aria-label={toggleLabel} data-files-toggle
-        onClick={onToggle === undefined ? undefined : (event) => { event.stopPropagation(); onToggle() }}>
-        {expanded ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />}
-      </span>
-      : <span className={css.chevronGap} />}
-    {directory ? <IconFolderCloseRegular size={14} className={css.icon} /> : <FileTile name={name} />}
-    <span className={css.name}>{name}</span>
-    {size !== undefined && <span className={css.size}>{displaySize(size)}</span>}
-  </button>
+  return <TreeRow
+    name={name}
+    kind={directory ? 'branch' : 'leaf'}
+    depth={depth ?? 0}
+    expanded={expanded === true}
+    selected={active === true}
+    title={path ?? name}
+    toggleLabel={toggleLabel}
+    icon={directory ? <IconFolderCloseRegular size={14} /> : <FileTile name={name} />}
+    meta={size === undefined ? undefined : displaySize(size)}
+    onOpen={onOpen}
+    onToggle={onToggle}
+  />
 }
 
 /**
@@ -118,29 +116,34 @@ interface TreeContext {
 }
 
 /** One entry's row, and its children when it is an expanded directory. */
-function Entry({ parent, entry, tree }: { parent: string; entry: WorkspaceDirectoryEntry; tree: TreeContext }): ReactNode {
+function Entry({ parent, entry, tree, depth }: {
+  parent: string
+  entry: WorkspaceDirectoryEntry
+  tree: TreeContext
+  depth: number
+}): ReactNode {
   const path = childPath(parent, entry.name)
   if (entry.type === 'directory') {
     const expanded = tree.state.expanded.includes(path)
     return (
       <li className={css.item} data-files-entry="directory" data-files-path={path}>
-        <FileRow name={entry.name} kind="directory" expanded={expanded} active={tree.state.folder === path}
+        <FileRow name={entry.name} kind="directory" depth={depth} expanded={expanded} active={tree.state.folder === path}
           toggleLabel={tree.t('row.toggle', { name: entry.name })}
           onToggle={() => { tree.onToggle(parent, path) }} onOpen={() => { tree.onFolder(parent, path) }} />
-        {expanded && <ul className={css.level}><Level path={path} tree={tree} /></ul>}
+        {expanded && <ul className={css.level}><Level path={path} tree={tree} depth={depth + 1} /></ul>}
       </li>
     )
   }
   if (entry.type === 'file') {
     return (
       <li className={css.item} data-files-entry="file" data-files-path={path}>
-        <FileRow name={entry.name} kind="file" size={entry.size} onOpen={() => { tree.onOpen(path) }} />
+        <FileRow name={entry.name} kind="file" depth={depth} size={entry.size} onOpen={() => { tree.onOpen(path) }} />
       </li>
     )
   }
   return (
     <li className={css.item} data-files-entry="other" data-files-path={path}>
-      <span className={clsx(css.row, css.other)} aria-disabled="true" title={tree.t('entry.other')}>
+      <span className={css.other} aria-disabled="true" title={tree.t('entry.other')}>
         <span className={css.name}>{entry.name}</span>
       </span>
     </li>
@@ -148,7 +151,7 @@ function Entry({ parent, entry, tree }: { parent: string; entry: WorkspaceDirect
 }
 
 /** One directory's rows: its state while listing, its entries once listed. */
-function Level({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
+function Level({ path, tree, depth = 0 }: { path: string; tree: TreeContext; depth?: number }): ReactNode {
   const { state, t } = tree
   const level = state.levels[path]
   if (level === undefined || level.kind === 'loading') {
@@ -166,7 +169,7 @@ function Level({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
     <>
       {level.failure !== undefined && <li className={css.note} data-files-row="failed">{failureLine(t, level.failure)}</li>}
       {entries.length === 0 && <li className={css.note} data-files-row="empty">{t('empty')}</li>}
-      {entries.map(entry => <Entry key={entry.name} parent={path} entry={entry} tree={tree} />)}
+      {entries.map(entry => <Entry key={entry.name} parent={path} entry={entry} tree={tree} depth={depth} />)}
       {level.level.truncated && <li className={css.note} data-files-row="truncated">{t('truncated')}</li>}
     </>
   )
@@ -223,7 +226,7 @@ function FolderView({ tree, folder }: { tree: TreeContext; folder: string }): Re
         {entries.map((entry) => {
           const path = childPath(folder, entry.name)
           return entry.type === 'other'
-            ? <li key={entry.name} className={css.item}><span className={clsx(css.row, css.other)} aria-disabled="true" title={t('entry.other')}><span className={css.name}>{entry.name}</span></span></li>
+            ? <li key={entry.name} className={css.item}><span className={css.other} aria-disabled="true" title={t('entry.other')}><span className={css.name}>{entry.name}</span></span></li>
             : (
               <li key={entry.name} className={css.item} data-files-entry={entry.type} data-files-path={path}>
                 <FileRow name={entry.name} kind={entry.type} size={entry.type === 'file' ? entry.size : undefined}
@@ -249,8 +252,7 @@ export function FilesBody({
   const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
   const state = useStore(store => store.byTab[tab.id])
   const bodyRef = useRef<HTMLDivElement>(null)
-  const typeaheadPrefix = useRef('')
-  const typeaheadAt = useRef(0)
+  const onKeyDown = useTreeKeys()
   const scrollTopRef = useRef(0)
   // Come back where the reader was: loaded levels outlive the body in the
   // store, so a remounted tree lays out at its full height before this runs
@@ -298,35 +300,6 @@ export function FilesBody({
       else if (unloaded) load(tab.id, path, signal)
     },
     t,
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
-    const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-files-row-button]')]
-    const current = buttons.indexOf(event.target.closest<HTMLElement>('[data-files-row-button]') as HTMLElement)
-    if (current === -1) return
-    const rows: TreeRow[] = buttons.map((button) => {
-      const entry = button.closest<HTMLElement>('[data-files-entry]')
-      return {
-        name: button.querySelector(`.${css.name}`)?.textContent ?? '',
-        depth: Number(button.style.getPropertyValue('--file-tree-depth') || 0),
-        directory: entry?.getAttribute('data-files-entry') === 'directory',
-        expanded: button.getAttribute('aria-expanded') === 'true',
-      }
-    })
-    const expired = Date.now() - typeaheadAt.current > TYPEAHEAD_MS
-    const action = treeKeyAction(rows, current, event.key, expired ? '' : typeaheadPrefix.current)
-    if (action === undefined) return
-    event.preventDefault()
-    const target = buttons[action.index]
-    if (action.kind === 'expand' || action.kind === 'collapse') {
-      target?.querySelector<HTMLElement>('[data-files-toggle]')?.click()
-      return
-    }
-    if (action.kind === 'typeahead') {
-      typeaheadPrefix.current = action.prefix
-      typeaheadAt.current = Date.now()
-    }
-    target?.focus()
   }
   const reload = (): void => {
     refresh(tab.id)
