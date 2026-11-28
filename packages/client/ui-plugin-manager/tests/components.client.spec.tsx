@@ -258,6 +258,31 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('tabpanel', { name: en.installedTab })).toBeTruthy()
   })
 
+  it('gives a contributed tab the installed count and the enable control of each installed bundle', () => {
+    let tab: PluginTabProps | undefined
+    const { actions, setTabs, set } = renderTab({
+      packages: [
+        pkg({ name: 'dsh-open', enabled: false }),
+        pkg({ name: 'dsh-protected', readOnlyReason: 'management-required' }),
+        pkg({ name: 'dsh-absent', installed: false }),
+      ],
+    }, {}, { 'plugins.tab:discover': (_view, owner) => { tab = owner as PluginTabProps; return <span>Discover body</span> } })
+    setTabs([{ id: 'discover', label: 'Discover' }])
+    fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
+    expect(tab?.installedCount).toBe(2)
+    const open = tab?.installedBundle?.('dsh-open')
+    expect(open).toMatchObject({ enabled: false, disabled: false })
+    expect(open).not.toHaveProperty('title')
+    open?.setEnabled(true)
+    expect(actions.setEnabled).toHaveBeenCalledWith('dsh-open', true)
+    expect(tab?.installedBundle?.('dsh-protected')?.disabled).toBe(true)
+    expect(tab?.installedBundle?.('dsh-protected')?.title).toBeTruthy()
+    expect(tab?.installedBundle?.('dsh-absent')).toBeUndefined()
+    expect(tab?.installedBundle?.('dsh-unknown')).toBeUndefined()
+    set({ status: 'loading' })
+    expect(tab?.installedCount).toBeUndefined()
+  })
+
   it('keeps the Installed tab panel through loading and drops the count until the read succeeds', () => {
     const { set } = renderTab({ status: 'loading' })
     const installed = screen.getByRole('tab', { name: en.installedTab })

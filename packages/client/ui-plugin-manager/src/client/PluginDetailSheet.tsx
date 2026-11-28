@@ -30,7 +30,7 @@ export function PluginDetailSheet({ name, rows, actions, children, t, onClose }:
     for (const service of row.serviceAccess) services.add(service)
     modules.set(row.moduleName, services)
   }
-  return <Sheet open className={css.detailSheet ?? ''} title={name} closeLabel={t('detailClose')} onClose={onClose}
+  return <Sheet open className={css.detailSheet as string} title={name} closeLabel={t('detailClose')} onClose={onClose}
     footer={<>{actions}<Button variant="outline" size="sm" onClick={onClose}>{t('close')}</Button></>}>
     <div data-testid="plugin-detail-sheet">{children}</div>
     {rows === undefined ? null : <section className={css.sheetPermissions} aria-labelledby={heading}>
