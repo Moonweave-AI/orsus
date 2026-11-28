@@ -193,7 +193,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   // Metrics count what is loaded; an unreadable rule list only leaves approvals unknown.
   const countable = status === 'ready' && (source === undefined || feed.status !== 'loading')
   const ruleDetailId = `${detailId}-rule`
-  const canToggleTask = props.onSetSchedulePaused !== undefined
+  const setSchedulePaused = props.onSetSchedulePaused
+  const canToggleTask = setSchedulePaused !== undefined
   const showEmpty = settled && ruleNotice === undefined && rows.length === 0 && ruleRows.length === 0
 
   // An inactive-only filter is its own empty state: no task is inactive, rather than no task matched.
@@ -225,15 +226,10 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const shownId = selected !== undefined ? selected.id : ruleName === undefined ? undefined : `rule:${ruleSelection?.id ?? 'new'}`
   const shownName = selected !== undefined ? taskName(selected) : ruleName
   const { onShowDetail } = props
-  const closeRef = useRef<() => void>(() => {})
   useEffect(() => () => {
     drawerDirty.current = false
     setRefused(false)
   }, [shownId])
-  useEffect(() => {
-    if (onShowDetail === undefined || shownId === undefined || shownName === undefined) return
-    return onShowDetail({ id: shownId, label: shownName, close: () => { closeRef.current() } })
-  }, [onShowDetail, shownId, shownName])
 
   useEffect(() => {
     if (status !== 'ready') return
@@ -272,17 +268,22 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     }
     discardDetails()
   }
+  const closeRef = useRef(closeDetails)
   closeRef.current = closeDetails
+  useEffect(() => {
+    if (onShowDetail === undefined || shownId === undefined || shownName === undefined) return
+    return onShowDetail({ id: shownId, label: shownName, close: () => { closeRef.current() } })
+  }, [onShowDetail, shownId, shownName])
   const openRule = (id: string | undefined): void => {
     setSelectedId(null)
     setRuleSelection({ id })
   }
-  const toggleSchedule = (record: ScheduleCatalogEntry, enabled: boolean): void => {
-    const toggle = props.onSetSchedulePaused
-    if (toggle === undefined) return
+  const toggleSchedule = (
+    setPaused: NonNullable<typeof setSchedulePaused>, record: ScheduleCatalogEntry, enabled: boolean,
+  ): void => {
     setWriteError(null)
     setPendingSchedules(current => new Set([...current, record.id]))
-    void toggle(record, !enabled).then(setWriteError, () => { setWriteError(t('catalog.scheduleUpdateFailed')) })
+    void setPaused(record, !enabled).then(setWriteError, () => { setWriteError(t('catalog.scheduleUpdateFailed')) })
       .finally(() => { setPendingSchedules((current) => {
         const next = new Set(current)
         next.delete(record.id)
@@ -311,7 +312,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         {!canToggleTask || selected.status !== 'active' ? null : <label className={editorCss.enable}>
           <span>{t('editor.enabled')}</span>
           <Switch label={t('editor.enabled')} checked={selected.paused !== true}
-            disabled={pendingSchedules.has(selected.id)} onChange={(enabled) => { toggleSchedule(selected, enabled) }} />
+            disabled={pendingSchedules.has(selected.id)} onChange={(enabled) => { toggleSchedule(setSchedulePaused, selected, enabled) }} />
         </label>}
       </>,
     } : { onClose: closeDetails }}
@@ -513,7 +514,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                       {!canToggleTask || record.status !== 'active' ? null : <Switch className={css.rowSwitch}
                         label={t('catalog.scheduleToggle', { title: taskName(record) })} checked={record.paused !== true}
                         disabled={pendingSchedules.has(record.id)}
-                        onChange={(enabled) => { toggleSchedule(record, enabled) }} />}
+                        onChange={(enabled) => { toggleSchedule(setSchedulePaused, record, enabled) }} />}
                     </li>
                   )
                 })}

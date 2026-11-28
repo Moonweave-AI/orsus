@@ -142,7 +142,6 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
     }
     onClose()
   }
-  const cancel = (): void => { if (!savingRef.current) onClose() }
   const save = async (): Promise<void> => {
     if (savingRef.current || failure === 'unconfirmed') return
     if (title.trim() === '' || prompt.trim() === '' || (timing.frequency === 'weekly' && timing.selectedDays.length === 0)) {
@@ -178,7 +177,7 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
   return <Sheet open className={css.sheet ?? ''} title={t('editor.new')} description={t('editor.description')}
     closeLabel={t('detail.close')} onClose={close}
     footer={<div className={css.footer}>
-      <Button type="button" disabled={saving} onClick={cancel}>{t('rule.cancel')}</Button>
+      <Button type="button" disabled={saving} onClick={() => { onClose() }}>{t('rule.cancel')}</Button>
       <Button type="submit" form={formId} variant="primary" disabled={saving || failure === 'unconfirmed'}>
         {t(saving ? 'rule.saving' : 'editor.create')}
       </Button>
