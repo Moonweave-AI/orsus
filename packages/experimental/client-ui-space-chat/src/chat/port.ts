@@ -10,6 +10,8 @@ import type {
   ChatEscalateRequest, ChatEscalateResult, ChatFreezeRequest, ChatFreezeResult, ChatPostRequest, ChatPostResult,
   ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatRunReply, ChatRunReplyRequest,
   ChatTimeline, ChatTimelineRequest, ChatOpenDirectRequest, ChatWorkContext, ChatWorkContextRequest,
+  ChatCreateGroupRequest, ChatGroupMemberRequest, ChatPreference, ChatPreferenceRequest, ChatSearchRequest, ChatSearchResult,
+  ChatStopHandoffRequest, ChatStopRequest, ChatStopResult, ChatUpdateGroupRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -36,6 +38,70 @@ export interface SpaceChatPort {
    * @returns the conversation, or the failure the controller reported.
    */
   openDirect(request: ChatOpenDirectRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Create a group with a stated outcome and a lead agent.
+   * @param request - name, outcome, lead, and recipients.
+   * @param signal - cancels the call before the group is stored.
+   * @returns the group, or the failure the controller reported.
+   */
+  createGroup(request: ChatCreateGroupRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Change a group's name, outcome, or lead.
+   * @param request - group and changed fields.
+   * @param signal - cancels the call before the change is stored.
+   * @returns the group after the change, or the failure.
+   */
+  updateGroup(request: ChatUpdateGroupRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Add a member to a group.
+   * @param request - group and member.
+   * @param signal - cancels the call before the member is stored.
+   * @returns the group after the change, or the failure.
+   */
+  addMember(request: ChatGroupMemberRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Remove a member from a group.
+   * @param request - group and member.
+   * @param signal - cancels the call before the removal is stored.
+   * @returns the group after the change, or the failure.
+   */
+  removeMember(request: ChatGroupMemberRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Pin, unpin, hide, or unhide a conversation for the signed-in member.
+   * @param request - conversation and flags.
+   * @param signal - cancels the call before the flags are stored.
+   * @returns the stored flags, or the failure.
+   */
+  setPreference(request: ChatPreferenceRequest, signal?: AbortSignal): Promise<RemoteResult<ChatPreference>>
+
+  /**
+   * Cancel the running turns of one agent or every agent of a conversation.
+   * @param request - conversation and optional resident.
+   * @param signal - cancels the call before agents are cancelled.
+   * @returns the agents that were running, or the failure.
+   */
+  stopAgents(request: ChatStopRequest, signal?: AbortSignal): Promise<RemoteResult<ChatStopResult>>
+
+  /**
+   * Freeze one agent-to-agent exchange of a group.
+   * @param request - group and exchange thread.
+   * @param signal - cancels the call before the freeze.
+   * @returns the thread state, or the failure.
+   */
+  stopHandoff(request: ChatStopHandoffRequest, signal?: AbortSignal): Promise<RemoteResult<ChatFreezeResult>>
+
+  /**
+   * Search messages of every conversation the member belongs to.
+   * @param request - query text.
+   * @param signal - cancels the search.
+   * @returns the newest matches, or the failure.
+   */
+  searchMessages(request: ChatSearchRequest, signal?: AbortSignal): Promise<RemoteResult<ChatSearchResult>>
 
   /**
    * Quote messages the signed-in member can read, for a new work Session.

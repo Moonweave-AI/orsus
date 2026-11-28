@@ -35,9 +35,9 @@ it('groups retained messages by local date and lets the member close the roster 
   const toggle = screen.getByRole('button', { name: memberLabel })
   fireEvent.click(toggle)
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
-  const roster = screen.getByRole('complementary', { name: memberLabel })
+  const roster = screen.getByRole('complementary', { name: en['details.title'] })
   expect(within(roster).getByText('Analyst')).toBeTruthy()
-  fireEvent.click(within(roster).getByRole('button', { name: en['member.close'] }))
+  fireEvent.click(within(roster).getByRole('button', { name: en['details.hide'] }))
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
 })
 

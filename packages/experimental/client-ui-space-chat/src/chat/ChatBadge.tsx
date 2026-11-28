@@ -45,5 +45,5 @@ export function ChatBadge({ port, memberAccess, changes, t }: Props) {
     return () => { lifetime.abort() }
   }, [port, lease, changes])
   if (observed === undefined || lease === undefined || lease.aborted || observed.lease !== lease || observed.count === 0) return null
-  return <span title={t('channel.unread', { count: observed.count })}>{new Intl.NumberFormat().format(observed.count)}</span>
+  return <span title={t('channel.unread', { count: observed.count })}>{new Intl.NumberFormat(t('locale.tag')).format(observed.count)}</span>
 }

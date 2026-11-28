@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。置顶和隐藏标记按成员存于 `chat_preference`。
+
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 
 ```yaml

@@ -5304,6 +5304,9 @@ importers:
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../ui-layout
+      '@moonweaveai/dsh-client-ui-plugin-manager':
+        specifier: workspace:*
+        version: link:../ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../ui-primitives
@@ -5782,6 +5785,12 @@ importers:
       '@moonweaveai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-plugin-manager':
+        specifier: workspace:*
+        version: link:../ui-plugin-manager
+      '@moonweaveai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
       '@moonweaveai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../ui-renderer
@@ -9353,6 +9362,9 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/dsh-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
@@ -9815,6 +9827,9 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      open-bot-avatar:
+        specifier: 0.5.2
+        version: 0.5.2
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -25787,6 +25802,9 @@ packages:
   oniguruma-to-es@4.3.6:
     resolution: {integrity: sha512-csuQ9x3Yr0cEIs/Zgx/OEt9iBw9vqIunAPQkx19R/fiMq2oGVTgcMqO/V3Ybqefr1TBvosI6jU539ksaBULJyA==}
 
+  open-bot-avatar@0.5.2:
+    resolution: {integrity: sha512-JjSYD9Bd5M6dSKOTr+eD7T3v4Ef9ErxYmTE3UCmSPSLLqsqq4yss3SvYEk8STTq4qEHfJGJYsjg3Dalct6Vphw==}
+
   open@11.0.4:
     resolution: {integrity: sha512-++Zlftm0kVLPmzC06t6epuWmcRMDbI4z5P3NNX979WA/k23+NtSOynEGzsVfZwguKw2mi5umVgnBlJQMwRz4Pg==}
     engines: {node: '>=20'}
@@ -34170,6 +34188,8 @@ snapshots:
       oniguruma-parser: 0.12.2
       regex: 6.1.0
       regex-recursion: 6.0.2
+
+  open-bot-avatar@0.5.2: {}
 
   open@11.0.4:
     dependencies:

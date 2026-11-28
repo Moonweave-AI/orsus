@@ -30,6 +30,8 @@ export function channel(patch: Patch<ChatChannelView> = {}): ChatChannelView {
     projection: true,
     canConvert: true,
     unreadCount: 0,
+    pinned: false,
+    hidden: false,
     ...patch,
   })
 }
@@ -50,11 +52,13 @@ export function message(patch: Patch<ChatMessageView> = {}): ChatMessageView {
 }
 
 export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
-  return { generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], contacts: [], channels: [channel()], ...patch }
+  return {
+    generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], maxGroupRecipients: 6, contacts: [], channels: [channel()], ...patch,
+  }
 }
 
 export function timeline(patch: Partial<ChatTimeline> = {}): ChatTimeline {
-  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, ...patch }
+  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, handoffs: [], ...patch }
 }
 
 export function ok<T>(value: T): RemoteResult<T> {
@@ -80,6 +84,15 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     createChannel: vi.fn<SpaceChatPort['createChannel']>(patch.createChannel ?? (() => Promise.resolve(ok(channel({ id: 'chan-new' }))))),
     openDirect: vi.fn<SpaceChatPort['openDirect']>(patch.openDirect
       ?? (() => Promise.resolve(ok(channel({ id: 'chan-dm', name: ANALYST.name, kind: 'dm', scopeKind: 'dm', members: [ME, ANALYST] }))))),
+    createGroup: vi.fn<SpaceChatPort['createGroup']>(patch.createGroup
+      ?? (() => Promise.resolve(ok(channel({ id: 'chan-group', kind: 'group', scopeKind: 'group', group: { outcome: 'Ship', leadId: ANALYST.id } }))))),
+    updateGroup: vi.fn<SpaceChatPort['updateGroup']>(patch.updateGroup ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
+    addMember: vi.fn<SpaceChatPort['addMember']>(patch.addMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
+    removeMember: vi.fn<SpaceChatPort['removeMember']>(patch.removeMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
+    setPreference: vi.fn<SpaceChatPort['setPreference']>(patch.setPreference ?? (() => Promise.resolve(ok({ pinned: true, hidden: false })))),
+    stopAgents: vi.fn<SpaceChatPort['stopAgents']>(patch.stopAgents ?? (() => Promise.resolve(ok({ stopped: [] })))),
+    stopHandoff: vi.fn<SpaceChatPort['stopHandoff']>(patch.stopHandoff ?? (() => Promise.resolve(ok({ threadId: 'thread-1', threadState: 'frozen' as const })))),
+    searchMessages: vi.fn<SpaceChatPort['searchMessages']>(patch.searchMessages ?? (() => Promise.resolve(ok({ items: [], hasMore: false })))),
     workContext: vi.fn<SpaceChatPort['workContext']>(patch.workContext ?? (() => Promise.resolve(ok({ prompt: '[CHAT CONTEXT]\n\n' })))),
     markRead: vi.fn<SpaceChatPort['markRead']>(patch.markRead ?? (() => Promise.resolve(ok({ unreadCount: 0 })))),
     listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [] })))),

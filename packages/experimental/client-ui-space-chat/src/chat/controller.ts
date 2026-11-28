@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   SpaceChatError, ChannelId, ChatMessageId, frameChatContext,
-  type ChatChannel, type ChatContextMessage, type ChatDelivery, type ChatDirect, type ChatMessage,
+  type ChatChannel, type ChatContextMessage, type ChatDelivery, type ChatDirect, type ChatMessage, type ChatPreference as StoredPreference,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
@@ -22,7 +22,9 @@ import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
 import { channelReply } from './run-reply.ts'
 import type {
   ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatRefView, ChatCardView, ChatChannelList,
-  ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
+  ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest, ChatCreateGroupRequest, ChatGroupMemberRequest,
+  ChatHandoffView, ChatPreference, ChatPreferenceRequest, ChatSearchRequest, ChatSearchResult, ChatStopHandoffRequest, ChatStopRequest,
+  ChatStopResult, ChatUpdateGroupRequest,
   ChatDeliveryView, ChatEscalateRequest, ChatFreezeRequest, ChatMarkReadRequest, ChatMarkReadResult, ChatMemberView,
   ChatMessageView, ChatPostRequest,
   ChatPostResult, ChatReassignRequest, ChatReassignResult, ChatFreezeResult, ChatEscalateResult, ChatTimeline,
@@ -102,7 +104,10 @@ export class SpaceChatController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const actor = actorOf(member)
-    const [channels, unread] = await this.guard(() => [this.ctx.spaceChat.channels(actor), this.ctx.spaceChat.unreadCounts(actor)] as const)
+    const [channels, unread, preferences, latest] = await this.guard(() => [
+      this.ctx.spaceChat.channels(actor), this.ctx.spaceChat.unreadCounts(actor),
+      this.ctx.spaceChat.preferences(actor), this.ctx.spaceChat.latestMessages(actor),
+    ] as const)
     signal.throwIfAborted()
     this.assertCurrentMember(member)
     const candidates = this.channelCandidates(member)
@@ -111,7 +116,10 @@ export class SpaceChatController extends TypertRemoteService {
       contacts: this.contacts(candidates, await this.guard(() => this.ctx.spaceChat.directs(actor))),
       generatedAt: new Date().getTime(),
       viewerId: member.principalId,
-      channels: channels.map(channel => this.channelView(channel, member, unread.get(channel.id) ?? 0)),
+      maxGroupRecipients: this.ctx.spaceChat.groupLimits().maxGroupRecipients,
+      channels: channels.map(channel => this.channelView(
+        channel, member, unread.get(channel.id) ?? 0, preferences.get(channel.id), latest.get(channel.id),
+      )),
     }
   }
 
@@ -197,6 +205,172 @@ export class SpaceChatController extends TypertRemoteService {
       ? { kind: 'agent', resident: ResidentId(contact.id) } : { kind: 'human', principal: contact.id })
   }
 
+
+  /**
+   * Create a group of 2 to the configured cap of recipients, each from the caller's Space, with a stated outcome and a
+   * lead agent.
+   * @param request - name, outcome, lead resident id, and recipients.
+   * @param signal - cancels the call before the group is stored.
+   * @returns the created group.
+   */
+  @Remote
+  async createGroup(request: ChatCreateGroupRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const name = requireText(request, 'name', 80)
+    const outcome = requireText(request, 'outcome', 280)
+    const leadId = requireText(request, 'leadId', 256)
+    if (!Array.isArray(request.members)) throw invalidRequest('members')
+    const members = request.members.map(row => this.candidateRef(member, row))
+    const created = await this.guard(() => this.ctx.spaceChat.createGroup(
+      actorOf(member), { name, outcome, lead: ResidentId(leadId), members },
+    ))
+    return this.channelView(created, member, 0)
+  }
+
+  /**
+   * Change a group's name, outcome, or lead agent.
+   * @param request - group and the fields to replace.
+   * @param signal - cancels the call before the change is stored.
+   * @returns the group after the change.
+   */
+  @Remote
+  async updateGroup(request: ChatUpdateGroupRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const field = (key: 'name' | 'outcome' | 'leadId', max: number): string | undefined =>
+      request[key] === undefined ? undefined : requireText(request, key, max)
+    const name = field('name', 80)
+    const outcome = field('outcome', 280)
+    const leadId = field('leadId', 256)
+    const updated = await this.guard(() => this.ctx.spaceChat.updateGroup(channelId, {
+      ...(name === undefined ? {} : { name }), ...(outcome === undefined ? {} : { outcome }),
+      ...(leadId === undefined ? {} : { lead: ResidentId(leadId) }),
+    }, actorOf(member)))
+    return this.channelView(updated, member, this.ctx.spaceChat.unreadCounts(actorOf(member)).get(updated.id) ?? 0)
+  }
+
+  /**
+   * Add a person or agent of the caller's Space to a group.
+   * @param request - group and member.
+   * @param signal - cancels the call before the member is stored.
+   * @returns the group after the change.
+   */
+  @Remote
+  async addMember(request: ChatGroupMemberRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const ref = this.candidateRef(member, request.member)
+    const updated = await this.guard(() => this.ctx.spaceChat.addMember(channelId, ref, actorOf(member)))
+    return this.channelView(updated, member, this.ctx.spaceChat.unreadCounts(actorOf(member)).get(updated.id) ?? 0)
+  }
+
+  /**
+   * Remove a member from a group. The lead and the third-to-last member stay.
+   * @param request - group and member.
+   * @param signal - cancels the call before the removal is stored.
+   * @returns the group after the change.
+   */
+  @Remote
+  async removeMember(request: ChatGroupMemberRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const kind = (request.member as { kind?: unknown } | null)?.kind
+    const id = (request.member as { id?: unknown } | null)?.id
+    if ((kind !== 'agent' && kind !== 'human') || typeof id !== 'string' || id === '') throw invalidRequest('member')
+    const ref: MemberRef = kind === 'agent' ? { kind, resident: ResidentId(id) } : { kind, principal: id }
+    const updated = await this.guard(() => this.ctx.spaceChat.removeMember(channelId, ref, actorOf(member)))
+    return this.channelView(updated, member, this.ctx.spaceChat.unreadCounts(actorOf(member)).get(updated.id) ?? 0)
+  }
+
+  /**
+   * Pin, unpin, hide, or unhide a conversation for the caller only.
+   * @param request - conversation and the flags to change.
+   * @param signal - cancels the call before the preference is stored.
+   * @returns the stored flags.
+   */
+  @Remote
+  async setPreference(request: ChatPreferenceRequest, signal: AbortSignal): Promise<ChatPreference> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const flags = { pinned: request.pinned, hidden: request.hidden }
+    if (Object.values(flags).some(value => value !== undefined && typeof value !== 'boolean')) throw invalidRequest('preference')
+    return this.guard(() => this.ctx.spaceChat.setPreference(channelId, {
+      ...(flags.pinned === undefined ? {} : { pinned: flags.pinned }), ...(flags.hidden === undefined ? {} : { hidden: flags.hidden }),
+    }, actorOf(member)))
+  }
+
+  /**
+   * Cancel the running turns of one agent, or of every agent, in a conversation. A new turn the member starts later is
+   * unaffected.
+   * @param request - conversation and optional resident.
+   * @param signal - cancels the call before agents are cancelled.
+   * @returns the agents whose turn was running.
+   */
+  @Remote
+  async stopAgents(request: ChatStopRequest, signal: AbortSignal): Promise<ChatStopResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const residentId = request.residentId === undefined ? undefined : ResidentId(requireText(request, 'residentId', 256))
+    const stopped = await this.guard(() => this.ctx.spaceChat.stopAgents(channelId, actorOf(member), residentId))
+    return { stopped: stopped.map(resident => this.memberView({ kind: 'agent', resident })) }
+  }
+
+  /**
+   * Freeze one agent-to-agent exchange shown in a group.
+   * @param request - group and exchange thread.
+   * @param signal - cancels the call before the freeze.
+   * @returns the thread id and its state.
+   */
+  @Remote
+  async stopHandoff(request: ChatStopHandoffRequest, signal: AbortSignal): Promise<ChatFreezeResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const threadId = requireText(request, 'threadId', 256)
+    const thread = await this.guard(() => this.ctx.spaceChat.stopHandoff(channelId, threadId, actorOf(member)))
+    return { threadId: thread.id, threadState: thread.state }
+  }
+
+  /**
+   * Find messages of every conversation the calling member belongs to.
+   * @param request - query of 2 to 200 characters, matched case-insensitively.
+   * @param signal - cancels the search.
+   * @returns the newest matches up to a fixed bound.
+   */
+  @Remote
+  async searchMessages(request: ChatSearchRequest, signal: AbortSignal): Promise<ChatSearchResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const actor = actorOf(member)
+    const query = requireText(request, 'query', 200).trim().toLowerCase()
+    if (query.length < 2) throw invalidRequest('query')
+    const hits: ChatSearchResult['items'][number][] = []
+    let total = 0
+    for (const channel of await this.guard(() => this.ctx.spaceChat.channels(actor))) {
+      const view = this.channelView(channel, member, 0)
+      for (const message of await this.guard(() => this.ctx.spaceChat.messages(channel.id, actor))) {
+        const text = message.content.replace(/@agent:(\S+)/g, (token, id: string) =>
+          view.members.find(row => row.kind === 'agent' && row.id === id) === undefined ? token : `@${this.memberView({ kind: 'agent', resident: ResidentId(id) }).name}`)
+        const at = text.toLowerCase().indexOf(query)
+        if (at === -1) continue
+        total += 1
+        hits.push({
+          channelId: channel.id, channelName: view.name, messageId: message.id, author: this.memberView(message.author),
+          snippet: text.slice(Math.max(0, at - 40), at + 80), createdAt: message.createdAt,
+        })
+      }
+    }
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
+    return { items: hits.sort((left, right) => right.createdAt - left.createdAt).slice(0, SEARCH_LIMIT), hasMore: total > SEARCH_LIMIT }
+  }
+
   /**
    * Quote messages of a conversation the calling member belongs to, as draft text for a new work Session. Nothing is
    * sent to a model here: the member reviews the draft and sends it, which logs it as their message in that Session.
@@ -236,9 +410,11 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const actor = actorOf(member)
     const channel = this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
-    const [stored, unread] = await this.guard(() => [
+    const [stored, unread, handoffs, preference] = await this.guard(() => [
       this.ctx.spaceChat.messages(channel.id, actor),
       this.ctx.spaceChat.unreadCounts(actor).get(channel.id) ?? 0,
+      this.ctx.spaceChat.handoffs(channel.id, actor),
+      this.ctx.spaceChat.preferences(actor).get(channel.id),
     ] as const)
     const messages = stored.slice(-this.config.spaceChat.messageLimit)
     const projected = channel.projectionOf === undefined ? new Map<string, Projected>() : this.projected(channel)
@@ -258,9 +434,13 @@ export class SpaceChatController extends TypertRemoteService {
     this.assertCurrentMember(member)
     return {
       generatedAt: new Date().getTime(),
-      channel: this.channelView(channel, member, unread),
+      channel: this.channelView(channel, member, unread, preference, stored.at(-1)),
       messages: visible,
       truncated: stored.length > messages.length,
+      handoffs: handoffs.map((handoff): ChatHandoffView => ({
+        threadId: handoff.threadId, state: handoff.state, hops: handoff.hops,
+        from: this.memberView({ kind: 'agent', resident: handoff.from }), to: this.memberView({ kind: 'agent', resident: handoff.to }),
+      })),
     }
   }
 
@@ -608,17 +788,45 @@ export class SpaceChatController extends TypertRemoteService {
     }
   }
 
-  private channelView(channel: ChatChannel, viewer: VerifiedSpaceMember, unreadCount: number): ChatChannelView {
+  /** Resolve a request member against the Space directory, so only people and agents the caller can see are added. */
+  private candidateRef(viewer: VerifiedSpaceMember, row: unknown): MemberRef {
+    const kind = (row as { kind?: unknown } | null)?.kind
+    const id = (row as { id?: unknown } | null)?.id
+    if ((kind !== 'agent' && kind !== 'human') || typeof id !== 'string'
+      || !this.channelCandidates(viewer).some(candidate => candidate.kind === kind && candidate.id === id)) throw invalidRequest('members')
+    return kind === 'agent' ? { kind, resident: ResidentId(id) } : { kind, principal: id }
+  }
+
+  private needsYou(channel: ChatChannel, viewer: VerifiedSpaceMember): boolean {
+    const actor = actorOf(viewer)
+    if (this.ctx.spaceChat.handoffs(channel.id, actor).some(handoff => handoff.state === 'needs-you' || handoff.state === 'capped')) return true
+    const controls = this.ctx.get('residentControls')
+    return controls !== undefined && channel.members.some(member => member.kind === 'agent' && controls.frozenThreads(member.resident)
+      .some(frozen => this.ctx.residents.threads(member.resident)
+        .some(thread => thread.sessionId === frozen.sessionId && thread.topicKey === `chat:${channel.id}`)))
+  }
+
+  private channelView(
+    channel: ChatChannel, viewer: VerifiedSpaceMember, unreadCount: number, preference?: StoredPreference, latest?: ChatMessage,
+  ): ChatChannelView {
     const circle = channel.projectionOf === undefined ? undefined : this.ctx.org.circle(channel.projectionOf)
     const ownSpace = channel.scope.kind === 'space' && channel.scope.ref === viewer.spaceId
     const spaceTitle = ownSpace ? this.ctx.spaceRegistry.getSpace(viewer.spaceId)?.title : undefined
     const members = channel.members.map(member => this.memberView(member))
     const direct = channel.scope.kind === 'dm' && channel.projectionOf === undefined && members.length === 2
     const peer = direct ? members.find(row => row.kind !== 'human' || row.id !== viewer.principalId) : undefined
+    const preview = latest === undefined ? undefined : latest.content.replace(/@agent:(\S+)/g, (token, id: string) =>
+      members.find(row => row.kind === 'agent' && row.id === id) === undefined ? token : `@${this.memberView({ kind: 'agent', resident: ResidentId(id) }).name}`)
     return {
       id: channel.id,
-      kind: peer === undefined ? 'channel' : 'dm',
-      name: peer?.name ?? circle?.name ?? spaceTitle ?? channel.scope.ref,
+      kind: channel.group === undefined ? peer === undefined ? 'channel' : 'dm' : 'group',
+      name: channel.group?.name ?? peer?.name ?? circle?.name ?? spaceTitle ?? channel.scope.ref,
+      ...(channel.group === undefined ? {} : { group: { outcome: channel.group.outcome, leadId: channel.group.lead } }),
+      pinned: preference?.pinned ?? false,
+      hidden: preference?.hidden ?? false,
+      needsYou: this.needsYou(channel, viewer),
+      ...(latest === undefined ? {} : { lastAt: latest.createdAt }),
+      ...(preview === undefined ? {} : { lastPreview: preview.slice(0, 120) }),
       ...(channel.topic === undefined ? {} : { topic: channel.topic }),
       scopeKind: channel.scope.kind,
       members,
@@ -638,8 +846,10 @@ export class SpaceChatController extends TypertRemoteService {
       if (thread === undefined) return []
       const controls = this.ctx.get('residentControls')
       const frozen = controls?.frozenThreads(run.resident).find(row => row.sessionId === run.sessionId)
+      const inGroup = this.ctx.spaceChat.channel(message.channelId, actorOf(viewer))?.group !== undefined
+      // Approvals and secret requests stay in the agent's own direct message and the Inbox, never in a group.
       return [{ sessionId: thread.sessionId, resident: this.memberView({ kind: 'agent', resident: run.resident }),
-        canApprove: run.via === 'direct' && frozen === undefined,
+        canApprove: run.via === 'direct' && frozen === undefined && !inGroup,
         ...(run.via === 'duty' && this.ctx.get('sessionPersistence') !== undefined ? { scopedReply: true } : {}),
         ...(controls !== undefined && resident.state !== 'archived'
           && this.canEditPersona(resident.charter.personaPage.pageId, viewer) ? { canManage: true } : {}),
@@ -764,6 +974,9 @@ export class SpaceChatController extends TypertRemoteService {
     }
   }
 }
+
+/** Most search matches one call returns. */
+const SEARCH_LIMIT = 30
 
 function selectedFiles(value: unknown): readonly ChatFileInput[] {
   if (value === undefined) return []

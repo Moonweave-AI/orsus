@@ -77,6 +77,17 @@ function fixture(options: Options = {}) {
     messages: vi.fn(() => options.messages ?? []),
     unreadCounts: vi.fn(() => new Map([['chan-1', 3]])),
     directs: vi.fn(() => options.directs ?? []),
+    preferences: vi.fn(() => new Map()),
+    latestMessages: vi.fn(() => new Map()),
+    handoffs: vi.fn(() => []),
+    groupLimits: vi.fn(() => ({ maxGroupRecipients: 6, maxHandoffHops: 4 })),
+    createGroup: vi.fn(),
+    updateGroup: vi.fn(),
+    addMember: vi.fn(),
+    removeMember: vi.fn(),
+    setPreference: vi.fn(),
+    stopHandoff: vi.fn(),
+    stopAgents: vi.fn(),
     openDirect: vi.fn(),
     markRead: vi.fn(async (_channelId: string, _through: string, _actor: ReturnType<typeof human>, authorize: () => void) => {
       authorize()
@@ -193,7 +204,7 @@ describe('channels', () => {
     expect(view.viewerId).toBe(ME)
     expect(view.channels[0]).toEqual({
       id: 'chan-1', kind: 'channel', name: 'Product engineering', scopeKind: 'space', projection: true, canConvert: true,
-      unreadCount: 3,
+      unreadCount: 3, pinned: false, hidden: false, needsYou: false,
       members: [
         { kind: 'human', id: ME, name: 'Mika' },
         { kind: 'agent', id: 'r1', name: 'Analyst' },
@@ -670,5 +681,130 @@ describe('work session context', () => {
     })
     await expect(revoked.controller.workContext({ channelId: 'chan-1' }, signal()))
       .rejects.toMatchObject({ code: 'space-chat/unauthenticated' })
+  })
+})
+
+describe('groups, preferences, stopping, and search', () => {
+  const invalid = (reason: string): unknown => expect.objectContaining({ code: 'space-chat/invalid-request', details: { reason } })
+  const people = {
+    principals: { [ME]: 'Mika', ada: 'Ada' },
+    spaceMembers: [{ principalId: ME, status: 'active' }, { principalId: 'ada', status: 'active' }],
+  }
+  const group = (patch: Record<string, unknown> = {}) => chatChannel({
+    id: 'chan-g', scope: { kind: 'group', ref: 'g1' }, projectionOf: undefined, members: [human(ME), agent('r1'), agent('r2')],
+    group: { name: 'Release', outcome: 'Ship it', lead: 'r1' }, ...patch,
+  })
+
+  it('creates a group with a name, an outcome, a lead, and recipients of the Space only', async () => {
+    const { controller, spaceChat } = fixture(people)
+    spaceChat.createGroup.mockResolvedValue(group())
+    const view = await controller.createGroup({
+      name: 'Release', outcome: 'Ship it', leadId: 'r1', members: [{ kind: 'agent', id: 'r1' }, { kind: 'human', id: 'ada' }],
+    }, signal())
+    expect(view).toMatchObject({ id: 'chan-g', kind: 'group', name: 'Release', group: { outcome: 'Ship it', leadId: 'r1' } })
+    expect(spaceChat.createGroup).toHaveBeenCalledWith(human(ME), {
+      name: 'Release', outcome: 'Ship it', lead: 'r1', members: [agent('r1'), human('ada')],
+    })
+    const base = { name: 'x', outcome: 'y', leadId: 'r1', members: [{ kind: 'agent' as const, id: 'r1' }] }
+    await expect(controller.createGroup({ ...base, name: ' ' }, signal())).rejects.toEqual(invalid('name'))
+    await expect(controller.createGroup({ ...base, members: 'r1' as never }, signal())).rejects.toEqual(invalid('members'))
+    await expect(controller.createGroup({ ...base, members: [{ kind: 'agent', id: 'outside' }] }, signal())).rejects.toEqual(invalid('members'))
+  })
+
+  it('updates only the fields the request names', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.updateGroup.mockResolvedValue(group())
+    await controller.updateGroup({ channelId: 'chan-g', outcome: 'Ship it' }, signal())
+    expect(spaceChat.updateGroup).toHaveBeenLastCalledWith('chan-g', { outcome: 'Ship it' }, human(ME))
+    await controller.updateGroup({ channelId: 'chan-g', name: 'Release', leadId: 'r2' }, signal())
+    expect(spaceChat.updateGroup).toHaveBeenLastCalledWith('chan-g', { name: 'Release', lead: 'r2' }, human(ME))
+    await expect(controller.updateGroup({ channelId: 'chan-g', name: ' ' }, signal())).rejects.toEqual(invalid('name'))
+  })
+
+  it('adds a member of the Space and removes any member, refusing unknown rows', async () => {
+    const { controller, spaceChat } = fixture(people)
+    spaceChat.addMember.mockResolvedValue(group())
+    spaceChat.removeMember.mockResolvedValue(group())
+    await controller.addMember({ channelId: 'chan-g', member: { kind: 'human', id: 'ada' } }, signal())
+    expect(spaceChat.addMember).toHaveBeenCalledWith('chan-g', human('ada'), human(ME))
+    await expect(controller.addMember({ channelId: 'chan-g', member: { kind: 'human', id: 'nobody' } }, signal())).rejects.toEqual(invalid('members'))
+    await controller.removeMember({ channelId: 'chan-g', member: { kind: 'agent', id: 'r2' } }, signal())
+    expect(spaceChat.removeMember).toHaveBeenLastCalledWith('chan-g', agent('r2'), human(ME))
+    await controller.removeMember({ channelId: 'chan-g', member: { kind: 'human', id: 'ada' } }, signal())
+    expect(spaceChat.removeMember).toHaveBeenLastCalledWith('chan-g', human('ada'), human(ME))
+    for (const member of [null, { kind: 'bot', id: 'x' }, { kind: 'agent', id: '' }, { kind: 'agent' }]) {
+      await expect(controller.removeMember({ channelId: 'chan-g', member: member as never }, signal())).rejects.toEqual(invalid('member'))
+    }
+  })
+
+  it('stores pin and hide flags and refuses other values', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.setPreference.mockResolvedValue({ pinned: true, hidden: false })
+    await expect(controller.setPreference({ channelId: 'chan-1', pinned: true }, signal())).resolves.toEqual({ pinned: true, hidden: false })
+    expect(spaceChat.setPreference).toHaveBeenLastCalledWith('chan-1', { pinned: true }, human(ME))
+    await controller.setPreference({ channelId: 'chan-1', hidden: true }, signal())
+    expect(spaceChat.setPreference).toHaveBeenLastCalledWith('chan-1', { hidden: true }, human(ME))
+    await expect(controller.setPreference({ channelId: 'chan-1', pinned: 'yes' as never }, signal())).rejects.toEqual(invalid('preference'))
+  })
+
+  it('stops one agent or all agents and names the agents that were running', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.stopAgents.mockResolvedValue(['r1'])
+    await expect(controller.stopAgents({ channelId: 'chan-1' }, signal())).resolves.toEqual({ stopped: [{ kind: 'agent', id: 'r1', name: 'Analyst' }] })
+    expect(spaceChat.stopAgents).toHaveBeenLastCalledWith('chan-1', human(ME), undefined)
+    await controller.stopAgents({ channelId: 'chan-1', residentId: 'r2' }, signal())
+    expect(spaceChat.stopAgents).toHaveBeenLastCalledWith('chan-1', human(ME), 'r2')
+  })
+
+  it('freezes one exchange and returns its state', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.stopHandoff.mockResolvedValue({ id: 'thread-1', state: 'frozen' })
+    await expect(controller.stopHandoff({ channelId: 'chan-g', threadId: 'thread-1' }, signal())).resolves.toEqual({ threadId: 'thread-1', threadState: 'frozen' })
+    expect(spaceChat.stopHandoff).toHaveBeenCalledWith('chan-g', 'thread-1', human(ME))
+  })
+
+  it('searches the messages of the member newest first, resolving mentions, and says when more exist', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.messages.mockImplementation(() => [
+      stored('m1', { content: 'Ship @agent:r1 the release today', createdAt: 5 }),
+      stored('m2', { content: 'Unrelated', createdAt: 6 }),
+      stored('m3', { content: 'release @agent:ghost', createdAt: 9 }),
+    ])
+    const found = await controller.searchMessages({ query: ' Release ' }, signal())
+    expect(found.hasMore).toBe(false)
+    expect(found.items.map(item => [item.messageId, item.channelName])).toEqual([['m3', 'Product engineering'], ['m1', 'Product engineering']])
+    expect(found.items[1]?.snippet).toBe('Ship @Analyst the release today')
+    expect(found.items[0]?.snippet).toBe('release @agent:ghost')
+    await expect(controller.searchMessages({ query: 'a' }, signal())).rejects.toEqual(invalid('query'))
+    const many = Array.from({ length: 31 }, (_, index) => stored(`n${String(index)}`, { content: 'release', createdAt: index }))
+    spaceChat.messages.mockImplementation(() => many)
+    const capped = await controller.searchMessages({ query: 'release' }, signal())
+    expect(capped.hasMore).toBe(true)
+    expect(capped.items).toHaveLength(30)
+  })
+
+  it('lists groups, pins, hides, previews, and needs-you marks from handoffs and frozen threads', async () => {
+    const { controller, spaceChat, ctx } = fixture({ channels: [group(), chatChannel()], residentThreads: [
+      { residentId: 'r1', sessionId: 's-1', topicKey: 'chan-g' }, { residentId: 'r1', sessionId: 's-1', topicKey: 'chat:chan-g' },
+    ] })
+    spaceChat.preferences.mockReturnValue(new Map([['chan-g', { pinned: true, hidden: false }]]))
+    spaceChat.latestMessages.mockReturnValue(new Map([['chan-g', stored('m9', { content: 'ping @agent:r1', createdAt: 77, channelId: 'chan-g' })]]))
+    spaceChat.handoffs.mockImplementation((channelId: string) => channelId === 'chan-g' ? [{ state: 'working' }] : [])
+    ctx.provide('residentControls', { frozenThreads: (id: string) => id === 'r1' ? [{ sessionId: 's-1' }] : [] } as never)
+    const view = await controller.listChannels(signal())
+    expect(view.channels[0]).toMatchObject({ kind: 'group', pinned: true, hidden: false, needsYou: true, lastAt: 77, lastPreview: 'ping @Analyst' })
+    expect(view.channels[1]).toMatchObject({ needsYou: false })
+    spaceChat.handoffs.mockImplementation(() => [{ state: 'capped' }])
+    expect((await controller.listChannels(signal())).channels.every(row => row.needsYou)).toBe(true)
+  })
+
+  it('shows the exchanges of a group in its timeline', async () => {
+    const { controller, spaceChat } = fixture({ channel: group() })
+    spaceChat.handoffs.mockReturnValue([{ threadId: 'thread-1', state: 'asking', hops: 2, from: 'r1', to: 'r2' }])
+    const timeline = await controller.getTimeline({ channelId: 'chan-g' }, signal())
+    expect(timeline.handoffs).toEqual([{
+      threadId: 'thread-1', state: 'asking', hops: 2,
+      from: { kind: 'agent', id: 'r1', name: 'Analyst' }, to: { kind: 'agent', id: 'r2', name: 'r2' },
+    }])
   })
 })

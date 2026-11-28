@@ -27,6 +27,8 @@ Channels can carry a topic. Messages keep the resident and native Session identi
 <a id="use-this-package"></a>
 ## Use this package
 
+A group has a name, a stated outcome, and a lead agent: a message without a mention goes to the lead, `@agent` and replies go to the named or quoted agent, handoffs between agents are derived from bus threads and stop at `maxHandoffHops`, and approvals, secrets, and drafts never enter a group. `maxGroupRecipients` (2 to 12, default 6) caps recipients. Pin and hide flags are stored per member in `chat_preference`.
+
 Mount this package with `ctx.residents`, `ctx.agentBus`, and `ctx.storageDomain`. `ctx.duties` and `ctx.spaceRegistry` are optional.
 
 ```yaml

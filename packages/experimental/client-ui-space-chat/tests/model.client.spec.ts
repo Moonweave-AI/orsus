@@ -9,8 +9,8 @@ describe('formatting', () => {
     const day = new Date(2026, 10, 12, 18, 0, 45).getTime()
     const same = new Date(2026, 10, 12, 9, 5, 30).getTime()
     const other = new Date(2026, 10, 11, 9, 5, 30).getTime()
-    expect(formatTime(same, day)).toBe(new Date(same).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit' }))
-    expect(formatTime(other, day)).toBe(new Date(other).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
+    expect(formatTime(same, day, 'en')).toBe(new Date(same).toLocaleString('en', { hour: 'numeric', minute: '2-digit' }))
+    expect(formatTime(other, day, 'en')).toBe(new Date(other).toLocaleString('en', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
   })
 })
 

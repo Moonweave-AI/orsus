@@ -46,13 +46,10 @@ describe('channels', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['panel'])
     const open = screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })
     expect(open.getAttribute('aria-current')).toBe('true')
-    expect(within(open).getByText(en['channel.projection'])).toBeTruthy()
-    expect(within(open).getByText(en['channel.scope.space'])).toBeTruthy()
-    expect(within(open).getByText(en['channel.members'].replace('{count}', '3'))).toBeTruthy()
+    expect(open.getAttribute('title')).toBe(`${en['channel.scope.space']} · ${en['channel.members'].replace('{count}', '3')}`)
     const second = screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Knowledge') })
     expect(second.getAttribute('aria-current')).toBeNull()
-    expect(within(second).queryByText(en['channel.projection'])).toBeNull()
-    expect(within(second).getByText(en['channel.scope.project'])).toBeTruthy()
+    expect(second.getAttribute('title')).toContain(en['channel.scope.project'])
     await screen.findByText('Plain text')
     expect(scripted.getTimeline).toHaveBeenCalledWith({ channelId: 'chan-1' }, expect.any(AbortSignal))
   })
@@ -80,41 +77,85 @@ describe('channels', () => {
   it('says so when the member belongs to no channel', async () => {
     await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [] }))) }))
     expect(screen.getByText(en['page.empty'])).toBeTruthy()
-    expect(screen.getByText(en['thread.pick'])).toBeTruthy()
+    expect(screen.getByText(en['list.emptyTitle'])).toBeTruthy()
   })
 
-  it('creates and opens a channel with only the members selected in the sheet', async () => {
-    const created = channel({ id: 'chan-created', name: 'release-team', topic: 'Coordinate the release', scopeKind: 'group', members: [ME, ANALYST] })
+  it('opens or reuses a direct message when the To field holds one recipient', async () => {
     const scripted = port({
       listChannels: () => Promise.resolve(ok(list({ candidates: [BUILDER, ANALYST] }))),
-      createChannel: () => Promise.resolve(ok(created)),
+      openDirect: () => Promise.resolve(ok(channel({ id: 'chan-dm', name: ANALYST.name, kind: 'dm', scopeKind: 'dm', members: [ME, ANALYST] }))),
+    })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['list.new'] }))
+    const sheet = screen.getByRole('dialog', { name: en['new.title'] })
+    expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: en['new.title'] }).disabled).toBe(true)
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Analyst/ }))
+    expect(within(sheet).queryByLabelText(/Group name/)).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: en['new.dm'].replace('{name}', 'Analyst') }))
+    await waitFor(() => { expect(scripted.openDirect).toHaveBeenCalledWith({ peerKind: 'agent', peerId: ANALYST.id }, undefined) })
+    expect((await screen.findByRole('button', rowOf('Analyst'))).getAttribute('aria-current')).toBe('true')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('creates a group from two or more recipients with a name, an outcome, and a lead agent', async () => {
+    const created = channel({
+      id: 'chan-created', name: 'release', kind: 'group', scopeKind: 'group', members: [ME, ANALYST, BUILDER],
+      group: { outcome: 'Ship the release', leadId: BUILDER.id },
+    })
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ candidates: [ANALYST, BUILDER] }))),
+      createGroup: () => Promise.resolve(ok(created)),
       getTimeline: request => Promise.resolve(ok(timeline({ channel: request.channelId === created.id ? created : channel() }))),
     })
     await open(scripted)
-    fireEvent.click(screen.getByRole('button', { name: en['create.title'] }))
-    const sheet = screen.getByRole('dialog', { name: en['create.title'] })
-    const submit = within(sheet).getByRole<HTMLButtonElement>('button', { name: en['create.submit'] })
+    fireEvent.click(screen.getByRole('button', { name: en['list.new'] }))
+    const sheet = screen.getByRole('dialog', { name: en['new.title'] })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Analyst/ }))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Builder/ }))
+    const submit = within(sheet).getByRole<HTMLButtonElement>('button', { name: en['new.createGroup'] })
     expect(submit.disabled).toBe(true)
-    fireEvent.change(within(sheet).getByRole('textbox', { name: en['create.name'] }), { target: { value: 'release-team' } })
-    fireEvent.change(within(sheet).getByRole('textbox', { name: en['create.topic'] }), { target: { value: 'Coordinate the release' } })
-    fireEvent.click(within(sheet).getByText(en['create.memberPicker']))
-    fireEvent.click(within(sheet).getByRole('checkbox', { name: ANALYST.name }))
+    expect(within(sheet).getByLabelText<HTMLInputElement>(/Group name/).value).toBe('Analyst, Builder')
+    fireEvent.change(within(sheet).getByLabelText(/Group name/), { target: { value: 'release' } })
+    fireEvent.change(within(sheet).getByLabelText(/^Outcome/), { target: { value: 'Ship the release' } })
+    fireEvent.change(within(sheet).getByLabelText(en['new.lead']), { target: { value: BUILDER.id } })
     fireEvent.click(submit)
-    await waitFor(() => { expect(scripted.createChannel).toHaveBeenCalledWith({
-      scopeKind: 'group', scopeRef: 'release-team', topic: 'Coordinate the release', residentIds: [ANALYST.id], humanIds: [],
+    await waitFor(() => { expect(scripted.createGroup).toHaveBeenCalledWith({
+      name: 'release', outcome: 'Ship the release', leadId: BUILDER.id,
+      members: [{ kind: 'agent', id: ANALYST.id }, { kind: 'agent', id: BUILDER.id }],
     }, expect.any(AbortSignal)) })
-    const selected = await screen.findByRole('button', { name: 'Open release-team' })
-    expect(selected.getAttribute('aria-current')).toBe('true')
-    expect(screen.getByText('Coordinate the release')).toBeTruthy()
+    expect((await screen.findByRole('button', rowOf('release'))).getAttribute('aria-current')).toBe('true')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps the sheet open with the reason when the Host refuses the group, and caps recipients', async () => {
+    const answers = [() => Promise.resolve(rejected('group-invalid')), () => Promise.reject(new Error('offline'))]
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ candidates: [ANALYST, BUILDER], maxGroupRecipients: 2 }))),
+      createGroup: () => answers.shift()?.() ?? Promise.resolve(internal()),
+    })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['list.new'] }))
+    const sheet = screen.getByRole('dialog', { name: en['new.title'] })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Analyst/ }))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Builder/ }))
+    fireEvent.change(within(sheet).getByLabelText(/^Outcome/), { target: { value: 'Ship' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['new.createGroup'] }))
+    expect((await within(sheet).findByRole('alert')).textContent).toBe(en['reject.group-invalid'])
+    fireEvent.click(within(sheet).getByRole('button', { name: en['new.createGroup'] }))
+    await waitFor(() => { expect(within(sheet).getByRole('alert').textContent).toBe(en['error.generic']) })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['new.remove'].replace('{name}', 'Builder') }))
+    expect(within(sheet).queryByLabelText(/Group name/)).toBeNull()
   })
 
   it('hands a linked delivery to native transcript and approval slots and opens the run sheet', async () => {
     const run = { sessionId: 'sess-release', resident: ANALYST, canApprove: true }
     const delivered = message({ id: 'msg-delivered', runs: [run] })
     const scripted = port({ getTimeline: () => Promise.resolve(ok(timeline({ messages: [delivered] }))) })
-    const renderSlot = vi.fn<NonNullable<SpaceChatProps['renderSlot']>>(() => null)
-    render(<SpaceChat port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    const slots: NonNullable<SpaceChatProps['renderSlot']> = (slot, _owner, options) =>
+      slot === 'spaceChat.states' ? options?.fallback ?? null : null
+    const registry = { slots }
+    const renderSlot = vi.spyOn(registry, 'slots')
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} renderSlot={registry.slots} />)
     const button = await screen.findByRole('button', { name: en['run.open'] })
     const target = { channelId: 'chan-1', messageId: delivered.id, run }
     expect(renderSlot).toHaveBeenCalledWith('spaceChat.run', { ...target, region: 'transcript' })
@@ -141,11 +182,11 @@ describe('direct messages', () => {
     await open(port({ listChannels: () => Promise.resolve(ok(list({
       channels: [channel(), agentDm, duplicate], contacts: [{ member: ANALYST, channelId: 'chan-dm' }, { member: BUILDER }],
     }))) }))
-    const section = screen.getByRole('heading', { level: 2, name: en['page.direct'] }).closest('section') as HTMLElement
-    expect(within(section).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-      rowOf('Analyst').name, named('Builder').name, rowOf('Analyst earlier').name,
+    const section = screen.getByRole('region', { name: en['section.direct'] })
+    expect(within(section).getAllByRole('button').map(button => button.getAttribute('aria-label')).filter(label => label?.startsWith('Open') === true || label?.startsWith('Message') === true)).toEqual([
+      rowOf('Analyst').name, rowOf('Analyst earlier').name, named('Builder').name,
     ])
-    expect(within(section).getAllByText(en['member.agent'])).toHaveLength(3)
+    expect(within(section).getAllByText(en['member.agent'])).toHaveLength(1)
     expect(within(section).queryByText('Product engineering')).toBeNull()
   })
 
@@ -187,7 +228,7 @@ describe('direct messages', () => {
     })
     await open(scripted)
     fireEvent.click(screen.getByRole('button', named('Analyst')))
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.rejected'].replace('{code}', 'members-invalid'))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reject.members-invalid'])
     fireEvent.click(screen.getByRole('button', named('Analyst')))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.generic']) })
     cleanup()
@@ -221,7 +262,7 @@ describe('direct messages', () => {
     fireEvent.change(text, { target: { value: 'hello' } })
     fireEvent.keyDown(text, { key: 'Enter' })
     expect(await screen.findByText(en['delivery.skipped'].replace('{name}', 'Analyst')
-      .replace('{reason}', en['skip.dm-quiet-hours'].replace('{time}', formatDayTime(until))), { exact: false })).toBeTruthy()
+      .replace('{reason}', en['skip.dm-quiet-hours'].replace('{time}', formatDayTime(until, en['locale.tag']))), { exact: false })).toBeTruthy()
     expect(document.body.textContent).not.toContain('2026-11-11T')
   })
 })
@@ -433,7 +474,7 @@ describe('thread', () => {
     expect(screen.getByText(en['message.edited'])).toBeTruthy()
     expect(screen.getByText(en['card.ref.page'].replace('{id}', 'p9'))).toBeTruthy()
     expect(screen.getByText(en['card.ref.task'].replace('{id}', 'task-1'))).toBeTruthy()
-    expect(screen.getAllByText(formatTime(GENERATED_AT - 60_000, GENERATED_AT)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(formatTime(GENERATED_AT - 60_000, GENERATED_AT, en['locale.tag'])).length).toBeGreaterThan(0)
     expect(screen.getByRole('log', { name: en['thread.log'].replace('{name}', 'Product engineering') })).toBeTruthy()
   })
 
@@ -592,7 +633,7 @@ describe('channel switches', () => {
     slow.resolve(ok({ message: message({ id: 'sent-1', author: ME, content: 'hello' }), deliveries: [failure] }))
     const alert = await screen.findByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))
     expect(alert.getAttribute('role')).toBe('alert')
-    expect(within(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })).getByText(en['channel.deliveryBadge'])).toBeTruthy()
+    expect(within(screen.getByRole('button', { name: en['channel.open'].replace('{name}', 'Product engineering') })).getByLabelText(en['channel.deliveryBadge'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['notice.view'].replace('{name}', 'Product engineering') }))
     await screen.findByText('Plain text')
     expect(screen.queryByText(en['notice.deliveryFailed'].replace('{name}', 'Product engineering'))).toBeNull()
@@ -696,7 +737,7 @@ describe('keyboard and long timelines', () => {
 
   it('keeps one tab stop in the channel list and moves it with arrow keys, Home, and End', async () => {
     await openMany()
-    const nav = screen.getByRole('navigation', { name: en['page.channels'] })
+    const nav = screen.getByRole('navigation', { name: en['panel'] })
     expect(rows().map(node => node.tabIndex)).toEqual([0, -1, -1])
     const list = nav.querySelector('ul')!
     fireEvent.keyDown(list, { key: 'ArrowDown' })
@@ -713,7 +754,7 @@ describe('keyboard and long timelines', () => {
 
   it('ignores modified and unrelated keys and keeps selection until a row is opened', async () => {
     await openMany()
-    const list = screen.getByRole('navigation', { name: en['page.channels'] }).querySelector('ul')!
+    const list = screen.getByRole('navigation', { name: en['panel'] }).querySelector('ul')!
     fireEvent.keyDown(list, { key: 'ArrowDown', ctrlKey: true })
     fireEvent.keyDown(list, { key: 'ArrowDown', metaKey: true })
     fireEvent.keyDown(list, { key: 'ArrowDown', altKey: true })
@@ -741,8 +782,8 @@ describe('keyboard and long timelines', () => {
     expect(() => render(<SpaceChat port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
     quiet.mockRestore()
     const sheet = readFileSync(resolve(import.meta.dirname, '../src/chat/SpaceChat.module.css'), 'utf8')
-    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline:[^;]*solid/)
     expect(sheet).toContain('content-visibility: auto')
-    expect(sheet).toContain('@media (max-width')
+    expect(sheet).toContain('@container (width <')
   })
 })

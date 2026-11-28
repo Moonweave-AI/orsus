@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconCheckCircleOutlineRegular, IconEllipsisOutlineRegular, Input, Menu, MenuItemButton, Modal, Tag, Tooltip, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular, Input, Menu, MenuItemButton, Modal, Tag, Tooltip, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { MessageAttachments } from './MessageAttachments.tsx'
 import { DeliveryResults } from './DeliveryResults.tsx'
@@ -71,6 +71,7 @@ export function Message({
   onReply, quoted, nativeRuns, openReference, accessSignal, onStartWork,
 }: MessageProps): ReactNode {
   const [referenceProblem, setReferenceProblem] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>()
@@ -138,14 +139,24 @@ export function Message({
   }
 
   const runs = mentionRuns(message.content, channel.members)
+  const copy = (): void => {
+    void navigator.clipboard.writeText(runs.map(run => run.text).join('')).then(() => {
+      setCopied(true)
+      setTimeout(() => { setCopied(false) }, 1500)
+    }, () => { setOutcome({ tone: 'error', notice: { key: 'error.generic' } }) })
+  }
   return (
     <li className={css.message} data-mine={mine ? 'true' : undefined} data-card={card === undefined ? undefined : card.act}>
       <ChatAvatar member={message.author} />
       <div className={css.byline}>
         <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
-        <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt)}</time>
+        <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt, t('locale.tag'))}</time>
         {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
-        {(onReply !== undefined || onStartWork !== undefined || canConvert) && <div className={css.messageActions}>
+        {(message.content !== '' || onReply !== undefined || onStartWork !== undefined || canConvert) && <div className={css.messageActions}>
+          {message.content !== '' && <Tooltip label={t(copied ? 'message.copied' : 'message.copy')}>
+            <Button className={css.iconButton} variant="ghost" size="sm" onClick={copy} aria-label={t('message.copy')}
+              icon={copied ? <IconCheckOutlineRegular size={16} /> : <IconCopyOutlineRegular size={16} />} />
+          </Tooltip>}
           {onReply && <Button variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
           {onStartWork && <Button variant="ghost" size="sm" onClick={onStartWork}>{t('work.fromMessage')}</Button>}
           {canConvert && <Tooltip label={t('action.convert')}>

@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { Button, EmptyState, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import { channelTarget, resolveLongListThreshold } from './navigation.ts'
+import { Button, EmptyState, type AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
+import { resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import { CreateChannel } from './CreateChannel.tsx'
+import { ConversationList, sectionRows } from './ConversationList.tsx'
+import { NewMessage } from './NewMessage.tsx'
+import { SearchDialog } from './SearchDialog.tsx'
+import type { ChatRunTarget } from './NativeRun.tsx'
 import { Thread, type ChatDraftItem } from './Thread.tsx'
-import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
+import { ChatSkeleton } from './ChatPlaceholders.tsx'
 import type {
-  ChatChannelList, ChatChannelView, ChatContactView, ChatDeliveryView, ChatMemberView, ChatMessageView,
+  ChatChannelList, ChatChannelView, ChatDeliveryView, ChatMemberView, ChatMessageView,
 } from './types.ts'
 import css from './SpaceChat.module.css'
 
@@ -20,6 +23,14 @@ export interface ChatWorkReference {
   readonly prompt: string
   /** Localized text of the composer chip that stands for the frame. */
   readonly label: string
+}
+
+/** A pending request, from the command palette, to open the New message sheet. */
+export interface NewMessageRequests {
+  /** Set by the command; cleared by the page that opens the sheet. */
+  pending: boolean
+  /** Dispatches `new` each time the command runs. */
+  readonly events: EventTarget
 }
 
 /** Port supplied by the registration owner. */
@@ -35,12 +46,14 @@ export interface SpaceChatInjected {
   readonly openReference?: Context['uiSpaceOpenReference'] | undefined
   /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
   readonly onRead?: (() => void) | undefined
+  /** Requests to open the New message sheet. */
+  readonly newMessage?: NewMessageRequests | undefined
   /** Open a new work Session whose unsent draft holds this quotation. Absent where the Client cannot open one. */
   readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
-export interface SpaceChatProps extends SpaceChatInjected, Partial<PropsRenderSlots<'spaceChat.run' | 'spaceChat.approval'>> {
+export interface SpaceChatProps extends SpaceChatInjected, Partial<PropsRenderSlots<'spaceChat.run' | 'spaceChat.approval' | 'spaceChat.states'>> {
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
   /** Messages above which off-screen messages skip layout. Positive integer; defaults to 100. */
@@ -51,31 +64,6 @@ export interface SpaceChatProps extends SpaceChatInjected, Partial<PropsRenderSl
 interface KeptDeliveries {
   readonly channelId: string
   readonly deliveries: readonly ChatDeliveryView[]
-}
-
-/** One focusable row of the conversation list: a stored conversation, or a contact with none yet. */
-type Row =
-  | { readonly key: string; readonly channel: ChatChannelView; readonly peer?: ChatMemberView | undefined }
-  | { readonly key: string; readonly channel?: undefined; readonly contact: ChatContactView }
-
-/**
- * The Direct messages rows: every contact in Host order, then conversations no contact points to, which are earlier
- * duplicates or conversations with someone who left the Space.
- * @param list - the Host's channel list.
- * @returns one row per contact and per remaining direct message.
- */
-function directRows(list: ChatChannelList): readonly Row[] {
-  const peerOf = (channel: ChatChannelView): ChatMemberView | undefined =>
-    channel.members.find(member => member.id !== list.viewerId)
-  const listed = new Set<string>()
-  const contacts = list.contacts.map((contact): Row => {
-    const channel = list.channels.find(entry => entry.id === contact.channelId)
-    if (channel === undefined) return { key: `contact:${contact.member.kind}:${contact.member.id}`, contact }
-    listed.add(channel.id)
-    return { key: channel.id, channel, peer: contact.member }
-  })
-  const rest = list.channels.filter(channel => channel.kind === 'dm' && !listed.has(channel.id))
-  return [...contacts, ...rest.map((channel): Row => ({ key: channel.id, channel, peer: peerOf(channel) }))]
 }
 
 type Load =
@@ -119,13 +107,15 @@ function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Co
 }
 
 function ChatPanel({
-  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, accessSignal,
+  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, accessSignal, newMessage,
 }: SpaceChatProps & {
   readonly accessSignal?: AbortSignal
 }): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [cursor, setCursor] = useState<string>()
   const channelButtons = useRef(new Map<string, HTMLButtonElement>())
+  const [searching, setSearching] = useState(false)
+  const [states, setStates] = useState<Readonly<Record<string, AgentAvatarState>>>({})
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
@@ -144,6 +134,17 @@ function ChatPanel({
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
+  useEffect(() => {
+    if (newMessage === undefined) return
+    const open = (): void => {
+      if (!newMessage.pending) return
+      newMessage.pending = false
+      setCreating(true)
+    }
+    open()
+    newMessage.events.addEventListener('new', open)
+    return () => { newMessage.events.removeEventListener('new', open) }
+  }, [newMessage])
   const keep = useCallback((channelId: string, messageId: string, deliveries: readonly ChatDeliveryView[]) => {
     setKept(current => ({ ...current, [messageId]: { channelId, deliveries } }))
   }, [])
@@ -203,20 +204,14 @@ function ChatPanel({
     )
   }
   const { list } = load
-  const groups: readonly { readonly label: string; readonly rows: readonly Row[] }[] = [
-    {
-      label: t('page.channels'),
-      rows: list.channels.filter(channel => channel.kind === 'channel').map(channel => ({ key: channel.id, channel })),
-    },
-    { label: t('page.direct'), rows: directRows(list) },
-  ]
-  const ordered = groups.flatMap(group => group.rows)
-  const selected = list.channels.find(channel => channel.id === selectedId) ?? list.channels[0]
+  const first = sectionRows(list)
+  const firstVisible = [...first.needs, ...first.pinned, ...first.groups, ...first.channels, ...first.direct]
+    .find(row => row.channel !== undefined)
+  const selected = list.channels.find(channel => channel.id === selectedId) ?? firstVisible?.channel ?? list.channels[0]
   const keptFor = (channelId: string): Readonly<Record<string, readonly ChatDeliveryView[]>> => Object.fromEntries(
     Object.entries(kept).filter(([, entry]) => entry.channelId === channelId).map(([messageId, entry]) => [messageId, entry.deliveries]),
   )
   const failedIn = (channelId: string): boolean => Object.values(keptFor(channelId)).some(rows => rows.some(row => row.status === 'failed'))
-  const tabbableId = (ordered.some(row => row.key === cursor) ? cursor : undefined) ?? selected?.id ?? ordered[0]?.key
   const show = (channelId: string): void => {
     setSelectedId(channelId)
     setCursor(channelId)
@@ -231,7 +226,10 @@ function ChatPanel({
     updateList(current => ({ ...current, channels: [...current.channels.filter(entry => entry.id !== channel.id), channel] }))
     show(channel.id)
   }
-  const openDirect = ({ member }: ChatContactView): void => {
+  const replaceChannel = (channel: ChatChannelView): void => {
+    updateList(current => ({ ...current, channels: current.channels.map(entry => entry.id === channel.id ? channel : entry) }))
+  }
+  const openDirect = (member: ChatMemberView): void => {
     if (openingDirect.current) return
     openingDirect.current = true
     setOpenProblem(undefined)
@@ -247,29 +245,44 @@ function ChatPanel({
         ...current, contacts: current.contacts.map(contact => contact.member.kind === member.kind && contact.member.id === member.id
           ? { ...contact, channelId: channel.id } : contact),
       }))
+      setCreating(false)
       addChannel(channel)
     }, () => {
       if (mounted.current && accessSignal?.aborted !== true) setOpenProblem({ key: 'error.generic' })
     }).finally(() => { openingDirect.current = false })
   }
-  const onChannelKeys = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
-    const target = channelTarget(event.key, ordered.findIndex(row => row.key === tabbableId), ordered.length)
-    const next = target === undefined ? undefined : ordered[target]
-    if (next === undefined) return
-    event.preventDefault()
-    setCursor(next.key)
-    channelButtons.current.get(next.key)?.focus()
+  const setPreference = (channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean }): void => {
+    const before = list.channels.find(channel => channel.id === channelId)
+    if (before === undefined) return
+    replaceChannel({ ...before, ...patch })
+    void port.setPreference({ channelId, ...patch }, accessSignal).then((result) => {
+      if (!mounted.current || accessSignal?.aborted === true || result.ok) return
+      replaceChannel(before)
+      setOpenProblem(failureNotice(result.error))
+    }, () => {
+      if (!mounted.current || accessSignal?.aborted === true) return
+      replaceChannel(before)
+      setOpenProblem({ key: 'error.generic' })
+    })
+  }
+  const openForSearch = (channelId: string): void => {
+    setSearching(false)
+    show(channelId)
   }
   const elsewhere = list.channels.filter(channel => channel.id !== selected?.id && failedIn(channel.id))
   return (
-    <article className={css.page} data-pane={pane} data-members={membersOpen ? 'open' : undefined} aria-labelledby="space-chat-title">
+    <article className={css.page} data-pane={pane} data-members={membersOpen ? 'open' : undefined} aria-labelledby="space-chat-title"
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+          event.preventDefault()
+          setSearching(true)
+        }
+      }}>
       <h1 id="space-chat-title" className={css.accessibleTitle}>{t('panel')}</h1>
-      {creating && <CreateChannel list={list} port={port} t={t} onClose={() => { setCreating(false) }}
-        onCreated={(channel) => {
-          addChannel(channel)
-          setCreating(false)
-        }} />}
+      {creating && <NewMessage list={list} port={port} t={t} onClose={() => { setCreating(false) }}
+        onOpenDirect={openDirect} onCreated={(channel) => { addChannel(channel); setCreating(false) }} />}
+      {searching && <SearchDialog channels={list.channels} port={port} t={t} accessSignal={accessSignal}
+        onOpen={openForSearch} onClose={() => { setSearching(false) }} />}
       {openProblem === undefined ? null : (
         <div className={css.notice}>
           <p className={css.problem} role="alert">{t(openProblem.key, openProblem.params)}</p>
@@ -290,184 +303,59 @@ function ChatPanel({
         </div>
       ))}
       <div className={css.layout}>
-        <nav className={css.channels} aria-label={t('page.channels')}>
-          <ChannelListHeader t={t} onRefresh={reload} busy={load.refreshing} onCreate={() => { setCreating(true) }} />
-          {selected === undefined && <p className={css.empty}>{t('page.empty')}</p>}
-          {groups.filter(group => group.rows.length > 0).map(group => (
-            <section key={group.label}>
-              {group.label !== t('page.channels') && <h2>{group.label}</h2>}
-              <ul className={css.channelList} onKeyDown={onChannelKeys}>
-                {group.rows.map(row => <li key={row.key}>
-                  {row.channel === undefined
-                    ? <ContactRow rowKey={row.key} contact={row.contact} tabbable={row.key === tabbableId}
-                      buttons={channelButtons.current} t={t} onOpen={() => { setCursor(row.key); openDirect(row.contact) }} />
-                    : <ChannelRow channel={row.channel} peer={row.peer} current={row.channel.id === selected?.id}
-                      tabbable={row.key === tabbableId} buttons={channelButtons.current} failed={failedIn(row.channel.id)}
-                      t={t} onOpen={() => { show(row.key) }} />}
-                </li>)}
-              </ul>
-            </section>
-          ))}
-        </nav>
+        <ConversationList list={list} selectedId={selected?.id} cursor={cursor} buttons={channelButtons.current} t={t}
+          states={selected === undefined ? {} : states}
+          failedIds={new Set(list.channels.filter(channel => failedIn(channel.id)).map(channel => channel.id))}
+          busy={load.refreshing} onRefresh={reload} onNew={() => { setCreating(true) }} onSearch={() => { setSearching(true) }}
+          onOpen={show} onOpenContact={(contact) => { openDirect(contact.member) }} onPreference={setPreference} onCursor={setCursor} />
         {selected === undefined && <div className={css.threadPane}>
           <div className={css.emptyState}>
-            <EmptyState illustration="people" compact title={t('thread.pick')} body={t('thread.pickBody')} />
+            <EmptyState illustration="people" compact title={t('list.emptyTitle')} body={t('list.emptyBody')}
+              primary={<Button variant="primary" size="sm" onClick={() => { setCreating(true) }}>{t('list.new')}</Button>} />
           </div>
         </div>}
-        {selected !== undefined && <>
-          <div className={css.threadPane}>
-            <Thread
-              key={selected.id}
-              channel={selected}
-              viewerId={list.viewerId}
-              port={port}
-              t={t}
-              onBack={() => {
-                setPane('list')
-                requestAnimationFrame(() => channelButtons.current.get(selected.id)?.focus())
-              }}
-              refresh={attempt}
-              membersOpen={membersOpen}
-              onMembers={() => { setMembersOpen(open => !open) }}
-              draft={drafts[selected.id] ?? ''}
-              draftItems={draftItems[selected.id] ?? []}
-              onDraftItems={(update) => {
-                setDraftItems(current => ({ ...current, [selected.id]: update(current[selected.id] ?? []) }))
-              }}
-              openReference={openReference}
-              startWorkSession={startWorkSession}
-              replyTo={replies[selected.id]}
-              onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}
-              onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
-              deliveries={keptFor(selected.id)}
-              onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}
-              onDismiss={dismiss}
-              onChannelRead={recordRead}
-              accessSignal={accessSignal}
-              longListThreshold={threshold}
-              renderRun={renderSlot === undefined ? undefined : run => renderSlot('spaceChat.run', run)}
-              renderApproval={renderSlot === undefined ? undefined : (runs, composerFallback) =>
-                renderSlot('spaceChat.approval', { runs, composerFallback, renderRun: run => renderSlot('spaceChat.run', run) },
-                  { fallback: composerFallback })}
-            />
-          </div>
-          <aside id="space-chat-members" className={css.members} aria-label={t('channel.members', { count: selected.members.length })}>
-            <div className={css.membersHead}>
-              <h2>{t('channel.members', { count: selected.members.length })}</h2>
-              <Tooltip label={t('member.close')}>
-                <Button size="sm" className={css.iconButton} aria-label={t('member.close')}
-                  icon={<IconCloseOutlineRegular size={14} />} onClick={() => { setMembersOpen(false) }} />
-              </Tooltip>
-            </div>
-            <ul>
-              {selected.members.map(member => (
-                <li key={member.id}>
-                  <ChatAvatar member={member} />
-                  <div>{member.name}<span className={css.memberRole}>{t(member.kind === 'agent' ? 'member.agent' : 'member.person')}</span></div>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        </>}
+        {selected !== undefined && <div className={css.threadPane}>
+          <Thread
+            key={selected.id}
+            channel={selected}
+            list={list}
+            viewerId={list.viewerId}
+            port={port}
+            t={t}
+            onBack={() => {
+              setPane('list')
+              requestAnimationFrame(() => channelButtons.current.get(selected.id)?.focus())
+            }}
+            refresh={attempt}
+            membersOpen={membersOpen}
+            onMembers={() => { setMembersOpen(open => !open) }}
+            onChannelChanged={replaceChannel}
+            onStates={setStates}
+            draft={drafts[selected.id] ?? ''}
+            draftItems={draftItems[selected.id] ?? []}
+            onDraftItems={(update) => {
+              setDraftItems(current => ({ ...current, [selected.id]: update(current[selected.id] ?? []) }))
+            }}
+            openReference={openReference}
+            startWorkSession={startWorkSession}
+            replyTo={replies[selected.id]}
+            onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}
+            onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
+            deliveries={keptFor(selected.id)}
+            onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}
+            onDismiss={dismiss}
+            onChannelRead={recordRead}
+            accessSignal={accessSignal}
+            longListThreshold={threshold}
+            renderStates={renderSlot === undefined ? undefined : (runs: readonly ChatRunTarget[], render) =>
+              renderSlot('spaceChat.states', { runs, render }, { fallback: render({}) })}
+            renderRun={renderSlot === undefined ? undefined : run => renderSlot('spaceChat.run', run)}
+            renderApproval={renderSlot === undefined ? undefined : (runs, composerFallback) =>
+              renderSlot('spaceChat.approval', { runs, composerFallback, renderRun: run => renderSlot('spaceChat.run', run) },
+                { fallback: composerFallback })}
+          />
+        </div>}
       </div>
     </article>
-  )
-}
-
-function ChannelRow({
-  channel, peer, current, tabbable, buttons, failed, t, onOpen,
-}: {
-  readonly channel: ChatChannelView
-  readonly peer: ChatMemberView | undefined
-  readonly current: boolean
-  readonly tabbable: boolean
-  readonly buttons: Map<string, HTMLButtonElement>
-  readonly failed: boolean
-  readonly t: SpaceChatTranslate
-  readonly onOpen: () => void
-}): ReactNode {
-  return (
-    <button
-      type="button"
-      className={css.channel}
-      aria-current={current ? 'true' : undefined}
-      tabIndex={tabbable ? 0 : -1}
-      ref={(node) => { if (node === null) buttons.delete(channel.id); else buttons.set(channel.id, node) }}
-      aria-label={t('channel.open', { name: channel.name })}
-      title={`${t(`channel.scope.${channel.scopeKind}`)} · ${t('channel.members', { count: channel.members.length })}${channel.unreadCount > 0
-        ? ` · ${t('channel.unread', { count: channel.unreadCount })}` : ''}`}
-      onClick={onOpen}
-    >
-      <span className={css.channelName}>
-        {peer === undefined ? <span className={css.hash} aria-hidden="true">#</span> : <ChatAvatar member={peer} />}
-        <span className={css.channelTitle}>{channel.name}</span>
-        {peer?.kind === 'agent' && <Tag tone="outline">{t('member.agent')}</Tag>}
-        {channel.unreadCount > 0 && <span className={css.unreadBadge} aria-label={t('channel.unread', { count: channel.unreadCount })}>
-          {new Intl.NumberFormat().format(channel.unreadCount)}
-        </span>}
-        {failed && <span className={css.badge} aria-label={t('channel.deliveryBadge')}>!</span>}
-      </span>
-      <span className={css.channelMeta}>
-        <span>{t(`channel.scope.${channel.scopeKind}`)}</span>
-        <span>{t('channel.members', { count: String(channel.members.length) })}</span>
-        {channel.projection ? <span>{t('channel.projection')}</span> : null}
-        {failed && <span>{t('channel.deliveryBadge')}</span>}
-      </span>
-    </button>
-  )
-}
-
-function ContactRow({
-  rowKey, contact, tabbable, buttons, t, onOpen,
-}: {
-  readonly rowKey: string
-  readonly contact: ChatContactView
-  readonly tabbable: boolean
-  readonly buttons: Map<string, HTMLButtonElement>
-  readonly t: SpaceChatTranslate
-  readonly onOpen: () => void
-}): ReactNode {
-  return (
-    <button
-      type="button"
-      className={css.channel}
-      tabIndex={tabbable ? 0 : -1}
-      ref={(node) => { if (node === null) buttons.delete(rowKey); else buttons.set(rowKey, node) }}
-      aria-label={t('contact.open', { name: contact.member.name })}
-      onClick={onOpen}
-    >
-      <span className={css.channelName}>
-        <ChatAvatar member={contact.member} />
-        <span className={css.channelTitle}>{contact.member.name}</span>
-        {contact.member.kind === 'agent' && <Tag tone="outline">{t('member.agent')}</Tag>}
-      </span>
-    </button>
-  )
-}
-
-function ChannelListHeader({
-  t, onRefresh, onCreate, busy,
-}: {
-  readonly t: SpaceChatTranslate
-  readonly onRefresh: () => void
-  readonly onCreate: () => void
-  readonly busy: boolean
-}): ReactNode {
-  return (
-    <div className={css.channelListHead}>
-      <h2>{t('page.channels')}</h2>
-      <div className={css.headerActions}>
-        <Tooltip label={t('page.refresh')} side="bottom">
-          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={onRefresh} disabled={busy}>
-            <IconRefreshOutlineRegular size={14} />
-          </Button>
-        </Tooltip>
-        <Tooltip label={t('create.title')} side="bottom">
-          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('create.title')} onClick={onCreate} disabled={busy}>
-            <IconPlusOutlineRegular size={14} />
-          </Button>
-        </Tooltip>
-      </div>
-    </div>
   )
 }

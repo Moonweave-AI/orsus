@@ -5,7 +5,7 @@ import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/c
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import { Button, MarkdownText, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, MarkdownText, StateDot, type AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceChatPort } from './port.ts'
 import type { SpaceChatTranslate } from './model.ts'
 import type { ChatRunReply, ChatRunView } from './types.ts'
@@ -37,8 +37,18 @@ export type SpaceChatSessionOwner = Omit<RunOwner, 'run'> & {
   readonly allowPendingInteraction: () => Promise<boolean>
 }
 
+/** Latest delivery per resident, and the renderer that receives each resident's live state. */
+export interface SpaceChatStatesOwner {
+  /** Authorized deliveries of the open conversation, newest first. */
+  readonly runs: readonly ChatRunTarget[]
+  /** Render with the state of every resident that has a delivery, keyed by resident id. */
+  readonly render: (states: Readonly<Record<string, AgentAvatarState>>) => ReactNode
+}
+
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
+    /** Read the live state of each resident that has a delivery in the open conversation. */
+    'spaceChat.states': { kind: 'single'; scope: 'root'; owner: SpaceChatStatesOwner }
     /** Acquire a native Session occurrence for a visible channel run. */
     'spaceChat.run': { kind: 'single'; scope: 'root'; owner: RunOwner }
     /** Pick an approval among the channel’s active, authorized runs. */
@@ -199,4 +209,31 @@ PropsRuntime<'spaceChat.approval'>) {
     status.get(target.run.sessionId as SessionId)?.pendingInteraction?.kind === 'approval'))
   if (pending === undefined) return composerFallback
   return renderRun({ ...pending, region: 'composer', composerFallback })
+}
+
+const STATE_KEYS: readonly AgentAvatarState[] = ['idle', 'thinking', 'working', 'waiting', 'blocked', 'done']
+
+/**
+ * Derive each resident's avatar state from the shared Session status: a frozen thread is blocked, a pending
+ * interaction is waiting, a running turn is working, an unacknowledged stop is done, anything else idle.
+ * @param props - the deliveries, newest first, and the Session status hook.
+ * @returns the rendering supplied by the owner, called with the current states.
+ */
+export function NativeAgentStates({ runs, render, useSessionStatus }: PropsRuntime<'spaceChat.states'>) {
+  const latest = new Map<string, ChatRunTarget>()
+  for (const target of runs) if (!latest.has(target.run.resident.id)) latest.set(target.run.resident.id, target)
+  // The selector returns one string so the hook sees an unchanged value until a state actually changes.
+  const encoded = useSessionStatus(status => [...latest.entries()].map(([resident, target]) => {
+    const current = status.get(target.run.sessionId as SessionId)
+    const state: AgentAvatarState = target.run.frozenReason !== undefined ? 'blocked'
+      : current?.pendingInteraction !== undefined ? 'waiting'
+        : current?.running === true ? 'working' : current?.completionUnread === true ? 'done' : 'idle'
+    return `${resident}=${state}`
+  }).join('|'))
+  const states: Record<string, AgentAvatarState> = {}
+  for (const entry of encoded.split('|')) {
+    const [resident, state] = entry.split('=')
+    if (resident !== undefined && resident !== '' && STATE_KEYS.some(key => key === state)) states[resident] = state as AgentAvatarState
+  }
+  return render(states)
 }

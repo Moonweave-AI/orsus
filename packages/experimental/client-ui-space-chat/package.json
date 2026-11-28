@@ -60,9 +60,10 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "open-bot-avatar": "0.5.2",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -96,10 +97,10 @@
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-util-crypto": "workspace:*"
+    "react-dom": "^18.2.0"
   },
   "files": [
     "locale/*.json",

@@ -1,22 +1,37 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AvatarStack, Button, EmptyState, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import {
+  Button, EmptyState, IconChevronLeftOutlineRegular, IconCloseOutlineRegular, IconInfoOutlineRegular, Sheet, Tooltip, type AgentAvatarState,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { ChatRunTarget, RunOwner } from './NativeRun.tsx'
 import { Composer } from './Composer.tsx'
-import { ChatSkeleton } from './ChatPlaceholders.tsx'
+import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
+import { Details } from './Details.tsx'
+import { Handoffs } from './Handoffs.tsx'
 import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
 import { ChannelRun, Message } from './Message.tsx'
+import type { LinkedSession } from './Details.tsx'
 import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
 import type { ChatWorkReference } from './SpaceChat.tsx'
-import type { ChatChannelView, ChatDeliveryView, ChatMessageView, ChatTimeline } from './types.ts'
+import type { ChatChannelList, ChatChannelView, ChatDeliveryView, ChatMemberView, ChatMessageView, ChatTimeline } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** Props of one open channel. */
 export interface ThreadProps {
   /** The channel to show. */
   readonly channel: ChatChannelView
+  /** The member's list, for the details panel's directory. */
+  readonly list: ChatChannelList
+  /** Replace the channel in the page's list after a group edit. */
+  readonly onChannelChanged: (channel: ChatChannelView) => void
+  /** Report the live agent states of this conversation to the page's list. */
+  readonly onStates: (states: Readonly<Record<string, AgentAvatarState>>) => void
+  /** Render with the live agent states derived from Session status. Absent where Session status is unavailable. */
+  readonly renderStates?: ((
+    runs: readonly ChatRunTarget[], render: (states: Readonly<Record<string, AgentAvatarState>>) => ReactNode,
+  ) => ReactNode) | undefined
   /** Principal id of the signed-in member. */
   readonly viewerId: string
   /** Port that serves timelines, posting, and card actions. */
@@ -77,8 +92,6 @@ async function encodeAttachment(file: File) {
   return { fileName: file.name, mediaType: file.type || 'application/octet-stream', data: btoa(binary) }
 }
 
-const calendarDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
-
 type Load =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly notice: Notice }
@@ -92,7 +105,8 @@ type Load =
  * @returns the thread surface.
  */
 export function Thread({
-  channel, viewerId, port, t, onBack, refresh, membersOpen, onMembers, draft, draftItems, onDraftItems, openReference, replyTo,
+  channel, list, onChannelChanged, onStates, renderStates, viewerId, port, t, onBack, refresh, membersOpen, onMembers, draft, draftItems,
+  onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
   startWorkSession,
 }: ThreadProps): ReactNode {
@@ -110,6 +124,25 @@ export function Thread({
   const [workProblem, setWorkProblem] = useState<Notice>()
   const work = useRef<AbortController>()
   useEffect(() => () => { work.current?.abort() }, [])
+  const [stopNotice, setStopNotice] = useState<Notice>()
+  const stop = useCallback((resident?: ChatMemberView): void => {
+    setStopNotice(undefined)
+    const request = { channelId: channel.id, ...(resident === undefined ? {} : { residentId: resident.id }) }
+    void port.stopAgents(request, accessSignal).then((result) => {
+      if (accessSignal?.aborted === true) return
+      if (!result.ok) setStopNotice(failureNotice(result.error))
+      else setStopNotice({ key: result.value.stopped.length === 0 ? 'stop.none' : 'stop.done', params: { count: String(result.value.stopped.length) } })
+      reload()
+    }, () => { if (accessSignal?.aborted !== true) setStopNotice({ key: 'error.generic' }) })
+  }, [port, channel.id, accessSignal, reload])
+  const stopHandoff = useCallback((threadId: string): void => {
+    setStopNotice(undefined)
+    void port.stopHandoff({ channelId: channel.id, threadId }, accessSignal).then((result) => {
+      if (accessSignal?.aborted === true) return
+      if (!result.ok) setStopNotice(failureNotice(result.error))
+      reload()
+    }, () => { if (accessSignal?.aborted !== true) setStopNotice({ key: 'error.generic' }) })
+  }, [port, channel.id, accessSignal, reload])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -273,108 +306,155 @@ export function Thread({
         onRemove: (id) => { setDraftProblem(undefined); onDraftItems(items => items.filter(item => item.id !== id)) },
         problem: draftProblem }} />
   </>
-  return (
-    <section className={css.thread} aria-label={channel.name}>
-      <header className={css.threadHead}>
-        <Button variant="ghost" size="sm" className={css.back} onClick={onBack} icon={<IconChevronLeftOutlineRegular size={16} />}>
-          {t('thread.back')}
-        </Button>
-        <div className={css.threadIdentity}>
-          <h2 className={css.threadTitle}>{channel.kind !== 'dm' && <span aria-hidden="true">#</span>}{channel.name}</h2>
-          <p className={css.channelTopic}>{channel.topic ?? t('thread.noTopic')}</p>
-        </div>
-        {startWork !== undefined && <Button variant="outline" size="sm" className={css.startWork} disabled={preparing}
-          onClick={() => { startWork() }}>{t('work.start')}</Button>}
-        <Button variant="ghost" size="sm" className={css.memberToggle}
-          aria-label={t('channel.members', { count: channel.members.length })} aria-expanded={membersOpen}
-          aria-controls="space-chat-members" onClick={onMembers}>
-          <span aria-hidden="true"><AvatarStack people={channel.members} size={24} /></span>
-          <span className={css.memberCount}>{t('channel.members', { count: channel.members.length })}</span>
-        </Button>
-      </header>
-      {workProblem === undefined ? null : (
-        <div className={css.notice}>
-          <p className={css.problem} role="alert">{t(workProblem.key, workProblem.params)}</p>
-        </div>
-      )}
-      {load.status === 'loading' ? (
-        <div className={css.center} role="status" aria-label={t('thread.loading')}><ChatSkeleton /></div>
-      ) : null}
-      {load.status === 'failed' ? (
-        <div className={css.center}>
-          <p className={css.problem} role="alert">{t(load.notice.key, load.notice.params)}</p>
-          <Button variant="outline" size="sm" onClick={reload}>{t('page.retry')}</Button>
-        </div>
-      ) : null}
-      {load.status === 'ready' ? (
-        <>
-          {load.failure === undefined ? null : (
+  const allRuns: ChatRunTarget[] = timeline.toReversed().flatMap(message =>
+    (message.runs ?? []).map(run => ({ channelId: channel.id, messageId: message.id, run })))
+  const linked = new Map<string, LinkedSession>()
+  for (const target of allRuns) {
+    if (!linked.has(target.run.sessionId)) linked.set(target.run.sessionId, { run: target.run, messageId: target.messageId })
+  }
+  const handoffs = load.status === 'ready' ? load.timeline.handoffs : []
+  const view = (states: Readonly<Record<string, AgentAvatarState>>): ReactNode => {
+    const working = residents.filter(member => states[member.id] === 'thinking' || states[member.id] === 'working')
+    const lead = channel.group === undefined ? undefined : residents.find(member => member.id === channel.group?.leadId)
+    const face = channel.kind === 'dm' ? channel.members.find(member => member.id !== viewerId) : lead
+    const faceState = face === undefined ? 'idle' : states[face.id] ?? 'idle'
+    return (
+      <div className={css.threadFrame} data-details={membersOpen ? 'open' : undefined}>
+        <StatesSync states={states} onStates={onStates} />
+        <section className={css.thread} aria-label={channel.name}>
+          <header className={css.threadHead}>
+            <Button variant="ghost" size="sm" className={css.back} onClick={onBack} icon={<IconChevronLeftOutlineRegular size={16} />}>
+              {t('thread.back')}
+            </Button>
+            {face !== undefined && <ChatAvatar member={face} size={40} live state={faceState} stateLabel={t(`state.${faceState}`)} />}
+            <div className={css.threadIdentity}>
+              <h2 className={css.threadTitle}>{channel.kind === 'channel' && <span aria-hidden="true">#</span>}{channel.name}</h2>
+              <p className={css.channelTopic}>{channel.group?.outcome ?? channel.topic ?? t('thread.noTopic')}</p>
+            </div>
+            {working.length > 0 && <Button variant="outline" size="sm" onClick={() => { stop() }}>{t('stop.all')}</Button>}
+            {startWork !== undefined && <Button variant="outline" size="sm" className={css.startWork} disabled={preparing}
+              onClick={() => { startWork() }}>{t('work.start')}</Button>}
+            <Tooltip label={t(membersOpen ? 'details.hide' : 'details.show')}>
+              <Button variant="ghost" size="sm" className={css.memberToggle}
+                aria-label={t('channel.members', { count: channel.members.length })} aria-expanded={membersOpen}
+                aria-controls="space-chat-members" onClick={onMembers}>
+                <IconInfoOutlineRegular size={16} />
+                <span className={css.memberCount}>{t('channel.members', { count: channel.members.length })}</span>
+              </Button>
+            </Tooltip>
+          </header>
+          <Handoffs handoffs={handoffs} t={t} onStop={stopHandoff} />
+          {stopNotice === undefined ? null : (
             <div className={css.notice}>
-              <p className={css.problem} role="alert">{t(load.failure.key, load.failure.params)}</p>
-              <Button variant="outline" size="sm" onClick={reload}>{t('page.retry')}</Button>
+              <p className={stopNotice.key.startsWith('stop.') ? css.result : css.problem} role="status">{t(stopNotice.key, stopNotice.params)}</p>
             </div>
           )}
-          {load.timeline.truncated ? <p className={css.hint}>{t('thread.truncated', { count: String(load.timeline.messages.length) })}</p> : null}
-          <div ref={log} className={css.log} role="log" tabIndex={0} aria-label={t('thread.log', { name: channel.name })}>
-            {timeline.length === 0 ? <div className={css.emptyState}>
-              <EmptyState illustration="people" compact title={t('thread.empty')}
-                primary={<Button variant="outline" size="sm" onClick={() => composer.current?.querySelector('textarea')?.focus()}>
-                  {t('thread.write')}
-                </Button>} />
-            </div> : (
-              <ol className={css.messages} data-long={load.timeline.messages.length > longListThreshold ? 'true' : undefined}>
-                {timeline.map((message, index) => {
-                  const previous = timeline[index - 1]
-                  const date = new Date(message.createdAt)
-                  const showDay = previous === undefined || date.toDateString() !== new Date(previous.createdAt).toDateString()
-                  return <Fragment key={message.id}>
-                    {showDay && <li className={css.dayDivider} role="presentation">
-                      <time dateTime={date.toISOString()}>{calendarDay.format(date)}</time>
-                    </li>}
-                    <Message
-                      message={message}
-                      channel={load.timeline.channel}
-                      viewerId={viewerId}
-                      generatedAt={load.timeline.generatedAt}
-                      port={port}
-                      t={t}
-                      deliveries={deliveries[message.id]}
-                      quoted={displayed.get(message.refs.find(ref => ref.kind === 'message')?.id ?? '')}
-                      onChanged={reload}
-                      openReference={openReference}
-                      accessSignal={accessSignal}
-                      onStartWork={startWork === undefined ? undefined : () => { startWork(message.id) }}
-                      onReply={() => {
-                        onReply(() => message)
-                        composer.current?.querySelector('textarea')?.focus()
-                      }}
-                      onDismissDeliveries={() => { onDismiss(message.id) }}
-                      nativeRuns={renderRun === undefined ? undefined : message.runs?.map((run) => {
-                        const target = { channelId: channel.id, messageId: message.id, run }
-                        return <ChannelRun key={run.sessionId} run={run} message={message} channel={channel} port={port} t={t}
-                          onChanged={reload} onOpen={() => { setOpenedRun(target) }} accessSignal={accessSignal}>
-                          {renderRun({ ...target, region: 'transcript' })}
-                        </ChannelRun>
-                      })}
-                    />
-                  </Fragment>
-                })}
-              </ol>
-            )}
-            {throughMessageId !== undefined && <div ref={latest} className={css.readMarker} aria-hidden="true" />}
+          {workProblem === undefined ? null : (
+            <div className={css.notice}>
+              <p className={css.problem} role="alert">{t(workProblem.key, workProblem.params)}</p>
+            </div>
+          )}
+          {load.status === 'loading' ? (
+            <div className={css.center} role="status" aria-label={t('thread.loading')}><ChatSkeleton /></div>
+          ) : null}
+          {load.status === 'failed' ? (
+            <div className={css.center}>
+              <p className={css.problem} role="alert">{t(load.notice.key, load.notice.params)}</p>
+              <Button variant="outline" size="sm" onClick={reload}>{t('page.retry')}</Button>
+            </div>
+          ) : null}
+          {load.status === 'ready' ? (
+            <>
+              {load.failure === undefined ? null : (
+                <div className={css.notice}>
+                  <p className={css.problem} role="alert">{t(load.failure.key, load.failure.params)}</p>
+                  <Button variant="outline" size="sm" onClick={reload}>{t('page.retry')}</Button>
+                </div>
+              )}
+              {load.timeline.truncated ? <p className={css.hint}>{t('thread.truncated', { count: String(load.timeline.messages.length) })}</p> : null}
+              <div ref={log} className={css.log} role="log" tabIndex={0} aria-label={t('thread.log', { name: channel.name })}>
+                {timeline.length === 0 ? <div className={css.emptyState}>
+                  <EmptyState illustration="people" compact title={t('thread.empty')}
+                    primary={<Button variant="outline" size="sm" onClick={() => composer.current?.querySelector('textarea')?.focus()}>
+                      {t('thread.write')}
+                    </Button>} />
+                </div> : (
+                  <ol className={css.messages} data-long={load.timeline.messages.length > longListThreshold ? 'true' : undefined}>
+                    {timeline.map((message, index) => {
+                      const previous = timeline[index - 1]
+                      const date = new Date(message.createdAt)
+                      const showDay = previous === undefined || date.toDateString() !== new Date(previous.createdAt).toDateString()
+                      return <Fragment key={message.id}>
+                        {showDay && <li className={css.dayDivider} role="presentation">
+                          <time dateTime={date.toISOString()}>{new Intl.DateTimeFormat(t('locale.tag'), { weekday: 'long', month: 'long', day: 'numeric' }).format(date)}</time>
+                        </li>}
+                        <Message
+                          message={message}
+                          channel={load.timeline.channel}
+                          viewerId={viewerId}
+                          generatedAt={load.timeline.generatedAt}
+                          port={port}
+                          t={t}
+                          deliveries={deliveries[message.id]}
+                          quoted={displayed.get(message.refs.find(ref => ref.kind === 'message')?.id ?? '')}
+                          onChanged={reload}
+                          openReference={openReference}
+                          accessSignal={accessSignal}
+                          onStartWork={startWork === undefined ? undefined : () => { startWork(message.id) }}
+                          onReply={() => {
+                            onReply(() => message)
+                            composer.current?.querySelector('textarea')?.focus()
+                          }}
+                          onDismissDeliveries={() => { onDismiss(message.id) }}
+                          nativeRuns={renderRun === undefined ? undefined : message.runs?.map((run) => {
+                            const target = { channelId: channel.id, messageId: message.id, run }
+                            return <ChannelRun key={run.sessionId} run={run} message={message} channel={channel} port={port} t={t}
+                              onChanged={reload} onOpen={() => { setOpenedRun(target) }} accessSignal={accessSignal}>
+                              {renderRun({ ...target, region: 'transcript' })}
+                            </ChannelRun>
+                          })}
+                        />
+                      </Fragment>
+                    })}
+                  </ol>
+                )}
+                {working.length > 0 && <ul className={css.typing} role="status">
+                  {working.map(member => <li key={member.id}>
+                    <ChatAvatar member={member} size={20} state={states[member.id] as AgentAvatarState} stateLabel={t(`state.${states[member.id] ?? 'working'}`)} />
+                    <span>{t('typing.one', { name: member.name, state: t(`state.${states[member.id] ?? 'working'}`) })}</span>
+                    <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
+                  </li>)}
+                </ul>}
+                {throughMessageId !== undefined && <div ref={latest} className={css.readMarker} aria-hidden="true" />}
+              </div>
+            </>
+          ) : null}
+          <div className={css.composerArea} ref={composer}>
+            {activeRuns.length === 0 ? channelComposer : renderApproval?.(activeRuns, channelComposer) ?? channelComposer}
           </div>
-        </>
-      ) : null}
-      <div className={css.composerArea} ref={composer}>
-        {activeRuns.length === 0 ? channelComposer : renderApproval?.(activeRuns, channelComposer) ?? channelComposer}
+          {pickingReference && <ReferencePicker channelId={channel.id} port={port} t={t} accessSignal={accessSignal}
+            onClose={() => { setPickingReference(false) }} onPick={selectReference} />}
+          {openedRun !== undefined && renderRun !== undefined && <Sheet open
+            title={t('run.title', { name: openedRun.run.resident.name })} closeLabel={t('run.close')}
+            onClose={() => { setOpenedRun(undefined) }} contentClassName={css.runSheet ?? ''}>
+            {renderRun({ ...openedRun, region: 'full' })}
+          </Sheet>}
+        </section>
+        {membersOpen && <Details channel={channel} list={list} states={states} sessions={[...linked.values()]} port={port} t={t}
+          accessSignal={accessSignal} onClose={onMembers} onChanged={onChannelChanged} onStop={stop}
+          onOpenSession={(session) => { setOpenedRun({ channelId: channel.id, messageId: session.messageId, run: session.run }) }} />}
       </div>
-      {pickingReference && <ReferencePicker channelId={channel.id} port={port} t={t} accessSignal={accessSignal}
-        onClose={() => { setPickingReference(false) }} onPick={selectReference} />}
-      {openedRun !== undefined && renderRun !== undefined && <Sheet open
-        title={t('run.title', { name: openedRun.run.resident.name })} closeLabel={t('run.close')}
-        onClose={() => { setOpenedRun(undefined) }} contentClassName={css.runSheet ?? ''}>
-        {renderRun({ ...openedRun, region: 'full' })}
-      </Sheet>}
-    </section>
-  )
+    )
+  }
+  return renderStates === undefined ? view({}) : renderStates(allRuns, view)
+}
+
+/** Publish the conversation's agent states to the page, once per change. */
+function StatesSync({ states, onStates }: {
+  readonly states: Readonly<Record<string, AgentAvatarState>>
+  readonly onStates: (states: Readonly<Record<string, AgentAvatarState>>) => void
+}): ReactNode {
+  const key = Object.entries(states).map(([id, state]) => `${id}=${state}`).sort().join('|')
+  useEffect(() => { onStates(states) }, [key])
+  return null
 }

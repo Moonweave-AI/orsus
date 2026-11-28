@@ -108,6 +108,10 @@ export class SpaceChat implements SpaceChatService {
     return channel
   }
 
+  groupLimits(): SpaceChatLimits {
+    return this.limits
+  }
+
   async createGroup(creator: MemberRef, request: CreateGroupRequest): Promise<ChatChannel> {
     this.assertRunning()
     this.assertHuman(creator)
@@ -341,6 +345,17 @@ export class SpaceChat implements SpaceChatService {
       .map(([, message]) => message)
       .filter(message => message.channelId === channelId)
       .sort(compareMessages)
+  }
+
+  latestMessages(actor: MemberRef): ReadonlyMap<ChannelId, ChatMessage> {
+    this.assertRunning()
+    const mine = new Set(this.channels(actor).map(channel => channel.id))
+    const latest = new Map<ChannelId, ChatMessage>()
+    for (const [, message] of this.messageDomain.table('message').entries()) {
+      const held = latest.get(message.channelId)
+      if (mine.has(message.channelId) && (held === undefined || compareMessages(message, held) > 0)) latest.set(message.channelId, message)
+    }
+    return latest
   }
 
   unreadCounts(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, number> {

@@ -332,6 +332,12 @@ export interface SpaceChatService {
   createChannel(request: CreateChannelRequest): Promise<ChatChannel>
 
   /**
+   * Read the configured group limits.
+   * @returns the recipient cap and handoff hop cap.
+   */
+  groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number }
+
+  /**
    * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
    * @param creator - verified human who becomes the first member.
    * @param request - name, outcome, lead agent, and the other members.
@@ -496,6 +502,13 @@ export interface SpaceChatService {
    * @returns current unread counts by accessible channel.
    */
   unreadCounts(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, number>
+
+  /**
+   * Read the newest message of every channel the caller belongs to, for list previews.
+   * @param actor - verified caller.
+   * @returns the newest message by channel; channels with no message are absent.
+   */
+  latestMessages(actor: MemberRef): ReadonlyMap<ChannelId, ChatMessage>
 
   /**
    * Advance the caller's position through a message in their channel, including that message.

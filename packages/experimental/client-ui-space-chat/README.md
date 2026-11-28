@@ -25,6 +25,8 @@ This package adds the Chat page. It is a Web main panel with a sidebar entry and
 <a id="use-this-package"></a>
 ## Use this package
 
+The rail groups conversations as Needs you, Pinned, Groups, Channels, and Direct with hidden ones behind a toggle. One New sheet takes a To field: one recipient opens the direct message, two to the configured cap create a group with a name, an outcome, and a lead agent. A group's details panel edits the outcome, lead, and members, and handoff pills show agent-to-agent exchanges with a Stop. Command-K searches messages. Agent avatars come from `open-bot-avatar` (MIT): still images in rows and animation only in the open conversation. The `uiNewMessage` command opens the New sheet for the command palette. A work Session started from a conversation shows no status chip or summary back yet, because Workspace navigation returns no Session id.
+
 Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md), [`agent-bus`](../agent-bus/README.md), [`resident`](../resident/README.md), [`org`](../org/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Chat entry to the sidebar. The browser half mounts the generated `chatPage` Remote contribution of this package, then waits for `remote.chatPage`, so the page stays idle until the Host controller is mounted.
 
 ```yaml

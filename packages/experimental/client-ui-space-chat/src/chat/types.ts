@@ -51,8 +51,16 @@ export interface ChatMemberView {
 /** Where a channel is attached. */
 export type ChatScopeKind = 'space' | 'list' | 'project' | 'dm' | 'group'
 
-/** `dm` is a two-member direct message; every other conversation is a `channel`. */
-export type ChatConversationKind = 'channel' | 'dm'
+/** `dm` is a two-member direct message, `group` has a lead agent and a stated outcome; the rest are `channel`s. */
+export type ChatConversationKind = 'channel' | 'dm' | 'group'
+
+/** Reply rules of a group. */
+export interface ChatGroupView {
+  /** Stated outcome of the group. */
+  readonly outcome: string
+  /** Resident id of the lead agent, who answers a message that names nobody. */
+  readonly leadId: string
+}
 
 /** One channel the signed-in member belongs to. */
 export interface ChatChannelView {
@@ -77,6 +85,18 @@ export interface ChatChannelView {
   readonly canConvert: boolean
   /** Other members' messages after the viewer's read position. */
   readonly unreadCount: number
+  /** Present for a group. */
+  readonly group?: ChatGroupView
+  /** The viewer pinned this conversation. */
+  readonly pinned: boolean
+  /** The viewer hid this conversation. */
+  readonly hidden: boolean
+  /** Epoch milliseconds of the newest message, when there is one. */
+  readonly lastAt?: number
+  /** Start of the newest message text, at most 120 characters, with mentions resolved to names. */
+  readonly lastPreview?: string
+  /** A handoff of this group waits for the viewer, or one of its agents is frozen. */
+  readonly needsYou: boolean
 }
 
 /** Someone the signed-in member can message directly. */
@@ -94,6 +114,8 @@ export interface ChatChannelList {
   readonly viewerId: string
   /** Active members of the caller’s Space who can be added to a channel. */
   readonly candidates: readonly ChatMemberView[]
+  /** Most recipients besides the member in one group. */
+  readonly maxGroupRecipients: number
   /** Everyone the member can message directly, agents first. */
   readonly contacts: readonly ChatContactView[]
   /** Channels in channel id order. */
@@ -211,6 +233,22 @@ export interface ChatTimeline {
   readonly messages: readonly ChatMessageView[]
   /** Whether older messages were left out by the Host's message limit. */
   readonly truncated: boolean
+  /** Visible agent-to-agent exchanges of a group; empty elsewhere. */
+  readonly handoffs: readonly ChatHandoffView[]
+}
+
+/** Which of the two states a visible agent-to-agent exchange is in, for its pill. */
+export type ChatHandoffState = 'asking' | 'needs-you' | 'working' | 'done' | 'capped' | 'stopped'
+
+/** One agent-to-agent exchange in a group. */
+export interface ChatHandoffView {
+  /** Thread id; the handle for stopping the exchange. */
+  readonly threadId: string
+  readonly from: ChatMemberView
+  readonly to: ChatMemberView
+  readonly state: ChatHandoffState
+  /** Envelopes the agents sent in the exchange. */
+  readonly hops: number
 }
 
 /** Request for one channel's timeline. */
@@ -302,6 +340,79 @@ export interface ChatCreateChannelRequest {
   readonly residentIds?: readonly string[]
   /** Optional human principal ids to include alongside the caller. */
   readonly humanIds?: readonly string[]
+}
+
+/** The signed-in member's list flags for one conversation. */
+export interface ChatPreference {
+  readonly pinned: boolean
+  readonly hidden: boolean
+}
+
+/** Text to find in the messages of every conversation of the signed-in member. */
+export interface ChatSearchRequest {
+  /** 2 to 200 characters. */
+  readonly query: string
+}
+
+/** The newest matching messages, at most the Host's fixed bound. */
+export interface ChatSearchResult {
+  readonly items: readonly {
+    readonly channelId: string
+    readonly channelName: string
+    readonly messageId: string
+    readonly author: ChatMemberView
+    readonly snippet: string
+    readonly createdAt: number
+  }[]
+  /** More messages matched than are listed. */
+  readonly hasMore: boolean
+}
+
+/** Request to create a group of 2 to the configured cap of recipients. */
+export interface ChatCreateGroupRequest {
+  readonly name: string
+  readonly outcome: string
+  /** Resident id of the lead agent; must be among `members`. */
+  readonly leadId: string
+  readonly members: readonly { readonly kind: ChatMemberView['kind']; readonly id: string }[]
+}
+
+/** Request to change a group's name, outcome, or lead. */
+export interface ChatUpdateGroupRequest {
+  readonly channelId: string
+  readonly name?: string
+  readonly outcome?: string
+  readonly leadId?: string
+}
+
+/** Request to add or remove one member of a group. */
+export interface ChatGroupMemberRequest {
+  readonly channelId: string
+  readonly member: { readonly kind: ChatMemberView['kind']; readonly id: string }
+}
+
+/** Request to pin, unpin, hide, or unhide a conversation for the signed-in member. */
+export interface ChatPreferenceRequest {
+  readonly channelId: string
+  readonly pinned?: boolean
+  readonly hidden?: boolean
+}
+
+/** Cancel running agent turns of a conversation. Omit `residentId` to stop every agent. */
+export interface ChatStopRequest {
+  readonly channelId: string
+  readonly residentId?: string
+}
+
+/** Agents whose running turn was cancelled. */
+export interface ChatStopResult {
+  readonly stopped: readonly ChatMemberView[]
+}
+
+/** Freeze one visible handoff. */
+export interface ChatStopHandoffRequest {
+  readonly channelId: string
+  readonly threadId: string
 }
 
 /** The member to open a direct message with. */

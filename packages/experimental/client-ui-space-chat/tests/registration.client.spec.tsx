@@ -101,8 +101,8 @@ describe('chat browser plugin', () => {
     const codec = source?.codec
     await expect(codec?.serialize('quoted frame\n\n', new AbortController().signal)).resolves.toBe('\nquoted frame\n\n')
     expect(codec?.clipboardText('quoted frame\n\n')).toBe(en['work.contextClipboard'])
-    await expect(source?.candidates('', new AbortController().signal)).resolves.toEqual([])
-    expect(source?.onPick?.({ id: 'none', label: 'none' }, new AbortController().signal)).toBeUndefined()
+    await expect(source?.candidates({} as never, {} as never)).resolves.toEqual([])
+    expect(source?.onPick?.({} as never)).toBeUndefined()
   })
 
   it('opens Space setup from the empty state only where Space navigation is mounted', async () => {
@@ -127,6 +127,22 @@ describe('chat browser plugin', () => {
     sessions = undefined
     expect(() => run().retainRun('session-1', signal)).toThrow(en['run.unavailable'])
     lookup.mockRestore()
+  })
+
+  it('exposes a New message command that selects the panel and asks the page to open the sheet', async () => {
+    const { runtime } = await setup()
+    const selectPanel = vi.fn()
+    runtime.ctx.provide('layout', { selectPanel } as never)
+    const lookup = (): (() => boolean) | undefined => runtime.ctx.get('uiNewMessage' as never) as (() => boolean) | undefined
+    await vi.waitFor(() => { expect(lookup()).toBeTypeOf('function') })
+    const command = lookup()
+    const seen = vi.fn()
+    const request = (runtime.slots.entries('main')[0]?.inject?.() as Partial<SpaceChatInjected>).newMessage!
+    request.events.addEventListener('new', seen)
+    expect(command?.()).toBe(true)
+    expect(selectPanel).toHaveBeenCalledExactlyOnceWith(PANEL_ID)
+    expect(request.pending).toBe(true)
+    expect(seen).toHaveBeenCalledOnce()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

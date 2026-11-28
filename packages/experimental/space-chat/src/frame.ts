@@ -85,7 +85,7 @@ export function chatSource(message: Pick<ChatMessage, 'id' | 'channelId' | 'auth
 /** Identity of the conversation a quoted context comes from. */
 export interface ChatContextSource {
   readonly channelId: string
-  readonly kind: 'channel' | 'dm'
+  readonly kind: 'channel' | 'dm' | 'group'
   readonly name: string
   /** Earlier messages left out of the quotation. */
   readonly omittedEarlier: number

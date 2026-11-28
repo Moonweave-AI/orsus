@@ -15,22 +15,48 @@ const DAY_CLOCK: Intl.DateTimeFormatOptions = { month: 'numeric', day: 'numeric'
  * Format an epoch-millisecond instant for a message header.
  * @param epochMs - milliseconds since the Unix epoch.
  * @param dayEpochMs - the page's generated instant; times on that local day omit the date.
+ * @param tag - the app locale's BCP 47 tag, from the `locale.tag` dictionary entry.
  * @returns hour and minute on the same local day, otherwise month, day, hour, and minute.
  */
-export function formatTime(epochMs: number, dayEpochMs: number): string {
+export function formatTime(epochMs: number, dayEpochMs: number, tag: string): string {
   const left = new Date(epochMs)
   const right = new Date(dayEpochMs)
   const sameDay = left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth() && left.getDate() === right.getDate()
-  return left.toLocaleString(undefined, sameDay ? CLOCK : DAY_CLOCK)
+  return left.toLocaleString(tag, sameDay ? CLOCK : DAY_CLOCK)
 }
 
 /**
  * Format a later instant, such as the end of quiet hours.
  * @param epochMs - milliseconds since the Unix epoch.
- * @returns month, day, hour, and minute in the viewer's locale and time zone.
+ * @param tag - the app locale's BCP 47 tag.
+ * @returns month, day, hour, and minute in the app locale and the viewer's time zone.
  */
-export function formatDayTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString(undefined, DAY_CLOCK)
+export function formatDayTime(epochMs: number, tag: string): string {
+  return new Date(epochMs).toLocaleString(tag, DAY_CLOCK)
+}
+
+/**
+ * Format a count in the app locale.
+ * @param value - non-negative integer.
+ * @param tag - the app locale's BCP 47 tag.
+ * @returns the grouped digits.
+ */
+export function formatCount(value: number, tag: string): string {
+  return new Intl.NumberFormat(tag).format(value)
+}
+
+/**
+ * Format a short list time: clock time today, otherwise month and day.
+ * @param epochMs - milliseconds since the Unix epoch.
+ * @param nowMs - the page's generated instant.
+ * @param tag - the app locale's BCP 47 tag.
+ * @returns the label for a conversation row.
+ */
+export function formatRowTime(epochMs: number, nowMs: number, tag: string): string {
+  const left = new Date(epochMs)
+  const right = new Date(nowMs)
+  const sameDay = left.toDateString() === right.toDateString()
+  return left.toLocaleString(tag, sameDay ? CLOCK : { month: 'short', day: 'numeric' })
 }
 
 /** A translated notice: dictionary key and its placeholders. */
@@ -45,7 +71,7 @@ const REJECT_CODES = [
   'channel-not-found', 'message-not-found', 'not-member', 'actor-not-human', 'not-projection', 'task-store-required',
   'task-owner-seam', 'space-mismatch', 'content-invalid', 'thread-frozen', 'thread-closed', 'freeze-forbidden',
   'not-participant', 'recipient-empty', 'pair-rate', 'budget-frozen', 'loop-frozen', 'escalation-unavailable', 'circle-empty',
-  'run-unavailable', 'no-channel-supervisor',
+  'run-unavailable', 'no-channel-supervisor', 'group-invalid', 'not-group', 'members-invalid',
 ] as const
 
 function rejectKey(code: string): SpaceChatKey | undefined {

@@ -30,7 +30,7 @@ export function DeliveryResults({ deliveries, t, onDismiss }: {
                   name,
                   reason: delivery.until === undefined
                     ? t(skipKey(delivery.reason))
-                    : t('skip.dm-quiet-hours', { time: formatDayTime(delivery.until) }),
+                    : t('skip.dm-quiet-hours', { time: formatDayTime(delivery.until, t('locale.tag')) }),
                 })}
               </li>
             )

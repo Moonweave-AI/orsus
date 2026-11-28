@@ -28,6 +28,10 @@ async function group(h: ChatHarness): Promise<ChatChannel> {
 }
 
 describe('createGroup', () => {
+  it('reports the configured limits', async () => {
+    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4 })
+  })
+
   it('stores trimmed rules with the creator first and a durable group scope', async () => {
     const h = await boot()
     const channel = await group(h)
@@ -115,6 +119,20 @@ describe('reply routing', () => {
     const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'hello' })
     expect(posted.deliveries).toEqual([])
     expect(frameChatMessage({ author: h.human, channelId: channel.id, refs: [], content: 'x' })).not.toContain('group_json')
+  })
+})
+
+describe('latestMessages', () => {
+  it('returns the newest message of each channel the member belongs to', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(h.chat.latestMessages(h.human).size).toBe(0)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'first' })
+    await h.clock.advance(1000)
+    const second = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'second' })
+    const other = await h.chat.openDirect(bo, h.agentA)
+    await h.chat.postMessage(bo, { channelId: other.id, content: 'private' })
+    expect([...h.chat.latestMessages(h.human).values()].map(message => message.id)).toEqual([second.message.id])
   })
 })
 
