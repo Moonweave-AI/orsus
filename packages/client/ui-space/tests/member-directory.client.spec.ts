@@ -20,6 +20,10 @@ it('limits an admin to members and guests and protects the last owner', () => {
     .toEqual({ setRole: false, rename: true, describe: true, resetPassword: true, remove: false })
   expect(spaceMemberRights({ role: 'guest', id: 'gil' }, { principalId: 'ada', role: 'admin', human: true }, facts))
     .toEqual({ setRole: false, rename: false, describe: false, resetPassword: false, remove: false })
+  const peer = { role: 'member' as const, id: 'mia' }
+  expect(spaceMemberRights(peer, { principalId: 'mia', role: 'member', human: true }, facts).describe).toBe(true)
+  expect(spaceMemberRights(peer, { principalId: 'noa', role: 'member', human: true }, facts).describe).toBe(false)
+  expect(spaceMemberRights(peer, { principalId: 'mia', role: 'member', human: false }, facts).describe).toBe(false)
 })
 
 it('commits an invitation through the Host, refuses actions it does not offer, and relocates member navigation', async () => {

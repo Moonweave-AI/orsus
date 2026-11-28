@@ -118,9 +118,13 @@ it('assigns a listed task against its displayed revision and ignores an unlisted
   expect(assign).not.toHaveBeenCalled()
   await f.store.createPage('task', 'Measure')
   const taskId = f.store.getSnapshot().pageId!
+  await f.host.api.saveTask({ pageId: taskId, expectedRevision: 1, objective: 'Measure it' })
+  await f.store.refresh()
+  const shown = f.store.getSnapshot().snapshot?.taskMeta.find(item => item.pageId === taskId)
+  expect(shown).toBeDefined()
   await f.store.assignTask(taskId, 'owner')
   expect(assign).toHaveBeenCalledWith(expect.objectContaining({ pageId: taskId, assigneePrincipalId: 'owner',
-    expectedRevision: expect.any(Number) as number }))
+    expectedRevision: shown!.revision }))
   const current = f.store.getSnapshot()
   expect(current.snapshot?.taskMeta.find(item => item.pageId === taskId)?.ownerPrincipalId ?? 'owner').toBe('owner')
 })

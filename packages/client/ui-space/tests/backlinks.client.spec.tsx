@@ -54,11 +54,17 @@ it('uses the singular wording for a source with one relation and one registratio
       references: [{ toPageId: target.page.id, toSpaceId: space.id, pin: target.revision.id, anchor: null }] })
     const t = (key: SpaceKey, values?: Record<string, string | number>) => Object.entries(values ?? {})
       .reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), en[key])
-    render(<SpaceBacklinks groups={host.space.referenceSources(target.page.id, 'owner')} t={t}
+    const groups = host.space.referenceSources(target.page.id, 'owner')
+    const view = (shown: typeof groups) => <SpaceBacklinks groups={shown} t={t}
       openContentReference={async () => {}} pageId={target.page.id} spaceId={space.id} actorId="owner"
-      onRetry={() => {}} useResource={() => { throw new Error('Current backlinks must not request historical rows') }} />)
+      onRetry={() => {}} useResource={() => { throw new Error('Current backlinks must not request historical rows') }} />
+    const { rerender } = render(view(groups))
     fireEvent.click(screen.getByRole('button', { name: t('page.referenceCount.one', { count: 1 }) }))
     const relation = screen.getByRole('button', { name: new RegExp(target.revision.id.slice(0, 8)) })
     expect(relation.textContent).toContain(t('page.registrationCount.one', { count: 1 }))
+    rerender(view(groups.map(group => ({ ...group,
+      relations: group.relations.map(item => ({ ...item, claims: [...item.claims, ...item.claims] })) }))))
+    expect(screen.getByRole('button', { name: new RegExp(target.revision.id.slice(0, 8)) }).textContent)
+      .toContain(t('page.registrationCount', { count: 2 }))
   } finally { await host.dispose() }
 })

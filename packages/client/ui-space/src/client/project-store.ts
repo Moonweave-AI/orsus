@@ -632,10 +632,10 @@ export class ProjectStore {
   moveProjectTab(key: string): void {
     const scope = this.currentScope(), current = this.projectState(scope)
     if (current.tabs[key] === undefined) return
-    const state = selectTab(current.split == null
-      ? { ...current, split: { endKeys: [], focus: 'start', other: null } } : current, key)
-    const split = state.split
-    if (split == null) return
+    const initial = current.split ?? { endKeys: [], focus: 'start', other: null }
+    const state = selectTab({ ...current, split: initial }, key)
+    // selectTab keeps the split it is given, so spreading it over `initial` only narrows the type.
+    const split = { ...initial, ...state.split }
     const to: ProjectPaneId = split.focus === 'end' ? 'start' : 'end'
     this.publishProject(scope, { ...state, selected: key, split: { focus: to, other: paneFallback(state, split.focus, key),
       endKeys: to === 'end' ? [...split.endKeys, key] : split.endKeys.filter(item => item !== key) } })

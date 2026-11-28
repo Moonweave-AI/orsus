@@ -280,6 +280,30 @@ it('keeps another panel open when a stale dock request closes the discussion, an
   expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
+it('does not claim the dock when the page unmounts before the claim runs', async () => {
+  const { host, store, spaceId, props, docks } = await fixture()
+  const created = await host.space.createPage({ spaceId, title: 'app.ts', kind: 'content', bodyKind: 'code',
+    mediaType: 'text/typescript', text: 'const ready = true' })
+  await store.refresh()
+  await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+  const view = render(<SpacePage {...props} />)
+  const select = await screen.findByRole('button', { name: 'source-select' })
+  // Hold only the dock claim; React's own microtasks keep running.
+  const held: (() => void)[] = []
+  const original = globalThis.queueMicrotask.bind(globalThis)
+  const spy = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((task) => {
+    if (task.toString().includes('claimDock')) held.push(task)
+    else original(task)
+  })
+  try {
+    await click(select)
+    await waitFor(() => { expect(held).toHaveLength(1) })
+    view.unmount()
+    held[0]!()
+  } finally { spy.mockRestore() }
+  expect(docks).toHaveLength(0)
+})
+
 it('browses the Files page for project links written in a document', async () => {
   const { host, store, spaceId, mount, openFiles, actions } = await fixture()
   const file = projectLink(spaceId, 'mount', 'src/deep/main.ts', 'file')

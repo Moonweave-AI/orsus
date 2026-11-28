@@ -130,6 +130,10 @@ test('opens Work forms, setup destinations, task previews and linked files throu
   files.openInSession(f.mountId, 'first.txt')
   expect(startSession).toHaveBeenCalledExactlyOnceWith(f.workspace.id,
     { prompt: en['files.discuss'].replace('{path}', 'first.txt'), fresh: true })
+  startSession.mockClear()
+  files.openInSession(null, 'second.txt')
+  expect(startSession).toHaveBeenCalledExactlyOnceWith(f.workspace.id,
+    { prompt: en['files.discuss'].replace('{path}', 'second.txt'), fresh: true })
 }, 120_000)
 
 test('refuses new Work records before a Space is readable', async ({ mock, start }) => {

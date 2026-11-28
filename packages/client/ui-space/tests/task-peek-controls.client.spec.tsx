@@ -292,6 +292,12 @@ it('offers member photos and an unlisted assignee, and reports store errors on e
   expect(screen.getByText(t('work.task.runSteps.one', { started: 1, completed: 1 }))).toBeTruthy()
   expect(screen.getByText(t('work.task.runTokens', { count: '2' }))).toBeTruthy()
   cleanup()
+  peek(value, { props: { workLayout: true, initialTab: 'execution' }, screen: { error: 'Feed broke' },
+    snapshot: () => ({ runs: [finished] }) as object as Partial<Snapshot>,
+    metrics: { startedSteps: 0, completedSteps: 0, tokens: 2, costUsd: null, latestStep: null } })
+  expect(screen.getByText(t('work.task.runTokens', { count: '2' }))).toBeTruthy()
+  expect(screen.queryByText(t('work.task.runSteps', { started: 0, completed: 0 }))).toBeNull()
+  cleanup()
   peek(value, { props: { workLayout: true }, screen: { snapshot: null } })
   expect(screen.queryByRole('button', { name: new RegExp(`^${en['task.assignee']}`) })).toBeNull()
 })
