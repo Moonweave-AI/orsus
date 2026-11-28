@@ -23,7 +23,7 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Modal, SegmentedControl, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, EmptyState, IconPlusOutlineRegular, IconSparkleRegular, Modal, SegmentedControl, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
@@ -451,7 +451,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
       {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
       {fullPage ? <div className={styles['providerHeader']}>
         <div><h3>{t('providers')}</h3><p className={styles['intro']}>{t('intro')}</p></div>
-        {addButton}
+        {configured.length > 0 && addButton}
       </div> : <p className={styles['intro']}>{t('intro')}</p>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
@@ -461,6 +461,9 @@ function Loaded({ injected, renderSlot, fullPage }: {
             {providerCopy(t('savedProvider'), savedIdentity)}
           </p>
         )}
+      {fullPage && configured.length === 0 && addButton !== null && !addOpen ? (
+        <EmptyState icon={<IconSparkleRegular size={20} />} title={t('emptyProviders')} action={addButton} />
+      ) : null}
       <ul className={styles['rows']}>
         {configured.map((row) => {
           const target = targetOf(row)
@@ -499,13 +502,19 @@ function Loaded({ injected, renderSlot, fullPage }: {
           const credentialMissing = !credentialConfigured
             && row.apiKeyEnv !== undefined
             && row.credential?.configured === false
+          const accountRow = row.entry.provider === 'cantilune-account'
+          const unavailable = !providerUsable(row)
+          const unavailableReason = !unavailable ? undefined
+            : credentialMissing ? t('unavailableKeyMissing')
+              : accountRow ? t('unavailableAccount')
+                : t('unavailableInactive')
           const editor = open ? renderProviderEditor({
             target, row, namespace, schema, operations, t, readOnly: !state.writable,
             hideTitle: fullPage, testConnection: fullPage, onBusyChange: setEditBusy,
             onClose: (changed) => { closeEditor(changed, target) },
           }) : null
           return (
-            <li key={row.entry.provider} className={styles['rowCard']}>
+            <li key={row.entry.provider} className={styles['rowCard']} data-unavailable={unavailable || undefined}>
               <div className={styles['rowHead']}>
                 <span className={styles['rowIdentity']}>
                   {fullPage && <span className={styles['providerMark']} aria-hidden="true"
@@ -591,6 +600,26 @@ function Loaded({ injected, renderSlot, fullPage }: {
                     : null}
                 </span>
               </div>
+              {unavailableReason === undefined ? null : (
+                <p className={styles['unavailableReason']} data-testid="provider-unavailable-reason">
+                  <span>{unavailableReason}</span>
+                  {credentialMissing && !open && state.writable && !accountRow ? (
+                    <button
+                      type="button"
+                      className={styles['primaryAction']}
+                      disabled={state.status !== 'ready'}
+                      onClick={() => {
+                        if (controller.store.getSnapshot().status !== 'ready') return
+                        setSavedTarget(undefined)
+                        setAddOpen(false)
+                        setEditing(target)
+                      }}
+                    >
+                      {t('addKey')}
+                    </button>
+                  ) : null}
+                </p>
+              )}
               {error}
               {renderSlot(
                 'settings.models.provider-card',

@@ -1,15 +1,19 @@
+/* Settings shell: one surface with a left list (Personal, Workspace) and a content pane.
+   Canonical tokens only; the page form fills the main outlet, the overlay form is the fallback
+   when no main outlet is mounted. */
+
 .triggerRow {
   position: relative;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   width: 100%;
 }
 
 .triggerRow.railRow {
-  width: 36px;
-  margin: 8px 0 10px;
+  width: var(--dsw-control-h-lg);
+  margin: var(--dsw-space-2) 0 var(--dsw-space-3);
 }
 
 .trigger {
@@ -17,33 +21,31 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   width: auto;
-  height: 42px;
+  height: var(--dsw-control-h-lg);
   margin: 0;
-  padding: 0 10px 0 8px;
+  padding: 0 var(--dsw-space-3) 0 var(--dsw-space-2);
   box-sizing: border-box;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: transparent;
   cursor: pointer;
   overflow: hidden;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-2);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-20);
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .trigger:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
-/* Rail trigger: the same 36x36 box and 12px rounding as the other rail
-   controls. */
 .trigger.rail {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: var(--dsw-control-h-lg);
   margin: 0;
   justify-content: center;
   gap: 0;
@@ -55,8 +57,6 @@
   white-space: nowrap;
 }
 
-/* Full-viewport layer (figma Mask 501:29946 #000@24%): mask tokens match the
-   Modal primitive (--dsw-alias-bg-mask-1). */
 .overlay {
   position: fixed;
   inset: 0;
@@ -66,105 +66,119 @@
   justify-content: center;
 }
 
-/* The full-viewport overlay blocks background clicks above the painted mask too. */
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  background: var(--dsw-alias-bg-mask-1);
+  background: var(--dsw-state-pressed);
 }
 
-/* Settings uses a shared wide two-column panel; longer sections scroll
-   inside the options column; the navigation scrolls independently. One height for
-   every section, taken from the viewport rather than the content, because a
-   content-sized panel would resize under the pointer on every nav click.
-   The viewport height leaves 24px of air above and below, widened to the
-   frame's published overlay inset on both sides, so the panel sits centered
-   and clear of the strip. */
+/* One height for every section, taken from the viewport rather than the content, so the
+   panel never resizes under the pointer on a nav click. */
 .panel {
   position: relative;
   z-index: 1;
   display: flex;
   width: 1080px;
-  height: min(800px, calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px))));
-  max-width: calc(100vw - 48px);
-  border-radius: var(--dsw-radius-panel);
+  height: min(800px, calc(100vh - 2 * max(var(--dsw-space-6), var(--dsh-frame-overlay-top, var(--dsw-space-6)))));
+  max-width: calc(100vw - 2 * var(--dsw-space-6));
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-12);
   overflow: hidden;
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-prominent);
-  /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens.
-     Declared on the panel rather than the scrolling `.options` child so the
-     elevation choice sits with the surface; the custom properties inherit
-     down to whichever descendant scrolls (see ui-theme
-     styles/scrollbar.css for the rebinding contract). */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  background: var(--dsw-bg-elevated);
+  box-shadow: var(--dsw-shadow-dialog);
 }
 
-.panel:focus {
+.panel:focus,
+.pagePanel:focus {
   outline: none;
 }
 
-/* Nav rail (figma .Setting-nav 501:29958): up to 216px wide, pad (12,22,12,0),
-   gap 18, no own fill — the panel white shows through. */
 .nav {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--dsw-space-3);
   width: clamp(168px, 20vw, 216px);
-  padding: 22px 12px 0;
+  padding: var(--dsw-space-4) var(--dsw-space-3) 0;
   box-sizing: border-box;
 }
 
-/* Title row (figma 501:29959): 16/500 lh24, 12px side padding. */
 .navTitle {
   margin: 0;
-  padding: 0 12px;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  padding: 0 var(--dsw-space-2);
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-24);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
 }
 
-/* Cell stack (figma 501:29961): gap 4. */
 .navList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dsw-space-3);
   overflow-y: auto;
 }
 
-/* Nav cell (figma .Setting-nav-cell 501:29962): 164x40, r12, pad
-   (12,9,16,9), gap 8; label 14/400 lh22; selected fill #EBEEF2. */
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-1);
+}
+
+.navGroupLabel {
+  padding: 0 var(--dsw-space-2) var(--dsw-space-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-3);
+}
+
 .navCell {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 9px 16px 9px 12px;
+  gap: var(--dsw-space-2);
+  flex: none;
+  height: var(--dsw-control-h-md);
+  padding: 0 var(--dsw-space-2);
   box-sizing: border-box;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-20);
+  font-weight: var(--dsw-font-weight-regular);
+  color: var(--dsw-text-2);
   text-align: left;
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .navCell:hover {
-  background: var(--dsw-specific-sidebar-nav-item-hover);
+  background: var(--dsw-state-hover);
+}
+
+.navCell:active {
+  transform: scale(var(--dsw-press-scale));
+}
+
+.navCell:focus-visible {
+  outline: var(--dsw-border-width) solid var(--dsw-border-strong);
+  outline-offset: -1px;
 }
 
 .navCell.active {
-  background: var(--dsw-specific-sidebar-nav-item-active);
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
 }
 
 .navIcon {
   flex: none;
+  color: var(--dsw-text-3);
+}
+
+.navCell.active .navIcon {
+  color: var(--dsw-text-1);
 }
 
 .navLabel {
@@ -175,7 +189,6 @@
   text-overflow: ellipsis;
 }
 
-/* Content column (figma Content 501:29980): header + options. */
 .content {
   flex: 1;
   min-width: 0;
@@ -183,15 +196,13 @@
   flex-direction: column;
 }
 
-/* Header (figma .Header 501:29981): h54, pad (10,20,14,8), close right. */
 .header {
   flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  height: 54px;
-  padding: 20px 14px 8px 10px;
+  gap: var(--dsw-space-2);
+  padding: var(--dsw-space-4) var(--dsw-space-3) var(--dsw-space-2) var(--dsw-space-2);
   box-sizing: border-box;
 }
 
@@ -200,38 +211,36 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   margin-left: auto;
 }
 
-/* Compact close control. */
 .close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsw-control-h-sm);
+  height: var(--dsw-control-h-sm);
   padding: 0;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   cursor: pointer;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-2);
+  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .close:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
-/* Options area (figma Options 501:29983): pad (24,0,24,24), scrolls. */
 .options {
   flex: 1;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 0 var(--dsw-space-6) var(--dsw-space-6);
   overflow-y: auto;
 }
 
-/* Visually-hidden text seat (close button accessible name from slot content). */
 .hiddenLabel {
   position: absolute;
   width: 1px;
@@ -241,11 +250,6 @@
   white-space: nowrap;
 }
 
-/* No app-region rule here: the overlay portals beside #root (SettingsRoot), so
-   ui-web base.css's `body > :not(#root)` subtraction covers it wherever it
-   overlaps a chrome row's drag — including above every column, which an in-root
-   overlay could not promise once a chrome row declares drag itself. */
-
 .pageMount {
   width: 100%;
   height: 100%;
@@ -253,7 +257,12 @@
   overflow: hidden;
   container-type: inline-size;
 }
-.pageLayout { height: 100%; color: var(--dsx-text-1); }
+
+.pageLayout {
+  height: 100%;
+  color: var(--dsw-text-1);
+}
+
 .pagePanel {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -261,41 +270,108 @@
   min-height: 0;
   outline: none;
 }
+
 .pagePanel .nav {
   width: auto;
   min-height: 0;
-  padding: 24px 12px 16px 20px;
-  gap: 12px;
+  padding: var(--dsw-space-6) var(--dsw-space-3) var(--dsw-space-4) var(--dsw-space-4);
+  gap: var(--dsw-space-4);
   overflow-y: auto;
+  border-right: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
-.pagePanel .navTitle, .pageHeading {
+
+.pagePanel .navTitle,
+.pageHeading {
   margin: 0;
   padding: 0;
-  font: var(--dsx-type-title);
-  letter-spacing: var(--dsx-track-title);
-  color: var(--dsx-text-1);
+  font-size: var(--dsw-font-size-20);
+  line-height: var(--dsw-leading-24);
+  font-weight: var(--dsw-font-weight-semibold);
+  color: var(--dsw-text-1);
 }
-.pagePanel .navTitle { margin: 0 0 4px 10px; }
-.pagePanel .navList { gap: 2px; }
-.pagePanel .navCell { flex: none; gap: 10px; height: 36px; padding: 0 10px; color: var(--dsx-text-2); font: var(--dsx-type-ui); }
-.pagePanel .navIcon { color: var(--dsx-text-3); }
-.pagePanel .navCell.active { background: var(--dsx-selected); color: var(--dsx-text-1); }
-.pagePanel .navCell.active .navIcon { color: var(--dsx-accent-fill); }
-.pagePanel .content { min-height: 0; }
-.pagePanel .header { gap: 12px; height: auto; align-items: center; padding: 24px 28px 8px 8px; }
+
+.pagePanel .navTitle {
+  margin: 0 0 var(--dsw-space-1) var(--dsw-space-2);
+}
+
+.pagePanel .content {
+  min-height: 0;
+}
+
+.pagePanel .header {
+  gap: var(--dsw-space-3);
+  align-items: center;
+  padding: var(--dsw-space-6) var(--dsw-space-6) var(--dsw-space-2);
+}
+
 .pagePanel .options {
   width: 100%;
-  max-width: 860px;
+  max-width: 800px;
   box-sizing: border-box;
-  padding: 16px 28px 48px 8px;
+  padding: var(--dsw-space-2) var(--dsw-space-6) var(--dsw-space-6) var(--dsw-space-6);
 }
-.description { margin: 0 0 12px; font: var(--dsx-type-ui-regular); color: var(--dsx-text-3); }
-.pagePanel .description { margin-top: 4px; }
+
+.description {
+  margin: 0 0 var(--dsw-space-3);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-20);
+  color: var(--dsw-text-3);
+}
+
+.pagePanel .description {
+  margin-top: 0;
+}
+
 @container (max-width: 720px) {
-  .pagePanel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .pagePanel .nav { padding: 16px 16px 0; overflow: visible; }
-  .pagePanel .navTitle { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .pagePanel .navList { flex-direction: row; overflow-x: auto; }
-  .pagePanel .header { padding: 12px 16px 4px; flex-wrap: wrap; }
-  .pagePanel .options { padding: 12px 16px 40px; }
+  .pagePanel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .pagePanel .nav {
+    padding: var(--dsw-space-3) var(--dsw-space-4) 0;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  }
+
+  .pagePanel .navTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .pagePanel .navList {
+    flex-direction: row;
+    gap: var(--dsw-space-3);
+    overflow-x: auto;
+  }
+
+  .pagePanel .navGroup {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--dsw-space-1);
+  }
+
+  .pagePanel .navGroupLabel {
+    padding: 0 var(--dsw-space-1);
+    white-space: nowrap;
+  }
+
+  .pagePanel .header {
+    padding: var(--dsw-space-3) var(--dsw-space-4) var(--dsw-space-1);
+    flex-wrap: wrap;
+  }
+
+  .pagePanel .options {
+    padding: var(--dsw-space-3) var(--dsw-space-4) var(--dsw-space-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navCell:active {
+    transform: none;
+  }
 }

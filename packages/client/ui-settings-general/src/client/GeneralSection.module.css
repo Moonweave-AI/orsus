@@ -1,5 +1,6 @@
 /* Feature-contributed rows own their chrome and separators; the section
- * strips the trailing separator wherever the column ends. */
+ * strips the trailing separator wherever the column ends. Every row is
+ * label and description on the left, the control on the right. */
 
 .section {
   display: flex;
@@ -10,11 +11,64 @@
 .section > :global([data-slot='settings.general.item']) > :last-child {
   border-bottom: none;
 }
-.sections { display: flex; flex-direction: column; gap: 24px; }
-.section h3 { margin: 0 0 12px; font: var(--dsx-type-section); }
-.preferenceRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; min-height: 72px; padding-block: 10px; box-sizing: border-box; font: var(--dsx-type-ui); }
-.preferenceCopy { display: flex; flex-direction: column; gap: 2px; }
-.preferenceDescription { margin: 0; color: var(--dsx-text-3); font: var(--dsx-type-meta); }
-.advanced { color: var(--dsx-text-3); font: var(--dsx-type-ui-regular); }
-.advanced summary { margin-block: 4px 10px; cursor: pointer; width: fit-content; }
-.saveError { margin: 2px 0 0; color: var(--dsx-danger); font: var(--dsx-type-meta); }
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-6);
+}
+
+.section h3 {
+  margin: 0 0 var(--dsw-space-1);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-20);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-3);
+}
+
+.preferenceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-3);
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
+  box-sizing: border-box;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-20);
+  color: var(--dsw-text-1);
+}
+
+.preferenceCopy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-1);
+}
+
+.preferenceDescription {
+  margin: 0;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}
+
+.advanced {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-20);
+}
+
+.advanced summary {
+  margin-block: var(--dsw-space-1) var(--dsw-space-3);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.saveError {
+  margin: var(--dsw-space-1) 0 0;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}

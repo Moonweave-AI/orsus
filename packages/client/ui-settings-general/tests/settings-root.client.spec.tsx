@@ -392,6 +392,29 @@ describe('SettingsPanel navigation', () => {
     expect(glyphs[5]).toBe(glyphs[0])
   })
 
+  it('groups sections under Personal and Workspace headers', () => {
+    mount({
+      rows: [
+        { id: 'models', order: 10, label: 'Models' },
+        { id: 'account', order: 0, label: 'Account' },
+        { id: 'general', order: 5, label: 'General' },
+        { id: 'contributed', order: 50, label: 'Contributed' },
+      ],
+    })
+    openPanel()
+    const personal = screen.getByRole('group', { name: 'Personal' })
+    const workspace = screen.getByRole('group', { name: 'Workspace' })
+    expect([...personal.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Account', 'General'])
+    expect([...workspace.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Models', 'Contributed'])
+  })
+
+  it('omits a group header when the group has no section', () => {
+    mount({ rows: [{ id: 'models', order: 10, label: 'Models' }] })
+    openPanel()
+    expect(screen.queryByRole('group', { name: 'Personal' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Workspace' })).toBeTruthy()
+  })
+
   it('switches the rendered section on nav click', () => {
     mount()
     openPanel()

@@ -777,6 +777,48 @@ describe('ModelsSection', () => {
     expect(screen.getByText('zombie').closest('li')?.querySelector('[role="img"]')).toBeNull()
   })
 
+  it('dims a provider without a key, states the reason, and offers one action that opens its editor', async () => {
+    const { face } = scriptedFace()
+    face.credentials.describe.mockImplementation((refs: string[]) => Promise.resolve(remoteOk(
+      Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])),
+    )))
+    const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
+    await controller.load()
+    render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(face)}
+      schema={settingsSchema}
+      t={t}
+      renderSlot={() => null}
+    />)
+    const reason = screen.getAllByTestId('provider-unavailable-reason')[0]!
+    expect(reason.textContent).toContain(en.unavailableKeyMissing)
+    expect(reason.closest('li')?.getAttribute('data-unavailable')).toBe('true')
+    const action = within(reason).getByRole('button', { name: en.addKey })
+    fireEvent.click(action)
+    expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
+    expect(within(reason).queryByRole('button', { name: en.addKey })).toBeNull()
+  })
+
+  it('shows one empty state with the add action when the main pane lists no provider', async () => {
+    const { face } = scriptedFace()
+    face.llm.listConfigurableProviders.mockImplementation(() => Promise.resolve(remoteOk([])))
+    const controller = new ModelsSettingsStore(ctxWith(face), settingsSchema, new SettingsDescribeMirror(ctxWith(face)))
+    await controller.load()
+    render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(face)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    expect(screen.getByText(en.emptyProviders)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: en.add })).toHaveLength(1)
+  })
+
   it('turns the setup card into a row once the credential reports configured', async () => {
     const { face } = await mountFirstRun()
     face.credentials.describe.mockImplementation((refs: string[]) => Promise.resolve(remoteOk(

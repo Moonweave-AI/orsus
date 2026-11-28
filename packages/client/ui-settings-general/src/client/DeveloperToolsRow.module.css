@@ -2,19 +2,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 16px 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  gap: var(--dsw-space-6);
+  min-height: 56px;
+  padding: var(--dsw-space-3) 0;
+  box-sizing: border-box;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .title {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-20);
+  color: var(--dsw-text-1);
 }
 
 .description {
-  margin-top: 4px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  margin-top: var(--dsw-space-1);
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
 }

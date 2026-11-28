@@ -47,7 +47,12 @@ const preferenceGroups = {
   privacy: ['session-log-cantilune'],
 } as const
 type PreferenceGroup = keyof typeof preferenceGroups
-const sectionOrder = ['account', 'appearance', 'autonomy', 'privacy', 'general', 'models', 'plugins', 'agent-presets', 'shortcuts']
+/** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
+const personalOrder = ['account', 'appearance', 'autonomy', 'shortcuts', 'general']
+const workspaceOrder = ['models', 'agent-presets', 'plugins', 'privacy']
+const sectionOrder = [...personalOrder, ...workspaceOrder]
+type SettingsScope = 'personal' | 'workspace'
+const scopeOf = (id: string): SettingsScope => personalOrder.includes(id) ? 'personal' : 'workspace'
 const emptyIds: readonly string[] = []
 const noIds = () => emptyIds
 const idleSubscribe = () => () => {}
@@ -57,6 +62,7 @@ type PanelProps = {
   generalIds: readonly string[]
   groupLabels: Record<PreferenceGroup, string>
   groupDescriptions: Pick<Record<PreferenceGroup, string>, 'appearance' | 'autonomy'>
+  scopeLabels: Record<SettingsScope, string>
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
   activeId: string | undefined
@@ -65,7 +71,7 @@ type PanelProps = {
 }
 
 function SettingsPanel({
-  target, rows: sections, generalIds, groupLabels, groupDescriptions, renderSlot, activeId, onSelect, onClose,
+  target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, renderSlot, activeId, onSelect, onClose,
 }: PanelProps) {
   const groups = target ? (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
     id, order: 0, label: groupLabels[id], items: preferenceGroups[id].filter(item => generalIds.includes(item)),
@@ -127,19 +133,28 @@ function SettingsPanel({
             buttons[next]?.focus()
             buttons[next]?.click()
           }}>
-            {rows.map(row => (
-              <button
-                key={row.id}
-                type="button"
-                className={clsx(css.navCell, row.id === active && css.active)}
-                aria-current={row.id === active ? (target ? 'page' : 'true') : undefined}
-                data-modal-autofocus={row.id === active ? '' : undefined}
-                onClick={() => { onSelect(row.id) }}
-              >
-                {navIcon(row.id)}
-                <span className={css.navLabel}>{row.label}</span>
-              </button>
-            ))}
+            {(['personal', 'workspace'] as const).map((scope) => {
+              const scoped = rows.filter(row => scopeOf(row.id) === scope)
+              if (scoped.length === 0) return null
+              return (
+                <div key={scope} className={css.navGroup} role="group" aria-label={scopeLabels[scope]}>
+                  <div className={css.navGroupLabel} aria-hidden="true">{scopeLabels[scope]}</div>
+                  {scoped.map(row => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className={clsx(css.navCell, row.id === active && css.active)}
+                      aria-current={row.id === active ? (target ? 'page' : 'true') : undefined}
+                      data-modal-autofocus={row.id === active ? '' : undefined}
+                      onClick={() => { onSelect(row.id) }}
+                    >
+                      {navIcon(row.id)}
+                      <span className={css.navLabel}>{row.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         </nav>
         <div className={css.content}>
@@ -317,6 +332,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           generalIds={generalIds}
           groupLabels={{ appearance: t('appearance.nav'), autonomy: t('autonomy.nav'), privacy: t('privacy.nav') }}
           groupDescriptions={{ appearance: t('appearance.description'), autonomy: t('autonomy.description') }}
+          scopeLabels={{ personal: t('scope.personal'), workspace: t('scope.workspace') }}
           rows={rows}
           renderSlot={renderSlot}
           activeId={activeId}

@@ -22,7 +22,7 @@ Open Settings from the sidebar, the account menu, or the keyboard. In General, c
 
 -----
 
-Settings uses a two-column layout with independent scrolling for the navigation and content. The page occupies the main panel. A composition without that outlet uses a bounded dialog portalled beside `#root`.
+Settings uses a two-column layout with independent scrolling for the navigation and content. The navigation groups sections under **Personal** (account, appearance, notifications and permissions, shortcuts, general) and **Workspace** (models, agent presets, plugins, privacy); sections not named there appear under Workspace. The page occupies the main panel. A composition without that outlet uses a bounded dialog portalled beside `#root`.
 
 <a id="use-this-package"></a>
 ## Use this package
