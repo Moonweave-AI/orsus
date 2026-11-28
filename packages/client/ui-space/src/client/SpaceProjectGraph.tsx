@@ -176,6 +176,8 @@ function GraphSelection({ node, t, spaceId, onTask, openPage, openSession, openC
   const reference = projectGraphReference(node, spaceId)
   const fileReference = node.reference?.target.sourceKind === 'files' ? node.reference : undefined
   const sessionId = node.details['sessionId']
+  const openSource = reference !== null ? () => openContentReference(contentReferenceLink(reference))
+    : fileReference !== undefined && openGraphDataReference !== undefined ? () => openGraphDataReference(fileReference) : undefined
   return <div className={css.graphSelection} role="region" aria-label={t('workbench.projectMap.details')}>
     <span className={css.graphKind}>{projectGraphNodeLabel(node, t)}{node.state === null ? '' : ` · ${projectGraphState(node.state, t)}`}</span>
     <strong>{node.title}</strong>
@@ -185,20 +187,17 @@ function GraphSelection({ node, t, spaceId, onTask, openPage, openSession, openC
       {node.kind === 'task' ? <Button size="sm" variant="ghost" onClick={() => { onTask(node.entityId) }}>{t('workbench.projectMap.openTask')}</Button>
         : node.kind === 'project' ? <Button size="sm" variant="ghost" onClick={() => { openPage(node.entityId) }}>{t('workbench.openProject')}</Button> : null}
       {typeof sessionId !== 'string' ? null : <Button size="sm" variant="ghost" onClick={() => { openSession(sessionId) }}>{t('projectGraph.openSession')}</Button>}
-      {reference === null && (fileReference === undefined || openGraphDataReference === undefined) ? null : <Button size="sm" variant="ghost"
+      {openSource === undefined ? null : <Button size="sm" variant="ghost"
         onClick={() => {
           setError(null)
-          const opened = reference !== null ? openContentReference(contentReferenceLink(reference))
-            : fileReference !== undefined && openGraphDataReference !== undefined
-              ? openGraphDataReference(fileReference) : Promise.resolve()
-          void opened.catch((cause: unknown) => {
+          void openSource().catch((cause: unknown) => {
             setError(reference === null && cause instanceof Error ? cause.message : t('projectGraph.evidenceFailed'))
           })
         }}>{t(reference?.type === 'session' ? 'projectGraph.openSession'
           : node.reference?.selection.mode === 'pinned' ? 'projectGraph.openEvidence' : 'reference.openSource')}</Button>}
       <Button size="sm" variant="ghost" aria-label={t('reference.close')} onClick={onClose}><IconCloseOutlineRegular size={16} /></Button>
     </div>
-    {node.reference === undefined || reference !== null || fileReference !== undefined && openGraphDataReference !== undefined
+    {node.reference === undefined || openSource !== undefined
       ? null : <p className={css.hint}>{t('projectGraph.noDestination')}</p>}
     {error === null ? null : <p className={css.warning} role="alert">{error}</p>}
   </div>

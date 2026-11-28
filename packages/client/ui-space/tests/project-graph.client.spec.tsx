@@ -204,3 +204,36 @@ it('reports a missing graph provider instead of leaving the project loading', ()
   fireEvent.click(screen.getByRole('button', { name: t('reference.retry') }))
   expect(view.actions.refresh).toHaveBeenCalledOnce()
 })
+
+it('opens source destinations from a selected node and reports a refused file source', async () => {
+  const result = graph()
+  const files: DataReference = { target: { sourceKind: 'files', scopeId: 'mount', objectId: 'note' },
+    selection: { mode: 'pinned', versionId: 'old' } } as object as DataReference
+  const session = { target: { sourceKind: 'session', scopeId: 'sessions', objectId: 'run' }, selection: { mode: 'current' } } as object as DataReference
+  const nodes = [node('Project', 'project', { sessionId: 'planning' }), { ...node('Run', 'run'), reference: session },
+    { ...node('File', 'data-reference'), reference: files }]
+  const openGraphDataReference = vi.fn(async () => { throw new Error('That version was removed') })
+  const input = { ...props({ status: 'live', value: { ...result, nodes, edges: [] }, failure: undefined }), openGraphDataReference }
+  const view = render(<SpaceProjectGraph {...input} />)
+  const select = (value: string): void => {
+    fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value } })
+  }
+  select('Project')
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.openProject'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.openSession'] }))
+  expect(input.openPage).toHaveBeenCalledWith('Project')
+  expect(input.openSession).toHaveBeenCalledWith('planning')
+  select('Run')
+  vi.mocked(input.openContentReference).mockRejectedValueOnce(new Error('Session was deleted'))
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.openSession'] }))
+  expect((await screen.findByRole('alert')).textContent).toBe(en['projectGraph.evidenceFailed'])
+  select('File')
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.openEvidence'] }))
+  expect(openGraphDataReference).toHaveBeenCalledWith(files)
+  expect((await screen.findByText('That version was removed')).getAttribute('role')).toBe('alert')
+  fireEvent.click(screen.getByRole('button', { name: en['reference.close'] }))
+  expect(screen.queryByRole('region', { name: en['workbench.projectMap.details'] })).toBeNull()
+  view.rerender(<SpaceProjectGraph {...input} openGraphDataReference={undefined} />)
+  select('File')
+  expect(screen.getByText(en['projectGraph.noDestination'])).toBeTruthy()
+})
