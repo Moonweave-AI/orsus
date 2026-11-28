@@ -3,8 +3,9 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
   BudgetAccountId, BudgetError, budgetAccountDomainSpec, budgetAccountSchema, budgetEntryDomainSpec,
-  budgetEntrySchema, type BudgetAccountInput, type BudgetOwner,
+  budgetEntrySchema, type BudgetAccount, type BudgetAccountInput, type BudgetOwner,
 } from '../src/index.ts'
+import { followDailyLimit } from '../src/ledger.ts'
 import { openLedger, stop } from './harness.ts'
 
 const resident = ResidentId('resident-a')
@@ -71,6 +72,38 @@ describe('budget accounts', () => {
     expect(parsed.reason).toBe('model-usage')
     expect(budgetEntrySchema.parse({ ...parsed, reason: 'human-reset' }).reason).toBe('human-reset')
     expect(() => budgetEntrySchema.parse({ ...parsed, reason: 'other' })).toThrow()
+  })
+})
+
+describe('a daily limit that follows the charter', () => {
+  const ratios = { monthlyDays: 30, breakerDailyFraction: 0.5 }
+
+  it.each([
+    ['monthly limit', { monthly: 7_000_000, breakerRate: 2_500_000 }, { monthly: 7_000_000 }, { breakerRate: 10_000_000 }],
+    ['breaker rate', { monthly: 150_000_000, breakerRate: 1_000_000 }, { breakerRate: 1_000_000 }, { monthly: 600_000_000 }],
+  ])('keeps only a hand-set %s as a ceiling', (_name, own, ceilings, derived) => {
+    const account = {
+      id: BudgetAccountId('a'), owner: { kind: 'resident' as const, ref: 'resident-a' }, daily: 5_000_000, ...own,
+    }
+    const followed = followDailyLimit(account as BudgetAccount, 20, ratios)
+    expect(followed?.ceilings).toEqual(ceilings)
+    expect(followed).toMatchObject({ daily: 20_000_000, ...ceilings, ...derived })
+  })
+
+  it.each([
+    ['cannot derive limits from it', 1e12],
+    ['would raise every stored limit', 20],
+  ])('keeps the stored limits when the charter names no limit and the last one %s', async (_name, lastNamed) => {
+    const ledger = await openLedger()
+    try {
+      const stored = await ledger.service.createAccount(
+        input({ kind: 'resident', ref: 'resident-a' }, 'followed', { daily: 5_000_000, monthly: 7_000_000, breakerRate: 1_000_000 }))
+      const release = ledger.service.followCharterLimits({ current: () => undefined, lastNamed: () => lastNamed })
+      expect(ledger.service.getAccount(stored.id)).toEqual(stored)
+      release()
+    } finally {
+      await stop(ledger.ctx)
+    }
   })
 })
 

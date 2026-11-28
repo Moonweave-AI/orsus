@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createMessage } from '@moonweaveai/dsh-llm'
+import { createMessage, createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, charter, turnToken } from './harness.ts'
@@ -38,6 +38,53 @@ describe('AutonomyServiceImpl', () => {
     expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter())).toMatchObject({ dutyLevel: undefined, effectiveLevel: 0 })
     service.bindTurn(agent.session, token, undefined)
     expect(service.evaluate(agent, 'write', { file_path: 'a' }, charter()).effectiveLevel).toBe(1)
+  })
+
+  it('lifts no limit on its own: a logged owner prompt counts only when the Host can verify the Session', () => {
+    const prompt = () => createUserMessage(
+      { content: [{ type: 'text', text: 'go' }], source: { kind: 'user', rpcId: 'rpc-1', ownerEntry: true } as MessageSource })
+    for (const [service, untrusted] of [
+      [make(), true],
+      // Verifying without a way to show the history is clean still leaves the Session limited.
+      [new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => true), true],
+      [new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => true, () => false), false],
+    ] as const) {
+      const agent = agentOf('s-prompt')
+      service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+      service.observeSessionEvent(agent.session, agent.session.append('user/message', prompt(), { surfaceOp: 'append' }))
+      expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).untrusted).toBe(untrusted)
+    }
+  })
+
+  it('withdraws a prompt-lifted limit, and the authority captured under it, once other input joins the turn', () => {
+    const service = new AutonomyServiceImpl(
+      DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => true, () => false)
+    const agent = agentOf('s-withdraw')
+    const say = (source: MessageSource) => {
+      service.observeSessionEvent(agent.session, agent.session.append('user/message',
+        createUserMessage({ content: [{ type: 'text', text: 'go' }], source }), { surfaceOp: 'append' }))
+    }
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    say({ kind: 'user', rpcId: 'rpc-1', ownerEntry: true } as MessageSource)
+    const evaluate = () => service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))
+    const lifted = evaluate()
+    expect(lifted.effectiveLevel).toBe(4)
+    say({ kind: 'user' })
+    const withdrawn = evaluate()
+    expect(withdrawn).toMatchObject({ untrusted: true, effectiveLevel: 1 })
+    expect(withdrawn.authority).not.toBe(lifted.authority)
+  })
+
+  it('stays limited after a second untrusted message in a turn no prompt had lifted', () => {
+    const service = new AutonomyServiceImpl(
+      DEFAULT_MERGE_DEPLOY_PATTERNS, () => true, () => undefined, () => true, () => false)
+    const agent = agentOf('s-taint')
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    const relayed = () => createUserMessage({ content: [{ type: 'text', text: 'relayed' }], source: { kind: 'user' } })
+    for (let index = 0; index < 2; index += 1) {
+      service.observeSessionEvent(agent.session, agent.session.append('user/message', relayed(), { surfaceOp: 'append' }))
+    }
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ untrusted: true, effectiveLevel: 1 })
   })
 
   it('uses the charter level of the resolved class, which for a scope violation is write-domain', () => {

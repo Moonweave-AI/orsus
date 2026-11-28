@@ -543,6 +543,18 @@ describe('approval', () => {
       expect(inbox.drafts).toEqual([])
     })
 
+    it('runs and reports a call that carries no arguments', async () => {
+      const host = await boot()
+      const inbox = inboxPort()
+      host.service.registerInbox(inbox.port)
+      const local = registerRead(host.ctx)
+      const agent = resident(host, { read: 3 })
+      expect((await host.run(agent, local.definition.name, null)).isError).toBe(false)
+      expect(local.ran).toHaveBeenCalledOnce()
+      expect(inbox.reports).toHaveLength(1)
+      expect(inbox.reports[0]?.arguments).toBeNull()
+    })
+
     it('rejects before the body when no inbox can receive the report', async () => {
       const host = await boot()
       const local = registerRead(host.ctx)

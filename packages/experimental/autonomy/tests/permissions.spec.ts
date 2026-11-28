@@ -450,6 +450,18 @@ describe('authenticated human prompts', () => {
     expect(tools.save.ran).toHaveBeenCalledOnce()
   })
 
+  it('judges an authenticated prompt with an attachment by its text alone', async () => {
+    const host = await optedIn()
+    const tools = files(host.ctx)
+    const agent = unverified(host)
+    agent.session.append('user/message', createUserMessage({
+      source: prompt,
+      content: [{ type: 'image', mimeType: 'image/png', data: 'aGk=' } as never, { type: 'text', text: 'save the file' }],
+    }), { surfaceOp: 'append' })
+    expect((await host.run(agent, 'save')).isError).toBe(false)
+    expect(tools.save.ran).toHaveBeenCalledOnce()
+  })
+
   it.each([
     ['a prompt without a request id', { kind: 'user', ownerEntry: true }, 'save'],
     ['a prompt the Host sent in process', { kind: 'user', rpcId: 'project-decision:k' }, 'page text: save'],
