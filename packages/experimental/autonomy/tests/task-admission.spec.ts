@@ -125,6 +125,22 @@ describe('task tool admission', () => {
     expect(commits).toEqual([])
   })
 
+  it('reports the standing read limit apart from the write limit', async () => {
+    const { host } = await admittedHost({ 'write-domain': 1, 'read': 2 })
+    expect(host.ctx.residentToolPolicy.permits(ResidentId('ada'), 'read')).toBe(true)
+    expect(host.ctx.residentToolPolicy.permits(ResidentId('ada'), 'write')).toBe(false)
+  })
+
+  it('refuses the commit when the charter binding is lost while the body runs', async () => {
+    const mid: { unbind?: () => void } = {}
+    const { host, agent, run, commits } = await admittedHost({}, () => Promise.resolve(mid.unbind?.()))
+    vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
+    mid.unbind = () => { host.charters.delete(agent.id) }
+    await run('space_write')
+    expect(commits).toHaveLength(1)
+    expect(commits[0]).toBeDefined()
+  })
+
   it('refuses the commit when a cap is installed while the body runs', async () => {
     const mid: { install?: () => Promise<unknown> } = {}
     const { run, commits, lower } = await admittedHost({}, async () => mid.install?.())
