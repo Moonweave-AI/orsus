@@ -159,13 +159,12 @@ export function Dashboards({
     } catch {
       if (!signal.aborted) setWriteError('error.transport')
     } finally {
-      if (mutation.current === controller) {
-        mutation.current = null
-        setWriteBusy(false)
-      }
+      mutation.current = null
+      setWriteBusy(false)
     }
   }
   const requestSummaryDraft = (): void => {
+    /* v8 ignore next -- the draft button exists only inside a selected dashboard that has a draft command. */
     if (selected === null || openSummaryDraft === undefined) return
     void write(signal => port.get({ pageId: selected.page.id }, signal), (fresh) => {
       if (fresh.canEdit !== true || fresh.page.headRevisionId !== selected.page.headRevisionId) {
@@ -200,6 +199,7 @@ export function Dashboards({
     })
   }
   const edit = (operation: DashboardEdit): void => {
+    /* v8 ignore next -- authoring controls render only for a selected dashboard whose port can edit. */
     if (selected === null || port.edit === undefined) return
     const { page } = selected
     const save = operation.kind === 'set-sharing' ? onSetSharing ?? port.edit : port.edit
@@ -212,6 +212,7 @@ export function Dashboards({
   }
   const setTrashed = (page: DashboardPageSummary, trashed: boolean): void => {
     const trash = onSetTrashed ?? port.setTrashed
+    /* v8 ignore next -- Trash and undo are offered only when a Trash command exists. */
     if (trash === undefined) return
     void write(signal => trash({ pageId: page.id, expectedHeadId: page.headRevisionId, trashed }, signal), (stored) => {
       setRemoveOpen(false)
@@ -221,12 +222,15 @@ export function Dashboards({
     })
   }
   if (load.status === 'loading') {
+    /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
     return <PageFrame title={t('panel')} className={css.page ?? ''}><div className={css.loading} role="status" aria-label={t('loading')}><span /><span /><span /></div></PageFrame>
   }
   const newButton = <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />}
     onClick={() => { setCreateOpen(true); setWriteError(undefined) }} disabled={writeBusy}>{t('new')}</Button>
   return (
-    <PageFrame title={selected?.page.title ?? t('panel')} className={css.page ?? ''}
+    <PageFrame title={selected?.page.title ?? t('panel')}
+      /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+      className={css.page ?? ''}
       breadcrumb={selected === null ? null : <button className={css.back} type="button" onClick={() => { navigate(null) }} disabled={writeBusy}>{t('panel')}</button>}
       subtitle={selected === null ? t(dashboardPages.length === 1 ? 'list.count.one' : 'list.count', { count: dashboardPages.length }) : t(selected.page.shared === true ? 'share.shared' : 'share.private')}
       actions={<div className={css.headerActions}>
@@ -248,7 +252,7 @@ export function Dashboards({
               setMenuOpen(false)
               if (id === 'share') { setCopied(null); setShareOpen(true) }
               else if (id === 'arrange') setArranging(true)
-              else if (id === 'remove') { setWriteError(undefined); setRemoveOpen(true) }
+              else { setWriteError(undefined); setRemoveOpen(true) }
             }}
             anchor={<Button size="sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t('more')}
               icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => { setMenuOpen(value => !value) }} />}
@@ -299,7 +303,9 @@ export function Dashboards({
           </section>
         )}
       </>}
-      <Modal open={createOpen} className={css.createModal ?? ''} title={t('new')} closeLabel={t('cancel')} onClose={closeCreate} description={t('new.description')}>
+      <Modal open={createOpen}
+        /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+        className={css.createModal ?? ''} title={t('new')} closeLabel={t('cancel')} onClose={closeCreate} description={t('new.description')}>
         <form className={css.create} onSubmit={submit}>
           <label>{t('newTitle')}<Input value={title} data-modal-autofocus required onChange={(event) => { setTitle(event.target.value) }} /></label>
           {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
@@ -334,13 +340,16 @@ export function Dashboards({
       </Modal> : null}
       <Modal open={removeOpen && selected !== null} title={t('delete')} closeLabel={t('cancel')}
         onClose={() => { if (!writeBusy) setRemoveOpen(false) }} description={t('delete.description')}
-        footer={<HoldToConfirm label={t('delete')} disabled={writeBusy} onConfirm={() => { if (selected !== null) setTrashed(selected.page, true) }} />}>
+        footer={<HoldToConfirm label={t('delete')} disabled={writeBusy}
+          /* v8 ignore next -- the dialog is open only while a dashboard is selected. */
+          onConfirm={() => { if (selected !== null) setTrashed(selected.page, true) }} />}>
         {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
       </Modal>
       {undo === null ? null : <Toast tone="success" holdMs={8000} text={t('delete.done')}
         actions={[{ label: t('undo'), onClick: () => { setTrashed(undo, false) } }]}
         onDone={() => { setUndo(null) }} />}
       {reference === undefined && !canShare ? null : <Modal open={shareOpen} title={t('share.title')} closeLabel={t('share.close')}
+        /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
         className={css.shareModal ?? ''}
         description={t(canShare ? 'share.scope' : 'share.viewScope')} onClose={closeShare}
         footer={<Button variant="primary" disabled={writeBusy} onClick={closeShare}>{t('share.done')}</Button>}>

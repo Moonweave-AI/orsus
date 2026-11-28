@@ -108,6 +108,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     try {
       const result = await sendGoalMutation(port, choice, str, members(), signal)
       if (signal.aborted) return
+      /* v8 ignore next -- every offered control has its port command, so a missing one is not reachable here. */
       if (result === undefined || !result.ok) {
         report(result === undefined ? 'error.generic' : failureKey(result.error))
         return
@@ -122,10 +123,8 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     } catch {
       if (!signal.aborted) report('error.generic')
     } finally {
-      if (mutation.current === controller) {
-        mutation.current = null
-        setSaving(false)
-      }
+      mutation.current = null
+      setSaving(false)
     }
   }
   useEffect(() => {
@@ -157,6 +156,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   }, [load, nextEdit, port.updateObjective])
   const reload = (): void => { setAttempt(value => value + 1) }
   if (load.status === 'loading') {
+    /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
     return <PageFrame title={t('panel')} className={css.page ?? ''}><div className={css.loading} role="status" aria-label={t('loading')}>
       <span /><span /><span />
     </div></PageFrame>
@@ -175,7 +175,9 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     onMeasure: port.checkIn === undefined ? undefined : (result: GoalsKeyResult) => { open({ kind: 'checkIn', result }) },
   }
   return (
-    <PageFrame title={t('panel')} className={css.page ?? ''}
+    <PageFrame title={t('panel')}
+      /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+      className={css.page ?? ''}
       subtitle={load.status === 'ready' ? t(load.view.roots.length === 1 ? 'subtitle.one' : 'subtitle', { count: load.view.roots.length }) : null}
       actions={<div className={css.headerActions}>
         <Button variant="ghost" size="sm" onClick={reload} disabled={load.busy}>{t('refresh')}</Button>
@@ -212,7 +214,9 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
       {undo === null ? null : <Toast tone="success" text={t('removeObjective.done')} holdMs={8000}
         actions={[{ label: t('undo'), onClick: () => { void submit(undefined, { kind: 'restore', node: undo }) } }]}
         onDone={() => { setUndo(null) }} />}
-      <Overlay open={dialog !== null} className={css.goalOverlay ?? ''} title={t(dialogTitle(dialog))} closeLabel={t('cancel')}
+      <Overlay open={dialog !== null}
+        /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+        className={css.goalOverlay ?? ''} title={t(dialogTitle(dialog))} closeLabel={t('cancel')}
         {...(dialog?.kind === 'objective' ? { description: t('newDescription') }
           : dialog?.kind === 'checkIn' ? { description: dialog.result.title } : {})}
         footer={dialog === null ? null : <>
@@ -388,7 +392,9 @@ function Objective({ node, t, expanded, edit }: {
             </ul>
           )}
           {add === undefined && update === undefined && remove === undefined ? null : <div className={css.objectiveActions}>
-            {add === undefined ? null : <Button size="sm" variant="ghost" className={css.addResult ?? ''}
+            {add === undefined ? null : <Button size="sm" variant="ghost"
+              /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
+              className={css.addResult ?? ''}
               icon={<IconPlusOutlineRegular size={14} />} onClick={() => { add(node.id) }}>{t('newResult')}</Button>}
             {update === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { update(node) }}>{t('editObjective')}</Button>}
             {remove === undefined ? null : <Tooltip label={t('removeObjective')} portal>

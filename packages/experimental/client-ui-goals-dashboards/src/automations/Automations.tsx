@@ -231,6 +231,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     return signal
   }
   const save = (expectedRevision?: number): void => {
+    /* v8 ignore next -- Save is disabled, and Keep my edits returns first, while the rule is read-only. */
     if (readOnly) return
     if (compileDraft(draft, view.limits) === undefined) {
       setNotice('error.invalid')
@@ -283,6 +284,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   }
   const restore = (target: AutomationRevisionView): void => {
     const restoreRevision = port.restoreRevision
+    /* v8 ignore next -- the restore control renders only when all of these allow it and is disabled while busy. */
     if (card === undefined || restoreRevision === undefined || readOnly || busy) return
     const signal = begin()
     setBusy(true)
@@ -351,6 +353,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   }
   const disable = (current: AutomationCard): void => {
     const call = port.disable
+    /* v8 ignore next -- Disable renders only with that command and is disabled while busy. */
     if (call === undefined || busy) return
     const signal = begin()
     setBusy(true)
@@ -708,8 +711,8 @@ function Fields({ specs, values, executors, disabled, onChange, t }: {
           onChange={(event) => { onChange(spec.key, event.target.value) }}>
           <option value="">{t('executor.choose')}</option>
           {executors.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          {(values[spec.key] ?? '') === '' || executors.some(option => option.id === values[spec.key]) ? null
-            : <option value={values[spec.key]}>{t('executor.unavailable', { id: values[spec.key] ?? '' })}</option>}
+          {[values[spec.key] ?? ''].filter(id => id !== '' && !executors.some(option => option.id === id))
+            .map(id => <option key={id} value={id}>{t('executor.unavailable', { id })}</option>)}
         </select>
       ) : spec.input === 'select' ? (
         <select

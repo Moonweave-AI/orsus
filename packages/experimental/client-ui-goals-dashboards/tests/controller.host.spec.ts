@@ -8,6 +8,7 @@ import { GoalsController } from '../src/goals/controller.ts'
 import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
 import type { DashboardCard } from '../src/dashboards/document.ts'
 import type { DashboardCardView } from '../src/dashboards/types.ts'
+import { hostNode } from './support.host.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
@@ -134,6 +135,21 @@ class Ledger {
     return { id: page.headRevisionId }
   }
 
+  trashPage(id: string, preconditions: { authorize: () => void }) {
+    return this.move(id, 'trashed', preconditions)
+  }
+
+  untrashPage(id: string, preconditions: { authorize: () => void }) {
+    return this.move(id, 'active', preconditions)
+  }
+
+  private async move(id: string, lifecycle: string, preconditions: { authorize: () => void }) {
+    preconditions.authorize()
+    const page = this.getPage(id)!
+    page.lifecycle = lifecycle
+    return page
+  }
+
   add(patch: Partial<Ledger['pages'][number]> & { spaceId?: string; title?: string }): Ledger['pages'][number] {
     const page = {
       id: patch.id ?? `page-${String(this.seq++)}`,
@@ -173,13 +189,14 @@ function fixture(options: {
   const services = {
     tree: vi.fn(() => [] as { objective: { id: string; title: string }; progress: number; children: never[] }[]),
     get: vi.fn((_id: string) => undefined as { charter: { personaPage: { spaceId: string; pageId: string } } } | undefined),
+    residents: vi.fn(() => [] as object[]),
     member: vi.fn(() => options.member === null ? undefined : options.member ?? { spaceId: 'space', principalId: 'human' }),
   }
   ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
   ctx.provide('spaceRegistry', ledger as never)
   ctx.provide('verifiedSpaceMember', services.member as never)
   ctx.provide('objectives', { tree: services.tree } as never)
-  ctx.provide('residents', { get: services.get, list: () => [] } as never)
+  ctx.provide('residents', { get: services.get, list: services.residents } as never)
   const controller = new DashboardsController(ctx, {
     ...Config(options.config ?? {}),
     spaceId: options.objectivesSpaceId ?? 'space',
@@ -734,5 +751,215 @@ describe('live Space pulse', () => {
     expect(result.goals).toMatchObject({ total: 2, progress: 0.6, missingMeasurements: 1 })
     services.tree.mockReturnValue([])
     await expect(controller.pulse(signal())).resolves.toMatchObject({ goals: { total: 0, progress: null, rows: [] } })
+  })
+})
+
+describe('pulse automation health and agent load', () => {
+  const WEEK = 604_800_000
+  const rule = (id: string, scopePage: string, enabled = true, kind = 'record.created') =>
+    ({ id, name: `Rule ${id}`, scopePage, enabled, trigger: { kind } })
+  const resident = (id: string, name: string, pageId: string, patch: { state?: string; spaceId?: string } = {}) =>
+    ({ id, name, state: patch.state ?? 'active', charter: { personaPage: { spaceId: patch.spaceId ?? 'space', pageId } } })
+
+  it('counts only readable rules, recent finished runs, and runs on readable records', async () => {
+    const { ctx, ledger, controller } = fixture({ config: { taskSampleLimit: 2 } })
+    const scope = ledger.add({ title: 'Scope' })
+    const hidden = ledger.add({ title: 'Hidden' })
+    ledger.denial.set(`${hidden.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    const now = Date.now()
+    const runs: Record<string, { startedAt: number; outcome: string; pageId?: string }[]> = {
+      one: [
+        { startedAt: now, outcome: 'running' }, { startedAt: now, outcome: 'succeeded', pageId: scope.id },
+        { startedAt: now, outcome: 'failed' }, { startedAt: now, outcome: 'partial' },
+        { startedAt: now - 2 * WEEK, outcome: 'succeeded' }, { startedAt: now, outcome: 'succeeded', pageId: hidden.id },
+      ],
+      two: [], three: [],
+    }
+    ctx.provide('automations', {
+      list: () => [rule('one', scope.id), rule('two', scope.id, true, 'signal'), rule('secret', hidden.id), rule('three', scope.id, false)],
+      runs: ({ ruleId }: { ruleId: string }) => runs[ruleId] ?? [],
+    } as never)
+    const { automations } = await controller.pulse(signal())
+    expect(automations).toEqual({ total: 3, active: 1, finishedRuns: 3, succeededRuns: 1, rows: [
+      { id: 'one', title: 'Rule one', enabled: true, outcome: 'running' },
+      { id: 'two', title: 'Rule two', enabled: true, outcome: null },
+    ] })
+  })
+
+  it('ranks readable active agents by open work and keeps the sample bounded', async () => {
+    const { ledger, controller, services } = fixture({ config: { taskSampleLimit: 2 } })
+    const anchor = ledger.add({ title: 'Anchor' })
+    const hidden = ledger.add({ title: 'Hidden' })
+    ledger.denial.set(`${hidden.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    for (const status of ['running', 'done', 'cancelled']) {
+      ledger.add({ kind: 'task', status, assigneeAgentId: 'busy' })
+    }
+    ledger.add({ kind: 'task', status: 'running', assigneeAgentId: null })
+    services.residents.mockReturnValue([
+      resident('idle-b', 'Bea', anchor.id), resident('busy', 'Zed', anchor.id), resident('idle-a', 'Ada', anchor.id),
+      resident('gone', 'Gone', anchor.id, { state: 'archived' }),
+      resident('away', 'Away', anchor.id, { spaceId: 'other' }), resident('private', 'Private', hidden.id),
+    ])
+    const pulse = await controller.pulse(signal())
+    expect(pulse.tasks).toMatchObject({ total: 4, open: 2, completed: 1 })
+    expect(pulse.tasks.rows).toHaveLength(2)
+    expect(pulse.load).toEqual({ agents: 3, openTasks: 1, rows: [
+      { id: 'busy', title: 'Zed', open: 1, total: 3 }, { id: 'idle-a', title: 'Ada', open: 0, total: 0 },
+    ] })
+  })
+
+  it('bounds the goal rows without bounding the totals', async () => {
+    const { controller, services } = fixture({ config: { taskSampleLimit: 1 } })
+    services.tree.mockReturnValue(['a', 'b'].map(id => (
+      { objective: { id, title: id, state: 'achieved' }, keyResults: [], progress: 1, children: [] })))
+    const { goals } = await controller.pulse(signal())
+    expect(goals).toMatchObject({ total: 2, progress: 1, rows: [{ progress: 1 }] })
+    expect(goals?.rows).toHaveLength(1)
+  })
+})
+
+describe('list previews', () => {
+  const chart = (kind: 'line' | 'bar' | 'pie', source: 'task-status' | 'objectives' | 'goal-history') =>
+    ({ kind, id: `${kind}-${source}`, title: 'Chart', source }) as DashboardCard
+
+  it('previews the first chart that has values and reuses one reading per source', async () => {
+    const { controller, ledger, services } = fixture()
+    ledger.add({ kind: 'task', status: 'running' })
+    board(ledger, [chart('line', 'goal-history'), chart('bar', 'task-status')], { title: 'A' })
+    board(ledger, [chart('pie', 'task-status')], { title: 'B' })
+    board(ledger, [chart('bar', 'objectives')], { title: 'C' })
+    const rows = await controller.list(signal())
+    expect(rows.map(row => row.preview?.kind)).toEqual(['bar', 'pie', undefined])
+    expect(rows[1]?.preview?.values).toContain(1)
+    expect(services.tree).toHaveBeenCalledTimes(2)
+  })
+
+  it('has no goal-history preview when objectives cannot be read', async () => {
+    const { controller, ledger, services } = fixture()
+    services.tree.mockImplementation(() => { throw new Error('offline') })
+    board(ledger, [chart('line', 'goal-history')])
+    expect((await controller.list(signal()))[0]?.preview).toBeUndefined()
+  })
+
+  it('previews goal history from the root objectives\' key results', async () => {
+    const { controller, ledger, services } = fixture()
+    const now = Date.now()
+    services.tree.mockReturnValue([{
+      objective: { id: 'root', title: 'Root' }, progress: 0.5, children: [],
+      keyResults: [{ ...hostNode().keyResults[0]!, history: [{ at: now - 1000, value: 50, state: 'ok', by: { kind: 'human', principal: 'owner' } }], createdAt: 0 }],
+    }] as never)
+    board(ledger, [chart('line', 'goal-history')])
+    expect((await controller.list(signal()))[0]?.preview).toMatchObject({ kind: 'line' })
+  })
+
+  it('lists an unreadable document without card metadata', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [], { text: 'not a document' })
+    expect(await controller.list(signal())).toEqual([
+      { id: page.id, title: 'Board', headRevisionId: page.headRevisionId, shared: true },
+    ])
+  })
+
+  it('passes on a failure that is not an unreadable document', async () => {
+    const { controller, ledger } = fixture()
+    board(ledger, [])
+    const failure = new Error('storage')
+    vi.spyOn(ledger, 'listRevisions').mockImplementation(() => { throw failure })
+    await expect(controller.list(signal())).rejects.toBe(failure)
+  })
+})
+
+describe('card operations', () => {
+  const one = { kind: 'task-list', id: 'one', title: 'One' } as const
+  const two = { kind: 'burndown', id: 'two', title: 'Two' } as const
+  const note = { kind: 'agent-summary', id: 'note', title: 'Note', body: 'Old', authorId: 'x', generatedAt: at, sources: [] } as const
+
+  function editing(cards: readonly DashboardCard[] = [one, two]) {
+    const opened = fixture()
+    const page = board(opened.ledger, cards)
+    const apply = (edit: unknown, head = page.headRevisionId) =>
+      opened.controller.edit({ pageId: page.id, expectedHeadId: head, edit: edit as never }, signal())
+    return { ...opened, page, apply }
+  }
+
+  it('reorders and removes cards, clamping a move at the start', async () => {
+    const { apply } = editing()
+    const ids = async (edit: unknown) => (await apply(edit)).cards.map(card => card.id)
+    await expect(ids({ kind: 'move', cardId: 'one', direction: 'earlier' })).resolves.toEqual(['one', 'two'])
+    await expect(ids({ kind: 'move', cardId: 'one', direction: 'later' })).resolves.toEqual(['two', 'one'])
+    await expect(ids({ kind: 'remove', cardId: 'two' })).resolves.toEqual(['one'])
+  })
+
+  it('rewrites only a summary card, recording this member as author', async () => {
+    const { apply } = editing([one, note])
+    const view = await apply({ kind: 'rewrite', cardId: 'note', body: 'New' })
+    expect(view.cards[1]).toMatchObject({ body: 'New', authorId: 'human' })
+    await expect(apply({ kind: 'rewrite', cardId: 'one', body: 'New' }, view.page.headRevisionId))
+      .rejects.toMatchObject({ code: 'dashboard/not-found' })
+  })
+
+  it.each([
+    ['a duplicate card id', { kind: 'add', card: one }, { code: 'dashboard/refused', details: { reason: 'card-id' } }],
+    ['a summary added as a card', { kind: 'add', card: note }, { code: 'dashboard/refused', details: { reason: 'card-kind' } }],
+    ['moving an unknown card', { kind: 'move', cardId: 'nope', direction: 'later' }, { code: 'dashboard/not-found' }],
+    ['an unknown direction', { kind: 'move', cardId: 'one', direction: 'up' }, { code: 'gateway/bad-request' }],
+    ['an unknown operation', { kind: 'replace' }, { code: 'gateway/bad-request' }],
+    ['a missing operation', undefined, { code: 'gateway/bad-request' }],
+  ])('refuses %s', async (_label, edit, expected) => {
+    const { apply, page } = editing()
+    const head = page.headRevisionId
+    await expect(apply(edit)).rejects.toMatchObject(expected)
+    expect(page.headRevisionId).toBe(head)
+  })
+})
+
+describe('sharing and Trash admission', () => {
+  function stored() {
+    const opened = fixture()
+    const page = board(opened.ledger, [])
+    const trash = (trashed: unknown, head = page.headRevisionId, pageId = page.id, abort = signal()) =>
+      opened.controller.setTrashed({ pageId, expectedHeadId: head, trashed: trashed as boolean }, abort)
+    return { ...opened, page, trash }
+  }
+
+  it('moves a dashboard to Trash and back at the same head', async () => {
+    const { page, trash } = stored()
+    await expect(trash(true)).resolves.toEqual({ id: page.id, title: 'Board', headRevisionId: page.headRevisionId })
+    expect(page.lifecycle).toBe('trashed')
+    await trash(false)
+    expect(page.lifecycle).toBe('active')
+  })
+
+  it('refuses an untyped selection, an unavailable page, a reader, and a stale head', async () => {
+    const { ledger, page, trash } = stored()
+    const note = ledger.add({ title: 'Note' })
+    const foreign = board(ledger, [], { spaceId: 'other' })
+    await expect(trash('yes')).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    for (const id of ['absent', note.id, foreign.id]) {
+      await expect(trash(true, page.headRevisionId, id)).rejects.toMatchObject({ code: 'dashboard/not-found' })
+    }
+    await expect(trash(false)).rejects.toMatchObject({ code: 'dashboard/not-found' })
+    await expect(trash(true, 'older')).rejects.toMatchObject({ code: 'dashboard/conflict' })
+    ledger.denial.set(`${page.id}:write`, named('SpaceStateError', 'page/forbidden'))
+    await expect(trash(true)).rejects.toMatchObject({ code: 'dashboard/forbidden' })
+    ledger.denial.set(`${page.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    await expect(trash(true)).rejects.toMatchObject({ code: 'dashboard/not-found' })
+    expect(page.lifecycle).toBe('active')
+  })
+
+  it('refuses untyped sharing selections and a caller who changed before the write', async () => {
+    const { controller, page, services, ledger } = stored()
+    const share = (shared: unknown, expectedShared: unknown) => controller.edit({
+      pageId: page.id, expectedHeadId: page.headRevisionId,
+      edit: { kind: 'set-sharing', shared: shared as boolean, expectedShared: expectedShared as boolean },
+    }, signal())
+    await expect(share('no', true)).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(share(false, 1)).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    ledger.members.push({ spaceId: 'space', principalId: 'other-human', status: 'active' })
+    ledger.principals.set('other-human', { kind: 'account' })
+    services.member.mockReturnValueOnce({ spaceId: 'space', principalId: 'human' })
+      .mockReturnValue({ spaceId: 'space', principalId: 'other-human' })
+    await expect(share(false, true)).rejects.toMatchObject({ code: 'dashboard/forbidden', details: { reason: 'share' } })
+    expect(page.audience).toBe('space')
   })
 })

@@ -1,7 +1,7 @@
 /** Authorization, dry runs, and engine failure mapping for the automation editor. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
+import { AutomationNotFound, AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
 import type { AutomationRulePatch, AutomationRun, AutomationRuleView } from '@moonweaveai/dsh-experimental-automations/types'
 import { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import { Config, editorSpaceId } from '../src/automations/config.ts'
@@ -34,6 +34,7 @@ function stored(patch: Partial<Omit<AutomationRuleView, 'id'>> & { readonly id?:
 
 function fixture(options: {
   invocation?: boolean
+  principal?: { kind: string }
   member?: { spaceId: string; principalId: string } | undefined
   inactive?: boolean
   kind?: string | undefined
@@ -50,7 +51,8 @@ function fixture(options: {
 } = {}) {
   const ctx = new Context()
   roots.push(ctx)
-  ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
+  ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined
+    : { peer: options.principal === undefined ? {} : { principal: options.principal } } })
   const member = 'member' in options ? options.member : { spaceId: SPACE, principalId: ME }
   ctx.provide('verifiedSpaceMember', vi.fn(() => member) as never)
   const pages = [...options.pages ?? [{ id: 'page-1', title: 'Alpha', spaceId: SPACE, lifecycle: 'active' }]]
@@ -101,7 +103,7 @@ function fixture(options: {
     }) } as never)
   }
   const config = { spaceId: SPACE, ...Config(options.automations === undefined ? {} : { automations: options.automations }) }
-  return { controller: new AutomationsController(ctx, config), service }
+  return { ctx, controller: new AutomationsController(ctx, config), service }
 }
 
 describe('rule creator transcript', () => {
@@ -421,5 +423,179 @@ describe('test and history', () => {
     await expect(opened.controller.restoreRevision({
       id: 'rule-1', revision: 999, expectedRevision: 2,
     }, signal())).rejects.toMatchObject({ code: 'automationsPage/not-found' })
+  })
+})
+
+describe('rule runs in the list', () => {
+  const run = (id: string, startedAt: number, pageId?: string) =>
+    ({ id, ruleId: 'rule-1', startedAt, outcome: 'succeeded', ...(pageId === undefined ? {} : { pageId }) }) as never as AutomationRun
+
+  it('reports the latest readable run and offers proposal review only where Sessions can be queried', async () => {
+    const pages = ['page-1', 'open', 'secret'].map(id => ({ id, title: id, spaceId: SPACE, lifecycle: 'active' }))
+    const opened = fixture({ rules: [stored()], pages, proposalLog: { agentPreset: 'standard', events: [] },
+      denies: [{ pageId: 'secret', action: 'read', code: 'page/forbidden' }] })
+    opened.service.runs.mockReturnValue([run('hidden', 9, 'secret'), run('shown', 8, 'open'), run('plain', 7)])
+    const list = await opened.controller.list(signal())
+    expect(list.canReviewProposals).toBe(true)
+    expect(list.rules[0]).toMatchObject({
+      editable: true, latest: { startedAt: 8, outcome: 'succeeded' },
+      recentRuns: [{ id: 'shown' }, { id: 'plain' }],
+    })
+    expect((await fixture({ rules: [stored()] }).controller.list(signal())).canReviewProposals).toBeUndefined()
+  })
+})
+
+describe('logged proposal decisions', () => {
+  const payload = {
+    name: 'Notice', triggerKind: 'record.created', triggerFields: {}, combiner: 'all', conditions: [],
+    actions: [{ kind: 'notify', fields: { to: '#a', text: 'b' } }], scopePage: '', enabled: false,
+    approveExternal: false, conditionsLocked: false,
+  }
+  const request = { sessionId: SessionId('creator'), seq: SessionSeq(0) }
+  const fenced = ['```automation-rule', JSON.stringify(payload), '```'].join('\n')
+  const reply = (patch: object = {}, content: readonly object[] = [{ type: 'text', text: fenced }]) =>
+    ({ type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, message: { content } }, ...patch })
+  const end = (kind = 'completed', turn = 1) => ({ type: 'turn/end', data: { turn, reason: { kind } } })
+
+  function review(options: {
+    events?: readonly unknown[]
+    decisions?: readonly unknown[]
+    rules?: readonly AutomationRuleView[]
+    denies?: readonly Deny[]
+    pages?: readonly Page[]
+  } = {}) {
+    const opened = fixture({
+      proposalLog: { agentPreset: 'automation-rule', events: options.events ?? [reply(), end()] },
+      ...(options.rules === undefined ? {} : { rules: options.rules }),
+      ...(options.denies === undefined ? {} : { denies: options.denies }),
+      ...(options.pages === undefined ? {} : { pages: options.pages }),
+    })
+    const decision = vi.fn()
+    for (const value of options.decisions ?? []) decision.mockReturnValueOnce(value)
+    const discard = vi.fn(async () => ({ kind: 'discarded' }))
+    Object.assign(opened.service, { proposalDecision: decision, discardProposal: discard })
+    const enable = (scopePage = 'page-1') => opened.controller.decideProposal({ ...request, kind: 'enable', scopePage }, signal())
+    return { ...opened, decision, discard, enable }
+  }
+
+  it('shows a committed decision, linking only a rule the reviewer can read', async () => {
+    const discarded = review({ decisions: [{ kind: 'discarded' }] })
+    await expect(discarded.controller.readProposal(request, signal())).resolves.toEqual({ kind: 'discarded', name: 'Notice' })
+    const enabled = { kind: 'enabled', ruleId: 'rule-1' }
+    await expect(review({ decisions: [enabled], rules: [stored()] }).controller.readProposal(request, signal()))
+      .resolves.toEqual({ kind: 'enabled', name: 'Notice', ruleId: 'rule-1' })
+    for (const hidden of [
+      review({ decisions: [enabled] }),
+      review({ decisions: [enabled], rules: [stored()], denies: [{ pageId: 'page-1', action: 'read', code: 'page/forbidden' }] }),
+    ]) {
+      await expect(hidden.controller.readProposal(request, signal())).resolves.toEqual({ kind: 'enabled', name: 'Notice' })
+    }
+  })
+
+  it('discards once and returns the earlier decision afterwards', async () => {
+    const opened = review()
+    await expect(opened.controller.decideProposal({ ...request, kind: 'discard' }, signal()))
+      .resolves.toEqual({ kind: 'discarded', name: 'Notice' })
+    expect(opened.discard).toHaveBeenCalledOnce()
+    const prior = review({ decisions: [{ kind: 'discarded' }] })
+    await expect(prior.enable()).resolves.toEqual({ kind: 'discarded', name: 'Notice' })
+    expect(prior.service.create).not.toHaveBeenCalled()
+    await expect(prior.controller.decideProposal({ ...request, kind: 'defer' } as never, signal()))
+      .rejects.toMatchObject({ details: { reason: 'proposal-decision' } })
+    await expect(prior.controller.decideProposal(null as never, signal()))
+      .rejects.toMatchObject({ details: { reason: 'proposal-decision' } })
+  })
+
+  it.each([
+    ['a revision conflict', new AutomationRevisionConflict()],
+    ['a removed rule', new AutomationNotFound('rule-1' as never)],
+  ])('reports the competing decision after %s', async (_label, failure) => {
+    const opened = review({ decisions: [undefined, { kind: 'discarded' }] })
+    opened.service.create.mockRejectedValueOnce(failure)
+    await expect(opened.enable()).resolves.toEqual({ kind: 'discarded', name: 'Notice' })
+    const lost = review()
+    lost.service.create.mockRejectedValueOnce(failure)
+    await expect(lost.enable()).rejects.toMatchObject({ code: 'automationsPage/conflict', details: { reason: 'proposal-decision' } })
+  })
+
+  it('passes on another Enable failure', async () => {
+    const opened = review()
+    opened.service.create.mockRejectedValueOnce(new Error('disk'))
+    await expect(opened.enable()).rejects.toThrow('disk')
+  })
+
+  it('refuses a replayed rule stored under a scope the reviewer cannot read', async () => {
+    const pages = ['page-1', 'other-scope'].map(id => ({ id, title: id, spaceId: SPACE, lifecycle: 'active' }))
+    const opened = review({ pages, denies: [{ pageId: 'other-scope', action: 'read', code: 'page/forbidden' }] })
+    opened.service.create.mockResolvedValueOnce({ ...stored(), scopePage: 'other-scope', id: 'rule-new' })
+    await expect(opened.enable()).rejects.toMatchObject({ code: 'automationsPage/not-found', details: { reason: 'scope' } })
+    const readable = review({ pages, decisions: [undefined, { kind: 'enabled', ruleId: 'rule-new' }] })
+    readable.service.create.mockResolvedValueOnce({ ...stored(), scopePage: 'other-scope', id: 'rule-new' })
+    await expect(readable.enable()).resolves.toMatchObject({ kind: 'enabled' })
+  })
+
+  it.each([
+    ['another event type', [reply({ type: 'user/message' }), end()]],
+    ['a replaced message', [reply({ surfaceOp: 'replace' }), end()]],
+    ['an interrupted message', [reply({ data: { turn: 1, interrupted: true, message: { content: [] } } }), end()]],
+    ['an unfinished turn', [reply(), end('failed')]],
+    ['another turn ending', [reply(), end('completed', 2)]],
+    ['no event', []],
+  ])('does not offer %s', async (_label, events) => {
+    await expect(review({ events }).controller.readProposal(request, signal())).rejects.toMatchObject({ code: 'automationsPage/not-found' })
+  })
+
+  it('reads only text blocks and rejects a reply without a rule block', async () => {
+    const events = [reply({}, [{ type: 'thinking' }, { type: 'text', text: 'No rule here.' }]), end()]
+    await expect(review({ events }).controller.readProposal(request, signal()))
+      .rejects.toMatchObject({ details: { reason: 'proposal-payload' } })
+  })
+
+  it('rejects an unusable reference, a missing query service, and a remote principal', async () => {
+    const opened = review()
+    for (const bad of [{ sessionId: '', seq: 0 }, { sessionId: 'creator', seq: -1 }, { sessionId: 'creator', seq: 0.5 }, null]) {
+      await expect(opened.controller.readProposal(bad as never, signal()))
+        .rejects.toMatchObject({ details: { reason: 'proposal-reference' } })
+    }
+    await expect(fixture().controller.readProposal(request, signal()))
+      .rejects.toMatchObject({ details: { reason: 'proposal-reference' } })
+    const remote = fixture({ principal: { kind: 'member' } })
+    await expect(remote.controller.readProposal(request, signal())).rejects.toMatchObject({ details: { reason: 'local-session' } })
+  })
+})
+
+describe('request validation and bindings', () => {
+  it('refuses malformed disable, revision, and restore requests and maps their engine failures', async () => {
+    const opened = fixture({ rules: [stored()] })
+    await expect(opened.controller.disable({ id: '', expectedRevision: 2 }, signal())).rejects.toMatchObject({ details: { reason: 'request' } })
+    await expect(opened.controller.listRevisions({ id: '' }, signal())).rejects.toMatchObject({ details: { reason: 'request' } })
+    for (const bad of [{ id: 'rule-1', revision: 0, expectedRevision: 2 }, { id: 'rule-1', revision: 1, expectedRevision: 2, approveExternal: 'yes' }]) {
+      await expect(opened.controller.restoreRevision(bad as never, signal())).rejects.toMatchObject({ details: { reason: 'request' } })
+    }
+    opened.service.update.mockRejectedValueOnce(new AutomationRevisionConflict()).mockRejectedValueOnce(new Error('disk'))
+    await expect(opened.controller.disable({ id: 'rule-1', expectedRevision: 2 }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'revision' } })
+    await expect(opened.controller.disable({ id: 'rule-1', expectedRevision: 2 }, signal())).rejects.toThrow('disk')
+    const hidden = await fixture({ rules: [stored()], vanishAfter: 1 }).controller.disable({ id: 'rule-1', expectedRevision: 2 }, signal())
+    expect(hidden.scopeTitle).toBe('page-1')
+  })
+
+  it('has no history for a legacy rule and shows the current rule when no snapshot was kept', async () => {
+    const legacy = stored({ origin: { kind: 'space-button', triggerId: 't', agentId: 'a' } })
+    await expect(fixture({ rules: [legacy] }).controller.listRevisions({ id: 'rule-1' }, signal())).resolves.toEqual([])
+    const opened = fixture({ rules: [stored()] })
+    opened.service.revisions.mockReturnValue([])
+    await expect(opened.controller.listRevisions({ id: 'rule-1' }, signal()))
+      .resolves.toEqual([{ revision: 2, savedAt: 5, savedBy: ME, name: 'Name', enabled: false }])
+  })
+
+  it('accepts a newly chosen channel the member can see and refuses one that is not offered', async () => {
+    const opened = fixture({ rules: [stored({ binding: { kind: 'team', id: 'general' } })] })
+    opened.ctx.provide('spaceChat', { channels: () => [{ id: 'general', scope: { kind: 'space', ref: SPACE } }] } as never)
+    const save = (id: string) => opened.controller.save(
+      { id: 'rule-1', expectedRevision: 2, draft: draft({ binding: { kind: 'channel', id } }) }, signal())
+    await save('general')
+    expect(opened.service.update.mock.calls[0]?.[1]).toMatchObject({ binding: { kind: 'channel', id: 'general' } })
+    await expect(save('elsewhere')).rejects.toMatchObject({ details: { reason: 'binding' } })
   })
 })

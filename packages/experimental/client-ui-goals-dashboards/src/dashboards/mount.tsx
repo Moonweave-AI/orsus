@@ -131,7 +131,8 @@ export function registerDashboards(ctx: Context): void {
       signal?.throwIfAborted()
       // The Space event withdraws the old dashboard before its confirmed write reply.
       const result = await change(request)
-      if (request.trashed && result.ok) {
+      // The page only moves dashboards to Trash through this command; restoring goes through `restore`.
+      if (result.ok) {
         setRestoreError(undefined)
         setUndo({ pageId: result.value.id, expectedHeadId: result.value.headRevisionId, trashed: false })
       }

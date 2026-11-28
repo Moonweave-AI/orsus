@@ -169,10 +169,8 @@ export class DashboardsController extends TypertRemoteService {
     let total = 0
     let sum = 0
     let missingMeasurements = 0
-    while (branches.length > 0) {
+    for (let node = branches.pop(); node !== undefined; node = branches.pop()) {
       signal.throwIfAborted()
-      const node = branches.pop()
-      if (node === undefined) break
       const { objective, keyResults, progress } = node
       branches.push(...node.children)
       if (objective.state !== 'active' && objective.state !== 'achieved') continue
@@ -365,9 +363,9 @@ export class DashboardsController extends TypertRemoteService {
     ) {
       this.text(operation.cardId)
       const index = cards.findIndex(card => card.id === operation.cardId)
-      if (index < 0) throw notFound('card')
-      const [card] = cards.splice(index, 1)
+      const card = cards[index]
       if (card === undefined) throw notFound('card')
+      cards.splice(index, 1)
       if (operation.kind === 'move') {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
         if (operation.direction !== 'earlier' && operation.direction !== 'later') throw badRequest('Unknown card direction.')

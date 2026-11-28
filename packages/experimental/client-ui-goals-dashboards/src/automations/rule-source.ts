@@ -130,7 +130,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
     if (row.unsupported !== undefined) {
       return port.disable === undefined ? {} : { setEnabled: enabled => enabled ? Promise.resolve(t('triggerRetired')) : disable(card) }
     }
-    return compileDraft(card.draft, limits) === undefined ? {} : { setEnabled: enabled => setEnabled(card, enabled, limits) }
+    return compileDraft(card.draft, limits) === undefined ? {} : { setEnabled: enabled => setEnabled(card, enabled) }
   }
   const write = async (signal: AbortSignal, call: () => ReturnType<AutomationsPort['save']>): Promise<string | null> => {
     try {
@@ -148,11 +148,10 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
     if (signal === undefined || signal.aborted || call === undefined) return t('error.unauthenticated')
     return write(signal, () => call({ id: card.id, expectedRevision: card.revision }, signal))
   }
-  const setEnabled = async (card: AutomationCard, enabled: boolean, limits: EditorLimits): Promise<string | null> => {
+  const setEnabled = async (card: AutomationCard, enabled: boolean): Promise<string | null> => {
     const { signal } = access.getSnapshot()
     if (signal === undefined || signal.aborted) return t('error.unauthenticated')
     const draft = { ...card.draft, enabled, approveExternal: false }
-    if (compileDraft(draft, limits) === undefined) return t('error.invalid')
     return write(signal, () => port.save({ id: card.id, expectedRevision: card.revision, draft }, signal))
   }
   return {

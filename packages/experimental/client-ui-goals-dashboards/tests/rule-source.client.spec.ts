@@ -268,3 +268,83 @@ describe('createRuleSource', () => {
     second()
   })
 })
+
+describe('rule rows and switches', () => {
+  async function rows(patch: Partial<Parameters<typeof list>[0]>, scripted = port()) {
+    scripted.list.mockResolvedValue(ok(list(patch)))
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail, Proposal: Detail })
+    const stop = source.subscribe(vi.fn())
+    const feed = await settled(source, 'ready')
+    if (feed.status !== 'ready') throw new Error('Expected the rule list')
+    return { feed, source, member, scripted, stop }
+  }
+
+  it('reports recent and latest runs, the review permission, the proposal card, and a bound channel', async () => {
+    const bound = card({
+      draft: draft({ binding: { kind: 'channel', id: 'ch-1' } }),
+      latest: { id: 'run-2', startedAt: 20, outcome: 'succeeded' } as never,
+      recentRuns: [{ id: 'run-2', startedAt: 20, outcome: 'succeeded' }],
+    })
+    const { feed, source, stop } = await rows({ rules: [bound], canReviewProposals: true, channels: [{ id: 'ch-1', name: 'Launch' }] })
+    const [row] = feed.rows
+    expect(row?.recentRuns).toEqual([{ id: 'run-2', at: 20, outcome: 'succeeded' }])
+    expect(row?.latestRun).toEqual({ at: 20, outcome: 'succeeded' })
+    expect(row?.latest?.()).toContain(new Date(20).toLocaleString())
+    expect(row?.executionSubject?.()).toBe(`Rule engine · ${t('binding.channelNamed', { name: 'Launch' })}`)
+    expect(feed.canReviewProposals).toBe(true)
+    expect(source.Proposal).toBe(Detail)
+    stop()
+  })
+
+  it('offers no switch for a rule it cannot write or compile, or a retired rule it cannot disable', async () => {
+    const { feed, stop } = await rows({ rules: [
+      card({ id: 'locked', editable: false }),
+      card({ id: 'broken', editable: true, draft: draft({ name: '' }) }),
+      card({ id: 'retired', editable: true, draft: draft({ triggerKind: 'signal' }) }),
+    ] })
+    expect(feed.rows.map(row => row.setEnabled)).toEqual([undefined, undefined, undefined])
+    stop()
+  })
+
+  it.each<[string, () => ReturnType<AutomationsPort['save']>, string | null]>([
+    ['the Host refuses', () => Promise.resolve(fail('automationsPage/forbidden')), en['error.forbidden']],
+    ['the call throws', () => Promise.reject(new Error('down')), en['error.generic']],
+  ])('states why a switch failed when %s', async (_label, answer, message) => {
+    const { feed, scripted, stop } = await rows({ rules: [card({ editable: true })] })
+    scripted.save.mockImplementationOnce(answer)
+    await expect(feed.rows[0]?.setEnabled?.(false)).resolves.toBe(message)
+    stop()
+  })
+
+  it.each(['resolves', 'throws'] as const)('says nothing when access ends before the write %s', async (end) => {
+    const { feed, member, scripted, stop } = await rows({ rules: [card({ editable: true })] })
+    const lease = new AbortController()
+    member.switchTo(lease.signal)
+    scripted.save.mockImplementationOnce(() => {
+      lease.abort()
+      return end === 'resolves' ? Promise.resolve(ok(card())) : Promise.reject(new Error('aborted'))
+    })
+    await expect(feed.rows[0]?.setEnabled?.(false)).resolves.toBeNull()
+    stop()
+  })
+
+  it('does not reread after a write that outlives every observer', async () => {
+    const { feed, scripted, stop } = await rows({ rules: [card({ editable: true })] })
+    stop()
+    const reads = scripted.list.mock.calls.length
+    await expect(feed.rows[0]?.setEnabled?.(false)).resolves.toBeNull()
+    expect(scripted.list).toHaveBeenCalledTimes(reads)
+  })
+
+  it('refuses a switch without a signed-in member', async () => {
+    const retired = card({ id: 'retired', editable: true, draft: draft({ triggerKind: 'signal' }) })
+    const scripted = Object.assign(port(), { disable: vi.fn(async () => ok(card())) })
+    const { feed, member, stop } = await rows({ rules: [card({ editable: true }), retired] }, scripted)
+    member.switchTo(undefined)
+    for (const row of feed.rows) await expect(row.setEnabled?.(false)).resolves.toBe(en['error.unauthenticated'])
+    expect(scripted.save).not.toHaveBeenCalled()
+    expect(scripted.disable).not.toHaveBeenCalled()
+    stop()
+  })
+})
