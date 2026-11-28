@@ -60,28 +60,6 @@ function RowIcon({ row, size, active }: { row: PaletteRow; size: number; active:
   return contributed ?? (Icon === undefined ? <SectionIcon section={row.section} size={size} /> : <Icon size={size} />)
 }
 
-function PalettePreview({ row, t }: { row: PaletteRow | undefined; t: CommandPaletteProps['t'] }) {
-  const description = row?.section === 'create' ? t('hint.run') : row?.description
-  return (
-    <div className={css.preview}>
-      {row !== undefined && (
-        <>
-          <div className={css.previewHead}>
-            <span className={css.itemIcon} data-section={row.section}><RowIcon row={row} size={20} active /></span>
-            <div className={css.previewTitle}>
-              <span>{t(`group.${row.section}`)}</span>
-              <strong>{row.title}</strong>
-            </div>
-          </div>
-          {description !== undefined && <p>{description}</p>}
-          {row.keys.length > 0 && <div className={css.previewKeys}><span>{t('hint.select')}</span><span>{row.keys.join(' ')}</span></div>}
-          <span className={css.previewOpen}><kbd className={css.keyCap}>↵</kbd>{t('hint.select')}</span>
-        </>
-      )}
-    </div>
-  )
-}
-
 /**
  * Palette dialog: a combobox over grouped rows with section filter pills.
  * Arrow keys move the highlight, Enter runs it, Tab cycles sections, and Escape closes through the modal layer.
@@ -114,6 +92,14 @@ export function CommandPalette({
     if (event.key === 'Escape' && mode?.prefix === '@' && inputValue !== '') {
       event.preventDefault()
       setQuery('@')
+      return
+    }
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && /^[1-5]$/.test(event.key)) {
+      const tab = tabs[Number(event.key) - 1]
+      if (tab !== undefined) {
+        event.preventDefault()
+        changeTab(tab)
+      }
       return
     }
     if (event.key === 'Tab') {
@@ -175,7 +161,7 @@ export function CommandPalette({
       </div>
 
       <div className={css.categoryRow} role="tablist" aria-label={t('aria.filters')}>
-        {tabs.map(filter => (
+        {tabs.map((filter, position) => (
           <button
             key={filter}
             type="button"
@@ -183,6 +169,7 @@ export function CommandPalette({
             tabIndex={-1}
             aria-selected={activeTab === filter}
             className={clsx(css.categoryPill, activeTab === filter && css.categoryPillActive)}
+            aria-keyshortcuts={`Meta+${String(position + 1)} Control+${String(position + 1)}`}
             onClick={() => { changeTab(filter) }}
           >
             {filter === 'all' || filter === 'ask' ? t(`filter.${filter}`) : t(`section.${filter}`)}
@@ -217,8 +204,8 @@ export function CommandPalette({
                 )
                 : rows.map((row, index) => (
                   <Fragment key={row.id}>
-                    {rows[index - 1]?.section !== row.section && (
-                      <div className={css.sectionHeading} role="presentation">{t(`group.${row.section}`)}</div>
+                    {(rows[index - 1]?.section !== row.section || rows[index - 1]?.recent !== row.recent) && (
+                      <div className={css.sectionHeading} role="presentation">{t(row.recent === true ? 'group.recent' : `group.${row.section}`)}</div>
                     )}
                     <div
                       id={optionId(index)}
@@ -250,7 +237,6 @@ export function CommandPalette({
                 ))}
               {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
             </MenuSurface>
-            <PalettePreview row={rows[state.selectedIndex]} t={t} />
           </div>
         </>
       )}

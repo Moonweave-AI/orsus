@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import { TeamAction, type TeamActionInjected } from '../src/client/TeamAction.tsx'
+import { TeamPanel, type TeamPanelInjected } from '../src/client/TeamPanel.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -51,16 +51,10 @@ async function bench(options: { addressed?: boolean } = {}) {
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   const entry = () => ctx.slots.entries('conversation.session.header.actions')
-    .find(candidate => candidate.component === TeamAction)
-  const actions = (): TeamActionInjected => {
+    .find(candidate => candidate.component === TeamPanel)
+  const actions = (): TeamPanelInjected => {
     const injected = entry()!.inject!()
-    const { openTeammate } = injected
-    if (typeof openTeammate !== 'function') {
-      throw new Error('Team header action lacks its injected callbacks')
-    }
-    return {
-      openTeammate: openTeammate as TeamActionInjected['openTeammate'],
-    }
+    return injected as TeamPanelInjected
   }
   return {
     ctx,
@@ -74,7 +68,7 @@ async function bench(options: { addressed?: boolean } = {}) {
 }
 
 describe('ui-team browser plugin', () => {
-  it('registers one disposable header action without a Team Remote namespace', async () => {
+  it('registers one disposable panel host with no header button without a Team Remote namespace', async () => {
     const b = await bench()
     expect(inject).toEqual(['sessions', 'uiWorkspace', 'slots', 'locale'])
     expect(b.entry()).toMatchObject({
@@ -89,6 +83,23 @@ describe('ui-team browser plugin', () => {
     await b.fiber.dispose()
     expect(b.entry()).toBeUndefined()
     expect(t('empty')).toBe('empty')
+  })
+
+  it('opens the panel from a palette command and exposes no other launcher', async () => {
+    const b = await bench()
+    const providers: (() => readonly { id: string; title: string; onSelect(): void }[])[] = []
+    const dispose = vi.fn()
+    b.ctx.provide('commandPalette', { registerProvider: (provider: (typeof providers)[number]) => { providers.push(provider); return dispose } } as never)
+    await Promise.resolve()
+    const [item] = providers[0]!()
+    expect(item).toMatchObject({ id: 'command:agent-team', title: 'Agent Team' })
+    expect(b.actions().hooks.open.getSnapshot()).toBe(false)
+    item!.onSelect()
+    expect(b.actions().hooks.open.getSnapshot()).toBe(true)
+    b.actions().setOpen(false)
+    expect(b.actions().hooks.open.getSnapshot()).toBe(false)
+    await b.fiber.dispose()
+    expect(dispose).toHaveBeenCalled()
   })
 
   it('opens a continuable teammate address without touching the parent catalog', async () => {

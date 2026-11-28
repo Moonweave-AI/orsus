@@ -50,6 +50,8 @@ export interface FilesTabState {
   expanded: string[]
   /** The body's scroll offset in px, so a remounted tree comes back where the reader was. */
   scrollTop: number
+  /** Absolute path of the folder shown as a destination listing, or null while the tree shows. */
+  folder: string | null
 }
 
 /** Every tab's tree, keyed by tab id. */
@@ -79,6 +81,7 @@ type FilesActions = {
   failed: (draft: FilesState, tabId: TabId, path: string, failure: RemoteFailure) => void
   toggled: (draft: FilesState, tabId: TabId, path: string) => void
   scrolled: (draft: FilesState, tabId: TabId, scrollTop: number) => void
+  folderOpened: (draft: FilesState, tabId: TabId, path: string | null) => void
   reset: (draft: FilesState, tabId: TabId) => void
   forget: (draft: FilesState, tabId: TabId) => void
 }
@@ -102,7 +105,7 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param root - absolute path of the workspace root.
        */
       start: (d, tabId: TabId, root: string) => {
-        d.byTab[tabId] = { root, levels: {}, expanded: [root], scrollTop: 0, autoRefresh: true }
+        d.byTab[tabId] = { root, levels: {}, expanded: [root], scrollTop: 0, autoRefresh: true, folder: null }
       },
       /**
        * Mark one directory as being listed.
@@ -172,6 +175,13 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
       scrolled: (d, tabId: TabId, scrollTop: number) => {
         bucket(d, tabId).scrollTop = scrollTop
       },
+      /**
+       * Show a folder as the tab's destination listing, or return to the tree.
+       * @param d - draft state.
+       * @param tabId - the tab being drawn.
+       * @param path - absolute directory path, or null for the tree.
+       */
+      folderOpened: (d, tabId: TabId, path: string | null) => { bucket(d, tabId).folder = path },
       /**
        * Drop every loaded level, keeping what is expanded.
        *

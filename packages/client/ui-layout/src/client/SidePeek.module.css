@@ -25,7 +25,7 @@
   background: var(--dsx-surface);
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsx-elevation-dialog);
-  animation: peek-enter var(--dsx-dur-std) var(--dsx-ease-out);
+  animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
 }
 
 .panel:focus {
@@ -132,13 +132,6 @@
 
 .cover > * {
   pointer-events: auto;
-}
-
-@keyframes peek-enter {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

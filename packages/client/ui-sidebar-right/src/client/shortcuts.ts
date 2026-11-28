@@ -41,7 +41,7 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
     },
   })]
   for (const kind of ['split', 'fullscreen'] as const) {
-    const binding: ShortcutBinding = kind === 'split' ? { code: 'Backslash', modifiers: ['primary'] }
+    const binding: ShortcutBinding = kind === 'split' ? { code: 'Backslash', modifiers: ['primary', 'shift'] }
       : { code: 'Enter', modifiers: ['primary', 'alt'] }
     disposers.push(shortcuts.register({
       id: (kind === 'split' ? 'pane.split' : 'pane.fullscreen.toggle') as ShortcutCommandId,

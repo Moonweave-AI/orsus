@@ -131,13 +131,13 @@ describe('assembled shortcut command owners', () => {
     press('Comma')
     expect(activePanel()).toBe(previousPanel)
     const sidebar = layout.getSnapshot().layoutInfo.sidebar
-    press('KeyB')
+    press('Backslash')
     expect(layout.getSnapshot().layoutInfo.sidebar).not.toBe(sidebar)
     press('Slash')
     expect(reference.getSnapshot().open).toBe(false)
-    press('KeyB')
+    press('Backslash')
     expect(layout.getSnapshot().layoutInfo.sidebar).toBe(sidebar)
-    press('KeyB', true)
+    press('Backslash', true)
     expect(layout.getSnapshot().layoutInfo.sidebar).toBe(sidebar)
     const menu = (commandId: ShortcutCommandId): void => {
       act(() => {

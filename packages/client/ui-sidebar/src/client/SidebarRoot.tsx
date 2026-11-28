@@ -3,14 +3,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  CantiluneMark, IconChevronRightOutlineRegular, IconPlusOutlineRegular,
+  CantiluneMark, IconPlusOutlineRegular,
   IconPanelLeftOutlineRegular, isDarwinDesktop, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {
   SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps,
 } from './contract/slots.ts'
-import { arrangeNavigation, type NavigationGroupId } from './navigation.ts'
+import { arrangeNavigation } from './navigation.ts'
 import { ResponsiveNavigation } from './ResponsiveNavigation.tsx'
 import css from './SidebarRoot.module.css'
 
@@ -73,52 +73,6 @@ function PanelRow({ id, label, badge, wide, usePanelInfo, selectPanel, renderSlo
   )
 }
 
-type PanelGroupProps =
-  Pick<SidebarSectionOwnerProps, 'wide'>
-  & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
-  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
-  & PropsRenderSlots<'sidebar.panellist' | 'sidebar.panel.badge'>
-  & {
-    id: NavigationGroupId
-    label: string
-    panels: readonly SidebarPanelMetadata[]
-    collapsed: boolean | undefined
-    onToggle: (id: NavigationGroupId, collapsed: boolean) => void
-  }
-
-/**
- * A labelled navigation group remains open while it owns the selected page.
- * The rail has no room for headers, so it renders every member icon flat and ignores folding.
- */
-function PanelGroup({ id, label, panels, collapsed, onToggle, wide, usePanelInfo, selectPanel, renderSlot }: PanelGroupProps) {
-  const active = usePanelInfo(info => panels.some(panel => panel.id === info.activePanelId))
-  const single = panels.length === 1
-  const folded = collapsed === true && !single && !active
-  const rows = (folded && wide ? [] : panels).map(({ id: panelId, label: panelLabel, badge }) => (
-    <PanelRow
-      key={panelId} id={panelId} label={panelLabel} wide={wide} badge={badge === true}
-      usePanelInfo={usePanelInfo} selectPanel={selectPanel} renderSlot={renderSlot}
-    />
-  ))
-  if (!wide) return <div className={css.group}>{rows}</div>
-  const itemsId = `sidebar-group-${id}`
-  return (
-    <div className={css.group} role="group" aria-label={label}>
-      {single ? <div className={css.groupHeader}>{label}</div> : <button
-        type="button"
-        className={clsx(css.groupHeader, !folded && css.groupOpen)}
-        aria-expanded={!folded}
-        aria-controls={itemsId}
-        onClick={() => { onToggle(id, collapsed !== true) }}
-      >
-        <span className={css.groupLabel}>{label}</span>
-        <IconChevronRightOutlineRegular className={css.groupChevron} size={12} aria-hidden="true" />
-      </button>}
-      <div id={itemsId} className={css.groupItems}>{rows}</div>
-    </div>
-  )
-}
-
 /**
  * Render the sidebar column shell.
  * @param props - composed slot props (runtime share + injected callbacks, contract/slots.ts).
@@ -135,8 +89,6 @@ export function SidebarRoot({
   attachIconRenderer,
   usePanels,
   useShortcuts,
-  useFoldedGroups,
-  setGroupFolded,
   usePanelInfo,
   t,
   renderSlot,
@@ -155,7 +107,6 @@ export function SidebarRoot({
     startSession()
     onNavigate?.()
   }
-  const foldedGroups = useFoldedGroups(value => value)
   // Wide content stays mounted while the collapse animates (fading via
   // .collapsed .wide), unmounts at settle, and remounts right away on expand.
   const [settled, setSettled] = useState(collapsed)
@@ -320,48 +271,38 @@ export function SidebarRoot({
       <div className={css.body} data-sidebar-body data-sidebar-scroll>
         {panels.length > 0 && (
           <nav className={css.panelList} aria-label={t('panels.label')} data-sidebar-nav>
-            {navigation.map(entry => entry.kind === 'panel'
-              ? (
-                <div key={entry.panel.id} className={clsx(css.group, css.utilityGroup)}>
-                  <PanelRow
-                    id={entry.panel.id}
-                    label={entry.panel.label}
-                    badge={entry.panel.badge === true}
-                    wide={wide}
-                    usePanelInfo={usePanelInfo}
-                    selectPanel={openPanel}
-                    renderSlot={renderSlot}
-                  />
-                </div>
-              )
-              : (
-                <PanelGroup
-                  key={entry.id}
-                  id={entry.id}
-                  label={t(`group.${entry.id}`)}
-                  panels={entry.panels}
-                  collapsed={foldedGroups.includes(entry.id)}
-                  onToggle={setGroupFolded}
+            <div className={css.group}>
+              {navigation.map(panel => (
+                <PanelRow
+                  key={panel.id}
+                  id={panel.id}
+                  label={panel.label}
+                  badge={panel.badge === true}
                   wide={wide}
                   usePanelInfo={usePanelInfo}
                   selectPanel={openPanel}
                   renderSlot={renderSlot}
                 />
               ))}
+            </div>
             {renderSlot('sidebar.actions', { wide })}
           </nav>
         )}
 
         <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
-          {renderSlot('sidebar.navigation', {
-            wide,
-            expandSidebar: () => { if (collapsed) toggleSidebar() },
-            ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
-          })}
-          {renderSlot('sidebar.workspaces', {
-            wide,
-            expandSidebar: () => { if (collapsed) toggleSidebar() },
-          })}
+          <div className={css.section} data-sidebar-section="navigation">
+            {renderSlot('sidebar.navigation', {
+              wide,
+              expandSidebar: () => { if (collapsed) toggleSidebar() },
+              ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+            })}
+          </div>
+          <div className={css.section} data-sidebar-section="workspaces">
+            {renderSlot('sidebar.workspaces', {
+              wide,
+              expandSidebar: () => { if (collapsed) toggleSidebar() },
+            })}
+          </div>
         </div>
       </div>
 

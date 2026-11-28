@@ -40,6 +40,10 @@ export const zh = {
   filter: '筛选文件夹与文件…',
   filterLabel: '筛选文件',
   noMatches: '没有匹配的条目',
+  'folder.back': '返回文件树',
+  'folder.path': '文件夹路径',
+  'folder.items': '{count} 项',
+  'row.toggle': '展开或收起 {name}',
 } satisfies Record<string, string>
 
 /** Files dictionary key union. */
@@ -67,4 +71,8 @@ export const en = {
   filter: 'Filter folders & files…',
   filterLabel: 'Filter files',
   noMatches: 'No matching entries',
+  'folder.back': 'Back to the file tree',
+  'folder.path': 'Folder path',
+  'folder.items': '{count} items',
+  'row.toggle': 'Expand or collapse {name}',
 } satisfies Record<SidebarFilesKey, string>

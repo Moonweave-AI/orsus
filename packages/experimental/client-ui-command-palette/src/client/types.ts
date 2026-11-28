@@ -48,6 +48,8 @@ export interface PaletteItem {
 export interface PaletteRow extends PaletteItem {
   /** Display keys from the shortcut catalog; empty when unbound or no shortcut is declared. */
   readonly keys: readonly string[]
+  /** Whether the row heads the list as a recently used item; only present for an empty query under `all`. */
+  readonly recent?: true
 }
 
 /** Synchronous item provider evaluated on every read, so contributions can track live state. */

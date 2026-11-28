@@ -24,11 +24,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          data-content="88020f34"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -52,11 +56,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          data-content="b713fe59"
+          class="lucide lucide-plus"
+          data-content="9162e4a5"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -71,13 +79,23 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         class="regionArea"
       >
         <div
-          data-slot="sidebar.navigation"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="navigation"
+        >
+          <div
+            data-slot="sidebar.navigation"
+            style="display: contents;"
+          />
+        </div>
         <div
-          data-slot="sidebar.workspaces"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="workspaces"
+        >
+          <div
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
       </div>
     </div>
     <div
@@ -181,11 +199,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          data-content="88020f34"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -205,11 +227,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       >
         <svg
           aria-hidden="true"
-          data-content="b713fe59"
+          class="lucide lucide-plus"
+          data-content="9162e4a5"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -224,13 +250,23 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         class="regionArea"
       >
         <div
-          data-slot="sidebar.navigation"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="navigation"
+        >
+          <div
+            data-slot="sidebar.navigation"
+            style="display: contents;"
+          />
+        </div>
         <div
-          data-slot="sidebar.workspaces"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="workspaces"
+        >
+          <div
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
       </div>
     </div>
     <div
@@ -281,11 +317,15 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       >
         <svg
           aria-hidden="true"
-          data-content="88020f34"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -309,11 +349,15 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       >
         <svg
           aria-hidden="true"
-          data-content="b713fe59"
+          class="lucide lucide-plus"
+          data-content="9162e4a5"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -328,13 +372,23 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
         class="regionArea"
       >
         <div
-          data-slot="sidebar.navigation"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="navigation"
+        >
+          <div
+            data-slot="sidebar.navigation"
+            style="display: contents;"
+          />
+        </div>
         <div
-          data-slot="sidebar.workspaces"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="workspaces"
+        >
+          <div
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
       </div>
     </div>
     <div
@@ -438,11 +492,15 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
       >
         <svg
           aria-hidden="true"
-          data-content="88020f34"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -462,11 +520,15 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
       >
         <svg
           aria-hidden="true"
-          data-content="b713fe59"
+          class="lucide lucide-plus"
+          data-content="9162e4a5"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -481,13 +543,23 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
         class="regionArea"
       >
         <div
-          data-slot="sidebar.navigation"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="navigation"
+        >
+          <div
+            data-slot="sidebar.navigation"
+            style="display: contents;"
+          />
+        </div>
         <div
-          data-slot="sidebar.workspaces"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="workspaces"
+        >
+          <div
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
       </div>
     </div>
     <div
@@ -591,11 +663,15 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       >
         <svg
           aria-hidden="true"
-          data-content="88020f34"
+          class="lucide lucide-panel-left lucide-sidebar"
+          data-content="977a02c9"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -615,11 +691,15 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       >
         <svg
           aria-hidden="true"
-          data-content="b713fe59"
+          class="lucide lucide-plus"
+          data-content="9162e4a5"
           fill="none"
           height="16"
-          stroke-width="1"
-          viewBox="0 0 16 16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
         />
@@ -634,13 +714,23 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         class="regionArea"
       >
         <div
-          data-slot="sidebar.navigation"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="navigation"
+        >
+          <div
+            data-slot="sidebar.navigation"
+            style="display: contents;"
+          />
+        </div>
         <div
-          data-slot="sidebar.workspaces"
-          style="display: contents;"
-        />
+          class="section"
+          data-sidebar-section="workspaces"
+        >
+          <div
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
       </div>
     </div>
     <div

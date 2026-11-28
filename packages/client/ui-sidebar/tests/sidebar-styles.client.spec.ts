@@ -44,13 +44,13 @@ describe('SidebarRoot.module.css', () => {
       expect(declarations(section)?.get('overflow-y')).toBeUndefined()
       expect(declarations(section)?.get('flex')).toBeUndefined()
     }
-    expect(declarations('.regionAfterNav')?.get('border-top')).toBe('1px solid var(--dsx-hairline)')
+    expect(declarations('.section')?.get('border-top')).toBe('var(--dsw-border-width) solid var(--dsw-border-subtle)')
+    expect(declarations('.section:empty')?.get('display')).toBe('none')
   })
 
   it('keeps navigation rows compact and signals overflow', () => {
     expect(declarations('.root')?.get('--dsh-sidebar-section-height')).toBe('calc(32px + var(--dsh-ui-density-offset, 0px))')
-    expect(declarations('.panelRow')?.get('min-height')).toBe('var(--dsh-sidebar-section-height)')
-    expect(declarations('.groupHeader')?.get('min-height')).toBe('24px')
+    expect(declarations('.panelRow')?.get('min-height')).toBe('var(--dsw-control-h-md)')
     expect(declarations('.panelList')?.get('scroll-snap-type')).toBeUndefined()
     // The fade sits in an @supports block that the flat declaration reader skips.
     expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.body \{[^}]*mask-image:[^}]*var\(--dsh-nav-fade\)/)
@@ -63,22 +63,18 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.body')?.get('padding-inline')).toBe('4px')
   })
 
-  it('moves the four upper controls while the settings seat only fades', () => {
-    const animation = 'rail-in 150ms var(--ds-ease-in-out) backwards'
+  it('enters the rail controls with the shared enter animation and defines no private keyframes', () => {
+    const animation = 'dsw-enter var(--dsw-dur-move-fast) var(--dsw-ease-out) both'
     for (const selector of [
       '.railIn .iconButton',
       '.railIn .newSession',
       '.railIn .body',
+      '.railIn .footArea',
     ]) {
       expect(declarations(selector)?.get('animation')).toBe(animation)
     }
-    expect(declarations('.railIn .footArea')?.get('animation')).toBe(
-      'rail-fade-in 150ms var(--ds-ease-in-out) backwards',
-    )
-    expect(css).toMatch(
-      /@keyframes rail-in\s*\{\s*from\s*\{\s*opacity: 0;\s*transform: translateX\(49px\);\s*}\s*}/,
-    )
-    expect(css).toMatch(/@keyframes rail-fade-in\s*\{\s*from\s*\{\s*opacity: 0;\s*}\s*}/)
+    expect(declarations('.wide')?.get('animation')).toBe('dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both')
+    expect(css).not.toMatch(/@keyframes (rail-in|rail-fade-in|wide-in)/)
   })
 
   it('centers the rail rows and keeps both quick actions inside it', () => {

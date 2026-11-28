@@ -75,3 +75,17 @@ it('registers the prefix key as its own second key with one binding, and offers 
   expect(registerFixed.mock.calls[0]?.[0].label()).toBe('Goals')
   off()
 })
+
+it('reaches the Customize page by its own id, or by the plugin panel until it is registered', () => {
+  const plugins = { id: 'plugins' as MainPanelId, label: 'Plugins', order: 1 }
+  const customize = { id: 'customize' as MainPanelId, label: 'Customize', order: 2 }
+  const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([plugins])
+  const registerFixed = vi.fn((_command: ShortcutFixedCommand) => vi.fn())
+  const off = installJumpShortcuts(panels, { registerFixed, observeFixedInput: () => () => {} }, vi.fn())
+  expect(registerFixed.mock.calls.map(([command]) => command.id)).toEqual(['sidebar.jump.plugins'])
+  const dispose = registerFixed.mock.results[0]?.value as ReturnType<typeof vi.fn>
+  panels.set([plugins, customize])
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(registerFixed.mock.calls.map(([command]) => command.id)).toEqual(['sidebar.jump.plugins', 'sidebar.jump.customize'])
+  off()
+})

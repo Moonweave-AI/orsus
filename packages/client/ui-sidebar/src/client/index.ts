@@ -15,8 +15,7 @@ import type { SidebarPanelMetadata, SidebarRootInjected } from './contract/slots
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
-import { arrangeNavigation } from './navigation.ts'
-import { createGroupFolds } from './fold-state.ts'
+import { arrangeNavigation, CUSTOMIZE_PANEL_IDS } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -78,7 +77,9 @@ export function apply(ctx: ClientContext): void {
         ...(badgeIds.has(id) ? { badge: true as const } : {}),
       }
     }).sort((a, b) => a.order - b.order)
-    const next = arrangeNavigation(registered).flatMap(entry => entry.kind === 'panel' ? [entry.panel] : entry.panels)
+    // The Customize row is named by the sidebar, whichever page currently registers it.
+    const next = arrangeNavigation(registered).map(panel =>
+      CUSTOMIZE_PANEL_IDS.includes(panel.id) ? { ...panel, label: ctx.locale.bind(NS)('nav.customize') } : panel)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
       const candidate = next[index] as SidebarPanelMetadata
@@ -104,7 +105,6 @@ export function apply(ctx: ClientContext): void {
     selectPanel,
     renderIcon: (id, size, active) => icons?.('sidebar.panellist', { size, active }, { only: id }),
   }), 'ui-sidebar: navigation catalog')
-  const folds = createGroupFolds()
   const injectProps = (): SidebarRootInjected => ({
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
@@ -113,8 +113,7 @@ export function apply(ctx: ClientContext): void {
       icons = render
       return () => { if (icons === render) icons = undefined }
     },
-    setGroupFolded: (id, folded) => { folds.setFolded(id, folded) },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog, foldedGroups: folds.folded },
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog },
   })
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({

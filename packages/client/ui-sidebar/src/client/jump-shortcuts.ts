@@ -3,11 +3,23 @@ import type { ShortcutCommandId, Shortcuts } from '@moonweaveai/dsh-client-short
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
+/** Second key of each `g` sequence; `L` reaches the Customize page, or the plugin panel until it is registered. */
 const SECOND_KEY_PANEL = new Map([
-  ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyP', 'planner'], ['KeyC', 'space-chat'],
+  ['KeyH', 'home'], ['KeyI', 'inbox'], ['KeyM', 'space-chat'],
   ['KeyO', 'org-chart'], ['KeyT', 'teams'],
-  ['KeyG', 'goals'], ['KeyA', 'schedules'], ['KeyD', 'dashboards'], ['KeyL', 'plugins'],
+  ['KeyG', 'goals'], ['KeyA', 'schedules'], ['KeyL', 'customize'],
 ])
+/** Registered panel ids that stand in for a jump target, in preference order. */
+const TARGET_ALIASES = new Map([['customize', ['customize', 'plugins']]])
+
+/** Find the registered panel for a jump target. */
+function resolveTarget(current: readonly SidebarPanelMetadata[], target: string | undefined): SidebarPanelMetadata | undefined {
+  for (const id of TARGET_ALIASES.get(target ?? '') ?? [target]) {
+    const panel = current.find(candidate => candidate.id === id)
+    if (panel !== undefined) return panel
+  }
+  return undefined
+}
 const JUMP_PREFIX = 'KeyG'
 const INTERKEY_MS = 1200
 
@@ -26,13 +38,17 @@ export function installJumpShortcuts(
   const entries = new Map<SidebarPanelMetadata['id'], () => void>()
   const sync = (): void => {
     const current = panels.getSnapshot()
+    const wanted = new Set([...SECOND_KEY_PANEL.values()].flatMap((target) => {
+      const panel = resolveTarget(current, target)
+      return panel === undefined ? [] : [panel.id]
+    }))
     for (const [id, dispose] of entries) {
-      if (current.some(panel => panel.id === id)) continue
+      if (wanted.has(id)) continue
       dispose()
       entries.delete(id)
     }
     for (const [code, target] of SECOND_KEY_PANEL) {
-      const panel = current.find(candidate => candidate.id === target)
+      const panel = resolveTarget(current, target)
       if (panel === undefined || entries.has(panel.id)) continue
       entries.set(panel.id, shortcuts.registerFixed({
         id: `sidebar.jump.${panel.id}` as ShortcutCommandId,
@@ -64,7 +80,7 @@ export function installJumpShortcuts(
     if (prefixAt !== undefined && current - prefixAt < INTERKEY_MS) {
       prefixAt = undefined
       const target = SECOND_KEY_PANEL.get(gesture.code)
-      const panel = panels.getSnapshot().find(candidate => candidate.id === target)
+      const panel = resolveTarget(panels.getSnapshot(), target)
       if (panel !== undefined) {
         input.consume()
         select(panel.id)

@@ -381,6 +381,42 @@ describe('CommandPalette dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('switches groups with Cmd or Ctrl plus 1 to 5 and ignores other digits', async () => {
+    const { service } = await mounted()
+    act(() => { service.open() })
+    const input = screen.getByRole('combobox')
+    fireEvent.keyDown(input, { key: '3', metaKey: true })
+    expect(service.getSnapshot().filter).toBe('create')
+    fireEvent.keyDown(input, { key: '5', ctrlKey: true })
+    expect(service.getSnapshot().filter).toBe('search')
+    fireEvent.keyDown(input, { key: '1', metaKey: true })
+    expect(service.getSnapshot().filter).toBe('all')
+    fireEvent.keyDown(input, { key: '9', metaKey: true })
+    fireEvent.keyDown(input, { key: '2' })
+    expect(service.getSnapshot().filter).toBe('all')
+    expect(screen.getByRole('tab', { name: 'Create' }).getAttribute('aria-keyshortcuts')).toBe('Meta+3 Control+3')
+  })
+
+  it('leads an unfiltered list with recently run items and keeps them out of a filtered or typed list', async () => {
+    localStorage.clear()
+    const { service } = await mounted()
+    act(() => { service.open() })
+    await act(async () => { await service.selectItem('create:session') })
+    act(() => { service.open() })
+    const rows = service.getSnapshot().rows
+    expect(rows[0]).toMatchObject({ id: 'create:session', recent: true })
+    expect(rows.filter(row => row.id === 'create:session')).toHaveLength(1)
+    expect(screen.getByText('Recent')).toBeTruthy()
+    act(() => { service.setFilter('create') })
+    expect(service.getSnapshot().rows.some(row => row.recent === true)).toBe(false)
+    cleanup()
+    localStorage.setItem('dsh.command-palette.recents', '{}')
+    const stored = await mounted()
+    act(() => { stored.service.open() })
+    expect(stored.service.getSnapshot().rows.some(row => row.recent === true)).toBe(false)
+    localStorage.clear()
+  })
+
   it('cycles section filters with Tab and Shift+Tab and from the pills', async () => {
     const { service } = await mounted()
     act(() => { service.open() })

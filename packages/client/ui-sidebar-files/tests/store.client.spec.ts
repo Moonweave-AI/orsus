@@ -26,7 +26,16 @@ describe('createFilesStore', () => {
     const { actions } = store
     const getSnapshot = (): ReturnType<typeof store.getSnapshot> => store.getSnapshot()
     actions.start(TAB, ROOT)
-    expect(getSnapshot().byTab[TAB]).toEqual({ root: ROOT, levels: {}, expanded: [ROOT], scrollTop: 0, autoRefresh: true })
+    expect(getSnapshot().byTab[TAB]).toEqual({ root: ROOT, levels: {}, expanded: [ROOT], scrollTop: 0, autoRefresh: true, folder: null })
+  })
+
+  it('opens and closes a folder destination', () => {
+    const store = createFilesStore().create()
+    store.actions.start(TAB, ROOT)
+    store.actions.folderOpened(TAB, `${ROOT}/src`)
+    expect(store.getSnapshot().byTab[TAB]!.folder).toBe(`${ROOT}/src`)
+    store.actions.folderOpened(TAB, null)
+    expect(store.getSnapshot().byTab[TAB]!.folder).toBeNull()
   })
 
   it('shows a failed initial listing and replaces it with a successful retry', () => {
@@ -86,7 +95,9 @@ describe('createFilesStore', () => {
     actions.scrolled(TAB, 120)
     actions.autoRefresh(TAB, false)
     actions.reset(TAB)
-    expect(getSnapshot().byTab[TAB]).toEqual({ root: ROOT, levels: {}, expanded: [ROOT, child], scrollTop: 120, autoRefresh: false })
+    expect(getSnapshot().byTab[TAB]).toEqual({
+      root: ROOT, levels: {}, expanded: [ROOT, child], scrollTop: 120, autoRefresh: false, folder: null,
+    })
   })
 
   it('keeps the automatic setting independent for each tab', () => {

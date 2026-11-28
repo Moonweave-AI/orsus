@@ -289,11 +289,11 @@ export function apply(ctx: ClientContext): void {
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
       defaults: {
-        'desktop:macos': { code: 'KeyB', modifiers: ['primary'] },
-        'desktop:windows': { code: 'KeyB', modifiers: ['primary'] },
-        'desktop:linux': { code: 'KeyB', modifiers: ['primary'] },
-        'web:macos': { code: 'KeyB', modifiers: ['primary', 'alt'] },
-        'web:windows': { code: 'KeyB', modifiers: ['primary', 'alt'] },
+        'desktop:macos': { code: 'Backslash', modifiers: ['primary'] },
+        'desktop:windows': { code: 'Backslash', modifiers: ['primary'] },
+        'desktop:linux': { code: 'Backslash', modifiers: ['primary'] },
+        'web:macos': { code: 'Backslash', modifiers: ['primary', 'alt'] },
+        'web:windows': { code: 'Backslash', modifiers: ['primary', 'alt'] },
       },
       regions: ['page', 'editable'], modals: ['sidebar-drawer'],
       resolve: () => ({ status: 'handled', run: () => { layout.toggleSidebar() } }),

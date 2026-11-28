@@ -30,6 +30,9 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/** Recently run items kept, newest first. */
+const RECENT_LIMIT = 5
+
 const CLOSED: CommandPaletteView = {
   open: false, query: '', filter: 'all', selectedIndex: 0,
   searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [], mode: null, canAsk: false,
@@ -45,6 +48,7 @@ export class CommandPaletteService extends Service {
   private readonly captureNotices = createSnapshotStore<string | null>(null)
   /** Latest confirmed Inbox capture until the shell notice expires. */
   readonly captureNotice: CommandPaletteInjected['hooks']['captureNotice'] = this.captureNotices
+  private readonly recents = createSnapshotStore<readonly string[]>([], { persist: { name: 'dsh.command-palette.recents' } })
   private search = new AbortController()
   private presentation = 0
   private captureAttempt: { readonly title: string; readonly requestId: string } | undefined
@@ -226,8 +230,27 @@ export class CommandPaletteService extends Service {
     }
     const sessions = text !== '' && (filter === 'all' || filter === 'search') ? searchSessions(this.host, text, t) : []
     const matches = [...sessions, ...state.searchResults].filter(item => item.available?.() !== false)
-    return filterItems([...pool.values()], matches, state.filter, state.query)
-      .map(item => ({ ...item, keys: item.shortcutId === undefined ? [] : this.host.shortcutKeys?.(item.shortcutId) ?? [] }))
+    const rows = filterItems([...pool.values()], matches, state.filter, state.query)
+      .map((item): PaletteRow => ({ ...item, keys: item.shortcutId === undefined ? [] : this.host.shortcutKeys?.(item.shortcutId) ?? [] }))
+    if (text !== '' || filter !== 'all') return rows
+    // Recently run items lead an unfiltered list, newest first; they leave their own section.
+    const recent = this.recentIds().flatMap((id) => {
+      const row = rows.find(candidate => candidate.id === id)
+      return row === undefined ? [] : [{ ...row, recent: true as const }]
+    })
+    const recentIds = new Set(recent.map(row => row.id))
+    return [...recent, ...rows.filter(row => !recentIds.has(row.id))]
+  }
+
+  private recentIds(): readonly string[] {
+    const stored = this.recents.getSnapshot()
+    // The saved value comes from browser storage, so anything but a list reads as no history.
+    return Array.isArray(stored) ? stored : []
+  }
+
+  private remember(id: string): void {
+    if (id === 'create:capture-task' || id.startsWith('search:')) return
+    this.recents.set([id, ...this.recentIds().filter(candidate => candidate !== id)].slice(0, RECENT_LIMIT))
   }
 
   /**
@@ -249,6 +272,7 @@ export class CommandPaletteService extends Service {
     if (!before.open) return
     const row = this.getRows().find(item => item.id === id)
     if (row === undefined) return
+    this.remember(row.id)
     this.close()
     const presentation = this.presentation
     try {

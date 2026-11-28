@@ -117,24 +117,77 @@ describe('FilesBody', () => {
     }
   })
 
-  it('reopening a directory shows its cache and replaces it after the new subscription is ready', async () => {
+  it('opens a folder destination from a folder click, navigates inside it, and returns to the tree', async () => {
     const { view, script } = mountBody()
     await act(() => script.watches.ready(ROOT))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     const dir = view.container.querySelector(`[data-files-path="${ROOT}/src"] > button`)!
     act(() => { fireEvent.click(dir) })
+    expect(view.container.querySelector(`[data-files-folder="${ROOT}/src"]`)).not.toBeNull()
+    await act(() => script.watches.ready(`${ROOT}/src`))
+    await act(() => script.settle({ ok: true, value: { entries: [
+      { name: 'lib', type: 'directory' }, { name: 'a.ts', type: 'file', size: 3 }, { name: 'pipe', type: 'other' },
+    ], truncated: false } }))
+    const list = view.container.querySelector('[data-files-folder-list]')!
+    expect([...list.querySelectorAll('[data-files-entry]')].map(li => li.getAttribute('data-files-path')))
+      .toEqual([`${ROOT}/src/lib`, `${ROOT}/src/a.ts`])
+    expect(view.container.textContent).toContain(zh['folder.items'].replace('{count}', '3'))
+    fireEvent.click(list.querySelector(`[data-files-path="${ROOT}/src/a.ts"] button`)!)
+    expect(view.container.querySelector('[data-files-folder]')).not.toBeNull()
+    fireEvent.click(list.querySelector(`[data-files-path="${ROOT}/src/lib"] button`)!)
+    expect(view.container.querySelector(`[data-files-folder="${ROOT}/src/lib"]`)).not.toBeNull()
+    await act(() => script.watches.ready(`${ROOT}/src/lib`))
+    expect(view.container.querySelector('[data-files-row="loading"]')).not.toBeNull()
+    await act(() => script.settle({ ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) }))
+    expect(view.container.querySelector('[data-files-row="failed"]')).not.toBeNull()
+    const crumbs = view.container.querySelector('nav')!
+    fireEvent.click([...crumbs.querySelectorAll('button')].find(button => button.textContent === 'src')!)
+    expect(view.container.querySelector(`[data-files-folder="${ROOT}/src"]`)).not.toBeNull()
+    fireEvent.click([...crumbs.querySelectorAll('button')].find(button => button.textContent === zh['folder.back'])!)
+    expect(view.container.querySelector('[data-files-folder]')).toBeNull()
+    expect(names(view.container)).toContain(`${ROOT}/src`)
+  })
+
+  it('moves focus with arrows, expands with Right, collapses with Left, and jumps by typeahead', async () => {
+    const { view, script } = mountBody()
+    await act(() => script.watches.ready(ROOT))
+    await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
+    const buttons = (): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>('[data-files-row-button]')]
+    buttons()[0]!.focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(buttons()[1])
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    expect(document.activeElement).toBe(buttons().at(-1))
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(buttons()[buttons().indexOf(document.activeElement as HTMLElement)]!.textContent).toContain('README.md')
+    buttons()[0]!.focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(buttons()[0]!.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(buttons()[0]!.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', ctrlKey: true })
+    expect(document.activeElement).toBe(buttons()[0])
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+  })
+
+  it('reopening a directory shows its cache and replaces it after the new subscription is ready', async () => {
+    const { view, script } = mountBody()
+    await act(() => script.watches.ready(ROOT))
+    await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
+    const dir = view.container.querySelector(`[data-files-path="${ROOT}/src"] > button`)!
+    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
     expect(script.list).toHaveBeenCalledTimes(1)
     const childStream = await act(() => script.watches.ready(`${ROOT}/src`))
     expect(script.list).toHaveBeenLastCalledWith(SESSION, `${ROOT}/src`, expect.any(AbortSignal))
     expect(dir.getAttribute('aria-expanded')).toBe('true')
     await act(() => script.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }], truncated: false } }))
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
-    act(() => { fireEvent.click(dir) })
+    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
     expect(childStream.signal.aborted).toBe(true)
     await childStream.released.promise
     expect(dir.getAttribute('aria-expanded')).toBe('false')
     expect(names(view.container)).not.toContain(`${ROOT}/src/a.ts`)
-    act(() => { fireEvent.click(dir) })
+    act(() => { fireEvent.click(dir.querySelector('[data-files-toggle]')!) })
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
     expect(script.list).toHaveBeenCalledTimes(2)
     await act(() => script.watches.ready(`${ROOT}/src`, 1))
