@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Assignment, Circle, MemberRef, NewCircle, NewRole, Role } from '@moonweaveai/dsh-experimental-org'
-import { CircleId, OrgAssignmentInvalid, OrgCircleNotFound, OrgInvalid, OrgRoleNotFound, RoleId } from '@moonweaveai/dsh-experimental-org'
+import {
+  CircleId, OrgAssignmentInvalid, OrgCircleChangeRefused, OrgCircleNotFound, OrgInvalid, OrgRoleNotFound, RoleId,
+} from '@moonweaveai/dsh-experimental-org'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -432,5 +434,149 @@ describe('roles and assignments', () => {
     await expect(controller.updateCircle({ circleId: 'c1', responsibility: ' ' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
     org.updateCircle.mockRejectedValueOnce(new OrgCircleNotFound(CircleId('c1')))
     await expect(controller.updateCircle({ circleId: 'c1', name: 'X' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+  })
+})
+
+describe('circle lifecycle', () => {
+  const lifecycle = (setCircleArchived: (id: CircleId, archived: boolean, options: object, authorize?: () => void) => Promise<Circle>) => {
+    const built = fixture({ circles: [circle('c1')] })
+    const archive = vi.fn(setCircleArchived)
+    Object.assign(built.ctx.org, { setCircleArchived: archive })
+    return { ...built, archive }
+  }
+
+  it.each([
+    { method: 'archiveCircle' as const, archived: true },
+    { method: 'restoreCircle' as const, archived: false },
+  ])('$method sends the observed revision under the current owner', async ({ method, archived }) => {
+    const { controller, archive } = lifecycle(async (id, _archived, _options, authorize) => {
+      authorize?.()
+      return circle(id, { revision: 4 })
+    })
+    await expect(controller[method]({ circleId: ' c1 ', expectedRevision: 3 }, signal())).resolves.toEqual({ id: 'c1', revision: 4 })
+    expect(archive).toHaveBeenCalledExactlyOnceWith(
+      'c1', archived, { actorId: ME, expectedRevision: 3 }, expect.any(Function))
+  })
+
+  it.each(['archiveCircle', 'restoreCircle'] as const)('%s explains each refusal and rethrows other failures', async (method) => {
+    let failure: Error = new OrgCircleChangeRefused('held-roles')
+    const { controller } = lifecycle(async () => { throw failure })
+    const run = (circleId = 'c1', expectedRevision = 3) => controller[method]({ circleId, expectedRevision }, signal())
+    await expect(run()).rejects.toMatchObject({ code: 'org-chart/circle-change-refused', details: { reason: 'held-roles' } })
+    failure = new OrgCircleNotFound(CircleId('c1'))
+    await expect(run()).rejects.toMatchObject({ code: 'org-chart/circle-change-refused', details: { reason: 'not-found' } })
+    failure = new Error('disk full')
+    await expect(run()).rejects.toBe(failure)
+    for (const attempt of [run(' '), run('c1', 0), run('c1', 1.5)]) {
+      await expect(attempt).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    }
+  })
+})
+
+describe('circle and role write failures', () => {
+  it('creates a top-level circle, and maps only org validation failures', async () => {
+    const { controller, createCircle } = fixture()
+    const draft = { name: 'Support', responsibility: 'Help' }
+    await controller.createCircle(draft, signal())
+    expect(createCircle.mock.calls[0]?.[0]).toEqual({ name: 'Support', purpose: 'Help', domains: [] })
+    createCircle.mockRejectedValueOnce(new OrgInvalid('bad'))
+    await expect(controller.createCircle(draft, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    const boom = new Error('boom')
+    createCircle.mockRejectedValueOnce(boom)
+    await expect(controller.createCircle(draft, signal())).rejects.toBe(boom)
+  })
+
+  it('moves a circle under a parent at an observed revision, and keeps the stored revision', async () => {
+    const { controller, org } = fixture({ circles: [circle('c1')] })
+    org.updateCircle.mockResolvedValueOnce(circle('c1', { revision: 8 }))
+    await expect(controller.updateCircle({ circleId: 'c1', parentId: ' root ', expectedRevision: 7 }, signal()))
+      .resolves.toEqual({ id: 'c1', revision: 8 })
+    expect(org.updateCircle).toHaveBeenCalledWith('c1', { parent: 'root' }, expect.any(Function), { actorId: ME, expectedRevision: 7 })
+    await expect(controller.updateCircle({ circleId: 'c1', expectedRevision: -1 }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    org.updateCircle.mockRejectedValueOnce(new OrgCircleChangeRefused('stale'))
+    await expect(controller.updateCircle({ circleId: 'c1', name: 'X' }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/circle-change-refused', details: { reason: 'stale' } })
+    const boom = new Error('boom')
+    org.updateCircle.mockRejectedValueOnce(boom)
+    await expect(controller.updateCircle({ circleId: 'c1', name: 'X' }, signal())).rejects.toBe(boom)
+  })
+
+  it('maps role update failures and refuses a blank role id', async () => {
+    const { controller, org } = fixture({ circles: [circle('c1')], roles: [role('ro-1', 'c1')] })
+    const draft = { roleId: 'ro-1', name: 'QA', responsibility: 'Checks' }
+    await expect(controller.updateRole({ ...draft, roleId: ' ' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    org.updateRole.mockRejectedValueOnce(new OrgRoleNotFound(RoleId('ro-1')))
+    await expect(controller.updateRole(draft, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    const boom = new Error('boom')
+    org.updateRole.mockRejectedValueOnce(boom)
+    await expect(controller.updateRole(draft, signal())).rejects.toBe(boom)
+  })
+
+  it('refuses a queued write when another member takes over the Peer', async () => {
+    const gate = Promise.withResolvers<undefined>()
+    const { controller } = fixture({ authorizeCircleWrite: () => gate.promise, anyOwner: true, principals: { other: 'Other' } })
+    const queued = controller.createCircle({ name: 'Support', responsibility: 'Help' }, signal())
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: 'other' } as never)
+    gate.resolve(undefined)
+    await expect(queued).rejects.toMatchObject({
+      code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer changed' },
+    })
+  })
+
+  it.each([null, { kind: 'robot', id: 'r1' }])('refuses the untyped assignee %o', async (member) => {
+    const { controller, org } = fixture()
+    await expect(controller.assign({ roleId: 'ro-1', member: member as never }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    expect(org.assign).not.toHaveBeenCalled()
+  })
+})
+
+describe('assignment candidates', () => {
+  it('serves a viewer signed in with an account', async () => {
+    const { controller } = fixture({ accountPrincipals: [ME], principals: { [ME]: 'Me' } })
+    await expect(controller.listAssignmentCandidates(signal())).resolves.toContainEqual({ id: ME, kind: 'human', name: 'Me' })
+  })
+
+  it('lists active humans with a principal and the residents the viewer may read', async () => {
+    const { controller, ctx } = fixture({
+      principals: { acct: 'Account' }, accountPrincipals: ['acct'],
+      residents: [
+        resident('r1', { name: 'Analyst' }), resident('gone', { state: 'archived' }),
+        resident('far', { spaceId: 'other' }), resident('hidden'),
+      ],
+      deniedPersona: ['hidden'],
+    })
+    vi.spyOn(ctx.spaceRegistry, 'getPrincipal').mockImplementation(id => id === 'ghost' ? undefined : {
+      id, kind: 'local-user', displayName: id === ME ? 'Me' : 'Account',
+    } as never)
+    await expect(controller.listAssignmentCandidates(signal())).resolves.toEqual([
+      { id: ME, kind: 'human', name: 'Me' }, { id: 'acct', kind: 'human', name: 'Account' },
+      { id: 'r1', kind: 'agent', name: 'Analyst' },
+    ])
+  })
+
+  it('names a human holder by id without a principal record, and drops a resident that disappears', async () => {
+    const { controller, ctx } = fixture({
+      circles: [circle('c', { revision: 3 })], roles: [role('human', 'c'), role('bot', 'c')], residents: [resident('r1')],
+      assignments: {
+        human: [{ member: { kind: 'human', principal: 'ghost' } }],
+        bot: [{ member: { kind: 'agent', resident: 'r1' } }],
+      },
+    })
+    const principal = ctx.spaceRegistry.getPrincipal.bind(ctx.spaceRegistry)
+    let reads = 0
+    // The principal record is removed between the eligibility check and the name lookup.
+    vi.spyOn(ctx.spaceRegistry, 'getPrincipal').mockImplementation((id) => {
+      if (id !== 'ghost') return principal(id)
+      reads += 1
+      return reads === 1 ? principal(id) : undefined
+    })
+    const get = ctx.residents.get.bind(ctx.residents)
+    let lookups = 0
+    vi.spyOn(ctx.residents, 'get').mockImplementation(id => ++lookups === 1 ? get(id) : undefined)
+    const [row] = (await controller.getChart(signal())).circles
+    expect(row?.revision).toBe(3)
+    expect(row?.roles.map(item => item.holder)).toEqual([{ kind: 'human', id: 'ghost', name: 'ghost' }, undefined])
   })
 })
