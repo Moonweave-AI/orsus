@@ -1,92 +1,13 @@
 // @vitest-environment jsdom
 /** The organization page and its drawers, registered in the shell against scripted Remotes and member directory. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import type { SpaceMemberDirectory } from '@moonweaveai/dsh-client-ui-space/client'
-import { pagesInject, registerPages } from '../src/client/pages.ts'
+import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import { entityId } from '../src/page/entity.ts'
 import { en } from '../src/page/locales.ts'
 import { DETAIL_PANEL_ID, ORG_PEEK, PANEL_ID } from '../src/page/mount.ts'
-import { chart, members as memberRows, roster } from './org.fixture.client.ts'
-import { ok } from './support.client.ts'
+import { disposeShells, setupShell as setup } from './shell.client.ts'
 
-const runtimes: SlotTestRuntime[] = []
-
-afterEach(async () => {
-  cleanup()
-  for (const runtime of runtimes.splice(0)) await runtime.dispose()
-})
-
-async function setup() {
-  const runtime = await SlotTestRuntime.create()
-  runtimes.push(runtime)
-  const orgChart = {
-    getChart: vi.fn(async () => ok(chart)),
-    createCircle: vi.fn(async () => ok({ id: 'support' })),
-    assign: vi.fn(async () => ok({ roleId: 'reviewer', memberKind: 'human', memberId: 'new', since: 1 })),
-    listAssignmentCandidates: vi.fn(async () => ok([{ kind: 'agent', id: 'res-2', name: 'Drifter' }])),
-  }
-  const listRoster = vi.fn(async () => ok(roster))
-  runtime.remote.provideNamespaces({ orgChart, residentProfile: { listRoster } })
-  let access = { signal: new AbortController().signal as AbortSignal | undefined, revision: 0 }
-  const accessListeners = new Set<() => void>()
-  runtime.ctx.provide('uiSpaceMemberAccess', {
-    getSnapshot: () => access,
-    subscribe: (listener: () => void) => {
-      accessListeners.add(listener)
-      return () => { accessListeners.delete(listener) }
-    },
-  })
-  const withdraw = (): void => {
-    access = { signal: undefined, revision: 1 }
-    for (const listener of accessListeners) listener()
-  }
-  const directory = createSnapshotStore<SpaceMemberDirectory>({
-    status: 'ready', spaceId: 'studio', spaceTitle: 'Studio', identity: 'studio:ada', signedInName: null,
-    members: [...memberRows], canInvite: true, invitableRoles: ['owner', 'admin', 'member', 'guest'], error: null,
-  })
-  const adopted: (() => void)[] = []
-  const spaceMembers = {
-    getSnapshot: () => directory.getSnapshot(),
-    subscribe: (listener: () => void) => directory.subscribe(listener),
-    refresh: vi.fn(async () => {}),
-    invite: vi.fn(async () => ({ ok: true as const, principalId: 'new' })),
-    openSignIn: vi.fn(),
-    adoptPage: vi.fn((open: () => void) => {
-      adopted.push(open)
-      return () => { adopted.splice(adopted.indexOf(open), 1) }
-    }),
-  }
-  runtime.ctx.provide('uiSpaceMembers', spaceMembers as never)
-  const layout = { selectPanel: vi.fn() }
-  runtime.ctx.provide('layout', layout as never)
-  const sidePeek = { register: vi.fn(() => () => {}), open: vi.fn(() => true), back: vi.fn(() => true) }
-  runtime.ctx.provide('sidePeek', sidePeek as never)
-  runtime.ctx.provide('breadcrumbs', { register: vi.fn(() => () => {}) } as never)
-  const locale = new LocaleRuntime(runtime.ctx)
-  runtime.ctx.provide('locale', locale)
-  runtime.slots.installLocale(locale)
-  locale.setLocale('en')
-  await runtime.declare({
-    'main': { kind: 'keyed', scope: 'root' },
-    'shell.peek': { kind: 'keyed', scope: 'root' },
-    'sidebar.panellist': { kind: 'list', scope: 'root' },
-  })
-  const handle = await runtime.mount({ inject: [...pagesInject], apply: registerPages })
-  const agents = { open: vi.fn(() => true), create: vi.fn(() => true), subscribe: vi.fn(() => () => {}) }
-  const provideAgents = async (): Promise<void> => {
-    await act(async () => { runtime.ctx.provide('uiResidentAgents', agents) })
-  }
-  const page = () => runtime.renderSlot('main', {}, { entryKey: PANEL_ID }).view
-  const drawer = (id: ReturnType<typeof entityId>) => runtime.renderSlot('shell.peek', { id }, { entryKey: ORG_PEEK }).view
-  return {
-    runtime, handle, directory, orgChart, listRoster, spaceMembers, adopted, layout, sidePeek, agents,
-    provideAgents, page, drawer, withdraw,
-  }
-}
+afterEach(disposeShells)
 
 const tab = (view: Awaited<ReturnType<typeof setup>>['page'] extends () => infer V ? V : never, name: string) => {
   fireEvent.click(view.getByRole('tab', { name }))
