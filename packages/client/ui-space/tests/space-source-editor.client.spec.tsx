@@ -315,9 +315,9 @@ it('invalidates selection after a clean revision, source changes, undo and page 
 })
 
 describe('workbench source files', () => {
-  // Lexical scrolls the caret into view after a keyboard edit; jsdom has no layout for text nodes.
-  beforeAll(() => { Object.defineProperty(Text.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() }) })
-  afterAll(() => { Reflect.deleteProperty(Text.prototype, 'getBoundingClientRect') })
+  // Lexical scrolls the caret into view after a keyboard edit; jsdom ranges have no layout.
+  beforeAll(() => { Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() }) })
+  afterAll(() => { Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect') })
   const caretAtEnd = () => {
     editor().update(() => { $getRoot().selectEnd() }, { discrete: true })
   }
