@@ -1,0 +1,270 @@
+// @vitest-environment jsdom
+/** Task detail controls send one command each and keep a failed command's reason beside the task. */
+import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { teamTasks } from '@moonweaveai/dsh-space/types'
+import { SpaceTaskPeek } from '../src/client/SpaceTaskPeek.tsx'
+import { createSpaceActions } from '../src/client/space-actions.ts'
+import { en, type SpaceKey } from '../src/client/locales.ts'
+import { taskComposerFixture } from './space-api.ts'
+
+const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []
+afterEach(async () => {
+  cleanup(); vi.useRealTimers()
+  for (const resource of resources.splice(0)) await resource.host.dispose()
+})
+function t(key: SpaceKey, values?: Record<string, string | number>): string {
+  let text: string = en[key]
+  for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
+type Props = Parameters<typeof SpaceTaskPeek>[0]
+type Screen = Props['screen']
+type Snapshot = NonNullable<Screen['snapshot']>
+
+async function fixture(options: { status?: 'queued' | 'draft' } = {}) {
+  const value = await taskComposerFixture()
+  resources.push(value)
+  const { host, store, spaceId, agent, sourceId } = value
+  const created = await host.space.createPage({ spaceId, title: 'Check totals', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', text: '', assigneeAgentId: agent.id, actorId: 'owner' })
+  if (options.status !== 'draft') await host.space.transitionTask(created.page.id, 'queued', 'owner')
+  await host.space.writeReferences({ fromPageId: created.page.id, fromSpaceId: spaceId, actorId: 'owner', kind: 'cite', mode: 'retain',
+    references: [{ toPageId: sourceId, toSpaceId: spaceId,
+      pin: host.space.snapshot(spaceId).pages.find(page => page.id === sourceId)!.headRevisionId, anchor: null }] })
+  await store.refresh()
+  const state = store.getSnapshot()
+  const taskId = created.page.id
+  const task = teamTasks(state.snapshot!, new Date().toISOString(), true).find(item => item.id === taskId)!
+  return { ...value, taskId, task, state }
+}
+
+function commands() {
+  const done = vi.fn(async () => {})
+  return {
+    accept: vi.fn(async (_basis: string) => false), transition: vi.fn(async (): Promise<void> => {}),
+    renamePage: vi.fn(async () => true), prepareRecordRun: vi.fn(async () => false), assignTask: vi.fn(async (): Promise<void> => {}),
+    setDue: vi.fn(async () => {}), saveAgreement: vi.fn(async () => {}), retryAgreement: vi.fn(async () => {}),
+    refresh: vi.fn(async () => {}), loadRevisionHistory: vi.fn(async () => {}), closeRevisionHistory: vi.fn(),
+    prepareComment: vi.fn(async () => null), dropPlan: done, acceptPlan: vi.fn(async () => {}),
+  }
+}
+
+function peek(value: Awaited<ReturnType<typeof fixture>>, overrides: {
+  task?: object
+  snapshot?: (snapshot: Snapshot) => Partial<Snapshot>
+  screen?: Partial<Screen>
+  props?: Partial<Props>
+  status?: 'live' | 'failed'
+  metrics?: object | null
+} = {}) {
+  const actions = commands()
+  const task = { ...value.task, ...overrides.task }
+  const snapshot = value.state.snapshot!
+  const state = { ...value.state, snapshot: { ...snapshot, ...overrides.snapshot?.(snapshot) }, ...overrides.screen } as Screen
+  const useResource = ((address: string) => address.includes('/task-run-metrics?')
+    ? { status: 'live', value: { kind: 'task-run-metrics', value: overrides.metrics ?? null } }
+    : address.includes('/task?') ? { status: overrides.status ?? 'live', value: { kind: 'task', value: task },
+      failure: overrides.status === 'failed' ? { message: 'Task feed offline' } : undefined }
+      : { status: 'loading', value: undefined }) as Props['useResource']
+  const props: Props = { taskId: value.taskId, screen: state, t, useResource,
+    actions: { ...createSpaceActions(value.store), ...actions }, openPage: vi.fn(), openSession: vi.fn(),
+    openContentReference: vi.fn(async () => { throw new Error('The linked record moved') }), onClose: vi.fn(),
+    requestNativeReview: vi.fn(async () => {}), humanTask: vi.fn(async () => {}), ...overrides.props }
+  const view = render(<SpaceTaskPeek {...props} />)
+  return { actions, props, view, rerender: (next: Partial<Props>) => { view.rerender(<SpaceTaskPeek {...props} {...next} />) } }
+}
+const click = async (element: HTMLElement): Promise<void> => { await act(async () => { fireEvent.click(element) }) }
+const choose = async (label: string, option: string | RegExp): Promise<void> => {
+  await click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
+  await click(screen.getByRole('menuitem', { name: option }))
+}
+
+it('renames, schedules, prioritizes, and starts a queued task from the team preview', async () => {
+  const value = await fixture()
+  const onTrash = vi.fn(async () => { throw new Error('The task is still referenced') })
+  const { actions, props } = peek(value, { props: { onTrash } })
+  await click(screen.getByRole('button', { name: en['teams.peek.rename'] }))
+  await click(screen.getByRole('button', { name: en['confirm.cancel'] }))
+  await click(screen.getByRole('button', { name: en['teams.peek.rename'] }))
+  fireEvent.change(screen.getByRole('textbox', { name: en['teams.taskTitle'] }), { target: { value: ' ' } })
+  fireEvent.submit(screen.getByRole('textbox', { name: en['teams.taskTitle'] }).closest('form')!)
+  expect(actions.renamePage).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByRole('textbox', { name: en['teams.taskTitle'] }), { target: { value: ' Audit totals ' } })
+  await act(async () => { fireEvent.submit(screen.getByRole('textbox', { name: en['teams.taskTitle'] }).closest('form')!) })
+  expect(actions.renamePage).toHaveBeenCalledWith(value.taskId, 'Audit totals', 'Check totals')
+  expect(screen.queryByRole('textbox', { name: en['teams.taskTitle'] })).toBeNull()
+  const due = screen.getByLabelText(en['teams.peek.due'])
+  fireEvent.change(due, { target: { value: '2026-12-01' } })
+  expect(actions.setDue).toHaveBeenLastCalledWith('2026-12-01T00:00:00.000Z', value.taskId)
+  const priority = screen.getByRole('spinbutton', { name: en['task.priority'] })
+  fireEvent.blur(priority, { target: { value: '3' } })
+  expect(actions.saveAgreement).toHaveBeenLastCalledWith({ priority: 3 }, expect.any(Number), value.taskId, { priority: null })
+  fireEvent.blur(priority, { target: { value: '1.5' } })
+  fireEvent.blur(priority, { target: { value: '' } })
+  expect(actions.saveAgreement).toHaveBeenCalledTimes(1)
+  await click(screen.getByRole('button', { name: en['run.start'] }))
+  expect(actions.prepareRecordRun).toHaveBeenCalledWith(value.taskId)
+  expect(screen.getByText(en['record.unsaved'])).toBeTruthy()
+  await click(screen.getByRole('button', { name: en['work.task.trash'] }))
+  expect(screen.getByRole('alert').textContent).toBe('The task is still referenced')
+  await click(screen.getByRole('button', { name: new RegExp('Private source') }))
+  expect(screen.getByRole('alert').textContent).toBe('The linked record moved')
+  expect(props.onClose).not.toHaveBeenCalled()
+  await click(screen.getByRole('tab', { name: en['comment.action'] }))
+  await click(screen.getByRole('button', { name: en['comment.new'] }))
+  expect(actions.prepareComment).toHaveBeenCalledWith(value.taskId, expect.any(String))
+  await click(screen.getByRole('tab', { name: en['teams.tab.outputs'] }))
+  await click(screen.getByRole('tab', { name: en['teams.peek.activity'] }))
+  expect(screen.getByRole('heading', { name: en['teams.section.timeline'] })).toBeTruthy()
+  expect(actions.loadRevisionHistory).not.toHaveBeenCalled()
+})
+
+it('retries a failed task feed and a conflicting agreement save', async () => {
+  const value = await fixture()
+  const { actions } = peek(value, { status: 'failed', screen: { agreementDrafts: {
+    [value.taskId]: { status: 'error', issue: 'conflict', error: null, request: {} },
+  } as object as Screen['agreementDrafts'] } })
+  const alerts = screen.getAllByRole('alert')
+  expect(alerts[0]?.textContent).toContain('Task feed offline')
+  expect(alerts[1]?.textContent).toContain(en['task.agreementConflict'])
+  for (const alert of alerts) await click(within(alert).getByRole('button', { name: en['editor.retry'] }))
+  expect(actions.refresh).toHaveBeenCalledOnce()
+  expect(actions.retryAgreement).toHaveBeenCalledWith(value.taskId)
+})
+
+it('edits Work assignment, schedule, priority, and description and reports a refused assignment', async () => {
+  const value = await fixture()
+  const { actions } = peek(value, { props: { workLayout: true } })
+  actions.assignTask.mockRejectedValueOnce(new Error('The member left'))
+  await choose(en['task.assignee'], en['work.page.unassigned'])
+  expect(actions.assignTask).toHaveBeenCalledWith(value.taskId, null)
+  expect(screen.getByRole('alert').textContent).toBe('The member left')
+  actions.assignTask.mockRejectedValueOnce('offline')
+  await choose(en['task.assignee'], en['work.page.unassigned'])
+  expect(screen.getByRole('alert').textContent).toBe(en['teams.saveFailed'])
+  await choose(en['task.assignee'], 'Reviewer')
+  expect(actions.assignTask).toHaveBeenCalledTimes(2)
+  await click(screen.getByRole('button', { name: new RegExp(`^${en['teams.peek.due']}`) }))
+  await click(screen.getAllByRole('menuitem')[1]!)
+  expect(actions.setDue).toHaveBeenCalledWith(expect.anything(), value.taskId)
+  await choose(en['task.priority'], en['work.page.priority.2'])
+  expect(actions.saveAgreement).toHaveBeenLastCalledWith({ priority: 2 }, expect.any(Number), value.taskId, { priority: null })
+  await choose(en['task.priority'], en['work.page.priority.0'])
+  expect(actions.saveAgreement).toHaveBeenCalledTimes(1)
+  const description = screen.getByRole('textbox', { name: en['work.page.taskDescription'] })
+  fireEvent.blur(description)
+  fireEvent.blur(description, { target: { value: ' Recalculate every total ' } })
+  expect(actions.saveAgreement).toHaveBeenLastCalledWith({ objective: 'Recalculate every total' }, expect.any(Number), value.taskId,
+    { objective: '' })
+  await click(screen.getByRole('tab', { name: en['work.page.taskHistory'] }))
+  expect(actions.loadRevisionHistory).toHaveBeenCalledWith(value.taskId)
+  await click(screen.getByRole('tab', { name: en['work.page.taskHistory'] }))
+  expect(actions.loadRevisionHistory).toHaveBeenCalledOnce()
+})
+
+it('closes loaded revision history when leaving it', async () => {
+  const value = await fixture()
+  const { actions } = peek(value, { props: { workLayout: true }, screen: { revisionHistory: {
+    pageId: value.taskId, items: [], nextBeforeSequence: null, loading: false, error: null,
+  } as object as Screen['revisionHistory'] } })
+  await click(screen.getByRole('tab', { name: en['work.page.taskHistory'] }))
+  await click(screen.getByRole('tab', { name: en['work.page.taskDetails'] }))
+  expect(actions.closeRevisionHistory).toHaveBeenCalledOnce()
+})
+
+it('decides plan steps and pages older runs, each with its elapsed time and session', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date('2026-11-27T10:00:00.000Z'))
+  const value = await fixture()
+  const run = (index: number) => ({ id: `run-${index}`, taskPageId: value.taskId, ownerPrincipalId: value.agent.id,
+    startedAt: `2026-11-27T09:0${6 - index}:00.000Z`, endedAt: index === 0 ? null : `2026-11-27T09:0${6 - index}:30.000Z`,
+    phase: index === 0 ? 'running' : 'failed', sessionId: `session-${index}`, stageLabel: index === 0 ? 'Reading sources' : null,
+    submissionNote: index === 1 ? 'Partial totals' : null,
+    failure: index === 1 ? { code: 'CONTEXT_WINDOW_EXCEEDED', message: 'Too large' }
+      : index === 2 ? { code: 'unlisted', message: 'Provider stopped' } : null })
+  const item = (id: string, state: string) => ({ id, taskPageId: value.taskId, planRevision: 7, state, title: `Step ${id}`, orderKey: id })
+  const { actions, props } = peek(value, { props: { workLayout: true, initialTab: 'execution' },
+    snapshot: snapshot => ({
+      runs: Array.from({ length: 6 }, (_, index) => run(index)),
+      planItems: [item('b', 'accepted'), item('a', 'pending')],
+      taskMeta: [...snapshot.taskMeta.filter(meta => meta.pageId !== value.taskId), { pageId: value.taskId, planRevision: 7, priority: null,
+        revision: 1, objective: '', acceptanceCriteria: '', verificationFor: null }],
+    }) as object as Partial<Snapshot>,
+    metrics: { startedSteps: 2, completedSteps: 1, tokens: 1, costUsd: 0.5,
+      latestStep: { turn: 1, step: 2, startedAt: Date.parse('2026-11-27T09:59:00.000Z'), elapsedMs: 5_000 } } })
+  const steps = screen.getByRole('region', { name: en['teams.milestones'] })
+  expect(within(steps).getAllByRole('listitem').map(row => row.textContent?.startsWith('Step a'))).toEqual([true, false])
+  await click(within(steps).getByRole('button', { name: en['plan.drop'] }))
+  await click(within(steps).getByRole('button', { name: en['plan.accept'] }))
+  expect(actions.dropPlan).toHaveBeenCalledWith('a')
+  expect(actions.acceptPlan).toHaveBeenCalledWith('a')
+  const elapsed = screen.getByText(t('work.task.runDuration', { duration: '54:00' }))
+  await act(async () => { vi.advanceTimersByTime(1_000) })
+  expect(elapsed.textContent).toBe(t('work.task.runDuration', { duration: '54:01' }))
+  expect(screen.getByText(t('work.task.stepElapsed', { duration: '0:05' }))).toBeTruthy()
+  expect(within(screen.getByRole('list', { name: en['work.task.runActivity'] }))
+    .getByText(t('work.task.runStepFinished', { step: 2 }))).toBeTruthy()
+  expect(screen.getByText(en['work.task.contextLimit'])).toBeTruthy()
+  expect(screen.getByText('Partial totals')).toBeTruthy()
+  expect(screen.getByText('Provider stopped')).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: en['session.open'] })).toHaveLength(5)
+  await click(screen.getByRole('button', { name: en['teams.more'] }))
+  const opened = screen.getAllByRole('button', { name: en['session.open'] })
+  expect(opened).toHaveLength(6)
+  await click(opened[5]!)
+  expect(props.openSession).toHaveBeenCalledWith('session-5')
+  await click(screen.getByRole('tab', { name: en['work.page.taskDetails'] }))
+  await click(screen.getByRole('button', { name: new RegExp(en['teams.peek.openRun']) }))
+  expect(props.openSession).toHaveBeenLastCalledWith('session-0')
+})
+
+it('prepares a failed Work task for retry and reports a refused change', async () => {
+  const value = await fixture()
+  const failed = { id: 'failed-run', taskPageId: value.taskId, startedAt: '2026-11-27T09:00:00.000Z',
+    endedAt: '2026-11-27T09:01:00.000Z', phase: 'failed', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
+  const { actions } = peek(value, { props: { workLayout: true, initialTab: 'execution' }, snapshot: snapshot => ({
+    runs: [failed], pages: snapshot.pages.map(page => page.id === value.taskId ? { ...page, status: 'failed' } : page),
+  }) as object as Partial<Snapshot> })
+  actions.transition.mockRejectedValueOnce(new Error('Another run started'))
+  await click(screen.getByRole('button', { name: en['work.task.prepareRetry'] }))
+  expect(actions.transition).toHaveBeenCalledWith(value.taskId, 'rework')
+  expect(screen.getByRole('alert').textContent).toBe('Another run started')
+  actions.transition.mockRejectedValueOnce('offline')
+  await click(screen.getByRole('button', { name: en['work.task.prepareRetry'] }))
+  expect(screen.getByRole('alert').textContent).toBe(en['teams.saveFailed'])
+})
+
+it('keeps the acceptance basis when manual acceptance is unavailable', async () => {
+  const value = await fixture()
+  const submitted = { id: 'submitted-run', taskPageId: value.taskId, startedAt: '2026-11-27T09:00:00.000Z',
+    endedAt: null, phase: 'submitted', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
+  const { actions } = peek(value, { snapshot: () => ({ runs: [submitted] }) as object as Partial<Snapshot> })
+  await click(screen.getByText(en['native.manualAcceptance']))
+  const basis = screen.getByRole('textbox', { name: en['run.basis'] })
+  fireEvent.submit(basis.closest('form')!)
+  expect(actions.accept).not.toHaveBeenCalled()
+  fireEvent.change(basis, { target: { value: 'Totals match' } })
+  await act(async () => { fireEvent.submit(basis.closest('form')!) })
+  expect(screen.getByRole('alert').textContent).toBe(en['teams.peek.acceptanceUnavailable'])
+  actions.accept.mockRejectedValueOnce(new Error('offline'))
+  await act(async () => { fireEvent.submit(basis.closest('form')!) })
+  expect(screen.getByRole('alert').textContent).toBe(en['teams.peek.acceptanceUnavailable'])
+  actions.accept.mockResolvedValueOnce(true)
+  await act(async () => { fireEvent.submit(basis.closest('form')!) })
+  expect((screen.getByRole('textbox', { name: en['run.basis'] }) as HTMLInputElement).value).toBe('')
+})
+
+it('reports a refused human submission and clears the note once the Host accepts it', async () => {
+  const value = await fixture()
+  const humanTask = vi.fn<Props['humanTask']>(async () => { throw new Error('Submission window closed') })
+  peek(value, { task: { human: true, humanActions: ['submit'] }, props: { humanTask } })
+  const note = screen.getByRole('textbox', { name: en['teams.submission'] })
+  fireEvent.change(note, { target: { value: 'Checked by hand' } })
+  await act(async () => { fireEvent.submit(note.closest('form')!) })
+  expect(screen.getByRole('alert').textContent).toBe('Submission window closed')
+  humanTask.mockResolvedValueOnce(undefined)
+  await act(async () => { fireEvent.submit(note.closest('form')!) })
+  expect(humanTask).toHaveBeenLastCalledWith(value.taskId, 'submit', 'Checked by hand')
+  expect((note as HTMLInputElement).value).toBe('')
+})

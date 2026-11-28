@@ -38,6 +38,45 @@ it('names the prepared owner and groups explicit instructions, execution setting
   expect(dismissConfirmation).toHaveBeenCalledOnce()
 })
 
+it('lists reviewed page access and a command, and holds confirmation while it works or after it is refused', async () => {
+  const { store, agent, sourceId } = await fixture()
+  await store.refresh()
+  const actions = { ...createSpaceActions(store), confirmOperation: vi.fn(async () => {}), dismissConfirmation: vi.fn(async () => {}) }
+  const state = store.getSnapshot()
+  const page = state.snapshot!.pages.find(item => item.id === sourceId)!
+  const review = { title: 'Publish measurements', agentId: 'departed-agent', agentName: 'Departed analyst', instruction: 'Publish.',
+    sessionId: 'continued-session', command: { command: 'pnpm run report' }, executionRoot: null,
+    pageAccess: { readable: [{ pageId: sourceId, title: 'Readable source' }], writable: [] },
+    inputs: [{ pageId: 'external', revisionId: 'external-input', title: 'Reference site', mediaType: 'text/uri-list' },
+      { pageId: sourceId, revisionId: 'none', title: 'Plain notes', mediaType: 'text/plain' }] }
+  const confirmation = { kind: 'run', previewId: 'review', targetId: sourceId, level: 'interact', pinRevisionId: null,
+    expiresAt: null, review }
+  const screenWith = (extra: object) => ({ ...state, avatars: {},
+    snapshot: { ...state.snapshot!, agents: [{ ...agent, id: 'departed-agent', avatar: { kind: 'image', blobId: 'portrait' } }],
+      pages: [...state.snapshot!.pages, { ...page, id: 'external', bodyKind: 'external' }] },
+    confirmation: { ...confirmation, ...extra } }) as object as Parameters<typeof SpaceTaskExecution>[0]['screen']
+  const view = render(<SpaceTaskExecution screen={screenWith({ pending: true })} actions={actions} t={t} />)
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByText(en['execution.continueSession'])).toBeTruthy()
+  expect(within(dialog).queryByText(en['execution.root'])).toBeNull()
+  expect(within(dialog).getByRole('region', { name: en['execution.agentReads'] }).textContent).toContain('Readable source')
+  expect(within(dialog).getByRole('region', { name: en['execution.agentWrites'] }).textContent).toContain('0')
+  expect(within(dialog).getByRole('region', { name: en['execution.command'] }).textContent).toContain('pnpm run report')
+  expect(within(dialog).getByRole('status').textContent).toContain(en['confirm.working'])
+  expect(within(dialog).getByRole('button', { name: en['confirm.working'] }).hasAttribute('disabled')).toBe(true)
+  view.rerender(<SpaceTaskExecution screen={screenWith({ error: 'The Host refused this run', issue: 'unsaved' })} actions={actions} t={t} />)
+  expect(within(dialog).getAllByRole('alert').map(item => item.textContent)).toEqual(['The Host refused this run', en['record.unsaved']])
+  expect(within(dialog).getByRole('button', { name: en['confirm.apply'] }).hasAttribute('disabled')).toBe(true)
+  view.rerender(<SpaceTaskExecution screen={screenWith({ issue: 'record.unsaved', review: { ...review, pageAccess: undefined, inputs: [],
+    agentId: 'unknown', command: null } })} actions={actions} t={t} />)
+  expect(within(dialog).getByText(en['execution.rootTask'])).toBeTruthy()
+  expect(within(dialog).getByRole('region', { name: en['execution.inputs'] }).textContent).toContain(en['teams.none'])
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(actions.dismissConfirmation).toHaveBeenCalled()
+  view.rerender(<SpaceTaskExecution screen={{ ...state, confirmation: null }} actions={actions} t={t} />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 it('keeps accepted task history distinct from submitted work and supports keyboard tabs and page navigation', async () => {
   const { host, store, spaceId, agent } = await fixture()
   const created = await host.space.createPage({ spaceId, title: 'Accepted measurement review', kind: 'task', bodyKind: 'prose',
