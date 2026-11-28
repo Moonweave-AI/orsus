@@ -89,17 +89,20 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         <Button size="sm" variant="ghost" onClick={actions.dismissExecution}>{t('confirm.cancel')}</Button>
         <Button size="sm" variant="primary" disabled={busy || blockedByLifecycle || (screen.executionSelection !== null && createdTask === undefined && !authorizedLocation) || (listed === undefined && sessionChoice === null) || instruction.trim() === '' || !agentId || runRefusal !== undefined || (listed === undefined && command.trim() !== '' && mountId === '')}
           onClick={() => {
-            const choice = listed === undefined ? sessionChoice : { kind: 'new' as const }
-            if (!agentId || choice === null) return
-            setBusy(true)
-            setInputError(null)
-            void actions.prepareRecordRun(page.id, { executionRootPageId: listed === undefined ? executionRootPageId : null,
-              instruction, inputPageIds: inputs, sessionId: choice.kind === 'new' ? null : choice.id, agentId,
-              ...(screen.executionSelection === null ? {} : { parentId: selectedParent }),
-              ...(listed !== undefined || command.trim() === '' ? {} : { command: { mountId, command } }) })
-              .then((handled) => { if (!handled) setInputError(t('record.unsaved')) })
-              .catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
-              .finally(() => { setBusy(false) })
+            // The button is disabled until both exist, so these filters pass exactly one value each.
+            const choices = [listed === undefined ? sessionChoice : { kind: 'new' as const }].filter(item => item !== null)
+            const ids = [agentId].filter((item): item is string => !!item)
+            for (const choice of choices) for (const id of ids) {
+              setBusy(true)
+              setInputError(null)
+              void actions.prepareRecordRun(page.id, { executionRootPageId: listed === undefined ? executionRootPageId : null,
+                instruction, inputPageIds: inputs, sessionId: choice.kind === 'new' ? null : choice.id, agentId: id,
+                ...(screen.executionSelection === null ? {} : { parentId: selectedParent }),
+                ...(listed !== undefined || command.trim() === '' ? {} : { command: { mountId, command } }) })
+                .then((handled) => { if (!handled) setInputError(t('record.unsaved')) })
+                .catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
+                .finally(() => { setBusy(false) })
+            }
           }}>{t(busy ? 'execution.reviewing' : 'execution.review')}</Button>
       </>}>
     {screen.error === null ? null : <p className={css.error} role="alert">{screen.error}</p>}
@@ -153,8 +156,9 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
             onSelect={(id) => {
               if (id === '') setSessionChoice(null)
               else if (id === 'new') setSessionChoice({ kind: 'new' })
-              else { const session = matchingSessions.find(item => `session:${item.sessionId}` === id)
-                if (session !== undefined) setSessionChoice({ kind: 'existing', id: session.sessionId }) }
+              else for (const session of matchingSessions.filter(item => `session:${item.sessionId}` === id)) {
+                setSessionChoice({ kind: 'existing', id: session.sessionId })
+              }
             }} />
         </div>
         {sessionLoading ? <p className={css.sessionHint} role="status">{t('execution.loadingSessions')}</p>
@@ -171,7 +175,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
             options={(screen.snapshot?.mounts ?? []).filter(mount => mount.status === 'active').map(mount => ({
               id: mount.id, label: mount.label ?? mount.directoryWorkspaceId, icon: <IconDeliverDocRegular />,
             }))} onSelect={setMountId} />
-          <Input className={css.inlineInput ?? ''} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
+          <Input className={css.inlineInput as string} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
             onChange={(event) => { setCommand(event.target.value) }} />
         </details>
       </>}

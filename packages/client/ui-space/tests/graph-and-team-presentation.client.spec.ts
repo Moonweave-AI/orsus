@@ -53,8 +53,8 @@ it('opens sessions, pinned pages, and current mounted files only from matching s
   expect(projectGraphReference(node({ reference: reference('files') }))).toBeNull()
   expect(projectGraphReference(node({}))).toBeNull()
   const files = reference('files')
-  const object = (value: object): DataObject => ({ target: files.target, kind: 'file', path: 'docs/a.md', ...value }) as object as DataObject
-  expect(projectGraphFileReference('space', files, object({}))).toMatchObject({ kind: 'file', path: 'docs/a.md' })
+  const object = (value: object): DataObject => ({ target: files.target, kind: 'file', path: 'notes/a.md', ...value }) as object as DataObject
+  expect(projectGraphFileReference('space', files, object({}))).toMatchObject({ kind: 'file', path: 'notes/a.md' })
   expect(projectGraphFileReference('space', files, object({ kind: 'container' }))).toMatchObject({ kind: 'directory' })
   for (const value of [{ deleted: true }, { path: undefined }, { kind: 'record' }, { target: { ...files.target, objectId: 'moved' } }]) {
     expect(projectGraphFileReference('space', files, object(value))).toBeNull()

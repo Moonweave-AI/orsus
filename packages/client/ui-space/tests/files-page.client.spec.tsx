@@ -212,3 +212,15 @@ it('names an unlabeled linked folder after its root', async () => {
   fireEvent.click(screen.getByRole('button', { name: en['files.new'] }))
   expect(within(screen.getByRole('dialog', { name: en['files.new'] })).getAllByText(en['project.root']).length).toBeGreaterThan(0)
 })
+
+it('marks a file with unsaved text in the explorer', async () => {
+  const f = await fixture()
+  const key = projectTabKey(f.mountId, 'first.txt')
+  await act(async () => { await f.store.projects.openProjectFile(f.mountId, 'first.txt') })
+  act(() => { f.store.projects.editProjectFile(key, 'Changed text') })
+  const toggle = screen.getByRole('button', { name: en['files.explorerToggle'] })
+  if (toggle.getAttribute('aria-pressed') !== 'true') fireEvent.click(toggle)
+  fireEvent.click(await screen.findByRole('treeitem', { name: 'Linked source' }))
+  const item = await screen.findByRole('treeitem', { name: `first.txt · ${en['project.unsaved']}` })
+  expect(item.querySelector('[aria-hidden="true"]')).not.toBeNull()
+})

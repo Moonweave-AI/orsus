@@ -136,6 +136,21 @@ it('passes database rows to the slot occupant and previews a row beside the data
   }
 })
 
+it('opens a page the view hands back that is not one of its rows', async () => {
+  const seen: SpaceViewOwnerProps[] = []
+  const { host, store } = await mounted((owner) => { seen.push(owner); return <p>drawn</p> })
+  try {
+    await screen.findByText('drawn')
+    const spaceId = store.getSnapshot().snapshot!.space.id
+    const elsewhere = await host.space.createPage({ spaceId, title: 'Elsewhere', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    await act(async () => { await store.refresh() })
+    await act(async () => { seen.at(-1)!.onOpen(elsewhere.page.id) })
+    await waitFor(() => { expect(store.getSnapshot().pageId).toBe(elsewhere.page.id) })
+  } finally {
+    await host.dispose()
+  }
+})
+
 it('switches an open board to an installed renderer and restores the built-in view when it is removed', async () => {
   const slots = new SlotCore()
   const renderers = viewRendererKindsSource(slots)

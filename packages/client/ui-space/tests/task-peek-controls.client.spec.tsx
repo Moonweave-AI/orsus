@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { teamTasks } from '@moonweaveai/dsh-space/types'
 import { SpaceTaskPeek } from '../src/client/SpaceTaskPeek.tsx'
 import { createSpaceActions } from '../src/client/space-actions.ts'
-import { en, type SpaceKey } from '../src/client/locales.ts'
+import { en, zh, type SpaceKey } from '../src/client/locales.ts'
 import { taskComposerFixture } from './space-api.ts'
 
 const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []
@@ -300,4 +300,70 @@ it('offers member photos and an unlisted assignee, and reports store errors on e
   cleanup()
   peek(value, { props: { workLayout: true }, screen: { snapshot: null } })
   expect(screen.queryByRole('button', { name: new RegExp(`^${en['task.assignee']}`) })).toBeNull()
+})
+
+const directoryTask = { assigneeId: 'directory-runner' }
+const withDirectoryAssignee = (taskId: string, status: string, runnable: boolean, pageStatus?: string) => (snapshot: Snapshot) => ({
+  directoryAgents: [{ id: 'directory-runner', name: 'Directory runner', status, runnable }],
+  pages: snapshot.pages.map(page => page.id === taskId
+    ? { ...page, assigneeAgentId: 'directory-runner', ...(pageStatus === undefined ? {} : { status: pageStatus }) } : page),
+}) as object as Partial<Snapshot>
+
+it('starts a task held by a runnable directory agent without any refusal notice', async () => {
+  const value = await fixture()
+  const { actions } = peek(value, { task: directoryTask, snapshot: withDirectoryAssignee(value.taskId, 'active', true) })
+  await click(screen.getByRole('button', { name: en['run.start'] }))
+  expect(actions.prepareRecordRun).toHaveBeenCalledWith(value.taskId)
+  expect(screen.queryByText(en['run.directoryAgent.paused'])).toBeNull()
+})
+
+it.each([
+  ['queued', 'paused', 'run.directoryAgent.paused'],
+  ['failed', 'archived', 'run.directoryAgent.archived'],
+  ['rework', 'retired', 'run.directoryAgent.unavailable'],
+] as const)('explains why a %s task held by a %s directory agent cannot start', async (pageStatus, status, key) => {
+  const value = await fixture()
+  peek(value, { task: directoryTask, snapshot: withDirectoryAssignee(value.taskId, status, false, pageStatus) })
+  expect(screen.getByText(en[key])).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en['run.start'] })).toBeNull()
+})
+
+it('keeps the refusal notice away from tasks that no run can restart', async () => {
+  const value = await fixture()
+  peek(value, { task: directoryTask, snapshot: withDirectoryAssignee(value.taskId, 'paused', false, 'done') })
+  expect(screen.queryByText(en['run.directoryAgent.paused'])).toBeNull()
+  cleanup()
+  peek(value, { snapshot: withDirectoryAssignee(value.taskId, 'paused', false, 'queued'),
+    task: { ...directoryTask, human: true, humanActions: [] } })
+  expect(screen.queryByText(en['run.directoryAgent.paused'])).toBeNull()
+  cleanup()
+  const run = { id: 'run-open', taskPageId: value.taskId, ownerPrincipalId: 'directory-runner', startedAt: '2026-11-27T09:00:00.000Z',
+    endedAt: null, phase: 'running', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
+  peek(value, { task: directoryTask, snapshot: snapshot => ({ ...withDirectoryAssignee(value.taskId, 'paused', false, 'queued')(snapshot), runs: [run] }) as object as Partial<Snapshot> })
+  expect(screen.queryByText(en['run.directoryAgent.paused'])).toBeNull()
+})
+
+it.each([['en', en], ['zh', zh]] as const)('shows the stage of an open run and explains a directory run that failed in %s', async (_name, table) => {
+  const value = await fixture()
+  const text = (key: SpaceKey, values?: Record<string, string | number>): string => {
+    let copy: string = table[key]
+    for (const [name, item] of Object.entries(values ?? {})) copy = copy.replaceAll(`{${name}}`, String(item))
+    return copy
+  }
+  const base = { taskPageId: value.taskId, ownerPrincipalId: 'directory-runner', phase: 'failed', sessionId: null, submissionNote: null }
+  const runs = [
+    { ...base, id: 'run-interrupted', startedAt: '2026-11-27T09:03:00.000Z', endedAt: '2026-11-27T09:04:00.000Z', stageLabel: 'Drafting outline',
+      assigneeSource: 'directory', failure: { code: 'directory-run-interrupted', message: 'raw interruption' } },
+    { ...base, id: 'run-accepted', startedAt: '2026-11-27T09:02:00.000Z', endedAt: '2026-11-27T09:03:00.000Z', stageLabel: 'Accepted stage',
+      assigneeSource: 'directory', failure: null },
+    { ...base, id: 'run-plain', startedAt: '2026-11-27T09:01:00.000Z', endedAt: '2026-11-27T09:02:00.000Z', stageLabel: null,
+      assigneeSource: 'directory', failure: { code: 'OTHER', message: 'raw plain failure' } },
+  ]
+  peek(value, { task: directoryTask, props: { workLayout: true, initialTab: 'execution', t: text },
+    snapshot: () => ({ runs, acceptances: [{ runId: 'run-accepted', acceptedAt: '2026-11-27T09:03:30.000Z' }] }) as object as Partial<Snapshot> })
+  expect(screen.getByText('Drafting outline')).toBeTruthy()
+  expect(screen.queryByText('Accepted stage')).toBeNull()
+  expect(screen.getByText(table['run.failure.interrupted'])).toBeTruthy()
+  expect(screen.getByText('raw interruption')).toBeTruthy()
+  expect(screen.getByText('raw plain failure')).toBeTruthy()
 })

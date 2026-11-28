@@ -304,6 +304,56 @@ it('does not claim the dock when the page unmounts before the claim runs', async
   expect(docks).toHaveLength(0)
 })
 
+it('opens project management when the content navigation asks for it', async () => {
+  const { store, mount } = await fixture()
+  mount()
+  await act(async () => { store.navigate('project-management') })
+  expect(await screen.findByRole('dialog', { name: en['project.references'] })).toBeTruthy()
+})
+
+it('offers the public link controls for a prose page when the slot provides them', async () => {
+  const get = vi.fn(async () => ({ ok: true as const, value: { available: true, enabled: false } }))
+  const { host, store, spaceId, mount } = await fixture({
+    publicLinks: () => ({ get, publish: vi.fn(), scope: vi.fn() }),
+  } as Partial<Props>)
+  const created = await host.space.createPage({ spaceId, title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Hello' })
+  await store.refresh()
+  await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+  mount()
+  await click(await screen.findByRole('button', { name: new RegExp(en['page.share']) }))
+  expect(await screen.findByRole('radio', { name: /Anyone with the link/ })).toBeTruthy()
+  expect(get).toHaveBeenCalled()
+})
+
+it.each([
+  ['paused', 'run.directoryAgent.paused', false],
+  ['active', 'run.directoryAgent.scope', true],
+] as const)('shows the %s directory agent state beside the task instructions', async (status, copy, runnable) => {
+  const { host, store, spaceId, props } = await fixture()
+  const created = await host.space.createPage({ spaceId, title: 'Directory task', kind: 'task', status: 'queued', bodyKind: 'prose',
+    mediaType: 'text/plain', text: '' })
+  await store.refresh()
+  store.navigate('tasks')
+  function Shown() {
+    const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
+    const snapshot = state.snapshot!
+    const shown = { ...state, snapshot: { ...snapshot, directoryAgents: [{ id: 'dir', name: 'Directory runner', status, runnable }],
+      pages: snapshot.pages.map(page => page.id === created.page.id ? { ...page, assigneeAgentId: 'dir' } : page) } }
+    return <SpacePage {...props} useSpace={selector => selector(shown as typeof state)} />
+  }
+  render(<Shown />)
+  const detail = within(await screen.findByRole('region', { name: en['home.taskInstructions'] }))
+  const start = detail.getByRole<HTMLButtonElement>('button', { name: en['run.start'] })
+  expect(start.disabled).toBe(!runnable)
+  if (runnable) {
+    expect(detail.queryByText(en['run.directoryAgent.paused'])).toBeNull()
+    const prepare = vi.spyOn(props.actions, 'prepareRecordRun').mockResolvedValue(false)
+    await click(start)
+    expect(prepare).toHaveBeenCalledWith(created.page.id)
+    expect(detail.getByText(en['record.unsaved']).getAttribute('role')).toBe('status')
+  } else expect(detail.getByText(en[copy]).getAttribute('role')).toBe('status')
+})
+
 it('browses the Files page for project links written in a document', async () => {
   const { host, store, spaceId, mount, openFiles, actions } = await fixture()
   const file = projectLink(spaceId, 'mount', 'src/deep/main.ts', 'file')

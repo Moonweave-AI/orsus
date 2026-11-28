@@ -2030,11 +2030,12 @@ export class SpaceScreenStore {
         const confirmed = await this.api.prepareRecordRun({ ...request, previewId })
         if (!confirmed.ok) {
           const refusal = directoryRunRefusalCopy(confirmed.error)
-          const operation = this.confirmations.get(previewId)
-          if (refusal === undefined || operation === undefined) this.failConfirmation(previewId, confirmed.error.message)
-          else {
+          // An operation already abandoned by a sign-in change has no dialog left to update.
+          const held = [this.confirmations.get(previewId)].filter(item => item !== undefined)
+          if (refusal === undefined) this.failConfirmation(previewId, confirmed.error.message)
+          else for (const operation of held) {
             operation.dialog = { ...operation.dialog, pending: false, issue: refusal }
-            if (this.screen.confirmation?.previewId === previewId) this.replace({ ...this.screen, confirmation: operation.dialog })
+            this.replace({ ...this.screen, confirmation: operation.dialog })
           }
           await this.refresh()
           return

@@ -240,3 +240,16 @@ describe('member identity over the real screen store', () => {
     } finally { await host.dispose() }
   })
 })
+
+describe('local owner switch identity', () => {
+  it('reads the identity from the binding, falling back to its snapshot when the binding has none', () => {
+    const holder = createLocalOwnerSwitch()
+    const signal = new AbortController().signal
+    const identity = new AbortController().signal
+    const detach = holder.attach({ ...fakeOwner(signal).binding, getIdentity: () => identity })
+    expect(holder.getIdentity('space-1')).toBe(identity)
+    detach()
+    holder.attach(fakeOwner(signal).binding)
+    expect(holder.getIdentity('space-1')).toBe(signal)
+  })
+})

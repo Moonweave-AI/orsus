@@ -222,6 +222,8 @@ it('asks before closing unsaved text and reports why the file stayed open', asyn
   expect(within(dialog()).getByRole<HTMLButtonElement>('button', { name: en['project.closeDiscard'] }).disabled).toBe(true)
   f.update({ closeRequest: { key: key('dir/a.ts') }, tabs: { [key('dir/a.ts')]: { ...dirty, error: 'Write refused' } } })
   expect(within(dialog()).getByRole('alert').textContent).toBe('Write refused')
+  f.update({ closeRequest: { key: key('dir/a.ts') }, tabs: { [key('dir/a.ts')]: { ...dirty, saveFailure: 'forbidden' } } })
+  expect(within(dialog()).getByRole('alert').textContent).toBe(t('files.save.forbidden', { message: '' }))
   fireEvent.click(within(dialog()).getAllByRole('button', { name: en['confirm.cancel'] }).at(-1)!)
   expect(f.actions.cancelProjectClose).toHaveBeenCalledTimes(1)
   f.update({ closeRequest: { key: 'missing' } })
