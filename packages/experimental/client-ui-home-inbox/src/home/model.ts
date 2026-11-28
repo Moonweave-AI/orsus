@@ -1,10 +1,10 @@
-/** Pure Home page model: time and money formatting, budget fill, and failure messages. */
+/** Pure Home model: time and money formatting, budget fill, due-task placement, the since-you-left summary, and failure messages. */
 
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { HomeKey, NS } from './locales.ts'
 import { dueDay, isDateOnly } from '../planner/model.ts'
-import type { HomeDue, HomeResidentBudget } from './types.ts'
+import type { HomeBrief, HomeDue, HomeResidentBudget, HomeView } from './types.ts'
 
 const MS_PER_HOUR = 3_600_000
 /** Days after today that the weekly due count includes. */
@@ -178,4 +178,46 @@ export function dueWork(due: HomeDue, now: number): HomeDueWork {
  */
 export function formatDueDay(epochMs: number, locale?: string): string {
   return new Date(epochMs).toLocaleDateString(locale, { month: 'numeric', day: 'numeric' })
+}
+
+/** Shortest absence that earns a since-you-left summary. */
+const MIN_AWAY_MS = 10 * 60_000
+
+/** What arrived while the member was away from Home. */
+export interface SinceLeft {
+  /** Epoch milliseconds when the member last left Home. */
+  readonly since: number
+  /** Decisions that arrived since then, among the listed ones. */
+  readonly decisions: number
+  /** The brief, when it was posted since then. */
+  readonly brief?: HomeBrief
+}
+
+/**
+ * Summarize what changed since the member's last visit from the view's own decisions and brief.
+ * @param view - the page's data.
+ * @param lastVisit - epoch milliseconds of the previous visit, when known.
+ * @returns the summary, or undefined on a first visit, a short absence, or when nothing arrived.
+ */
+export function sinceLeft(view: HomeView, lastVisit: number | undefined): SinceLeft | undefined {
+  if (lastVisit === undefined || view.generatedAt - lastVisit < MIN_AWAY_MS) return undefined
+  const decisions = view.awaiting.filter(item => item.createdAt > lastVisit).length
+  const brief = view.brief !== undefined && view.brief.createdAt > lastVisit ? view.brief : undefined
+  if (decisions === 0 && brief === undefined) return undefined
+  return { since: lastVisit, decisions, ...(brief === undefined ? {} : { brief }) }
+}
+
+/**
+ * Describe how long ago an instant was, in the member's locale.
+ * @param epochMs - the earlier instant.
+ * @param now - the page's generated instant.
+ * @param locale - active UI locale when available.
+ * @returns a phrase such as "3 hours ago", in minutes, hours or days.
+ */
+export function formatAgo(epochMs: number, now: number, locale?: string): string {
+  const minutes = Math.max(1, Math.round((now - epochMs) / 60_000))
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  if (minutes < 60) return format.format(-minutes, 'minute')
+  if (minutes < 60 * 24) return format.format(-Math.round(minutes / 60), 'hour')
+  return format.format(-Math.round(minutes / (60 * 24)), 'day')
 }

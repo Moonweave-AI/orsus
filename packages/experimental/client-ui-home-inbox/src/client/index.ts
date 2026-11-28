@@ -23,6 +23,8 @@ export { Inbox, type InboxInjected, type InboxProps } from '../inbox/Inbox.tsx'
 export type { PlannerKey } from '../planner/locales.ts'
 export type { PlannerPort } from '../planner/port.ts'
 export { Planner, type PlannerInjected, type PlannerProps } from '../planner/Planner.tsx'
+export type { PlannerCalendar, PlannerCalendarProps } from '../planner/mount.ts'
+export type { PlannerMode } from '../planner/model.ts'
 
 /** Services used to mount the generated methods and register the pages. */
 export const inject = ['remote', 'slots', 'locale']

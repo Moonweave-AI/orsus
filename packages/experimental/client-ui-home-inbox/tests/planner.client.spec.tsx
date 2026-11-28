@@ -10,7 +10,6 @@ import { formatAmount } from '../src/home/model.ts'
 import { en, zh } from '../src/planner/locales.ts'
 import { formatDayTitle, formatWeekday, formatWeekTitle } from '../src/planner/model.ts'
 import { Planner } from '../src/planner/Planner.tsx'
-import { PlannerIcon } from '../src/planner/PlannerIcon.tsx'
 import type { PlannerPort } from '../src/planner/port.ts'
 import { slotRange, startOfDay, type WeekStart } from '../src/planner/schedule.ts'
 import { PlannerBlockId, type PlannerBlock, type PlannerLane, type PlannerTask, type PlannerView } from '../src/planner/types.ts'
@@ -362,12 +361,8 @@ describe('column stylesheet', () => {
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) 300px')
     expect(stylesheet).toContain('grid-template-columns: 56px repeat(var(--days), minmax(55px, 1fr))')
     expect(stylesheet).toContain('--hour: 48px')
-    expect(stylesheet).toContain('var(--dsx-surface)')
-  })
-
-  it('draws the sidebar glyph at the size the sidebar asks for', () => {
-    const { container } = render(<PlannerIcon size={16} />)
-    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+    expect(stylesheet).toContain('var(--dsw-bg-surface)')
+    expect(stylesheet).not.toMatch(/--dsw-shadow-menu/)
   })
 })
 

@@ -23,8 +23,10 @@ import { canReadResident, currentResidentRows, type ResidentProjection } from '.
 import type {
   HomeActivityDay,
   HomeAwaitingItem,
+  HomeAttentionTask,
   HomeAwaitingKind,
   HomeBrief,
+  HomeCaptureChoices,
   HomeCaptureRequest,
   HomeCaptureResult,
   HomeDue,
@@ -58,6 +60,8 @@ export interface HomeConfig {
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
+  /** Minutes before an open decision expires within which a new agent request raises a toast. */
+  urgentWithinMinutes: number
 }
 
 /** Plugin configuration after defaults are applied. */
@@ -75,6 +79,7 @@ export interface HomeControllerConfigInput {
     readonly inboxScanLimit?: number | null
     readonly ledgerReadLimit?: number | null
     readonly budgetNearPercent?: number | null
+    readonly urgentWithinMinutes?: number | null
   } | null
 }
 
@@ -87,6 +92,7 @@ export const Config = z.object({
     inboxScanLimit: z.number().step(1).min(1).default(500),
     ledgerReadLimit: z.number().step(1).min(1).default(1000),
     budgetNearPercent: z.number().step(1).min(1).max(100).default(90),
+    urgentWithinMinutes: z.number().step(1).min(1).default(60),
   }).default({}),
 })
 
@@ -154,8 +160,10 @@ export class HomeController extends TypertRemoteService {
     const snapshot = this.ctx.spaceRegistry.snapshot(current.spaceId, current.principalId)
     const viewerName = this.ctx.spaceRegistry.getPrincipal(current.principalId)?.displayName
     const due = this.dueWork(current, snapshot, now)
+    const attention = attentionTasks(snapshot, current)
     const view = {
       generatedAt: now.getTime(),
+      visitKey: checklistKey(current),
       spaceName: snapshot.space.title,
       ...(viewerName === undefined ? {} : { viewerName }),
       activityTrend: { days: activityDays(since, visible), truncated: visible.some(entry => entry.truncated) },
@@ -164,6 +172,9 @@ export class HomeController extends TypertRemoteService {
       checklistDismissed: this.config.blocks.table('home_checklists').get(checklistKey(current)) === true,
       awaiting: awaiting.slice(0, this.config.home.awaitingLimit).map(item => this.awaitingView(item, current)),
       awaitingTotal: awaiting.length,
+      attention: attention.slice(0, this.config.home.awaitingLimit),
+      attentionTotal: attention.length,
+      captureChoices: captureChoices(snapshot, current),
       awaitingToday: awaiting.filter(item => item.createdAt >= dayStart.getTime() && item.createdAt <= now.getTime()).length,
       residents,
     }
@@ -194,14 +205,52 @@ export class HomeController extends TypertRemoteService {
       }
     }
     try {
-      const result = await this.ctx.spaceRegistry.captureTask({
-        spaceId: member.spaceId, actorId: member.principalId, requestId: request.requestId, title, inboxProjectTitle,
-      }, authorize)
+      const result = request.projectId === undefined && request.assignee === undefined
+        ? await this.ctx.spaceRegistry.captureTask({
+          spaceId: member.spaceId, actorId: member.principalId, requestId: request.requestId, title, inboxProjectTitle,
+        }, authorize)
+        : await this.captureAssigned(member, { ...request, title, inboxProjectTitle }, authorize)
       return { ...result, spaceId: member.spaceId }
     } catch (error: unknown) {
       if (error instanceof SpaceStateError) throw new RemoteError('home/capture-denied', 'The Space refused this task capture.', { reason: error.code })
       throw error
     }
+  }
+
+  /**
+   * File a task in a chosen project and, optionally, for a chosen owner. A request without a project files it in the
+   * reserved Inbox project. Every check the Space registry makes for page creation applies to the actor.
+   */
+  private async captureAssigned(
+    member: VerifiedSpaceMember,
+    request: HomeCaptureRequest,
+    authorize: () => void,
+  ): Promise<{ readonly id: string; readonly projectId: string }> {
+    const { title, assignee, projectId } = request
+    const agreement = assignee === undefined ? undefined : {
+      requestId: `home-capture:${request.requestId}`, objective: title, acceptanceCriteria: '',
+      ...(assignee.kind === 'person' ? { ownerPersonId: assignee.id } : {}),
+    }
+    const base = {
+      spaceId: member.spaceId, actorId: member.principalId, requestId: request.requestId,
+      title, inboxProjectTitle: request.inboxProjectTitle,
+      ...(agreement === undefined ? {} : { taskAgreement: agreement }),
+      ...(assignee?.kind === 'agent' ? { assigneeAgentId: assignee.id } : {}),
+    }
+    if (projectId === undefined) {
+      const { page, projectId: filed } = await this.ctx.spaceRegistry.createInboxTask(base, authorize)
+      return { id: page.id, projectId: filed }
+    }
+    const { page } = await this.ctx.spaceRegistry.createPage({
+      spaceId: member.spaceId, actorId: member.principalId, requestId: `home-capture:${request.requestId}`, title,
+      kind: 'task', bodyKind: 'prose', mediaType: agreement === undefined ? 'text/markdown' : 'text/plain',
+      initialTaskProjectId: projectId,
+      ...(assignee?.kind === 'agent' ? { assigneeAgentId: assignee.id } : {}),
+      ...(agreement === undefined
+        ? { status: 'queued' as const, plannedTask: { objective: title, acceptanceCriteria: '' } }
+        : { taskAgreement: agreement }),
+    }, authorize)
+    return { id: page.id, projectId }
   }
 
   /**
@@ -392,6 +441,44 @@ function activityDays(since: Date, visible: readonly ResidentActivity[]): HomeAc
       sum + (entry.at >= start.getTime() && entry.at < end.getTime() ? entry.costMicros : 0), 0) / 1_000_000
     return { dayStart: start.getTime(), activations, ...(recordedSpendUsd === undefined ? {} : { recordedSpendUsd }) }
   })
+}
+
+/** Tasks the viewer owns that wait for the viewer: a result to accept, a run waiting for input, or a failed run. */
+function attentionTasks(snapshot: SpaceSnapshot, member: VerifiedSpaceMember): HomeAttentionTask[] {
+  const found: HomeAttentionTask[] = []
+  for (const page of snapshot.pages) {
+    if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null) continue
+    const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
+    if (meta?.verificationFor != null || meta?.ownerPrincipalId !== member.principalId) continue
+    const reason = page.status === 'review' ? 'review' as const
+      : page.status === 'waiting' ? 'blocked' as const
+        : page.status === 'failed' ? 'failed' as const : undefined
+    if (reason !== undefined) found.push({ id: page.id, title: page.title, reason })
+  }
+  return found.toSorted((left, right) => Date.parse(pageUpdatedAt(snapshot, right.id)) - Date.parse(pageUpdatedAt(snapshot, left.id)))
+}
+
+function pageUpdatedAt(snapshot: SpaceSnapshot, id: string): string {
+  return snapshot.pages.find(page => page.id === id)?.updatedAt ?? ''
+}
+
+/** Active projects, human members and agents that quick capture can name. */
+function captureChoices(snapshot: SpaceSnapshot, member: VerifiedSpaceMember): HomeCaptureChoices {
+  const names = new Map(snapshot.principals.map(person => [person.id, person]))
+  const people = snapshot.members.flatMap((row) => {
+    const person = names.get(row.principalId)
+    const human = person?.kind === 'account' || person?.kind === 'local-user'
+    return row.status === 'active' && row.role !== 'guest' && human ? [{ id: row.principalId, name: person.displayName }] : []
+  })
+  const agents = [
+    ...(snapshot.directoryAgents ?? []).filter(agent => agent.status === 'active').map(agent => ({ id: agent.id, name: agent.name })),
+    ...snapshot.agents.filter(agent => agent.mayOwnTasks && agent.status === 'active').map(agent => ({ id: agent.id, name: agent.name })),
+  ]
+  return {
+    projects: snapshot.projects.filter(project => project.status === 'active').map(project => ({ id: project.projectId, title: project.title })),
+    people: people.toSorted((left, right) => Number(right.id === member.principalId) - Number(left.id === member.principalId)),
+    agents,
+  }
 }
 
 function checklistKey(member: VerifiedSpaceMember): string {

@@ -9,7 +9,7 @@ import { memberPanel } from '../client/member-panel.ts'
 import { InboxIcon } from './InboxIcon.tsx'
 import { InboxPeek } from './InboxPeek.tsx'
 import { DecisionToasts } from './DecisionToasts.tsx'
-import { createPendingDecisions } from './pending-decisions.ts'
+import { createPendingDecisions, type InboxDecisions } from './pending-decisions.ts'
 import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath } from '../client/paths.ts'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { en, NS, zh, type InboxKey } from './locales.ts'
@@ -42,13 +42,14 @@ const MemberPeek = memberPanel(InboxPeek)
  * @param takeInitialItem - optional one-time navigation from an authorized surface.
  * @param changes - local invalidation target for changes made by Home or Inbox.
  * @param openItemPage - show one item on the Inbox page, as the side peek's full-page command.
+ * @returns the owner of pending approvals, which the urgent-request toast defers to.
  */
 export function registerInbox(
   ctx: ClientContext,
   takeInitialItem?: () => string | undefined,
   changes?: EventTarget,
   openItemPage?: (id: string) => void,
-): void {
+): InboxDecisions {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: inbox dictionaries')
   const t = ctx.locale.bind(NS)
   const formatLocale = formatLocaleSource(ctx.locale)
@@ -99,4 +100,5 @@ export function registerInbox(
     name: 'sidebar.panellist', id: PANEL_ID, order: 6, locale: NS, label: () => t('panel'),
   }, InboxIcon))
   if (changes !== undefined) registerInboxBadge(ctx, PANEL_ID, changes, formatLocale)
+  return decisions
 }

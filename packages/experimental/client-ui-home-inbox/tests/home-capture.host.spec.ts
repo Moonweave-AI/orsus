@@ -30,12 +30,20 @@ async function fixture(captureTask: Capture = (_input, authorize) => {
   roots.push(ctx)
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   const capture = vi.fn(captureTask)
-  ctx.provide('spaceRegistry', { captureTask: capture } as never)
+  const createInboxTask = vi.fn(async (input: { requestId: string }, authorize: () => void) => {
+    authorize()
+    return { page: { id: `inbox-${input.requestId}` }, projectId: 'inbox-project' }
+  })
+  const createPage = vi.fn(async (_input: object, authorize: () => void) => {
+    authorize()
+    return { page: { id: 'page-1' } }
+  })
+  ctx.provide('spaceRegistry', { captureTask: capture, createInboxTask, createPage } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   await mountMemoryStorageDomain(ctx)
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   const controller = new HomeController(ctx, { ...Config({}), blocks })
-  return { controller, capture, blocks }
+  return { controller, capture, blocks, createInboxTask, createPage }
 }
 
 const signal = () => new AbortController().signal
@@ -83,6 +91,50 @@ describe('task capture', () => {
     const failure = new Error('disk full')
     const broken = await fixture(() => Promise.reject(failure))
     await expect(broken.controller.capture(request, signal())).rejects.toBe(failure)
+  })
+})
+
+describe('task capture with a project or an owner', () => {
+  const person = { kind: 'person', id: 'you' } as const
+  const agent = { kind: 'agent', id: 'agent-1' } as const
+
+  it('files an assigned task in the Inbox project when no project is named', async () => {
+    const { controller, capture, createInboxTask } = await fixture()
+    await expect(controller.capture({ ...request, assignee: person }, signal()))
+      .resolves.toEqual({ id: 'inbox-r-1', projectId: 'inbox-project', spaceId: 'space-1' })
+    expect(capture).not.toHaveBeenCalled()
+    expect(createInboxTask.mock.calls[0]?.[0]).toMatchObject({
+      spaceId: 'space-1', actorId: 'me', title: 'Ship it', inboxProjectTitle: 'Inbox',
+      taskAgreement: { requestId: 'home-capture:r-1', objective: 'Ship it', acceptanceCriteria: '', ownerPersonId: 'you' },
+    })
+    await controller.capture({ ...request, requestId: 'r-2', assignee: agent }, signal())
+    expect(createInboxTask.mock.calls[1]?.[0]).toMatchObject({ assigneeAgentId: 'agent-1', taskAgreement: { objective: 'Ship it' } })
+    expect(createInboxTask.mock.calls[1]?.[0]).not.toHaveProperty('taskAgreement.ownerPersonId')
+  })
+
+  it('files a task in the chosen project as queued work, or with its agreement when owned', async () => {
+    const { controller, createPage } = await fixture()
+    await expect(controller.capture({ ...request, projectId: 'project-9' }, signal()))
+      .resolves.toEqual({ id: 'page-1', projectId: 'project-9', spaceId: 'space-1' })
+    expect(createPage.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'task', initialTaskProjectId: 'project-9', status: 'queued', mediaType: 'text/markdown',
+      plannedTask: { objective: 'Ship it', acceptanceCriteria: '' },
+    })
+    await controller.capture({ ...request, projectId: 'project-9', assignee: agent }, signal())
+    expect(createPage.mock.calls[1]?.[0]).toMatchObject({
+      assigneeAgentId: 'agent-1', mediaType: 'text/plain', taskAgreement: { objective: 'Ship it' },
+    })
+    expect(createPage.mock.calls[1]?.[0]).not.toHaveProperty('plannedTask')
+  })
+
+  it('stops an assigned capture when the Peer changed', async () => {
+    const { controller, createPage } = await fixture()
+    createPage.mockImplementationOnce(async (_input, authorize) => {
+      vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: 'space-1', principalId: 'you' } as never)
+      authorize()
+      return { page: { id: 'never' } }
+    })
+    await expect(controller.capture({ ...request, projectId: 'project-9' }, signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-home-inbox",
-  "description": "Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties",
+  "description": "Web Home, Inbox, and an embeddable calendar: what needs you, inbox decisions, and time blocks stored as two date properties",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"

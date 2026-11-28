@@ -50,22 +50,21 @@ function scripted(items: readonly InboxRow[]) {
 async function openItem(items: readonly InboxRow[], title: string, props: Partial<InboxProps> = {}) {
   const port = scripted(items)
   render(<InboxUnderTest port={port} t={makeTranslate(en)} {...props} />)
-  await screen.findByRole('tab', { name: /Needs you/ })
-  fireEvent.click(screen.getByRole('tab', { name: /All open/ }))
+  await screen.findByRole('tab', { name: /Priority/ })
+  fireEvent.click(screen.getByRole('tab', { name: items[0]?.section === 'important' ? /Priority/ : /Other/ }))
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }))
   return port
 }
 
 describe('Space notices', () => {
   it('shows no sender or deferral and previews the task after closing the page detail', async () => {
-    const order: string[] = []
-    const openTaskPeek = vi.fn((pageId: string) => { order.push(`${pageId}:${String(screen.queryByRole('heading', { level: 2 }))}`) })
+    const openTaskPeek = vi.fn()
     await openItem([row()], 'Prepare the brief', { openTaskPeek })
     expect(screen.queryByText(/^From /)).toBeNull()
     expect(screen.queryByRole('button', { name: en['later.save'] })).toBeNull()
     expect(screen.getByRole('button', { name: en['list.openUnsigned'].replace('{title}', 'Prepare the brief') })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['link.task'] }))
-    await waitFor(() => { expect(order).toEqual(['page-a:null']) })
+    await waitFor(() => { expect(openTaskPeek).toHaveBeenCalledExactlyOnceWith('page-a') })
   })
 
   it('opens a mentioned page and reports a page that cannot be opened', async () => {
@@ -100,8 +99,7 @@ describe('header path', () => {
     const detail = showDetailCrumb.mock.calls.at(-1)?.[0]
     expect(detail).toMatchObject({ id: 'space-notice:a', label: 'Prepare the brief' })
     detail?.close()
-    await waitFor(() => { expect(screen.queryByRole('heading', { level: 2 })).toBeNull() })
-    expect(release).toHaveBeenCalled()
+    await waitFor(() => { expect(release).toHaveBeenCalled() })
   })
 })
 
@@ -151,11 +149,10 @@ describe('deferral and completion commands', () => {
     const base = scripted([later, cleared])
     const reopen = vi.fn<NonNullable<InboxPort['reopen']>>(() => Promise.resolve(ok({ settled: ['settled'], failed: [] })))
     render(<InboxUnderTest port={{ ...base, reopen }} t={makeTranslate(en)} />)
-    fireEvent.click(await screen.findByRole('tab', { name: new RegExp(en['section.later']) }))
+    fireEvent.click(await screen.findByRole('tab', { name: new RegExp(en['section.otherTab']) }))
     fireEvent.click(await screen.findByRole('button', { name: /Deferred report/ }))
     fireEvent.click(screen.getByRole('button', { name: en['later.restore'] }))
     await waitFor(() => { expect(base.setLater).toHaveBeenCalled() })
-    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['section.cleared']) }))
     fireEvent.click(await screen.findByRole('button', { name: /Settled report/ }))
     fireEvent.click(screen.getByRole('button', { name: en['decision.reopen'] }))
     await waitFor(() => { expect(reopen).toHaveBeenCalledWith({ id: 'settled', completion: 3 }, expect.anything()) })

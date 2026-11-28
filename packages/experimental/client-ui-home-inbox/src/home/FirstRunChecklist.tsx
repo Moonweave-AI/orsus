@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/home/FirstRunChecklist
  */
 
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Button, IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HomeKey } from './locales.ts'
 import type { HomeSetupProgress } from './types.ts'
@@ -44,12 +44,13 @@ const STEP_KEYS: Readonly<Record<FirstRunStep['id'], HomeKey>> = {
 /**
  * Renders the member's first-run setup checklist with real completion progress.
  * @param props - steps, translator, and optional dismiss handler.
- * @returns checklist section element, or null when all steps are done.
+ * @returns checklist section element, collapsed to one row once a step is done, or null when all steps are done.
  */
 export function FirstRunChecklist({
   steps, space, t, onDismiss, saving = false,
 }: FirstRunChecklistProps): ReactElement | null {
   const doneCount = steps.filter(step => step.done).length
+  const [open, setOpen] = useState(doneCount === 0)
   if (steps.length === 0 || doneCount === steps.length) return null
 
   const title = space ? t('firstRun.setupSpace', { space }) : t('firstRun.title')
@@ -58,17 +59,15 @@ export function FirstRunChecklist({
     <section className={css.checklist} aria-label={title} data-testid="first-run-checklist">
       <div className={css.checklistHeader}>
         <progress className={css.checklistProgress} aria-label={progress} value={doneCount} max={steps.length} />
-        <svg className={css.checklistRing} viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-          <circle cx="16" cy="16" r="14.5" />
-          {doneCount > 0 && <circle className={css.checklistArc} cx="16" cy="16" r="14.5" pathLength="100"
-            strokeDasharray={`${doneCount / steps.length * 100} 100`} transform="rotate(-90 16 16)" />}
-        </svg>
         <div><h2>{title}</h2><p>{progress}</p></div>
+        <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
+          {t(open ? 'firstRun.collapse' : 'firstRun.expand')}
+        </Button>
         {onDismiss !== undefined && (
           <Button size="sm" variant="ghost" disabled={saving} onClick={onDismiss}>{t('firstRun.dismiss')}</Button>
         )}
       </div>
-      <ul>
+      {open && <ul>
         {steps.map(step => (
           <li key={step.id} data-done={step.done ? 'true' : 'false'}>
             <span className={css.checklistState} aria-hidden="true">{step.done && <IconCheckOutlineRegular size={12} />}</span>
@@ -79,7 +78,7 @@ export function FirstRunChecklist({
             </Button>}
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   )
 }

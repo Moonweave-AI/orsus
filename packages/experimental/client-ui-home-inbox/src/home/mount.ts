@@ -10,9 +10,7 @@ import { bindHomeCapture } from './capture.ts'
 import { memberPanel } from '../client/member-panel.ts'
 import { HomeIcon } from './HomeIcon.tsx'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import type { HomeAutomationsPort, HomeGoalsPort } from './supplements.ts'
 import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, registerPagePath } from '../client/paths.ts'
-import type { HomeInjected } from './Home.tsx'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 
@@ -56,14 +54,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     changes.addEventListener('change', listener)
     return () => { changes.removeEventListener('change', listener) }
   }
-  // One object per mounted source set, so Home rereads only when the sources change.
-  let sources: HomeAutomationsPort = {}
-  const automationSources = (): HomeAutomationsPort => {
-    const rules = ctx.get('remote.automationsPage') as HomeAutomationsPort['rules']
-    const schedules = ctx.get('remote.schedule') as HomeAutomationsPort['schedules']
-    if (rules !== sources.rules || schedules !== sources.schedules) sources = { rules, schedules }
-    return sources
-  }
   const capture = bindHomeCapture(ctx.remote.home, t)
   if (capture !== undefined) ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
     const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
@@ -78,6 +68,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const knowledge: unknown = ctx.get('remote.knowledgePage')
     const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
     const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
+    const calendarPanel = (['projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const setupActions = (shell: NonNullable<typeof layout>, navigate: NonNullable<typeof navigateSetup>) => {
       const setup = (destination: () => void) => () => {
         ctx.get('navigationTrail')?.visit({ id: 'home', label: t('panel'), restore: () => { shell.selectPanel(PANEL_ID) } })
@@ -98,13 +89,10 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       onInboxChanged, watchInbox, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
       openInboxItem: (id: string) => { ctx.sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId(id) }) },
       openTaskPeek: (id: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(id) }) },
-      automations: automationSources(),
       planner: ctx.remote.planner,
-      goals: ctx.get('remote.goalsPage') as HomeGoalsPort | undefined,
       ask: palette === undefined || knowledge === undefined ? undefined : () => { palette.open({ query: '@' }) },
-      openPanel: layout === undefined ? undefined : (id: Parameters<NonNullable<HomeInjected['openPanel']>>[0]) => {
-        if (hasPanel(id)) layout.selectPanel(id as MainPanelId)
-      },
+      openInbox: layout === undefined || !hasPanel('inbox') ? undefined : () => { layout.selectPanel('inbox' as MainPanelId) },
+      openCalendar: layout === undefined || calendarPanel === undefined ? undefined : () => { layout.selectPanel(calendarPanel) },
       setupActions: layout === undefined || navigateSetup === undefined ? undefined : setupActions(layout, navigateSetup),
     }
   }

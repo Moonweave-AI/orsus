@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { avatarLetter, failureMessage, kindKey, settledLabel } from '../src/inbox/model.ts'
 import {
-  accepts, actionsFor, applicableIds, isDecisionKind, moveFocus, readingKey, sectionOf,
+  accepts, actionsFor, applicableIds, INBOX_TABS, isDecisionKind, moveFocus, readingKey, sectionOf, tabOf,
 } from '../src/inbox/sections.ts'
+import { inboxRisk, plainCall } from '../src/inbox/risk.ts'
 
 describe('sections', () => {
   it('places each item once, with later and cleared ahead of kind', () => {
@@ -55,6 +56,10 @@ describe('sections', () => {
     expect(readingKey('a')).toBe('approved')
     expect(readingKey('r')).toBe('rejected')
     expect(readingKey('e')).toBe('done')
+    expect(readingKey('u')).toBe('toggle-read')
+    expect(readingKey('1')).toBe('choice-1')
+    expect(readingKey('3')).toBe('choice-3')
+    expect(readingKey('4')).toBeUndefined()
     expect(readingKey('A')).toBeUndefined()
   })
 })
@@ -85,5 +90,42 @@ describe('failure messages', () => {
     expect(failureMessage(new RemoteError('inbox/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
     expect(failureMessage(new RemoteError('inbox/invalid-request', 'x', { reason: 'ids' }))).toEqual({ key: 'error.invalid' })
     expect(failureMessage(new RemoteError('gateway/internal', 'x', {}))).toEqual({ key: 'error.generic' })
+  })
+})
+
+describe('tabs', () => {
+  it('puts only open decisions on Priority and everything else on Other', () => {
+    expect(INBOX_TABS).toEqual(['important', 'other'])
+    expect(tabOf('important')).toBe('important')
+    for (const section of ['other', 'later', 'cleared'] as const) expect(tabOf(section)).toBe('other')
+  })
+})
+
+describe('risk and plain-language preview', () => {
+  it.each([
+    ['bash', 'high'], ['Shell_Exec', 'high'], ['mcp__git__push', 'high'], ['write_file', 'medium'], ['apply-patch', 'medium'], ['read_file', 'low'],
+  ])('classifies the tool %s as %s', (toolName, risk) => {
+    expect(inboxRisk({ kind: 'approval', toolCall: { toolName } })).toBe(risk)
+  })
+
+  it('classifies an item without a tool by its kind', () => {
+    expect(inboxRisk({ kind: 'approval' })).toBe('medium')
+    expect(inboxRisk({ kind: 'requisition' })).toBe('medium')
+    expect(inboxRisk({ kind: 'draft' })).toBe('low')
+  })
+
+  it.each([
+    [{ toolName: 'bash', arguments: '{"command":" ls -la "}' }, { kind: 'command', target: 'ls -la' }],
+    [{ toolName: 'web', arguments: '{"url":"https://example.com"}' }, { kind: 'fetch', target: 'https://example.com' }],
+    [{ toolName: 'grep', arguments: '{"pattern":"todo"}' }, { kind: 'search', target: 'todo' }],
+    [{ toolName: 'write_file', arguments: '{"file_path":"a.md"}' }, { kind: 'write', target: 'a.md' }],
+    [{ toolName: 'delete_file', arguments: '{"path":"a.md"}' }, { kind: 'write', target: 'a.md' }],
+    [{ toolName: 'read_file', arguments: '{"path":"a.md"}' }, { kind: 'read', target: 'a.md' }],
+    [{ toolName: 'read_file', arguments: '{"path":"  "}' }, { kind: 'generic' }],
+    [{ toolName: 'read_file', arguments: 'not json' }, { kind: 'generic' }],
+    [{ toolName: 'read_file', arguments: '3' }, { kind: 'generic' }],
+    [{ toolName: 'read_file' }, { kind: 'generic' }],
+  ])('describes %j', (call, plain) => {
+    expect(plainCall(call)).toEqual(plain)
   })
 })

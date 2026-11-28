@@ -1,23 +1,21 @@
 // @vitest-environment jsdom
 /** Home commands: capture, decisions, navigation, the setup checklist, and the refusal and cancellation paths. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { Home, type HomeProps } from '../src/home/Home.tsx'
 import { en } from '../src/home/locales.ts'
-import { formatUsd } from '../src/home/model.ts'
 import type { HomeAwaitingItem, HomeCaptureResult, HomeView } from '../src/home/types.ts'
 import type { HomePort } from '../src/home/port.ts'
 import type { InboxPort } from '../src/inbox/port.ts'
 import type { PlannerBlock } from '../src/planner/types.ts'
 import { PlannerBlockId } from '../src/planner/types.ts'
-import { GENERATED_AT, due, fail, internal, ok, resident, unauthenticated, view } from './support.client.ts'
+import { GENERATED_AT, due, fail, internal, ok, unauthenticated, view } from './support.client.ts'
 
 afterEach(cleanup)
 
 const t = makeTranslate(en)
-const DAY = 86_400_000
 const fill = (key: keyof typeof en, values: Record<string, string | number>): string =>
   Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), en[key])
 
@@ -63,57 +61,55 @@ describe('navigation', () => {
     }
   }
 
-  it('opens each owning panel, the brief, and linked tasks from the cards', async () => {
-    const openPanel = vi.fn()
+  it('opens the inbox, the calendar, linked tasks, and what needs the member from their rows', async () => {
+    const openInbox = vi.fn()
+    const openCalendar = vi.fn()
     const openInboxItem = vi.fn()
     const openTaskPeek = vi.fn()
     const data = view({
       viewerName: '  Ada Lovelace ', spaceName: 'Space One',
       awaiting: [approval({ runsToolCall: true, authority: { canApprove: true, canReject: true } })], awaitingTotal: 6,
-      residents: [resident({ heartbeat: 'running' }), resident({ id: 'res-2', name: 'Writer', heartbeat: 'warning', warning: 'paused' })],
-      activityTrend: { truncated: true, days: [{ dayStart: GENERATED_AT - DAY, activations: 1, recordedSpendUsd: 2 },
-        { dayStart: GENERATED_AT, activations: 1, recordedSpendUsd: 1.5 }, { dayStart: GENERATED_AT, activations: 0 }] },
-      awaitingToday: 2,
+      attention: [{ id: 'r1', title: 'Check the draft', reason: 'review' }, { id: 'r2', title: 'Stuck run', reason: 'blocked' }, { id: 'r3', title: 'Broken run', reason: 'failed' }],
+      attentionTotal: 3,
     })
     await open({
-      port: homePort(data), openPanel, openInboxItem: undefined, openTaskPeek,
+      port: homePort(data), openInbox, openCalendar, openInboxItem, openTaskPeek,
       planner: { listBlocks: () => Promise.resolve(ok([
-        block({ taskId: 'task-9' }), block({ id: PlannerBlockId('b2'), kind: 'proposal' }),
+        block({ taskId: 'task-9' }), block({ id: PlannerBlockId('b2'), kind: 'proposal' }), block({ id: PlannerBlockId('b3'), title: 'Solo' }),
       ])) },
-      goals: { getTree: () => Promise.resolve(ok({ roots: [] })) },
-      automations: { rules: { list: () => Promise.resolve(ok({ rules: [] })) } },
     })
     await screen.findByText('Focus')
-    await screen.findByRole('heading', { name: en['automations.title'] })
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Ada')
     const click = (name: string) => { fireEvent.click(screen.getByRole('button', { name })) }
-    const metrics = within(screen.getByLabelText(en['today.metrics']))
-    fireEvent.click(metrics.getByRole('button', { name: en['today.decisions'] }))
-    fireEvent.click(metrics.getByRole('button', { name: en['today.tasks'] }))
-    fireEvent.click(metrics.getByRole('button', { name: en['today.activeAgents'] }))
-    fireEvent.click(metrics.getByRole('button', { name: en['automations.active'] }))
-    click(en['today.replan'])
     click(en['page.openInbox'])
     click(en['today.reviewCall'])
-    click(en['today.openPlan'])
-    fireEvent.click(screen.getByRole('button', { name: en['today.proposals.one'].replace('{count}', '1') }))
-    click(en['goals.open'])
-    click(en['automations.open'])
-    click(en['cost.open'])
-    expect(openPanel.mock.calls.map(call => call[0] as string)).toEqual([
-      'inbox', 'planner', 'org-chart', 'schedules', 'planner', 'inbox', 'inbox', 'planner', 'planner', 'goals',
-      'schedules', 'dashboards',
-    ])
+    click('Approve the purchase')
+    click(fill('today.detailsFor', { title: 'Approve the purchase' }))
+    fireEvent.click(screen.getByText('Check the draft'))
+    click(en['today.openCalendar'])
     click('Focus')
-    expect(openTaskPeek).toHaveBeenLastCalledWith('task-9')
     click('Send the report')
-    expect(openTaskPeek).toHaveBeenLastCalledWith('t1')
-    expect(openInboxItem).not.toHaveBeenCalled()
-    expect(screen.getByText(formatUsd(3.5))).toBeTruthy()
-    expect(screen.getByText(fill('today.awaitingMore', { count: 5 }))).toBeTruthy()
+    expect(screen.getByText('Solo')).toBeTruthy()
+    expect(openInbox).toHaveBeenCalledOnce()
+    expect(openCalendar).toHaveBeenCalledOnce()
+    expect(openInboxItem.mock.calls.map(call => call[0] as string)).toEqual(['i1', 'i1', 'i1'])
+    expect(openTaskPeek.mock.calls.map(call => call[0] as string)).toEqual(['r1', 'task-9', 't1'])
+    expect(screen.getByText(fill('needs.more', { count: 5 }))).toBeTruthy()
+    expect(screen.getByText(en['needs.blocked'])).toBeTruthy()
+    expect(screen.getByText(en['needs.failed'])).toBeTruthy()
   })
 
-  it('opens the brief and an awaiting item in the peek, with the limit the viewer has', async () => {
+  it('sends a tool-call decision to the Inbox page when it cannot open the item itself', async () => {
+    const openInbox = vi.fn()
+    await open({ port: homePort(view({ awaiting: [approval({ runsToolCall: true })] })), openInbox })
+    fireEvent.click(screen.getByRole('button', { name: en['today.reviewCall'] }))
+    expect(openInbox).toHaveBeenCalledOnce()
+    cleanup()
+    await open({ port: homePort(view({ awaiting: [approval({ runsToolCall: true })] })) })
+    expect(screen.getByText(en['today.reviewInInbox'])).toBeTruthy()
+  })
+
+  it('opens an awaiting item in the peek, with the limit the viewer has', async () => {
     const openInboxItem = vi.fn()
     await open({
       port: homePort(view({
@@ -121,10 +117,9 @@ describe('navigation', () => {
       })),
       openInboxItem,
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Monday brief' }))
     fireEvent.click(screen.getByRole('button', { name: 'Approve the purchase' }))
     fireEvent.click(screen.getByRole('button', { name: fill('today.detailsFor', { title: 'Approve the purchase' }) }))
-    expect(openInboxItem.mock.calls.map(call => call[0] as string)).toEqual(['b1', 'i1', 'i1'])
+    expect(openInboxItem.mock.calls.map(call => call[0] as string)).toEqual(['i1', 'i1'])
     expect(screen.getByText(en['authority.authorizerReject'])).toBeTruthy()
   })
 
@@ -137,42 +132,23 @@ describe('navigation', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(fill(key, { name: 'Ada' }))
   })
 
-  it('titles an empty Space and points a first-run member at capture', async () => {
-    const newTask = vi.fn(async () => true)
-    const { brief: _brief, ...quiet } = view({ due: due([]), awaiting: [], awaitingTotal: 0, residents: [] })
-    await open({
-      newTask,
-      port: homePort({ ...quiet, spaceName: 'Space One', setup: { invite: false, folder: false, project: false, agent: false, task: false } }),
-    })
-    expect(screen.getByRole('heading', { name: fill('first.title', { space: 'Space One' }) })).toBeTruthy()
+  it('shows empty copy and a collapsed or open checklist by progress', async () => {
+    const { brief: _brief, ...quiet } = view({ due: due([]), awaiting: [], awaitingTotal: 0 })
+    const none = { invite: false, folder: false, project: false, agent: false, task: false }
+    await open({ newTask: async () => true, port: homePort({ ...quiet, spaceName: 'Space One', setup: none }) })
+    expect(screen.getByText(en['needs.empty'])).toBeTruthy()
+    expect(screen.getByText(en['today.planEmpty'])).toBeTruthy()
+    expect(screen.getByRole('heading', { name: fill('firstRun.setupSpace', { space: 'Space One' }) })).toBeTruthy()
+    expect(screen.getByText(en['firstRun.description.invite'])).toBeTruthy()
     cleanup()
-    await open({ port: homePort(quiet) })
-    expect(screen.getByRole('heading', { name: en['first.titleBare'] })).toBeTruthy()
-  })
-})
-
-describe('plural notices', () => {
-  it('counts several overdue tasks and proposals, and leaves a refused Planner read out', async () => {
-    const overdue = view({ due: due([1, 2].map(hours => ({
-      id: `late-${String(hours)}`, title: `Late ${String(hours)}`, mine: true,
-      due: new Date(GENERATED_AT - hours * 3_600_000).toISOString(),
-    }))) })
-    const proposal = (id: string) => ({
-      id, title: id, kind: 'proposal', revision: 1, start: new Date(GENERATED_AT).toISOString(),
-      end: new Date(GENERATED_AT + 1000).toISOString(),
-    } as PlannerBlock)
-    await open({
-      port: homePort(overdue), openPanel: vi.fn(),
-      planner: { listBlocks: () => Promise.resolve(ok([proposal('p1'), proposal('p2')])) },
-    })
-    expect(screen.getByText(fill('today.overdueNotice', { count: 2 }))).toBeTruthy()
-    expect(await screen.findByRole('button', { name: fill('today.proposals', { count: 2 }) })).toBeTruthy()
+    await open({ port: homePort({ ...quiet, setup: { ...none, folder: true } }) })
+    expect(screen.getByRole('heading', { name: en['firstRun.title'] })).toBeTruthy()
+    expect(screen.queryByText(en['firstRun.description.invite'])).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['firstRun.expand'] }))
+    expect(screen.getByText(en['firstRun.description.invite'])).toBeTruthy()
     cleanup()
-    const listBlocks = vi.fn(() => Promise.resolve(internal()))
-    await open({ openPanel: vi.fn(), planner: { listBlocks } })
-    await act(async () => { await Promise.resolve() })
-    expect(listBlocks).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('button', { name: /proposal/i })).toBeNull()
+    await open({ port: homePort({ ...quiet, setup: { invite: true, folder: true, project: true, agent: true, task: true } }) })
+    expect(screen.queryByTestId('first-run-checklist')).toBeNull()
   })
 })
 

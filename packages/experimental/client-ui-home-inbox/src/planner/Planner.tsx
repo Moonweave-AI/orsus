@@ -37,6 +37,13 @@ export interface PlannerInjected {
   readonly openTaskPeek?: ((pageId: string) => void) | undefined
   /** Preview a project milestone in the side peek. */
   readonly openMilestonePeek?: ((key: string) => void) | undefined
+  /**
+   * Draw the calendar inside another page: no page title, no page padding, and no page scroll of its own.
+   * The host page supplies the heading and the height.
+   */
+  readonly embedded?: boolean | undefined
+  /** Calendar mode shown first. Defaults to `week`, or `day` on a narrow window. */
+  readonly initialMode?: PlannerMode | undefined
 }
 
 /** Props of the Planner page: the injected port and the translator. */
@@ -106,6 +113,7 @@ type Load =
  */
 export function Planner({
   port, t, accessSignal, newTask, formatLocale, weekStart: source = defaultWeekStart, openTaskPeek, openMilestonePeek,
+  embedded = false, initialMode,
 }: PlannerProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
   const subscribeWeekStart = useCallback((listener: () => void) => source.subscribe(listener), [source])
@@ -113,8 +121,8 @@ export function Planner({
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [anchor, setAnchor] = useState(() => new Date())
-  const [mode, setMode] = useState<PlannerMode>(() =>
-    typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? 'day' : 'week')
+  const [mode, setMode] = useState<PlannerMode>(() => initialMode ??
+    (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? 'day' : 'week'))
   const [placing, setPlacing] = useState(false)
   const [notice, setNotice] = useState<FailureMessage | undefined>(undefined)
   const [confirmation, setConfirmation] = useState<Confirmation>()
@@ -425,8 +433,8 @@ export function Planner({
 
   if (load.status === 'loading') {
     return (
-      <div className={css.column}>
-        <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>
+      <div className={css.column} data-embedded={embedded || undefined}>
+        {!embedded && <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>}
         <div className={css.loading} role="status" aria-label={t('page.loading')}>
           <PageSkeleton variant="calendar" />
         </div>
@@ -435,8 +443,8 @@ export function Planner({
   }
   if (load.status === 'failed') {
     return (
-      <article className={css.column}>
-        <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>
+      <article className={css.column} data-embedded={embedded || undefined}>
+        {!embedded && <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>}
         <div className={css.loading}>
           <div className={css.failureBlock}>
             <Illustration variant="error" size={144} />
@@ -475,6 +483,7 @@ export function Planner({
           moveToDay(task, day)
         }}
         t={t}
+        embedded={embedded}
         anchor={anchor}
         mode={mode}
         weekStart={weekStart}
@@ -527,8 +536,9 @@ function Loaded({
   load, items, t, locale, anchor, mode, weekStart, placing, reload, newTask, selectDay, resizeTask, offsetTask, onMode, onShift,
   onNewBlock, onEditBlock, onRemoveBlock, onAcceptBlock, onFixOverlap,
   beginDrag, endDrag, allowDrop, dropOn, notice, confirmation, armedId, onArm, placeArmed,
-  peeks, outcome, dropOnDay, placeArmedDay,
+  peeks, outcome, dropOnDay, placeArmedDay, embedded,
 }: {
+  readonly embedded: boolean
   readonly peeks: Peeks
   readonly outcome: ScheduleOutcome | undefined
   readonly dropOnDay: (event: DragEvent<HTMLElement>, day: Date) => void
@@ -642,7 +652,7 @@ function Loaded({
   const canMoveOverlap = overlap?.block === undefined || onEditBlock !== undefined
   const hasMarkers = columns.some(({ day }) => { const found = markers(day); return found.due.length + found.milestones.length > 0 })
   return (
-    <article className={css.column} aria-labelledby="planner-heading" onKeyDown={(event) => {
+    <article className={css.column} data-embedded={embedded || undefined} aria-labelledby="planner-heading" onKeyDown={(event) => {
       if (event.key === 'Escape' && armed) {
         event.preventDefault()
         onArm(undefined)
@@ -651,8 +661,8 @@ function Loaded({
     }}>
       <header className={css.heading}>
         <div>
-          <h1 id="planner-heading">{t('panel')}</h1>
-          <h2 id="planner-range">{title}</h2>
+          {embedded ? <h2 id="planner-heading" className={css.srOnly}>{t('panel')}</h2> : <h1 id="planner-heading">{t('panel')}</h1>}
+          <h2 id="planner-range" className={embedded ? css.rangeTitle : undefined}>{title}</h2>
         </div>
         <div className={css.controls} role="group" aria-label={t('mode.group')}>
           <div className={css.segment}>{(['month', 'week', 'day'] as const).map(value =>

@@ -1,16 +1,16 @@
 /** Browser action shared by Home and the command palette. */
 import type { HomeTranslate } from './model.ts'
 import type { HomePort } from './port.ts'
-import type { HomeCaptureResult } from './types.ts'
+import type { HomeCaptureRequest, HomeCaptureResult } from './types.ts'
 
 /** Record one task in the current Space's reserved Inbox project. */
 export interface UiHomeCaptureTask {
   /**
-   * @param request - task title and caller-owned retry identity.
+   * @param request - task title, caller-owned retry identity, and the optional project and owner.
    * @param signal - cancels the pending capture when its UI closes.
    * @returns the stored task identity or undefined when capture is unavailable.
    */
-  (request: { readonly title: string; readonly requestId: string }, signal?: AbortSignal): Promise<HomeCaptureResult | undefined>
+  (request: Omit<HomeCaptureRequest, 'inboxProjectTitle'>, signal?: AbortSignal): Promise<HomeCaptureResult | undefined>
 }
 
 /**

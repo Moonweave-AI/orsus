@@ -63,6 +63,29 @@ export interface HomeAwaitingItem {
   readonly runsToolCall?: true
 }
 
+/** Why a task needs the viewer. */
+export type HomeAttentionReason = 'review' | 'blocked' | 'failed'
+
+/** One task the viewer owns that is waiting for the viewer: a result to review, a blocked run, or a failed run. */
+export interface HomeAttentionTask {
+  /** Task page id. */
+  readonly id: string
+  /** Task title. */
+  readonly title: string
+  /** `review`: a result awaits acceptance. `blocked`: a run waits for input. `failed`: the latest run failed. */
+  readonly reason: HomeAttentionReason
+}
+
+/** Choices offered by quick capture, read from the Space under the viewer's access. */
+export interface HomeCaptureChoices {
+  /** Active projects the viewer may file a task in. */
+  readonly projects: readonly { readonly id: string; readonly title: string }[]
+  /** Active non-guest human members, the viewer included. */
+  readonly people: readonly { readonly id: string; readonly name: string }[]
+  /** Active agents that may own tasks. */
+  readonly agents: readonly { readonly id: string; readonly name: string }[]
+}
+
 /** The newest brief addressed to the viewer. */
 export interface HomeBrief {
   /** Inbox item id. */
@@ -145,6 +168,8 @@ export interface HomeActivityTrend {
 export interface HomeView {
   /** Epoch milliseconds when the Host assembled the view. */
   readonly generatedAt: number
+  /** Stable key of this member in this Space, for state the browser keeps per member such as the last visit. */
+  readonly visitKey: string
   /** Current authorized Space title. */
   readonly spaceName?: string
   /** Display name of the authenticated member, when available. */
@@ -157,6 +182,12 @@ export interface HomeView {
   readonly awaiting: readonly HomeAwaitingItem[]
   /** Number of open decision items, including those beyond the listed ones. */
   readonly awaitingTotal: number
+  /** Tasks owned by the viewer that wait for the viewer, newest page update first, limited to the page size. */
+  readonly attention: readonly HomeAttentionTask[]
+  /** Number of such tasks, including those beyond the listed ones. */
+  readonly attentionTotal: number
+  /** Projects and assignees quick capture offers. */
+  readonly captureChoices: HomeCaptureChoices
   /** Currently open items first received since the start of the Host's day. */
   readonly awaitingToday?: number
   /** Newest brief, when one exists. */
@@ -177,6 +208,10 @@ export interface HomeCaptureRequest {
   readonly requestId: string
   /** Localized name to store when first creating the reserved project. */
   readonly inboxProjectTitle: string
+  /** Active project that holds the task; absent files it in the Space's reserved Inbox project. */
+  readonly projectId?: string
+  /** Human member or agent that owns the task; absent leaves it unassigned. */
+  readonly assignee?: { readonly kind: 'person' | 'agent'; readonly id: string }
 }
 
 /** A durably filed task and its project. */

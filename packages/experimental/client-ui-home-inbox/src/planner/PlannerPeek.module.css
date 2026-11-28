@@ -1,7 +1,7 @@
 .body { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 24px; color: var(--dsw-alias-label-primary); }
-.body h2 { margin: 0; font: var(--dsx-type-title); overflow-wrap: anywhere; }
-.body h3 { margin: 8px 0 0; font: var(--dsx-type-card); }
-.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font: var(--dsx-type-ui-regular); }
+.body h2 { margin: 0; font-size: var(--dsw-font-size-20); line-height: var(--dsw-leading-24); font-weight: var(--dsw-font-weight-semibold); overflow-wrap: anywhere; }
+.body h3 { margin: 8px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-20); font-weight: var(--dsw-font-weight-medium); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-20); }
 .facts dt { color: var(--dsw-alias-label-tertiary); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .tasks { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }

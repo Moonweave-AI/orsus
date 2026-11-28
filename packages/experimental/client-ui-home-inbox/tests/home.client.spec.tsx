@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-/** Home page: one reading column, real port data, empty copy, failures that keep the column, and resident rows. */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+/** Home page: needs-you and today from real port data, since-you-left, capture choices, and failures that keep the column. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -9,9 +7,15 @@ import type { SpaceMemberAccess } from '@moonweaveai/dsh-client-ui-space/src/cli
 import { Home } from '../src/home/Home.tsx'
 import { memberPanel } from '../src/client/member-panel.ts'
 import { en, zh } from '../src/home/locales.ts'
-import { formatAmount, formatDay, formatDueDay, formatTime } from '../src/home/model.ts'
-import type { HomeResident } from '../src/home/types.ts'
-import { GENERATED_AT, due, internal, ok, port, resident, unauthenticated, view } from './support.client.ts'
+import { formatAgo, formatDay, formatDueDay, formatTime } from '../src/home/model.ts'
+import type { HomePort } from '../src/home/port.ts'
+import { GENERATED_AT, due, internal, ok, port, unauthenticated, view } from './support.client.ts'
+
+const fill = (key: keyof typeof en, values: Record<string, string | number>): string =>
+  Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), en[key])
+
+// jsdom has no CSS.escape, which react-aria's popover code calls when the project and assignee lists open.
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
 
 afterEach(cleanup)
 
@@ -66,55 +70,38 @@ it('keeps the authorized Home visible and disables writes while the local owner 
 })
 
 describe('reading', () => {
-  it('shows all three metrics and their observed trends in a populated Space', async () => {
-    const active = view({
-      awaiting: [], awaitingTotal: 0, due: due([1, 1, 1, 2, 5].map((days, index) => ({
-        id: `due-${String(index)}`, title: 'Later', due: new Date(GENERATED_AT + days * 86_400_000).toISOString(), mine: true,
-      }))), residents: [resident({ heartbeat: 'idle' })],
-      activityTrend: {
-        days: [0, 3, 1, 4, 2, 4, 0].map((activations, index) => ({
-          dayStart: GENERATED_AT + (index - 6) * 86_400_000, activations,
-        })),
-        truncated: false,
-      },
-    })
-    render(<Home port={port({ getToday: async () => ok(active) })} t={makeTranslate(en)} />)
-    const metrics = await screen.findByLabelText(en['today.metrics'])
-    expect([...metrics.querySelectorAll('dt')].map(label => label.textContent)).toEqual([
-      en['today.decisions'], en['today.tasks'], en['today.activeAgents'],
-    ])
-    await waitFor(() => { expect([...metrics.querySelectorAll('dt + dd')].map(value => value.textContent)).toEqual(['0', '5', '0']) })
-    expect(within(metrics).getByText(en['today.dueWeek'])).toBeTruthy()
-    expect(metrics.querySelectorAll('dd svg')).toHaveLength(3)
-  })
-
-  it('shows the date, separates due work and decisions, and presents the brief as prose', async () => {
-    const scripted = port()
+  it('shows what needs the member and what is on today from the same source as the Inbox', async () => {
+    const scripted = port({ getToday: async () => ok(view({
+      awaitingTotal: 4,
+      attention: [{ id: 'r1', title: 'Check the draft', reason: 'review' }], attentionTotal: 1,
+    })) })
     await open(scripted)
     expect(scripted.getToday).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['page.title'])
     expect(screen.getByText(formatDay(GENERATED_AT))).toBeTruthy()
-    expect(screen.getByRole('region', { name: en['today.plan'] }).textContent).toContain('Send the report')
-    expect(screen.getByRole('region', { name: en['today.decisions'] }).textContent).toContain('Approve the purchase')
-
-    expect(screen.getByText('Send the report')).toBeTruthy()
-    expect(screen.getByText(en['today.overdue'])).toBeTruthy()
-    expect(screen.getByText(en['today.due'].replace('{time}', formatTime(GENERATED_AT - 3_600_000, GENERATED_AT)))).toBeTruthy()
-    expect(screen.getAllByText(en['kind.task']).length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: en['page.refresh'] }).textContent).toBe('')
+    const needs = screen.getByRole('region', { name: en['needs.title'] })
+    expect(needs.textContent).toContain('Approve the purchase')
+    expect(needs.textContent).toContain('Check the draft')
+    expect(within(needs).getByText('5')).toBeTruthy()
+    expect(within(needs).getByText(fill('needs.more', { count: 3 }))).toBeTruthy()
+    expect(screen.getByText(new RegExp(fill('needs.count', { count: 5 })))).toBeTruthy()
+    const today = screen.getByRole('region', { name: en['today.title'] })
+    expect(today.textContent).toContain('Send the report')
+    expect(within(today).getByText(en['today.overdue'])).toBeTruthy()
     expect(screen.getByText(en['today.due'].replace('{time}', formatTime(GENERATED_AT + 3_600_000, GENERATED_AT)))).toBeTruthy()
-    expect(screen.getByText('Approve the purchase')).toBeTruthy()
-    expect(screen.getByText(en['kind.approval'])).toBeTruthy()
     expect(screen.getByText(en['today.awaitingFrom'].replace('{from}', 'Analyst'))).toBeTruthy()
-    expect(screen.getByText(formatTime(GENERATED_AT - 1000, GENERATED_AT))).toBeTruthy()
-    expect(screen.queryByText(/more in the Inbox/)).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
 
-    const brief = screen.getByRole('region', { name: en['brief.title'] })
-    expect(brief.textContent).toContain('Monday brief')
-    expect(screen.getByRole('img', { name: en['brief.unread'] })).toBeTruthy()
-    expect(brief.textContent).toContain('Line one\nLine two')
-    expect(brief.textContent).toContain(en['brief.posted'].replace('{time}', formatTime(GENERATED_AT - 5000, GENERATED_AT)))
-    expect(brief.querySelector('[class*="badge"]')).toBeNull()
+  it('counts one item with the singular copy and empty sections with one sentence each', async () => {
+    await open(port())
+    expect(screen.getByText(new RegExp(fill('needs.count.one', { count: 1 })))).toBeTruthy()
+    cleanup()
+    const empty = { ...view({ due: due(), awaiting: [], awaitingTotal: 0 }) }
+    await open(port({ getToday: () => Promise.resolve(ok(empty)) }))
+    expect(screen.getByText(new RegExp(en['today.empty']))).toBeTruthy()
+    expect(screen.getByText(en['needs.empty'])).toBeTruthy()
+    expect(screen.getByText(en['today.planEmpty'])).toBeTruthy()
   })
 
   it('formats the Home date in the active product locale as it changes', async () => {
@@ -134,38 +121,81 @@ describe('reading', () => {
     expect(screen.queryByText(formatDay(GENERATED_AT, 'en-US'))).toBeNull()
   })
 
-  it('names the items that do not fit and omits the unread dot of a read brief', async () => {
-    const data = view({
-      awaitingTotal: 4,
-      brief: { id: 'b1', title: 'Old brief', body: 'Body', createdAt: GENERATED_AT, unread: false },
-    })
-    await open(port({ getToday: () => Promise.resolve(ok(data)) }))
-    expect(screen.getByText('3 more in the Inbox')).toBeTruthy()
-    expect(screen.queryByRole('img', { name: en['brief.unread'] })).toBeNull()
-  })
-
-  it('uses one secondary sentence when a part is empty', async () => {
-    const empty = { generatedAt: GENERATED_AT, due: due(), awaiting: [], awaitingTotal: 0, residents: [] }
-    await open(port({ getToday: () => Promise.resolve(ok(empty)) }))
-    expect(screen.getByText(en['today.empty'])).toBeTruthy()
-    expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
-    expect(screen.queryByText(en['today.overdue'])).toBeNull()
-    expect(screen.queryByRole('region', { name: en['brief.title'] })).toBeNull()
-    expect(screen.getByText(en['agents.empty'])).toBeTruthy()
-  })
-
-  it('shows the metrics when finished setup is the only activity', async () => {
-    const setup = { invite: false, folder: false, project: false, agent: false, task: true }
-    const { brief: _brief, ...rest } = view({ due: due(), awaiting: [], awaitingTotal: 0, residents: [] })
-    const data = { ...rest, setup }
-    render(<Home port={port({ getToday: async () => ok(data) })} t={makeTranslate(en)} />)
-    expect(await screen.findByLabelText(en['today.metrics'])).toBeTruthy()
-  })
-
   it('renders the section labels in Chinese', async () => {
     await open(port(), zh)
-    expect(screen.getByRole('heading', { name: zh['brief.title'] })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: zh['agents.title'] })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: zh['needs.title'] })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: zh['today.title'], level: 2 })).toBeTruthy()
+  })
+})
+
+describe('since you left', () => {
+  const KEY = 'cantilune.home.visit:k1'
+  const hourAgo = GENERATED_AT - 3_600_000
+
+  afterEach(() => { window.localStorage.clear() })
+
+  it('summarizes new decisions and the brief once and writes the visit when the page closes', async () => {
+    window.localStorage.setItem(KEY, String(GENERATED_AT - 2 * 3_600_000))
+    const openInboxItem = vi.fn()
+    const rendered = render(<Home port={port()} t={makeTranslate(en)} openInboxItem={openInboxItem} />)
+    await screen.findByText(fill('away.title', { time: formatAgo(GENERATED_AT - 2 * 3_600_000, GENERATED_AT) }))
+    const card = screen.getByText(en['away.dismiss']).closest('section')!
+    expect(within(card).getByText(fill('away.decisions.one', { count: 1 }))).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: fill('away.brief', { title: 'Monday brief' }) }))
+    expect(openInboxItem).toHaveBeenCalledWith('b1')
+    fireEvent.click(within(card).getByRole('button', { name: en['away.dismiss'] }))
+    expect(screen.queryByText(en['away.dismiss'])).toBeNull()
+    const before = Number(window.localStorage.getItem(KEY))
+    rendered.unmount()
+    expect(Number(window.localStorage.getItem(KEY))).toBeGreaterThan(before)
+  })
+
+  it('shows the brief as plain text without a peek and counts several decisions', async () => {
+    window.localStorage.setItem(KEY, String(hourAgo - 3_600_000))
+    const many = view({ awaiting: [1, 2].map(n => ({ id: `n${String(n)}`, kind: 'approval' as const, title: `N${String(n)}`, from: 'A', fromAgent: true, createdAt: hourAgo + n })), awaitingTotal: 2 })
+    await open(port({ getToday: async () => ok(many) }))
+    expect(screen.getByText(fill('away.decisions', { count: 2 }))).toBeTruthy()
+    expect(screen.getByText(fill('away.brief', { title: 'Monday brief' }))).toBeTruthy()
+  })
+
+  it.each([
+    ['a first visit', undefined],
+    ['a short absence', String(GENERATED_AT - 60_000)],
+    ['an unreadable value', 'never'],
+  ])('shows nothing after %s', async (_label, stored) => {
+    if (stored !== undefined) window.localStorage.setItem(KEY, stored)
+    await open(port())
+    expect(screen.queryByText(en['away.dismiss'])).toBeNull()
+  })
+
+  it('shows nothing when browser storage is unavailable', async () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    try {
+      const rendered = await open(port())
+      expect(screen.queryByText(en['away.dismiss'])).toBeNull()
+      rendered.unmount()
+      expect(write).toHaveBeenCalled()
+    } finally {
+      read.mockRestore()
+      write.mockRestore()
+    }
+  })
+
+  it('writes the visit when the page is hidden', async () => {
+    await open(port())
+    window.dispatchEvent(new Event('pagehide'))
+    expect(window.localStorage.getItem(KEY)).not.toBeNull()
+  })
+})
+
+describe('away time wording', () => {
+  it.each([
+    [5 * 60_000, /5/],
+    [3 * 3_600_000, /3/],
+    [2 * 86_400_000, /2|yesterday/],
+  ])('says how long ago %i ms was', (age, pattern) => {
+    expect(formatAgo(GENERATED_AT - age, GENERATED_AT, 'en-US')).toMatch(pattern)
   })
 })
 
@@ -221,65 +251,6 @@ it('settles an approval by calling the Inbox port and refreshes the summary', as
   expect(decide).toHaveBeenCalledWith({ ids: [view().awaiting[0]!.id], decision: 'approved' }, expect.any(AbortSignal))
   await waitFor(() => { expect(source.getToday).toHaveBeenCalledTimes(2) })
   expect(screen.queryByRole('button', { name: en['today.approve'] })).toBeNull()
-})
-
-describe('resident status', () => {
-  const states: readonly [string, Partial<HomeResident>][] = [
-    ['running', { heartbeat: 'running' }],
-    ['idle', { heartbeat: 'idle' }],
-    ['warning', { heartbeat: 'warning', warning: 'paused' }],
-  ]
-
-  it.each(states)('shows the %s heartbeat state', async (state, patch) => {
-    const { container } = await open(port({ getToday: () => Promise.resolve(ok(view({ residents: [resident(patch)] }))) }))
-    const mark = container.querySelector(`[data-heartbeat="${state}"]`)
-    expect(mark).not.toBeNull()
-    if (state === 'running') {
-      expect(mark?.querySelector('svg')).toBeNull()
-      expect(mark?.querySelector('[data-state="done"]')).not.toBeNull()
-    }
-    if (patch.warning === undefined) expect(screen.getByText(en[`agents.heartbeat.${state as 'running'}`])).toBeTruthy()
-    else expect(screen.getByText(en['agents.warning.paused'])).toBeTruthy()
-  })
-
-  it('lists the name and role with a decorative avatar', async () => {
-    const { container } = await open(port())
-    expect(container.querySelector('[data-kind="agent"][aria-label="Analyst"]')).toBeTruthy()
-    expect(screen.getByText('Analyst')).toBeTruthy()
-    expect(screen.getByText('Data analyst')).toBeTruthy()
-    expect(screen.queryByText(/activations today/)).toBeNull()
-  })
-
-  it('tolerates an empty name', async () => {
-    await open(port({ getToday: () => Promise.resolve(ok(view({
-      residents: [{ id: 'r', name: '', role: 'Scout', state: 'probation', heartbeat: 'idle', activationsToday: 0, budget: { spentUsd: 0 } }],
-    }))) }))
-    expect(screen.getByText('Scout')).toBeTruthy()
-    expect(screen.getByText(en['agents.heartbeat.idle'])).toBeTruthy()
-  })
-
-  it('draws the daily budget as a progress bar with its numbers', async () => {
-    await open(port())
-    const bar = screen.getByRole('progressbar', { name: en['budget.label'] })
-    expect(bar.getAttribute('aria-valuenow')).toBe('25')
-    const text = `${formatAmount(2.5)}/${formatAmount(10)}`
-    expect(bar.getAttribute('aria-valuetext')).toBe(text)
-    expect(screen.getByText(text)).toBeTruthy()
-    expect((bar.firstElementChild as HTMLElement).style.getPropertyValue('--home-budget')).toBe('25%')
-    expect((bar.firstElementChild as HTMLElement).dataset['over']).toBeUndefined()
-  })
-
-  it('marks an exhausted budget and a missing cost limit', async () => {
-    await open(port({ getToday: () => Promise.resolve(ok(view({ residents: [
-      resident({ id: 'a', budget: { limitUsd: 5, spentUsd: 9 }, heartbeat: 'warning', warning: 'budget-exceeded' }),
-      resident({ id: 'b', name: 'Tokens', budget: { limitTokens: 12000, spentUsd: 0 } }),
-      resident({ id: 'c', name: 'Free', budget: { spentUsd: 1 } }),
-    ] }))) }))
-    expect((screen.getByRole('progressbar').firstElementChild as HTMLElement).dataset['over']).toBe('true')
-    expect(screen.getByText(en['agents.warning.budget-exceeded'])).toBeTruthy()
-    expect(screen.getByText(formatAmount(12000))).toBeTruthy()
-    expect(within(screen.getByRole('region', { name: en['agents.title'] })).getByText(formatAmount(1))).toBeTruthy()
-  })
 })
 
 describe('loading and failure', () => {
@@ -389,107 +360,16 @@ describe('loading and failure', () => {
   })
 })
 
-describe('column stylesheet', () => {
-  const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/home/Home.module.css'), 'utf8')
-
-  it('uses a wide bento layout with responsive cards and token-owned colors', () => {
-    expect(stylesheet).toContain('var(--dsx-wide-w)')
-    expect(stylesheet).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
-    expect(stylesheet).toContain('grid-column: span 2')
-    expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
-  })
-
-  it('shows a visible focus ring and keeps the narrow-width rule', () => {
-    expect(stylesheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
-    expect(stylesheet).toContain('@media (max-width')
-  })
-})
-
 it('keeps first use on Home with real step progress and moves the first-task action to quick capture', async () => {
   const setup = { invite: true, folder: false, project: false, agent: false, task: false }
   const scripted = port({ getToday: async () => ok(view({ setup, spaceName: 'First Space' })) })
   render(<Home port={scripted} t={makeTranslate(en)} newTask={vi.fn(async () => true)} />)
   const checklist = await screen.findByRole('region', { name: en['firstRun.setupSpace'].replace('{space}', 'First Space') })
+  fireEvent.click(within(checklist).getByRole('button', { name: en['firstRun.expand'] }))
   expect(within(checklist).getByRole('progressbar').getAttribute('value')).toBe('1')
   expect(within(checklist).getByText(en['firstRun.done'])).toBeTruthy()
   fireEvent.click(within(checklist).getByRole('button', { name: en['firstRun.startStep'].replace('{step}', en['firstRun.step.task']) }))
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en['capture.label'] }))
-})
-
-it('shows a welcome card instead of zero metrics in a blank Space', async () => {
-  const { brief: _brief, ...blank } = view({ awaiting: [], awaitingTotal: 0, due: due(), residents: [] })
-  await open(port({ getToday: async () => ok(blank) }))
-  expect(screen.getByRole('region', { name: en['first.titleBare'] })).toBeTruthy()
-  expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
-})
-
-describe('automations', () => {
-  const rules = (list: readonly object[]) => ({ list: vi.fn(async () => ok({ rules: list })) })
-  const catalog = (list: readonly object[]) => ({ catalog: vi.fn(async () => ok(list)) })
-  const scheduled = { id: 's1', title: 'Weekly digest', status: 'active', scheduledAt: new Date(GENERATED_AT + 3_600_000).toISOString(),
-    recentDeliveries: [{ deliveredAt: new Date(GENERATED_AT - 1000).toISOString() }] }
-
-  it('counts rules and schedules together and says when each runs', async () => {
-    const openPanel = vi.fn()
-    const sources = {
-      rules: rules([
-        { id: 'r0', name: 'Off rule', enabled: false },
-        { id: 'r1', name: 'Fresh rule', enabled: true },
-        { id: 'r2', name: 'Triage', enabled: true, latest: { startedAt: GENERATED_AT - 1000 }, recentRuns: [{ startedAt: GENERATED_AT - 1000 }] },
-      ]),
-      schedules: catalog([
-        scheduled,
-        { ...scheduled, id: 's2', title: 'Paused one', paused: true as const },
-        { ...scheduled, id: 's3', title: 'Ended one', status: 'inactive' },
-        { id: 's5', title: 'Never delivered', status: 'inactive', scheduledAt: scheduled.scheduledAt },
-        { ...scheduled, id: 's4', title: 'Proposed one', reviewRequired: true as const },
-      ]),
-    }
-    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} openPanel={openPanel} />)
-    const card = await screen.findByRole('region', { name: en['automations.title'] })
-    const items = within(card).getAllByRole('listitem').map(item => item.textContent)
-    expect(items).toHaveLength(4)
-    expect(items[0]).toBe('Fresh rule' + en['automations.when.never'])
-    expect(items[1]).toContain('Triage' + en['automations.when.ran'].replace(' {time}', ''))
-    expect(items[2]).toContain('Weekly digest' + en['automations.when.next'].replace(' {time}', ''))
-    expect(items[3]).toBe('Off rule' + en['automations.when.off'])
-    const metrics = screen.getByLabelText(en['today.metrics'])
-    expect(within(metrics).getByText(en['automations.total'].replace('{count}', '8'))).toBeTruthy()
-    fireEvent.click(within(metrics).getByRole('button', { name: en['automations.active'] }))
-    fireEvent.click(within(card).getByRole('button', { name: en['automations.open'] }))
-    expect(openPanel.mock.calls).toEqual([['schedules'], ['schedules']])
-  })
-
-  it('names paused, ended and unapproved schedules', async () => {
-    const sources = { schedules: catalog([
-      { ...scheduled, id: 's2', title: 'Paused one', paused: true as const },
-      { ...scheduled, id: 's3', title: 'Ended one', status: 'inactive' },
-      { ...scheduled, id: 's4', title: 'Proposed one', reviewRequired: true as const },
-    ]) }
-    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} />)
-    const card = await screen.findByRole('region', { name: en['automations.title'] })
-    expect(within(card).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Paused one' + en['automations.when.paused'], 'Ended one' + en['automations.when.off'],
-      'Proposed one' + en['automations.when.review'],
-    ])
-  })
-
-  it('shows an empty card for mounted sources with nothing configured', async () => {
-    render(<Home port={port()} t={makeTranslate(en)} automations={{ rules: rules([]) } as never} />)
-    expect(await screen.findByText(en['automations.empty'])).toBeTruthy()
-  })
-
-  it.each([
-    ['no source is mounted', {}],
-    ['one source refuses', { rules: rules([]), schedules: { catalog: async () => ({ ok: false, error: new Error('no') }) } }],
-  ])('hides automation figures when %s', async (_case, sources) => {
-    await open(port())
-    cleanup()
-    render(<Home port={port()} t={makeTranslate(en)} automations={sources as never} />)
-    await screen.findByRole('heading', { level: 1 })
-    expect(screen.queryByText(en['automations.title'])).toBeNull()
-    expect(screen.queryByText(en['automations.active'])).toBeNull()
-  })
 })
 
 it('rereads when the Inbox changes elsewhere and stops watching on unmount', async () => {
@@ -525,12 +405,6 @@ it('uses the Host checklist preference after remount and restores it through the
   expect(setChecklistDismissed).toHaveBeenLastCalledWith(false, expect.any(AbortSignal))
 })
 
-it('names the Space on the welcome card before anything has happened', async () => {
-  const { brief: _brief, ...rest } = view({ due: due(), awaiting: [], awaitingTotal: 0, residents: [], spaceName: 'First Space' })
-  render(<Home port={port({ getToday: async () => ok(rest) })} t={makeTranslate(en)} />)
-  expect(await screen.findByRole('region', { name: en['first.title'].replace('{space}', 'First Space') })).toBeTruthy()
-})
-
 it('previews a planned task and a due task from the day plan', async () => {
   const openTaskPeek = vi.fn()
   const planned = {
@@ -546,14 +420,54 @@ it('previews a planned task and a due task from the day plan', async () => {
   expect(openTaskPeek.mock.calls).toEqual([['task-planned'], ['t1']])
 })
 
-it('shows a date-only deadline as a day and opens the Planner from the task count', async () => {
-  const openPanel = vi.fn()
+it('shows a date-only deadline as a day and opens the calendar from the Today heading', async () => {
+  const openCalendar = vi.fn()
   const dated = view({ due: due([{ id: 'dated', title: 'File the report', due: new Date(GENERATED_AT).toISOString().slice(0, 10) + 'T00:00:00.000Z', mine: true }]) })
-  render(<Home port={port({ getToday: async () => ok(dated) })} t={makeTranslate(en)} openPanel={openPanel} />)
+  render(<Home port={port({ getToday: async () => ok(dated) })} t={makeTranslate(en)} openCalendar={openCalendar} />)
   await screen.findByText('File the report')
   const [year, month, day] = new Date(GENERATED_AT).toISOString().slice(0, 10).split('-').map(Number)
   const label = formatDueDay(new Date(year!, month! - 1, day).getTime())
-  expect(screen.getByText(en['today.due'].replace('{time}', label))).toBeTruthy()
-  fireEvent.click(within(screen.getByLabelText(en['today.metrics'])).getByRole('button', { name: new RegExp(en['today.tasks']) }))
-  expect(openPanel).toHaveBeenCalledWith('planner')
+  expect(screen.getAllByText(en['today.due'].replace('{time}', label)).length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
+  expect(openCalendar).toHaveBeenCalledOnce()
+})
+
+describe('quick capture with a project and an assignee', () => {
+  const choices = {
+    projects: [{ id: 'p1', title: 'Launch' }],
+    people: [{ id: 'u1', name: 'Grace' }],
+    agents: [{ id: 'a1', name: 'Analyst' }],
+  }
+  const sourceWith = (capture: NonNullable<HomePort['capture']>) =>
+    ({ ...port({ getToday: async () => ok(view({ captureChoices: choices })) }), capture })
+
+  async function pick(label: string, option: string): Promise<void> {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }))
+    fireEvent.click(await screen.findByRole('option', { name: option }))
+  }
+
+  it('sends the chosen project and person, or agent, with the new task', async () => {
+    const capture = vi.fn(async () => ok({ id: 'task-1', projectId: 'p1' }))
+    render(<Home port={sourceWith(capture)} t={makeTranslate(en)} />)
+    const input = await screen.findByRole('textbox', { name: en['capture.label'] })
+    await pick(en['capture.projectLabel'], 'Launch')
+    await pick(en['capture.assigneeLabel'], 'Grace')
+    fireEvent.change(input, { target: { value: 'Plan it' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => { expect(capture).toHaveBeenCalledOnce() })
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ title: 'Plan it', projectId: 'p1', assignee: { kind: 'person', id: 'u1' } })
+    await screen.findByText(fill('capture.confirmation', { title: 'Plan it' }))
+    await pick(en['capture.assigneeLabel'], fill('capture.agent', { name: 'Analyst' }))
+    fireEvent.change(input, { target: { value: 'Plan more' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => { expect(capture).toHaveBeenCalledTimes(2) })
+    expect(capture.mock.calls[1]?.[0]).toMatchObject({ assignee: { kind: 'agent', id: 'a1' } })
+  })
+
+  it('offers no choices when the Space has none to pick from', async () => {
+    const capture = vi.fn(async () => ok({ id: 'task-1', projectId: 'p1' }))
+    render(<Home port={{ ...port(), capture }} t={makeTranslate(en)} />)
+    await screen.findByRole('textbox', { name: en['capture.label'] })
+    expect(screen.queryByRole('button', { name: new RegExp(en['capture.projectLabel']) })).toBeNull()
+  })
 })

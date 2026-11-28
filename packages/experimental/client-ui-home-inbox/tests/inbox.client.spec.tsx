@@ -50,7 +50,7 @@ function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row(
 
 async function open(scripted: InboxPort = port(), locale: typeof en | typeof zh = en) {
   const rendered = render(<InboxUnderTest port={scripted} t={makeTranslate(locale)} />)
-  await screen.findByRole('tab', { name: /Needs you|待你处理/ })
+  await screen.findByRole('tab', { name: /Priority|优先/ })
   selectFirst(locale)
   return rendered
 }
@@ -94,11 +94,11 @@ describe('reading', () => {
     row({ id: 'u1', kind: 'custom', title: 'Unknown kind', section: 'other', state: 'rejected', basis: {}, expiresAt: undefined }),
   ]
 
-  it('starts without a selection and filters only the current queue', async () => {
+  it('preselects the first item and filters only the current queue', async () => {
     render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} />)
     const search = await screen.findByRole('searchbox', { name: en['list.search'] })
-    expect(screen.getByText(en['detail.select'])).toBeTruthy()
-    expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByRole('button', { name: en['action.approve'] })).toBeTruthy()
     fireEvent.change(search, { target: { value: 'draft' } })
     expect(screen.getByRole('button', { name: /Draft the reply/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Approve the purchase/ })).toBeNull()
@@ -113,7 +113,7 @@ describe('reading', () => {
     await open(scripted)
     expect(scripted.list).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('heading', { name: 'Inbox', level: 1 })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Needs you/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Priority/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
     expect(document.querySelector('[class*="summary"]')?.textContent).toContain('Line one')
     expect(document.querySelector('[class*="body"]')?.textContent).toContain('Line three')
@@ -150,7 +150,7 @@ describe('reading', () => {
     const takeInitialItem = vi.fn(() => 'l1')
     render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
     await screen.findByRole('heading', { name: 'Read later' })
-    expect(screen.getByRole('tab', { name: /Later/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Other/ }).getAttribute('aria-selected')).toBe('true')
     expect(document.querySelector('[data-pane="detail"]')).toBeTruthy()
   })
 
@@ -174,22 +174,17 @@ describe('reading', () => {
     expect(screen.queryByText(en['detail.expires'].replace('{time}', ''))).toBeNull()
   })
 
-  it('lists All, Later, and Cleared, and says Later cannot be written', async () => {
+  it('lists everything that is not a priority decision under Other, with Later and done items', async () => {
     await open(port({}, items))
-    fireEvent.click(screen.getByRole('tab', { name: /All/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
     expect(screen.getAllByText('You were mentioned').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /You were mentioned/ }))
     expect(screen.getByRole('button', { name: en['action.done'] })).toBeTruthy()
     expect(screen.getByText(en['state.rejected'])).toBeTruthy()
     expect(screen.getAllByText(en['kind.unknown']).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: /Later/ }))
-    expect(screen.getByText(en['later.note'])).toBeTruthy()
     expect(screen.getAllByText('Read later').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: /^Done/ }))
     expect(screen.getAllByText(en['state.approved']).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
-    expect(screen.queryByLabelText(en['note.label'])).toBeNull()
   })
 
   it('uses one sentence when a section is empty and names a truncated scan', async () => {
@@ -202,8 +197,8 @@ describe('reading', () => {
 
   it('renders the section labels in Chinese', async () => {
     await open(port(), zh)
-    expect(screen.getByRole('tab', { name: /待你处理/ })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /已处理/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /优先/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /其他/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['keys.help'] }))
     expect(screen.getByText(zh['keys.hint'])).toBeTruthy()
   })
@@ -220,7 +215,7 @@ describe('Later and replies', () => {
       return ok({ settled: request.ids, failed: [] })
     })
     render(<InboxUnderTest t={makeTranslate(en)} port={{ ...scripted, setLater }} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     selectFirst()
     fireEvent.click(await screen.findByRole('button', { name: en['later.save'] }))
     await screen.findByText(en['later.moved'])
@@ -251,7 +246,7 @@ describe('Later and replies', () => {
       .mockResolvedValueOnce(ok({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] }))
       .mockResolvedValueOnce(ok({ settled: ['a1'], failed: [] }))
     render(<InboxUnderTest t={makeTranslate(en)} port={{ ...scripted, reply }} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     selectFirst()
     const area = await screen.findByLabelText<HTMLTextAreaElement>(en['reply.label'])
     fireEvent.change(area, { target: { value: ' Details ' } })
@@ -276,7 +271,7 @@ describe('decisions', () => {
     const scripted = port()
     const access = new AbortController()
     render(<InboxUnderTest port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     selectFirst()
     const approve = await screen.findByRole('button', { name: en['action.approve'] })
     access.abort()
@@ -351,7 +346,7 @@ describe('decisions', () => {
   it('marks done for an acknowledgement and skips approve', async () => {
     const scripted = port({}, [row({ kind: 'mention', section: 'other' })])
     await open(scripted)
-    fireEvent.click(screen.getByRole('tab', { name: /All/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
     enableMultiSelect()
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Approve the purchase') }))
     expect(screen.getByRole<HTMLButtonElement>('button', { name: en['batch.approve'] }).disabled).toBe(true)
@@ -451,7 +446,7 @@ describe('keyboard and accessibility', () => {
 
   it('keeps approval groups ahead of drafts and traverses them in that order', async () => {
     render(<InboxUnderTest port={port({}, [row({ id: 'draft', kind: 'draft', title: 'New draft' }), row()])} t={makeTranslate(en)} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     const list = screen.getByRole('group', { name: en['list.label'] })
     fireEvent.keyDown(list, { key: 'j' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
@@ -499,12 +494,12 @@ describe('keyboard and accessibility', () => {
   it('navigates tabs with arrow keys and keeps one tab stop', async () => {
     await open(port({}, many()))
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map(node => node.tabIndex)).toEqual([0, -1, -1, -1])
+    expect(tabs.map(node => node.tabIndex)).toEqual([0, -1])
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
     expect(screen.getAllByRole('tab')[1]?.getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(screen.getAllByRole('tab')[1])
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' })
-    expect(screen.getAllByRole('tab')[3]?.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByRole('tab')[1]?.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' })
     expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
@@ -569,11 +564,11 @@ describe('keyboard and accessibility', () => {
 
   it('marks long lists for off-screen layout skipping and rejects an invalid threshold', async () => {
     render(<InboxUnderTest port={port({}, many())} t={makeTranslate(en)} longListThreshold={2} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     expect(screen.getByRole('group', { name: en['list.label'] }).getAttribute('data-long')).toBe('true')
     cleanup()
     render(<InboxUnderTest port={port({}, many())} t={makeTranslate(en)} longListThreshold={3} />)
-    await screen.findByRole('tab', { name: /Needs you/ })
+    await screen.findByRole('tab', { name: /Priority/ })
     expect(screen.getByRole('group', { name: en['list.label'] }).hasAttribute('data-long')).toBe(false)
     cleanup()
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -620,7 +615,7 @@ describe('loading and failure', () => {
     render(<InboxUnderTest port={scripted} t={makeTranslate(en)} />)
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
-    expect(await screen.findByRole('tab', { name: /Needs you/ })).toBeTruthy()
+    expect(await screen.findByRole('tab', { name: /Priority/ })).toBeTruthy()
     expect(scripted.list).toHaveBeenCalledTimes(2)
   })
 

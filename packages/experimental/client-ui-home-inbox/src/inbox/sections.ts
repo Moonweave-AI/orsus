@@ -15,6 +15,21 @@ export type { InboxDecisionName, InboxSection }
 /** Section value the page shows under Later. */
 const LATER_SECTION = 'later'
 
+/** Tabs the page shows: Priority holds the open decisions, Other holds every remaining item. */
+export const INBOX_TABS = ['important', 'other'] as const
+
+/** One visible tab. */
+export type InboxTab = (typeof INBOX_TABS)[number]
+
+/**
+ * Place an item on a tab.
+ * @param section - the item's wire section.
+ * @returns `important` for an open decision; otherwise `other`, which also holds Later and cleared items.
+ */
+export function tabOf(section: InboxSection): InboxTab {
+  return section === 'important' ? 'important' : 'other'
+}
+
 /**
  * Whether the kind is settled with approve or reject.
  * @param kind - stored item kind.
@@ -99,7 +114,7 @@ export function applicableIds(
  * @returns the id to focus. Stays put at an end. Undefined when the list is empty.
  */
 /** What a reading-column key does. */
-export type ReadingKey = InboxDecisionName | 'next' | 'prev'
+export type ReadingKey = InboxDecisionName | 'next' | 'prev' | 'toggle-read' | 'choice-1' | 'choice-2' | 'choice-3'
 
 /**
  * Map a keyboard key to a reading action. Anything else is ignored.
@@ -113,6 +128,10 @@ export function readingKey(key: string): ReadingKey | undefined {
     case 'a': return 'approved'
     case 'r': return 'rejected'
     case 'e': return 'done'
+    case 'u': return 'toggle-read'
+    case '1': return 'choice-1'
+    case '2': return 'choice-2'
+    case '3': return 'choice-3'
     default: return undefined
   }
 }

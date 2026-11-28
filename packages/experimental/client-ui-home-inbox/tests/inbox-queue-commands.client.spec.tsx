@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Inbox queue commands: Later, timed snooze, restore, replies, their undo, and the keyboard routes to each. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { en } from '../src/inbox/locales.ts'
@@ -43,12 +43,12 @@ function scripted(items: readonly InboxRow[], truncated = false) {
 
 async function open(port: InboxPort) {
   const view = render(<InboxUnderTest port={port} t={t} />)
-  await screen.findByRole('tab', { name: new RegExp(en['section.other']) })
+  await screen.findByRole('tab', { name: new RegExp(en['section.otherTab']) })
   return view
 }
 
 const tab = (section: 'important' | 'other' | 'later' | 'cleared') => {
-  fireEvent.click(screen.getByRole('tab', { name: new RegExp(en[`section.${section}`]) }))
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp(en[section === 'important' ? 'section.priority' : 'section.otherTab']) }))
 }
 const openItem = (id: string) => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`Title ${id}, from`) })) }
 const page = () => screen.getByRole('article')
@@ -56,7 +56,7 @@ const key = (value: string, init: Record<string, unknown> = {}, target: Element 
   fireEvent.keyDown(target, { key: value, ...init })
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const toast = (text: string) => waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(text) })
-const undoAction = () => button(en['later.undo'])
+const undoAction = () => within(screen.getByRole('alert')).getByRole<HTMLButtonElement>('button', { name: en['later.undo'] })
 const settle = () => act(async () => { await Promise.resolve() })
 
 describe('Later', () => {
@@ -174,10 +174,9 @@ describe('Later', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
     fireEvent.click(screen.getAllByRole('button', { name: en['later.save'] })[0]!)
     fireEvent.click(screen.getByRole('menuitem', { name: en['later.hour'] }))
-    await waitFor(() => { expect(port.snooze.mock.calls[0]?.[0].ids).toEqual(['a', 'b']) })
+    await waitFor(() => { expect(port.snooze.mock.calls[0]?.[0].ids).toEqual(['a', 'b', 'mine']) })
     await settle()
-    tab('later')
-    fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
+    fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Title mine') }))
     fireEvent.click(button(en['later.restore']))
     await waitFor(() => { expect(port.setLater.mock.calls[0]?.[0]).toEqual({ ids: ['mine'], later: false }) })
     first.unmount()
@@ -186,8 +185,8 @@ describe('Later', () => {
     tab('other')
     fireEvent.click(button(en['list.selectMode']))
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
-    fireEvent.click(button(en['later.save']))
-    await waitFor(() => { expect(port.setLater.mock.calls[1]?.[0]).toEqual({ ids: ['a', 'b'], later: true }) })
+    fireEvent.click(screen.getAllByRole('button', { name: en['later.save'] })[0]!)
+    await waitFor(() => { expect(port.setLater.mock.calls[1]?.[0]).toEqual({ ids: ['a', 'b', 'mine'], later: true }) })
   })
 
   it('does not send an item whose approval is still unanswered', async () => {
@@ -272,7 +271,7 @@ describe('completion undo', () => {
     const port = scripted([done()])
     await marked(port)
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
-    expect(screen.queryByRole('button', { name: en['later.undo'] })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     key('z')
     expect(port.reopen).not.toHaveBeenCalled()
   })

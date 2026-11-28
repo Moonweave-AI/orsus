@@ -13,6 +13,7 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { decisionAuthority } from './authority.ts'
+import { inboxRisk } from './risk.ts'
 import { INBOX_DECISIONS, isDecisionKind, sectionOf, type InboxDecisionName } from './sections.ts'
 import type {
   InboxBasisView,
@@ -55,6 +56,8 @@ export interface InboxControllerConfig {
   readonly home: {
     /** Most inbox items read per scan, newest first. */
     readonly inboxScanLimit: number
+    /** Minutes before an open decision expires within which a new request counts as urgent. */
+    readonly urgentWithinMinutes: number
   }
 }
 
@@ -138,7 +141,8 @@ export class InboxController extends TypertRemoteService {
   /**
    * Notify the verified recipient of new agent requests that require a decision.
    * @param signal - stream lifetime.
-   * @returns The latest eligible item id for each burst while subscribed. Existing Inbox items stay in the list.
+   * @returns The latest urgent item id for each burst while subscribed: an agent request of high risk, or one that
+   * expires within `home.urgentWithinMinutes`. Other new items and existing Inbox items stay in the list without a toast.
    */
   @Remote({ mode: 'stream' })
   async *watchApprovals(signal: AbortSignal): AsyncIterable<string> {
@@ -151,6 +155,9 @@ export class InboxController extends TypertRemoteService {
       const arrived = type === 'posted' || (type === 'rerouted' && added?.includes(member.principalId) === true)
       if (!arrived || item.from.kind !== 'agent' || item.state !== 'open'
         || !DECISION_KINDS.includes(item.kind) || !item.to.includes(member.principalId)) return
+      const expiresSoon = item.expiresAt !== undefined
+        && item.expiresAt - Date.now() <= this.config.home.urgentWithinMinutes * 60_000
+      if (!expiresSoon && inboxRisk({ kind: item.kind, ...(item.toolCall === undefined ? {} : { toolCall: item.toolCall }) }) !== 'high') return
       pending = item.id
       wake?.()
     })
@@ -355,6 +362,8 @@ export class InboxController extends TypertRemoteService {
       createdAt: item.createdAt,
       basis: basisView(item.basis),
       ...(item.toolCall === undefined ? {} : { toolCall: toolCallView(item.toolCall) }),
+      ...(item.state === 'open' && isDecisionKind(item.kind)
+        ? { risk: inboxRisk({ kind: item.kind, ...(item.toolCall === undefined ? {} : { toolCall: item.toolCall }) }) } : {}),
     }
     return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
   }

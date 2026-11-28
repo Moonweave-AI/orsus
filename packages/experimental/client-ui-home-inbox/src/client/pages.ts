@@ -22,11 +22,11 @@ export function registerPages(ctx: Context): void {
     catch (error) { nextInboxItem = undefined; throw error }
   }
   registerHome(ctx, inboxChanges)
-  registerInbox(ctx, () => {
+  const decisions = registerInbox(ctx, () => {
     const selection = nextInboxItem
     nextInboxItem = undefined
     return selection
   }, inboxChanges, openInboxPage)
-  if (layout !== undefined) registerInboxNotifications(ctx, () => { layout.selectPanel(INBOX_PANEL) })
+  if (layout !== undefined) registerInboxNotifications(ctx, decisions, () => { layout.selectPanel(INBOX_PANEL) })
   registerPlanner(ctx)
 }

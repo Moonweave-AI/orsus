@@ -13,9 +13,10 @@ import type { InboxKey } from './locales.ts'
 import type { ShowDetailCrumb } from '../client/paths.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import {
-  INBOX_SECTIONS, accepts, actionsFor, applicableIds, moveFocus, permits, readingKey, type InboxDecisionName, type InboxSection,
+  INBOX_TABS, accepts, actionsFor, applicableIds, moveFocus, permits, readingKey, tabOf, type InboxDecisionName, type InboxTab,
 } from './sections.ts'
-import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView, InboxViewer } from './types.ts'
+import { plainCall } from './risk.ts'
+import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxToolCallView, InboxView, InboxViewer } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface InboxInjected {
@@ -65,6 +66,14 @@ type Load =
   | { readonly status: 'failed'; readonly message: FailureMessage; readonly refreshing: boolean }
   | Ready
 
+/** A decision just made, shown as one folded row until the page changes tab or the item opens again. */
+interface Resolved {
+  readonly id: string
+  readonly title: string
+  readonly decision: InboxDecisionName
+  readonly tab: InboxTab
+}
+
 type Feedback = 'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened'
 
 type InboxLinks = Pick<InboxInjected, 'openTaskPeek' | 'openPage' | 'openAutomations'>
@@ -91,7 +100,7 @@ export function Inbox({
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<InboxSection>('important')
+  const [section, setSection] = useState<InboxTab>('important')
   const requestedItem = useRef<string | undefined>(undefined)
   const [openedFromElsewhere, setOpenedFromElsewhere] = useState(false)
   const [focusId, setFocusId] = useState<string | undefined>(undefined)
@@ -100,12 +109,15 @@ export function Inbox({
   const [completionUndo, setCompletionUndo] = useState<string>()
   const [laterUndo, setLaterUndo] = useState<readonly string[]>([])
   const [feedback, setFeedback] = useState<Feedback>()
+  const [resolved, setResolved] = useState<readonly Resolved[]>([])
+  const titles = useRef(new Map<string, string>())
   const { pending, completed } = useSyncExternalStore(decisions.subscribe, decisions.getSnapshot)
   const seenCompletion = useRef(completed.sequence)
   const [deciding, setDeciding] = useState(false)
   const noticeRef = useRef<FailureMessage | undefined>(undefined)
   const sectionRef = useRef(section)
   const focusRef = useRef(focusId)
+  const shownIds = useRef<readonly string[]>([])
   const inFlight = useRef(false)
   const mounted = useRef(true)
   sectionRef.current = section
@@ -124,8 +136,15 @@ export function Inbox({
     if (seenCompletion.current === completed.sequence) return
     seenCompletion.current = completed.sequence
     setSelected(current => current.filter(id => !completed.settled.includes(id)))
+    fold(completed.settled, 'approved')
     setAttempt(value => value + 1)
   }, [completed])
+  const fold = (ids: readonly string[], decision: InboxDecisionName): void => {
+    setResolved(current => [
+      ...ids.map(id => ({ id, title: titles.current.get(id) ?? '', decision, tab: sectionRef.current })),
+      ...current.filter(entry => !ids.includes(entry.id)),
+    ].slice(0, 5))
+  }
   const nextWake = load.status === 'ready' ? load.view.items.reduce<number | undefined>((soonest, item) =>
     item.snoozedUntil === undefined ? soonest : Math.min(soonest ?? Infinity, item.snoozedUntil), undefined) : undefined
   const viewTime = load.status === 'ready' ? load.view.generatedAt : undefined
@@ -161,12 +180,15 @@ export function Inbox({
       const requested = view.items.find(item => item.id === requestedItem.current)
       requestedItem.current = undefined
       if (requested !== undefined) {
-        sectionRef.current = requested.section
-        setSection(requested.section)
+        sectionRef.current = tabOf(requested.section)
+        setSection(tabOf(requested.section))
         setOpenedFromElsewhere(true)
       }
       const ids = view.items.filter(item => belongsToSection(item, sectionRef.current)).map(item => item.id)
-      const nextFocus = requested?.id ?? (focusRef.current !== undefined && ids.includes(focusRef.current) ? focusRef.current : ids[0])
+      const previous = shownIds.current.indexOf(focusRef.current ?? '')
+      const successor = previous < 0 ? ids[0] : ids[Math.min(previous, ids.length - 1)]
+      const nextFocus = requested?.id ?? (focusRef.current !== undefined && ids.includes(focusRef.current) ? focusRef.current : successor)
+      shownIds.current = ids
       setFocusId(nextFocus)
       setSelected(current => current.filter(id => view.items.some(item => item.id === id)))
       const failure = noticeRef.current
@@ -252,6 +274,7 @@ export function Inbox({
     const only = ids.length === 1 ? ids[0] : undefined
     const trimmed = withNote && only !== undefined ? decisions.draft(author, only).note.trim() : ''
     const request: InboxDecisionRequest = { ids, decision, ...(trimmed === '' ? {} : { note: trimmed }) }
+    for (const id of ids) titles.current.set(id, load.view.items.find(item => item.id === id)?.title ?? '')
     if (decision === 'approved') {
       if (deciding || load.refreshing || accessSignal?.aborted === true) return
       setFeedback(undefined)
@@ -262,6 +285,7 @@ export function Inbox({
       return
     }
     mutate(signal => port.decide(request, signal), (settled) => {
+      fold(settled, decision)
       if (settled.length === ids.length) for (const id of settled) writeDraft(author, id, { note: '' })
       if (decision === 'done' && ids.length === 1 && settled[0] !== undefined && port.reopen !== undefined) {
         setCompletionUndo(settled[0])
@@ -357,6 +381,7 @@ export function Inbox({
       onUndoApproval={() => { decisions.undo() }}
       laterUndo={laterUndo}
       onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
+      resolved={resolved}
       completionUndo={load.view.items.find(item => item.id === completionUndo && item.completion !== undefined)}
       onReopen={port.reopen ? reopen : undefined}
       onSnooze={port.snooze ? snooze : undefined}
@@ -369,7 +394,9 @@ export function Inbox({
       onSection={(next) => {
         setSection(next)
         setSelected([])
+        setResolved([])
         const ids = load.view.items.filter(item => belongsToSection(item, next)).map(item => item.id)
+        shownIds.current = ids
         setFocusId(ids[0])
       }}
       onToggle={(id) => {
@@ -393,13 +420,22 @@ function wordAlerts(view: InboxView, t: InboxTranslate): InboxView {
   }
 }
 
-function belongsToSection(item: InboxRow, section: InboxSection): boolean {
-  return item.section === section || (section === 'other' && item.section === 'important')
+type GroupKey = ReturnType<typeof kindKey> | 'section.later' | 'section.cleared'
+const GROUP_KEYS: readonly GroupKey[] = [...INBOX_KIND_KEYS, 'section.later', 'section.cleared']
+
+/** Group of a row: Later and cleared rows form their own groups, every other row groups by kind. */
+function groupKey(item: InboxRow): GroupKey {
+  if (item.section === 'later') return 'section.later'
+  return item.section === 'cleared' ? 'section.cleared' : rowKindKey(item)
+}
+
+function belongsToSection(item: InboxRow, tab: InboxTab): boolean {
+  return tabOf(item.section) === tab
 }
 
 function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
-  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, cancellable, onUndoApproval,
+  laterUndo, completionUndo, resolved, onReopen, onSnooze, onFeedbackDone, cancellable, onUndoApproval,
   held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
   detailItem, showDetailCrumb, links,
 }: {
@@ -409,7 +445,7 @@ function Loaded({
   readonly load: Ready
   readonly t: InboxTranslate
   readonly locale: string | undefined
-  readonly section: InboxSection
+  readonly section: InboxTab
   readonly openedFromElsewhere: boolean
   readonly focusId: string | undefined
   readonly selected: readonly string[]
@@ -424,6 +460,7 @@ function Loaded({
   readonly onFeedbackDone: () => void
   readonly laterUndo: readonly string[]
   readonly completionUndo: InboxRow | undefined
+  readonly resolved: readonly Resolved[]
   readonly onReopen: ((item: InboxRow) => void) | undefined
   readonly onSnooze: ((ids: readonly string[], until: number) => void) | undefined
   readonly onReplyChange: (author: InboxViewer, id: string, text: string) => void
@@ -432,7 +469,7 @@ function Loaded({
   readonly deciding: boolean
   readonly reload: () => void
   readonly threshold: number
-  readonly onSection: (section: InboxSection) => void
+  readonly onSection: (section: InboxTab) => void
   readonly onToggle: (id: string) => void
   readonly onSelectVisible: (ids: readonly string[]) => void
   readonly onFocus: (id: string | undefined) => void
@@ -451,16 +488,16 @@ function Loaded({
     if (!columnRef.current?.contains(focused) || (focused instanceof HTMLButtonElement && focused.disabled)) columnRef.current?.focus()
   }, [cancellable])
   const query = search.trim().toLocaleLowerCase(locale)
-  const grouped = new Map<ReturnType<typeof kindKey>, [InboxRow, ...InboxRow[]]>()
+  const grouped = new Map<GroupKey, [InboxRow, ...InboxRow[]]>()
   for (const item of view.items) {
     if (!belongsToSection(item, section)) continue
     if (query !== '' && ![item.title, item.body, item.from].some(field => field.toLocaleLowerCase(locale).includes(query))) continue
-    const kind = rowKindKey(item)
+    const kind = groupKey(item)
     const group = grouped.get(kind)
     if (group) group.push(item)
     else grouped.set(kind, [item])
   }
-  const groups = INBOX_KIND_KEYS.flatMap((kind) => {
+  const groups = GROUP_KEYS.flatMap((kind) => {
     const rows = grouped.get(kind)
     return rows === undefined ? [] : [[kind, rows] as const]
   })
@@ -472,8 +509,9 @@ function Loaded({
   const peeked = detailItem === undefined ? undefined : view.items.find(item => item.id === detailItem)
   const focused = detailItem === undefined ? visible.find(item => item.id === focusId) : peeked
   const laterSelection = visible.filter(item => selectedVisible.includes(item.id) && item.state === 'open'
-    && (section !== 'later' || item.deferred)).map(item => item.id)
-  const counts = new Map(INBOX_SECTIONS.map(id => [id, view.items.filter(item => belongsToSection(item, id)).length]))
+    && item.notice === undefined && (item.section !== 'later' || item.deferred)).map(item => item.id)
+  const restoring = laterSelection.length > 0 && visible.filter(item => laterSelection.includes(item.id)).every(item => item.section === 'later')
+  const counts = new Map(INBOX_TABS.map(id => [id, view.items.filter(item => belongsToSection(item, id) && (id === 'important' || item.state === 'open')).length]))
   const waiting = view.items.filter(item => belongsToSection(item, 'important')).length
 
   const [showDetail, setShowDetail] = useState(openedFromElsewhere || detailItem !== undefined)
@@ -492,11 +530,14 @@ function Loaded({
     onFocus(id)
     if (id !== undefined) setShowDetail(true)
   }
+  /** The reading pane is on screen: always in the two-pane layout, after opening an item in the single-pane one. */
+  const detailVisible = (): boolean => showDetail || (columnRef.current?.clientWidth ?? 0) > NARROW_PX
   const commands = [
     { keys: ['J', 'K'], label: t('keys.move') },
-    { keys: ['A'], label: t('action.approve') },
-    { keys: ['R'], label: t('action.reject') },
-    { keys: ['E'], label: t('action.done') },
+    { keys: ['1', '2', '3'], label: t('keys.answer') },
+    { keys: ['⌘↵'], label: t('action.approve') },
+    { keys: ['U'], label: t('keys.read') },
+    { keys: ['Esc'], label: t('keys.dismiss') },
     { keys: ['X'], label: t('list.selectMode') },
     ...(onLater === undefined ? [] : [{ keys: ['H'], label: t('later.save') }]),
     { keys: ['Z'], label: t('later.undo') },
@@ -508,6 +549,13 @@ function Loaded({
       onSelectVisible(all ? [] : visibleIds)
       return
     }
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === 'Enter'
+      && !event.nativeEvent.isComposing && !event.repeat && !busy && detailVisible() && focused !== undefined
+      && !(event.target instanceof HTMLElement && event.target.id === 'inbox-reply-text') && accepts(focused, 'approved')) {
+      event.preventDefault()
+      onDecide([focused.id], 'approved', true)
+      return
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === 'Escape') {
       if (showHelp) { setShowHelp(false); helpButton.current?.focus(); return }
@@ -517,6 +565,8 @@ function Loaded({
       } else if (some && !ownsEscape(event.target)) {
         event.preventDefault()
         onSelectVisible([])
+      } else if (showDetail && detailItem === undefined && !ownsEscape(event.target)) {
+        setShowDetail(false)
       }
       return
     }
@@ -529,13 +579,13 @@ function Loaded({
     }
     if (event.key === '?' && !ownsEscape(event.target)) { event.preventDefault(); setShowHelp(open => !open); return }
     if (!busy && event.key.toLowerCase() === 'h' && focused?.state === 'open') {
-      if (section !== 'later' && onSnooze !== undefined) {
+      if (focused.section !== 'later' && onSnooze !== undefined) {
         event.preventDefault()
         setShowDetail(true)
         setLaterMenuOpen(true)
-      } else if (onLater !== undefined && (section !== 'later' || focused.deferred)) {
+      } else if (onLater !== undefined && (focused.section !== 'later' || focused.deferred)) {
         event.preventDefault()
-        onLater([focused.id], section !== 'later')
+        onLater([focused.id], focused.section !== 'later')
       }
       return
     }
@@ -568,9 +618,18 @@ function Loaded({
       move(action === 'next' ? 1 : -1)
       return
     }
-    if (!showDetail || focused === undefined || !accepts(focused, action)) return
+    if (!detailVisible() || focused === undefined) return
+    if (action === 'toggle-read') {
+      if (focused.state === 'open' && accepts(focused, 'done')) onDecide([focused.id], 'done', false)
+      else if (focused.completion !== undefined && onReopen !== undefined) onReopen(focused)
+      else return
+      event.preventDefault()
+      return
+    }
+    const decision = action.startsWith('choice-') ? actionsFor(focused)[Number(action.slice(-1)) - 1] : action
+    if (decision === undefined || !accepts(focused, decision as InboxDecisionName)) return
     event.preventDefault()
-    onDecide([focused.id], action, true)
+    onDecide([focused.id], decision as InboxDecisionName, true)
   }
 
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
@@ -587,8 +646,8 @@ function Loaded({
   }
   const onTabsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (deciding || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-    const target = rovingTarget(event.key, INBOX_SECTIONS.indexOf(section), INBOX_SECTIONS.length, 'horizontal')
-    const id = target === undefined ? undefined : INBOX_SECTIONS[target]
+    const target = rovingTarget(event.key, INBOX_TABS.indexOf(section), INBOX_TABS.length, 'horizontal')
+    const id = target === undefined ? undefined : INBOX_TABS[target]
     if (id === undefined) return
     event.preventDefault()
     onSection(id)
@@ -622,14 +681,14 @@ function Loaded({
       reply={reply}
       onReplyChange={(text) => { onReplyChange(view.viewer, item.id, text) }}
       onReply={item.canReply && onReply ? () => { onReply(view.viewer, item.id) } : undefined}
-      onLater={onLater && item.notice === undefined && item.state === 'open' && (section !== 'later' || item.deferred)
-        ? () => { onLater([item.id], section !== 'later') } : undefined}
-      onSnooze={onSnooze && item.notice === undefined && item.state === 'open' && section !== 'later'
+      onLater={onLater && item.notice === undefined && item.state === 'open' && (item.section !== 'later' || item.deferred)
+        ? () => { onLater([item.id], item.section !== 'later') } : undefined}
+      onSnooze={onSnooze && item.notice === undefined && item.state === 'open' && item.section !== 'later'
         ? (until) => { onSnooze([item.id], until) } : undefined}
       onReopen={onReopen && item.completion !== undefined ? () => { onReopen(item) } : undefined}
       laterMenuOpen={laterMenuOpen}
       setLaterMenuOpen={setLaterMenuOpen}
-      laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
+      laterLabel={t(item.section === 'later' ? 'later.restore' : 'later.save')}
       disabled={busy || held.includes(item.id)}
       onNote={(text) => { onNote(view.viewer, item.id, text) }}
       navigation={detailItem !== undefined ? undefined : {
@@ -673,7 +732,7 @@ function Loaded({
       {toasts}
       <div className={css.queueBar}>
         <div className={css.tabs} role="tablist" aria-label={t('page.title')} onKeyDown={onTabsKeyDown}>
-          {INBOX_SECTIONS.map(id => (
+          {INBOX_TABS.map(id => (
             <button
               key={id}
               type="button"
@@ -686,7 +745,7 @@ function Loaded({
               disabled={deciding}
               onClick={() => { onSection(id); setShowDetail(false); setLaterMenuOpen(false) }}
             >
-              {t(`section.${id}`)}
+              {t(id === 'important' ? 'section.priority' : 'section.otherTab')}
               <span className={css.count}>{counts.get(id)}</span>
             </button>
           ))}
@@ -713,7 +772,7 @@ function Loaded({
                 <p>{t('keys.hint')}</p>
               </div>}
             </div>
-            {section === 'later' ? <p className={css.later}>{t('later.note')}</p> : null}
+
             {visible.length === 0 ? <EmptyState className={/* v8 ignore next -- CSS Modules type every class as optional. */ css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
               title={t(query === '' ? 'section.clear' : 'section.noResults')}
               body={t(query === '' ? 'section.clearBody' : 'section.noResultsBody')}
@@ -729,9 +788,9 @@ function Loaded({
                     selected={selectedVisible}
                     disabled={busy}
                     onDecide={(decision) => { onDecide(batchIds(visible, selectedVisible, decision), decision, false) }}
-                    onLater={onLater === undefined ? undefined : () => { onLater(laterSelection, section !== 'later') }}
-                    onSnooze={onSnooze === undefined || section === 'later' ? undefined : (until) => { onSnooze(laterSelection, until) }}
-                    laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
+                    onLater={onLater === undefined ? undefined : () => { onLater(laterSelection, !restoring) }}
+                    onSnooze={onSnooze === undefined || restoring ? undefined : (until) => { onSnooze(laterSelection, until) }}
+                    laterLabel={t(restoring ? 'later.restore' : 'later.save')}
                     laterDisabled={laterSelection.length === 0}
                   />}
                 </div>}
@@ -742,6 +801,20 @@ function Loaded({
                   data-long={visible.length > threshold ? 'true' : undefined}
                   onKeyDown={onListKeyDown}
                 >
+                  {resolved.some(entry => entry.tab === section) && <ul className={css.folded} aria-label={t('resolved.label')}>
+                    {resolved.filter(entry => entry.tab === section
+                      && view.items.find(item => item.id === entry.id)?.state !== 'open').map((entry) => {
+                      const settled = view.items.find(item => item.id === entry.id)
+                      const undo = entry.decision === 'approved' ? cancellable === undefined ? undefined : onUndoApproval
+                        : entry.decision === 'done' && settled?.completion !== undefined && onReopen !== undefined
+                          ? () => { onReopen(settled) } : undefined
+                      return <li key={entry.id}>
+                        <IconCheckOutlineRegular size={14} />
+                        <span className={css.foldedTitle}>{t(`resolved.${entry.decision}`, { title: entry.title })}</span>
+                        {undo !== undefined && <Button size="sm" variant="ghost" disabled={busy} onClick={undo}>{t('later.undo')}</Button>}
+                      </li>
+                    })}
+                  </ul>}
                   {groups.map(([kind, items]) => (
                     <section key={kind} className={css.group}>
                       <h3 className={css.groupHead}><KindIcon kind={items[0].kind} size={14} />{t(kind)}
@@ -752,7 +825,7 @@ function Loaded({
                           item={item}
                           day={view.generatedAt} locale={locale}
                           t={t}
-                          current={showDetail && item.id === focusId}
+                          current={item.id === focusId}
                           tabbable={item.id === tabbableId}
                           buttons={rowButtons.current}
                           selectable={selectMode || some}
@@ -771,7 +844,7 @@ function Loaded({
               {commands.map(({ keys, label }) => <span key={keys[0]}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {label}</span>)}
             </div>
           </div>
-          {focused === undefined || !showDetail ? <div className={css.prompt}>
+          {focused === undefined ? <div className={css.prompt}>
             <EmptyState compact icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('detail.select')} body={t('detail.choose')} />
           </div> : renderDetail(focused)}
         </div>}
@@ -945,6 +1018,7 @@ function Detail({
           <IconChevronLeftOutlineRegular size={16} />
         </Button>}
         <span className={css.detailKind}>{t(rowKindKey(item))}</span>
+        {item.risk !== undefined && <span className={css.risk} data-risk={item.risk}>{t(`risk.${item.risk}`)}</span>}
         <div className={css.sender}>
           {item.from !== '' && <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'}
             aria-hidden="true">{avatarLetter(item.from)}</span>}
@@ -973,6 +1047,7 @@ function Detail({
             {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
           </div>
           {item.body.trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{item.body}</p>}
+          {item.toolCall === undefined ? null : <ToolPreview call={item.toolCall} t={t} />}
           {item.toolCall === undefined ? null : <ToolCallDetail call={item.toolCall} t={t} />}
           <div className={css.basis}>
             <h3 className={css.basisTitle}>{t('basis.title')}</h3>
@@ -1041,7 +1116,7 @@ function Detail({
           icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
           onClick={() => { onDecide(decision) }}>
           {t(actionKey(decision))}
-          <kbd aria-hidden="true">{decision === 'approved' ? 'A' : decision === 'rejected' ? 'R' : 'E'}</kbd>
+          <kbd aria-hidden="true">{String(actions.indexOf(decision) + 1)}</kbd>
         </Button>)}
         {onReopen && <Button variant="outline" size="sm" disabled={disabled} onClick={onReopen}>{t('decision.reopen')}</Button>}
         {onSnooze ? <LaterMenu t={t} disabled={disabled} open={laterMenuOpen} setOpen={setLaterMenuOpen} onPick={onSnooze} /> : onLater && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onLater}
@@ -1049,6 +1124,12 @@ function Detail({
       </div>}
     </section>
   )
+}
+
+/** What approving does, in one sentence; the exact stored call follows it. */
+function ToolPreview({ call, t }: { readonly call: InboxToolCallView; readonly t: InboxTranslate }): ReactNode {
+  const { kind, target } = plainCall(call)
+  return <p className={css.preview}>{target === undefined ? t(`preview.${kind}`) : t(`preview.${kind}`, { target })}</p>
 }
 
 /** Open the record behind an item, in the side peek or on its owning page. */
@@ -1093,6 +1174,7 @@ function SourceLink({ item, links, disabled, onLeave, t }: {
   )
 }
 
+const NARROW_PX = 680
 const LATER_PRESETS = ['hour', 'evening', 'tomorrow', 'week'] as const
 
 function LaterMenu({ t, disabled, open, setOpen, onPick }: {

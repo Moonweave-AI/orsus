@@ -46,13 +46,13 @@ interface TaskInput {
   readonly owner?: string
 }
 
-function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds' | 'setupState'> = {}) {
+function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds' | 'setupState' | 'agents' | 'directoryAgents' | 'updated'> = {}) {
   const kinds = extra.principalKinds ?? { [ME]: 'local-user', [OTHER]: 'local-user' }
   return {
     space: { title: 'Space One' },
     pages: tasks.map(task => ({
       id: task.id, kind: 'task', lifecycle: 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
-      assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
+      assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: extra.updated?.[task.id] ?? '2026-11-01T00:00:00.000Z',
     })),
     taskMeta: tasks.filter(task => task.omitMeta !== true).map(task => ({
       pageId: task.id,
@@ -65,7 +65,9 @@ function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | '
     members: extra.setupState?.members ?? [],
     mounts: extra.setupState?.mounts ?? [],
     projects: extra.setupState?.projects ?? [],
-    principals: Object.entries(kinds).map(([id, kind]) => ({ id, kind })),
+    principals: Object.entries(kinds).map(([id, kind]) => ({ id, kind, displayName: id === ME ? 'Me' : 'Other Person' })),
+    agents: extra.agents ?? [],
+    ...(extra.directoryAgents === undefined ? {} : { directoryAgents: extra.directoryAgents }),
   }
 }
 
@@ -105,10 +107,13 @@ interface Options {
   readonly budget?: Readonly<Record<string, readonly { readonly at: number; readonly costMicros: number; readonly reason: string }[]>>
   readonly runs?: readonly { readonly taskPageId: string }[]
   readonly principalKinds?: Readonly<Record<string, string>>
+  readonly agents?: readonly { readonly id: string; readonly name: string; readonly status: string; readonly mayOwnTasks: boolean }[]
+  readonly directoryAgents?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
+  readonly updated?: Readonly<Record<string, string>>
   readonly setupState?: {
-    readonly members: readonly { readonly status: string; readonly principalId: string }[]
+    readonly members: readonly { readonly status: string; readonly principalId: string; readonly role?: string }[]
     readonly mounts: readonly { readonly status: string }[]
-    readonly projects: readonly { readonly status: string }[]
+    readonly projects: readonly { readonly status: string; readonly projectId?: string; readonly title?: string }[]
   }
   readonly invocation?: object | undefined
   readonly deniedPersona?: readonly string[]
@@ -501,6 +506,55 @@ it('derives checklist progress from active Space records and excludes verificati
   })
 })
 
+describe('what needs the member', () => {
+  const task = (id: string, status: string, patch: Partial<TaskInput> = {}): TaskInput => ({ id, dueAt: null, status, ...patch })
+
+  it('lists the own-task review, waiting and failed tasks, newest update first, and skips the rest', async () => {
+    const started = await fixture({
+      tasks: [
+        task('old-review', 'review'), task('new-failed', 'failed'), task('blocked', 'waiting'),
+        task('someone-else', 'review', { owner: OTHER }), task('running', 'running'), task('check', 'review', { verificationFor: 'x' }),
+        task('no-meta', 'review', { omitMeta: true }),
+      ],
+      updated: { 'new-failed': '2026-11-10T00:00:00.000Z', blocked: '2026-11-05T00:00:00.000Z' },
+    })
+    const today = await started.controller.getToday(signal())
+    expect(today.attention).toEqual([
+      { id: 'new-failed', title: 'Task new-failed', reason: 'failed' },
+      { id: 'blocked', title: 'Task blocked', reason: 'blocked' },
+      { id: 'old-review', title: 'Task old-review', reason: 'review' },
+    ])
+    expect(today.attentionTotal).toBe(3)
+  })
+
+  it('offers the active projects, human members and agents that capture can name, the viewer first', async () => {
+    const started = await fixture({
+      setupState: {
+        members: [
+          { status: 'active', principalId: OTHER, role: 'member' }, { status: 'active', principalId: ME, role: 'owner' },
+          { status: 'active', principalId: 'guest', role: 'guest' }, { status: 'invited', principalId: 'later', role: 'member' },
+          { status: 'active', principalId: 'bot', role: 'member' },
+        ],
+        mounts: [],
+        projects: [{ status: 'active', projectId: 'p1', title: 'Launch' }, { status: 'archived', projectId: 'p2', title: 'Old' }],
+      },
+      principalKinds: { [ME]: 'local-user', [OTHER]: 'account', guest: 'account', later: 'account', bot: 'agent' },
+      agents: [{ id: 'a1', name: 'Writer', status: 'active', mayOwnTasks: true }, { id: 'a2', name: 'Idle', status: 'paused', mayOwnTasks: true }, { id: 'a3', name: 'Viewer', status: 'active', mayOwnTasks: false }],
+      directoryAgents: [{ id: 'd1', name: 'Shared', status: 'active' }, { id: 'd2', name: 'Gone', status: 'archived' }],
+    })
+    expect((await started.controller.getToday(signal())).captureChoices).toEqual({
+      projects: [{ id: 'p1', title: 'Launch' }],
+      people: [{ id: ME, name: 'Me' }, { id: OTHER, name: 'Other Person' }],
+      agents: [{ id: 'd1', name: 'Shared' }, { id: 'a1', name: 'Writer' }],
+    })
+  })
+
+  it('keys the last visit by Space and member', async () => {
+    const started = await fixture()
+    expect((await started.controller.getToday(signal())).visitKey).toBe(JSON.stringify([SPACE, ME]))
+  })
+})
+
 it('persists checklist dismissal for the member across restart and supports undo', async () => {
   const media = new MemoryStorageMedia()
   const first = await fixture({}, media)
@@ -521,7 +575,10 @@ describe('plugin', () => {
     expect(plugin.inject).toEqual(['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember', 'storageDomain'])
     expect(plugin.name).toBe('client-ui-home-inbox')
     expect(Config({})).toEqual({
-      home: { dueWindowHours: 24, dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000, budgetNearPercent: 90 },
+      home: {
+        dueWindowHours: 24, dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000,
+        budgetNearPercent: 90, urgentWithinMinutes: 60,
+      },
     })
   })
 
