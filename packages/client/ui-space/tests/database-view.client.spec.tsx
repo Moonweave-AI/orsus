@@ -61,6 +61,8 @@ interface DatabaseOptions {
   noViews?: boolean
   query?: boolean
   avatars?: Record<string, string>
+  /** Agents listed only as former holders, and withheld from the assignable agents. */
+  former?: readonly string[]
 }
 
 async function database(options: DatabaseOptions = {}) {
@@ -113,7 +115,10 @@ async function database(options: DatabaseOptions = {}) {
       <SpaceDatabaseView
         pages={snapshot.pages}
         {...(options.detailControls === true ? { detailControls: true } : {})}
-        assignment={options.bare === true ? undefined : { agents: snapshot.agents, avatars: options.avatars ?? {},
+        assignment={options.bare === true ? undefined : {
+          agents: snapshot.agents.filter(agent => options.former?.includes(agent.id) !== true),
+          ...(options.former === undefined ? {} : { former: snapshot.agents.filter(agent => options.former?.includes(agent.id) === true) }),
+          avatars: options.avatars ?? {},
           onAssign: async (pageId, agentId) => {
             await controller.updatePage({ pageId, actorId: 'owner', expectedHeadId: ctx.spaceRegistry.getPage(pageId)!.headRevisionId,
               assigneeAgentId: agentId }); refresh()
@@ -1767,4 +1772,33 @@ it('draws agent avatars in the assignee picker and clears an assignment through 
     await host.settled()
   })
   expect(host.ctx.spaceRegistry.getPage(row.id)?.assigneeAgentId ?? null).toBeNull()
+})
+
+it('keeps a record assigned to a former holder readable in the picker', async () => {
+  const former: string[] = []
+  const host = await database({ former })
+  const retired = await host.ctx.spaceRegistry.upsertAgent({ spaceId: host.space.id, name: 'Retired helper', duty: '', instructions: '',
+    modelId: 'fixture/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  former.push(retired.id)
+  await host.controller.createPage({ spaceId: host.space.id, parentId: host.page.id, actorId: 'owner', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', title: 'Held row', assigneeAgentId: retired.id,
+    taskAgreement: { requestId: 'former-row', objective: 'Check', acceptanceCriteria: 'Done' } })
+  await host.controller.saveView({ actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id,
+    viewId: host.definition.view.id, name: 'Assigned', kind: 'list', showAssignee: true,
+    filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null })
+  await act(async () => { host.refresh() })
+  const picker = screen.getAllByRole('button', { name: new RegExp(`^${en['task.assignee']}`) }).at(-1)!
+  expect(picker.textContent).toContain('Retired helper')
+  fireEvent.click(picker)
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent).some(text => text?.includes('Retired helper'))).toBe(true)
+})
+
+it('groups records by assignee as Unassigned when the Table has no assignment directory', async () => {
+  const host = await database({ bare: true })
+  await host.controller.submitForm({ actorId: 'owner', databasePageId: host.page.id, title: 'Loose', values: [] })
+  await host.controller.saveView({ actorId: 'owner', spaceId: host.space.id, databasePageId: host.page.id, viewId: host.definition.view.id,
+    name: 'By assignee', kind: 'table', filterPropertyId: null, filterEquals: null, sortPropertyId: null,
+    groupPropertyId: databaseSystemFields.assignee })
+  await act(async () => { host.refresh() })
+  expect(screen.getByText(en['agent.unassigned'])).toBeTruthy()
 })

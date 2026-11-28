@@ -14,8 +14,14 @@ import { en, type SpaceKey } from '../src/client/locales.ts'
 
 // Stands in for the chart: one control per drawn node reports the same activation as a node click.
 vi.mock('../src/client/SpaceProjectForceGraph.tsx', () => ({
-  SpaceProjectForceGraph: (graph: { model: { nodes: readonly { id: string }[] }; onSelect: (id: string) => void }) => <>
+  SpaceProjectForceGraph: (graph: {
+    model: { nodes: readonly { id: string }[] }
+    onSelect: (id: string) => void
+    onExpand: (id: string) => void
+  }) => <>
     {graph.model.nodes.map(item => <button type="button" key={item.id} onClick={() => { graph.onSelect(item.id) }}>chart {item.id}</button>)}
+    {graph.model.nodes.map(item => <button type="button" key={`expand-${item.id}`} onClick={() => { graph.onExpand(item.id) }}>expand {item.id}</button>)}
+    <button type="button" onClick={() => { graph.onExpand('withdrawn-node') }}>expand a withdrawn node</button>
   </>,
 }))
 afterEach(cleanup)
@@ -236,4 +242,23 @@ it('opens source destinations from a selected node and reports a refused file so
   view.rerender(<SpaceProjectGraph {...input} openGraphDataReference={undefined} />)
   select('File')
   expect(screen.getByText(en['projectGraph.noDestination'])).toBeTruthy()
+})
+
+it('expands a node opened on the chart, ignores a withdrawn one, and pages without a focused neighborhood', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  fireEvent.click(screen.getByRole('button', { name: 'chart Review' }))
+  fireEvent.click(screen.getByRole('button', { name: 'expand a withdrawn node' }))
+  expect(input.useResource).not.toHaveBeenCalledWith(expect.stringContaining('focus='))
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.nextPage'] }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('cursor=next'))
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: en['projectGraph.items'] }).value).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: 'expand Task' }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('focus=Task'))
+})
+
+it('says so when the project has no items to draw', () => {
+  const input = props({ status: 'live', value: { ...graph(), nodes: [], edges: [], nextCursor: null }, failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  expect(screen.getByText(en['projectGraph.noMatches'])).toBeTruthy()
 })

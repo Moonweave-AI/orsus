@@ -87,4 +87,11 @@ describe('nested and configurable blocks', () => {
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: zh['editor.linkMode.mention'] })) })
     expect(changes.at(-1)).toMatchObject({ id: 'link', display: 'mention' })
   })
+
+  it('edits the address of a new file block', async () => {
+    const changes = mount({ id: 'attachment', type: 'file', uri: '', title: '' })
+    fireEvent.change(screen.getByRole('textbox', { name: zh['external.uri'] }), { target: { value: 'https://example.com/a.pdf' } })
+    expect(changes.at(-1)).toMatchObject({ id: 'attachment', type: 'file', uri: 'https://example.com/a.pdf' })
+    expect(screen.getByRole('textbox', { name: zh['editor.caption'] })).toBeTruthy()
+  })
 })

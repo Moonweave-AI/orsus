@@ -62,6 +62,22 @@ it('keeps edited fields after a refused link and sends them again as a new reque
   expect(f.store.getSnapshot().snapshot?.projects[0]).toMatchObject({ title: 'Renamed', description: 'More' })
 })
 
+it('retries an unrelated refusal with the same request so the save stays idempotent', async () => {
+  const requests: string[] = []
+  let refuse = true
+  const f = await withProject(base => ({ applyProject: async (request) => {
+    requests.push(request.requestId)
+    return refuse ? { ok: false as const, error: new RemoteError('space/forbidden', 'Not allowed', {}) } : base.applyProject(request)
+  } }))
+  f.store.editTeamProject(f.projectId, { title: 'Renamed' })
+  expect(await f.store.saveTeamProject(f.projectId)).toBe(false)
+  expect(f.draft()).toMatchObject({ status: 'error', error: 'Not allowed', fields: { title: 'Renamed' } })
+  expect(f.draft()?.linkRefusal).toBeUndefined()
+  refuse = false
+  expect(await f.store.saveTeamProject(f.projectId)).toBe(true)
+  expect(requests[1]).toBe(requests[0])
+})
+
 it('keeps a draft that is discarded while its refused save is still running', async () => {
   const gate = Promise.withResolvers<undefined>()
   const arrived = Promise.withResolvers<undefined>()

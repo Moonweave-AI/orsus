@@ -162,3 +162,30 @@ test('opens the adopted member page when a returning single sign-on is declined'
   const screen = getHookSnapshot(hooksOf(face(client, 'main', 'spaces')), 'space')
   expect(screen()).toMatchObject({ spaceId: f.space.id, error: en['space.loginSsoFailed'] })
 }, 120_000)
+
+test('returns the Work selection to its top level from the breadcrumb', async ({ mock, start }) => {
+  const f = await linkedSpace()
+  mock.load({ unary: unary(f.host) })
+  const client = await start()
+  const { ctx } = client
+  const screen = getHookSnapshot(hooksOf(face(client, 'main', 'spaces')), 'space')
+  await expect.poll(screen, { timeout: 5000 }).toMatchObject({ status: 'ready', spaceId: f.space.id })
+  await act(async () => { await ctx.uiSpaceNewProject() })
+  const crumb = ctx.breadcrumbs.path.getSnapshot().find(item => item.id === 'work')
+  act(() => { crumb?.select?.() })
+  expect(screen()).toMatchObject({ teamWorkbenches: { [JSON.stringify([f.space.id, 'owner'])]: { projectId: null, taskId: null, trash: false } } })
+}, 120_000)
+
+test('opens the members page when a returning single sign-on is declined and no member page was adopted', async ({ mock, start }) => {
+  const f = await linkedSpace()
+  mock.load({ unary: unary(f.host) })
+  const previous = window.location.href
+  window.sessionStorage.setItem('dsh.space.sso.pending', JSON.stringify({ spaceId: f.space.id, verifier: 'v'.repeat(43) }))
+  window.history.replaceState(null, '', '/?spaceSaml=failed')
+  onTestFinished(() => { window.history.replaceState(null, '', previous); window.sessionStorage.clear() })
+  const client = await start()
+  const { ctx } = client
+  onTestFinished(ctx.provide('spaceMemberPeerBinding', { bind: async () => { throw new Error('not reached') } }))
+  await expect.poll(() => ctx.layout.panelInfo.getSnapshot().activePanelId, { timeout: 5000 }).toBe('spaces')
+  expect(getHookSnapshot(hooksOf(face(client, 'main', 'spaces')), 'space')()).toMatchObject({ spaceId: f.space.id })
+}, 120_000)

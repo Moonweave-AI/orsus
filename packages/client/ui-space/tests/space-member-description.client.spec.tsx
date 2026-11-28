@@ -75,3 +75,17 @@ it('centers member identity actions and returns focus to the same member', async
     expect(document.activeElement).toBe(anchor)
   }
 })
+
+it('lets a member rename only themselves', async () => {
+  const fixture = await taskComposerFixture()
+  fixtures.push(fixture)
+  const people = [{ principalId: 'self', name: 'Self', role: 'member', status: 'active', human: true, roleDescription: '' },
+    { principalId: 'peer', name: 'Peer', role: 'member', status: 'active', human: true, roleDescription: '' }] as const
+  render(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole="member" viewerId="self" credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={people} saveDescription={undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: t('space.memberActions', { name: 'Self' }) }))
+  expect(screen.getByRole('menuitem', { name: en['space.memberEditName'] })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: t('space.memberActions', { name: 'Peer' }) })).toBeNull()
+})

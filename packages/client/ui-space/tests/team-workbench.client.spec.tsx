@@ -1342,6 +1342,22 @@ it('retries or discards a refused project link from both the project page and it
   }
 })
 
+it('explains an unrelated refusal of a project save on its page and in its settings', async () => {
+  const value = await fixture()
+  value.host.api.applyProject = vi.fn<SpaceApi['applyProject']>(async () => ({ ok: false,
+    error: new RemoteError('space/forbidden', 'Project saves are paused', {}) }))
+  render(<value.Workbench />)
+  openProject()
+  for (const surface of ['page', 'settings'] as const) {
+    value.store.editTeamProject(value.project.projectId, { description: `Paused from ${surface}` })
+    await act(async () => { await value.store.saveTeamProject(value.project.projectId) })
+    const scope = surface === 'settings' ? within(projectSettings()) : screen
+    const alert = scope.getAllByRole('alert').find(item => item.textContent.includes('Project saves are paused'))!
+    fireEvent.click(within(alert).getByRole('button', { name: en['project.discard'] }))
+    expect(screen.queryByText('Project saves are paused', { exact: false })).toBeNull()
+  }
+})
+
 it('shows a refused link in the new project form', async () => {
   const value = await fixture()
   value.host.api.applyProject = async () => ({ ok: false,
@@ -1398,4 +1414,16 @@ it('creates a project with the chosen owning team and objective', async () => {
   await act(async () => { fireEvent.click(dialog.getByRole('button', { name: en['work.project.createAction'] })) })
   await waitFor(() => { expect(applied).toHaveBeenCalled() })
   expect(applied.mock.calls[0]?.[0].project).toMatchObject({ title: 'Linked work', teamId: 'platform', objectiveIds: ['ship'] })
+})
+
+it('withholds a task page while its access is rechecked and restores it afterwards', async () => {
+  const value = await fixture()
+  value.store.setTeamSelection({ mode: 'tasks', taskId: value.task.id })
+  render(<value.Workbench />)
+  expect(await screen.findByRole('button', { name: en['task.assignee'] })).toBeTruthy()
+  act(() => { value.store.invalidateReferenceAccess('member') })
+  expect(value.store.getSnapshot().accessStale).toBe(true)
+  expect(screen.queryByRole('button', { name: en['task.assignee'] })).toBeNull()
+  await act(async () => { await value.store.refresh() })
+  expect(await screen.findByRole('button', { name: en['task.assignee'] })).toBeTruthy()
 })

@@ -40,7 +40,7 @@ export function NewProjectFile({ folders, initialFolder, actions, t, onClose }: 
     else setFailure({ status: outcome.status, folder, path: relativePath })
   }
   return <Modal open title={t('files.new')} closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) onClose() }}
-    className={css.dialog ?? ''} footer={<>
+    className={css.dialog as string} footer={<>
       <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>{t('confirm.cancel')}</Button>
       <Button size="sm" variant="primary" type="submit" form={formId} disabled={busy || path.trim() === ''}>
         {t(busy ? 'files.newCreating' : 'files.newCreate')}</Button>

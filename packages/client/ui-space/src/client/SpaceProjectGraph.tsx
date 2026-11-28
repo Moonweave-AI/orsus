@@ -146,7 +146,7 @@ export function SpaceProjectGraph(props: GraphProps) {
         {model === null || model.nodes.length === 0 ? <p className={css.hint}>{t('projectGraph.noMatches')}</p>
           : <SpaceProjectForceGraph model={model} selected={selected} t={t} onSelect={activate}
             onExpand={(id) => { const node = findNode(id); if (node !== null) expand(node) }} />}
-        <label className={css.itemPicker}>{t('projectGraph.items')}<select value={model?.nodes.some(node => node.id === selected) === true ? selected ?? '' : ''}
+        <label className={css.itemPicker}>{t('projectGraph.items')}<select value={model?.nodes.find(node => node.id === selected)?.id ?? ''}
           onChange={(event) => { setSelected(findNode(event.target.value)) }}><option value="">{t('workbench.projectMap.selectItem')}</option>
           {data.nodes.map(node => <option key={node.id} value={node.id}>{node.title} · {projectGraphNodeLabel(node, t)}</option>)}
         </select></label>

@@ -1373,16 +1373,16 @@ export class SpaceScreenStore {
           const result = await this.api.applyProject({ spaceId, projectId, action: 'update', requestId: submitted.requestId,
             expectedRevision: draft.expectedRevision, project: submitted.fields })
           if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return false
+          const latest = this.screen.teamProjectDrafts?.[key] ?? draft
           if (!result.ok) {
             const refusal = projectLinkRefusal(result.error)
             if (refusal === undefined) throw new Error(result.error.message)
             // A refused link stored nothing, so the next save sends the edited fields as a new request.
-            const { submitted: _refused, ...retained } = this.screen.teamProjectDrafts?.[key] ?? draft
+            const { submitted: _refused, ...retained } = latest
             this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts,
               [key]: { ...retained, status: 'error', error: result.error.message, linkRefusal: refusal } } })
             return false
           }
-          const latest = this.screen.teamProjectDrafts?.[key] ?? draft
           const remaining = Object.fromEntries(Object.entries(latest.fields).filter(([field, value]) =>
             JSON.stringify(value) !== JSON.stringify(submitted.fields[field as keyof ProjectFields]))) as ProjectFields
           this.replace({ ...this.screen, teamProjectDrafts: { ...this.screen.teamProjectDrafts,

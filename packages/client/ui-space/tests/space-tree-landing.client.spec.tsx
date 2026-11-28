@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The sidebar document tree, its saved folding, and the Space landing against the real registry. */
 import { useSyncExternalStore } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceSidebar } from '../src/client/SpaceSidebar.tsx'
@@ -149,6 +149,12 @@ it('searches documents and databases, opens More destinations, and defines a dat
   expect(store.getSnapshot()).toMatchObject({ surface: 'page', pageId: database()!.id })
   fireEvent.click(await screen.findByRole('button', { name: new RegExp('^🧪.*Readings|^Readings') }))
   expect(opened.at(-1)).toBe(database()!.id)
+  store.selectDatabaseView(null)
+  await act(async () => {
+    await store.saveDatabaseView({ filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+      name: 'Second view', kind: 'table' })
+  })
+  expect(screen.getByText(t('space.viewCount', { count: 2 }), { exact: false })).toBeTruthy()
 })
 
 it('keeps the definition sheet and one request identity after a refused or interrupted creation', async () => {

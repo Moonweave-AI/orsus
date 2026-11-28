@@ -124,10 +124,11 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
     // Capture the normalized selection after Lexical merges any split query nodes.
     editor.update(() => { node.select(0, node.getTextContentSize()); close() }, { onUpdate: () => {
       editor.getEditorState().read(() => {
-        const selection = $getSelection()
-        if (!$isRangeSelection(selection) || selection.anchor.key !== selection.focus.key) return
-        setInsertError(false)
-        capture(selection.clone(), selection.anchor.getNode().getTextContent())
+        // The update above selected the query node, so the selection is a range inside that single node.
+        for (const selection of [$getSelection()].filter($isRangeSelection)) {
+          setInsertError(false)
+          capture(selection.clone(), selection.anchor.getNode().getTextContent())
+        }
       })
     } })
   }

@@ -192,3 +192,23 @@ it.each([
   if (retry !== null) fireEvent.click(retry)
   expect(refresh).toHaveBeenCalledTimes(retries ? 1 : 0)
 })
+
+it('opens a file chosen in the explorer tree', async () => {
+  const f = await fixture()
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Linked source' }))
+  fireEvent.keyDown(await screen.findByRole('treeitem', { name: 'first.txt' }), { key: 'Enter' })
+  await waitFor(() => { expect(f.state()?.selected).toBe(projectTabKey(f.mountId, 'first.txt')) })
+})
+
+it('names an unlabeled linked folder after its root', async () => {
+  const f = await fixture()
+  const screenState = f.store.getSnapshot()
+  const unlabeled = { ...screenState.snapshot!, mounts: screenState.snapshot!.mounts.flatMap(mount => [{ ...mount, label: null }, { ...mount, id: 'second-mount', label: null }]) }
+  const page = () => <SpaceFilesPage useSpace={select => select({ ...screenState, snapshot: unlabeled })}
+    actions={f.actions} t={translate} renderFactorySlot={() => null} openContentReference={async () => {}}
+    loadContentReferences={async () => ({ candidates: [], truncated: false })} manageFolders={() => {}} openInSession={() => {}} />
+  cleanup()
+  render(page())
+  fireEvent.click(screen.getByRole('button', { name: en['files.new'] }))
+  expect(within(screen.getByRole('dialog', { name: en['files.new'] })).getAllByText(en['project.root']).length).toBeGreaterThan(0)
+})

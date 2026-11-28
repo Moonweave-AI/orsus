@@ -35,11 +35,13 @@ it('shows projected stage task counts and retains the same acceptance request af
   let accepted = false
   const counts = { total: 1, accepted: 0 }
   const overview = { progress: { accepted: 0 },
-    phases: [{ id: 'collect', title: 'Collect', state: 'in_progress', taskCounts: counts }],
+    phases: [{ id: 'collect', title: 'Collect', state: 'in_progress', taskCounts: counts },
+      { id: 'publish', title: 'Publish', state: 'not_started', taskCounts: { total: 2, accepted: 0 } }],
     milestones: [{ id: 'sources', state: 'needs_attention', taskCounts: { total: 3, accepted: 1 } }],
   } as object as NonNullable<Props['overview']>
   const apply = mount({ overview }, () => accepted)
   expect(screen.getByText(t('workbench.stageTasks.one', counts), { exact: false })).toBeTruthy()
+  expect(screen.getByText(t('workbench.stageTasks', { total: 2, accepted: 0 }), { exact: false })).toBeTruthy()
   const toggle = screen.getByRole('button', { name: /Sources checked/ })
   expect(toggle.textContent).toContain(en['workbench.stage.needs_attention'])
   fireEvent.click(toggle)

@@ -29,26 +29,29 @@ export function SpaceFilesPage(props: SpaceFilesPageProps) {
   const screen = props.useSpace(value => value)
   const { t } = props
   // A refused refresh withdraws the retained snapshot; a lost connection alone does not.
-  const ready = screen.snapshot !== null && screen.snapshot.space.id === screen.spaceId && !screen.snapshot.space.archived
-    && !(screen.accessStale === true && screen.status === 'error')
-  if (!ready) {
+  const { snapshot } = screen
+  if (snapshot === null || snapshot.space.id !== screen.spaceId || snapshot.space.archived
+    || screen.accessStale === true && screen.status === 'error') {
     return <section className={css.page} aria-label={t('files.title')}>
       <p className={css.state} role="status">{t(screen.status === 'loading' ? 'files.loading' : 'files.unavailable')}</p>
       {screen.status !== 'error' ? null : <Button size="sm" onClick={() => { void props.actions.refresh() }}>{t('editor.retry')}</Button>}
     </section>
   }
-  return <FilesWorkspace key={projectScope(screen.spaceId, screen.actorId)} {...props} screen={screen} />
+  return <FilesWorkspace key={projectScope(screen.spaceId, screen.actorId)} {...props} screen={screen} snapshot={snapshot} />
 }
 
 function FilesWorkspace({ screen, actions, t, manageFolders, openInSession, openContentReference, loadContentReferences,
-  renderFactorySlot }: SpaceFilesPageProps & { readonly screen: SpaceScreen }) {
+  renderFactorySlot, snapshot }: SpaceFilesPageProps & {
+    readonly screen: SpaceScreen
+    readonly snapshot: NonNullable<SpaceScreen['snapshot']>
+  }) {
   const state = screen.projectWorkspaces?.[projectScope(screen.spaceId, screen.actorId)]
   const hasTabs = Object.keys(state?.tabs ?? {}).length > 0
   const [explorer, setExplorer] = useState<boolean | null>(null)
   const [creating, setCreating] = useState(false)
   const explorerShown = explorer ?? !hasTabs
-  const folders = screen.snapshot?.mounts.filter(mount => mount.status === 'active')
-    .map(mount => ({ id: mount.id, label: mount.label ?? t('project.root') })) ?? []
+  const folders = snapshot.mounts.filter(mount => mount.status === 'active')
+    .map(mount => ({ id: mount.id, label: mount.label ?? t('project.root') }))
   const focused = projectPanes(state ?? { tabs: {}, selected: null }).find(pane => pane.focused)?.selected
   const current = focused == null ? undefined : state?.tabs[focused]
   const initialFolder = folders.find(folder => folder.id === current?.mountId)?.id ?? folders[0]?.id

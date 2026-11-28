@@ -301,3 +301,23 @@ it('browses the Files page for project links written in a document', async () =>
   expect(browse).toHaveBeenCalledTimes(2)
   expect(openFiles).toHaveBeenCalledTimes(2)
 })
+
+it.each([['the draft is based on the open revision', true], ['the page has a newer revision', false]])(
+  'names an unexplained save failure when %s', async (_name, current) => {
+    const { host, store, spaceId, mount } = await fixture()
+    const created = await host.space.createPage({ spaceId, title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Body' })
+    await store.refresh()
+    await act(async () => { await store.selectPage(created.page.id); store.show('page') })
+    const real = store.getSnapshot.bind(store)
+    let cached: { readonly source: ReturnType<typeof real>; readonly shown: ReturnType<typeof real> } | undefined
+    vi.spyOn(store, 'getSnapshot').mockImplementation(() => {
+      const screen = real()
+      if (cached?.source !== screen) {
+        const draft = { text: 'Mine', blocks: [], baseRevisionId: current ? created.page.headRevisionId : 'older', status: 'error', error: null }
+        cached = { source: screen, shown: { ...screen, documentDrafts: { [created.page.id]: draft } } as typeof screen }
+      }
+      return cached.shown
+    })
+    mount()
+    expect((await screen.findAllByText(en['space.actionError'])).length).toBeGreaterThan(0)
+  })
