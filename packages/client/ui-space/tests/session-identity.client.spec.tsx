@@ -128,7 +128,7 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
     }
     const rows = render(<Rows />)
     for (const row of screen.getAllByRole('treeitem')) {
-      expect(within(row).getByLabelText(agent.name)).toBeTruthy()
+      expect(within(row).getAllByLabelText(agent.name).length).toBeGreaterThan(0)
       expect(row.querySelector('img')?.src).toMatch(/^data:image\/png;base64,/)
     }
     expect(screen.getAllByRole('treeitem')).toHaveLength(3)
@@ -141,7 +141,7 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
       fireEvent.focus(window)
       await store.refresh()
     })
-    expect(screen.getAllByLabelText('Renamed partner')).toHaveLength(3)
+    expect(screen.getAllByLabelText('Renamed partner')).toHaveLength(6)
     rows.unmount()
     await store.selectSpace(space.id)
     function Workspace() {

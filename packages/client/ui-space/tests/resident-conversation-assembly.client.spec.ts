@@ -170,7 +170,7 @@ test('follows resident evidence and preserves newer navigation over pending auth
     const newest = within(sidebar).getByRole('button', { name: document.page.title })
     fireEvent.click(newest)
     expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()
-    expect(newest.getAttribute('aria-current')).toBe('page')
+    expect(newest.getAttribute('aria-current')).toBe('true')
     const [newSession] = web.getAllByRole('button', { name: 'New session' })
     if (newSession === undefined) throw new Error('The Web sidebar did not render a New session button')
     fireEvent.click(newSession)

@@ -202,3 +202,27 @@ test('opens the members page when a returning single sign-on is declined and no 
   await expect.poll(() => ctx.layout.panelInfo.getSnapshot().activePanelId, { timeout: 5000 }).toBe('spaces')
   expect(getHookSnapshot(hooksOf(face(client, 'main', 'spaces')), 'space')()).toMatchObject({ spaceId: f.space.id })
 }, 120_000)
+
+test('offers New page in the palette and exposes the planner calendar once its plugin provides it', async ({ mock, start }) => {
+  const f = await linkedSpace()
+  mock.load({ unary: { ...unary(f.host), 'space/createPage': f.host.api.createPage } })
+  const client = await start()
+  const { ctx } = client
+  const main = face(client, 'main', 'spaces')
+  const screen = getHookSnapshot(hooksOf(main), 'space')
+  await expect.poll(screen, { timeout: 5000 }).toMatchObject({ status: 'ready', spaceId: f.space.id })
+  const providers: (() => readonly { readonly id: string; onSelect(): Promise<void> }[])[] = []
+  ctx.provide('commandPalette', { registerProvider: (provider: (typeof providers)[number]) => { providers.push(provider); return () => {} } })
+  await expect.poll(() => providers.length, { timeout: 5000 }).toBe(1)
+  const item = providers[0]!().find(entry => entry.id === 'create:space-page')!
+  const pageCount = (): number => (screen() as { snapshot: { pages: readonly unknown[] } }).snapshot.pages.length
+  const before = pageCount()
+  await act(async () => { await item.onSelect() })
+  await expect.poll(pageCount, { timeout: 5000 }).toBe(before + 1)
+  expect(ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
+  const plannerOf = injectedFunction<SpaceInjected, 'plannerCalendar'>(main, 'plannerCalendar')
+  expect(plannerOf()).toBeUndefined()
+  const Planner = (): null => null
+  ctx.provide('uiPlannerCalendar', Planner)
+  await expect.poll(plannerOf, { timeout: 5000 }).toBe(Planner)
+}, 120_000)

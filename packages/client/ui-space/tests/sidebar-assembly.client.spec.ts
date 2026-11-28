@@ -99,7 +99,7 @@ test('opens a saved page from the Web sidebar and selects the visible row', asyn
   expect(row.getAttribute('aria-current')).toBeNull()
   fireEvent.click(row)
 
-  await within(sidebar).findByRole('button', { name: target.page.title, current: 'page' }, { timeout: 5000 })
+  await within(sidebar).findByRole('button', { name: target.page.title, current: true }, { timeout: 5000 })
   expect(await web.findByText('The field readings are retained.', {}, { timeout: 5000 })).toBeDefined()
   await expect.poll(() => visit.mock.calls, { timeout: 5000 }).toEqual([[{ pageId: target.page.id, principalId: 'owner' }]])
 }, 240_000)
