@@ -124,6 +124,32 @@ describe('local owner binding', () => {
     expect(binding.getSnapshot('space-1')).toBeUndefined()
     expect(calls).toHaveLength(2)
   })
+  it('keeps the retained render when a superseded reconnection check fails after the transport recovers', async () => {
+    const connection = fakeGeneration(1)
+    const check = Promise.withResolvers<Answer>()
+    const answers = [Promise.resolve<Answer>({ ok: true, value: owner }), check.promise]
+    const { remote, calls } = fakeRemote(() => answers.shift()!)
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal, undefined, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    const presentation = binding.getPresentation?.('space-1')
+    connection.change(undefined)
+    state = 'connecting'
+    listener?.()
+    expect(calls).toHaveLength(2)
+    state = 'connected'
+    listener?.()
+    expect(calls[1]?.aborted).toBe(true)
+    check.reject(new Error('aborted check'))
+    await check.promise.catch(() => {})
+    await Promise.resolve()
+    expect(binding.getPresentation?.('space-1')).toBe(presentation)
+  })
+
   it('holds a lease while the Host reports an owner and refreshes it on a new Connection generation', async () => {
     const connection = fakeGeneration(1)
     const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))

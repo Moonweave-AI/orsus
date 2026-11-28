@@ -76,7 +76,7 @@ export async function createSamlProvider(input: {
     .flatMap(key => children(key, signatureNamespace, 'KeyInfo'))
     .flatMap(info => children(info, signatureNamespace, 'X509Data'))
     .flatMap(data => children(data, signatureNamespace, 'X509Certificate'))
-    .map(cert => new X509Certificate(Buffer.from(textOf(cert).replace(/\s/g, ''), 'base64')).toString())
+    .map(cert => new X509Certificate(Buffer.from(cert.textContent.replace(/\s/g, ''), 'base64')).toString())
   if (certs.length === 0) throw new Error('SAML metadata requires a signing certificate')
   const saml = new SAML({
     idpCert: certs,
@@ -125,11 +125,6 @@ async function readMetadata(response: Response): Promise<string> {
     chunks.push(chunk.value)
   }
   return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))
-}
-
-// The XML comes from the identity provider and xmldom returns null where the DOM declarations do not.
-function textOf(node: { readonly textContent: string | null }): string {
-  return node.textContent ?? ''
 }
 
 type ParseRoot = (xml: string, namespace: string, name: string) => Element

@@ -67,7 +67,6 @@ async function bindLocalSpace(
         const spaceId = await bind(local, domain, spaceId => local.resolveLocalSpaceOwner(spaceId))
         if (isClosing() || spaceId === undefined || local.resolveLocalSpaceOwner(spaceId)?.spaceId !== spaceId) return
         await mount(local, spaceId)
-        if (isClosing()) return
         completed = true
       })
       pending = next.catch((error: unknown) => { local.logger.error('Could not bind the local organization pages.', error) })
