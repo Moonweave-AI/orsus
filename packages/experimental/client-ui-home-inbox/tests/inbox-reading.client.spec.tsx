@@ -17,7 +17,7 @@ afterEach(() => {
 
 function row(id: string, patch: Partial<InboxRow> = {}): InboxRow {
   return {
-    id, kind: 'approval', title: `Decision ${id}`, body: `Body ${id}`, section: 'important', storedSection: 'approval',
+    id, kind: 'approval', title: `Decision ${id}`, body: `Body ${id}`, section: 'important', storedSection: 'approval', read: false,
     state: 'open', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000, basis: {}, ...patch,
   }
 }
@@ -146,7 +146,7 @@ describe('decision keys', () => {
   })
 
   it('marks an acknowledgement read with U and reopens it with U on the folded row', async () => {
-    const port = scripted([row('n', { kind: 'mention', section: 'other', storedSection: 'mention', fromAgent: false })])
+    const port = scripted([row('n', { kind: 'mention', section: 'other', storedSection: 'mention', read: false, fromAgent: false })])
     render(<InboxUnderTest port={port} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('tab', { name: /Other/ }))
     await screen.findByRole('heading', { level: 2 })

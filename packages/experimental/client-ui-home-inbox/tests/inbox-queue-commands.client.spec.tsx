@@ -21,7 +21,7 @@ const refusedOne = en['error.decide'].replace('{count}', '1')
 
 function row(patch: Partial<InboxRow> & { readonly id: string }): InboxRow {
   return {
-    kind: 'mention', title: `Title ${patch.id}`, body: `Body ${patch.id}`, section: 'other', storedSection: 'mention',
+    kind: 'mention', title: `Title ${patch.id}`, body: `Body ${patch.id}`, section: 'other', storedSection: 'mention', read: false,
     state: 'open', from: 'Analyst', fromAgent: false, createdAt: GENERATED_AT - 1000, basis: {}, ...patch,
   }
 }
@@ -381,7 +381,7 @@ describe('keyboard selection and help', () => {
 
   it('counts the selected items the viewer may not decide', async () => {
     await open(scripted([row({
-      id: 'a', kind: 'approval', section: 'important', storedSection: 'approval',
+      id: 'a', kind: 'approval', section: 'important', storedSection: 'approval', read: false,
       authority: { canApprove: false, canReject: false, limit: 'owner' },
     })]))
     fireEvent.click(button(en['list.selectMode']))

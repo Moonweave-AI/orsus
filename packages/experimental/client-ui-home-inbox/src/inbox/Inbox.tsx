@@ -16,7 +16,10 @@ import {
   INBOX_TABS, accepts, actionsFor, applicableIds, moveFocus, permits, readingKey, tabOf, type InboxDecisionName, type InboxTab,
 } from './sections.ts'
 import { plainKey, type PlainApproval } from './risk.ts'
-import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView, InboxViewer } from './types.ts'
+import type {
+  InboxAllowanceScope, InboxDecisionReport, InboxDecisionRequest, InboxQuestionAnswerItem, InboxRow, InboxView, InboxViewer,
+} from './types.ts'
+import { INBOX_ALLOWANCE_SCOPES } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface InboxInjected {
@@ -267,13 +270,15 @@ export function Inbox({
     return ids.filter(id => !held.has(id))
   }
 
-  function submit(requested: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
+  function submit(requested: readonly string[], decision: InboxDecisionName, withNote: boolean, scope?: InboxAllowanceScope): void {
     const ids = unheld(requested)
     if (ids.length === 0 || load.status !== 'ready') return
     const author = load.view.viewer
     const only = ids.length === 1 ? ids[0] : undefined
     const trimmed = withNote && only !== undefined ? decisions.draft(author, only).note.trim() : ''
-    const request: InboxDecisionRequest = { ids, decision, ...(trimmed === '' ? {} : { note: trimmed }) }
+    const request: InboxDecisionRequest = {
+      ids, decision, ...(trimmed === '' ? {} : { note: trimmed }), ...(scope === undefined || scope === 'once' ? {} : { scope }),
+    }
     for (const id of ids) titles.current.set(id, load.view.items.find(item => item.id === id)?.title ?? '')
     if (decision === 'approved') {
       if (deciding || load.refreshing || accessSignal?.aborted === true) return
@@ -324,6 +329,30 @@ export function Inbox({
     mutate(signal => restore(request, signal), (settled) => {
       if (settled.length > 0) setFeedback('decision.reopened')
     })
+  }
+
+  function answerQuestion(id: string, answers: readonly InboxQuestionAnswerItem[]): void {
+    if (port.answer === undefined) return
+    const answer = port.answer.bind(port)
+    mutate(signal => answer({ id, answers }, signal), (settled) => { fold(settled, 'done') })
+  }
+
+  function runAction(id: string, index: number): void {
+    if (port.act === undefined) return
+    const act = port.act.bind(port)
+    mutate(signal => act({ id, index }, signal))
+  }
+
+  function setRead(ids: readonly string[], read: boolean): void {
+    if (port.setRead === undefined) return
+    const change = port.setRead.bind(port)
+    mutate(signal => change({ ids, read }, signal))
+  }
+
+  function markAllRead(): void {
+    if (port.markAllRead === undefined) return
+    const markAll = port.markAllRead.bind(port)
+    mutate(signal => markAll(signal).then(result => result.ok ? { ok: true as const, value: { settled: [], failed: [] } } : result))
   }
 
   function sendReply(author: InboxViewer, id: string): void {
@@ -406,6 +435,10 @@ export function Inbox({
       onFocus={setFocusId}
       onNote={(author, id, text) => { writeDraft(author, id, { note: text }) }}
       onDecide={submit}
+      onAnswer={port.answer ? answerQuestion : undefined}
+      onAct={port.act ? runAction : undefined}
+      onRead={port.setRead ? setRead : undefined}
+      onReadAll={port.markAllRead ? markAllRead : undefined}
     />
   )
 }
@@ -437,8 +470,12 @@ function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
   laterUndo, completionUndo, resolved, onReopen, onSnooze, onFeedbackDone, cancellable, onUndoApproval,
   held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
-  detailItem, showDetailCrumb, links,
+  detailItem, showDetailCrumb, links, onAnswer, onAct, onRead, onReadAll,
 }: {
+  readonly onAnswer: ((id: string, answers: readonly InboxQuestionAnswerItem[]) => void) | undefined
+  readonly onAct: ((id: string, index: number) => void) | undefined
+  readonly onRead: ((ids: readonly string[], read: boolean) => void) | undefined
+  readonly onReadAll: (() => void) | undefined
   readonly detailItem: string | undefined
   readonly showDetailCrumb: ShowDetailCrumb | undefined
   readonly links: InboxLinks
@@ -474,7 +511,7 @@ function Loaded({
   readonly onSelectVisible: (ids: readonly string[]) => void
   readonly onFocus: (id: string | undefined) => void
   readonly onNote: (author: InboxViewer, id: string, note: string) => void
-  readonly onDecide: (ids: readonly string[], decision: InboxDecisionName, withNote: boolean) => void
+  readonly onDecide: (ids: readonly string[], decision: InboxDecisionName, withNote: boolean, scope?: InboxAllowanceScope) => void
 }): ReactNode {
   const { view } = load
   const busy = deciding || load.refreshing
@@ -701,7 +738,11 @@ function Loaded({
           requestAnimationFrame(() => rowButtons.current.get(item.id)?.focus())
         },
       }}
-      onDecide={(decision) => { onDecide([item.id], decision, true) }}
+      onDecide={(decision, scope) => { onDecide([item.id], decision, true, scope) }}
+      onAnswer={onAnswer === undefined ? undefined : (answers) => { onAnswer(item.id, answers) }}
+      onAct={onAct === undefined ? undefined : (index) => { onAct(item.id, index) }}
+      onRead={onRead === undefined || item.notice !== undefined || item.review !== undefined || item.state !== 'open'
+        ? undefined : () => { onRead([item.id], !item.read) }}
     />
   )
 
@@ -722,9 +763,14 @@ function Loaded({
       <PageHeader
         title={t('page.title')}
         subtitle={waiting > 0 ? t('page.waiting', { count: waiting }) : t('page.caughtUp')}
-        actions={<Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
-          <IconRefreshOutlineRegular size={16} />
-        </Button>} />
+        actions={<>
+          {onReadAll !== undefined && view.items.some(item => !item.read && item.notice === undefined) && (
+            <Button variant="ghost" size="sm" onClick={onReadAll} disabled={busy}>{t('read.all')}</Button>
+          )}
+          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
+            <IconRefreshOutlineRegular size={16} />
+          </Button>
+        </>} />
       {load.failure === undefined ? null : failureNotice}
       {toasts}
       <div className={css.queueBar}>
@@ -943,7 +989,7 @@ function Row({
         {!selectable && <span className={css.kindTile} data-kind={item.kind}><KindIcon kind={item.kind} size={16} /></span>}
         <span className={css.text}>
           <span className={css.titleLine}>
-            {item.section === 'important' && <span className={css.unread} aria-hidden="true" />}
+            {!item.read && <span className={css.unread} role="img" aria-label={t('unread')} />}
             <span className={css.title} title={shownTitle(item, t)}>{shownTitle(item, t)}</span>
             <span className={css.time}>{formatTime(item.createdAt, day, locale)}</span>
           </span>
@@ -978,7 +1024,7 @@ function KindIcon({ kind, size }: { readonly kind: string; readonly size: number
 
 function Detail({
   item, day, locale, t, note, disabled, onNote, onDecide, navigation, links, onLeave,
-  reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel,
+  reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel, onAnswer, onAct, onRead,
 }: {
   readonly item: InboxRow
   readonly day: number
@@ -1000,7 +1046,10 @@ function Detail({
   readonly links: InboxLinks
   /** Close the page's own detail before another surface opens over it; absent inside the side peek. */
   readonly onLeave: (() => void) | undefined
-  readonly onDecide: (decision: InboxDecisionName) => void
+  readonly onDecide: (decision: InboxDecisionName, scope?: InboxAllowanceScope) => void
+  readonly onAnswer: ((answers: readonly InboxQuestionAnswerItem[]) => void) | undefined
+  readonly onAct: ((index: number) => void) | undefined
+  readonly onRead: (() => void) | undefined
 }): ReactNode {
   const actions = actionsFor(item)
   const limit = actions.length === 0 ? undefined : authorityKey(item.authority)
@@ -1041,7 +1090,16 @@ function Detail({
             <span className={css.detailStatus} data-state={item.state}>{t(state ?? 'state.open')}</span>
             {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
             {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
+            {item.decision !== undefined && <span>{item.decision.scope === undefined
+              ? t('decision.byPlain', { name: item.decision.by })
+              : t('decision.by', { name: item.decision.by, scope: t(`scope.${item.decision.scope}`) })}</span>}
           </div>
+          {item.riskNote !== undefined && <p className={css.field}>{item.riskNote}</p>}
+          {item.draft !== undefined && <div className={css.field}>
+            <span className={css.fieldName}>{item.draft.to.join(', ')}</span>
+            {item.draft.subject === undefined ? null : <strong>{item.draft.subject}</strong>}
+            <pre className={css.toolCallArguments}>{item.draft.body}</pre>
+          </div>}
           {shownBody(item, t).trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{shownBody(item, t)}</p>}
           {item.toolCall === undefined || item.plain === undefined ? null
             : <p className={css.preview}>{plainSentence(item, item.plain, t)}</p>}
@@ -1100,6 +1158,13 @@ function Detail({
                 disabled={disabled || reply.trim() === ''}>{t('reply.send')}</Button>
             </div>
           </form>}
+          {item.question !== undefined && <QuestionCard question={item.question} open={item.state === 'open'} t={t}
+            disabled={disabled || onAnswer === undefined} onAnswer={onAnswer} />}
+          {item.mirrored === true && item.state === 'open' && <p className={css.field}>{t('mirrored.note')}</p>}
+          {(item.actions ?? []).length > 0 && onAct !== undefined && <div className={css.reviewLink}>
+            {(item.actions ?? []).map(action => <Button key={action.index} variant="outline" size="sm" disabled={disabled}
+              onClick={() => { onAct(action.index) }}>{t('action.retry')}</Button>)}
+          </div>}
           {limit !== undefined && <p id="inbox-authority" className={css.field}>{t(limit)}</p>}
           {actions.length > 0 && <label className={css.noteLabel}>
             {t('note.label')}
@@ -1107,15 +1172,20 @@ function Detail({
           </label>}
         </div>
       </div>
-      {(actions.length > 0 || onLater || onSnooze || onReopen) && <div className={css.decisionBar}>
-        {actions.map(decision => <Button key={decision} type="button" size="sm"
-          variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled || !permits(item, decision)}
-          {...(permits(item, decision) ? {} : { 'aria-describedby': 'inbox-authority' })}
-          icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
-          onClick={() => { onDecide(decision) }}>
-          {t(actionKey(decision))}
-          <kbd aria-hidden="true">{String(actions.indexOf(decision) + 1)}</kbd>
-        </Button>)}
+      {(actions.length > 0 || onLater || onSnooze || onReopen || onRead) && <div className={css.decisionBar}>
+        {actions.map(decision => decision === 'approved' && item.toolCall !== undefined
+          ? <ApproveMenu key={decision} t={t} disabled={disabled || !permits(item, decision)}
+            describedBy={permits(item, decision) ? undefined : 'inbox-authority'} onApprove={(scope) => { onDecide(decision, scope) }} />
+          : <Button key={decision} type="button" size="sm"
+            variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled || !permits(item, decision)}
+            {...(permits(item, decision) ? {} : { 'aria-describedby': 'inbox-authority' })}
+            icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
+            onClick={() => { onDecide(decision) }}>
+            {t(actionKey(decision, item))}
+            <kbd aria-hidden="true">{String(actions.indexOf(decision) + 1)}</kbd>
+          </Button>)}
+        {onRead && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onRead}>
+          {t(item.read ? 'read.unmark' : 'read.mark')}</Button>}
         {onReopen && <Button variant="outline" size="sm" disabled={disabled} onClick={onReopen}>{t('decision.reopen')}</Button>}
         {onSnooze ? <LaterMenu t={t} disabled={disabled} open={laterMenuOpen} setOpen={setLaterMenuOpen} onPick={onSnooze} /> : onLater && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onLater}
           icon={<IconClockOutlineRegular size={14} />}>{laterLabel}<kbd aria-hidden="true">H</kbd></Button>}
@@ -1255,10 +1325,107 @@ function LaterMenu({ t, disabled, open, setOpen, onPick }: {
     }} />
 }
 
-function actionKey(decision: InboxDecisionName): 'action.approve' | 'action.reject' | 'action.done' {
+function actionKey(
+  decision: InboxDecisionName, item: Pick<InboxRow, 'review'>,
+): 'action.approve' | 'action.reject' | 'action.done' | 'review.accept' | 'review.rework' {
+  const review = item.review !== undefined
   switch (decision) {
-    case 'approved': return 'action.approve'
-    case 'rejected': return 'action.reject'
+    case 'approved': return review ? 'review.accept' : 'action.approve'
+    case 'rejected': return review ? 'review.rework' : 'action.reject'
     case 'done': return 'action.done'
   }
+}
+
+const SCOPE_KEYS = {
+  once: 'allow.once', session: 'allow.session', hour: 'allow.hour', always: 'allow.always',
+} as const satisfies Record<InboxAllowanceScope, InboxKey>
+
+/** Approve a tool call this time, with a menu of longer allowances that the Host stores and logs with every use. */
+function ApproveMenu({ t, disabled, describedBy, onApprove }: {
+  readonly t: InboxTranslate
+  readonly disabled: boolean
+  readonly describedBy: string | undefined
+  readonly onApprove: (scope: InboxAllowanceScope) => void
+}): ReactNode {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className={css.approveGroup}>
+      <Button type="button" size="sm" variant="accent" disabled={disabled} aria-describedby={describedBy}
+        icon={<IconCheckOutlineRegular size={14} />} onClick={() => { onApprove('once') }}>
+        {t('action.approve')}<kbd aria-hidden="true">1</kbd>
+      </Button>
+      <Menu open={open && !disabled} portal side="top" align="end" autoFocus onClose={() => { setOpen(false) }}
+        anchor={<Button type="button" size="sm" variant="accent" aria-label={t('allow.menu')} aria-haspopup="menu"
+          aria-expanded={open && !disabled} disabled={disabled} onClick={() => { setOpen(!open) }}>
+          <IconChevronDownOutlineRegular size={14} />
+        </Button>}
+        items={INBOX_ALLOWANCE_SCOPES.map(scope => ({ id: scope, label: t(SCOPE_KEYS[scope]) }))}
+        onSelect={(id) => {
+          setOpen(false)
+          const scope = INBOX_ALLOWANCE_SCOPES.find(value => value === id)
+          /* v8 ignore next -- The menu reports only the ids it was given. */
+          if (scope !== undefined) onApprove(scope)
+        }} />
+    </span>
+  )
+}
+
+/** One answer field per question: option buttons, and a free-text answer. Sending answers every question once. */
+function QuestionCard({ question, open, t, disabled, onAnswer }: {
+  readonly question: NonNullable<InboxRow['question']>
+  readonly open: boolean
+  readonly t: InboxTranslate
+  readonly disabled: boolean
+  readonly onAnswer: ((answers: readonly InboxQuestionAnswerItem[]) => void) | undefined
+}): ReactNode {
+  const [chosen, setChosen] = useState<Readonly<Record<string, readonly string[]>>>({})
+  const [custom, setCustom] = useState<Readonly<Record<string, string>>>({})
+  const answers = question.answers
+  if (!open && answers !== undefined) {
+    return <div className={css.field}><span className={css.fieldName}>{t('question.answered')}</span>
+      <ul>{question.questions.map((entry) => {
+        const given = answers.find(answer => answer.id === entry.id)
+        const text = [...given?.selected ?? [], ...given?.custom === undefined ? [] : [given.custom]].join(', ')
+        return <li key={entry.id}>{entry.question} {t('question.selected', { answer: text })}</li>
+      })}</ul></div>
+  }
+  const ready = question.questions.every(entry => (chosen[entry.id]?.length ?? 0) > 0 || (custom[entry.id] ?? '').trim() !== '')
+  return (
+    <form className={css.reply} onSubmit={(event) => {
+      event.preventDefault()
+      if (!ready) return
+      onAnswer?.(question.questions.map((entry) => {
+        const note = (custom[entry.id] ?? '').trim()
+        return { id: entry.id, selected: chosen[entry.id] ?? [], ...(note === '' ? {} : { custom: note }) }
+      }))
+    }}>
+      {question.questions.map(entry => (
+        <fieldset key={entry.id} className={css.field} disabled={disabled}>
+          <legend>{entry.header === undefined ? entry.question : `${entry.header}: ${entry.question}`}</legend>
+          {entry.detail === undefined ? null : <p>{entry.detail}</p>}
+          {(entry.options ?? []).map(option => (
+            <label key={option.label}>
+              <input type={entry.multiSelect === true ? 'checkbox' : 'radio'} name={`inbox-question-${entry.id}`}
+                checked={chosen[entry.id]?.includes(option.label) === true}
+                onChange={() => {
+                  setChosen((current) => {
+                    const now = current[entry.id] ?? []
+                    const next = entry.multiSelect === true
+                      ? now.includes(option.label) ? now.filter(label => label !== option.label) : [...now, option.label]
+                      : [option.label]
+                    return { ...current, [entry.id]: next }
+                  })
+                }} />
+              {option.label}{option.description === undefined ? null : ` (${option.description})`}
+            </label>
+          ))}
+          <input type="text" aria-label={`${t('question.other')}: ${entry.question}`} value={custom[entry.id] ?? ''}
+            placeholder={t('question.other')} onChange={(event) => { setCustom(current => ({ ...current, [entry.id]: event.target.value })) }} />
+        </fieldset>
+      ))}
+      <div className={css.replyActions}>
+        <Button type="submit" variant="accent" size="sm" disabled={disabled || !ready}>{t('question.send')}</Button>
+      </div>
+    </form>
+  )
 }

@@ -56,7 +56,7 @@ const SETTLED_STATES = INBOX_ITEM_STATES.filter(state => state !== 'open')
 const SYSTEM_ALERT_ID = /^system-alert:([a-z][a-z0-9-]*):./u
 
 /** Host services the controller reads. Home's plugin inject already provides them. */
-export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember', 'agents', 'userQuestions'] as const
+export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember', 'agents'] as const
 
 /** Marks a refusal for lost authority so the batch reports it apart from an absent item. */
 class InboxDecisionRoleRequired extends Error {
@@ -331,7 +331,8 @@ export class InboxController extends TypertRemoteService {
       id, answer, actor,
       (call, delivered) => {
         const agent = this.ctx.agents.get(call.sessionId)
-        return agent !== undefined && this.ctx.userQuestions.answer(agent, call.callId, delivered)
+        // The service is optional: without it no Session can wait for an answer, so the question is closed.
+        return agent !== undefined && this.ctx.get('userQuestions')?.answer(agent, call.callId, delivered) === true
       },
       authorize,
     ))
@@ -599,8 +600,9 @@ export class InboxController extends TypertRemoteService {
  */
 function boundRows(rows: readonly InboxRow[], limit: number): { readonly items: InboxRow[]; readonly dropped: boolean } {
   const newest = rows.toSorted((left, right) => right.createdAt - left.createdAt)
-  const decisions = newest.filter(row => row.state === 'open' && isDecisionKind(row.kind))
-  const others = newest.filter(row => row.state === 'open' && !isDecisionKind(row.kind))
+  const waiting = (row: InboxRow): boolean => row.state === 'open' && (isDecisionKind(row.kind) || row.kind === 'question')
+  const decisions = newest.filter(waiting)
+  const others = newest.filter(row => row.state === 'open' && !waiting(row))
     .slice(0, Math.max(0, limit - decisions.length))
   const cleared = newest.filter(row => row.state !== 'open')
     .slice(0, Math.max(0, limit - decisions.length - others.length))

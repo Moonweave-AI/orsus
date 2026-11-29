@@ -167,7 +167,7 @@ describe('home browser plugin', () => {
 
   it('updates the sidebar count after an Inbox decision and withdraws it with member access', async () => {
     const first: InboxRow = {
-      id: 'first', kind: 'approval', title: 'Approve the first item', body: '', section: 'important', storedSection: 'approval',
+      id: 'first', kind: 'approval', title: 'Approve the first item', body: '', section: 'important', storedSection: 'approval', read: false,
       state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
     }
     const { runtime, setMemberAccess } = await setup(false, [first, { ...first, id: 'second', title: 'Approve the second item' }])
@@ -191,7 +191,7 @@ describe('home browser plugin', () => {
 
   it('keeps an approval from a closed side peek in the shell overlay until it is sent', async () => {
     const waiting: InboxRow = {
-      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval',
+      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval', read: false,
       state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
     }
     const { runtime, sidePeek, handle } = await setup(false, [waiting])
@@ -302,7 +302,7 @@ describe('home browser plugin', () => {
 
   it('opens an Inbox item from Home in the side peek', async () => {
     const item: InboxRow = {
-      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: 'Body', section: 'important', storedSection: 'approval',
+      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: 'Body', section: 'important', storedSection: 'approval', read: false,
       state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
     }
     const { runtime, sidePeek } = await setup(false, [item])
@@ -363,7 +363,7 @@ describe('home browser plugin', () => {
     it('opens task previews from the calendar and Home, and counts a Home decision', async () => {
       const { services } = shell()
       const waiting: InboxRow = {
-        id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval',
+        id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval', read: false,
         state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
       }
       const { runtime, sidePeek, scripted } = await setup(false, [waiting], services, {
@@ -403,13 +403,13 @@ describe('home browser plugin', () => {
     it('links Inbox notices to a task preview and failed runs to Automations', async () => {
       const base: InboxRow = {
         id: 'space-notice:a', kind: 'assignment', title: 'Prepare the brief', body: '', section: 'important',
-        storedSection: 'assignment', state: 'open', from: '', fromAgent: false, createdAt: 0, basis: {},
+        storedSection: 'assignment', read: false, state: 'open', from: '', fromAgent: false, createdAt: 0, basis: {},
         notice: { spaceId: 'space-1', pageId: 'page-a', task: true },
       }
       const { notice: _notice, ...stored } = base
       const failed: InboxRow = {
         ...stored, id: 'system-alert:automations:run-1', kind: 'alert', alertSource: 'automations',
-        title: 'Digest failed', storedSection: 'alert',
+        title: 'Digest failed', storedSection: 'alert', read: false,
       }
       const { selectPanel, services } = shell()
       const { runtime, sidePeek } = await setup(false, [base, failed], services)

@@ -85,6 +85,7 @@ interface Options {
   readonly runs?: readonly { id: string; taskPageId: string; phase: string; attempt: number; revision: number }[]
   readonly agentsGet?: (sessionId: string) => unknown
   readonly answerReturns?: boolean
+  readonly withoutQuestions?: boolean
   readonly schedule?: unknown
 }
 
@@ -229,7 +230,7 @@ function fixture(options: Options = {}) {
   const markAllRead = vi.fn(async (_principal: string) => 3)
   ctx.provide('agents', { get: options.agentsGet ?? (() => ({ id: 'agent' })) } as never)
   const userAnswer = vi.fn(() => options.answerReturns ?? true)
-  ctx.provide('userQuestions', { answer: userAnswer } as never)
+  if (options.withoutQuestions !== true) ctx.provide('userQuestions', { answer: userAnswer } as never)
   if (options.schedule !== undefined) ctx.provide('schedule', options.schedule as never)
   ctx.provide('humanInbox', {
     ...mutations, answerQuestion, performAction, setRead, markAllRead, list, decide, get: (id: string) => stored.get(id),
@@ -883,6 +884,9 @@ describe('answers, actions and read flags', () => {
       .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
     const gone = fixture({ items: [asked], agentsGet: () => undefined })
     await expect(gone.controller.answer({ id: 'ask', answers: [{ id: 'q1', selected: [] }] }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
+    const bare = fixture({ items: [asked], withoutQuestions: true })
+    await expect(bare.controller.answer({ id: 'ask', answers: [{ id: 'q1', selected: [] }] }, signal()))
       .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
     await expect(closed.controller.answer({ id: 'ask', answers: [] }, signal()))
       .rejects.toMatchObject({ code: 'inbox/invalid-request', details: { reason: 'answers' } })

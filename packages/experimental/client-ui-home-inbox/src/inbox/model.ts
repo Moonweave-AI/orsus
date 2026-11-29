@@ -10,7 +10,7 @@ export type InboxTranslate = TranslateNS<typeof NS>
 
 /** Inbox presentation order. Unknown types follow the named groups. */
 export const INBOX_KIND_KEYS = [
-  'kind.approval', 'kind.requisition', 'kind.proposal', 'kind.draft', 'kind.alert', 'kind.automationFailure', 'kind.mention',
+  'kind.approval', 'kind.question', 'kind.requisition', 'kind.proposal', 'kind.draft', 'kind.alert', 'kind.automationFailure', 'kind.mention',
   'kind.assignment', 'kind.reminder', 'kind.brief', 'kind.unknown',
 ] as const satisfies readonly InboxKey[]
 
@@ -35,7 +35,9 @@ export function authorityKey(
  * @returns the dictionary key for the notice.
  */
 export function refusalKey(report: InboxDecisionReport): InboxKey {
-  return report.failed.some(failure => failure.code === 'role-required') ? 'error.roleRequired' : 'error.decide'
+  if (report.failed.some(failure => failure.code === 'role-required')) return 'error.roleRequired'
+  if (report.failed.some(failure => failure.code === 'question-closed')) return 'error.questionClosed'
+  return report.failed.some(failure => failure.code === 'action-failed') ? 'error.action' : 'error.decide'
 }
 
 /** A translated failure notice. */

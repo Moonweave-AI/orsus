@@ -20,7 +20,7 @@ afterEach(() => {
 
 const ITEM: InboxRow = {
   id: 'a1', kind: 'approval', title: 'Approve the call', body: 'Body', section: 'important',
-  storedSection: 'approval', state: 'open', from: 'Ada', fromAgent: false, createdAt: GENERATED_AT - 1000, basis: {},
+  storedSection: 'approval', read: false, state: 'open', from: 'Ada', fromAgent: false, createdAt: GENERATED_AT - 1000, basis: {},
   authority: { canApprove: false, canReject: true, limit: 'authorizer' },
 }
 

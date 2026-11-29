@@ -29,7 +29,7 @@ function row(patch: Omit<Partial<InboxRow>, 'expiresAt'> & { readonly expiresAt?
   const expiresAt = 'expiresAt' in patch ? given : GENERATED_AT + 3_600_000
   const item: InboxRow = {
     id: 'a1', kind: 'approval', title: 'Approve the purchase', body: 'Line one\nLine two\nLine three',
-    section: 'important', storedSection: 'approval', state: 'open', from: 'Analyst', fromAgent: true,
+    section: 'important', storedSection: 'approval', read: false, state: 'open', from: 'Analyst', fromAgent: true,
     createdAt: GENERATED_AT - 1000,
     basis: { trigger: 'feed:1', triage: 'act', facts: ['f1', 'f2'], diff: '-a\n+b' },
     ...rest,
@@ -87,9 +87,9 @@ describe('reading', () => {
     }),
     row({
       id: 'm1', kind: 'mention', title: 'You were mentioned', section: 'other',
-      storedSection: 'mention', basis: {}, expiresAt: undefined,
+      storedSection: 'mention', read: false, basis: {}, expiresAt: undefined,
     }),
-    row({ id: 'l1', kind: 'approval', title: 'Read later', section: 'later', storedSection: 'later', basis: {}, expiresAt: undefined }),
+    row({ id: 'l1', kind: 'approval', title: 'Read later', section: 'later', storedSection: 'later', read: false, basis: {}, expiresAt: undefined }),
     row({ id: 'c1', kind: 'approval', title: 'Already decided', section: 'cleared', state: 'approved', basis: {}, expiresAt: undefined }),
     row({ id: 'u1', kind: 'custom', title: 'Unknown kind', section: 'other', state: 'rejected', basis: {}, expiresAt: undefined }),
   ]

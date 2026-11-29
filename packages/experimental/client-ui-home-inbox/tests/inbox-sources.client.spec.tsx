@@ -20,20 +20,20 @@ afterEach(() => {
 function row(patch: Partial<InboxRow> = {}): InboxRow {
   return {
     id: 'space-notice:a', kind: 'assignment', title: 'Prepare the brief', body: 'Launch brief', section: 'other',
-    storedSection: 'assignment', state: 'open', from: '', fromAgent: false, createdAt: GENERATED_AT - 1000, basis: {},
+    storedSection: 'assignment', read: false, state: 'open', from: '', fromAgent: false, createdAt: GENERATED_AT - 1000, basis: {},
     notice: { spaceId: 'space-1', pageId: 'page-a', task: true }, ...patch,
   }
 }
 
 const mention = () => row({
-  id: 'space-notice:m', kind: 'mention', title: 'Ada mentioned you', body: 'Design notes', storedSection: 'mention',
+  id: 'space-notice:m', kind: 'mention', title: 'Ada mentioned you', body: 'Design notes', storedSection: 'mention', read: false,
   notice: { spaceId: 'space-1', pageId: 'page-m', task: false },
 })
 
 const failedRun = (): InboxRow => {
   const { notice: _notice, ...rest } = row({
     id: 'system-alert:automations:run-1', kind: 'alert', alertSource: 'automations', title: 'Digest',
-    body: 'webhook: refused', section: 'important', storedSection: 'alert',
+    body: 'webhook: refused', section: 'important', storedSection: 'alert', read: false,
   })
   return rest
 }
