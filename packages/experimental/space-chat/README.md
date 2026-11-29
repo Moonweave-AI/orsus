@@ -27,7 +27,7 @@ Channels can carry a topic. Messages keep the resident and native Session identi
 <a id="use-this-package"></a>
 ## Use this package
 
-A group has a name, a stated outcome, and a lead agent: a message without a mention goes to the lead, `@agent` and replies go to the named or quoted agent, handoffs between agents are derived from bus threads and stop at `maxHandoffHops`, and approvals, secrets, and drafts never enter a group. `maxGroupRecipients` (2 to 12, default 6) caps recipients. Pin and hide flags are stored per member in `chat_preference`.
+A group has a name, a stated outcome, and a lead agent: a message without a mention goes to the lead, `@agent` and replies go to the named or quoted agent, handoffs between agents are derived from bus threads and stop at `maxHandoffHops`, and approvals, secrets, and drafts never enter a group. `maxGroupRecipients` (2 to 12, default 6) caps recipients. A group's `replyMode` (`lead` or `mention`) decides who answers a message that names nobody, and its `maxHops` lowers the handoff cap. A deleted group stays restorable for `groupRetentionDays` (1 to 365, default 30). Pin, hide, and mute flags are stored per member in `chat_preference`.
 
 Mount this package with `ctx.residents`, `ctx.agentBus`, and `ctx.storageDomain`. `ctx.duties` and `ctx.spaceRegistry` are optional.
 
@@ -55,6 +55,10 @@ The package has no config fields.
 | `reassign(messageId, owner, actor)` | Sends `handoff` on the mirrored thread and changes the linked agent task owner. Reports `taskWrite: 'failed'` when the send succeeded but the task write did not. |
 | `freeze(messageId, reason, actor)` | Freezes the mirrored bus thread. |
 | `escalate(messageId, actor)` | Sends `escalate` on the mirrored thread. |
+| `removeMember(channelId, member, actor)` | Removes a member of a group, freezes the open handoffs that involved them, and returns the group with the cancelled handoffs. |
+| `leaveGroup(channelId, actor)` | A member leaves; their history up to leaving stays readable and later posts are refused. |
+| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | Only the creator deletes a group softly. It stays restorable for `groupRetentionDays`, then `purgeExpiredGroups` removes it at start. |
+| `editMessage`, `deleteMessage`, `restoreMessage`, `toggleReaction`, `setPinned` | Edit or delete the author's own message with a tombstone that can be restored, react with an emoji, and pin for the channel. |
 | `projectEnvelope(envelope)` | Mirrors a stored envelope into projecting channels. The plugin registers this on `agentBus.onEnvelope`. |
 | `stop()` | Rejects later calls. |
 

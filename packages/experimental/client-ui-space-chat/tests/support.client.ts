@@ -32,6 +32,8 @@ export function channel(patch: Patch<ChatChannelView> = {}): ChatChannelView {
     unreadCount: 0,
     pinned: false,
     hidden: false,
+    muted: false,
+    readOnly: false,
     ...patch,
   })
 }
@@ -53,7 +55,8 @@ export function message(patch: Patch<ChatMessageView> = {}): ChatMessageView {
 
 export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
   return {
-    generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], maxGroupRecipients: 6, contacts: [], channels: [channel()], ...patch,
+    generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], maxGroupRecipients: 6, maxHandoffHops: 8,
+    groupRetentionDays: 30, deleted: [], contacts: [], channels: [channel()], ...patch,
   }
 }
 
@@ -85,10 +88,10 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     openDirect: vi.fn<SpaceChatPort['openDirect']>(patch.openDirect
       ?? (() => Promise.resolve(ok(channel({ id: 'chan-dm', name: ANALYST.name, kind: 'dm', scopeKind: 'dm', members: [ME, ANALYST] }))))),
     createGroup: vi.fn<SpaceChatPort['createGroup']>(patch.createGroup
-      ?? (() => Promise.resolve(ok(channel({ id: 'chan-group', kind: 'group', scopeKind: 'group', group: { outcome: 'Ship', leadId: ANALYST.id } }))))),
+      ?? (() => Promise.resolve(ok(channel({ id: 'chan-group', kind: 'group', scopeKind: 'group', group: { outcome: 'Ship', leadId: ANALYST.id, replyMode: 'lead', maxHops: 8, createdById: VIEWER } }))))),
     updateGroup: vi.fn<SpaceChatPort['updateGroup']>(patch.updateGroup ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
     addMember: vi.fn<SpaceChatPort['addMember']>(patch.addMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
-    removeMember: vi.fn<SpaceChatPort['removeMember']>(patch.removeMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
+    removeMember: vi.fn<SpaceChatPort['removeMember']>(patch.removeMember ?? (() => Promise.resolve(ok({ channel: channel({ kind: 'group', scopeKind: 'group' }), cancelledHandoffs: 0 })))),
     setPreference: vi.fn<SpaceChatPort['setPreference']>(patch.setPreference ?? (() => Promise.resolve(ok({ pinned: true, hidden: false })))),
     linkSession: vi.fn<SpaceChatPort['linkSession']>(patch.linkSession
       ?? (() => Promise.resolve(ok({ sessionId: 'sess-new', linkedAt: GENERATED_AT, by: ME })))),
@@ -96,6 +99,15 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     stopHandoff: vi.fn<SpaceChatPort['stopHandoff']>(patch.stopHandoff ?? (() => Promise.resolve(ok({ threadId: 'thread-1', threadState: 'frozen' as const })))),
     searchMessages: vi.fn<SpaceChatPort['searchMessages']>(patch.searchMessages ?? (() => Promise.resolve(ok({ items: [], hasMore: false })))),
     workContext: vi.fn<SpaceChatPort['workContext']>(patch.workContext ?? (() => Promise.resolve(ok({ prompt: '[CHAT CONTEXT]\n\n' })))),
+    leaveGroup: vi.fn<SpaceChatPort['leaveGroup']>(patch.leaveGroup
+      ?? (() => Promise.resolve(ok({ channel: channel({ kind: 'group', scopeKind: 'group', readOnly: true }), cancelledHandoffs: 0 })))),
+    deleteGroup: vi.fn<SpaceChatPort['deleteGroup']>(patch.deleteGroup ?? (() => Promise.resolve(ok({ deletedAt: GENERATED_AT })))),
+    restoreGroup: vi.fn<SpaceChatPort['restoreGroup']>(patch.restoreGroup ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
+    editMessage: vi.fn<SpaceChatPort['editMessage']>(patch.editMessage ?? (() => Promise.resolve(ok(message())))),
+    deleteMessage: vi.fn<SpaceChatPort['deleteMessage']>(patch.deleteMessage ?? (() => Promise.resolve(ok(message({ deleted: { by: ME, at: GENERATED_AT } }))))),
+    restoreMessage: vi.fn<SpaceChatPort['restoreMessage']>(patch.restoreMessage ?? (() => Promise.resolve(ok(message())))),
+    reactMessage: vi.fn<SpaceChatPort['reactMessage']>(patch.reactMessage ?? (() => Promise.resolve(ok(message())))),
+    pinMessage: vi.fn<SpaceChatPort['pinMessage']>(patch.pinMessage ?? (() => Promise.resolve(ok(message({ pinned: { by: ME, at: GENERATED_AT } }))))),
     markRead: vi.fn<SpaceChatPort['markRead']>(patch.markRead ?? (() => Promise.resolve(ok({ unreadCount: 0 })))),
     listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [] })))),
     getAttachment: vi.fn<SpaceChatPort['getAttachment']>(patch.getAttachment ?? (() => Promise.resolve(invalid()))),

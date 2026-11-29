@@ -12,6 +12,7 @@ import type {
   ChatTimeline, ChatTimelineRequest, ChatOpenDirectRequest, ChatWorkContext, ChatWorkContextRequest,
   ChatCreateGroupRequest, ChatGroupMemberRequest, ChatPreference, ChatPreferenceRequest, ChatSearchRequest, ChatSearchResult,
   ChatStopHandoffRequest, ChatStopRequest, ChatStopResult, ChatUpdateGroupRequest, ChatLinkedSessionView, ChatLinkSessionRequest,
+  ChatDetachResult, ChatEditMessageRequest, ChatGroupRequest, ChatMessageRequest, ChatMessageView, ChatPinRequest, ChatReactRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -48,7 +49,7 @@ export interface SpaceChatPort {
   createGroup(request: ChatCreateGroupRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
 
   /**
-   * Change a group's name, outcome, or lead.
+   * Change a group's name, outcome, lead, reply mode, or handoff cap.
    * @param request - group and changed fields.
    * @param signal - cancels the call before the change is stored.
    * @returns the group after the change, or the failure.
@@ -64,15 +65,79 @@ export interface SpaceChatPort {
   addMember(request: ChatGroupMemberRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
 
   /**
-   * Remove a member from a group.
+   * Remove a member from a group and freeze the open handoffs that involved them.
    * @param request - group and member.
    * @param signal - cancels the call before the removal is stored.
-   * @returns the group after the change, or the failure.
+   * @returns the group after the change and the number of frozen handoffs, or the failure.
    */
-  removeMember(request: ChatGroupMemberRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+  removeMember(request: ChatGroupMemberRequest, signal?: AbortSignal): Promise<RemoteResult<ChatDetachResult>>
 
   /**
-   * Pin, unpin, hide, or unhide a conversation for the signed-in member.
+   * Leave a group; the history up to leaving stays readable.
+   * @param request - the group.
+   * @param signal - cancels the call before the member is removed.
+   * @returns the read-only group and the number of frozen handoffs, or the failure.
+   */
+  leaveGroup(request: ChatGroupRequest, signal?: AbortSignal): Promise<RemoteResult<ChatDetachResult>>
+
+  /**
+   * Delete a group the member created. It stays restorable for the configured retention.
+   * @param request - the group.
+   * @param signal - cancels the call before the group is deleted.
+   * @returns the deletion time, or the failure.
+   */
+  deleteGroup(request: ChatGroupRequest, signal?: AbortSignal): Promise<RemoteResult<{ readonly deletedAt: number }>>
+
+  /**
+   * Restore a deleted group the member created, inside its retention.
+   * @param request - the group.
+   * @param signal - cancels the call before the group is restored.
+   * @returns the restored group, or the failure.
+   */
+  restoreGroup(request: ChatGroupRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Replace the text of the member's own message.
+   * @param request - message and new text.
+   * @param signal - cancels the call before the edit is stored.
+   * @returns the edited message, or the failure.
+   */
+  editMessage(request: ChatEditMessageRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMessageView>>
+
+  /**
+   * Delete a message: a tombstone replaces it until it is restored.
+   * @param request - the message.
+   * @param signal - cancels the call before the deletion is stored.
+   * @returns the tombstone, or the failure.
+   */
+  deleteMessage(request: ChatMessageRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMessageView>>
+
+  /**
+   * Undo a message deletion.
+   * @param request - the deleted message.
+   * @param signal - cancels the call before the restore is stored.
+   * @returns the restored message, or the failure.
+   */
+  restoreMessage(request: ChatMessageRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMessageView>>
+
+  /**
+   * Add the member's reaction to a message, or remove it when it exists.
+   * @param request - message and emoji.
+   * @param signal - cancels the call before the reaction is stored.
+   * @returns the message after the change, or the failure.
+   */
+  reactMessage(request: ChatReactRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMessageView>>
+
+  /**
+   * Pin or unpin a message for the whole conversation.
+   * @param request - message and target state.
+   * @param signal - cancels the call before the pin is stored.
+   * @returns the message after the change, or the failure.
+   */
+  pinMessage(request: ChatPinRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMessageView>>
+
+  /**
+   * Pin, unpin, hide, unhide, mute, or unmute a conversation for the signed-in member.
    * @param request - conversation and flags.
    * @param signal - cancels the call before the flags are stored.
    * @returns the stored flags, or the failure.
@@ -103,8 +168,8 @@ export interface SpaceChatPort {
   linkSession(request: ChatLinkSessionRequest, signal?: AbortSignal): Promise<RemoteResult<ChatLinkedSessionView>>
 
   /**
-   * Search messages of every conversation the member belongs to.
-   * @param request - query text.
+   * Search messages of every conversation the member belongs to, or of one.
+   * @param request - query text, optional conversation, and optional cursor of an earlier page.
    * @param signal - cancels the search.
    * @returns the newest matches, or the failure.
    */

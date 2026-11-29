@@ -9,7 +9,7 @@ import { memberRefSchema } from '@moonweaveai/dsh-experimental-agent-bus'
 import { CircleId, EnvelopeId } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, ChannelId, ChatAttachmentId, ChatMessageId,
+  CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, CHAT_REPLY_MODES, ChannelId, ChatAttachmentId, ChatMessageId,
 } from './types.ts'
 import type { ChatChannel, ChatMessage, ChatPreference, ChatRef, ChatSessionLink } from './types.ts'
 
@@ -25,6 +25,8 @@ const chatRefSchema: z.ZodType<ChatRef> = z.object({
   id: z.string().min(1),
 })
 
+const tombstone = z.object({ by: memberRefSchema, at: epochMs })
+
 /** Durable-row schema of one `chat_channel` record. */
 export const chatChannelSchema: z.ZodType<ChatChannel> = z.object({
   id: channelId,
@@ -39,7 +41,12 @@ export const chatChannelSchema: z.ZodType<ChatChannel> = z.object({
     name: z.string().trim().min(1).max(80),
     outcome: z.string().trim().min(1).max(280),
     lead: residentId,
+    replyMode: z.enum(CHAT_REPLY_MODES).optional(),
+    maxHops: z.number().int().min(1).optional(),
+    createdBy: memberRefSchema.optional(),
   }).optional(),
+  left: z.array(z.object({ member: memberRefSchema, at: epochMs })).optional(),
+  deletedAt: epochMs.optional(),
 })
 
 /** Durable-row schema of one `chat_message` record. Timestamps are epoch milliseconds. */
@@ -58,6 +65,11 @@ export const chatMessageSchema: z.ZodType<ChatMessage> = z.object({
   envelopeId: envelopeId.optional(),
   createdAt: epochMs,
   editedAt: epochMs.optional(),
+  edits: z.array(z.object({ content: z.string(), at: epochMs })).optional(),
+  route: z.array(residentId).optional(),
+  reactions: z.array(z.object({ emoji: z.string().min(1), by: memberRefSchema })).optional(),
+  pinned: tombstone.optional(),
+  deleted: tombstone.optional(),
 }).refine(value => value.content.length > 0 || (value.attachments?.length ?? 0) > 0 || (value.referenceUrls?.length ?? 0) > 0,
   'a chat message needs text, an attachment, or a content reference')
 
@@ -70,7 +82,10 @@ export const chatChannelDomainSpec = defineDomain({
   },
 })
 
-/** Version 2 adds the optional `group` field. Version 1 rows have none and remain valid. */
+/**
+ * Version 2 adds the optional `group` field. Version 1 rows have none and remain valid. Later optional fields
+ * (`group.replyMode`, `group.maxHops`, `group.createdBy`, `left`, `deletedAt`) keep version 2: absent means the earlier behavior.
+ */
 export const chatChannelMigration = {
   fromVersion: 1,
   prepare: () => [],
@@ -118,7 +133,9 @@ export const chatLinkDomainSpec = defineDomain({
 })
 
 /** Durable-row schema of one member's list preference for one channel. */
-export const chatPreferenceSchema: z.ZodType<ChatPreference> = z.object({ pinned: z.boolean(), hidden: z.boolean() })
+export const chatPreferenceSchema: z.ZodType<ChatPreference> = z.object({
+  pinned: z.boolean(), hidden: z.boolean(), muted: z.boolean().optional(),
+})
 
 /** Per-member pinned and hidden flags, keyed by the channel and principal as in `chat_read`. */
 export const chatPreferenceDomainSpec = defineDomain({

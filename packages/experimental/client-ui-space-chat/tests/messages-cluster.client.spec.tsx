@@ -22,7 +22,7 @@ type Port = ReturnType<typeof port>
 const THIRD = { kind: 'agent' as const, id: 'res-third', name: 'Third' }
 const group = (patch: Parameters<typeof channel>[0] = {}) => channel({
   id: 'chan-g', name: 'Release', kind: 'group', scopeKind: 'group', projection: false, members: [ME, ANALYST, BUILDER],
-  group: { outcome: 'Ship the release', leadId: ANALYST.id }, ...patch,
+  group: { outcome: 'Ship the release', leadId: ANALYST.id, replyMode: 'lead', maxHops: 8, createdById: 'principal-me' }, ...patch,
 })
 const dm = (patch: Parameters<typeof channel>[0] = {}) => channel({
   id: 'chan-dm', name: 'Builder', kind: 'dm', scopeKind: 'dm', projection: false, members: [ME, BUILDER], ...patch,
@@ -264,10 +264,10 @@ describe('group conversation', () => {
 
   it('edits the outcome and lead, adds and removes members, and opens a linked session', async () => {
     const withThird = group({ members: [ME, ANALYST, BUILDER, THIRD] })
-    const updates = [() => Promise.resolve(ok(group({ group: { outcome: 'Ship it', leadId: ANALYST.id } }))),
-      () => Promise.resolve(ok(group({ group: { outcome: 'Ship it', leadId: BUILDER.id } })))]
+    const updates = [() => Promise.resolve(ok(group({ group: { outcome: 'Ship it', leadId: ANALYST.id, replyMode: 'lead', maxHops: 8, createdById: 'principal-me' } }))),
+      () => Promise.resolve(ok(group({ group: { outcome: 'Ship it', leadId: BUILDER.id, replyMode: 'lead', maxHops: 8, createdById: 'principal-me' } })))]
     const adds = [() => Promise.resolve(rejected('members-invalid')), () => Promise.resolve(ok(withThird))]
-    const removes = [() => Promise.reject(new Error('offline')), () => Promise.resolve(ok(group()))]
+    const removes = [() => Promise.reject(new Error('offline')), () => Promise.resolve(ok({ channel: group(), cancelledHandoffs: 2 }))]
     const scripted = grouped({
       updateGroup: () => updates.shift()?.() ?? Promise.resolve(internal()),
       addMember: () => adds.shift()?.() ?? Promise.resolve(internal()),

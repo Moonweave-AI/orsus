@@ -16,6 +16,9 @@ const EXCLUDED: Readonly<Record<string, string>> = {
   'chatPage/updateGroup': 'Edits shared group settings. No peer-allowed channel operation edits membership or settings, so it stays local.',
   'chatPage/addMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
   'chatPage/removeMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
+  'chatPage/leaveGroup': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
+  'chatPage/deleteGroup': 'Deletes a group for every member. No peer-allowed channel operation does this, so it stays local.',
+  'chatPage/restoreGroup': 'Restores a group for every member. No peer-allowed channel operation does this, so it stays local.',
   'automationsPage/readProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
   'automationsPage/decideProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
 }

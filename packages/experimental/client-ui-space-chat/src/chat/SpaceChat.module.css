@@ -730,3 +730,5 @@ button.freezeConfirm:active:not(:disabled) { background: var(--dsx-danger); colo
 @container (width < 900px) {
   :global([data-rightbar-collapsed]:not([data-rightbar-fullscreen])) .composerArea { padding-inline-end: 80px; }
 }
+
+.deletedName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-text-muted); }

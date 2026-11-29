@@ -28,7 +28,7 @@ export { frameChatMessage, frameChatContext, chatSource } from './frame.ts'
 export type { ChatContextMessage, ChatContextSource, ChatGroupFrame } from './frame.ts'
 export { spaceRegistryTaskStore } from './task-store.ts'
 export type { SpaceTaskHost } from './task-store.ts'
-export { SpaceChat, escalateTarget } from './service.ts'
+export { SpaceChat, escalateTarget, groupCreator } from './service.ts'
 export type { SpaceChatLimits } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -50,6 +50,8 @@ export interface Config {
   readonly maxGroupRecipients: number
   /** Agent envelopes in one handoff thread before it shows as capped and is frozen. */
   readonly maxHandoffHops: number
+  /** Days a deleted group stays restorable before it is permanently removed. */
+  readonly groupRetentionDays: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -59,6 +61,7 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   maxGroupRecipients: z.number().step(1).min(2).max(12).default(6),
   maxHandoffHops: z.number().step(1).min(1).max(20).default(4),
+  groupRetentionDays: z.number().step(1).min(1).max(365).default(30),
 })
 
 /**
@@ -72,6 +75,7 @@ export function assertSpaceChatConfig(config: Config): void {
   }
   check('maxGroupRecipients', config.maxGroupRecipients, 2, 12)
   check('maxHandoffHops', config.maxHandoffHops, 1, 20)
+  check('groupRetentionDays', config.groupRetentionDays, 1, 365)
 }
 
 /**
@@ -165,9 +169,10 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     () => ctx.get('duties'),
     (error) => { ctx.logger.error(error) },
     preferences,
-    { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops },
+    { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops, groupRetentionDays: config.groupRetentionDays },
     links,
   )
+  await chat.purgeExpiredGroups()
   ctx.effect(function* () {
     yield ctx.agentBus.onEnvelope((envelope) => {
       watchProjection(item => chat.projectEnvelope(item), envelope, (error) => {

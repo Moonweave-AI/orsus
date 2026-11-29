@@ -1346,13 +1346,13 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...automationsInject, ...appCenterInject])`
+- `inject`: `...new Set([...goalsInject, ...metricsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:29`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, the editor under `automations`, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & AutomationsControllerConfig & AppCenterControllerConfig
+/** Goals Space binding, the work metrics due window, the editor under `automations`, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1360,18 +1360,13 @@ export interface GoalsConfig {
   readonly spaceId: string
 }
 
-/** Dashboard tunables after validation. */
-export interface DashboardsConfig {
-  /** Most cards stored in one dashboard. */
-  readonly maxCards: number
-  /** Longest title, id, author, or source id. */
-  readonly maxTitleLength: number
-  /** Longest agent-summary body. */
-  readonly maxSummaryLength: number
-  /** Most source pages on one agent-summary card. */
-  readonly maxSources: number
-  /** Most readable tasks aggregated into one response. */
-  readonly taskSampleLimit: number
+/** Tunables of the work metrics, set under `workMetrics` in the plugin configuration. */
+export interface WorkMetricsConfig {
+  /** Due-task window of the work metrics. */
+  readonly workMetrics: {
+    /** A dated task counts as upcoming when it is due within this many hours; overdue tasks always count. */
+    readonly dueWindowHours: number
+  }
 }
 
 /** Plugin configuration of this controller after defaults are applied. */
@@ -1482,8 +1477,6 @@ export interface PlannerConfig {
 
 /** Tunables of the Home page data, set under `home` in the plugin configuration. */
 export interface HomeConfig {
-  /** Tasks due within this many hours, and overdue tasks, count as due. */
-  dueWindowHours: number
   /** Most due tasks returned. */
   dueTaskLimit: number
   /** Most awaiting items returned; `awaitingTotal` still counts all. */
@@ -1497,6 +1490,8 @@ export interface HomeConfig {
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
+  /** Minutes before an open decision expires within which a new agent request raises a toast. */
+  urgentWithinMinutes: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
@@ -2057,6 +2052,8 @@ export interface Config {
   maxHistory: number
   /** Most participants one objective may list. */
   maxParticipantsPerObjective: number
+  /** Most linked projects one objective may list. */
+  maxProjectsPerObjective: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
@@ -2237,11 +2234,18 @@ export interface AgentDefaults {
 ## `@moonweaveai/dsh-experimental-space-chat`
 
 - `inject`: `storageDomain` · `residents` · `agentBus`
-- `source`: [`packages/experimental/space-chat/src/index.ts:44`](../packages/experimental/space-chat/src/index.ts)
+- `source`: [`packages/experimental/space-chat/src/index.ts:48`](../packages/experimental/space-chat/src/index.ts)
 
 ```ts config-catalog
-/** Configuration of space-chat. The plugin has no deployment tunables. */
-export interface Config {}
+/** Configuration of space-chat. */
+export interface Config {
+  /** Most recipients besides the creator in one group. */
+  readonly maxGroupRecipients: number
+  /** Agent envelopes in one handoff thread before it shows as capped and is frozen. */
+  readonly maxHandoffHops: number
+  /** Days a deleted group stays restorable before it is permanently removed. */
+  readonly groupRetentionDays: number
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 
