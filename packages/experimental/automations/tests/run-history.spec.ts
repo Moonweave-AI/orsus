@@ -113,7 +113,7 @@ describe('cancel overlap bookkeeping', () => {
   })
 })
 
-describe('provenance', () => {
+describe('creatingRun', () => {
   it('matches a created page recorded only by its detail', async () => {
     const h = await bootEngine()
     const rule = await createRule(h)
@@ -122,11 +122,11 @@ describe('provenance', () => {
       outcome: 'succeeded', receipts: [{ index: 0, kind: 'create-record', status: 'done', detail: 'page-9' }],
     }
     await h.runDomain.table('runs').put(run.id, run)
-    expect(h.engine.provenance('page-9')).toEqual({ ruleId: rule.id, runId: run.id, at: 5 })
+    expect(h.engine.creatingRun('page-9')).toEqual({ ruleId: rule.id, runId: run.id, at: 5 })
     const newer = { ...run, id: AutomationRunId('newer'), startedAt: 9 }
     await h.runDomain.table('runs').put(newer.id, newer)
-    expect(h.engine.provenance('page-9')).toMatchObject({ runId: newer.id, at: 9 })
+    expect(h.engine.creatingRun('page-9')).toMatchObject({ runId: newer.id, at: 9 })
     await h.runDomain.table('runs').put(AutomationRunId('older'), { ...run, id: AutomationRunId('older'), startedAt: 1 })
-    expect(h.engine.provenance('page-9')).toMatchObject({ runId: newer.id })
+    expect(h.engine.creatingRun('page-9')).toMatchObject({ runId: newer.id })
   })
 })

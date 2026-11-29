@@ -804,7 +804,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationRevisionConflict when the rule changed since the preview.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
       },
       {
-        signature: 'provenance(pageId: string): AutomationProvenance | undefined',
+        signature: 'creatingRun(pageId: string): AutomationCreatingRun | undefined',
         description: 'Find the rule run that created a record.',
         parameters: [{ name: 'pageId', description: 'record page id.' }],
         returns: 'the newest creating run, or undefined when no run created the record.',
@@ -11688,6 +11688,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutomationCondition = {\n    readonly kind: \'property\';\n    readonly propertyId: string;\n    readonly op: PropertyOp;\n    readonly value?: string | number | undefined;\n} | {\n    readonly kind: \'member\';\n    readonly field: MemberField;\n    readonly in: readonly string[];\n} | {\n    readonly kind: \'label\';\n    readonly mode: \'any\' | \'all\' | \'none\';\n    readonly labels: readonly string[];\n} | {\n    readonly kind: \'time-window\';\n    readonly days: readonly number[];\n    readonly fromMinute: number;\n    readonly toMinute: number;\n    readonly utcOffsetMinutes: number;\n} | {\n    readonly kind: \'all\';\n    readonly of: readonly AutomationCondition[];\n} | {\n    readonly kind: \'any\';\n    readonly of: readonly AutomationCondition[];\n};',
   },
   {
+    name: 'AutomationCreatingRun',
+    declaration: 'export interface AutomationCreatingRun {\n    readonly ruleId: AutomationId;\n    readonly runId: AutomationRunId;\n    readonly at: number;\n}',
+  },
+  {
     name: 'AutomationEditor',
     declaration: 'export interface AutomationEditor {\n    readonly principal: PrincipalId;\n    readonly approveExternal?: boolean | undefined;\n}',
   },
@@ -11710,10 +11714,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AutomationProposalId',
     declaration: 'export type AutomationProposalId = Branded<\'AutomationProposalId\'>;',
-  },
-  {
-    name: 'AutomationProvenance',
-    declaration: 'export interface AutomationProvenance {\n    readonly ruleId: AutomationId;\n    readonly runId: AutomationRunId;\n    readonly at: number;\n}',
   },
   {
     name: 'AutomationRule',

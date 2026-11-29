@@ -1516,7 +1516,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ApprovalDecisionOrigin: 'approval decision origin fields are owned by packages/interaction/user-approval/README.md',
   ArchiveAgentResult: 'archive agent result fields are owned by packages/experimental/resident-profile-controller/README.md',
   AuditRecord: 'audit record fields are owned by packages/workspace/space/README.md',
-  AutomationProvenance: 'automation provenance fields are owned by packages/experimental/automations/README.md',
+  AutomationCreatingRun: 'the fields of the run that created a record are owned by packages/experimental/automations/README.md',
   BlockAuthor: 'block author fields are owned by packages/workspace/space/README.md',
   BulkTaskRequest: 'bulk task request fields are owned by packages/workspace/space/README.md',
   BulkTaskResult: 'bulk task result fields are owned by packages/workspace/space/README.md',

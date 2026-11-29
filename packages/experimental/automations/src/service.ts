@@ -25,7 +25,7 @@ import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, OVERLAP_POLICIES,
 import type {
   ActionReceipt, AutomationAction, AutomationApprovalAuthority,
   AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
-  AutomationProvenance, AutomationRule, AutomationRulePatch, OverlapPolicy, RunNowPreview,
+  AutomationCreatingRun, AutomationRule, AutomationRulePatch, OverlapPolicy, RunNowPreview,
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
   AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RunQuery,
 } from './types.ts'
@@ -522,7 +522,7 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  provenance(pageId: string): AutomationProvenance | undefined {
+  creatingRun(pageId: string): AutomationCreatingRun | undefined {
     const created = [...this.runDomain.table('runs').entries()].map(([, run]) => run)
       .filter(run => run.receipts.some(receipt => receipt.kind === 'create-record' && receipt.status === 'done'
         && (receipt.createdPageId ?? receipt.detail) === pageId))

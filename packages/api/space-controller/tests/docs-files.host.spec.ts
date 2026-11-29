@@ -70,8 +70,8 @@ async function boot(config: Config = {}) {
 async function linked(config: Config = {}) {
   const booted = await boot({ projectTrashDirectory: '', ...config })
   const folder = join(booted.root, 'linked')
-  await mkdir(join(folder, 'docs'), { recursive: true })
-  await writeFile(join(folder, 'docs', 'a.md'), 'alpha')
+  await mkdir(join(folder, 'guides'), { recursive: true })
+  await writeFile(join(folder, 'guides', 'a.md'), 'alpha')
   const workspace = await booted.ctx.workspaceRegistry.create(folder, 'Linked')
   const { space } = await booted.controller.createSpace({ title: 'Files', mountWorkspaceId: workspace.id })
   const request = { spaceId: space.id, mountId: null as string | null, actorId: 'owner' }
@@ -81,22 +81,22 @@ async function linked(config: Config = {}) {
 it('renames a project file, follows it with mounted pages, and announces the old and new paths', async () => {
   const f = await linked()
   const page = await f.space.createPage({ spaceId: f.spaceId, title: 'a', kind: 'content', bodyKind: 'mount-file',
-    mediaType: 'text/markdown', text: 'alpha', mountRelativePath: 'docs/a.md', mountId: null })
+    mediaType: 'text/markdown', text: 'alpha', mountRelativePath: 'guides/a.md', mountId: null })
   const events: unknown[] = []
   f.ctx.on('space/changed', (event) => { if (event.reason === 'project-file-renamed') events.push(event) })
-  const moved = await f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'docs/b.md' })
-  expect(moved).toEqual({ mountId: null, from: 'docs/a.md', to: 'docs/b.md', pagesMoved: 1 })
-  expect(events).toEqual([{ spaceId: f.spaceId, reason: 'project-file-renamed', rename: { mountId: null, from: 'docs/a.md', to: 'docs/b.md' } }])
-  expect(f.space.getPage(page.page.id)?.mountRelativePath).toBe('docs/b.md')
-  expect(await readFile(join(f.folder, 'docs', 'b.md'), 'utf8')).toBe('alpha')
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'x.md' })).rejects.toMatchObject({ code: 'space-project/missing' })
+  const moved = await f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/a.md', to: 'guides/b.md' })
+  expect(moved).toEqual({ mountId: null, from: 'guides/a.md', to: 'guides/b.md', pagesMoved: 1 })
+  expect(events).toEqual([{ spaceId: f.spaceId, reason: 'project-file-renamed', rename: { mountId: null, from: 'guides/a.md', to: 'guides/b.md' } }])
+  expect(f.space.getPage(page.page.id)?.mountRelativePath).toBe('guides/b.md')
+  expect(await readFile(join(f.folder, 'guides', 'b.md'), 'utf8')).toBe('alpha')
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/a.md', to: 'x.md' })).rejects.toMatchObject({ code: 'space-project/missing' })
   await writeFile(join(f.folder, 'taken.md'), 't')
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: 'taken.md' })).rejects.toMatchObject({ code: 'space-project/exists' })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: 'nowhere/x.md' })).rejects.toMatchObject({ code: 'space-project/missing-parent' })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs', to: 'docs/inner' })).rejects.toMatchObject({ code: 'space-project/into-itself' })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: '../out.md' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: '.git/config' })).rejects.toMatchObject({ code: 'space-project/invalid-path', details: { reason: 'repository-metadata' } })
-  await expect(f.controller.renameProjectPath({ ...f.request, actorId: 'stranger', relativePath: 'docs/b.md', to: 'c.md' })).rejects.toMatchObject({ code: 'space-project/forbidden' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/b.md', to: 'taken.md' })).rejects.toMatchObject({ code: 'space-project/exists' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/b.md', to: 'nowhere/x.md' })).rejects.toMatchObject({ code: 'space-project/missing-parent' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides', to: 'guides/inner' })).rejects.toMatchObject({ code: 'space-project/into-itself' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/b.md', to: '../out.md' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/b.md', to: '.git/config' })).rejects.toMatchObject({ code: 'space-project/invalid-path', details: { reason: 'repository-metadata' } })
+  await expect(f.controller.renameProjectPath({ ...f.request, actorId: 'stranger', relativePath: 'guides/b.md', to: 'c.md' })).rejects.toMatchObject({ code: 'space-project/forbidden' })
 })
 
 it('moves a deleted entry to the configured trash and refuses when none exists', async () => {
@@ -104,11 +104,11 @@ it('moves a deleted entry to the configured trash and refuses when none exists',
   const f = await linked({ projectTrashDirectory: trash })
   const events: string[] = []
   f.ctx.on('space/changed', (event) => { events.push(event.reason) })
-  const deleted = await f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' })
+  const deleted = await f.controller.deleteProjectPath({ ...f.request, relativePath: 'guides' })
   expect(events).toContain('project-file-deleted')
   expect(await readFile(join(trash, deleted.trashedAs, 'a.md'), 'utf8')).toBe('alpha')
   expect(await readdir(f.folder)).toEqual([])
-  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' })).rejects.toMatchObject({ code: 'space-project/missing' })
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'guides' })).rejects.toMatchObject({ code: 'space-project/missing' })
   await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: '.git' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
   await rm(trash, { recursive: true, force: true })
 })
@@ -116,15 +116,15 @@ it('moves a deleted entry to the configured trash and refuses when none exists',
 it('uploads bytes without replacing an entry and enforces the configured limit', async () => {
   const f = await linked({ maxUploadBytes: 6 })
   const bytes = Buffer.from([0, 1, 2, 255])
-  const saved = await f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/blob.bin', data: bytes.toString('base64') })
+  const saved = await f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/blob.bin', data: bytes.toString('base64') })
   expect(saved.byteSize).toBe(4)
-  expect([...await readFile(join(f.folder, 'docs', 'blob.bin'))]).toEqual([...bytes])
-  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/blob.bin', data: 'AAAA' })).rejects.toMatchObject({ code: 'space-project/exists' })
-  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/big.bin', data: Buffer.alloc(7).toString('base64') }))
+  expect([...await readFile(join(f.folder, 'guides', 'blob.bin'))]).toEqual([...bytes])
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/blob.bin', data: 'AAAA' })).rejects.toMatchObject({ code: 'space-project/exists' })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/big.bin', data: Buffer.alloc(7).toString('base64') }))
     .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large', limit: 6 } })
-  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/huge.bin', data: 'A'.repeat(400) }))
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/huge.bin', data: 'A'.repeat(400) }))
     .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large' } })
-  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/bad.bin', data: 'a!b?' }))
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/bad.bin', data: 'a!b?' }))
     .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'not-base64' } })
   await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: '.git/x', data: 'AAAA' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
 })
@@ -179,7 +179,7 @@ it('runs access requests, templates and block authors through the Remotes', asyn
 
 it('refuses a base64 upload that decodes past the limit although its encoded length fits the bound', async () => {
   const f = await linked({ maxUploadBytes: 4 })
-  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/six.bin', data: Buffer.alloc(6).toString('base64') }))
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'guides/six.bin', data: Buffer.alloc(6).toString('base64') }))
     .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large', limit: 4 } })
 })
 
@@ -187,17 +187,17 @@ it('reports a rename across volumes, a failed trash move and a host without a tr
   const trash = await mkdtemp(join(tmpdir(), 'cantilune-trash-'))
   const f = await linked({ projectTrashDirectory: trash })
   faults.rename = Object.assign(new Error('EXDEV'), { code: 'EXDEV', syscall: 'rename' })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs', to: 'moved' }))
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides', to: 'moved' }))
     .rejects.toMatchObject({ code: 'space-project/cross-device' })
   faults.rename = Object.assign(new Error('EIO'), { code: 'EIO', syscall: 'rename' })
-  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' }))
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'guides' }))
     .rejects.toMatchObject({ code: 'space-project/move-failed' })
   await rm(trash, { recursive: true, force: true })
 
   faults.rename = undefined
   faults.platform = 'win32'
   const bare = await linked()
-  await expect(bare.controller.deleteProjectPath({ ...bare.request, relativePath: 'docs' }))
+  await expect(bare.controller.deleteProjectPath({ ...bare.request, relativePath: 'guides' }))
     .rejects.toMatchObject({ code: 'space-project/trash-unavailable' })
 })
 
@@ -212,9 +212,9 @@ it('stops a rename or delete when the grant changes the linked folder before the
     calls += 1
     return calls % 2 === 0 ? join(root, 'elsewhere') : root
   })
-  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'docs/b.md' }))
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'guides/a.md', to: 'guides/b.md' }))
     .rejects.toMatchObject({ code: 'space-project/invalid-path' })
-  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs/a.md' }))
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'guides/a.md' }))
     .rejects.toMatchObject({ code: 'space-project/invalid-path' })
-  expect(await readFile(join(f.folder, 'docs', 'a.md'), 'utf8')).toBe('alpha')
+  expect(await readFile(join(f.folder, 'guides', 'a.md'), 'utf8')).toBe('alpha')
 })

@@ -157,8 +157,8 @@ describe('runNow', () => {
     expect(run.manualBy).toBe(ada)
     expect(run.outcome).toBe('succeeded')
     expect(run.receipts[0]).toMatchObject({ kind: 'create-record', status: 'done', createdPageId: 'new-1', durationMs: 0 })
-    expect(h.engine.provenance('new-1')).toMatchObject({ ruleId: rule.id, runId: run.id })
-    expect(h.engine.provenance('missing')).toBeUndefined()
+    expect(h.engine.creatingRun('new-1')).toMatchObject({ ruleId: rule.id, runId: run.id })
+    expect(h.engine.creatingRun('missing')).toBeUndefined()
   })
 
   it('refuses a stale confirmation and a foreign editor', async () => {

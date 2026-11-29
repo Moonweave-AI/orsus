@@ -17,12 +17,12 @@ async function project() {
   const base = await mkdtemp(join(tmpdir(), 'cantilune-entries-'))
   roots.push(base)
   const root = join(base, 'project')
-  await mkdir(join(root, 'docs', 'sub'), { recursive: true })
+  await mkdir(join(root, 'guides', 'sub'), { recursive: true })
   await mkdir(join(root, 'empty'))
-  await writeFile(join(root, 'docs', 'a.md'), 'alpha')
-  await writeFile(join(root, 'docs', 'sub', 'b.md'), 'beta')
+  await writeFile(join(root, 'guides', 'a.md'), 'alpha')
+  await writeFile(join(root, 'guides', 'sub', 'b.md'), 'beta')
   await writeFile(join(root, 'taken.md'), 'taken')
-  await symlink(join(root, 'docs'), join(root, 'link'))
+  await symlink(join(root, 'guides'), join(root, 'link'))
   return { base, root }
 }
 
@@ -32,10 +32,10 @@ const refusal = (reason: string) => expect.objectContaining({ reason }) as objec
 describe('moveProjectEntry', () => {
   it('renames and moves files and directories without replacing anything', async () => {
     const { root } = await project()
-    await moveProjectEntry(root, 'docs/a.md', 'docs/z.md', allow)
-    expect(await readFile(join(root, 'docs', 'z.md'), 'utf8')).toBe('alpha')
-    await moveProjectEntry(root, 'docs/z.md', 'empty/z.md', allow)
-    await moveProjectEntry(root, 'docs', 'moved', allow)
+    await moveProjectEntry(root, 'guides/a.md', 'guides/z.md', allow)
+    expect(await readFile(join(root, 'guides', 'z.md'), 'utf8')).toBe('alpha')
+    await moveProjectEntry(root, 'guides/z.md', 'empty/z.md', allow)
+    await moveProjectEntry(root, 'guides', 'moved', allow)
     expect(await readFile(join(root, 'moved', 'sub', 'b.md'), 'utf8')).toBe('beta')
     expect((await readdir(root)).toSorted()).toEqual(['empty', 'link', 'moved', 'taken.md'])
     await moveProjectEntry(root, 'link', 'link2', allow)
@@ -44,24 +44,24 @@ describe('moveProjectEntry', () => {
 
   it('refuses invalid, missing, clashing and self-nested moves', async () => {
     const { root } = await project()
-    await expect(moveProjectEntry(root, 'docs/a.md', 'taken.md', allow)).rejects.toEqual(refusal('exists'))
-    await expect(moveProjectEntry(root, 'docs/a.md', 'docs/a.md', allow)).rejects.toEqual(refusal('invalid-path'))
-    await expect(moveProjectEntry(root, 'docs', 'docs/sub/inside', allow)).rejects.toEqual(refusal('into-itself'))
+    await expect(moveProjectEntry(root, 'guides/a.md', 'taken.md', allow)).rejects.toEqual(refusal('exists'))
+    await expect(moveProjectEntry(root, 'guides/a.md', 'guides/a.md', allow)).rejects.toEqual(refusal('invalid-path'))
+    await expect(moveProjectEntry(root, 'guides', 'guides/sub/inside', allow)).rejects.toEqual(refusal('into-itself'))
     await expect(moveProjectEntry(root, 'nope.md', 'x.md', allow)).rejects.toEqual(refusal('missing'))
-    await expect(moveProjectEntry(root, 'docs/a.md', 'absent/x.md', allow)).rejects.toEqual(refusal('missing-parent'))
+    await expect(moveProjectEntry(root, 'guides/a.md', 'absent/x.md', allow)).rejects.toEqual(refusal('missing-parent'))
     await expect(moveProjectEntry(root, 'absent/a.md', 'x.md', allow)).rejects.toEqual(refusal('missing'))
-    await expect(moveProjectEntry(root, 'docs/a.md', '../x.md', allow)).rejects.toEqual(refusal('invalid-path'))
-    await expect(moveProjectEntry(root, 'docs/a.md', '.git/x', allow)).rejects.toEqual(refusal('invalid-path'))
+    await expect(moveProjectEntry(root, 'guides/a.md', '../x.md', allow)).rejects.toEqual(refusal('invalid-path'))
+    await expect(moveProjectEntry(root, 'guides/a.md', '.git/x', allow)).rejects.toEqual(refusal('invalid-path'))
     await expect(moveProjectEntry(root, 'link/a.md', 'x.md', allow)).rejects.toEqual(refusal('invalid-path'))
-    await expect(moveProjectEntry(root, 'docs/a.md', 'link/x.md', allow)).rejects.toEqual(refusal('invalid-path'))
+    await expect(moveProjectEntry(root, 'guides/a.md', 'link/x.md', allow)).rejects.toEqual(refusal('invalid-path'))
     await expect(moveProjectEntry(join(root, 'gone'), 'a', 'b', allow)).rejects.toEqual(refusal('invalid-path'))
-    expect(await readFile(join(root, 'docs', 'a.md'), 'utf8')).toBe('alpha')
+    expect(await readFile(join(root, 'guides', 'a.md'), 'utf8')).toBe('alpha')
   })
 
   it('publishes nothing when the final grant check throws', async () => {
     const { root } = await project()
-    await expect(moveProjectEntry(root, 'docs/a.md', 'docs/z.md', () => { throw new Error('revoked') })).rejects.toThrow('revoked')
-    expect(await readFile(join(root, 'docs', 'a.md'), 'utf8')).toBe('alpha')
+    await expect(moveProjectEntry(root, 'guides/a.md', 'guides/z.md', () => { throw new Error('revoked') })).rejects.toThrow('revoked')
+    expect(await readFile(join(root, 'guides', 'a.md'), 'utf8')).toBe('alpha')
   })
 
   it('reports permission failures as failed', async () => {
@@ -78,14 +78,14 @@ describe('trashProjectEntry', () => {
   it('moves entries into a flat trash and into a freedesktop trash with its information file', async () => {
     const { base, root } = await project()
     const flat = { files: join(base, 'trash'), info: null }
-    const name = await trashProjectEntry(root, 'docs/a.md', flat, allow, new Date('2026-11-28T10:00:00Z'))
+    const name = await trashProjectEntry(root, 'guides/a.md', flat, allow, new Date('2026-11-28T10:00:00Z'))
     expect(name.endsWith('-a.md')).toBe(true)
     expect(await readFile(join(flat.files, name), 'utf8')).toBe('alpha')
     const desktop = { files: join(base, 'xdg', 'files'), info: join(base, 'xdg', 'info') }
-    const folder = await trashProjectEntry(root, 'docs', desktop, allow, new Date('2026-11-28T10:00:00Z'))
+    const folder = await trashProjectEntry(root, 'guides', desktop, allow, new Date('2026-11-28T10:00:00Z'))
     expect(await readFile(join(desktop.info, `${folder}.trashinfo`), 'utf8')).toContain('DeletionDate=2026-11-28T10:00:00')
     expect(await readFile(join(desktop.files, folder, 'sub', 'b.md'), 'utf8')).toBe('beta')
-    await expect(readdir(join(root, 'docs'))).rejects.toThrow()
+    await expect(readdir(join(root, 'guides'))).rejects.toThrow()
   })
 
   it('refuses without a trash, for a missing entry, and rolls the information file back when the move fails', async () => {

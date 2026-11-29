@@ -163,7 +163,7 @@ runNow(id: AutomationId, editor: AutomationEditor, confirmedRevision: number, pa
  * @param pageId - record page id.
  * @returns the newest creating run, or undefined when no run created the record.
  */
-provenance(pageId: string): AutomationProvenance | undefined
+creatingRun(pageId: string): AutomationCreatingRun | undefined
 
 /**
  * Check what a rule would do for a sample event without writing, delivering, or sending anything.

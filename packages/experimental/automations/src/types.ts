@@ -343,7 +343,7 @@ export interface RunNowPreview {
 }
 
 /** The record a rule's run created, so a surface can say "created by automation". */
-export interface AutomationProvenance {
+export interface AutomationCreatingRun {
   readonly ruleId: AutomationId
   readonly runId: AutomationRunId
   /** Epoch milliseconds of the run start. */
@@ -638,7 +638,7 @@ export interface AutomationsService {
    * @param pageId - record page id.
    * @returns the newest creating run, or undefined when no run created the record.
    */
-  provenance(pageId: string): AutomationProvenance | undefined
+  creatingRun(pageId: string): AutomationCreatingRun | undefined
 
   /**
    * Check what a rule would do for a sample event without writing, delivering, or sending anything.
