@@ -47,6 +47,8 @@ export interface ChatHarness {
   residents: Map<string, ResidentView>
   /** Archive a resident in the stub and notify the change listeners the way the registry does. */
   archive(id: ResidentId): Promise<void>
+  /** Notify the change listeners that a resident was reactivated, which never changes chat membership. */
+  reactivate(id: ResidentId): Promise<void>
 }
 
 /**
@@ -185,6 +187,11 @@ export async function setup(options: {
       const archived = { ...current, state: 'archived' as const }
       residents.set(id, archived)
       for (const listener of changeListeners) await listener({ kind: 'archived', resident: archived })
+    },
+    reactivate: async (id) => {
+      const current = residents.get(id)
+      if (current === undefined) throw new Error(`missing resident ${id}`)
+      for (const listener of changeListeners) await listener({ kind: 'reactivated', resident: current })
     },
   }
 }

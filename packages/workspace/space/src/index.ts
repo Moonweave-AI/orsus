@@ -8784,11 +8784,9 @@ export default class SpaceRegistry extends Service {
     readonly level?: AccessRequestRecord['level']
   }): Promise<Stored<AccessRequestRecord>> {
     const table = this.requireDomain().table('access_requests')
-    const spaceId = table.get(input.requestId)?.spaceId
-    if (spaceId === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+    const { spaceId } = this.requireAccessRequest(input.requestId)
     return this.exclusive(`access-requests:${spaceId}`, async () => {
-      const row = table.get(input.requestId)
-      if (row === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+      const row = this.requireAccessRequest(input.requestId)
       this.roleOf(row.spaceId, input.actorId)
       if (input.actorId === row.requesterId || !this.canDecideAccess(row.pageId, input.actorId)) {
         throw new DocsStateError('access-request/forbidden', 'Only a person who manages this page can decide, and not on their own request.')
@@ -8822,6 +8820,12 @@ export default class SpaceRegistry extends Service {
     await table.put(requestId, next)
     this.changed(row.spaceId, 'access-withdrawn')
     return { id: requestId, ...next }
+  }
+
+  private requireAccessRequest(requestId: string): AccessRequestRecord {
+    const row = this.requireDomain().table('access_requests').get(requestId)
+    if (row === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+    return row
   }
 
   /** Agents never decide; a human decides as Space owner or admin, except on another person's private draft, or as page admin. */

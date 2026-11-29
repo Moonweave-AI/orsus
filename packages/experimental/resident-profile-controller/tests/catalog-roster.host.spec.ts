@@ -68,6 +68,19 @@ describe('plugin catalog classification', () => {
     expect(untitled.unavailable.filter(item => item.kind === 'preset').every(item => !('title' in item))).toBe(true)
   })
 
+  it('carries the package description of an offered plugin only when the host has a base URL and the package declares one', async () => {
+    const rows = ['preset/editor', 'preset/search'].map(moduleName => ({ moduleName, enabled: true }))
+    const metaOf = (module: string, base: string) => module === 'preset/editor' ? { description: { en: `Edits ${base}` } } : undefined
+    const withMeta = { ...services(rows), pluginPackages: { metaOf } }
+    const hosted = { get: (name: string) => (withMeta as Record<string, unknown>)[name], baseUrl: 'file:///host/' }
+    const catalog = await readPluginCatalog(hosted as Partial<Context> as Context, 'resident', [])
+    expect(catalog.plugins.map(plugin => [plugin.id, plugin.blurb])).toEqual([
+      ['mcp:search', undefined],
+      ['preset/editor', { en: 'Edits file:///host/' }],
+      ['preset/search', undefined],
+    ])
+  })
+
   it('is unavailable without the preset registry, the tool registry, or a usable preset', async () => {
     const refusal = { code: 'resident-profile/agent-unavailable' }
     await expect(readPluginCatalog(context({}), 'resident', [])).rejects.toMatchObject(refusal)

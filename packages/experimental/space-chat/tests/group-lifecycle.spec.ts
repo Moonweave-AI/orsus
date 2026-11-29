@@ -157,6 +157,13 @@ describe('removing and leaving', () => {
     expect(await reopened.retireArchivedAgents()).toBe(0)
   })
 
+  it('leaves membership unchanged when a resident change is not an archive', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.reactivate(h.agentB.resident)
+    expect(h.chat.channel(channel.id, h.human)?.members).toContainEqual(h.agentB)
+  })
+
   it('keeps the last person and the minimum size, and requires a human', async () => {
     const h = await boot()
     const channel = await group(h, [h.agentA, h.agentB])
