@@ -15,7 +15,7 @@ const toMinutes = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Nu
  */
 export function minutesOfDay(at: Date, timeZone?: string): number {
   const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...timeZone === undefined ? {} : { timeZone } }).formatToParts(at)
-  const get = (type: string): number => Number(parts.find(part => part.type === type)?.value ?? '0')
+  const get = (type: string): number => Number(parts.find(part => part.type === type)?.value)
   return get('hour') * 60 + get('minute')
 }
 

@@ -133,6 +133,11 @@ describe('isQuietNow', () => {
     expect(minutesOfDay(new Date('2026-01-01T15:00:00Z'), 'Asia/Shanghai')).toBe(23 * 60)
   })
 
+  it('uses the process zone when no zone is given', () => {
+    const at = new Date('2026-01-01T15:00:00Z')
+    expect(minutesOfDay(at)).toBe(at.getHours() * 60 + at.getMinutes())
+  })
+
   it('handles same-day windows, disabled windows, and empty windows', () => {
     expect(isQuietNow({ enabled: true, from: '09:00', to: '17:00' }, new Date('2026-01-01T12:00:00Z'), 'UTC')).toBe(true)
     expect(isQuietNow({ enabled: true, from: '09:00', to: '17:00' }, new Date('2026-01-01T18:00:00Z'), 'UTC')).toBe(false)

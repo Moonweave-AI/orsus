@@ -257,3 +257,22 @@ describe('durability and closing', () => {
     expect(Autonomy.allowanceSchema.safeParse({ id: 'a' }).success).toBe(false)
   })
 })
+
+describe('matcherCovers', () => {
+  it('hashes absent arguments as null and refuses an unknown matcher kind', () => {
+    const sha256 = createHash('sha256').update('null').digest('hex')
+    expect(Autonomy.matcherCovers({ kind: 'arguments', sha256 }, undefined)).toBe(true)
+    expect(() => Autonomy.matcherCovers({ kind: 'bogus' } as never, {})).toThrow(TypeError)
+  })
+})
+
+describe('dispose', () => {
+  it('rejects a change that was queued before the store closed', async () => {
+    const { host, session } = await setup()
+    const store = host.ctx.autonomyAllowances as Autonomy.AutonomyAllowances
+    const pending = store.grant(request(session))
+    const closing = store.dispose()
+    await expect(pending).rejects.toBeInstanceOf(Autonomy.AllowanceClosed)
+    await closing
+  })
+})

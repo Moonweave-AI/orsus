@@ -442,6 +442,42 @@ describe('Later and replies', () => {
     await expect(inbox.reopen(item.id, completion!, alice)).resolves.toMatchObject({ state: 'open' })
   })
 
+  it('keeps the highest acknowledgement sequence when the audit holds an older one after it', async () => {
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.post(draft({ kind: 'mention' }))
+    const done = await inbox.decide(item.id, 'done', alice)
+    const domain = h.ctx.storageDomain.get(inboxItemDomainSpec.name)!
+    const { completion, ...legacy } = done
+    await domain.table('items').put(item.id, legacy)
+    await domain.table('inbox_audit').put('999999999999', { seq: 1, itemId: item.id, action: 'done', actor: alice, at: 1 })
+    expect(inbox.list('alice', undefined, { limit: 1 }).items[0]?.completion).toBe(completion)
+  })
+
+  it('lists a stored acknowledgement without a sequence when no audit row recorded it', async () => {
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.post(draft({ kind: 'mention' }))
+    const done = await inbox.decide(item.id, 'done', alice)
+    const domain = h.ctx.storageDomain.get(inboxItemDomainSpec.name)!
+    const { completion: _completion, ...legacy } = done
+    await domain.table('items').put(item.id, legacy)
+    for (const [key] of domain.table('inbox_audit').entries()) await domain.table('inbox_audit').delete(key)
+    expect(inbox.list('alice', undefined, { limit: 1 }).items[0]?.completion).toBeUndefined()
+  })
+
+  it('refuses a change or reply by an agent, a reply to a missing item, and a reply to oneself or an agent sender', async () => {
+    const { humanInbox } = h.ctx
+    const item = await humanInbox.post(draft({ to: ['alice'], from: bob }))
+    await expect(humanInbox.setLater(item.id, true, scout)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await expect(humanInbox.reply(item.id, 'hi', scout, () => true)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await expect(humanInbox.reply(InboxItemId('missing'), 'hi', alice, () => true)).rejects.toBeInstanceOf(InboxItemNotFound)
+    const fromAlice = await humanInbox.post(draft({ to: ['alice'], from: alice }))
+    await expect(humanInbox.reply(fromAlice.id, 'hi', alice, () => true)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await expect(humanInbox.reply(item.id, '   ', alice, () => true)).rejects.toBeInstanceOf(InboxItemInvalid)
+    await expect(humanInbox.reply(item.id, 'x'.repeat(4001), alice, () => true)).rejects.toBeInstanceOf(InboxItemInvalid)
+    const fromAgent = await humanInbox.post(draft({ to: ['alice'], from: scout }))
+    await expect(humanInbox.reply(fromAgent.id, 'hi', alice, () => true)).rejects.toMatchObject({ code: 'decision-forbidden' })
+  })
+
   it('stores and restores Later independently for each recipient without settling approvals', async () => {
     const { humanInbox } = h.ctx
     const item = await humanInbox.post(draft({ to: ['alice', 'bob'] }))
@@ -504,6 +540,32 @@ describe('described tool calls', () => {
     expect(() => inbox.describeToolApproval(detail)).toThrow('already waits for an approval')
     second.release()
     inbox.describeToolApproval(detail).release()
+  })
+
+  it('reports the human decision of an approved call and nothing for any other state', async () => {
+    const inbox = h.ctx.humanInbox as HumanInboxProvider
+    const domain = h.ctx.storageDomain.get(inboxItemDomainSpec.name)!
+    const claim = inbox.describeToolApproval(detail)
+    expect(claim.decision?.()).toBeUndefined()
+    const stored = await inbox.postToolApproval(draft({ kind: 'approval' }), detail)
+    expect(claim.decision?.()).toBeUndefined()
+    await inbox.decide(stored.id, 'approved', alice)
+    expect(claim.decision?.()).toEqual({ scope: 'once', by: 'alice', itemId: stored.id, at: h.clock.now().getTime() })
+    const approved = inbox.get(stored.id)!
+    await domain.table('items').put(stored.id, { ...approved, decision: undefined })
+    expect(claim.decision?.()).toBeUndefined()
+    await domain.table('items').put(stored.id, {
+      ...approved, decision: { verdict: 'approved', scope: 'hour', by: { kind: 'agent', resident: scoutId }, at: 1 },
+    })
+    expect(claim.decision?.()).toBeUndefined()
+    await domain.table('items').put(stored.id, {
+      ...approved, decision: { verdict: 'approved', scope: 'hour', by: alice, at: 7 },
+    })
+    expect(claim.decision?.()).toEqual({ scope: 'hour', by: 'alice', itemId: stored.id, at: 7 })
+    await domain.table('items').put(stored.id, { ...approved, decision: { verdict: 'approved', by: alice, at: 8 } })
+    expect(claim.decision?.()).toEqual({ scope: 'once', by: 'alice', itemId: stored.id, at: 8 })
+    await domain.table('items').delete(stored.id)
+    expect(claim.decision?.()).toBeUndefined()
   })
 
   it('stores the described arguments, naming a plugin only when the policy named one', async () => {

@@ -67,7 +67,7 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
   /** Refuse further changes and wait for changes in progress, before the domain closes. */
   async dispose(): Promise<void> {
     this.closed = true
-    await this.chain.catch(() => undefined)
+    await this.chain
   }
 
   private get table() {

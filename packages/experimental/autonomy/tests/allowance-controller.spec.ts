@@ -130,4 +130,15 @@ describe('revoke', () => {
     verified.mockReturnValueOnce(undefined)
     await expect(service.revoke({ id: 'a1' }, signal)).rejects.toMatchObject({ code: 'autonomy-allowance/unauthenticated' })
   })
+
+  it('refuses when the invocation context ends before the write is admitted', async () => {
+    const { service, revoke, signal } = await host()
+    const verified = vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember')
+    verified.mockImplementationOnce(() => {
+      Object.defineProperty((service as never as { ctx: object }).ctx, 'invocation', { value: undefined })
+      return { kind: 'space-member', spaceId: 'space-1' as Branded<'SpaceId'>, principalId: 'p1' as Branded<'SpacePrincipalId'> }
+    })
+    await expect(service.revoke({ id: 'a1' }, signal)).rejects.toMatchObject({ code: 'autonomy-allowance/unauthenticated' })
+    expect(revoke).not.toHaveBeenCalled()
+  })
 })

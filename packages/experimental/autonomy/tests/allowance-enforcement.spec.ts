@@ -217,6 +217,20 @@ describe('always', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('runs the approved call and warns when the live resident is gone or has no capabilities', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.scope = 'always'
+    const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
+    s.views.delete('ada')
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    const live = s.host.charters.get(agent.session.id) as Charter
+    s.views.set('ada', { id: live.residentId, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1, charter: charter() })
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.amend).not.toHaveBeenCalled()
+    expect(warn.mock.calls.flat().filter(line => String(line).includes("'always' for 'save' applies only"))).toHaveLength(2)
+  })
+
   it('runs the approved call but leaves the permission when the charter change fails', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
