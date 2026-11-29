@@ -1,7 +1,7 @@
 /** The agent's active allowances, each revocable. */
 
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, SettingRow } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AllowanceView } from '@moonweaveai/dsh-experimental-autonomy/types'
 import type { AllowancePort } from '../client/port.ts'
 import { useRead } from '../agent/use-read.ts'
@@ -60,16 +60,17 @@ export function Allowances({ residentId, port, accessSignal, t }: AllowancesProp
       {rows.length > 0 && <ul className={css.rows}>
         {rows.map(allowance => (
           <li key={allowance.id} className={css.row}>
-            <span className={css.primary}>{allowance.toolName}</span>
-            <span className={css.secondary}>
-              {t(`allowances.scope.${allowance.scope}`)} · {t('allowances.until', { time: formatTime(allowance.expiresAt) })}
-              {allowance.uses > 0 && ` · ${t('allowances.uses', { count: allowance.uses })}`}
-            </span>
-            <Button size="sm" variant="ghost" disabled={busy !== undefined}
-              aria-label={t('allowances.revokeFor', { tool: allowance.toolName })}
-              onClick={() => { void revoke(allowance) }}>
-              {t(busy === allowance.id ? 'allowances.revoking' : 'allowances.revoke')}
-            </Button>
+            <SettingRow
+              label={allowance.toolName}
+              desc={`${t(`allowances.scope.${allowance.scope}`)} · ${t('allowances.until', { time: formatTime(allowance.expiresAt) })}${allowance.uses > 0 ? ` · ${t('allowances.uses', { count: allowance.uses })}` : ''}`}
+              control={(
+                <Button size="sm" variant="ghost" disabled={busy !== undefined}
+                  aria-label={t('allowances.revokeFor', { tool: allowance.toolName })}
+                  onClick={() => { void revoke(allowance) }}>
+                  {t(busy === allowance.id ? 'allowances.revoking' : 'allowances.revoke')}
+                </Button>
+              )}
+            />
           </li>
         ))}
       </ul>}
