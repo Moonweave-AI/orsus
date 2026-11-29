@@ -47,6 +47,7 @@ export type {
 export type { PeerId, PeerScope, Principal, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 export { RpcId, transportError } from './rpc.ts'
 export { Peer } from './peer.ts'
+export { PEER_PROOF_HEADER } from './peer-proof.ts'
 export type { PeerOptions } from './rpc.ts'
 export { CONNECT_PATH, type ConnectionInteractions } from './connect-protocol.ts'
 export {

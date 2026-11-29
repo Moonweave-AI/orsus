@@ -3,6 +3,7 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import type { IncomingMessage } from 'node:http'
 import type { WebRoute } from '@moonweaveai/dsh-host-webserver'
+import { PEER_PROOF_HEADER } from './peer-proof.ts'
 import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
 import type { ConnectionInteractions } from './connect-protocol.ts'
 import {
@@ -289,7 +290,11 @@ export class HostConnectionService extends Service implements HostConnectionHand
           return Promise.resolve(new Response('not found', { status: 404 }))
         }
         const resolve = this.unaryPeerResolvers.get(endpoint)
-        if (resolve === undefined || request.method !== 'POST') return interceptor.fetchHandler.fetch(request, peer)
+        if (resolve === undefined || request.method !== 'POST') {
+          // A proof belongs to a scoped Peer; without a resolver to honor it the call would silently run as the transport owner.
+          if (request.headers.has(PEER_PROOF_HEADER)) return Promise.resolve(new Response('forbidden', { status: 403 }))
+          return interceptor.fetchHandler.fetch(request, peer)
+        }
         const scoped = resolve(request.headers, peer)
         if (scoped === undefined || scoped.peer.signal.aborted) {
           return Promise.resolve(new Response('unauthorized', { status: 401 }))

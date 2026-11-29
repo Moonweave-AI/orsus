@@ -64,7 +64,7 @@ describe('spaceMemberSearch.localOwner', () => {
     await expect(call(ctx, ctx.connection.createPeer({ principal: { kind: 'owner' } }))).resolves.toEqual({ owner: null })
   })
 
-  it('ignores a proof header and is unreachable for a Peer restricted to the member routes', async () => {
+  it('refuses a proof header and is unreachable for a Peer restricted to the member routes', async () => {
     const { ctx, space } = await boot()
     await ctx.spaceRegistry.inviteMember(space.id, null, 'Owner', 'owner', 'fixture-password')
     const shared = ctx.connection.createSharedFetchHandler('/api')
@@ -76,7 +76,7 @@ describe('spaceMemberSearch.localOwner', () => {
     const plain = await shared.fetch(request(), ctx.connection.browserPeer)
     expect(await plain.json()).toMatchObject({ result: { ok: true, value: { owner: { spaceId: space.id } } } })
     const forged = await shared.fetch(request('f'.repeat(64)), ctx.connection.browserPeer)
-    expect(await forged.json()).toMatchObject({ result: { ok: true } })
+    expect(forged.status).toBe(403)
     const restricted = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['home/getToday'] })
     const refused = await shared.fetch(request(), restricted)
     expect(refused.status).toBe(403)
