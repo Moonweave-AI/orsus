@@ -123,11 +123,11 @@ it('mirrors only successful bindings, suppresses recording menus, and invalidate
   const initial = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
   const press = (code: string) => f.contents.emit('before-input-event', { preventDefault: vi.fn() },
     { type: 'keyDown', modifiers: [], code, key: code.replace('Key', ''), meta: true, control: false, alt: false, shift: false })
-  press('KeyB'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+  press('Backslash'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
   press('KeyJ'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
   const saved = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit, { type: 'set', id: 'sidebar.left.toggle', binding: { code: 'KeyJ', modifiers: ['primary'] } }, initial.revision)
   expect(saved.status).toBe('saved')
-  press('KeyB'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+  press('Backslash'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
   press('KeyJ'); expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
   expect((await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit, { type: 'reset-all' }, initial.revision)).status).toBe('stale')
   await f.call(DESKTOP_IPC.shortcutsRecording, true)
@@ -521,7 +521,7 @@ it('restores shortcut interception after native Edit delivery fails', async () =
   f.contents.sendInputEvent.mockImplementationOnce(() => { throw new Error('editor unavailable') })
   expect(() => { f.keyboard.sendEditingKey('C', ['control']) }).toThrow('editor unavailable')
   const preventDefault = vi.fn()
-  f.contents.emit('before-input-event', { preventDefault }, { type: 'keyDown', code: 'KeyB', key: 'b', modifiers: ['control'],
+  f.contents.emit('before-input-event', { preventDefault }, { type: 'keyDown', code: 'Backslash', key: '\\', modifiers: ['control'],
     control: true, meta: false, alt: false, shift: false, isAutoRepeat: false, isComposing: false })
   expect(preventDefault).toHaveBeenCalledOnce()
   f.window.isDestroyed.mockReturnValue(true)
@@ -562,11 +562,11 @@ it.each(['macos', 'windows'] as const)('keeps %s native interception identical f
       Object.assign(f.contents, { focusedFrame: embedded ? { name: 'browser', parent: f.frame } : f.frame })
       const preventDefault = vi.fn()
       f.contents.send.mockClear()
-      f.contents.emit('before-input-event', { preventDefault }, { type: 'keyDown', code: 'KeyB', key: 'b', modifiers: [],
+      f.contents.emit('before-input-event', { preventDefault }, { type: 'keyDown', code: 'Backslash', key: '\\', modifiers: [],
         control: platform === 'windows', meta: platform === 'macos', alt: false, shift: false, isAutoRepeat: false, isComposing: false })
       expect(preventDefault).toHaveBeenCalledOnce()
       expect(f.contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.shortcutsInput,
-        expect.objectContaining({ kind: embedded ? 'iframe' : 'keyboard', code: 'KeyB', revision: snapshot.revision }))
+        expect.objectContaining({ kind: embedded ? 'iframe' : 'keyboard', code: 'Backslash', revision: snapshot.revision }))
     }
   }
 })
@@ -575,14 +575,14 @@ it('consumes a held single-key repeat after focus reset without treating it as a
   const f = await fixture('macos')
   await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
   const preventDefault = vi.fn()
-  const input = { type: 'keyDown', code: 'KeyB', key: 'b', modifiers: [],
+  const input = { type: 'keyDown', code: 'Backslash', key: '\\', modifiers: [],
     control: false, meta: true, alt: false, shift: false, isAutoRepeat: false, isComposing: false }
   f.contents.emit('before-input-event', { preventDefault }, input)
   f.window.emit('blur')
   f.contents.send.mockClear(); preventDefault.mockClear()
   f.contents.emit('before-input-event', { preventDefault }, { ...input, isAutoRepeat: true })
   expect(preventDefault).toHaveBeenCalledOnce()
-  expect(f.contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.shortcutsInput, expect.objectContaining({ code: 'KeyB', repeat: true }))
+  expect(f.contents.send).toHaveBeenLastCalledWith(DESKTOP_IPC.shortcutsInput, expect.objectContaining({ code: 'Backslash', repeat: true }))
 })
 
 it('delivers a fresh unbound key release after macOS omitted the previous Command character release', async () => {
@@ -593,11 +593,11 @@ it('delivers a fresh unbound key release after macOS omitted the previous Comman
     f.contents.emit('before-input-event', { preventDefault }, { type, code, key: code, modifiers: [],
       control: false, meta, alt: false, shift: false, isAutoRepeat: false, isComposing: false })
   }
-  press('KeyB', 'keyDown', true)
+  press('Backslash', 'keyDown', true)
   expect(preventDefault).toHaveBeenCalledOnce()
   press('MetaLeft', 'keyUp', false)
   preventDefault.mockClear()
-  press('KeyB', 'keyDown', false); press('KeyB', 'keyUp', false)
+  press('Backslash', 'keyDown', false); press('Backslash', 'keyUp', false)
   expect(preventDefault).not.toHaveBeenCalled()
 })
 
