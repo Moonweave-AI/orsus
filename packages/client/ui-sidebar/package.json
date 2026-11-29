@@ -30,6 +30,7 @@
     "client": {
       "inject": [
         "@moonweaveai/dsh-api-workspace-controller",
+        "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-session",
@@ -49,6 +50,7 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-api-workspace-controller": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-store": "workspace:*",

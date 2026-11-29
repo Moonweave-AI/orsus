@@ -6019,6 +6019,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
       '@moonweaveai/dsh-api-workspace-controller':
         specifier: workspace:*
         version: link:../../api/workspace-controller

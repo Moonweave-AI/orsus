@@ -11,8 +11,10 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 // Type-only: pulls the Session root standard-props merge.
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
+// Type-only: pulls the `ctx.remote.memberPreferences` namespace.
+import type {} from '@moonweaveai/dsh-api-remotes'
 import type { SidebarPanelMetadata, SidebarPlacesInjected, SidebarRootInjected } from './contract/slots.ts'
-import { createPlaces } from './places.ts'
+import { createPlaces, type PlacesPort } from './places.ts'
 import { FavoritesSection, RecentSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
@@ -117,7 +119,21 @@ export function apply(ctx: ClientContext): void {
     },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog },
   })
-  const placesController = createPlaces(typeof window === 'undefined' ? undefined : window.localStorage)
+  const remote = ctx.get('remote')
+  const memberPlaces: PlacesPort | undefined = remote === undefined ? undefined : {
+    async load() {
+      const { places } = await remote.memberPreferences.get()
+      return places
+    },
+    async save(places) {
+      await remote.memberPreferences.update({ places }, undefined)
+    },
+  }
+  const placesController = createPlaces(typeof window === 'undefined' ? undefined : window.localStorage, memberPlaces)
+  if (remote !== undefined) {
+    void placesController.refresh()
+    ctx.effect(() => remote.$on('member-preferences/changed', () => { void placesController.refresh() }), 'ui-sidebar: member places changes')
+  }
   const activePlace: SidebarPlacesInjected['activePlace'] = (panel) => {
     const metadata = panel === null ? undefined : panels.getSnapshot().find(entry => entry.id === panel)
     return metadata === undefined ? undefined : { panel: metadata.id, label: metadata.label }

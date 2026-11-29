@@ -113,6 +113,27 @@ export interface RegionPrefs {
   interfaceLanguage?: 'zh' | 'en' | undefined
 }
 
+/** One pinned or recently opened sidebar destination. */
+export interface PlaceEntry {
+  /** Global panel id the entry opens. */
+  panel: string
+  /** Label captured when the entry was recorded. */
+  label: string
+}
+
+/** Sidebar Favorites (pin order) and Recent (newest first), kept per member so every device shows the same lists. */
+export interface PlacesPrefs {
+  /** Pinned places, at most {@link MAX_FAVORITE_PLACES}. */
+  favorites: PlaceEntry[]
+  /** Recently opened places, at most {@link MAX_RECENT_PLACES}. */
+  recent: PlaceEntry[]
+}
+
+/** Maximum pinned places. */
+export const MAX_FAVORITE_PLACES = 12
+/** Maximum remembered recent places. */
+export const MAX_RECENT_PLACES = 8
+
 /** Everything stored for one member except custom themes. */
 export interface MemberProfile {
   /** Appearance. */
@@ -123,6 +144,8 @@ export interface MemberProfile {
   quietHours: QuietHours
   /** Region. */
   region: RegionPrefs
+  /** Sidebar Favorites and Recent. */
+  places: PlacesPrefs
 }
 
 /** One member's preferences as read. */
@@ -203,6 +226,8 @@ export interface MemberProfilePatch {
   quietHours?: QuietHoursPatch
   /** Region fields to change. */
   region?: RegionPatch
+  /** Replaces the Favorites and Recent lists; omitted lists stay. */
+  places?: Partial<PlacesPrefs>
 }
 
 /** Payload of the `member-preferences/changed` event. */

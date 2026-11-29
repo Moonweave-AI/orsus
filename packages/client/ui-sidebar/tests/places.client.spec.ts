@@ -65,4 +65,68 @@ describe('sidebar places', () => {
     places.togglePin(panel('a'))
     expect(places.places.getSnapshot().favorites).toHaveLength(1)
   })
+
+  describe('with member preferences', () => {
+    const port = (stored: { favorites: ReturnType<typeof panel>[]; recent: ReturnType<typeof panel>[] } | undefined) => ({
+      load: vi.fn(async () => stored),
+      save: vi.fn(async () => {}),
+    })
+
+    it('adopts the Host lists and mirrors them into the browser copy', async () => {
+      const storage = memory()
+      const host = port({ favorites: [panel('a')], recent: [panel('b')] })
+      const places = createPlaces(storage, host)
+      await places.refresh()
+      expect(places.places.getSnapshot()).toEqual({ favorites: [panel('a')], recent: [panel('b')] })
+      expect(JSON.parse(storage.values.get(PLACES_STORAGE_KEY) ?? '{}').favorites).toEqual([panel('a')])
+      expect(host.save).not.toHaveBeenCalled()
+    })
+
+    it('sends the browser lists to a Host that holds none, once', async () => {
+      const host = port({ favorites: [], recent: [] })
+      const places = createPlaces(memory(JSON.stringify({ favorites: [panel('a')], recent: [] })), host)
+      await places.refresh()
+      await places.refresh()
+      expect(host.save).toHaveBeenCalledWith({ favorites: [panel('a')], recent: [] })
+    })
+
+    it('saves each change in order and survives a refused save', async () => {
+      const host = port({ favorites: [], recent: [] })
+      host.save.mockRejectedValueOnce(new Error('offline'))
+      const places = createPlaces(memory(), host)
+      places.togglePin(panel('a'))
+      places.record(panel('b'))
+      await places.refresh()
+      expect(host.save).toHaveBeenCalledTimes(3)
+      expect(places.places.getSnapshot().favorites).toEqual([panel('a')])
+    })
+
+    it('keeps the browser lists when the Host has none to offer or cannot be read', async () => {
+      const unavailable = createPlaces(memory(), port(undefined))
+      unavailable.togglePin(panel('a'))
+      await unavailable.refresh()
+      expect(unavailable.places.getSnapshot().favorites).toHaveLength(1)
+      const failing = { load: vi.fn(async () => { throw new Error('offline') }), save: vi.fn(async () => {}) }
+      const places = createPlaces(memory(), failing)
+      places.togglePin(panel('a'))
+      await places.refresh()
+      expect(places.places.getSnapshot().favorites).toHaveLength(1)
+      await createPlaces(memory()).refresh()
+    })
+
+    it('ignores a Host read that a local change overtook', async () => {
+      type Lists = { favorites: never[]; recent: never[] }
+      let release: (value: Lists) => void = () => {}
+      const load = vi.fn(() => new Promise<Lists>((resolve) => { release = resolve }))
+      const host = { load, save: vi.fn(async () => {}) }
+      const places = createPlaces(memory(), host)
+      const pending = places.refresh()
+      await Promise.resolve()
+      await Promise.resolve()
+      places.togglePin(panel('a'))
+      release({ favorites: [], recent: [] })
+      await pending
+      expect(places.places.getSnapshot().favorites).toEqual([panel('a')])
+    })
+  })
 })
