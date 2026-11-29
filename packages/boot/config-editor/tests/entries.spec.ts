@@ -78,8 +78,8 @@ it('refuses a profile patch that changes to an unreadable, malformed, or non-seq
     return ctx.configEditor.addEntry({ id: 'a', name: PROBE })
   }
   await expect(swap((path) => { rmSync(path); mkdirSync(path) })).rejects.toThrow('EISDIR')
-  await expect(swap(path => writeFileSync(path, 'key: value\n'))).rejects.toThrow('must be a YAML sequence')
-  await expect(swap(path => writeFileSync(path, '- [unclosed\n'))).rejects.toThrow(/flow sequence/i)
+  await expect(swap((path) => { writeFileSync(path, 'key: value\n') })).rejects.toThrow('must be a YAML sequence')
+  await expect(swap((path) => { writeFileSync(path, '- [unclosed\n') })).rejects.toThrow(/flow sequence/i)
 })
 
 it('describes an entry by its schema, layers and keys a higher layer overrides', async () => {

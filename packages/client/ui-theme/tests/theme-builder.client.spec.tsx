@@ -18,7 +18,7 @@ function mount(options: {
   editing?: boolean
   onSave?: () => Promise<string | undefined>
 } = {}) {
-  const onSave = vi.fn(options.onSave ?? (async () => undefined))
+  const onSave = vi.fn<(name: string, spec: ThemeSpec) => Promise<string | undefined>>(options.onSave ?? (async () => undefined))
   const onClose = vi.fn()
   render(<ThemeBuilder t={t} editing={options.editing === true ? { id: 'one' } : undefined} initialName={options.name ?? ''}
     initialSpec={options.spec ?? DEFAULT_THEME_SPEC} takenNames={options.taken ?? []} onSave={onSave} onClose={onClose} />)
