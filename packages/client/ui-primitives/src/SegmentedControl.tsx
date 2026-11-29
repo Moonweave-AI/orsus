@@ -65,10 +65,11 @@ function walk<Value extends string>(
  * @param props.disabled - lock every segment, typically while the shown panel
  * has a write or a fetch in flight that switching would orphan.
  * @param props.className - extra class for layout placement.
+ * @param props.light - field-tinted track for dialogs.
  * @returns the tablist element.
  */
 export function SegmentedControl<Value extends string>({
-  id, value, options, onChange, label, disabled = false, className,
+  id, value, options, onChange, label, disabled = false, className, light,
 }: {
   id: string
   value: Value
@@ -79,6 +80,7 @@ export function SegmentedControl<Value extends string>({
   // `| undefined` so a caller can forward an optional class straight through
   // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
   className?: string | undefined
+  light?: boolean | undefined
 }) {
   const list = useRef<HTMLDivElement>(null)
   const selected = options.findIndex(option => option.value === value)
@@ -112,6 +114,7 @@ export function SegmentedControl<Value extends string>({
       aria-label={label}
       className={clsx(css.control, className)}
       style={indicator}
+      data-light={light === true ? true : undefined}
     >
       <span aria-hidden="true" className={css.indicator} />
       {options.map((option) => {
