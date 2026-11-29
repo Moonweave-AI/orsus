@@ -109,6 +109,8 @@ Injected context waits for waking input in one inbox. Maintenance preserves `kee
 
 The loop sends immutable requests with live cancellation and reuses freeze evidence for frozen identities; [agent-loop](../packages/core/agent-loop/README.md) owns construction and cancellation causes.
 
+When `maxStepsPerTurn` is set and a step finishes with tools still owing another request, the loop ends the turn with `turn/end` reason `step-cap` instead of claiming the next step; an unset limit imposes none.
+
 Failed steps [record missing tool results](../packages/core/agent-loop/README.md#understand-the-implementation).
 
 Details: the [sequence diagram](agent-lifecycle.md), the [tool pipeline](tool-execution-pipeline.md), and [cancellation and error recovery](subsystems/core.md#the-agent-handle).
