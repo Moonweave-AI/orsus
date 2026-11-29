@@ -396,6 +396,8 @@ describe('sign-in operations and connection tests', () => {
     ctx.mcpResources.register('signed', { request: async () => ({}), oauth })
     ctx.mcpResources.register('plain', { request: async () => ({}) })
     expect(ctx.mcpResources.list().map(({ name, oauth: uses }) => [name, uses])).toEqual([['plain', false], ['signed', true]])
+    ctx.mcpResources.register('live', { request: async () => ({}), status: () => ({ state: 'connected' }) as never })
+    expect(ctx.mcpResources.list().find(row => row.name === 'live')).toHaveProperty('state')
     expect(ctx.mcpResources.oauth('signed')).toBe(oauth)
     expect(() => ctx.mcpResources.oauth('plain')).toThrow('does not use OAuth')
   })

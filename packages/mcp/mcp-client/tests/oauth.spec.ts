@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  beginMcpOAuth, completeMcpOAuth, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
+  beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
   type McpOAuthOptions, type McpOAuthRecord, type McpOAuthStore,
 } from '@moonweaveai/dsh-mcp-client'
 
@@ -107,6 +107,30 @@ describe('PKCE sign-in', () => {
     await expect(completeMcpOAuth(options(origin, store), { code: 'c', state: 'forged' })).rejects.toThrow('does not match')
   })
 
+  it('sends the callback issuer and uses the supplied fetch for every request', async () => {
+    const { origin, seen } = await authorizationServer()
+    const store = memoryStore()
+    const requested: string[] = []
+    const fetchFn: McpOAuthOptions['fetchFn'] = async (url, init) => { requested.push(String(url)); return await fetch(url, init) }
+    const begun = await beginMcpOAuth(options(origin, store, { fetchFn }))
+    if (begun.status !== 'redirect') throw new Error('expected a redirect')
+    const url = new URL(begun.authorizationUrl)
+    seen.challenge = url.searchParams.get('code_challenge') ?? ''
+    await completeMcpOAuth(options(origin, store, { fetchFn }), { code: 'code-1', state: url.searchParams.get('state') ?? '', iss: origin })
+    expect(requested.some(item => item.endsWith('/token'))).toBe(true)
+    expect(seen.tokenRequests).toHaveLength(1)
+  })
+
+  it('refuses to exchange a code before any authorization request is in progress', async () => {
+    const provider = createOAuthProvider(options('http://127.0.0.1:9', memoryStore()))
+    await expect(provider.codeVerifier()).rejects.toThrow('No authorization request is in progress')
+  })
+
+  it('reports a bare token as signed in without scope, expiry, or refresh', async () => {
+    expect(await mcpOAuthStatus(memoryStore({ tokens: { access_token: 'a', token_type: 'Bearer' } })))
+      .toEqual({ signedIn: true, refreshable: false })
+  })
+
   it('reports an authorization the stored tokens already satisfy without redirecting', async () => {
     const { origin, seen } = await authorizationServer()
     const store = memoryStore()
@@ -157,6 +181,13 @@ describe('revocation', () => {
     expect(await revokeMcpOAuth(options(origin, failing, { fetchFn: () => Promise.reject('plain') }))).toEqual({ revoked: false, reason: 'plain' })
     expect(await revokeMcpOAuth(options(origin, memoryStore()))).toEqual({ revoked: false, reason: 'not signed in' })
   })
+
+  it('revokes only the access token of an unregistered sign-in without a refresh token', async () => {
+    const { origin, seen } = await signedIn()
+    const bare = memoryStore({ tokens: { access_token: 'bare', token_type: 'Bearer' } })
+    expect(await revokeMcpOAuth(options(origin, bare))).toEqual({ revoked: true })
+    expect(seen.revoked).toEqual(['access_token:bare'])
+  })
 })
 
 describe('credential store adapter', () => {
@@ -176,6 +207,8 @@ describe('credential store adapter', () => {
     await store.update(current => ({ ...current, codeVerifier: 'v' }))
     expect(records.get('mcp-client/srv')).toEqual({ kind: 'grant', payload: { codeVerifier: 'v' } })
     expect(await store.read()).toEqual({ codeVerifier: 'v' })
+    await store.update(current => ({ ...current, state: 'kept' }))
+    expect(await store.read()).toEqual({ codeVerifier: 'v', state: 'kept' })
     records.set('mcp-client/srv', { kind: 'api-key', key: 'x' })
     expect(await store.read()).toBeUndefined()
     await store.update(current => ({ ...current, state: 's' }))

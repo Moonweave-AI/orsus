@@ -7,6 +7,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
+import McpResources from '@moonweaveai/dsh-mcp-resources'
 import { createScope } from '@moonweaveai/dsh-scope'
 import type { Config } from '@moonweaveai/dsh-mcp-client'
 
@@ -28,8 +29,8 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
     close = mockClose
     listTools = mockListTools
     callTool = mockCallTool
-    constructor(_info: unknown, options: { listChanged: { tools: { onChanged: () => void } } }) {
-      mockSetNotificationHandler('notifications/tools/list_changed', options.listChanged.tools.onChanged)
+    constructor(_info: unknown, options?: { listChanged?: { tools: { onChanged: () => void } } }) {
+      if (options?.listChanged !== undefined) mockSetNotificationHandler('notifications/tools/list_changed', options.listChanged.tools.onChanged)
     }
     getServerCapabilities = () => ({ tools: {} })
     getProtocolEra = () => 'legacy'
@@ -443,6 +444,31 @@ describe('apply (plugin lifecycle)', () => {
 
     expect(mockConnect).toHaveBeenCalled()
     expect(ctx.tools.get('mcp__web__remote')).toBeDefined()
+  })
+
+  const oauthConfig: Config = {
+    transport: 'streamable-http', serverName: 'signed', url: 'http://localhost:3000/mcp', headers: {},
+    oauth: { redirectUrl: 'http://localhost:3000/callback' }, toolCallTimeoutMs: 30_000, failOnStartupError: false,
+  }
+
+  it('refuses an OAuth server at load while no credential store is mounted', async () => {
+    await expect(apply(ctx, oauthConfig)).rejects.toThrow('oauth needs the credential store')
+  })
+
+  it('connects an OAuth server with the credential store and answers connection tests through the prober', async () => {
+    ctx.provide('credentials', {} as never)
+    await ctx.plugin(McpResources)
+    await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Cantilune' } })
+    expect(mockConnect).toHaveBeenCalled()
+    expect(ctx.mcpResources.list()).toEqual([expect.objectContaining({ name: 'signed', oauth: true })])
+    expect(await ctx.mcpResources.test(stdioConfig)).toMatchObject({ ok: true, tools: [{ name: 'remote' }] })
+  })
+
+  it('connects an OAuth server without a scope or client name', async () => {
+    ctx.provide('credentials', {} as never)
+    await ctx.plugin(McpResources)
+    await apply(ctx, oauthConfig)
+    expect(ctx.mcpResources.list()).toEqual([expect.objectContaining({ name: 'signed', oauth: true })])
   })
 })
 
