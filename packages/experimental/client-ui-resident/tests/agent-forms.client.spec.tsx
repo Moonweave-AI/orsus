@@ -490,6 +490,7 @@ describe('agent profile states', () => {
     const type = async (value: string) => {
       fireEvent.change(await screen.findByRole('textbox', { name: en['config.prompt'] }), { target: { value } })
     }
+    fireEvent.click(await screen.findByRole('button', { name: en['config.configure'] }))
     await screen.findByDisplayValue(CONFIG.systemPrompt)
     await type('Mine')
     fireEvent.click(screen.getByRole('button', { name: en['config.discard'] }))
@@ -594,8 +595,10 @@ describe('plugin catalog failure', () => {
     const scripted = port()
     scripted.pluginCatalog.mockResolvedValueOnce(forbidden())
     openProfile({ port: scripted })
-    expect(await screen.findByText(en['plugins.failed'])).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: en['config.configure'] }))
     expect(await screen.findByRole('option', { name: 'Provider · Model A' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: en['config.section.permissions'] }))
+    expect(await screen.findByText(en['plugins.failed'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['profile.retry'] }))
     expect(await screen.findByRole('checkbox', { name: catalog.plugins[0]!.label })).toBeTruthy()
   })

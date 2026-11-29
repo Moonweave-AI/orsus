@@ -229,17 +229,19 @@ function ChoicesStatus({ choices, loading, failure, t }: {
  * @param props - stored configuration, the Host lists that name its ids, and translator.
  * @returns the three configuration parts as text.
  */
-export function AgentConfigSummary({ value, models, catalog, resolveText, t }: {
+export function AgentConfigSummary({ value, models, catalog, resolveText, t, editable = false }: {
   readonly value: AgentValues
   readonly models: ModelChoices | undefined
   readonly catalog: PluginCatalog | undefined
   readonly resolveText: ResolveText
   readonly t: ProfileTranslate
+  /** The viewer may change the configuration, so the read-only notice is omitted. */
+  readonly editable?: boolean
 }): ReactNode {
   const entries = Object.entries(value.pluginPermissions).sort(([left], [right]) => left.localeCompare(right))
   return (
     <section className={css.section}>
-      <p className={css.secondary}>{t('config.readOnly')}</p>
+      {!editable && <p className={css.secondary}>{t('config.readOnly')}</p>}
       <dl className={css.fields}>
         <dt>{t('config.model')}</dt><dd>{modelName(value.model, models)}</dd>
         <dt>{t('config.prompt')}</dt><dd className={css.promptText}>{value.systemPrompt || t('config.emptyPrompt')}</dd>
