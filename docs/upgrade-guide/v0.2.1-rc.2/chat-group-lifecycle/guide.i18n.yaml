@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/chat-group-lifecycle/guide.md
+/:
+  en: 1c48bd806e26eefe
+  zh: 14f9dc564bf21c99
+/chat-groups-gain-a-lifecycle-and-message-actions:
+  en: 95dedddf3212bfca
+  zh: 9f8f623daabdbcd2
+/chat-groups-gain-a-lifecycle-and-message-actions/change:
+  en: c422cabbf4b51552
+  zh: c4fb0a005dbc68f7
+/chat-groups-gain-a-lifecycle-and-message-actions/migration:
+  en: c3bc0088a85d45b8
+  zh: 9c6dbb2498598dea

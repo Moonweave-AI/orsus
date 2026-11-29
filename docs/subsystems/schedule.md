@@ -332,6 +332,8 @@ interface ScheduleDeliveryReceipt {
 ```ts type-equiv
 /** Browser-safe retained reminder with its original Session binding. */
 type ScheduleCatalogEntry = ScheduleRecord & {
+  /** Members who also receive an Inbox reminder on every delivery. */
+  readonly reminder?: ScheduleReminderTargets
   /** Session receiving this reminder when it becomes due. */
   readonly sessionId: SessionId
   /** Inactive reminders remain visible but never schedule another delivery. */
@@ -374,6 +376,8 @@ interface ScheduleUpdateRequest extends ScheduleDeleteRequest, ScheduleUpdateCon
   readonly expected: ScheduleRecord
   /** New timing; its kind may differ from the stored record's kind, and an omitted value keeps the committed target. */
   readonly change?: ScheduleTimingChange
+  /** Replacement Inbox recipients; `null` stops Inbox reminders and an omitted value keeps them. */
+  readonly reminder?: ScheduleReminderTargets | null
 }
 ```
 

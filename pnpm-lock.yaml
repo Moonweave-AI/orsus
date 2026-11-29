@@ -3280,6 +3280,9 @@ importers:
       '@moonweaveai/dsh-launch-environment':
         specifier: workspace:*
         version: link:../../util/launch-environment
+      '@moonweaveai/dsh-member-preferences':
+        specifier: workspace:*
+        version: link:../../settings/member-preferences
       '@moonweaveai/dsh-message-feedback':
         specifier: workspace:*
         version: link:../../feedback/message-feedback
@@ -3301,6 +3304,9 @@ importers:
       '@moonweaveai/dsh-project-graph':
         specifier: workspace:*
         version: link:../../workspace/project-graph
+      '@moonweaveai/dsh-reply-language':
+        specifier: workspace:*
+        version: link:../../context/reply-language
       '@moonweaveai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule

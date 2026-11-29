@@ -67,6 +67,10 @@ The result appends to the Session and leaves existing messages intact.
 
 Each result is compact JSON; a retire or restore lists a few items.
 
+#### KV Cache effect
+
+Each result appends to the Session and leaves existing messages intact.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>

@@ -15,6 +15,8 @@ English | [中文](README.zh.md)
 
 - [Use this package](#use-this-package)
 - [Source map](#source-map)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
 -----
@@ -36,6 +38,26 @@ Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with
 | [`src/schema.ts`](src/schema.ts) | Storage domain and zod schemas. |
 | [`src/types.ts`](src/types.ts) | Public value and patch types. |
 | [`src/quiet-hours.ts`](src/quiet-hours.ts) | Quiet-hours window evaluation. |
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+Indirectly, through the reply-language context, which renders the saved reply language into the system prompt.
+
+#### KV Cache effect
+
+The package adds nothing to a request itself; a changed reply language alters the system prompt through the consuming context.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Custom themes are capped** — a member holds at most 50 themes with unique names, and a save beyond that fails.
+- **Whole-record conflicts** — a stale revision fails with `conflict` and the caller re-reads; the service never merges concurrent edits.
+
+-----
 
 <a id="dev-note"></a>
 ### Dev Note

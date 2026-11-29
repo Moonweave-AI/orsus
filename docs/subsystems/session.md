@@ -128,6 +128,11 @@ interface SessionEventMap {
      */
     error?: { name: string; code: string; reason?: string }
     meta?: JsonValue
+    /**
+     * What the call did, from the tool's effect attestation. Absent for a tool
+     * without an attestation and for calls skipped before dispatch.
+     */
+    effectKind?: ToolEffectKind
   }
   /**
    * Full header for the next request, appended inside its step before dispatch.
@@ -714,7 +719,16 @@ interface TurnEndReasonMap {
   /** A cancellation request interrupted the live turn. */
   aborted: { kind: 'aborted'; reason: TurnEndCancelCause }
 
-  blocked: { kind: 'blocked' }
+  /**
+   * A pre-step listener rejected the turn. `code` is the rejecting plugin's
+   * stable machine code, absent when it gave none.
+   */
+  blocked: { kind: 'blocked'; code?: string }
+  /**
+   * The per-turn step cap ended the turn: `limit` model steps ran and the
+   * loop would otherwise have taken another.
+   */
+  'step-cap': { kind: 'step-cap'; limit: number }
   /**
    * The turn failed. `error` is always a structured failure: the `LlmError`
    * facts verbatim, or `{ message: errorChain(error), code: 'UNKNOWN' }`

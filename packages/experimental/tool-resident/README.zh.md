@@ -67,6 +67,10 @@ kind: "package-reference"
 
 每个结果是紧凑的 JSON；退役或恢复会列出少量条目。
 
+#### KV Cache 影响
+
+每个结果追加到 Session，不改变已有消息。
+
 ## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>

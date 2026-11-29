@@ -104,7 +104,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-client-ui-settings-models` | yes | Models settings and shared product-onboarding dialogs over existing settings and credential joins |
 | `@moonweaveai/dsh-client-ui-settings-plugin-inventory` | no | Read-only Cordis Loader inventory tab in Web Plugins settings |
 | `@moonweaveai/dsh-client-ui-settings-plugins` | no | Built-in plugins settings section for the dsh web client: the Settings navigation entry and the tab chrome feature-owned tabs register into |
-| `@moonweaveai/dsh-client-ui-settings-session-log` | no | General settings control for Session-log upload with Cantilune API requests |
+| `@moonweaveai/dsh-client-ui-settings-session-log` | no | General settings controls for Session-log upload with Cantilune API requests and stored Session cleanup |
 | `@moonweaveai/dsh-client-ui-settings-shell` | no | Settings page of the shell executor on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
 | `@moonweaveai/dsh-client-ui-settings-subagent` | no | Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, and the models agents may choose for subagents |
 | `@moonweaveai/dsh-client-ui-settings-web-search` | no | Settings page of the SearXNG web-search provider on the dsh web client's Plugins page: its instance address |
@@ -147,6 +147,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-agent-instructions` | yes | Workspace context loader for AGENTS.md/CLAUDE.md instruction files |
 | `@moonweaveai/dsh-file-reference-local` | yes | Local-filesystem ctx.fileReferences provider with bounded fuzzy indexes |
 | `@moonweaveai/dsh-harness-dev-context` | no | Model context naming the Cantilune checkout and Web GUI URL without letting either change the system prompt |
+| `@moonweaveai/dsh-reply-language` | yes | System-prompt context that tells agents which language to reply in, from the member's preference |
 | `@moonweaveai/dsh-session-reference` | yes | Cross-session snapshot references and durable untrusted model context (ctx.sessionReferenceResolver) |
 | `@moonweaveai/dsh-time-context` | yes | Durable per-step context with the current time and elapsed time |
 | `@moonweaveai/dsh-tmux-context` | yes | Opt-in durable per-step context with this agent's tmux pane and window location |
@@ -418,6 +419,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@moonweaveai/dsh-member-preferences` | no | Per-member preference storage (appearance, custom themes, reply language, quiet hours, region) with revision-checked writes and change events |
 | `@moonweaveai/dsh-settings` | no | Abstract user-settings seam (ctx.settings) for the Cantilune |
 
 ## shell

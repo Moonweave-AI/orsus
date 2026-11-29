@@ -9,11 +9,14 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 10040de6b67f1a66
-  zh: 1df1a8589cb4b14c
+  en: 25b1d872d1788de4
+  zh: 9a5dc96875af2bdd
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
+/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-activity-undo:
+  en: 9dcaf18058cff048
+  zh: fc0a25b6a4ac9084
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-agent-control:
   en: 84040714fe52e5cf
   zh: 5a28912185965f10
@@ -141,8 +144,8 @@
   en: ba1acf46fabe0e00
   zh: ba1acf46fabe0e00
 /tool-schema-catalog/moonweaveai-dsh-plugin-manager/plugin-manager:
-  en: 2114ece794d490b9
-  zh: 2ae5c7788fc998c3
+  en: d8f99f4382317312
+  zh: f39dfdc178fb9a29
 /tool-schema-catalog/moonweaveai-dsh-plugin-market:
   en: acdd2bd192aaad09
   zh: acdd2bd192aaad09

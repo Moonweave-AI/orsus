@@ -84,6 +84,18 @@ type McpResourceRequest =
 /** One configured server's resource access, owned by its MCP connection plugin. */
 interface McpResourceProvider {
   /**
+   * Read the connection's state.
+   * @returns the current state; absent on providers that do not supervise a connection.
+   */
+  status?(): McpServerState
+  /**
+   * Drop the live generation, if any, spend no more of the outage's budget, and connect again with a full budget.
+   * @returns after the new attempt settles; a failed attempt is reported through `status`, not by rejection.
+   */
+  reconnect?(): Promise<void>
+  /** Sign-in operations; present only for a server configured with OAuth. */
+  readonly oauth?: McpServerOAuth
+  /**
    * Run an operation against one live connection generation.
    * @param request - MCP resource method and parameters.
    * @param exec - caller identity and cancellation for this invocation.

@@ -324,7 +324,11 @@ It returns a `PreStepDecision`. Reject opens no step. Enter supplies the complet
 ```ts type-equiv
 /** Whether and with which messages the loop enters a proposed step. */
 type PreStepDecision =
-  | { kind: 'reject' }
+  | {
+    kind: 'reject'
+    /** Stable machine code recorded on the blocked `turn/end`; absent when the rejecting plugin gives none. */
+    code?: string
+  }
   | {
     kind: 'enter'
     messages: UserMessage[]
