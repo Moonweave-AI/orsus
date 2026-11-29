@@ -43,13 +43,6 @@
                 inputModalities: [text]
               - id: deepseek-v4-pro
                 inputModalities: [text]
-          - id: deepseek-official
-            name: DeepSeek
-            models:
-              - id: deepseek-v4-flash
-                inputModalities: [text]
-              - id: deepseek-v4-pro
-                inputModalities: [text]
 
 - id: attachment-local
   name: '@moonweaveai/dsh-attachment-local'

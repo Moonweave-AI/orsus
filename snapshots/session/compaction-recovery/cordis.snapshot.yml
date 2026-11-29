@@ -27,8 +27,3 @@
             models:
               - id: cantilune-v4-flash
                 contextWindow: 128000
-          - id: deepseek-official
-            name: DeepSeek
-            models:
-              - id: deepseek-v4-flash
-                contextWindow: 128000

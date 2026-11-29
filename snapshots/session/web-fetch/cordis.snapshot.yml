@@ -14,11 +14,6 @@
             models:
               - id: cantilune-v4-flash
               - id: deepseek-v4-pro
-          - id: deepseek-official
-            name: DeepSeek
-            models:
-              - id: deepseek-v4-flash
-              - id: deepseek-v4-pro
 
     - id: web-fetch-fixture
       name: './web-fetch-fixture-server.mjs'

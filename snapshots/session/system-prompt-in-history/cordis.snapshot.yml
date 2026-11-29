@@ -27,11 +27,5 @@
               - id: deepseek-flash
                 systemPromptUpdate: in-history
                 inputModalities: [text, image]
-          - id: deepseek-official
-            name: DeepSeek
-            models:
-              - id: deepseek-flash
-                systemPromptUpdate: in-history
-                inputModalities: [text, image]
     - id: in-history-prompt-update
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/in-history-prompt-update.ts'
