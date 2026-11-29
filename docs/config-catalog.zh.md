@@ -962,7 +962,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-credentials-local`
 
-- `source`: [`packages/credentials/credentials-local/src/index.ts:64`](../packages/credentials/credentials-local/src/index.ts)
+- `source`: [`packages/credentials/credentials-local/src/index.ts:84`](../packages/credentials/credentials-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: file location and hot-reload behavior. */
@@ -975,6 +975,20 @@ export interface Config {
   watch?: boolean
   /** Watcher write-settle window in milliseconds; defaults to 100. */
   debounceMs?: number
+  /**
+   * Where new secrets are stored: the private `0600` file, or the OS keychain
+   * (macOS Keychain, Windows Credential Manager, Linux Secret Service). A
+   * host without a usable keychain falls back to the file with a warning.
+   * Defaults to `file`.
+   */
+  storage?: 'file' | 'keychain'
+  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`. */
+  keychainService?: string
+  /**
+   * Move every secret still in the file into the keychain at startup, once the
+   * keychain is active. Defaults to false; {@link LocalCredentialProvider.migrateToKeychain} does the same on demand.
+   */
+  migrate?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-credentials-local -->

@@ -499,6 +499,7 @@ flowchart TD
     pkg_space["space"]
     pkg_workspace["workspace"]
   end
+  pkg_llm --> pkg_credentials
   pkg_session --> pkg_scope
   pkg_system_prompt --> pkg_llm
   pkg_system_prompt --> pkg_scope
@@ -1757,7 +1758,7 @@ flowchart TD
 | [`util-values`](../packages/util/values) | `util` | — |
 | [`util-workspace-path`](../packages/util/workspace-path) | `util` | — |
 | [`cantilune-llm-api-extensions`](../packages/llm/cantilune-llm-api-extensions) | `llm` | — |
-| [`llm`](../packages/llm/llm) | `llm` | — |
+| [`llm`](../packages/llm/llm) | `llm` | [`credentials`](../packages/credentials/credentials) |
 | [`scope`](../packages/core/scope) | `core` | — |
 | [`api-gateway`](../packages/api/gateway) | `api` | — |
 | [`api-job-controller`](../packages/api/job-controller) | `api` | — |

@@ -82,6 +82,12 @@ await ctx.credentials.deleteRecord(key)                  // no-op when absent
 
 已注册的访问授权（`registerAccessGrant({ allows(credential) })`）会为当前调用方收窄 `resolve`、`readRecord` 和 `modifyRecord`；每个注册都必须允许该引用或记录键。拒绝时，`resolve` 与 `readRecord` 返回 `undefined`，不读取存储及其环境回退，`modifyRecord` 在变更函数运行前抛出 `CredentialAccessDenied`。检查抛出错误时调用失败；没有注册时行为不变。该方法返回移除注册的函数。提供方实现受保护的 `resolveCredential`、`readCredentialRecord` 和 `modifyCredentialRecord`；调用方继续使用公开方法。
 
+### 查看哪些对象依赖某个凭据
+
+了解自身依赖方的插件会注册一个报告器：`registerUsageReporter({ report, onCredentialChange? })`。`report()` 列出 `{ credential, consumer: { kind, id, label } }` 配对，只写引用和记录键，从不含值；报告器的注册属于注册它的插件的 effect，并随该插件结束。`listUsage()` 与 `usageOf(credential)` 返回所有报告器列出的内容，任一报告器失败即拒绝，因为不完整的列表会低估删除的影响。seam 自身不保存任何依赖关系，所以报告永远来自拥有该依赖方的插件。
+
+`rotate(ref, value)` 替换引用的值，`remove(credential, { cascade })` 删除引用或记录。存在依赖方时，除非 `cascade` 为 true，否则删除抛出 `CredentialInUse`（代码 `credential-in-use`，附带依赖方）且不改变任何内容。两者都先提交变更，再用各自的依赖方调用每个报告器的 `onCredentialChange`，让持有连接的依赖方重新建立连接或回退。抛出异常的报告器会被记录并列入回执的 `failed`，已提交的变更保持不变。每次调用都会返回（`credentials/cascade` 也会发出）一份回执，只含凭据、操作以及以 `kind` 和 `id` 配对表示的依赖方，这正是活动日志可以记录的内容。
+
 ### 在配置中使用密钥
 
 settings 分节或 `cordis.yml` 条目按名引用密钥，而不是包含密钥本身——例如 LLM（大语言模型）适配器接受 `apiKeyEnv`：
@@ -125,6 +131,8 @@ apiKeyEnv: CANTILUNE_API_KEY
 `credentials/reference-updated (ref)` 在提供方管理的来源发生已提交变更后触发——`set`、`unset` 或在存储中观察到的外部编辑。进程环境变量的变化不可观测，永不触发。消费方不需要该事件（它们按操作重新解析）；它服务于配置界面刷新「已配置」徽标。
 
 `credentials/record-updated (key)` 在存储记录发生已提交变更后触发——一次确实写入的 `modifyRecord`、一次确实移除的 `deleteRecord`，或在存储中观察到的外部编辑。它保持独立事件，因为两个键文法互斥：一个监听器若在同一事件上同时收到两个空间，将无法分辨主体属于哪一边。
+
+`credentials/cascade (receipt)` 在 `rotate` 或 `remove` 提交且存在依赖方并已通知其报告器之后触发。回执按引用写明凭据与依赖方，从不含值或标签。监听器失败的隔离方式与更新事件相同。
 
 ### 记录写入与读取路径
 

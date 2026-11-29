@@ -82,6 +82,12 @@ await ctx.credentials.deleteRecord(key)                  // no-op when absent
 
 A registered access grant (`registerAccessGrant({ allows(credential) })`) narrows `resolve`, `readRecord`, and `modifyRecord` for the current caller; every registration must allow the reference or record key. A refusal makes `resolve` and `readRecord` return `undefined` without reading the store or its ambient fallbacks, and makes `modifyRecord` throw `CredentialAccessDenied` before the mutation runs. A check that throws fails the call, and with no registration nothing changes. The method returns a function that removes the registration. Providers implement the protected `resolveCredential`, `readCredentialRecord`, and `modifyCredentialRecord`; callers keep using the public methods.
 
+### Seeing what depends on a credential
+
+A plugin that knows its dependents registers a reporter: `registerUsageReporter({ report, onCredentialChange? })`. `report()` lists `{ credential, consumer: { kind, id, label } }` pairs, naming references and record keys, never values; the reporter's registration is an effect of the registering plugin and ends with it. `listUsage()` and `usageOf(credential)` return what every reporter lists, and reject when a reporter fails, because a partial list would understate what a delete affects. The seam stores no dependency itself, so a report always comes from the plugin that owns the dependent.
+
+`rotate(ref, value)` replaces a reference's value, and `remove(credential, { cascade })` deletes a reference or record. A delete with dependents throws `CredentialInUse` (code `credential-in-use`, with the dependents attached) and changes nothing unless `cascade` is true. Both commit the change first, then call each reporter's `onCredentialChange` with its own dependents, so a dependent that holds a connection can re-establish it or fall back. A reporter that throws is logged and listed in the receipt's `failed`; the committed change stays. Each call returns, and `credentials/cascade` emits, a receipt with the credential, the operation and the dependents as `kind` and `id` pairs only, which is what an activity log may record.
+
 ### Using a key in configuration
 
 A settings section or `cordis.yml` entry names a key instead of containing it — an LLM adapter, for example, takes `apiKeyEnv`:
@@ -125,6 +131,8 @@ One doctrine and four consequences:
 `credentials/reference-updated (ref)` fires after a committed change to a provider-managed source — a `set`, an `unset`, or an external edit observed in storage. Ambient process-environment changes are not observable and never emit. Consumers do not need the event (they re-resolve per operation); it exists for configuration UIs refreshing a "configured" badge.
 
 `credentials/record-updated (key)` fires after a committed change to a stored record — a `modifyRecord` that wrote, a `deleteRecord` that removed, or an external edit observed in storage. It stays a separate event because the two key grammars are disjoint: a listener receiving both spaces on one event could not tell which one a subject belongs to.
+
+`credentials/cascade (receipt)` fires after a `rotate` or `remove` that had dependents and their reporters were told. The receipt names the credential and the dependents by reference, never a value or a label. Listener failures are contained on the same terms as the update events.
 
 ### Record write and read paths
 
