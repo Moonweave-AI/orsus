@@ -209,3 +209,17 @@ it('offers only authorized task locations and never creates as the owner after s
   expect(task).toMatchObject({ parentId: writeId, createdBy: member.principalId })
   expect(host.space.snapshot(spaceId).pages.some(page => page.title.startsWith('Denied'))).toBe(false)
 })
+
+it('toggles the favorite state from the document menu', async () => {
+  const host = await api(); resources.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.createSpace('Favorites')
+  await store.createPage('content', 'Plan')
+  render(<Workspace host={host} store={store} />)
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.favorite }))
+  await waitFor(() => {
+    const current = store.getSnapshot()
+    expect(current.snapshot!.pages.find(page => page.id === current.pageId)?.favorite).toBe(true)
+  })
+})

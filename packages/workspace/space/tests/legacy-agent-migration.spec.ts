@@ -63,3 +63,35 @@ it('leaves a record in place when its resident cannot be created and retries it 
   expect(await registry.migrateLegacyAgents(space.id)).toEqual([agent.id])
   expect(registry.getAgent(agent.id)?.status).toBe('archived')
 })
+
+it('logs a conversion that fails outright and skips registration of a directory that cannot create agents', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  const domain = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', domain)
+  ctx.provide('storageDomain', domain)
+  await ctx.plugin(SpaceRegistry)
+  const registry = ctx.spaceRegistry
+  const log = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
+  const migrate = vi.spyOn(registry, 'migrateLegacyAgents')
+  registry.registerAgentDirectory({ ...directory(vi.fn()), create: undefined })
+  expect(migrate).not.toHaveBeenCalled()
+  migrate.mockRejectedValueOnce(new Error('storage down'))
+  registry.registerAgentDirectory(directory(vi.fn()))
+  await vi.waitFor(() => { expect(log).toHaveBeenCalledWith(expect.stringContaining('Legacy Space agents'), expect.any(Error)) })
+})
+
+it('skips a record that already has a conversion receipt', async () => {
+  const registry = await boot()
+  const space = await registry.createSpace('Legacy')
+  const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Reader', duty: '', instructions: 'Read.',
+    modelId: 'provider/model', toolPreset: 'full', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const create = vi.fn(async () => ({ id: 'resident', pageId: 'page', revision: 1 }))
+  registry.registerAgentDirectory(directory(create))
+  await vi.waitFor(() => { expect(registry.getAgent(agent.id)?.status).toBe('archived') })
+  await registry.setAgentStatus(agent.id, 'active')
+  expect(await registry.migrateLegacyAgents()).toEqual([])
+  expect(create).toHaveBeenCalledTimes(1)
+})

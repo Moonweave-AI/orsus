@@ -57,4 +57,14 @@ describe('agent steps', () => {
     await act(async () => { finish({ ok: true, value: [{ residentId: 'a1', state: 'working', task: { title: 'Late' } }] }); await vi.advanceTimersByTimeAsync(STEP_POLL_MS * 2) })
     expect(agentActivity).toHaveBeenCalledTimes(1)
   })
+
+  it('ignores a read that fails after the conversation stopped needing it', async () => {
+    vi.useFakeTimers()
+    let fail: (reason: Error) => void = () => undefined
+    const agentActivity = vi.fn(() => new Promise<never>((_resolve, reject) => { fail = reject }))
+    show({ agentActivity })
+    cleanup()
+    await act(async () => { fail(new Error('late')); await vi.advanceTimersByTimeAsync(STEP_POLL_MS * 2) })
+    expect(agentActivity).toHaveBeenCalledTimes(1)
+  })
 })

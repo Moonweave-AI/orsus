@@ -467,15 +467,20 @@ export function Thread({
                 )}
                 {working.length > 0 && <AgentSteps activity={activity} residentIds={working.map(member => member.id)}>
                   {steps => <ul className={css.typing} role="status">
-                    {working.map(member => <li key={member.id}>
-                      <ChatAvatar member={member} size={20} state={states[member.id] as AgentAvatarState} stateLabel={t(`state.${states[member.id] ?? 'working'}`)} />
-                      <span>{t('typing.one', { name: member.name, state: t(`state.${states[member.id] ?? 'working'}`) })}</span>
-                      {steps.get(member.id) !== undefined ? <span className={css.workingOn}>{t('typing.step', { title: steps.get(member.id) ?? '' })}</span>
-                        : workingOn(timeline, member.id) !== undefined && <span className={css.workingOn}>
-                          {t('typing.on', { text: mentionRuns(workingOn(timeline, member.id)?.content ?? '', channel.members).map(run => run.text).join('').slice(0, 60) })}
-                        </span>}
-                      <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
-                    </li>)}
+                    {working.map((member) => {
+                      const state = states[member.id] === 'thinking' ? 'thinking' : 'working'
+                      const step = steps.get(member.id)
+                      const on = workingOn(timeline, member.id)
+                      return <li key={member.id}>
+                        <ChatAvatar member={member} size={20} state={state} stateLabel={t(`state.${state}`)} />
+                        <span>{t('typing.one', { name: member.name, state: t(`state.${state}`) })}</span>
+                        {step !== undefined ? <span className={css.workingOn}>{t('typing.step', { title: step })}</span>
+                          : on !== undefined && <span className={css.workingOn}>
+                            {t('typing.on', { text: mentionRuns(on.content, channel.members).map(run => run.text).join('').slice(0, 60) })}
+                          </span>}
+                        <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
+                      </li>
+                    })}
                   </ul>}
                 </AgentSteps>}
                 {throughMessageId !== undefined && <div ref={latest} className={css.readMarker} aria-hidden="true" />}

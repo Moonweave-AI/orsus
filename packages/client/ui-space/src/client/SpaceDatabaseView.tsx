@@ -780,7 +780,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
   if (kind === 'calendar' || kind === 'timeline') {
     const dateColumns = properties.filter(property => property.type === 'date')
     const selectedDate = dateColumns.find(property => property.id === filter.sortPropertyId)
-    // The standard Start column schedules only when a view selects it; otherwise the task due date and any custom date column keep their roles.
+    // The standard Start column schedules only when a view selects it; the task due date and custom date columns keep their roles.
     const scheduleColumns = dateColumns.filter(property => property.id !== STANDARD_TASK_PROPERTY_IDS.start)
     const dateProperty = selectedDate ?? scheduleColumns[0]
     const endProperty = selectedDate === undefined && kind === 'timeline' ? scheduleColumns[1] : undefined

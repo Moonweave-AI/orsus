@@ -550,9 +550,9 @@ export function StandardTaskField({ taskId, propertyId, kind, label, unit, none,
   readonly actions: Pick<SpaceInjected['actions'], 'setCell'>
 }) {
   const stored = snapshot?.propertyValues.find(value => value.pageId === taskId && value.propertyId === propertyId)?.text ?? null
-  const shown = kind === 'date' ? stored?.slice(0, 10) ?? '' : stored ?? ''
+  const shown = (kind === 'date' ? stored?.slice(0, 10) : stored) ?? ''
   if (!editable) {
-    return stored === null || stored === '' ? none : <span>{shown}{unit === '' ? '' : ` ${unit}`}</span>
+    return shown === '' ? none : <span>{shown}{unit === '' ? '' : ` ${unit}`}</span>
   }
   return <Input className={css.propertyInput ?? ''} key={shown} type={kind} aria-label={label} defaultValue={shown}
     {...(kind === 'number' ? { min: 0, step: 0.5 } : {})}

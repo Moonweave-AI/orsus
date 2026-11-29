@@ -99,3 +99,9 @@ it('records a refused never operation as a denied row with no permitting member'
   expect(row).toMatchObject({ kind: 'never', result: 'denied', source: 'agent' })
   expect(row).not.toHaveProperty('allowedBy')
 })
+
+it.each(['forbidden', 'space/not-member'] as const)('records a %s failure as a denied row', async (code) => {
+  const { audit, entry, rows } = await fixture()
+  await audit.record(entry({ operation: 'canti_content_edit.replace', outcome: 'failed', error: new SpaceStateError(code, 'not allowed') }))
+  expect(rows().find(row => row.action === 'canti_content_edit.replace')).toMatchObject({ result: 'denied' })
+})

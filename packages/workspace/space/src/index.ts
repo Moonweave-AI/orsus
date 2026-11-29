@@ -9064,13 +9064,15 @@ export default class SpaceRegistry extends Service {
    * @returns whether a column was added.
    */
   private async ensureStandardTaskProperties(parentId: string | null): Promise<boolean> {
-    const database = parentId === null ? undefined : this.requireDatabases().get(parentId)
-    if (parentId === null || database === undefined || withStandardTaskProperties(database.properties) === null) return false
+    if (parentId === null || this.requireDatabases().get(parentId) === undefined) return false
+    let added = false
     await this.requireDatabases().update(parentId, (current) => {
       const next = withStandardTaskProperties(current.properties)
-      return next === null ? current : { ...current, properties: next, revision: current.revision + 1 }
+      if (next === null) return current
+      added = true
+      return { ...current, properties: next, revision: current.revision + 1 }
     })
-    return true
+    return added
   }
 
   /**

@@ -53,4 +53,19 @@ describe('standard task field', () => {
     fireEvent.blur(input)
     expect(setCell).toHaveBeenLastCalledWith('task', STANDARD_TASK_PROPERTY_IDS.start, '', '2026-12-01T00:00:00.000Z')
   })
+
+  it('shows a stored value without a unit and starts an editor empty when nothing is stored', () => {
+    render(<StandardTaskField taskId="task" propertyId={STANDARD_TASK_PROPERTY_IDS.estimate} kind="number" label="Field" unit=""
+      none="None" editable={false} snapshot={snapshot} actions={{ setCell: vi.fn() }} />)
+    expect(screen.getByText('5')).toBeTruthy()
+    cleanup()
+    const setCell = vi.fn(() => Promise.resolve(true))
+    render(<StandardTaskField taskId="none" propertyId={STANDARD_TASK_PROPERTY_IDS.start} kind="date" label="Field" unit=""
+      none="None" editable snapshot={null} actions={{ setCell }} />)
+    const input = screen.getByLabelText('Field') as HTMLInputElement
+    expect(input.value).toBe('')
+    fireEvent.change(input, { target: { value: '2026-12-09' } })
+    fireEvent.blur(input)
+    expect(setCell).toHaveBeenCalledWith('none', STANDARD_TASK_PROPERTY_IDS.start, '2026-12-09T00:00:00.000Z', null)
+  })
 })
