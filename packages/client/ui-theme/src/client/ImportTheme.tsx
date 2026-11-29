@@ -1,6 +1,6 @@
 /** Import dialog: validates a pasted theme string or JSON file and previews it before saving. */
 import { useMemo, useRef, useState } from 'react'
-import { Button, Input, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Dialog, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { decodeThemeString, generateTheme, parseThemeSpec, type ThemeSpec } from '../theme-spec.ts'
 import { ThemePreview } from './ThemePreview.tsx'
@@ -63,14 +63,14 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
     else setFailure(message)
   }
   return (
-    <Modal open onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
+    <Dialog onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
       footer={<>
         <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
         <Button variant="primary" disabled={ready === undefined} onClick={() => { void save() }}>{t('member.import.save')}</Button>
       </>}>
       <div className={css.controls}>
         <p className={css.caption}>{t('member.import.hint')}</p>
-        <textarea className={css.paste} rows={3} data-modal-autofocus value={text} spellCheck={false} aria-label={t('member.import.title')}
+        <textarea className={css.paste} rows={3} data-autofocus value={text} spellCheck={false} aria-label={t('member.import.title')}
           placeholder={t('member.import.placeholder')} aria-invalid={parsed?.ok === false || undefined}
           onChange={(event) => { setText(event.target.value); setFailure(undefined) }} />
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label={t('member.import.file')}
@@ -86,6 +86,6 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
         </>}
         {failure !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: failure })}</p>}
       </div>
-    </Modal>
+    </Dialog>
   )
 }

@@ -118,20 +118,20 @@ export class MemberAppearanceService {
    * @param patch - fields to change.
    * @returns settlement after the Host answered.
    */
-  update(patch: AppearancePatch): Promise<void> {
+  async update(patch: AppearancePatch): Promise<void> {
     const view = this.state.view
     if (view !== undefined) this.set({ ...this.state, view: { ...view, appearance: mergeAppearance(view.appearance, patch) } })
-    return this.write(revision => this.port.update({ appearance: patch }, revision))
+    await this.write(revision => this.port.update({ appearance: patch }, revision))
   }
 
   /**
    * Return appearance to the defaults.
    * @returns settlement after the Host answered.
    */
-  reset(): Promise<void> {
+  async reset(): Promise<void> {
     const view = this.state.view
     if (view !== undefined) this.set({ ...this.state, view: { ...view, appearance: DEFAULT_APPEARANCE } })
-    return this.write(revision => this.port.reset(revision))
+    await this.write(revision => this.port.reset(revision))
   }
 
   /**

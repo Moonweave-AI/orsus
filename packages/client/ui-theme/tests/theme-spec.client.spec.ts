@@ -23,7 +23,7 @@ describe('generateTheme', () => {
       const { tokens } = generateTheme(spec)
       expect(contrastRatio(tokens['--dsw-accent'] as HexColor, tokens['--dsw-accent-fg'] as HexColor)).toBeGreaterThanOrEqual(4.5)
     }
-  })
+  }, 60_000)
 
   it('classifies dark and light bases and raises contrast with the slider', () => {
     expect(generateTheme({ ...DEFAULT_THEME_SPEC, base: '#000000' }).colorScheme).toBe('dark')

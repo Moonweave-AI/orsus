@@ -1,0 +1,39 @@
+---
+description: "Per-member preference storage for appearance, custom themes, reply language, quiet hours, and region, for Settings pages and plugin authors."
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-member-preferences
+
+English | [中文](README.zh.md)
+
+## Summary
+
+`dsh-member-preferences` stores one preference record per member key in the `member_preferences` storage domain. Every write carries the revision the caller read; a stale revision fails with `conflict` so the page re-reads instead of overwriting. Changes emit `member-preferences/changed`.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Source map](#source-map)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start.
+
+-----
+
+<a id="source-map"></a>
+## Source map
+
+| File | Role |
+|---|---|
+| [`src/index.ts`](src/index.ts) | Plugin entry; provides the service and emits changes. |
+| [`src/service.ts`](src/service.ts) | Revision-checked reads and writes. |
+| [`src/schema.ts`](src/schema.ts) | Storage domain and zod schemas. |
+| [`src/types.ts`](src/types.ts) | Public value and patch types. |
+| [`src/quiet-hours.ts`](src/quiet-hours.ts) | Quiet-hours window evaluation. |
+
+Sibling packages: [Settings group](../README.md).

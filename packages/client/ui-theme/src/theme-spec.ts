@@ -14,7 +14,7 @@ export const THEME_SPEC_VERSION = 1
 export type HexColor = `#${string}`
 
 /** Sidebar fill: one solid color or a two-stop vertical gradient. */
-export type SidebarFill = HexColor | readonly [HexColor, HexColor]
+export type SidebarFill = HexColor | [HexColor, HexColor]
 
 /** Optional per-role colors that replace the generated value as written. */
 export interface ThemeOverrides {
@@ -346,7 +346,8 @@ export function generateTheme(spec: ThemeSpec): GeneratedTheme {
 export function contrastWarnings(spec: ThemeSpec): ContrastWarning[] {
   const overrides = spec.overrides
   if (overrides === undefined) return []
-  const { tokens } = generateTheme({ ...spec, overrides: undefined })
+  const { overrides: _given, ...plain } = spec
+  const { tokens } = generateTheme(plain)
   const surfaces = ['--dsw-bg-canvas', '--dsw-bg-surface', '--dsw-bg-raised', '--dsw-bg-sunken', '--dsw-bg-elevated'].map(name => tokens[name] as HexColor)
   const checks: [keyof ThemeOverrides, HexColor | undefined, readonly HexColor[]][] = [
     ['text', overrides.text, surfaces],

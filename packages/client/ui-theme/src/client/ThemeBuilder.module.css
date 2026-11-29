@@ -18,6 +18,5 @@
 .error { margin: 0; color: var(--dsw-danger-fg); font-size: var(--dsw-font-size-12); }
 .previewColumn { display: flex; flex-direction: column; gap: var(--dsw-space-2); }
 .caption { color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
-.footNote { margin-inline-end: auto; color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
 .paste { width: 100%; box-sizing: border-box; resize: vertical; padding: var(--dsw-space-2); border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-6); background: var(--dsw-bg-sunken); color: var(--dsw-text-1); font-family: var(--dsw-font-family-code); font-size: var(--dsw-font-size-12); }
 .paste[aria-invalid] { border-color: var(--dsw-danger-border); }

@@ -1,6 +1,6 @@
 /** Custom theme builder: three core inputs, optional overrides, contrast warnings, and a live preview. */
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Input, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Dialog, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { OVERRIDE_KEYS, contrastWarnings, generateTheme, type HexColor, type ThemeOverrides, type ThemeSpec } from '../theme-spec.ts'
 import { ColorField } from './ColorField.tsx'
@@ -39,7 +39,6 @@ const DEFAULT_OVERRIDE: Record<keyof ThemeOverrides, HexColor> = {
 export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames, onSave, onClose }: ThemeBuilderProps) {
   const [name, setName] = useState(initialName)
   const [spec, setSpec] = useState<ThemeSpec>(initialSpec)
-  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
   const dirty = name !== initialName || JSON.stringify(spec) !== JSON.stringify(initialSpec)
@@ -54,7 +53,6 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
     const { overrides: _previous, ...rest } = spec
     setSpec(Object.keys(next).length === 0 ? rest : { ...rest, overrides: next })
   }
-  const requestClose = (): void => { if (dirty) setAsking(true); else onClose() }
   const save = async (): Promise<void> => {
     if (nameError !== undefined || busy) return
     setBusy(true)
@@ -72,23 +70,19 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
     </label>
   )
   return (
-    <Modal open onClose={requestClose} title={t(editing === undefined ? 'member.builder.new' : 'member.builder.edit')} closeLabel={t('member.builder.cancel')}
-      contentClassName={css.body}
-      footer={asking
-        ? <>
-          <span className={css.footNote}>{t('member.builder.discard')}</span>
-          <Button onClick={() => { setAsking(false) }}>{t('member.builder.keepEditing')}</Button>
-          <Button variant="primary" onClick={onClose}>{t('member.builder.discardAction')}</Button>
-        </>
-        : <>
-          <Button onClick={requestClose}>{t('member.builder.cancel')}</Button>
-          <Button variant="primary" disabled={nameError !== undefined || busy} onClick={() => { void save() }}>{t('member.builder.save')}</Button>
-        </>}>
+    <Dialog onClose={onClose} size="lg" closeLabel={t('member.builder.cancel')}
+      title={t(editing === undefined ? 'member.builder.new' : 'member.builder.edit')}
+      className={css.body} dirty={dirty}
+      discard={{ title: t('member.builder.discard'), body: t('member.builder.discardBody'), confirm: t('member.builder.discardAction'), cancel: t('member.builder.keepEditing') }}
+      footer={<>
+        <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
+        <Button variant="primary" disabled={nameError !== undefined || busy} onClick={() => { void save() }}>{t('member.builder.save')}</Button>
+      </>}>
       <div className={css.layout}>
         <div className={css.controls}>
           <label className={css.field}>
             <span>{t('member.builder.name')}</span>
-            <Input value={name} data-modal-autofocus placeholder={t('member.builder.namePlaceholder')} maxLength={60} aria-invalid={(name !== '' && nameError !== undefined) || undefined}
+            <Input value={name} data-autofocus placeholder={t('member.builder.namePlaceholder')} maxLength={60} aria-invalid={(name !== '' && nameError !== undefined) || undefined}
               onChange={(event) => { setName(event.target.value) }} />
           </label>
           {name !== '' && nameError !== undefined && <p role="alert" className={css.error}>{nameError}</p>}
@@ -114,15 +108,15 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
                     ? <Button size="sm" onClick={() => { setOverride(key, DEFAULT_OVERRIDE[key]) }}>{t('member.builder.auto')}</Button>
                     : <>
                       <ColorField label={t(`member.builder.override.${key}`)} value={first}
-                        onChange={(color) => { setOverride(key, key === 'sidebar' && Array.isArray(given) ? [color, given[1] as HexColor] : color) }} />
+                        onChange={(color) => { setOverride(key, key === 'sidebar' && Array.isArray(given) ? [color, given[1]] : color) }} />
                       {key === 'sidebar' && <>
                         <label className={css.inline}>
                           <input type="checkbox" checked={Array.isArray(given)} aria-label={t('member.builder.sidebarGradient')}
                             onChange={(event) => { setOverride('sidebar', event.target.checked ? [first, first] : first) }} />
                           {t('member.builder.sidebarGradient')}
                         </label>
-                        {Array.isArray(given) && <ColorField label={t('member.builder.sidebarSecond')} value={given[1] as HexColor}
-                          onChange={(color) => { setOverride('sidebar', [given[0] as HexColor, color]) }} />}
+                        {Array.isArray(given) && <ColorField label={t('member.builder.sidebarSecond')} value={given[1]}
+                          onChange={(color) => { setOverride('sidebar', [given[0], color]) }} />}
                       </>}
                       <Button size="sm" onClick={() => { setOverride(key, undefined) }}>{t('member.builder.reset')}</Button>
                     </>}
@@ -141,6 +135,6 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
           <ThemePreview tokens={generated.tokens} large />
         </div>
       </div>
-    </Modal>
+    </Dialog>
   )
 }

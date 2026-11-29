@@ -5,7 +5,7 @@
  * and syncs through the member's preferences.
  */
 import { useId, useState, useSyncExternalStore, type JSX } from 'react'
-import { Button, Switch, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, ConfirmDialog, Switch, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import {
   APPEARANCE_DENSITIES, APPEARANCE_MODES, BASE_SIZE_MAX, BASE_SIZE_MIN, LINE_SPACINGS, MESSAGE_DISPLAYS, MOTIONS, SHAPES, UI_FONTS,
@@ -204,7 +204,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         onClose={() => { setImporting(false) }} />}
       {removing !== undefined && <Confirm t={t} title={t('member.delete.title', { name: removing.name })}
         body={usedSlots(removing) === '' ? t('member.delete.plain') : t('member.delete.inUse', { slots: usedSlots(removing) })}
-        action={t('member.delete.confirm')} onClose={() => { setRemoving(undefined) }}
+        action={t('member.delete.confirm')} danger onClose={() => { setRemoving(undefined) }}
         onConfirm={() => { void service.deleteTheme(removing.id) }} />}
       {resetting && <Confirm t={t} title={t('member.reset.confirmTitle')} body={t('member.reset.confirmBody')} action={t('member.reset.confirm')}
         onClose={() => { setResetting(false) }} onConfirm={() => { void service.reset() }} />}
@@ -218,20 +218,19 @@ interface ConfirmProps {
   title: string
   body: string
   action: string
+  /** Solid danger confirm button. */
+  danger?: boolean
   onClose: () => void
   onConfirm: () => void
 }
 
-/** Two-button confirmation dialog. */
-function Confirm({ t, title, body, action, onClose, onConfirm }: ConfirmProps) {
+/** Confirmation dialog; the consequence text is the body. */
+function Confirm({ t, title, body, action, danger = false, onClose, onConfirm }: ConfirmProps) {
   return (
-    <Modal open onClose={onClose} title={title} closeLabel={t('member.builder.cancel')}
-      footer={<>
-        <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
-        <Button variant="primary" onClick={() => { onConfirm(); onClose() }}>{action}</Button>
-      </>}>
+    <ConfirmDialog title={title} confirmLabel={action} cancelLabel={t('member.builder.cancel')} closeLabel={t('member.builder.cancel')}
+      danger={danger} onClose={onClose} onConfirm={() => { onConfirm(); onClose() }}>
       <p className={css.body}>{body}</p>
-    </Modal>
+    </ConfirmDialog>
   )
 }
 
