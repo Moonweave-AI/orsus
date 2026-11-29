@@ -88,6 +88,8 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:web/deepseek-search-llm-request` | event | `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52` | [`{ type: "web/deepseek-search-llm-request" }`](#persistence-type-sha256-0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52) |
 | `event:working-directory/change` | event | `124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3` | [`{ type: "working-directory/change" }`](#persistence-type-sha256-124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3) |
 | `event:workspace/changes` | event | `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72` | [`{ type: "workspace/changes" }`](#persistence-type-sha256-e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72) |
+| `event:workspace/restore-point` | event | `10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be` | [`{ type: "workspace/restore-point" }`](#persistence-type-sha256-10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be) |
+| `event:workspace/restored` | event | `c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448` | [`{ type: "workspace/restored" }`](#persistence-type-sha256-c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448) |
 
 ## Event envelope
 
@@ -1409,7 +1411,38 @@ Source: [`packages/session/working-directory/src/index.ts:36`](../packages/sessi
 'workspace/changes': { turn: number }
 ```
 
-Source: [`packages/deliverables/workspace-changes/src/types.ts:106`](../packages/deliverables/workspace-changes/src/types.ts)
+Source: [`packages/deliverables/workspace-changes/src/types.ts:202`](../packages/deliverables/workspace-changes/src/types.ts)
+
+<a id="workspacerestore-point--log-only"></a>
+
+#### `workspace/restore-point` — log-only
+
+```ts persistence-catalog
+/**
+ * A restorable workspace state was recorded: the turn-start snapshot of a top-level turn, appended when
+ * that turn stops, or the state saved before a restore. Ignorable log-only event; the snapshot stays on
+ * the Host and is served by `workspaceChanges.restorePoints` while the Session lives. The event's own
+ * sequence names the point; `cutSeq` is the last event the captured state includes.
+ */
+'workspace/restore-point': { turn: number; kind: WorkspaceRestorePointKind; cutSeq?: number }
+```
+
+Source: [`packages/deliverables/workspace-changes/src/types.ts:209`](../packages/deliverables/workspace-changes/src/types.ts)
+
+<a id="workspacerestored--log-only"></a>
+
+#### `workspace/restored` — log-only
+
+```ts persistence-catalog
+/**
+ * A restore returned the workspace to an earlier point. Ignorable log-only audit: `point` and `saved` are
+ * `workspace/restore-point` sequences, `approval` the approval request that authorized it when the owner
+ * did not, `files` the files rewritten or deleted, and `unrestorable` the files left as they were.
+ */
+'workspace/restored': { point: number; saved: number; files: number; unrestorable: number; approval?: string }
+```
+
+Source: [`packages/deliverables/workspace-changes/src/types.ts:215`](../packages/deliverables/workspace-changes/src/types.ts)
 
 ## Resolved persistence types
 
@@ -1590,6 +1623,14 @@ SHA-256: `17aae616ef020b8b9f011ec398ec935450fb06d3e2a0722c456f63aeaf5ff728`
 SHA-256: `f251b7ba2b1c1c7477e201e424c3c290ae0330ba009bad392335a63073fe2dc2`
 
 `"b"`
+
+<a id="persistence-type-sha256-fecafd9a7d4cd84c68b522ae77b57409da4be5c7e959b7c656283839dabbf613"></a>
+
+### `"before-restore"`
+
+SHA-256: `fecafd9a7d4cd84c68b522ae77b57409da4be5c7e959b7c656283839dabbf613`
+
+`"before-restore"`
 
 <a id="persistence-type-sha256-1e346446e183ee76f48d7994c97ecb302bddc682abb60b8a10ea0bb26223a69c"></a>
 
@@ -3165,6 +3206,14 @@ SHA-256: `570e85022434613394418ad33e77e9f1f7a05699b33d0b62eae0677a638c3833`
 
 `"tool/result"`
 
+<a id="persistence-type-sha256-86843a9f70f08ee56719e9ccd4f7289a7d7778b8a5d1ee85a0e33069267ef07e"></a>
+
+### `"turn-start"`
+
+SHA-256: `86843a9f70f08ee56719e9ccd4f7289a7d7778b8a5d1ee85a0e33069267ef07e`
+
+`"turn-start"`
+
 <a id="persistence-type-sha256-4312134fc6f9cad507c31390bd3d147535492dd77621ec517c5e85f853d53a03"></a>
 
 ### `"turn/end"`
@@ -3316,6 +3365,22 @@ SHA-256: `a3edd1efd1fef21b72c55e213c8a8b24196b091abde2b89db52be0b2aaae3cfa`
 SHA-256: `8e8155594e07812356b67d732196dda894b0f9c91a5969d51612cf490b0a016d`
 
 `"workspace/changes"`
+
+<a id="persistence-type-sha256-3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f"></a>
+
+### `"workspace/restore-point"`
+
+SHA-256: `3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f`
+
+`"workspace/restore-point"`
+
+<a id="persistence-type-sha256-680c6f7c882c85bc4840f5cb45d9ca9c984b50451903e40904f959e75d6e7957"></a>
+
+### `"workspace/restored"`
+
+SHA-256: `680c6f7c882c85bc4840f5cb45d9ca9c984b50451903e40904f959e75d6e7957`
+
+`"workspace/restored"`
 
 <a id="persistence-type-sha256-93d38436347f67c9022aacbc4472e283d722bcab8eb73fc376aaf7b6a6b9fb35"></a>
 
@@ -5789,6 +5854,23 @@ One of:
 - `"completed"`
 - `"error"`
 
+<a id="persistence-type-sha256-f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f"></a>
+
+<a id="persistence-type-packagesdeliverablesworkspace-changessrctypestsworkspacerestorepointkind"></a>
+
+<a id="persistence-type-workspacerestorepointkind"></a>
+
+### `WorkspaceRestorePointKind`
+
+SHA-256: `f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f`
+
+Sources: [`packages/deliverables/workspace-changes/src/types.ts:111`](../packages/deliverables/workspace-changes/src/types.ts)
+
+One of:
+
+- `"before-restore"`
+- `"turn-start"`
+
 <a id="persistence-type-sha256-aa93010d0e521ad7c42273f58d5c9b8bf1dfc94edf1b805a3971b364a35c1877"></a>
 
 ### `boolean`
@@ -5951,7 +6033,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:409`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:494`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -6240,6 +6322,22 @@ Sources: [`packages/subagent/tool-subagent/src/model-selection-state.ts:17`](../
 |---|---|---|
 | `allowedModels` | required | [`SessionTitleModelIdentity[]`](#persistence-type-sha256-ba77b58995e36f14bb13886b0493d0a1a63d5db10b1a6cd9f6ac65a72cf832ec) |
 
+<a id="persistence-type-sha256-7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee"></a>
+
+### `{ approval?, files, point, saved, … }`
+
+SHA-256: `7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee`
+
+Sources: [`packages/deliverables/workspace-changes/src/types.ts:215`](../packages/deliverables/workspace-changes/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `approval` | optional | `string` |
+| `files` | required | `number` |
+| `point` | required | `number` |
+| `saved` | required | `number` |
+| `unrestorable` | required | `number` |
+
 <a id="persistence-type-sha256-a853902cfab417b8f08aa51ad6855fea46f34ed4588a74e47403035111d0fb86"></a>
 
 ### `{ args?, commandId, name, source }`
@@ -6512,6 +6610,20 @@ Sources: [`packages/compaction/compaction/src/types.ts:24`](../packages/compacti
 | `compactionId` | required | `string` |
 | `sourceCommandId` | optional | `string` |
 | `turn` | required | [`OptionalSessionSeq`](#persistence-type-sha256-3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f) |
+
+<a id="persistence-type-sha256-432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5"></a>
+
+### `{ cutSeq?, kind, turn }`
+
+SHA-256: `432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5`
+
+Sources: [`packages/deliverables/workspace-changes/src/types.ts:209`](../packages/deliverables/workspace-changes/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `cutSeq` | optional | `number` |
+| `kind` | required | [`WorkspaceRestorePointKind`](#persistence-type-sha256-f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f) |
+| `turn` | required | `number` |
 
 <a id="persistence-type-sha256-da60ed58a8fa23d7aa4920ab5c1f4e3d28109cb0797ef9e5c8b125721b847582"></a>
 
@@ -8201,7 +8313,7 @@ Sources: [`packages/core/tools/src/index.ts:34`](../packages/core/tools/src/inde
 
 SHA-256: `b66d9cc7affd96b5eb77f2922131e008d66d46ce15dda6f9bbc7af8e56ff4227`
 
-Sources: [`packages/api/session-controller/src/types.ts:420`](../packages/api/session-controller/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:505`](../packages/api/session-controller/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8586,7 +8698,7 @@ Sources: [`packages/todo/tool-todo/src/types.ts:31`](../packages/todo/tool-todo/
 
 SHA-256: `f90eb4ab2d3897bc20c521a038e3119d581f791ec974b1a0004f63a8ab9e232d`
 
-Sources: [`packages/core/session/src/types.ts:289`](../packages/core/session/src/types.ts) · [`packages/deliverables/workspace-changes/src/types.ts:106`](../packages/deliverables/workspace-changes/src/types.ts)
+Sources: [`packages/core/session/src/types.ts:289`](../packages/core/session/src/types.ts) · [`packages/deliverables/workspace-changes/src/types.ts:202`](../packages/deliverables/workspace-changes/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9845,6 +9957,38 @@ SHA-256: `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"workspace/changes"` |
+
+<a id="persistence-type-sha256-10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be"></a>
+
+<a id="persistence-type-eventworkspacerestore-point"></a>
+
+### `{ type: "workspace/restore-point" }`
+
+SHA-256: `10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`{ cutSeq?, kind, turn }`](#persistence-type-sha256-432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"workspace/restore-point"` |
+
+<a id="persistence-type-sha256-c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448"></a>
+
+<a id="persistence-type-eventworkspacerestored"></a>
+
+### `{ type: "workspace/restored" }`
+
+SHA-256: `c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`{ approval?, files, point, saved, … }`](#persistence-type-sha256-7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"workspace/restored"` |
 
 <a id="persistence-type-sha256-0aa62ab51b36c0e64b134bd03ba8725d758744180a1a447da49beaad194f219f"></a>
 

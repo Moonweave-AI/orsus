@@ -1,15 +1,21 @@
 /** Per-Session turn recorder: snapshots, captures around file-tool edits, the turn-end diff, and the records kept until disposal. */
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
+import type {} from '@moonweaveai/dsh-user-approval/types'
 import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
 import { captureFile, sameCapture, type Capture } from './capture.ts'
 import { compareText } from './compare.ts'
 import {
-  blobText, diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob, type GitRunner, type GitWorkspace,
+  blobText, changedPaths, checkoutTreePaths, diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob,
+  type GitRunner, type GitWorkspace,
 } from './git.ts'
 import { canonicalPath, compareDisplay, displayPathOf, durablePathOf, isInside, isTemporaryPath, temporaryRoots, toPosix } from './paths.ts'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from './types.ts'
+import { testRunOf } from './test-run.ts'
+import {
+  restoreApprovalReason, type WorkspaceChangedFile, type WorkspaceChangesSummary, type WorkspaceFileDiff, type WorkspaceRestoreAuthority,
+  type WorkspaceRestorePoint, type WorkspaceRestorePointKind, type WorkspaceRestoreResult, type WorkspaceTestRun,
+} from './types.ts'
 
 /** Facts shared by every recorder of one plugin instance. */
 export interface RecorderEnvironment {
@@ -69,6 +75,10 @@ interface TurnRecord {
 /** Everything one turn accumulates; a new turn gets a new object so queued work for an older turn keeps its own. */
 interface TurnState {
   readonly turn: number
+  /** Sequence of the event before this turn's `turn/start`, or undefined when it opened the log. */
+  readonly cutSeq: number | undefined
+  /** Whether this turn's restore point is in the log; it is announced when the turn stops, so its position is deterministic. */
+  announced: boolean
   /**
    * The turn-start snapshot once it exists. `null` means no repository or no git, so the turn summarizes file-tool
    * captures only; `'failed'` means the repository exists but its snapshot failed, so the turn records nothing.
@@ -77,14 +87,30 @@ interface TurnState {
   /** Content of each file-tool-mutated path before the turn's first mutation of it, by canonical absolute path. */
   readonly captures: Map<string, Capture>
   lastToolResultSeq: number
+  /** The latest test run a tool result of this turn published. */
+  tests: WorkspaceTestRun | undefined
   /** Log length when the latest record attempt started; `end()` skips a turn already attempted after its last tool result. */
   attemptedAfterSeq: number
   /** Sequence of the latest appended event, or -1. */
   recordedAfterSeq: number
 }
 
-function freshState(turn: number): TurnState {
-  return { turn, baseline: null, captures: new Map(), lastToolResultSeq: -1, attemptedAfterSeq: -1, recordedAfterSeq: -1 }
+function freshState(turn: number, cutSeq: number | undefined): TurnState {
+  return {
+    turn, cutSeq, announced: false, baseline: null, captures: new Map(), lastToolResultSeq: -1, tests: undefined,
+    attemptedAfterSeq: -1, recordedAfterSeq: -1,
+  }
+}
+
+/** A restorable state: the snapshot tree to return to and the pre-edit copies of the paths it does not cover. */
+interface RestorePointRecord {
+  point: WorkspaceRestorePoint
+  baseline: Baseline
+  /**
+   * Content of snapshot-uncovered paths to return to, by canonical absolute path. `undefined` for a turn-start
+   * point, which takes the earliest capture of each path from its own turn and every later one.
+   */
+  captures: ReadonlyMap<string, Capture> | undefined
 }
 
 /** A listed file with the sources of its two sides. */
@@ -107,7 +133,7 @@ const OVERSIZED = Symbol('oversized')
 export class TurnRecorder {
   private chain: Promise<void> = Promise.resolve()
   /** The open turn; before the first `turn/start` it is an empty placeholder no event can match. */
-  private state = freshState(0)
+  private state = freshState(0, undefined)
   /** Canonical paths, resolved by the first turn. */
   private paths: Paths | undefined
   /** The located repository, reused across turns once found; null keeps retrying each turn. */
@@ -116,6 +142,12 @@ export class TurnRecorder {
   private scratch: Promise<string> | undefined
   /** Records by the sequence of the event that announced them. */
   private readonly records = new Map<number, TurnRecord>()
+  /** Restore points by the sequence of the event that announced them, in log order. */
+  private readonly points = new Map<number, RestorePointRecord>()
+  /** Every turn's state in turn order, kept for the captures a restore replays. */
+  private readonly turns: TurnState[] = []
+  /** Whether a top-level turn is running; a restore waits for it to end. */
+  private running = false
   private readonly lifetime = new AbortController()
 
   constructor(
@@ -127,10 +159,13 @@ export class TurnRecorder {
   /**
    * Open a turn with fresh per-turn state and queue its baseline snapshot.
    * @param turn - the turn number from `turn/start`.
+   * @param cutSeq - sequence of the event before `turn/start`, or undefined when it opens the log.
    */
-  start(turn: number): void {
-    const state = freshState(turn)
+  start(turn: number, cutSeq: number | undefined): void {
+    const state = freshState(turn, cutSeq)
     this.state = state
+    this.turns.push(state)
+    this.running = true
     void this.enqueue(async (signal) => {
       try {
         this.paths ??= { cwd: await realpath(this.cwd), home: await canonicalPath(homedir()), temporaryRoots: await temporaryRoots() }
@@ -170,28 +205,38 @@ export class TurnRecorder {
    */
   observe(event: SessionEvent<'tool/result'>): void {
     const state = this.state
-    if (event.data.turn === state.turn) state.lastToolResultSeq = event.seq
+    if (event.data.turn !== state.turn) return
+    state.lastToolResultSeq = event.seq
+    state.tests = testRunOf(event) ?? state.tests
   }
 
   /**
-   * Record the turn's changes inside the turn, before `turn/end` commits.
+   * Announce the turn's restore point and record its changes inside the turn, before `turn/end` commits.
    * @param turn - the stopping turn.
    * @returns after the event is appended or the attempt failed.
    */
   stopping(turn: number): Promise<void> {
     const state = this.state
     if (turn !== state.turn) return Promise.resolve()
-    return this.enqueue(signal => this.record(state, signal))
+    return this.enqueue(async (signal) => {
+      this.announceStart(state)
+      await this.record(state, signal)
+    })
   }
 
   /**
-   * Record after `turn/end` unless a record was already attempted after the turn's last tool result.
+   * After `turn/end`, announce the restore point if it is not yet in the log, and record unless a record was
+   * already attempted after the turn's last tool result.
    * @param turn - the turn number from `turn/end`.
    */
   end(turn: number): void {
     const state = this.state
-    if (turn !== state.turn || state.attemptedAfterSeq >= state.lastToolResultSeq) return
-    void this.enqueue(signal => this.record(state, signal))
+    if (turn !== state.turn) return
+    this.running = false
+    void this.enqueue(async (signal) => {
+      this.announceStart(state)
+      if (state.attemptedAfterSeq < state.lastToolResultSeq) await this.record(state, signal)
+    })
   }
 
   /** Resolves once every queued snapshot, capture, and record has settled. */
@@ -237,14 +282,47 @@ export class TurnRecorder {
   }
 
   /**
+   * The restore points of this Session.
+   * @returns the points in log order.
+   */
+  restorePoints(): readonly WorkspaceRestorePoint[] {
+    return [...this.points.values()].map(({ point }) => point)
+  }
+
+  /**
+   * Return the workspace to a restore point, after saving the current state as a `before-restore` point.
+   * @param pointSeq - sequence of the `workspace/restore-point` event.
+   * @param authority - who authorizes the restore.
+   * @param signal - cancels the restore between files.
+   * @returns the restore, or the reason it was refused.
+   * @throws when git or a file write fails.
+   */
+  async restore(pointSeq: number, authority: WorkspaceRestoreAuthority, signal: AbortSignal): Promise<WorkspaceRestoreResult> {
+    const target = this.points.get(pointSeq)
+    if (target === undefined) return { kind: 'refused', reason: 'unknown-point' }
+    if (this.running) return { kind: 'refused', reason: 'busy' }
+    if (!this.authorized(pointSeq, authority)) return { kind: 'refused', reason: 'unapproved' }
+    return this.run(lifetime => this.applyRestore(target, authority, AbortSignal.any([signal, lifetime])))
+  }
+
+  /**
    * Abort queued work, forget every record, and remove the temporary directory.
    * @returns once the temporary directory is gone.
    */
   async dispose(): Promise<void> {
     this.lifetime.abort()
     this.records.clear()
+    this.points.clear()
+    this.turns.length = 0
     await this.chain
     if (this.scratch !== undefined) await rm(await this.scratch, { recursive: true, force: true })
+  }
+
+  /** Queue one task behind the recording work and return its outcome; a failure rejects here and leaves the queue running. */
+  private run<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const result = this.chain.then(() => task(this.lifetime.signal))
+    this.chain = result.then(() => undefined, () => undefined)
+    return result
   }
 
   private enqueue(task: (signal: AbortSignal) => Promise<void>): Promise<void> {
@@ -323,23 +401,9 @@ export class TurnRecorder {
     }
     // Captured paths the snapshots do not cover are compared from their copies.
     const captured = [...state.captures.keys()].filter(absolute => !listed.has(absolute))
-    const workTreePath = (absolute: string): string => toPosix(relative(root, absolute))
-    let inWorkspace = captured.filter(absolute => isInside(root, absolute))
-    if (baseline !== null && inWorkspace.length > 0) {
-      // Nested repositories and submodules are gitlinks: their contents never enter the summary.
-      const gitlinks = await gitlinkPaths(baseline.git, baseline.workspace, signal)
-      inWorkspace = inWorkspace.filter(absolute => ![...gitlinks].some(link => isInside(resolve(root, link), absolute)))
-    }
-    // A snapshot covers every workspace file except the ignored ones; without one, every file-tool edit counts.
-    const uncoveredInWorkspace = baseline === null
-      ? new Set(inWorkspace.map(workTreePath))
-      : await ignoredPaths(baseline.git, baseline.workspace, inWorkspace.map(workTreePath), signal)
+    const uncovered = await this.uncoveredPaths(paths, root, baseline, captured, signal)
     for (const absolute of captured) {
-      // Outside the workspace, scratch files under a temporary root stay out.
-      const uncovered = isInside(root, absolute)
-        ? uncoveredInWorkspace.has(workTreePath(absolute))
-        : !isTemporaryPath(absolute, paths.temporaryRoots)
-      if (!uncovered) continue
+      if (!uncovered.has(absolute)) continue
       const before = state.captures.get(absolute) as Capture
       const after = await captureFile(absolute, join(await this.scratchDir(), 'captures'), this.env.maxFileBytes)
       if (after === undefined || sameCapture(before, after)) continue
@@ -359,10 +423,124 @@ export class TurnRecorder {
         added: sorted.reduce((sum, entry) => sum + entry.file.added, 0),
         deleted: sorted.reduce((sum, entry) => sum + entry.file.deleted, 0),
         ...snapshot === undefined ? {} : { snapshot },
+        ...state.tests === undefined ? {} : { tests: state.tests },
       },
       sources: kept.map(entry => entry.sources),
     })
     state.recordedAfterSeq = event.seq
+  }
+
+  /**
+   * The captured paths that snapshots do not cover and so are served from their copies: ignored workspace
+   * files, and files outside the workspace unless they sit under a temporary root. Without a snapshot every
+   * workspace file counts.
+   */
+  private async uncoveredPaths(
+    paths: Paths, root: string, baseline: Baseline | null, captured: readonly string[], signal: AbortSignal,
+  ): Promise<Set<string>> {
+    const workTreePath = (absolute: string): string => toPosix(relative(root, absolute))
+    let inWorkspace = captured.filter(absolute => isInside(root, absolute))
+    if (baseline !== null && inWorkspace.length > 0) {
+      // Nested repositories and submodules are gitlinks: their contents never enter the summary.
+      const gitlinks = await gitlinkPaths(baseline.git, baseline.workspace, signal)
+      inWorkspace = inWorkspace.filter(absolute => ![...gitlinks].some(link => isInside(resolve(root, link), absolute)))
+    }
+    // A snapshot covers every workspace file except the ignored ones; without one, every file-tool edit counts.
+    const uncoveredInWorkspace = baseline === null
+      ? new Set(inWorkspace.map(workTreePath))
+      : await ignoredPaths(baseline.git, baseline.workspace, inWorkspace.map(workTreePath), signal)
+    return new Set(captured.filter(absolute => isInside(root, absolute)
+      // Outside the workspace, scratch files under a temporary root stay out.
+      ? uncoveredInWorkspace.has(workTreePath(absolute))
+      : !isTemporaryPath(absolute, paths.temporaryRoots)))
+  }
+
+  /** Announce the turn-start restore point once, when the turn has a snapshot. */
+  private announceStart(state: TurnState): void {
+    const { baseline } = state
+    if (state.announced || baseline === null || baseline === 'failed') return
+    state.announced = true
+    this.announce(state.turn, 'turn-start', baseline, undefined, state.cutSeq)
+  }
+
+  /** Append one restore point event and remember the state it names. */
+  private announce(
+    turn: number, kind: WorkspaceRestorePointKind, baseline: Baseline,
+    captures: ReadonlyMap<string, Capture> | undefined, cutSeq: number | undefined,
+  ): number {
+    const event = this.session.append('workspace/restore-point', { turn, kind, ...cutSeq === undefined ? {} : { cutSeq } }, { ignorable: true })
+    this.points.set(event.seq, { point: { seq: event.seq, turn, kind, ...cutSeq === undefined ? {} : { cutSeq } }, baseline, captures })
+    return event.seq
+  }
+
+  /**
+   * Whether the authority permits restoring one point. An approval must be allowed once for exactly this
+   * point's restore request in this Session's log and must not have authorized an earlier restore.
+   */
+  private authorized(pointSeq: number, authority: WorkspaceRestoreAuthority): boolean {
+    if (authority.kind === 'owner') return true
+    const events = this.session.ownEvents()
+    const asked = events.some(event => event.type === 'approval/asked' && event.data.id === authority.id
+      && event.data.toolName === 'workspace/restore' && event.data.reason === restoreApprovalReason(pointSeq))
+    const allowed = events.some(event => event.type === 'approval/decided' && event.data.id === authority.id
+      && event.data.outcome === 'allowed-once')
+    const used = events.some(event => event.type === 'workspace/restored' && event.data.approval === authority.id)
+    return asked && allowed && !used
+  }
+
+  /** The content each snapshot-uncovered path returns to, earliest capture winning. */
+  private capturesFor(target: RestorePointRecord): ReadonlyMap<string, Capture> {
+    if (target.captures !== undefined) return target.captures
+    const merged = new Map<string, Capture>()
+    for (const state of this.turns) {
+      if (state.turn < target.point.turn) continue
+      for (const [path, capture] of state.captures) if (!merged.has(path)) merged.set(path, capture)
+    }
+    return merged
+  }
+
+  private async applyRestore(
+    target: RestorePointRecord, authority: WorkspaceRestoreAuthority, signal: AbortSignal,
+  ): Promise<WorkspaceRestoreResult> {
+    const paths = this.paths as Paths
+    const { git, workspace } = target.baseline
+    const root = workspace.root
+    // The state about to be overwritten is saved first, so the restore can itself be reverted.
+    const currentTree = await snapshotTree(git, workspace, signal)
+    const captures = this.capturesFor(target)
+    const uncovered = await this.uncoveredPaths(paths, root, target.baseline, [...captures.keys()], signal)
+    const directory = join(await this.scratchDir(), 'captures')
+    const saved = new Map<string, Capture>()
+    for (const absolute of uncovered) saved.set(absolute, await captureFile(absolute, directory, this.env.maxFileBytes) ?? { kind: 'absent' })
+    const savedSeq = this.announce(this.state.turn, 'before-restore', { git, workspace, tree: currentTree }, saved, this.session.seq - 1)
+
+    let files = 0
+    const present: string[] = []
+    for (const change of await changedPaths(git, workspace, target.baseline.tree, currentTree, signal)) {
+      if (change.status === 'present') present.push(change.path)
+      else { await rm(resolve(root, change.path), { recursive: true, force: true }); files++ }
+    }
+    signal.throwIfAborted()
+    await checkoutTreePaths(git, workspace, target.baseline.tree, present, signal)
+    files += present.length
+    let unrestorable = 0
+    for (const absolute of uncovered) {
+      signal.throwIfAborted()
+      const earlier = captures.get(absolute) as Capture
+      if (earlier.kind === 'oversized') { unrestorable++; continue }
+      if (sameCapture(earlier, saved.get(absolute) as Capture)) continue
+      if (earlier.kind === 'absent') await rm(absolute, { recursive: true, force: true })
+      else {
+        await mkdir(dirname(absolute), { recursive: true })
+        await copyFile(earlier.file, absolute)
+      }
+      files++
+    }
+    const event = this.session.append('workspace/restored', {
+      point: target.point.seq, saved: savedSeq, files, unrestorable,
+      ...authority.kind === 'approval' ? { approval: authority.id } : {},
+    }, { ignorable: true })
+    return { kind: 'restored', saved: savedSeq, seq: event.seq, files, unrestorable }
   }
 
   /**

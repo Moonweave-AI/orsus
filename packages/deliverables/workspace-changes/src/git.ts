@@ -341,3 +341,63 @@ export async function ignoredPaths(
   if (result.exitCode === 1) return new Set()
   return new Set(ok(result, 'git check-ignore').stdout.split('\0').filter(path => path !== ''))
 }
+
+/** One path whose snapshot content differs between two trees. */
+export interface TreeChange {
+  /** Slash-separated path relative to the repository root. */
+  path: string
+  /** `added` when the later tree holds the path and the earlier does not; otherwise the earlier tree holds it. */
+  status: 'added' | 'present'
+}
+
+/**
+ * Every path whose content or type differs between two snapshot trees, without rename detection.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param before - earlier tree id.
+ * @param after - later tree id.
+ * @param signal - cancellation.
+ * @returns changed paths relative to the repository root.
+ * @throws when git fails or the output exceeded the cap.
+ */
+export async function changedPaths(
+  git: GitRunner, workspace: GitWorkspace, before: string, after: string, signal: AbortSignal,
+): Promise<TreeChange[]> {
+  if (before === after) return []
+  const result = ok(await git.run(['diff-tree', '-r', '--no-renames', '-z', '--name-status', '--no-ext-diff', before, after], {
+    cwd: workspace.root, env: workspace.env, signal,
+  }), 'git diff-tree')
+  if (result.truncated) throw new Error('git diff-tree output exceeded the configured cap')
+  const fields = result.stdout.split('\0')
+  const changes: TreeChange[] = []
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    changes.push({ path: fields[index + 1] as string, status: fields[index] === 'A' ? 'added' : 'present' })
+  }
+  return changes
+}
+
+/**
+ * Write the content a snapshot tree holds at each path into the work tree, replacing what is there, with every
+ * filter driver and hook disabled so the bytes land unchanged. File modes and symbolic links come from the tree.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param tree - snapshot tree id to read content from.
+ * @param paths - slash-separated paths relative to the repository root, each present in `tree`.
+ * @param signal - cancellation.
+ * @throws when git cannot write a path, for example because a directory occupies it.
+ */
+export async function checkoutTreePaths(
+  git: GitRunner, workspace: GitWorkspace, tree: string, paths: readonly string[], signal: AbortSignal,
+): Promise<void> {
+  if (paths.length === 0) return
+  const scratch = await mkdtemp(join(workspace.scratch, 'checkout-'))
+  try {
+    const env = { ...workspace.env, ...await disableConfiguredPrograms(git, workspace, signal), GIT_INDEX_FILE: join(scratch, 'index') }
+    ok(await git.run(['read-tree', tree], { cwd: workspace.root, env, signal }), 'git read-tree')
+    ok(await git.run(['checkout-index', '-f', '-z', '--stdin'], {
+      cwd: workspace.root, env, stdin: `${paths.join('\0')}\0`, signal,
+    }), 'git checkout-index')
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+}

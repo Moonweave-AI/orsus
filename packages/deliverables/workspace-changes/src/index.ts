@@ -22,7 +22,10 @@ import type { WorkspaceChanges } from './types.ts'
 
 export type {
   WorkspaceChangedFile, WorkspaceChanges, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff,
+  WorkspaceRestoreAuthority, WorkspaceRestorePoint, WorkspaceRestorePointKind, WorkspaceRestoreRefusal, WorkspaceRestoreResult,
+  WorkspaceTestRun,
 } from './types.ts'
+export { restoreApprovalReason } from './types.ts'
 
 /** Stable Loader identity. */
 export const name = 'workspace-changes'
@@ -116,6 +119,11 @@ export function apply(ctx: Context, config: Config): void {
   const service: WorkspaceChanges = {
     summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
     diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
+    restorePoints: sessionId => byId.get(sessionId)?.restorePoints(),
+    restore: (sessionId, point, authority, signal) => {
+      const recorder = byId.get(sessionId)
+      return recorder === undefined ? Promise.resolve({ kind: 'refused', reason: 'unknown-point' }) : recorder.restore(point, authority, signal)
+    },
   }
   ctx.provide('workspaceChanges', service)
   let runner: Promise<GitRunner | null> | undefined
@@ -145,7 +153,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('session/event', (session, event) => {
     if (event.type === 'turn/start') {
       const cwd = eligible(session)
-      if (cwd !== undefined) recorderFor(session, cwd).start(event.data.turn)
+      if (cwd !== undefined) recorderFor(session, cwd).start(event.data.turn, event.seq > 0 ? event.seq - 1 : undefined)
       return
     }
     if (event.type === 'tool/result') recorders.get(session)?.observe(event)

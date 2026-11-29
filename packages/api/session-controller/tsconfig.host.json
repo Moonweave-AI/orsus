@@ -20,6 +20,7 @@
     "src/media-references.ts",
     "src/model-selection-projection.ts",
     "src/archived-session-gate.ts",
+    "src/checkpoints.ts",
     "src/skill-catalog.ts",
     "src/usage-report.ts"
   ],
@@ -116,6 +117,12 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../../deliverables/tool-present"
+    },
+    {
+      "path": "../../deliverables/workspace-changes"
     }
   ]
 }

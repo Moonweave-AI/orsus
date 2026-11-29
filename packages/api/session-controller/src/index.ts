@@ -22,6 +22,7 @@ import {
   inspectApiSession,
   type ApiSessionAgentResult,
 } from './agent.ts'
+import { SessionCheckpointController } from './checkpoints.ts'
 import { SessionCommandController, hasPromptContent } from './commands.ts'
 import { SessionControlController } from './control.ts'
 import { SessionHistoryController } from './history.ts'
@@ -37,6 +38,8 @@ import type {
   ModelCatalog,
   SessionWorkspacePathApplication,
   SessionAddress,
+  SessionArtifactsRequest,
+  SessionArtifactsValue,
   SessionAttachmentRequest,
   SessionAttachmentValue,
   SessionCancelRequest,
@@ -58,6 +61,10 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionRestorePointsRequest,
+  SessionRestorePointsValue,
+  SessionRestoreRequest,
+  SessionRestoreValue,
   SessionSearchRequest,
   SessionSearchValue,
   SessionSelectModelRequest,
@@ -141,6 +148,7 @@ export class SessionController extends TypertRemoteService {
 
   private readonly agents: ApiSessionAgentController
   private readonly commands: SessionCommandController
+  private readonly checkpoints: SessionCheckpointController
   private readonly controlState: SessionControlController
   private readonly history: SessionHistoryController
   private readonly listState: ApiSessionList
@@ -163,6 +171,7 @@ export class SessionController extends TypertRemoteService {
     installModelSelectionProjection(ctx)
     this.agents = new ApiSessionAgentController(ctx)
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
+    this.checkpoints = new SessionCheckpointController(ctx)
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
       const result = await this.agents.resolveAgent(sessionId)
       if ('error' in result) throw result.error
@@ -493,6 +502,39 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
+   * List the restore points a Session's log announces and whether this Host can still restore each one.
+   * @param request - Session identity.
+   * @returns the points in log order.
+   */
+  @Remote('restorePoints')
+  restorePoints(request: SessionRestorePointsRequest): Promise<SessionRestorePointsValue> {
+    return this.checkpoints.restorePoints(request)
+  }
+
+  /**
+   * Return a live Session's workspace to a restore point ("revert all"). The call is sensitive: only the owner's
+   * own call, or one carrying an allowed approval request for exactly this point, proceeds. The current state is
+   * saved first as a point of its own, and branching from a point is `fork` at its `cutSeq`.
+   * @param request - Session, restore point, and the approval request id for a non-owner caller.
+   * @param signal - cancels the restore between files.
+   * @returns the saved point, the audit event, and the file counts.
+   */
+  @Remote('restore')
+  restore(request: SessionRestoreRequest, signal: AbortSignal): Promise<SessionRestoreValue> {
+    return this.checkpoints.restore(request, this.calledByOwner('restore'), signal)
+  }
+
+  /**
+   * Index the files a Session's turns handed to the user: presented files and each turn's observed changes.
+   * @param request - Session identity.
+   * @returns the artifacts in turn order and the turns whose changes this Host can no longer list.
+   */
+  @Remote('artifacts')
+  artifacts(request: SessionArtifactsRequest): Promise<SessionArtifactsValue> {
+    return this.checkpoints.artifacts(request)
+  }
+
+  /**
    * Admit one prompt after explicitly resuming its Session.
    * @param request - Session identity, prompt content, source metadata, and delivery mode.
    * @param signal - caller cancellation before prompt admission begins.
@@ -554,7 +596,7 @@ export class SessionController extends TypertRemoteService {
    * A Peer limited to listed endpoints (a Space sign-in or the watchdog) carries the owner principal and does
    * not qualify.
    */
-  private calledByOwner(method: 'prompt' | 'updateQueue'): boolean {
+  private calledByOwner(method: 'prompt' | 'updateQueue' | 'restore'): boolean {
     const invocation = this.ctx.invocation
     if (invocation === undefined || invocation.service !== 'sessionController' || invocation.request.method !== method) return false
     // Widened so a Principal kind added later is excluded by this comparison.

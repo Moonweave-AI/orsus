@@ -61,6 +61,30 @@ interface WorkspaceChangesSummary {
   deleted: number
   /** Git tree ids of the turn-start and turn-end snapshots; absent when no snapshot was taken. */
   snapshot?: { before: string; after: string }
+  /** The turn's latest test run, when a tool result published one; absent otherwise. */
+  tests?: WorkspaceTestRun
+}
+```
+
+## `WorkspaceTestRun`：一次发布的测试运行
+
+```ts type-equiv
+/**
+ * One test run a tool result published for its turn, read from the result's
+ * `meta.testRun`. Every count is a non-negative safe integer; a `meta.testRun`
+ * that lacks `passed` or `failed`, or carries another value type, is ignored.
+ */
+interface WorkspaceTestRun {
+  /** Tests that passed. */
+  passed: number
+  /** Tests that failed. */
+  failed: number
+  /** Tests that were skipped; zero when the run did not report any. */
+  skipped: number
+  /** Command line the run executed, when the result named it. */
+  command?: string
+  /** Sequence of the `tool/result` event that published the run, so a client can open the run's output in its Session. */
+  seq: number
 }
 ```
 
@@ -108,6 +132,52 @@ type WorkspaceFileDiff =
   | { kind: 'oversized'; path: string; display: string }
 ```
 
+## `WorkspaceRestorePoint`：一个可还原的工作区状态
+
+```ts type-equiv
+/** One restorable workspace state of a live Session, as announced by a `workspace/restore-point` event. */
+interface WorkspaceRestorePoint {
+  /** Sequence of the announcing `workspace/restore-point` event; the point's identity. */
+  seq: number
+  /** The turn whose start the point captured; for `before-restore`, the latest turn when the restore ran. */
+  turn: number
+  /** `turn-start` was taken when a turn began; `before-restore` was saved automatically by a restore, so that restore can itself be reverted. */
+  kind: WorkspaceRestorePointKind
+  /** Last log event the captured state includes; a fork cut at this sequence branches from the same point. Absent when no event precedes it. */
+  cutSeq?: number
+}
+```
+
+## `WorkspaceRestoreAuthority`：谁授权一次还原
+
+```ts type-equiv
+/** Who authorizes a restore, which overwrites and deletes workspace files. */
+type WorkspaceRestoreAuthority =
+  /** The Session's owner chose it in person; the owner's confirmation is the approval. */
+  | { kind: 'owner' }
+  /** A one-shot approval decided in this Session's log for exactly this restore point; it cannot authorize a second restore. */
+  | { kind: 'approval'; id: string }
+```
+
+## `WorkspaceRestoreResult`：一次还原请求的结果
+
+```ts type-equiv
+/** The outcome of one restore request. */
+type WorkspaceRestoreResult =
+  | {
+    kind: 'restored'
+    /** Sequence of the `before-restore` point saved first. */
+    saved: number
+    /** Sequence of the `workspace/restored` event that recorded the restore. */
+    seq: number
+    /** Files rewritten or deleted. */
+    files: number
+    /** Files whose earlier content is unavailable, because it exceeded `maxFileBytes`, so they stay as they are. */
+    unrestorable: number
+  }
+  | { kind: 'refused'; reason: WorkspaceRestoreRefusal }
+```
+
 ## `WorkspaceChanges`：提供摘要与对比的 Host 服务
 
 ```ts type-equiv
@@ -130,12 +200,31 @@ interface WorkspaceChanges {
    * @throws when a snapshot read fails for a live Session.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * The restore points of one live Session.
+   * @param sessionId - the Session whose points are listed.
+   * @returns the points in log order, or undefined once the Session was disposed or when this Host never recorded it.
+   */
+  restorePoints(sessionId: SessionId): readonly WorkspaceRestorePoint[] | undefined
+  /**
+   * Return the workspace to a restore point: every file the Session's turns changed since then is rewritten to
+   * its earlier content or deleted. The current state is saved first as a `before-restore` point. Only changes
+   * the recorder can see are reverted, so files changed by shell commands outside the snapshot coverage stay.
+   * Tool effects are never re-run.
+   * @param sessionId - the Session whose workspace is restored.
+   * @param point - sequence of the `workspace/restore-point` event to return to.
+   * @param authority - who authorizes the restore.
+   * @param signal - cancels the restore between files; files already rewritten stay rewritten.
+   * @returns the restore, or the reason it was refused.
+   * @throws when git or a file write fails; the log then holds no `workspace/restored` event, and the saved `before-restore` point can restore the earlier state.
+   */
+  restore(sessionId: SessionId, point: number, authority: WorkspaceRestoreAuthority, signal: AbortSignal): Promise<WorkspaceRestoreResult>
 }
 ```
 
 ## 持久事件与提供的摘要
 
-`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，因此 Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
+`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加，另合并可忽略的 `workspace/restore-point: { turn, kind, cutSeq? }`，在有 git 快照的轮停止时或还原之前追加，以及 `workspace/restored: { point, saved, files, unrestorable, approval? }`，记录一次还原的审计；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，因此 Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。`workspaceChanges.restorePoints(sessionId)` 列出 Host 持有的还原点，`workspaceChanges.restore(sessionId, point, authority, signal)` 在把当前状态保存为独立还原点之后把工作区还原到某个点；所有者的调用，或恰好针对该点的一次 allowed-once 批准，才能授权。没有任何事件会进入模型请求。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -226,6 +226,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'session/steer-unavailable': { readonly itemId: MessageId }
     'session/title-invalid': { readonly sessionId: SessionId }
     'session/fork-unavailable': { readonly sessionId: SessionId }
+    'session/restore-refused': { readonly sessionId: SessionId; readonly reason: SessionRestoreRefusal }
     'session/migration-required': { readonly sessionId: SessionId }
     'subagent/not-found': {
       readonly parentSessionId: SessionId
@@ -338,6 +339,90 @@ export interface SessionForkRequest {
 /** Identity of a newly forked Session. */
 export interface SessionForkValue {
   readonly sessionId: SessionId
+}
+
+/** Request for the restore points of one Session. */
+export interface SessionRestorePointsRequest {
+  readonly sessionId: SessionId
+}
+
+/** One restorable workspace state announced in a Session log. */
+export interface SessionRestorePoint {
+  /** Sequence of the `workspace/restore-point` event; the identity `restore` takes. */
+  readonly seq: number
+  /** The turn whose start the point captured. */
+  readonly turn: number
+  /** `turn-start` was taken when the turn began; `before-restore` was saved automatically by a restore. */
+  readonly kind: 'turn-start' | 'before-restore'
+  /** Last event the point includes; pass it as `fork.atSeq` to branch from the same point. Absent when no event precedes it. */
+  readonly cutSeq?: number
+  /** False when this Host no longer holds the snapshot, for example after a restart; the point still names a fork cut. */
+  readonly restorable: boolean
+}
+
+/** The restore points of one Session in log order. */
+export interface SessionRestorePointsValue {
+  readonly points: readonly SessionRestorePoint[]
+}
+
+/** Request to return a Session's workspace to a restore point. */
+export interface SessionRestoreRequest {
+  readonly sessionId: SessionId
+  /** Sequence of the `workspace/restore-point` event to return to. */
+  readonly point: number
+  /**
+   * Approval request that authorizes the restore when the caller is not the owner: an `approval/asked` for the tool
+   * `workspace/restore` with the reason `workspace-restore:<point>` and an `allowed-once` decision in the Session log.
+   * The owner's call needs none, since the owner's confirmation is the approval.
+   */
+  readonly approval?: string
+}
+
+/** Outcome of a completed restore. */
+export interface SessionRestoreValue {
+  /** Sequence of the `before-restore` point saved first; restoring it undoes this restore. */
+  readonly saved: number
+  /** Sequence of the `workspace/restored` event. */
+  readonly seq: number
+  /** Files rewritten or deleted. */
+  readonly files: number
+  /** Files left as they were because their earlier content exceeded the capture size cap. */
+  readonly unrestorable: number
+}
+
+/** Why a restore changed nothing. `unavailable` means this Host composes no workspace snapshots. */
+export type SessionRestoreRefusal = 'unknown-point' | 'busy' | 'unapproved' | 'unavailable'
+
+/** Request for the artifacts of one Session. */
+export interface SessionArtifactsRequest {
+  readonly sessionId: SessionId
+}
+
+/** One file a turn handed to the user: declared by the `present` tool or observed as changed. */
+export interface SessionArtifact {
+  /** `presented` files were declared by the model; `changed` files were observed in the working tree. */
+  readonly kind: 'presented' | 'changed'
+  /** Sequence of the announcing event: `deliverables/presented` or the turn's latest `workspace/changes`. */
+  readonly seq: number
+  readonly turn: number
+  /** Original path as the announcement recorded it. */
+  readonly path: string
+  /** Label for a changed file; absent for a presented one. */
+  readonly display?: string
+  /** The model's description of a presented file. */
+  readonly description?: string
+  /** Lines added to a changed file. */
+  readonly added?: number
+  /** Lines deleted from a changed file. */
+  readonly deleted?: number
+}
+
+/** The artifact index of one Session. */
+export interface SessionArtifactsValue {
+  /** Artifacts in turn order, presented files before changed files within a turn. */
+  readonly artifacts: readonly SessionArtifact[]
+  /** Turns that changed files whose summary this Host no longer serves, for example after a restart. */
+  readonly expiredTurns: readonly number[]
 }
 
 /** Session prompt request. */

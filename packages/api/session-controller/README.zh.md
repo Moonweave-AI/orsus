@@ -62,6 +62,8 @@ Session 对象还承载本地提交回显：`session.beginSubmission` 在调用�
 
 Fork 复制 `atSeq` 所选的精确事件前缀，包含切点事件，允许在开放轮次内截取。子会话在合成的 fork 结果和结束事件之前记录继承标记。省略 `atSeq` 时选择最近已结束轮次及其独立尾部，在下一轮次或排队输入之前停止；不存在的事件会被拒绝。聊天操作选择已结束轮次。
 
+`restorePoints` 列出 Session 日志宣告的 `workspace/restore-point` 事件，只有本 Host 仍持有其快照时才标记 `restorable`；从某点分支就是在其 `cutSeq` 处 `fork`。`restore` 通过 `ctx.workspaceChanges` 把存活 Session 的工作区还原到某点（“全部撤销”），并先把当前状态保存为独立的还原点。该调用是敏感操作：不受限的所有者 Peer 的调用即为批准，其他调用者必须传 `approval`，即该 Session 日志里针对工具 `workspace/restore`、原因为 `workspace-restore:<point>` 的 allowed-once `approval/asked` 的 id，一次批准只授权一次还原。拒绝以 `session/restore-refused` 返回，原因为 `unknown-point`、轮次运行时的 `busy`、`unapproved`，或没有组合快照时的 `unavailable`。`artifacts` 索引各轮交付的文件：日志里的 `present` 声明，以及本 Host 仍提供时各轮最新的 `workspace/changes` 摘要，不再提供的轮次列在 `expiredTurns`。
+
 恢复会话时若已有写句柄占用，返回 `session/writer-held`，并携带会话 id；其他恢复失败仍返回 `gateway/internal`。
 
 `loadThrough(seq)` 在共享目标被覆盖或加载结束前私下保留较早页面，随后把成功取得的页面按顺序作为一次前插发布。历史加载期间实时事件仍然可见。后续页面失败时保留已成功取得的部分；历史窗口被替换时丢弃被替换窗口的暂存页面。普通 `loadOlder()` 直接发布 Host 选取的一页结果。

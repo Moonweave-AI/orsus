@@ -43,7 +43,8 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*"
+    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -56,6 +57,7 @@
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "@moonweaveai/dsh-fs-local": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-agent-loop": "workspace:*",

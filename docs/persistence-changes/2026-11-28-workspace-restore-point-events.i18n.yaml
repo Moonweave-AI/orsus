@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-28-workspace-restore-point-events.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-28-workspace-restore-point-events.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-28-workspace-restore-point-events:
+  en: 4b2be76e9342c92a
+  zh: fd7405c7eaab95ed
+/2026-11-28-workspace-restore-point-events/summary:
+  en: e39370f74210209f
+  zh: 8b0a289e5e5568a4
+/2026-11-28-workspace-restore-point-events/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-28-workspace-restore-point-events/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-28-workspace-restore-point-events/compatibility:
+  en: 2441d0e8a21bf0fa
+  zh: dd8dde2f6376773d
+/2026-11-28-workspace-restore-point-events/verification:
+  en: c6759ee88c11afe6
+  zh: d559eafa121f26e0
+/2026-11-28-workspace-restore-point-events/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

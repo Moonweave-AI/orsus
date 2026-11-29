@@ -90,6 +90,8 @@
 | `event:web/deepseek-search-llm-request` | event | `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52` | [`{ type: "web/deepseek-search-llm-request" }`](#persistence-type-sha256-0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52) |
 | `event:working-directory/change` | event | `124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3` | [`{ type: "working-directory/change" }`](#persistence-type-sha256-124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3) |
 | `event:workspace/changes` | event | `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72` | [`{ type: "workspace/changes" }`](#persistence-type-sha256-e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72) |
+| `event:workspace/restore-point` | event | `10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be` | [`{ type: "workspace/restore-point" }`](#persistence-type-sha256-10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be) |
+| `event:workspace/restored` | event | `c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448` | [`{ type: "workspace/restored" }`](#persistence-type-sha256-c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448) |
 
 ## 事件信封
 
@@ -1411,7 +1413,38 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace/changes': { turn: number }
 ```
 
-来源：[`packages/deliverables/workspace-changes/src/types.ts:106`](../packages/deliverables/workspace-changes/src/types.ts)
+来源：[`packages/deliverables/workspace-changes/src/types.ts:202`](../packages/deliverables/workspace-changes/src/types.ts)
+
+<a id="workspacerestore-point--log-only"></a>
+
+#### `workspace/restore-point` — log-only
+
+```ts persistence-catalog
+/**
+ * A restorable workspace state was recorded: the turn-start snapshot of a top-level turn, appended when
+ * that turn stops, or the state saved before a restore. Ignorable log-only event; the snapshot stays on
+ * the Host and is served by `workspaceChanges.restorePoints` while the Session lives. The event's own
+ * sequence names the point; `cutSeq` is the last event the captured state includes.
+ */
+'workspace/restore-point': { turn: number; kind: WorkspaceRestorePointKind; cutSeq?: number }
+```
+
+来源：[`packages/deliverables/workspace-changes/src/types.ts:209`](../packages/deliverables/workspace-changes/src/types.ts)
+
+<a id="workspacerestored--log-only"></a>
+
+#### `workspace/restored` — log-only
+
+```ts persistence-catalog
+/**
+ * A restore returned the workspace to an earlier point. Ignorable log-only audit: `point` and `saved` are
+ * `workspace/restore-point` sequences, `approval` the approval request that authorized it when the owner
+ * did not, `files` the files rewritten or deleted, and `unrestorable` the files left as they were.
+ */
+'workspace/restored': { point: number; saved: number; files: number; unrestorable: number; approval?: string }
+```
+
+来源：[`packages/deliverables/workspace-changes/src/types.ts:215`](../packages/deliverables/workspace-changes/src/types.ts)
 
 ## 已解析的持久化类型
 
@@ -1592,6 +1625,14 @@ SHA-256: `17aae616ef020b8b9f011ec398ec935450fb06d3e2a0722c456f63aeaf5ff728`
 SHA-256: `f251b7ba2b1c1c7477e201e424c3c290ae0330ba009bad392335a63073fe2dc2`
 
 `"b"`
+
+<a id="persistence-type-sha256-fecafd9a7d4cd84c68b522ae77b57409da4be5c7e959b7c656283839dabbf613"></a>
+
+### `"before-restore"`
+
+SHA-256: `fecafd9a7d4cd84c68b522ae77b57409da4be5c7e959b7c656283839dabbf613`
+
+`"before-restore"`
 
 <a id="persistence-type-sha256-1e346446e183ee76f48d7994c97ecb302bddc682abb60b8a10ea0bb26223a69c"></a>
 
@@ -3167,6 +3208,14 @@ SHA-256: `570e85022434613394418ad33e77e9f1f7a05699b33d0b62eae0677a638c3833`
 
 `"tool/result"`
 
+<a id="persistence-type-sha256-86843a9f70f08ee56719e9ccd4f7289a7d7778b8a5d1ee85a0e33069267ef07e"></a>
+
+### `"turn-start"`
+
+SHA-256: `86843a9f70f08ee56719e9ccd4f7289a7d7778b8a5d1ee85a0e33069267ef07e`
+
+`"turn-start"`
+
 <a id="persistence-type-sha256-4312134fc6f9cad507c31390bd3d147535492dd77621ec517c5e85f853d53a03"></a>
 
 ### `"turn/end"`
@@ -3318,6 +3367,22 @@ SHA-256: `a3edd1efd1fef21b72c55e213c8a8b24196b091abde2b89db52be0b2aaae3cfa`
 SHA-256: `8e8155594e07812356b67d732196dda894b0f9c91a5969d51612cf490b0a016d`
 
 `"workspace/changes"`
+
+<a id="persistence-type-sha256-3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f"></a>
+
+### `"workspace/restore-point"`
+
+SHA-256: `3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f`
+
+`"workspace/restore-point"`
+
+<a id="persistence-type-sha256-680c6f7c882c85bc4840f5cb45d9ca9c984b50451903e40904f959e75d6e7957"></a>
+
+### `"workspace/restored"`
+
+SHA-256: `680c6f7c882c85bc4840f5cb45d9ca9c984b50451903e40904f959e75d6e7957`
+
+`"workspace/restored"`
 
 <a id="persistence-type-sha256-93d38436347f67c9022aacbc4472e283d722bcab8eb73fc376aaf7b6a6b9fb35"></a>
 
@@ -5791,6 +5856,23 @@ SHA-256: `8465ece5e9d9007c038b357015d849c15262cb0bc25abc59e47692d87ee01a15`
 - `"completed"`
 - `"error"`
 
+<a id="persistence-type-sha256-f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f"></a>
+
+<a id="persistence-type-packagesdeliverablesworkspace-changessrctypestsworkspacerestorepointkind"></a>
+
+<a id="persistence-type-workspacerestorepointkind"></a>
+
+### `WorkspaceRestorePointKind`
+
+SHA-256: `f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f`
+
+来源：[`packages/deliverables/workspace-changes/src/types.ts:111`](../packages/deliverables/workspace-changes/src/types.ts)
+
+以下类型之一：
+
+- `"before-restore"`
+- `"turn-start"`
+
 <a id="persistence-type-sha256-aa93010d0e521ad7c42273f58d5c9b8bf1dfc94edf1b805a3971b364a35c1877"></a>
 
 ### `boolean`
@@ -5953,7 +6035,7 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-来源：[`packages/api/session-controller/src/types.ts:409`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+来源：[`packages/api/session-controller/src/types.ts:494`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -6242,6 +6324,22 @@ SHA-256: `0d47a8f3d847243c4488e755ad4cab7a04ac5d4621b9c81865524cf3f4d8536f`
 |---|---|---|
 | `allowedModels` | 必需 | [`SessionTitleModelIdentity[]`](#persistence-type-sha256-ba77b58995e36f14bb13886b0493d0a1a63d5db10b1a6cd9f6ac65a72cf832ec) |
 
+<a id="persistence-type-sha256-7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee"></a>
+
+### `{ approval?, files, point, saved, … }`
+
+SHA-256: `7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee`
+
+来源：[`packages/deliverables/workspace-changes/src/types.ts:215`](../packages/deliverables/workspace-changes/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `approval` | 可选 | `string` |
+| `files` | 必需 | `number` |
+| `point` | 必需 | `number` |
+| `saved` | 必需 | `number` |
+| `unrestorable` | 必需 | `number` |
+
 <a id="persistence-type-sha256-a853902cfab417b8f08aa51ad6855fea46f34ed4588a74e47403035111d0fb86"></a>
 
 ### `{ args?, commandId, name, source }`
@@ -6514,6 +6612,20 @@ SHA-256: `3e4e7683b0192c9f0e6a75c59076108f017892cdb302a98032c2632fd79c356f`
 | `compactionId` | 必需 | `string` |
 | `sourceCommandId` | 可选 | `string` |
 | `turn` | 必需 | [`OptionalSessionSeq`](#persistence-type-sha256-3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f) |
+
+<a id="persistence-type-sha256-432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5"></a>
+
+### `{ cutSeq?, kind, turn }`
+
+SHA-256: `432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5`
+
+来源：[`packages/deliverables/workspace-changes/src/types.ts:209`](../packages/deliverables/workspace-changes/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `cutSeq` | 可选 | `number` |
+| `kind` | 必需 | [`WorkspaceRestorePointKind`](#persistence-type-sha256-f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f) |
+| `turn` | 必需 | `number` |
 
 <a id="persistence-type-sha256-da60ed58a8fa23d7aa4920ab5c1f4e3d28109cb0797ef9e5c8b125721b847582"></a>
 
@@ -8203,7 +8315,7 @@ SHA-256: `8fcb0b44a575e998665c053643d1ab04c82f39253ebd190ac0c975b78e40b543`
 
 SHA-256: `b66d9cc7affd96b5eb77f2922131e008d66d46ce15dda6f9bbc7af8e56ff4227`
 
-来源：[`packages/api/session-controller/src/types.ts:420`](../packages/api/session-controller/src/types.ts)
+来源：[`packages/api/session-controller/src/types.ts:505`](../packages/api/session-controller/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -8588,7 +8700,7 @@ SHA-256: `79ddc907312f97cf9553d4841e8b3fc937097bd8d97900a790efad3c05255e99`
 
 SHA-256: `f90eb4ab2d3897bc20c521a038e3119d581f791ec974b1a0004f63a8ab9e232d`
 
-来源：[`packages/core/session/src/types.ts:289`](../packages/core/session/src/types.ts) · [`packages/deliverables/workspace-changes/src/types.ts:106`](../packages/deliverables/workspace-changes/src/types.ts)
+来源：[`packages/core/session/src/types.ts:289`](../packages/core/session/src/types.ts) · [`packages/deliverables/workspace-changes/src/types.ts:202`](../packages/deliverables/workspace-changes/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9847,6 +9959,38 @@ SHA-256: `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"workspace/changes"` |
+
+<a id="persistence-type-sha256-10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be"></a>
+
+<a id="persistence-type-eventworkspacerestore-point"></a>
+
+### `{ type: "workspace/restore-point" }`
+
+SHA-256: `10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`{ cutSeq?, kind, turn }`](#persistence-type-sha256-432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace/restore-point"` |
+
+<a id="persistence-type-sha256-c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448"></a>
+
+<a id="persistence-type-eventworkspacerestored"></a>
+
+### `{ type: "workspace/restored" }`
+
+SHA-256: `c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`{ approval?, files, point, saved, … }`](#persistence-type-sha256-7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace/restored"` |
 
 <a id="persistence-type-sha256-0aa62ab51b36c0e64b134bd03ba8725d758744180a1a447da49beaad194f219f"></a>
 

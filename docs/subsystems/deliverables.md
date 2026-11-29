@@ -61,6 +61,30 @@ interface WorkspaceChangesSummary {
   deleted: number
   /** Git tree ids of the turn-start and turn-end snapshots; absent when no snapshot was taken. */
   snapshot?: { before: string; after: string }
+  /** The turn's latest test run, when a tool result published one; absent otherwise. */
+  tests?: WorkspaceTestRun
+}
+```
+
+## `WorkspaceTestRun` — one published test run
+
+```ts type-equiv
+/**
+ * One test run a tool result published for its turn, read from the result's
+ * `meta.testRun`. Every count is a non-negative safe integer; a `meta.testRun`
+ * that lacks `passed` or `failed`, or carries another value type, is ignored.
+ */
+interface WorkspaceTestRun {
+  /** Tests that passed. */
+  passed: number
+  /** Tests that failed. */
+  failed: number
+  /** Tests that were skipped; zero when the run did not report any. */
+  skipped: number
+  /** Command line the run executed, when the result named it. */
+  command?: string
+  /** Sequence of the `tool/result` event that published the run, so a client can open the run's output in its Session. */
+  seq: number
 }
 ```
 
@@ -108,6 +132,52 @@ type WorkspaceFileDiff =
   | { kind: 'oversized'; path: string; display: string }
 ```
 
+## `WorkspaceRestorePoint` — one restorable workspace state
+
+```ts type-equiv
+/** One restorable workspace state of a live Session, as announced by a `workspace/restore-point` event. */
+interface WorkspaceRestorePoint {
+  /** Sequence of the announcing `workspace/restore-point` event; the point's identity. */
+  seq: number
+  /** The turn whose start the point captured; for `before-restore`, the latest turn when the restore ran. */
+  turn: number
+  /** `turn-start` was taken when a turn began; `before-restore` was saved automatically by a restore, so that restore can itself be reverted. */
+  kind: WorkspaceRestorePointKind
+  /** Last log event the captured state includes; a fork cut at this sequence branches from the same point. Absent when no event precedes it. */
+  cutSeq?: number
+}
+```
+
+## `WorkspaceRestoreAuthority` — who authorizes a restore
+
+```ts type-equiv
+/** Who authorizes a restore, which overwrites and deletes workspace files. */
+type WorkspaceRestoreAuthority =
+  /** The Session's owner chose it in person; the owner's confirmation is the approval. */
+  | { kind: 'owner' }
+  /** A one-shot approval decided in this Session's log for exactly this restore point; it cannot authorize a second restore. */
+  | { kind: 'approval'; id: string }
+```
+
+## `WorkspaceRestoreResult` — the outcome of a restore request
+
+```ts type-equiv
+/** The outcome of one restore request. */
+type WorkspaceRestoreResult =
+  | {
+    kind: 'restored'
+    /** Sequence of the `before-restore` point saved first. */
+    saved: number
+    /** Sequence of the `workspace/restored` event that recorded the restore. */
+    seq: number
+    /** Files rewritten or deleted. */
+    files: number
+    /** Files whose earlier content is unavailable, because it exceeded `maxFileBytes`, so they stay as they are. */
+    unrestorable: number
+  }
+  | { kind: 'refused'; reason: WorkspaceRestoreRefusal }
+```
+
 ## `WorkspaceChanges` — the Host service serving summaries and comparisons
 
 ```ts type-equiv
@@ -130,12 +200,31 @@ interface WorkspaceChanges {
    * @throws when a snapshot read fails for a live Session.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * The restore points of one live Session.
+   * @param sessionId - the Session whose points are listed.
+   * @returns the points in log order, or undefined once the Session was disposed or when this Host never recorded it.
+   */
+  restorePoints(sessionId: SessionId): readonly WorkspaceRestorePoint[] | undefined
+  /**
+   * Return the workspace to a restore point: every file the Session's turns changed since then is rewritten to
+   * its earlier content or deleted. The current state is saved first as a `before-restore` point. Only changes
+   * the recorder can see are reverted, so files changed by shell commands outside the snapshot coverage stay.
+   * Tool effects are never re-run.
+   * @param sessionId - the Session whose workspace is restored.
+   * @param point - sequence of the `workspace/restore-point` event to return to.
+   * @param authority - who authorizes the restore.
+   * @param signal - cancels the restore between files; files already rewritten stay rewritten.
+   * @returns the restore, or the reason it was refused.
+   * @throws when git or a file write fails; the log then holds no `workspace/restored` event, and the saved `before-restore` point can restore the earlier state.
+   */
+  restore(sessionId: SessionId, point: number, authority: WorkspaceRestoreAuthority, signal: AbortSignal): Promise<WorkspaceRestoreResult>
 }
 ```
 
 ## Durable events and the served summary
 
-`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
+`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops, plus the ignorable `workspace/restore-point: { turn, kind, cutSeq? }`, appended when a turn with a git snapshot stops or before a restore, and `workspace/restored: { point, saved, files, unrestorable, approval? }`, the audit of one restore; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. `workspaceChanges.restorePoints(sessionId)` lists the restore points the Host holds, and `workspaceChanges.restore(sessionId, point, authority, signal)` returns the workspace to one after saving the current state as a point of its own; the owner's call or one allowed-once approval of exactly that point authorizes it. No event reaches the model.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

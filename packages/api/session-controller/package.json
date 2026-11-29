@@ -102,15 +102,23 @@
     "@moonweaveai/dsh-settings": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-tool-present": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-typert-registry": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/dsh-util-workspace-path": "workspace:*",
     "@moonweaveai/dsh-workspace": "workspace:*",
+    "@moonweaveai/dsh-workspace-changes": "workspace:*",
     "@moonweaveai/dsh-working-directory": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@moonweaveai/dsh-tool-present": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-workspace-changes": {
+      "optional": true
+    },
     "@moonweaveai/dsh-session-persistence": {
       "optional": true
     },
@@ -158,13 +166,16 @@
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-json": "workspace:*",
     "@moonweaveai/dsh-subagent": "workspace:*",
+    "@moonweaveai/dsh-tool-present": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/dsh-util-workspace-path": "workspace:*",
     "@moonweaveai/dsh-workspace": "workspace:*",
+    "@moonweaveai/dsh-workspace-changes": "workspace:*",
     "@types/mime-types": "^3.0.1",
     "@moonweaveai/dsh-working-directory": "workspace:*"
   }

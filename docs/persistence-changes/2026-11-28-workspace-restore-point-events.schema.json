@@ -1,0 +1,187 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:workspace/restore-point",
+      "kind": "event",
+      "event": "workspace/restore-point",
+      "surface": false,
+      "digest": "10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 6,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "cutSeq",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "kind",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "turn",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "before-restore"
+          },
+          {
+            "kind": "literal",
+            "value": "turn-start"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "workspace/restore-point"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:workspace/restored",
+      "kind": "event",
+      "event": "workspace/restored",
+      "surface": false,
+      "digest": "c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "approval",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "files",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "point",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "saved",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "unrestorable",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "workspace/restored"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}
