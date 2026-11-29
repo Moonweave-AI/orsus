@@ -141,6 +141,7 @@ button.iconButton { padding: 0; width: 32px; height: 32px; }
 .row { padding: 8px 8px 8px 10px; border-radius: var(--dsw-radius-8); cursor: grab; }
 .row .taskButton { justify-content: space-between; gap: 8px; }
 .scheduleAction { flex: none; color: var(--dsx-accent-text); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-16); }
+.estimate { flex: none; color: var(--dsx-text-muted, inherit); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-16); }
 .proposal { display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--dsw-radius-8); box-shadow: inset 3px 0 var(--dsx-cat-fuchsia); }
 .proposal strong { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-20); font-weight: var(--dsw-font-weight-medium); }
 .proposal > span { color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-16); }

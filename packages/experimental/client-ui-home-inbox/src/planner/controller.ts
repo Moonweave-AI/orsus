@@ -9,7 +9,7 @@ import type {} from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { setAuthorizedSpaceProperty } from '@moonweaveai/dsh-space'
+import { setAuthorizedSpaceProperty, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { blockOf, canonicalInstant } from './schedule.ts'
@@ -403,13 +403,18 @@ export class PlannerController extends TypertRemoteService {
       if (!eligible(page, snapshot, member.principalId)) continue
       const startText = ids === undefined ? null : storedText(snapshot, page.id, ids.start)
       const endText = ids === undefined ? null : storedText(snapshot, page.id, ids.end)
-      const block = blockOf(startText, endText)
+      // Without configured ids a block runs from the standard Start property to the due date.
+      const block = ids === undefined
+        ? blockOf(storedText(snapshot, page.id, STANDARD_TASK_PROPERTY_IDS.start), dueInstant(page.dueAt) ?? null)
+        : blockOf(startText, endText)
+      const estimate = Number(storedText(snapshot, page.id, STANDARD_TASK_PROPERTY_IDS.estimate))
       tasks.push({
         id: page.id,
         title: page.title,
         startText,
         endText,
         ...(block === undefined ? {} : { start: block.start, end: block.end }),
+        ...(Number.isFinite(estimate) && estimate > 0 ? { estimate } : {}),
       })
     }
     return tasks.toSorted((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))

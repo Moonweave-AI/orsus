@@ -21,12 +21,13 @@ export interface PlannerTask {
   /** Task title. */
   readonly title: string
   /**
-   * Epoch milliseconds of the start property when both stored values are instants and the end is later.
-   * Absent when the task is not on the grid.
+   * Epoch milliseconds of the block start when both values are instants and the end is later. With the property
+   * ids configured the values are those properties; otherwise they are the standard Start property and the due
+   * date. Absent when the task is not on the grid.
    */
   readonly start?: number
   /**
-   * Epoch milliseconds of the end property when both stored values are instants and the end is later.
+   * Epoch milliseconds of the block end under the same conditions as `start`.
    * Absent when the task is not on the grid.
    */
   readonly end?: number
@@ -34,6 +35,8 @@ export interface PlannerTask {
   readonly startText: string | null
   /** Stored end text, or null when that property is empty. */
   readonly endText: string | null
+  /** Points stored in the standard Estimate property. It is shown beside the title and never read as a time. */
+  readonly estimate?: number
 }
 
 /** Daily budget of one resident, as the lane draws it. */

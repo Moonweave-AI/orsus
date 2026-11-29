@@ -1122,6 +1122,7 @@ function ArmButton({ task, armed, t, onArm, onKeyDown, showSchedule = false }: {
       onClick={(event) => { onArm(on ? undefined : task.id, event.detail === 0) }}
     >
       <span>{task.title}</span>
+      {task.estimate !== undefined && <span className={css.estimate}>{t('task.estimate', { count: task.estimate })}</span>}
       {showSchedule && <span className={css.scheduleAction}>{t('place.schedule')}</span>}
     </Button>
   )
