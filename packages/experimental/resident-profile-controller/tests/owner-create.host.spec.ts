@@ -125,6 +125,26 @@ describe('owner creation', () => {
         .toMatchObject({ kind: 'brief', from: { kind: 'agent', resident: ResidentId(parent) }, state: 'open' })
     })
 
+    it('creates through the Space agent directory as the agent whose Session makes the call', async () => {
+      const { host, parent } = await bootWithCreator('full')
+      const created = await inResidentSession(host, parent, () =>
+        host.ctx.spaceRegistry.createDirectoryAgent(host.identity.spaceId, request({ requestId: 'directory-1', name: 'Atlas', permissionPreset: 'careful' })))
+      expect(host.ctx.residents.get(ResidentId(created.id))?.name).toBe('Atlas')
+    })
+
+    it('resolves the creating agent through the parent Session the sessions service holds', async () => {
+      const { host, parent } = await bootWithCreator('full')
+      vi.spyOn(host.ctx.residentBindings, 'boundResidentId').mockImplementation(id => id === 'parent-session' ? ResidentId(parent) : undefined)
+      vi.spyOn(host.ctx.sessions, 'get').mockImplementation(id =>
+        (id === 'parent-session' ? { header: { id: 'parent-session' } } : undefined) as never)
+      const child = { id: 'child-session', session: { id: 'child-session', header: { id: 'child-session', parentSession: 'parent-session' } } }
+      const created = await host.ctx.agents.withInitiator(child as never, () =>
+        host.ctx.agentLifecycle.createForOwner(host.identity.spaceId, request({ requestId: 'child-1', permissionPreset: 'careful' })))
+      const { items } = host.ctx.humanInbox.list(host.identity.owner.principalId, 'resident-lifecycle', { limit: 20 })
+      expect(items.find(item => item.basis.trigger === `resident:create:${created.residentId}`))
+        .toMatchObject({ from: { kind: 'agent', resident: ResidentId(parent) } })
+    })
+
     it('refuses a preset above the creating agent grants, an agent without workforce autonomy, and another Space', async () => {
       const full = await bootWithCreator('full')
       await expect(inResidentSession(full.host, full.parent, () =>
