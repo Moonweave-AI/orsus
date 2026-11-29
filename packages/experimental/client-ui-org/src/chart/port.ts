@@ -6,7 +6,7 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   AssignOrgRoleRequest, CreatedOrgCircle, CreatedOrgRole, CreateOrgCircleRequest, CreateOrgRoleRequest,
-  EndOrgAssignmentRequest, HandoffOrgAssignmentRequest, OrgAssignmentCandidate, OrgAssignmentView, OrgChartView,
+  EndOrgAssignmentRequest, HandoffOrgAssignmentRequest, SetOrgCoordinatorRequest, OrgAssignmentCandidate, OrgAssignmentView, OrgChartView,
   OrgCircleMutationRequest, UpdateOrgCircleRequest, UpdateOrgRoleRequest,
 } from './types.ts'
 
@@ -87,4 +87,11 @@ export interface OrgChartPort {
    * @returns the successor assignment.
    */
   handoffAssignment(request: HandoffOrgAssignmentRequest, signal?: AbortSignal): Promise<RemoteResult<OrgAssignmentView>>
+  /**
+   * Set or clear the holder of a team's coordinator role.
+   * @param request - team id and the new coordinator, absent to vacate the role.
+   * @param signal - cancels a queued write.
+   * @returns the coordinator role id.
+   */
+  setCoordinator(request: SetOrgCoordinatorRequest, signal?: AbortSignal): Promise<RemoteResult<CreatedOrgRole>>
 }

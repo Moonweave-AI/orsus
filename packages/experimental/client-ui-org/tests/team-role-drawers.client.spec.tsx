@@ -38,13 +38,13 @@ const press = async (view: DrawerView, name: string): Promise<void> => {
 const disabled = (view: DrawerView, name: string): boolean => view.getByRole<HTMLButtonElement>('button', { name }).disabled
 
 /** A chart with an archived team under Product and a hidden role holder. */
-const extended: OrgChartView = { circles: [
+const extended: OrgChartView = { canEdit: true, circles: [
   ...chart.circles,
-  { id: 'old', revision: 3, name: 'Old', responsibility: 'Gone', parentId: 'product', archivedAt: 5, roles: [
+  { id: 'old', revision: 3, coordinatorRoleId: 'old-coordinator', name: 'Old', responsibility: 'Gone', parentId: 'product', archivedAt: 5, roles: [
     { id: 'relic', name: 'Relic', responsibility: 'Keep', filled: false },
   ] },
-  { id: 'quiet', revision: 1, name: 'Quiet', responsibility: 'Rest', roles: [] },
-  { id: 'sealed', revision: 1, name: 'Sealed', responsibility: 'Hide', roles: [
+  { id: 'quiet', revision: 1, coordinatorRoleId: 'quiet-coordinator', name: 'Quiet', responsibility: 'Rest', roles: [] },
+  { id: 'sealed', revision: 1, coordinatorRoleId: 'sealed-coordinator', name: 'Sealed', responsibility: 'Hide', roles: [
     { id: 'secret', name: 'Secret', responsibility: 'Hide', filled: true },
   ] },
 ] }
@@ -80,7 +80,7 @@ describe('team drawer', () => {
     const { shell, view } = await open({ type: 'team', id: 'product' })
     type(view, en['team.name'], 'Mine')
     const [product, research] = chart.circles
-    shell.orgChart.getChart.mockResolvedValue(ok({ circles: [
+    shell.orgChart.getChart.mockResolvedValue(ok({ canEdit: true, circles: [
       { ...product!, revision: 9, name: 'Theirs' }, research!,
     ] }))
     await shell.provideAgents()
@@ -344,7 +344,7 @@ describe('new role drawer', () => {
     fill(view)
     type(view, en['role.optionalHolder'], 'human:grace')
     shell.orgChart.listAssignmentCandidates.mockResolvedValue(ok([]))
-    shell.orgChart.getChart.mockResolvedValue(ok({ circles: [...chart.circles] }))
+    shell.orgChart.getChart.mockResolvedValue(ok({ canEdit: true, circles: [...chart.circles] }))
     await shell.provideAgents()
     await act(async () => { shell.changeAgents() })
     await press(view, en['form.create'])
@@ -390,7 +390,7 @@ describe('new role drawer', () => {
 
   it('explains that a role needs a team first', async () => {
     const { view } = await open({ type: 'new-role' }, (shell) => {
-      shell.orgChart.getChart.mockResolvedValue(ok({ circles: [] }))
+      shell.orgChart.getChart.mockResolvedValue(ok({ canEdit: true, circles: [] }))
     })
     expect(view.getByText(en['role.noTeams'])).toBeTruthy()
   })

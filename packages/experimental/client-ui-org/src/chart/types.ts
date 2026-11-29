@@ -42,12 +42,16 @@ export interface OrgCircleView {
   readonly responsibility: string
   /** Parent team id, absent for a top-level team. */
   readonly parentId?: string
+  /** Id of the team's coordinator role, which is one of {@link OrgCircleView.roles}. */
+  readonly coordinatorRoleId: string
   /** Roles of the team in insertion order. */
   readonly roles: readonly OrgRoleView[]
 }
 
-/** The organization structure visible to the signed-in owner. */
+/** The organization structure visible to any active human Space member. */
 export interface OrgChartView {
+  /** Whether the viewer is the organization owner and may change teams, roles, and assignments. */
+  readonly canEdit: boolean
   /** Teams in registry insertion order, archived teams included. */
   readonly circles: readonly OrgCircleView[]
 }
@@ -148,6 +152,14 @@ export interface HandoffOrgAssignmentRequest {
   readonly roleId: string
   /** Successor member who takes over the role. */
   readonly to: OrgAssignmentMemberRequest
+}
+
+/** Request to set or clear the holder of a team's coordinator role. */
+export interface SetOrgCoordinatorRequest {
+  /** Team whose coordinator changes. */
+  readonly circleId: string
+  /** New coordinator, or absent to leave the coordinator role vacant. */
+  readonly member?: OrgAssignmentMemberRequest
 }
 
 /** Wire view of one role assignment returned by role assignment writes. */

@@ -51,16 +51,16 @@ export function RoleList({ model, filter, show, openPerson, t }: {
                 : <span className={css.muted}>{t(role.filled ? 'roles.filled' : 'roles.vacant')}</span>}</td>
               <td data-label={t('roles.spend')}>{holder === undefined ? null : <PersonSpend person={holder} t={t} />}</td>
               <td><Button size="sm" variant="outline" onClick={() => { show({ type: 'role', id: role.id }) }}>
-                {t(role.filled ? 'roles.manage' : 'roles.assign')}
+                {t(!model.canEdit ? 'roles.view' : role.filled ? 'roles.manage' : 'roles.assign')}
               </Button></td>
             </tr>
           })}
           {empty.map(team => <tr key={team.id}>
             <td><button type="button" className={css.link} onClick={() => { show({ type: 'team', id: team.id }) }}>{team.name}</button></td>
             <td colSpan={3}><span className={css.muted}>{t('team.noRoles')}</span></td>
-            <td><Button size="sm" variant="outline" onClick={() => { show({ type: 'new-role', teamId: team.id }) }}>
+            <td>{model.canEdit && <Button size="sm" variant="outline" onClick={() => { show({ type: 'new-role', teamId: team.id }) }}>
               {t('team.newRole')}
-            </Button></td>
+            </Button>}</td>
           </tr>)}
         </tbody>
       </table>}

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-28-approver-rules-and-allowances.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-11-28-approver-rules-and-allowances.md
+/agent-note-approver-rules-permanent-decisions-and-allowances:
+  en: 4a44a230a6ee6977
+  zh: c09229eb44fca700
+/agent-note-approver-rules-permanent-decisions-and-allowances/problem:
+  en: b6d42bcce53b79cc
+  zh: f8a45bb2c4462112
+/agent-note-approver-rules-permanent-decisions-and-allowances/proposal:
+  en: 0e5fc6c46471b83a
+  zh: 0b1300ced8f48685
+/agent-note-approver-rules-permanent-decisions-and-allowances/alternatives-considered:
+  en: d41bac4f6fc0627e
+  zh: 991175b8dc3e25e1
+/agent-note-approver-rules-permanent-decisions-and-allowances/acceptance-criteria:
+  en: d88ceb01cd1d056a
+  zh: e20f310a95257f37
+/agent-note-approver-rules-permanent-decisions-and-allowances/risks:
+  en: 194d92f197f99ae8
+  zh: 82b69c5416302ab3

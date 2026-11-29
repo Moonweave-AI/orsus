@@ -34,14 +34,14 @@ The header has the agent's name and roles, Pause or Resume when the Host allows 
 
 | Tab | Content |
 |---|---|
-| Prompt & plugin permissions | Model from the Host model catalog, system prompt with an optional local template while the prompt is blank, and one row per plugin. A selected plugin takes Read, Ask before writing, or Write, limited to what the Host offers. A stored permission the Host no longer offers can be lowered or removed. Unavailable catalog entries show their reason and cannot be granted. |
+| Prompt & plugin permissions | The stored model, prompt, and plugin permissions as text, and a Configure button that opens the settings dialog with two tabs, Model and prompt and Plugin permissions. Model from the Host model catalog, system prompt with an optional local template while the prompt is blank, and one row per plugin. A selected plugin takes Read, Ask before writing, or Write, limited to what the Host offers. A stored permission the Host no longer offers can be lowered or removed. Unavailable catalog entries show their reason and cannot be granted. |
 | Roles & work sessions | Held roles with Unbind, assignment of a vacant role when the organization chart Remote is mounted, and the agent's threads. An agent can hold no role or several. |
 
 An agent whose creation, archive, or restore did not finish shows that state. The owner finishes an archive or restore by repeating it. A member without management rights (`canManage` false) sees the configuration as text, with no editing or lifecycle controls.
 
 ### Edit and save
 
-Save sends only the changed parts with the revision the editor read; the permission map is sent whole. An agent stored without a configuration saves model, prompt, and permissions together. Unsaved edits survive tab changes, closing the drawer, navigation, and failed saves for as long as the page is loaded. On a revision conflict the draft stays: Keep my draft rereads the agent and moves unedited parts to the new revision, and Discard my draft and load latest drops it.
+The Save button sits in the footer of the configure dialog and the permission presets Careful, Balanced, and Hands-off cap every selected plugin at Read, Ask, or Write. Save sends only the changed parts with the revision the editor read; the permission map is sent whole. An agent stored without a configuration saves model, prompt, and permissions together. Unsaved edits survive tab changes, closing the drawer, navigation, and failed saves for as long as the page is loaded. On a revision conflict the draft stays: Keep my draft rereads the agent and moves unedited parts to the new revision, and Discard my draft and load latest drops it.
 
 ### Create an agent
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the resident profile slot occupant. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as nodeApply } from '../src/index.ts'
@@ -95,7 +95,8 @@ describe('resident profile browser plugin', () => {
   it('reads the Host model catalog for the editor', async () => {
     const { runtime, modelCatalog } = await setup()
     const slot = runtime.renderSlot('resident.profile.directory', { residentId: RESIDENT })
-    expect(await slot.view.findByRole('option', { name: 'Provider · Model A' })).toHaveProperty('value', 'provider/model')
+    fireEvent.click(await slot.view.findByRole('button', { name: en['config.configure'] }))
+    expect(await screen.findByRole('option', { name: 'Provider · Model A' })).toHaveProperty('value', 'provider/model')
     expect(modelCatalog).toHaveBeenCalledOnce()
   })
 

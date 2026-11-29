@@ -27,7 +27,7 @@ See teams, roles, agents, and Space members on one page at `#/org`. Switch betwe
 
 The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Agent drawers and **New agent** need [`client-ui-resident`](../client-ui-resident/README.md). Agent status and daily spend come from the [resident profile controller](../resident-profile-controller/README.md). Without either, the page keeps the rest working and says what is unavailable. Enabling this package adds **Org and agents** to the Organization group of the sidebar ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping).
 
-With the [Agent Bus](../agent-bus/README.md) enabled, **Safety controls** shows recent handoffs by team: the organization owner can dispatch an objective to an available resident and freeze or resume future sends on a thread. Open [watchdog](../watchdog/README.md) alerts delivered to the owner appear in the same section.
+With the [Agent Bus](../agent-bus/README.md) enabled, **Safety controls** shows recent handoffs by team: the organization owner can dispatch an objective to an available resident and freeze or resume future sends on a thread. Open [watchdog](../watchdog/README.md) alerts delivered to the owner appear in the same section. The page keeps both the daily spend against the budget and the Safety controls; it displays the budget and never changes it.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
@@ -54,11 +54,11 @@ The search field, team filter, and kind filter apply across the views; kinds tha
 
 Before any Space exists, the page says so and offers Create or choose a Space, which opens the Space home. The header offers Sign in while the viewer holds no member access. A signed-in viewer sees Switch member only in an explicit member sign-in or when another person in the Space has a sign-in.
 
-A team has a name, a responsibility, and an optional parent. A role has a name, a responsibility, a team, and an optional holder. Agents and members exist without a role, and a role can stay vacant. Selecting an item opens one right-side drawer; the expand command shows it in the main region. Agents open in the agent drawer of `client-ui-resident`.
+A team has a name, a responsibility, and an optional parent. A role has a name, a responsibility, a team, and an optional holder. Agents and members exist without a role, and a role can stay vacant. A team's coordinator is the holder of its coordinator role, which the owner sets in the team drawer and which is created the first time a coordinator is chosen. A human's status is the Space role or a pending invitation, because the Host has no live presence source. Selecting an item opens one right-side drawer; the expand command shows it in the main region. Agents open in the agent drawer of `client-ui-resident`.
 
 ### Access
 
-The `orgChart` Remote requires a verified, active Space member in the bound Space whose principal is the organization owner. A holder is named only when the viewer may read that member; other filled roles show that the holder is not visible. Other Space members see the roster and a notice that teams and roles are owner-only. The page withdraws loaded content when member access changes.
+Any verified, active human member of the bound Space reads the `orgChart` Remote, and only the organization owner changes it: every write, the assignment candidate list, and the coordinator change refuse other members with `org-chart/forbidden`. A holder is named only when the viewer may read that member; other filled roles show that the holder is not visible. A member who is not the owner sees the structure read-only with a notice, a View action instead of Manage, disabled drawer fields, and no New team or New role. The page withdraws loaded content when member access changes.
 
 Member invitation, Space role changes, role descriptions, renames, password resets, and removal use the Space member service of [`ui-space`](../../client/ui-space/README.md) (`uiSpaceMembers`), which offers each action only to members the Space registry permits. While this page is mounted, links to the Space member view open the roster.
 
@@ -119,7 +119,8 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Owner-only structure** — ordinary members cannot read teams or roles.
+- **Owner-only edits** — members who are not the organization owner read teams and roles but cannot change them; there is no admin edit right.
+- **No live presence** — human status comes from Space membership; online presence waits for a shared activity projection.
 - **No live organization updates** — the page loads on open, on Refresh, after its own writes, and after agent drawer changes.
 - **Recorded cost only** — spend is absent for an agent without a recorded budget or spend.
 - **Stored fields without controls** — team domains, role accountabilities, and team revision history stay stored; the page neither shows nor restores them.

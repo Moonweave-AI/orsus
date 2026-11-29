@@ -24,13 +24,20 @@ function open(props: Partial<ResidentProfileProps> = {}) {
   return { view, scripted, props: all }
 }
 
+/** Open the configure dialog, on its permissions section when asked. */
+const configure = async (section: 'model' | 'permissions' = 'model'): Promise<void> => {
+  fireEvent.click(await screen.findByRole('button', { name: en['config.configure'] }))
+  if (section === 'permissions') fireEvent.click(await screen.findByRole('tab', { name: en['config.section.permissions'] }))
+}
+
 const prompt = () => screen.getByRole('textbox', { name: en['config.prompt'] })
 
 describe('agent profile', () => {
   it('has the two configuration and role tabs and saves only the changed part at the read revision', async () => {
     const { scripted } = open()
     await screen.findByRole('article')
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([en['tab.config'], en['tab.roles']])
+    expect((await screen.findAllByRole('tab')).map(tab => tab.textContent)).toEqual([en['tab.config'], en['tab.roles']])
+    await configure()
     fireEvent.change(await screen.findByDisplayValue(CONFIG.systemPrompt), { target: { value: 'New prompt' } })
     fireEvent.click(screen.getByRole('button', { name: en['config.save'] }))
     await screen.findByText(en['config.saved'])
@@ -41,6 +48,7 @@ describe('agent profile', () => {
 
   it('replaces the permission map whole and shows why a plugin cannot be granted', async () => {
     const { scripted } = open()
+    await configure('permissions')
     fireEvent.click(await screen.findByRole('checkbox', { name: 'search' }))
     expect(screen.getByText(en['plugins.reason.mcp-not-connected'])).toBeTruthy()
     expect(screen.getByRole('checkbox', { name: 'docs' })).toHaveProperty('disabled', true)
@@ -55,6 +63,7 @@ describe('agent profile', () => {
   it('keeps the draft through a revision conflict and an unmount', async () => {
     const scripted = port({ updateAgent: () => Promise.resolve(conflict()) })
     const first = open({ port: scripted })
+    await configure()
     fireEvent.change(await screen.findByDisplayValue(CONFIG.systemPrompt), { target: { value: 'Mine' } })
     fireEvent.click(screen.getByRole('button', { name: en['config.save'] }))
     await screen.findByRole('button', { name: en['conflict.keep'] })
@@ -64,6 +73,7 @@ describe('agent profile', () => {
     await screen.findByText(en['conflict.rebased'].replace('{revision}', '4'))
     first.view.unmount()
     render(<ResidentProfile {...first.props} />)
+    await configure()
     expect(await screen.findByDisplayValue('Mine')).toBeTruthy()
   })
 
@@ -92,6 +102,7 @@ describe('agent profile', () => {
       pluginCatalog: () => Promise.resolve(ok(titled)),
     })
     open({ port: scripted })
+    await configure('permissions')
     expect(await screen.findByRole('checkbox', { name: 'Bash' })).toBeTruthy()
     expect(screen.getByRole('checkbox', { name: 'files' })).toBeTruthy()
     expect(within(screen.getByRole('radiogroup', { name: en['plugins.permissionFor'].replace('{plugin}', 'Bash') }))

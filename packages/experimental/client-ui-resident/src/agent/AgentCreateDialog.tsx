@@ -1,7 +1,7 @@
 /** The agent creation dialog: name and role, model and system prompt, then plugin permissions. */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, Input, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Dialog, QuietField, SettingRow } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../client/port.ts'
 import type { ProfileTranslate } from '../profile/model.ts'
 import { Failure } from '../profile/Failure.tsx'
@@ -89,30 +89,21 @@ export function AgentCreateDialog({
     body = <p className={css.status} role="status">{t('create.ownerOnly')}</p>
   } else {
     body = <>
-      <ol className={css.steps} aria-label={t('create.steps', { step: step + 1, total: STEPS.length })}>
-        {STEPS.map((name, index) => <li key={name} className={css.step}
-          aria-current={index === step ? 'step' : undefined} data-done={index < step || undefined}>
-          <span className={css.number} aria-hidden="true">{index + 1}</span>
-          <span>{t(`create.step.${name}`)}</span>
-        </li>)}
-      </ol>
       {locked && !creation.busy && <p className={css.warning} role="status">{t('create.pending')}</p>}
       {step === 0 && <div className={css.fields}>
-        <label className={css.field}>
-          <span>{t('create.name')}</span>
-          <Input value={creation.name} maxLength={MAX_NAME_LENGTH} required disabled={locked} data-modal-autofocus
-            onChange={(event) => { drafts.editCreation({ name: event.target.value }) }} />
-        </label>
-        <label className={css.field}>
-          <span>{t('create.role')}</span>
-          <select className={css.input} value={creation.roleId} disabled={locked}
+        <SettingRow layout="stacked" label={t('create.name')} control={
+          <QuietField label={t('create.name')} value={creation.name} maxLength={MAX_NAME_LENGTH} disabled={locked}
+            onChange={(name) => { drafts.editCreation({ name }) }} />
+        } />
+        <SettingRow layout="stacked" label={t('create.role')} control={
+          <select className={css.input} aria-label={t('create.role')} value={creation.roleId} disabled={locked}
             onChange={(event) => { drafts.editCreation({ roleId: event.target.value }) }}>
             <option value="">{t('create.noRole')}</option>
             {creation.roleId !== '' && !vacant.some(role => role.id === creation.roleId)
               && <option value={creation.roleId}>{t('create.selectedRole')}</option>}
             {vacant.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}
           </select>
-        </label>
+        } />
         {chart.failure !== undefined && <div className={css.failureRow}>
           <p className={css.failure} role="alert">{t('roles.loadFailed')}</p>
           <Button size="sm" variant="outline" onClick={chart.reload}>{t('profile.retry')}</Button>
@@ -142,9 +133,11 @@ export function AgentCreateDialog({
       : <Button variant="primary" disabled={blocked !== undefined} onClick={() => { setStep(step + 1) }}>{t('create.next')}</Button>}
   </>
   return (
-    <Modal open onClose={onClose} title={t('create.title')} closeLabel={t('create.close')} footer={footer}
-      contentClassName={css.content ?? ''}>
-      {body}
-    </Modal>
+    <Dialog title={t('create.title')} size="lg" closeLabel={t('create.close')} onClose={onClose} footer={footer}
+      {...manages && roster.value !== undefined ? { steps: {
+        labels: STEPS.map(name => t(`create.step.${name}`)), current: step, label: t('create.steps', { step: step + 1, total: STEPS.length }),
+      } } : {}}>
+      <div className={css.content}>{body}</div>
+    </Dialog>
   )
 }

@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, Modal, PageFrame, Tabs, Tag,
+  Avatar, Button, IconEllipsisOutlineRegular, Menu, MenuItemButton, Modal, PageFrame, SettingsDialog, Tabs, Tag,
   type AgentAvatarState,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../client/port.ts'
 import type { ResidentProfileOwnerProps } from '../client/slots.ts'
-import { AgentConfigEditor, AgentConfigSummary } from '../agent/AgentConfigEditor.tsx'
+import {
+  AgentConfigSummary, ModelPromptFields, PluginPermissionFields,
+} from '../agent/AgentConfigEditor.tsx'
 import { isDirty, type AgentDrafts } from '../agent/drafts.ts'
 import { modelName, type ResolveText } from '../agent/names.ts'
 import { useChoices } from '../agent/use-choices.ts'
@@ -258,37 +260,58 @@ function ConfigTab({ profile, port, drafts, choices, resolveText, openModelSetti
   const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source])
   const edit = useSyncExternalStore(subscribe, () => source.getSnapshot())
   const { models, catalog } = choices
+  const [configuring, setConfiguring] = useState(false)
+  const [section, setSection] = useState<'model' | 'permissions'>('model')
   if (edit === null) return null
   const editable = profile.status === 'active'
   const dirty = isDirty(edit)
+  const footer = (
+    <div className={css.footer}>
+      {edit.conflict !== undefined && <div className={css.notice} role="alert">
+        <p>{t('error.conflict', { revision: edit.conflict })}</p>
+        <div className={css.actions}>
+          <Button size="sm" variant="outline" onClick={() => { drafts.discard(residentId); reload() }}>{t('conflict.discard')}</Button>
+          <Button size="sm" variant="primary" onClick={reload}>{t('conflict.keep')}</Button>
+        </div>
+      </div>}
+      {edit.conflict === undefined && edit.failure !== undefined && <Failure t={t} message={edit.failure} />}
+      {edit.rebased && dirty && <p className={css.warning} role="status">{t('conflict.rebased', { revision: edit.revision })}</p>}
+      {edit.saved && <p className={css.secondary} role="status">{t('config.saved')}</p>}
+      <div className={css.actions}>
+        {dirty && <span className={css.secondary}>{t('config.unsaved')}</span>}
+        {dirty && <Button variant="ghost" disabled={edit.saving} onClick={() => { drafts.discard(residentId) }}>
+          {t('config.discard')}
+        </Button>}
+        <Button variant="primary" disabled={!editable || !dirty || edit.saving || edit.draft.model === ''}
+          onClick={() => { void drafts.save(port, residentId) }}>{t(edit.saving ? 'config.saving' : 'config.save')}</Button>
+      </div>
+    </div>
+  )
   return (
     <>
       {edit.base === undefined && <p className={css.notice} role="status">{t('config.incomplete')}</p>}
       {!editable && <p className={css.secondary}>{t('config.lockedByStatus')}</p>}
-      <AgentConfigEditor value={edit.draft} held={edit.base?.pluginPermissions ?? EMPTY_VALUES.pluginPermissions}
-        disabled={!editable || edit.saving} models={models} catalog={catalog} agentName={profile.name} t={t}
-        resolveText={resolveText} openModelSettings={openModelSettings}
-        onChange={(draft) => { drafts.change(residentId, draft) }} />
-      <div className={css.footer}>
-        {edit.conflict !== undefined && <div className={css.notice} role="alert">
-          <p>{t('error.conflict', { revision: edit.conflict })}</p>
-          <div className={css.actions}>
-            <Button size="sm" variant="outline" onClick={() => { drafts.discard(residentId); reload() }}>{t('conflict.discard')}</Button>
-            <Button size="sm" variant="primary" onClick={reload}>{t('conflict.keep')}</Button>
-          </div>
-        </div>}
-        {edit.conflict === undefined && edit.failure !== undefined && <Failure t={t} message={edit.failure} />}
-        {edit.rebased && dirty && <p className={css.warning} role="status">{t('conflict.rebased', { revision: edit.revision })}</p>}
-        {edit.saved && <p className={css.secondary} role="status">{t('config.saved')}</p>}
-        <div className={css.actions}>
-          {dirty && <span className={css.secondary}>{t('config.unsaved')}</span>}
-          {dirty && <Button variant="ghost" disabled={edit.saving} onClick={() => { drafts.discard(residentId) }}>
-            {t('config.discard')}
-          </Button>}
-          <Button variant="primary" disabled={!editable || !dirty || edit.saving || edit.draft.model === ''}
-            onClick={() => { void drafts.save(port, residentId) }}>{t(edit.saving ? 'config.saving' : 'config.save')}</Button>
-        </div>
+      <AgentConfigSummary value={edit.draft} models={models.value} catalog={catalog.value} resolveText={resolveText}
+        t={t} editable />
+      <div className={css.actions}>
+        {dirty && <span className={css.secondary}>{t('config.unsaved')}</span>}
+        <Button variant="primary" disabled={!editable} onClick={() => { setConfiguring(true) }}>{t('config.configure')}</Button>
       </div>
+      {configuring && <SettingsDialog title={t('config.configureTitle', { name: profile.name })} size="lg"
+        closeLabel={t('config.close')} onClose={() => { setConfiguring(false) }}
+        tabs={{
+          label: t('config.sections'), value: section, onChange: (id) => { setSection(id as 'model' | 'permissions') },
+          items: [{ id: 'model', label: t('config.section.model') }, { id: 'permissions', label: t('config.section.permissions') }],
+        }}
+        footer={footer}>
+        {section === 'model'
+          ? <ModelPromptFields heading={false} value={edit.draft} disabled={!editable || edit.saving} models={models}
+            agentName={profile.name} openModelSettings={openModelSettings} t={t}
+            onChange={(draft) => { drafts.change(residentId, draft) }} />
+          : <PluginPermissionFields heading={false} value={edit.draft} held={edit.base?.pluginPermissions ?? EMPTY_VALUES.pluginPermissions}
+            disabled={!editable || edit.saving} catalog={catalog} resolveText={resolveText} t={t}
+            onChange={(draft) => { drafts.change(residentId, draft) }} />}
+      </SettingsDialog>}
     </>
   )
 }

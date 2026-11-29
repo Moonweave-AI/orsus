@@ -12,6 +12,8 @@ export interface OrgTeam {
   readonly responsibility: string
   readonly parentId?: string
   readonly archived: boolean
+  /** Id of the role whose holder coordinates the team. */
+  readonly coordinatorRoleId: string
 }
 
 /** One role with its team. */
@@ -23,6 +25,8 @@ export interface OrgRole {
   readonly teamName: string
   /** Whether the role's team is archived. */
   readonly archived: boolean
+  /** Whether this is its team's coordinator role. */
+  readonly coordinator: boolean
   readonly filled: boolean
   /** Absent for a vacant role and for a holder the viewer may not read. */
   readonly holder?: OrgRoleHolder
@@ -51,6 +55,8 @@ export interface OrgPerson {
 
 /** Everything the page shows. */
 export interface OrgModel {
+  /** Whether the viewer is the organization owner; everyone else sees the structure read-only. */
+  readonly canEdit: boolean
   readonly teams: readonly OrgTeam[]
   readonly roles: readonly OrgRole[]
   readonly people: readonly OrgPerson[]
@@ -104,10 +110,11 @@ export function buildOrgModel(
   const teams = circles.map((circle): OrgTeam => ({
     id: circle.id, revision: circle.revision, name: circle.name, responsibility: circle.responsibility,
     ...(circle.parentId === undefined ? {} : { parentId: circle.parentId }),
-    archived: circle.archivedAt !== undefined,
+    archived: circle.archivedAt !== undefined, coordinatorRoleId: circle.coordinatorRoleId,
   }))
   const roles = circles.flatMap(circle => circle.roles.map((role): OrgRole => ({
     ...role, teamId: circle.id, teamName: circle.name, archived: circle.archivedAt !== undefined,
+    coordinator: role.id === circle.coordinatorRoleId,
   })))
   const held = new Map<string, { readonly holder: OrgRoleHolder; readonly roles: OrgHeldRole[] }>()
   for (const role of roles) {
@@ -143,7 +150,7 @@ export function buildOrgModel(
   for (const [key, { holder, roles: heldRoles }] of held) {
     if (!people.has(key)) people.set(key, { kind: holder.kind, id: holder.id, name: holder.name, roles: heldRoles })
   }
-  return { teams, roles, people: [...people.values()] }
+  return { canEdit: chart?.canEdit === true, teams, roles, people: [...people.values()] }
 }
 
 /**
@@ -154,6 +161,16 @@ export function buildOrgModel(
  */
 export function personKey(kind: OrgPerson['kind'], id: string): string {
   return `${kind}:${id}`
+}
+
+/**
+ * The holder of a team's coordinator role.
+ * @param model - merged organization.
+ * @param team - team to read.
+ * @returns the holder, or `undefined` when the role is vacant, not yet created, or its holder is not visible.
+ */
+export function coordinatorOf(model: OrgModel, team: OrgTeam): OrgRoleHolder | undefined {
+  return model.roles.find(role => role.id === team.coordinatorRoleId)?.holder
 }
 
 /**
