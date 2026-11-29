@@ -375,5 +375,5 @@ export function applyWebSearchTool(
     presentResult: (args, result) => presentSearchResult(args, result),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-web', effect: 'read' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-web', effect: 'read', kind: 'search' })
 }

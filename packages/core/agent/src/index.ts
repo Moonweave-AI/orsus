@@ -93,6 +93,11 @@ export interface CreateAgentOptions {
    * The factory validates and snapshots the seed before publication.
    */
   readonly seed?: readonly SessionEvent[]
+  /**
+   * Keep the session in memory only: no persistence handle is created and no event is stored, so a later
+   * `resume` cannot find it. Dispose the handle to discard it.
+   */
+  readonly ephemeral?: true
   /** Per-agent options (model, …). */
   readonly agentOptions?: AgentOptions
   /** Optional creation-only cancellation signal; detached before the returned handle becomes visible. */

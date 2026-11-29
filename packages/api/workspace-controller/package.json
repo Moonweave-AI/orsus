@@ -83,6 +83,7 @@
     "@moonweaveai/dsh-host-directory-picker": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-workspace": "workspace:*"
   },
@@ -97,6 +98,7 @@
     "@moonweaveai/dsh-remote-mock": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-subprocess": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-workspace": "workspace:*"
   }

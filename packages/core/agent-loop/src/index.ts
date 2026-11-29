@@ -305,6 +305,11 @@ export interface Config {
    * omission defaults to {@link DEFAULT_MAX_PARALLEL_TOOL_CALLS}.
    */
   maxParallelToolCalls: Volatile<number>
+  /**
+   * Maximum model steps per turn. When a turn would take a step after this many, it ends with a `step-cap`
+   * `turn/end` reason. Omission leaves turns unbounded.
+   */
+  maxStepsPerTurn: Volatile<number | undefined>
   /** Agents created or resumed at plugin startup. */
   agents: (AgentOptions & {
     /** Stable config label used in logs and as the fresh combined-id prefix. */
@@ -341,8 +346,9 @@ export class AgentLoop extends Service implements AgentFactory {
   static inject = ['agents', 'sessions', 'llm', 'tools', 'systemPrompt', 'sessionProjections']
 
   /** Runtime schema for declarative agents. */
-  static Config: z<{ agents?: Config['agents']; maxParallelToolCalls?: number }, Config> = z.object({
+  static Config: z<{ agents?: Config['agents']; maxParallelToolCalls?: number; maxStepsPerTurn?: number }, Config> = z.object({
     maxParallelToolCalls: z.number().step(1).min(1).default(DEFAULT_MAX_PARALLEL_TOOL_CALLS).volatile(),
+    maxStepsPerTurn: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).volatile(),
     agents: z.array(z.object({
       id: z.string().required(),
       sessionId: z.string().min(1),
@@ -353,7 +359,7 @@ export class AgentLoop extends Service implements AgentFactory {
       cwd: z.string(),
       resumeSessionId: z.string(),
     })).default([]),
-  }) as z<{ agents?: Config['agents']; maxParallelToolCalls?: number }, Config>
+  }) as z<{ agents?: Config['agents']; maxParallelToolCalls?: number; maxStepsPerTurn?: number }, Config>
 
   /** Validated configuration owned by the agent-loop service. */
   readonly config: Config
@@ -367,6 +373,7 @@ export class AgentLoop extends Service implements AgentFactory {
     this.config = {
       agents: applyLauncherIdentities(config.agents, ctx.get(CONFIGURED_AGENT_IDENTITIES_KEY)),
       maxParallelToolCalls: config.maxParallelToolCalls,
+      maxStepsPerTurn: config.maxStepsPerTurn,
     }
     validateConfiguredAgents(this.config.agents)
     // Register only after every config validation above has passed, so a
@@ -758,14 +765,16 @@ export class AgentLoop extends Service implements AgentFactory {
       try {
         // raceAbortCall normalizes a pre-aborted or mid-create abort and
         // closes a handle that finishes creating after abandonment.
-        stored = options.signal === undefined
-          ? await this.createStoredSession(preparation.session)
-          : await raceAbortCall(
-            () => this.createStoredSession(preparation.session, options.signal),
-            options.signal,
-            options.sessionId,
-            (abandoned) => { void abandoned?.handle.close().catch(() => {}) },
-          )
+        stored = options.ephemeral === true
+          ? undefined
+          : options.signal === undefined
+            ? await this.createStoredSession(preparation.session)
+            : await raceAbortCall(
+              () => this.createStoredSession(preparation.session, options.signal),
+              options.signal,
+              options.sessionId,
+              (abandoned) => { void abandoned?.handle.close().catch(() => {}) },
+            )
       } catch (error: unknown) {
         preparation[Symbol.dispose]()
         throw error

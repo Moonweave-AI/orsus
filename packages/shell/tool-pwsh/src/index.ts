@@ -620,7 +620,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const register = (jobs: Parameters<typeof pwshTool>[0]): (() => void) => {
     const definition = pwshTool(jobs)
     const unregister = ctx.tools.register(definition)
-    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh', effect: 'write' })
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh', effect: 'write', kind: 'run' })
     return () => {
       withdraw()
       unregister()

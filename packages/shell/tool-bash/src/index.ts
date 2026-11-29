@@ -559,7 +559,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const register = (jobs: Parameters<typeof bashTool>[0]): (() => void) => {
     const definition = bashTool(jobs)
     const unregister = ctx.tools.register(definition)
-    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-bash', effect: 'write' })
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-bash', effect: 'write', kind: 'run' })
     return () => {
       withdraw()
       unregister()

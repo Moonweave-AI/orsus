@@ -165,6 +165,7 @@ export function sdkChildOutcome(
         diagnostic: failureDiagnostic({ stage: 'session-run', category: 'child-error' }),
       }
     case 'interrupted':
+    case 'step-cap':
       return { stopReason: 'error' }
     case undefined:
       return {

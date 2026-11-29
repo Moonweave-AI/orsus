@@ -12,12 +12,14 @@ import {
   flushLiveSessionLog,
   readSessionLogText,
   sessionLogExportDeps,
+  profileLogZipFilename,
   sessionLogZipFilename,
+  streamProfileLogZip,
   streamSessionLogZip,
   type SessionLogCompressionLevel,
   type SessionLogExportReady,
 } from './archive.ts'
-import { SESSION_LOG_EXPORT_PATH } from './routes.ts'
+import { PROFILE_EXPORT_PATH, SESSION_LOG_EXPORT_PATH } from './routes.ts'
 
 export {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
@@ -25,9 +27,12 @@ export {
   readSessionLogText,
   serializeSessionLog,
   SESSION_LOG_FILENAME,
+  profileLogZipEntries,
+  profileLogZipFilename,
   sessionLogExportDeps,
   sessionLogZipEntries,
   sessionLogZipFilename,
+  streamProfileLogZip,
   streamSessionLogZip,
 } from './archive.ts'
 export type {
@@ -40,7 +45,7 @@ export type {
 export const name = 'session-log-download'
 export const inject = ['commands', 'connection']
 
-export { SESSION_LOG_EXPORT_PATH } from './routes.ts'
+export { PROFILE_EXPORT_PATH, SESSION_LOG_EXPORT_PATH } from './routes.ts'
 
 /** Session-log archive policy. */
 export interface Config {
@@ -71,7 +76,8 @@ const REQUESTED: CommandResult = {
 }
 
 /**
- * Register the Web-only `/export` command and authenticated ZIP download route.
+ * Register the Web-only `/export` command and the authenticated ZIP download routes for one Session and for the
+ * whole profile.
  * @param ctx - Host context carrying the human-command registry.
  * @param config - resolved compression policy.
  */
@@ -97,6 +103,45 @@ export function apply(ctx: Context, config: Config = {}): void {
       if (request.method === 'GET') return response
       await response.body?.cancel()
       return new Response(null, { status: response.status, headers: response.headers })
+    },
+  })
+  connectionOf(ctx).fetch.register({
+    path: PROFILE_EXPORT_PATH,
+    methods: ['GET', 'HEAD'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      const response = profileExportResponse(ctx, request, config.compressionLevel ?? DEFAULT_SESSION_LOG_COMPRESSION_LEVEL)
+      if (request.method === 'GET') return response
+      await response.body?.cancel()
+      return new Response(null, { status: response.status, headers: response.headers })
+    },
+  })
+}
+
+function profileExportResponse(
+  ctx: Context,
+  request: Request,
+  compressionLevel: SessionLogCompressionLevel,
+): Response {
+  const deps = sessionLogExportDeps(ctx)
+  if (deps.sessionQuery === undefined
+    || deps.sessionPersistence === undefined
+    || deps.attachments === undefined) {
+    return new Response(
+      'profile export is unavailable: missing session-query, session-persistence, or attachments service',
+      { status: 500 },
+    )
+  }
+  const ready: SessionLogExportReady = {
+    sessionQuery: deps.sessionQuery,
+    sessionPersistence: deps.sessionPersistence,
+    attachments: deps.attachments,
+    sessions: deps.sessions,
+  }
+  return new Response(streamProfileLogZip(ready, compressionLevel, request.signal), {
+    headers: {
+      'content-type': 'application/zip',
+      'content-disposition': `attachment; filename="${profileLogZipFilename(new Date())}"`,
     },
   })
 }

@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createMessage, createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
+import { createMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import type { ContentBlock, ToolSchema } from '@moonweaveai/dsh-llm'
 import type { ContextFormed } from '@moonweaveai/dsh-llm'
 import SessionStore, { SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
@@ -105,7 +105,7 @@ function appendSummaryMeter(ctx: Context, session: Session, start: SessionSeqTyp
 describe('contextBreakdown session projection', () => {
   it('serves zeros for an empty log', async () => {
     const { ctx, session } = await harness()
-    expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0 })
+    expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 })
   })
 
   it('prices the system node and the newest envelope last-wins and pushes no change for a restated envelope', async () => {
@@ -121,6 +121,7 @@ describe('contextBreakdown session projection', () => {
       systemTokens: 8,
       toolsTokens: estimateToolsTokens({ config: CONFIG, tools: TOOLS }),
       messageTokens: 0,
+      filesTokens: 0,
     })
 
     const changed: string[] = []
@@ -135,13 +136,13 @@ describe('contextBreakdown session projection', () => {
     // A tool-less envelope prices the tools figure back to zero and leaves
     // the system node's figure alone.
     session.append('request/header', { header: { config: CONFIG }, reason: 'change' })
-    expect(projected(ctx, session)).toEqual({ systemTokens: 8, toolsTokens: 0, messageTokens: 0 })
+    expect(projected(ctx, session)).toEqual({ systemTokens: 8, toolsTokens: 0, messageTokens: 0, filesTokens: 0 })
 
     // Replacing node 0 follows the new prompt; an empty prompt records none.
     const longer = replaceSystem(session, systemNode, 'You are terse and answer in one line.')
     expect(projected(ctx, session).systemTokens).toBe(Math.ceil('You are terse and answer in one line.'.length / 4) + 4)
     replaceSystem(session, longer, '')
-    expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0 })
+    expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 })
   })
 
   it('keeps the system node out of the message figure across appends and a system replacement', async () => {
@@ -153,6 +154,7 @@ describe('contextBreakdown session projection', () => {
     expect(projected(ctx, session)).toMatchObject({
       systemTokens: Math.ceil('You are verbose and thorough.'.length / 4) + 4,
       messageTokens: 9,
+      filesTokens: 0,
     })
     // The service prices the same system node identically, so the two
     // figures partition its surface total.
@@ -206,7 +208,7 @@ describe('contextBreakdown session projection', () => {
       surfaceOp: { op: 'replace', startSeq: question, endSeq: newest },
       sourceEventSeqs: [question, newest],
     })
-    expect(projected(ctx, session)).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: estimateMessage(summary) })
+    expect(projected(ctx, session)).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: estimateMessage(summary), filesTokens: 0 })
     expect(projected(ctx, session).systemTokens + projected(ctx, session).messageTokens)
       .toBe(ctx.tokenMeter.measure(session).nodes.reduce((sum, node) => sum + node.heuristicTokens, 0))
   })
@@ -394,7 +396,7 @@ describe('contextBreakdown session projection', () => {
       if (current === undefined) throw new Error('registered context breakdown has no state')
       return current
     }
-    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'surfaceTokens', 'systems'])
+    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'fileTokens', 'surfaceTokens', 'systems'])
     expect(state().systems).toHaveLength(1)
     appendSummaryMeter(ctx, session, first, last)
     expect(state().claim).toMatchObject({ start: first, end: last, systemSeqs: [] })
@@ -434,7 +436,7 @@ describe('contextBreakdown session projection', () => {
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(6)
+    expect(row.ver).toBe(7)
     expect(ctx.sessionProjections.viewCheckpoint(checkpoint).contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
     const meter = session.snapshotEvents().at(-1)!
@@ -444,7 +446,7 @@ describe('contextBreakdown session projection', () => {
     const restored = ctx.sessionProjections.restore(
       checkpoint, [meter, replacement], SessionLogOffset(meter.seq), session.header, session.inheritedEventCount,
     )
-    expect(restored.snapshot.values.contextBreakdown).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: 10 })
+    expect(restored.snapshot.values.contextBreakdown).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: 10, filesTokens: 0 })
     const stale = { ...checkpoint, contextBreakdown: { ...row, ver: 2, val: { systemTokens: 1004, toolsTokens: 0, messageTokens: -989 } } }
     expect(ctx.sessionProjections.viewCheckpoint(stale).contextBreakdown).toBeUndefined()
     expect(ctx.sessionProjections.restoreFloor(stale)).toBe(0)
@@ -455,12 +457,17 @@ describe('contextBreakdown session projection', () => {
       stale, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
     )
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(6)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(7)
     const invalid = {
       ...checkpoint,
       contextBreakdown: {
         ...row,
-        val: { systems: [{ seq: 0, tokens: -1 }], surfaceTokens: 0, breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0 } },
+        val: {
+          systems: [{ seq: 0, tokens: -1 }],
+          surfaceTokens: 0,
+          fileTokens: 0,
+          breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 },
+        },
       },
     }
     expect(() => ctx.sessionProjections.restore(
@@ -486,10 +493,10 @@ describe('contextBreakdown session projection', () => {
         checkpoint, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
       )
       expect(restored.snapshot.values.contextBreakdown).toEqual({
-        systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9,
+        systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9, filesTokens: 0,
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(6)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(7)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -516,6 +523,7 @@ describe('contextBreakdown session projection', () => {
       systemTokens: 8,
       toolsTokens: 0,
       messageTokens: 9,
+      filesTokens: 0,
     })
   })
 
@@ -563,5 +571,30 @@ describe('shared estimator', () => {
     expect(estimateToolsTokens({ config: CONFIG, tools: [] })).toBe(0)
     expect(estimateToolsTokens({ config: CONFIG, tools: TOOLS }))
       .toBe(Math.ceil(JSON.stringify(TOOLS).length / 4) + 4)
+  })
+
+  it('counts read tool results as file tokens inside the message tokens and shrinks them pro rata on compaction', async () => {
+    const { ctx, session } = await harness()
+    const first = appendUser(session, 'open the file')
+    const result = (callId: string, kind: 'read' | 'write') => session.append('tool/result', {
+      turn: 1,
+      step: 1,
+      message: createToolResultMessage({ callId: ToolCallId(callId), content: [{ type: 'text', text: 'file contents '.repeat(8) }], isError: false }),
+      effectKind: kind,
+    }, { surfaceOp: 'append' }).seq
+    const read = result('c1', 'read')
+    const last = result('c2', 'write')
+    const filePrice = estimateMessage(createToolResultMessage({
+      callId: ToolCallId('c1'), content: [{ type: 'text', text: 'file contents '.repeat(8) }], isError: false,
+    }))
+    expect(projected(ctx, session)).toMatchObject({ filesTokens: filePrice })
+    expect(projected(ctx, session).messageTokens).toBeGreaterThan(filePrice)
+
+    appendSummaryMeter(ctx, session, first, last)
+    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'summary' }], source: { kind: 'user' } }), {
+      surfaceOp: { op: 'replace', startSeq: first, endSeq: last },
+      sourceEventSeqs: [first, read, last],
+    })
+    expect(projected(ctx, session).filesTokens).toBe(0)
   })
 })

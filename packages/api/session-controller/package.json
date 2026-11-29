@@ -105,6 +105,7 @@
     "@moonweaveai/dsh-tool-present": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/dsh-user-approval": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/dsh-util-workspace-path": "workspace:*",

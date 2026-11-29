@@ -21,6 +21,8 @@ declare module '@moonweaveai/dsh-session-projection/types' {
     imageLimits: null
     /** Durable model selection already used by a request and still pending for a later request. */
     modelSelection: ModelSelectionProjectionState
+    /** Open turn and unanswered approval requests of one Session. */
+    sessionActivity: SessionActivityState
   }
   interface SessionProjectionMap {
     /** Persisted facts used to summarize a Session without activating it. */
@@ -29,6 +31,8 @@ declare module '@moonweaveai/dsh-session-projection/types' {
     imageLimits: ImageAttachmentLimits
     /** Durable model selection already used and selected for the next request. */
     modelSelection: ModelSelectionProjection
+    /** What the Session is doing now, for presence dots and the Needs approval status. */
+    sessionActivity: SessionActivityProjection
   }
 }
 
@@ -120,6 +124,24 @@ export interface ModelSelectionProjection {
   readonly next: ModelSelection | null
 }
 
+/** Host fold state for {@link SessionActivityProjection}. */
+export interface SessionActivityState {
+  /** Whether a turn has started and not ended. */
+  readonly turnOpen: boolean
+  /** Ids of `approval/asked` events without an `approval/decided`, oldest first. */
+  readonly approvals: readonly string[]
+}
+
+/**
+ * What a Session is doing, derived from its log alone. `needs-approval` wins over `working`.
+ * Connection loss is not logged: a client shows its own Disconnected state from its stream.
+ */
+export interface SessionActivityProjection {
+  readonly state: 'idle' | 'working' | 'needs-approval'
+  /** Approval requests still waiting for an answer. */
+  readonly openApprovals: number
+}
+
 /** One adapter-owned reasoning effort for an exact model route. */
 export interface ModelReasoningEffort {
   readonly id: string
@@ -176,7 +198,10 @@ export type QueueAction =
 
 /** One Session list entry. */
 export interface SessionSummary {
-  /** Whether this Session currently owns a live Agent. */
+  /**
+   * Whether this Session currently owns a live Agent. This is the online definition for an Agent's presence
+   * dot: online while the Agent is live, offline otherwise; `running` tells idle from busy.
+   */
   readonly agentAvailable: boolean
   /** Current for attached Sessions; otherwise the persistence format status when reported. */
   readonly formatStatus?: 'current' | 'migration-required'
@@ -215,6 +240,10 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'session/projections-unavailable': Record<string, never>
     'session/writer-held': { readonly sessionId: SessionId }
     'session/agent-busy': { readonly reason: string }
+    /** The side chat id names no open side chat of that Session. */
+    'session/side-chat-not-found': { readonly sideChatId: SideChatId }
+    /** The side chat's turn ended without an answer. */
+    'session/side-chat-failed': { readonly reason: string }
     'session/invalid-time-zone': { readonly value: string }
     'session/workspace-attach-failed': { readonly sessionId: SessionId; readonly workspaceId: string }
     'agent-preset/conflict': {
@@ -783,4 +812,73 @@ export interface UsageReport {
   readonly messages: readonly UsageMessage[]
   readonly longestTaskMs: number
   readonly days: readonly UsageDay[]
+}
+
+/** Request for the recent conversation of one Session. */
+export interface SessionExcerptRequest {
+  readonly sessionId: SessionId
+  /** Newest messages to return, at most {@link SESSION_EXCERPT_MAX_MESSAGES}; defaults to 6. */
+  readonly maxMessages?: number
+}
+
+/** One visible message of a Session excerpt. */
+export interface SessionExcerptMessage {
+  readonly role: 'user' | 'assistant'
+  /** Text blocks only, joined with a blank line and cut to {@link SESSION_EXCERPT_MAX_CHARACTERS}. */
+  readonly text: string
+  /** Whether `text` was cut. */
+  readonly truncated: boolean
+  /** Event time in Unix milliseconds. */
+  readonly time: number
+}
+
+/**
+ * The newest visible messages of a Session, oldest first. The excerpt carries no tool calls or results,
+ * reasoning, system or developer text, images, or files.
+ */
+export interface SessionExcerptValue {
+  readonly messages: readonly SessionExcerptMessage[]
+}
+
+/** Largest `maxMessages` an excerpt serves. */
+export const SESSION_EXCERPT_MAX_MESSAGES = 20
+
+/** Longest message text an excerpt keeps, in UTF-16 code units. */
+export const SESSION_EXCERPT_MAX_CHARACTERS = 600
+
+/** Identity of one open side chat. */
+export type SideChatId = Branded<'side-chat-id'>
+
+/** One question to a side chat over a Session's conversation. */
+export interface SessionSideChatRequest {
+  /** Session whose conversation the side chat reads. */
+  readonly sessionId: SessionId
+  /** Side chat to continue; omitted to fork the Session's latest completed turn into a new one. */
+  readonly sideChatId?: SideChatId
+  readonly text: string
+}
+
+/** The side chat's answer. */
+export interface SessionSideChatValue {
+  /** Pass back to continue the same side chat. */
+  readonly sideChatId: SideChatId
+  /** Assistant text of the answering turn. */
+  readonly reply: string
+}
+
+/** Side chat to discard. */
+export interface SessionCloseSideChatRequest {
+  readonly sideChatId: SideChatId
+}
+
+/** Session log storage on this Host. */
+export interface SessionStorageUsageValue {
+  /** Stored Sessions, subagent children included. */
+  readonly sessions: number
+  /** Stored events across those Sessions, counting only Sessions whose backend reports a count. */
+  readonly events: number
+  /** Bytes on disk across those Sessions, counting only Sessions whose backend reports a size. */
+  readonly bytes: number
+  /** Creation time of the oldest stored Session in Unix milliseconds; absent when none is stored. */
+  readonly oldestCreatedAt?: number
 }

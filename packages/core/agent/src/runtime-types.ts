@@ -116,7 +116,11 @@ export type AgentStatus = 'idle' | 'running'
 
 /** Whether and with which messages the loop enters a proposed step. */
 export type PreStepDecision =
-  | { kind: 'reject' }
+  | {
+    kind: 'reject'
+    /** Stable machine code recorded on the blocked `turn/end`; absent when the rejecting plugin gives none. */
+    code?: string
+  }
   | {
     kind: 'enter'
     messages: UserMessage[]

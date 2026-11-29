@@ -11,7 +11,7 @@ import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/dsh-scope'
 import type { ToolCallId, ContentBlock, ToolSchema } from '@moonweaveai/dsh-llm'
 import { HarnessError } from '@moonweaveai/dsh-llm'
 import type { Agent } from '@moonweaveai/dsh-agent'
-import SessionStore, { type UserMessage } from '@moonweaveai/dsh-session'
+import SessionStore, { type ToolEffectKind, type UserMessage } from '@moonweaveai/dsh-session'
 import { assertNever, deepFreeze, snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
 import type { PromptSection, ToolProviderResult } from '@moonweaveai/dsh-system-prompt'
 import type { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
@@ -767,6 +767,11 @@ export type ToolEffectAttestation =
     readonly plugin: string
     /** Effect of every call, or a pure function of the parsed arguments. It must answer `write` for arguments it does not recognise. */
     readonly effect: ToolEffect | ((args: unknown) => ToolEffect)
+    /**
+     * How the UI groups the call. Absent means the call's effect: `read` or `write`. Use `search` for a read that
+     * looks up content, and `run` for a body that starts a process.
+     */
+    readonly kind?: ToolEffectKind
     readonly intrinsic?: undefined
   }
   | {
@@ -774,6 +779,7 @@ export type ToolEffectAttestation =
     /** An intrinsic body only reads the calling Agent's own Host record, so a policy need not select it. */
     readonly intrinsic: true
     readonly effect: 'read'
+    readonly kind?: undefined
   }
 
 /** The live attestation of one definition, resolved for one call. */
@@ -1219,6 +1225,20 @@ export class ToolRuntime extends Service {
     }
     if (effect !== 'read' && effect !== 'write') return undefined
     return { lease: entry.lease, plugin: attestation.plugin, effect, intrinsic: attestation.intrinsic === true }
+  }
+
+  /**
+   * Classify one call for the `effectKind` of its `tool/result` event.
+   * @param exec - call name, parsed arguments, and optional agent scope.
+   * @returns the attested kind, else the call's effect; `undefined` for a hidden tool, one without a live attestation,
+   * or arguments its effect function cannot classify.
+   */
+  effectKind(exec: ToolExecutionInput): ToolEffectKind | undefined {
+    const tool = this.resolveExecution(exec.name, exec.agent, exec.parent !== undefined)
+    if (tool === undefined) return undefined
+    const lease = this.effectLease(tool, exec.arguments)
+    if (lease === undefined) return undefined
+    return this.effects.get(tool)?.attestation.kind ?? lease.effect
   }
 
   /**

@@ -40,7 +40,7 @@ export function registerSearchTool(
   overflowContent: (value: JsonValue, exec: ToolExecution) => Promise<ContentBlock[] | undefined>,
 ): void {
   ctx.tools.register(tool)
-  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read' })
+  ctx.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-tool-fs-search', effect: 'read', kind: 'search' })
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()
