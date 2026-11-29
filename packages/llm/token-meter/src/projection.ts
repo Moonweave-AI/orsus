@@ -49,7 +49,7 @@ export interface ContextPressureProjection {
 
 /**
  * Heuristic composition of the next request's context: what the prompt is
- * made of, not what it costs. All three figures use the meter's fixed
+ * made of, not what it costs. All figures use the meter's fixed
  * density estimate, so they will not sum to the provider-anchored
  * `projectedTokens`: the estimator systematically underprices CJK text and
  * JSON schemas, which is exactly the error the anchoring in
@@ -63,6 +63,8 @@ export interface ContextBreakdownProjection {
   toolsTokens: number
   /** Heuristic tokens of every other visible surface node, including superseded system prompts. */
   messageTokens: number
+  /** Heuristic tokens of `read` tool results among {@link messageTokens}; after a compaction, a pro-rata estimate. */
+  filesTokens: number
 }
 
 declare module '@moonweaveai/dsh-session-projection/types' {

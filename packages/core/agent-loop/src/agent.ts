@@ -52,7 +52,7 @@ type Phase =
 type StepEndReason = Extract<TurnEndReason, { kind: 'completed' | 'max-tokens' }>
 
 type PreparedStep =
-  | { kind: 'reject' }
+  | { kind: 'reject'; code?: string }
   | {
     kind: 'enter'
     messages: UserMessage[]
@@ -322,7 +322,7 @@ export class ReactLoopAgent implements Agent {
         const step = phase.step + 1
         const decision = await this.preStep(target, { turn, step })
         if (decision.kind === 'reject') {
-          turnEnds = { kind: 'blocked' }
+          turnEnds = decision.code === undefined ? { kind: 'blocked' } : { kind: 'blocked', code: decision.code }
           return false
         }
         if (turnEnds && decision.messages.length === 0) break
@@ -368,6 +368,12 @@ export class ReactLoopAgent implements Agent {
           signal.throwIfAborted()
         }
         if (turnEnds && this.inbox.nextStep.length === 0) break
+        // The loop would take another step: the cap ends the turn instead, leaving queued input for the next turn.
+        const limit = this.loopCtx.agentLoop.config.maxStepsPerTurn.get()
+        if (limit !== undefined && step >= limit) {
+          turnEnds = { kind: 'step-cap', limit }
+          break
+        }
         target = 'next-step'
       }
     } catch (error: unknown) {

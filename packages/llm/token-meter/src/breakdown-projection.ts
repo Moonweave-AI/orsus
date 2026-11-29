@@ -29,6 +29,7 @@ const breakdownSchema = z.object({
   systemTokens: tokenCount,
   toolsTokens: tokenCount,
   messageTokens: tokenCount,
+  filesTokens: tokenCount,
 }).strict()
 
 /** One surviving `system/message` node and its heuristic price. */
@@ -53,6 +54,7 @@ const claimSchema = z.object({
 const contextBreakdownStateSchema = z.object({
   systems: z.array(systemNodeSchema),
   surfaceTokens: tokenCount,
+  fileTokens: tokenCount,
   claim: claimSchema.optional(),
   breakdown: breakdownSchema,
 }).strict()
@@ -64,6 +66,7 @@ type BreakdownClaim = z.infer<typeof claimSchema>
 interface SurfaceTotals {
   readonly systems: SystemNode[]
   readonly surfaceTokens: number
+  readonly fileTokens: number
 }
 
 /**
@@ -86,7 +89,12 @@ function placeSurfaceEvent(
   const node: SystemNode = { seq: event.seq, tokens }
   const isSystem = event.type === 'system/message'
   if (op === 'append') {
-    return { systems: isSystem ? [...state.systems, node] : state.systems, surfaceTokens: state.surfaceTokens + tokens }
+    const isFileRead = event.type === 'tool/result' && event.data.effectKind === 'read'
+    return {
+      systems: isSystem ? [...state.systems, node] : state.systems,
+      surfaceTokens: state.surfaceTokens + tokens,
+      fileTokens: state.fileTokens + (isFileRead ? tokens : 0),
+    }
   }
   if (claim !== undefined) {
     if (claim.start !== op.startSeq || claim.end !== op.endSeq) {
@@ -102,9 +110,12 @@ function placeSurfaceEvent(
       )
     }
     const shadowed = new Set<number>(claim.systemSeqs)
+    // The shadow price does not split by kind, so the replaced range takes its share of file tokens pro rata.
+    const replacedShare = Math.min(1, claim.tokens / Math.max(1, state.surfaceTokens))
     return {
       systems: state.systems.filter(system => !shadowed.has(system.seq)),
       surfaceTokens: state.surfaceTokens + tokens - claim.tokens,
+      fileTokens: state.fileTokens - Math.round(state.fileTokens * replacedShare),
     }
   }
   const index = op.startSeq === op.endSeq ? state.systems.findIndex(system => system.seq === op.startSeq) : -1
@@ -112,11 +123,12 @@ function placeSurfaceEvent(
   if (replaced === undefined) {
     // Bounded state cannot price an unmetered non-system range, so it folds at
     // zero delta; current producers meter every such replacement.
-    return { systems: state.systems, surfaceTokens: state.surfaceTokens }
+    return { systems: state.systems, surfaceTokens: state.surfaceTokens, fileTokens: state.fileTokens }
   }
   return {
     systems: isSystem ? state.systems.with(index, node) : state.systems.toSpliced(index, 1),
     surfaceTokens: state.surfaceTokens + tokens - replaced.tokens,
+    fileTokens: state.fileTokens,
   }
 }
 
@@ -125,10 +137,12 @@ function withTotals(state: ContextBreakdownState, totals: SurfaceTotals): Contex
   const surfaceTokens = Math.max(0, totals.surfaceTokens)
   const systemTokens = totals.systems.findLast(system => system.tokens > 0)?.tokens ?? 0
   const messageTokens = Math.max(0, surfaceTokens - systemTokens)
+  const filesTokens = Math.min(totals.fileTokens, messageTokens)
   const breakdown = systemTokens === state.breakdown.systemTokens && messageTokens === state.breakdown.messageTokens
+    && filesTokens === state.breakdown.filesTokens
     ? state.breakdown
-    : { systemTokens, toolsTokens: state.breakdown.toolsTokens, messageTokens }
-  return { ...state, systems: totals.systems, surfaceTokens, breakdown }
+    : { systemTokens, toolsTokens: state.breakdown.toolsTokens, messageTokens, filesTokens }
+  return { ...state, systems: totals.systems, surfaceTokens, fileTokens: totals.fileTokens, breakdown }
 }
 
 /** Drop an armed claim; the state is returned unchanged when none is armed. */
@@ -141,6 +155,8 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
 /**
  * Context composition with the last nonempty surviving system in surface
  * order classified as system tokens; all other visible prices are messages.
+ * Results of tool calls attested `read` also count as file tokens, a subset of
+ * the message tokens; a compaction removes its pro-rata share of them.
  * Appends add their price; a replacement subtracts the shadow price of the
  * adjacent `compaction/summary` or `compaction/prune` event, whose
  * `shadowedSeqs` also name the system prompts it removes, and a system-prompt
@@ -149,12 +165,13 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 6,
+  stateVersion: 7,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
     surfaceTokens: 0,
-    breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0 },
+    fileTokens: 0,
+    breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 },
   }),
   apply: (state, event) => {
     if (event.type === 'compaction/summary' || event.type === 'compaction/prune') {

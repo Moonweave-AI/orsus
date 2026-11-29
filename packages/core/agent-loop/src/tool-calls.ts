@@ -13,7 +13,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { createToolResultMessage, type ToolCallBlock } from '@moonweaveai/dsh-llm'
-import type { Session, SessionSeq, UserMessage } from '@moonweaveai/dsh-session'
+import type { Session, SessionSeq, ToolEffectKind, UserMessage } from '@moonweaveai/dsh-session'
 import { TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type ToolExecutionInput, type ToolExecutionMode, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/dsh-tools'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 
@@ -153,7 +153,7 @@ async function runGroup(
         ? await ctx.tools[TOOL_RUNTIME_SCHEDULER].finalize(slot.exec, slot.result)
         : ctx.tools[TOOL_RUNTIME_SCHEDULER].finish(slot.exec, slot.result)
       // oxlint-disable-next-line typescript/no-non-null-assertion -- bounded index
-      appendToolResult(session, turn, step, call!.block, result, callSeqs[committed]!)
+      appendToolResult(session, turn, step, call!.block, result, callSeqs[committed]!, ctx.tools.effectKind(call!.exec))
       for (const context of result.additionalContexts ?? []) acceptContext(context)
       concluded ||= result.concludesTurn === true
       committed++
@@ -273,6 +273,7 @@ function appendToolResult(
   block: ToolCallBlock,
   result: ToolExecutionResult,
   callSeq: SessionSeq,
+  effectKind?: ToolEffectKind,
 ): void {
   const message = createToolResultMessage({
     callId: block.id,
@@ -286,5 +287,6 @@ function appendToolResult(
     // The tool's private presentation payload (e.g. a result-time diff),
     // persisted so a UI bridge reproduces the card on replay.
     ...result.meta !== undefined ? { meta: result.meta } : {},
+    ...effectKind === undefined ? {} : { effectKind },
   }, { surfaceOp: 'append', sourceEventSeqs: [callSeq] })
 }

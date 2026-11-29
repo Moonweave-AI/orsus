@@ -204,7 +204,16 @@ export interface TurnEndReasonMap {
   /** A cancellation request interrupted the live turn. */
   aborted: { kind: 'aborted'; reason: TurnEndCancelCause }
 
-  blocked: { kind: 'blocked' }
+  /**
+   * A pre-step listener rejected the turn. `code` is the rejecting plugin's
+   * stable machine code, absent when it gave none.
+   */
+  blocked: { kind: 'blocked'; code?: string }
+  /**
+   * The per-turn step cap ended the turn: `limit` model steps ran and the
+   * loop would otherwise have taken another.
+   */
+  'step-cap': { kind: 'step-cap'; limit: number }
   /**
    * The turn failed. `error` is always a structured failure: the `LlmError`
    * facts verbatim, or `{ message: errorChain(error), code: 'UNKNOWN' }`
@@ -231,6 +240,9 @@ export interface TurnEndReasonMap {
 
 /** The union over {@link TurnEndReasonMap} — why a turn ended; plugins extend it by merging variants into the map. */
 export type TurnEndReason = TurnEndReasonMap[keyof TurnEndReasonMap]
+
+/** How the UI groups one tool call: it reads, searches, changes state, or runs a process. */
+export type ToolEffectKind = 'read' | 'search' | 'write' | 'run'
 
 /**
  * Logged request state outside derived history: call config and tools. The
@@ -383,6 +395,11 @@ export interface SessionEventMap {
      */
     error?: { name: string; code: string; reason?: string }
     meta?: JsonValue
+    /**
+     * What the call did, from the tool's effect attestation. Absent for a tool
+     * without an attestation and for calls skipped before dispatch.
+     */
+    effectKind?: ToolEffectKind
   }
   /**
    * Full header for the next request, appended inside its step before dispatch.

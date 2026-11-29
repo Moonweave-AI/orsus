@@ -450,7 +450,7 @@ function registerPersistentPwsh(ctx: Context, config: ResolvedConfig): void {
     presentCall: args => ({ card: 'terminal', title: args.command }),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh-persistent', effect: 'write' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh-persistent', effect: 'write', kind: 'run' })
 }
 
 export const name = 'tool-pwsh-persistent'

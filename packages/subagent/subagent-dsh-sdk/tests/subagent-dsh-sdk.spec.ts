@@ -134,6 +134,7 @@ describe('sdkChildOutcome', () => {
       diagnostic: expectedFailure('stage: session-run; category: child-disposed'),
     })
     expect(sdkChildOutcome({ kind: 'blocked' })).toEqual({ stopReason: 'refusal' })
+    expect(sdkChildOutcome({ kind: 'step-cap', limit: 3 })).toEqual({ stopReason: 'error' })
     expect(sdkChildOutcome({ kind: 'error', error: { message: 'x', code: 'UNKNOWN' } })).toEqual({
       stopReason: 'error',
       diagnostic: expectedFailure('stage: session-run; category: child-error'),
