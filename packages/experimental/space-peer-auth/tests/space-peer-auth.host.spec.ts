@@ -271,6 +271,10 @@ function rawProfile(fetch: RpcFetch, proof?: string, endpoint = profileEndpoint)
 }
 
 describe('Space peer authentication', () => {
+  it('uses the header name the shared Connection handler refuses on unscoped endpoints', () => {
+    expect(spacePeerProofHeader).toBe(Connection.PEER_PROOF_HEADER)
+  })
+
   it('publishes only the confirmed text and revokes its bearer on privacy and trash changes', async () => {
     const { ctx, member, login } = await boot(true)
     const owner = await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Publishing owner', 'owner', 'owner-fixture-password')
@@ -525,14 +529,13 @@ describe('Space peer authentication', () => {
     const proof = await exchange(fetch, login.token)
     expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
       'goalsPage/getTree', 'goalsPage/updateObjective', 'goalsPage/removeObjective', 'goalsPage/setArchived',
-      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/checkIn',
+      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/moveKeyResult', 'goalsPage/checkIn',
       'goalsPage/postCheckIn', 'goalsPage/publishCheckIn', 'goalsPage/removeCheckIn',
     ])
     const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
     expect(allowed.status).toBe(200)
     expect(await allowed.json()).toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
-    expect(await (await rawCall(fetch, 'goalsPage/write', {}, proof)).json())
-      .toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'goalsPage/write', {}, proof)).status).toBe(403)
     expect(await (await rawCall(fetch, 'goalsPage/checkIn', {}, proof)).json())
       .toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
     expect((await rawCall(fetch, 'goalsPage/checkIn', {})).status).toBe(401)
@@ -553,7 +556,7 @@ describe('Space peer authentication', () => {
     expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })
     expect(await (await rawCall(fetch, 'knowledgePage/saveAsPage', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'saved' } })
     expect(await (await rawCall(fetch, 'knowledgePage/makeTask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'task' } })
-    expect(await (await rawCall(fetch, 'knowledgePage/askAll', {}, proof)).json()).toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'knowledgePage/askAll', {}, proof)).status).toBe(403)
     expect((await rawCall(fetch, 'knowledgePage/ask', {})).status).toBe(401)
     await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
     expect((await rawCall(fetch, 'knowledgePage/ask', {}, proof)).status).toBe(401)
@@ -741,7 +744,7 @@ describe('Space peer authentication', () => {
     const newProof = await exchange(fetch, second.token)
     await plugin.dispose()
     expect((await fetch(spacePeerUnbindRoute, { method: 'POST' })).status).toBe(404)
-    expect(await (await rawProfile(fetch, newProof)).json()).toMatchObject({ result: { ok: false } })
+    expect((await rawProfile(fetch, newProof)).status).toBe(403)
     await ctx.plugin(SpacePeerAuth)
     expect((await rawProfile(fetch, newProof)).status).toBe(401)
   })

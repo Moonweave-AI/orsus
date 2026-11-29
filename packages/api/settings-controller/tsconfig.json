@@ -21,6 +21,9 @@
       "path": "../../boot/config-editor"
     },
     {
+      "path": "../../client/connection/tsconfig.host.json"
+    },
+    {
       "path": "../../credentials/credentials"
     },
     {

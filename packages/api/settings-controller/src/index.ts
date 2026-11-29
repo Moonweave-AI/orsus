@@ -20,12 +20,14 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
 import { CredentialsController } from './credentials.ts'
 import { McpController } from './mcp.ts'
+import { McpOAuthCallback } from './mcp-oauth-callback.ts'
 import { MemberPreferencesController } from './member-preferences.ts'
 import { PluginConfigController } from './plugin-config.ts'
 import type { SettingsDocumentOpenValue } from './types.ts'
 
 export { CredentialsController } from './credentials.ts'
 export { McpController } from './mcp.ts'
+export { MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CHANNEL } from './mcp-oauth-callback.ts'
 export { MemberPreferencesController, OWNER_MEMBER } from './member-preferences.ts'
 export { PluginConfigController } from './plugin-config.ts'
 export type * from './types.ts'
@@ -94,6 +96,7 @@ export class SettingsController extends TypertRemoteService {
     ctx.plugin(CredentialsController)
     ctx.plugin(MemberPreferencesController)
     ctx.plugin(McpController)
+    ctx.plugin(McpOAuthCallback)
     ctx.plugin(PluginConfigController)
   }
 

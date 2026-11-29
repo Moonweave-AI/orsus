@@ -402,9 +402,10 @@ function Loaded({
       if (result === undefined) setRowNotice({ kind: 'failed' })
       else if (result.outcome === 'changed') { setRowNotice({ kind: 'changed' }); reload() }
       else {
+        const inverse = undo ?? (result.undo === undefined ? undefined : { change: result.undo, text: t('row.assignUndone', { title: task.title }) })
         setRowNotice({
           kind: 'done', text,
-          ...(undo === undefined ? {} : { undo: () => { void changeTask(task, undo.change, undo.text) } }),
+          ...(inverse === undefined ? {} : { undo: () => { void changeTask(task, inverse.change, inverse.text) } }),
         })
         reload()
       }

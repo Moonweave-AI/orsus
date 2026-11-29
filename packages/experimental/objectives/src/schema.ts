@@ -122,6 +122,7 @@ export const keyResultSchema: z.ZodType<KeyResult> = z.object({
   history: z.array(historyPoint),
   createdAt: epochMs,
   updatedAt: epochMs,
+  position: epochMs.optional(),
 })
 
 /** A purpose statement row that earlier releases wrote. No service operation reads or writes it. */
@@ -144,8 +145,8 @@ export const retainedNorthStarSchema: z.ZodType<RetainedNorthStar> = z.object({
 
 /**
  * Objective domain. Tables: `objectives` keyed by objective id, `key_results` keyed by key result id, `check_ins` keyed by
- * check-in id, and `north_stars`. A store written before `check_ins` and `description` existed opens unchanged: the table
- * starts empty and the field is optional, so the version stays 1.
+ * check-in id, and `north_stars`. A store written before `check_ins`, `description` and key result `position` existed opens
+ * unchanged: the table starts empty and the fields are optional, so the version stays 1.
  * `north_stars` stays declared although nothing writes it: a backend that rewrites a whole unit keeps only declared tables,
  * so removing the declaration would erase rows that earlier releases stored.
  */

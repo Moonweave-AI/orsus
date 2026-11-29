@@ -57,6 +57,14 @@ export interface GoalsKeyResult {
   readonly checkIn?: boolean
   /** Whether the active member set this result and still owns its objective. */
   readonly removable?: boolean
+  /** Whether the signed-in member owns the objective and may move this result among its key results. */
+  readonly movable?: boolean
+}
+
+/** Move one key result a place within its objective. */
+export interface GoalsMoveResultRequest {
+  readonly resultId: string
+  readonly direction: 'up' | 'down'
 }
 
 /** Progress of a linked project over its current business tasks. */

@@ -261,6 +261,11 @@ export interface KeyResult {
   readonly history: readonly HistoryPoint[]
   readonly createdAt: number
   readonly updatedAt: number
+  /**
+   * Place among the key results of its objective, set by `moveKeyResult`. Rows without one follow the positioned
+   * rows in creation order, so a store written before reordering existed opens unchanged.
+   */
+  readonly position?: number | undefined
 }
 
 /** Newest change of a key result: a value written by a binding or member, or the last definition edit. */
@@ -456,7 +461,7 @@ export interface ObjectivesService {
   /**
    * List the key results of an objective.
    * @param objectiveId - objective id.
-   * @returns its key results in creation order.
+   * @returns its key results in the order `moveKeyResult` left them, otherwise in creation order.
    * @throws ObjectiveNotFound.
    */
   keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]
@@ -488,6 +493,15 @@ export interface ObjectivesService {
    * @throws KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.
    */
   recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView>
+  /**
+   * Move a key result one place among the key results of its objective. A move past either end changes nothing.
+   * @param id - key result id.
+   * @param direction - `up` toward the first place, `down` toward the last.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @returns the key results of the objective in their new order.
+   * @throws KeyResultNotFound, ObjectiveNotFound, ObjectivesClosed.
+   */
+  moveKeyResult(id: KeyResultId, direction: 'up' | 'down', authorize?: ObjectiveWriteCheck): Promise<readonly KeyResultView[]>
   /**
    * Delete a key result.
    * @param id - key result id.

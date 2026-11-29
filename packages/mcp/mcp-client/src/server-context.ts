@@ -47,6 +47,7 @@ function oauthOperations(options: McpOAuthOptions): McpServerOAuth {
   return {
     begin: () => beginMcpOAuth(options),
     complete: callback => completeMcpOAuth(options, callback),
+    pending: async state => (await options.store.read())?.state === state,
     status: () => mcpOAuthStatus(options.store),
     revoke: () => revokeMcpOAuth(options),
   }

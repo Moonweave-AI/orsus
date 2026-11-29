@@ -2,6 +2,7 @@
 /** Goal and key-result authoring, removal with undo, filtering, and card details through the Goals port. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { KeyResultId } from '@moonweaveai/dsh-experimental-objectives'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { Goals, type GoalsProps } from '../src/goals/Goals.tsx'
@@ -41,6 +42,7 @@ function goalsPort(shown: GoalsView = board()) {
     setArchived: vi.fn<NonNullable<GoalsPort['setArchived']>>(receipt),
     addKeyResult: vi.fn<NonNullable<GoalsPort['addKeyResult']>>(receipt),
     removeKeyResult: vi.fn(receipt),
+    moveKeyResult: vi.fn<NonNullable<GoalsPort['moveKeyResult']>>(receipt),
     checkIn: vi.fn<NonNullable<GoalsPort['checkIn']>>(receipt),
   }
   scripted.getTree.mockResolvedValue({ ok: true, value: shown })
@@ -273,6 +275,29 @@ describe('measurements', () => {
     expect(scripted.removeKeyResult).not.toHaveBeenCalled()
     await hold(en.removeResult)
     expect(scripted.removeKeyResult.mock.calls[0]).toEqual([{ resultId: 'kr' }, expect.any(AbortSignal)])
+  })
+
+  it('moves a key result up or down without a prompt and disables the ends', async () => {
+    const scripted = goalsPort(board([mine({ keyResults: [
+      result({ id: KeyResultId('first'), title: 'First', movable: true }), result({ id: KeyResultId('second'), title: 'Second', movable: true }),
+    ] })]))
+    await open(scripted)
+    const rows = screen.getAllByRole('heading', { level: 3 }).map(heading => heading.closest('li') as HTMLElement)
+    expect(within(rows[0]!).getByRole('button', { name: en.moveResultUp })).toHaveProperty('disabled', true)
+    expect(within(rows[1]!).getByRole('button', { name: en.moveResultDown })).toHaveProperty('disabled', true)
+    await act(async () => { fireEvent.click(within(rows[0]!).getByRole('button', { name: en.moveResultDown })) })
+    expect(scripted.moveKeyResult.mock.calls[0]).toEqual([{ resultId: 'first', direction: 'down' }, expect.any(AbortSignal)])
+    await act(async () => { fireEvent.click(within(rows[1]!).getByRole('button', { name: en.moveResultUp })) })
+    expect(scripted.moveKeyResult.mock.calls[1]).toEqual([{ resultId: 'second', direction: 'up' }, expect.any(AbortSignal)])
+  })
+
+  it('offers no move control without the command or for a result the member cannot move', async () => {
+    const { moveKeyResult: _omitted, ...withoutMove } = goalsPort(board([mine({ keyResults: [result({ movable: true })] })]))
+    await open(withoutMove)
+    expect(screen.queryByRole('button', { name: en.moveResultUp })).toBeNull()
+    cleanup()
+    await open(goalsPort(board([mine({ keyResults: [result({})] })])))
+    expect(screen.queryByRole('button', { name: en.moveResultUp })).toBeNull()
   })
 
   it('lists every sample and the note on one', async () => {

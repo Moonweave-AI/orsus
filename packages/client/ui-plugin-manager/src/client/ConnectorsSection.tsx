@@ -3,7 +3,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Input, Modal, StateDot, Tag, type StateDotState, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { McpServerView } from '@moonweaveai/dsh-api-remotes/client'
-import { BLANK_DRAFT, draftConfig, draftIssue, fill, type ConnectorDraft, type DraftIssue } from './connectors-draft.ts'
+import {
+  BLANK_DRAFT, HOST_OAUTH_CHANNEL, draftConfig, draftIssue, fill, hostCallbackUrl, returnsToHost, type ConnectorDraft, type DraftIssue,
+} from './connectors-draft.ts'
 import type { ConnectorsFace, ConnectorsState, DraftTest } from './connectors-store.ts'
 import type { ConnectorsLocaleKey } from './connectors-locales.ts'
 import css from './ConnectorsSection.module.css'
@@ -118,6 +120,25 @@ function CallbackStep({ name, face, t, url, onDone }: {
   )
 }
 
+/** Inline step while the browser finishes the sign-in through the Host's own callback route. */
+function WaitingStep({ name, t, url, onDone }: {
+  readonly name: string
+  readonly t: Translate
+  readonly url: string
+  readonly onDone: () => void
+}): ReactNode {
+  return (
+    <div className={css.callback} role="group" aria-label={fill(t('callbackTitle'), { name })}>
+      <p className={css.strong}>{fill(t('callbackTitle'), { name })}</p>
+      <p className={css.meta} role="status">{t('waitingHint')}</p>
+      <div className={css.actions}>
+        <Button variant="ghost" size="sm" onClick={() => { window.open(url, '_blank', 'noopener,noreferrer') }}>{t('openAgain')}</Button>
+        <Button variant="ghost" size="sm" onClick={onDone}>{t('cancel')}</Button>
+      </div>
+    </div>
+  )
+}
+
 /** The add-local-server dialog: fields, a test connection, and the add. */
 function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: Translate; readonly onClose: () => void }): ReactNode {
   const [draft, setDraft] = useState<ConnectorDraft>(BLANK_DRAFT)
@@ -201,7 +222,12 @@ function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: T
                 onChange={(event) => { edit({ url: event.target.value }) }} />
             </label>
             <label className={css.check}>
-              <input type="checkbox" checked={draft.oauth} onChange={(event) => { edit({ oauth: event.target.checked }) }} />
+              <input type="checkbox" checked={draft.oauth} onChange={(event) => {
+                edit({
+                  oauth: event.target.checked,
+                  ...event.target.checked && draft.redirectUrl === '' ? { redirectUrl: hostCallbackUrl(window.location.origin) } : {},
+                })
+              }} />
               <span>{t('fieldOauth')}</span>
             </label>
             {!draft.oauth ? null : (
@@ -241,12 +267,21 @@ export function ConnectorsSection(props: ConnectorsSectionProps): ReactNode {
   const state = props.useConnectors(snapshot => snapshot)
   const [adding, setAdding] = useState(false)
   const [confirming, setConfirming] = useState<{ kind: 'remove' | 'revoke'; server: string } | undefined>(undefined)
-  const [awaiting, setAwaiting] = useState<{ server: string; url: string } | undefined>(undefined)
+  const [awaiting, setAwaiting] = useState<{ server: string; url: string; viaHost: boolean } | undefined>(undefined)
   useEffect(() => { props.ensure() }, [props.ensure])
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined
+    const channel = new BroadcastChannel(HOST_OAUTH_CHANNEL)
+    channel.onmessage = () => {
+      setAwaiting(undefined)
+      face.reload()
+    }
+    return () => { channel.close() }
+  }, [face.reload])
   const startSignIn = (server: string): void => {
     void face.beginSignIn(server).then((start) => {
       if (start.kind !== 'redirect') return
-      setAwaiting({ server, url: start.url })
+      setAwaiting({ server, url: start.url, viaHost: returnsToHost(start.url, window.location.origin) })
       window.open(start.url, '_blank', 'noopener,noreferrer')
     })
   }
@@ -285,9 +320,9 @@ export function ConnectorsSection(props: ConnectorsSectionProps): ReactNode {
           <Button variant="primary" size="sm" onClick={() => { setAdding(true) }}>{t('add')}</Button>
         </div>
       </div>
-      {awaiting === undefined ? null : (
-        <CallbackStep name={awaiting.server} face={face} t={t} url={awaiting.url} onDone={() => { setAwaiting(undefined) }} />
-      )}
+      {awaiting === undefined ? null : awaiting.viaHost
+        ? <WaitingStep name={awaiting.server} t={t} url={awaiting.url} onDone={() => { setAwaiting(undefined) }} />
+        : <CallbackStep name={awaiting.server} face={face} t={t} url={awaiting.url} onDone={() => { setAwaiting(undefined) }} />}
       {body}
       {!adding ? null : <AddDialog face={face} t={t} onClose={() => { setAdding(false) }} />}
       {confirming === undefined ? null : (

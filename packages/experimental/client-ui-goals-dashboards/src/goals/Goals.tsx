@@ -1,6 +1,6 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Avatar, AvatarStack, Button, Checkbox, ConfirmDialog, Dialog, EmptyState, FilterChips, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, PageFrame, SkeletonRows, StatTile, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, AvatarStack, Button, Checkbox, ConfirmDialog, Dialog, EmptyState, FilterChips, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, PageFrame, SkeletonRows, StatTile, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { failureKey, ownerId, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
@@ -26,6 +26,7 @@ type Dialog =
   | { readonly kind: 'edit'; readonly node: GoalsNode }
   | { readonly kind: 'remove'; readonly node: GoalsNode }
   | { readonly kind: 'removeResult'; readonly result: GoalsKeyResult }
+  | { readonly kind: 'moveResult'; readonly result: GoalsKeyResult; readonly direction: 'up' | 'down' }
   | { readonly kind: 'restore'; readonly node: GoalsNode }
   | { readonly kind: 'archive'; readonly node: GoalsNode }
   | { readonly kind: 'post'; readonly node: GoalsNode }
@@ -33,7 +34,7 @@ type Dialog =
   | { readonly kind: 'removeCheckIn'; readonly id: string }
 
 /** Actions that run from a card and report a failure on the page instead of in a form. */
-const PAGE_ACTIONS: readonly Dialog['kind'][] = ['restore', 'archive', 'publishCheckIn', 'removeCheckIn']
+const PAGE_ACTIONS: readonly Dialog['kind'][] = ['restore', 'archive', 'publishCheckIn', 'removeCheckIn', 'moveResult']
 
 function filterTree(nodes: readonly GoalsNode[], filter: GoalFilter, viewer: string | undefined): GoalsNode[] {
   if (filter === 'all') return [...nodes]
@@ -186,6 +187,8 @@ export function Goals({ port, t, locale, longListThreshold, accessSignal }: Goal
     onRestore: port.setArchived === undefined ? undefined : (node: GoalsNode) => { void submit(undefined, { kind: 'restore', node }) },
     onAdd: port.addKeyResult === undefined ? undefined : (objectiveId: string) => { open({ kind: 'result', objectiveId }) },
     onRemoveResult: port.removeKeyResult === undefined ? undefined : (result: GoalsKeyResult) => { open({ kind: 'removeResult', result }) },
+    onMoveResult: port.moveKeyResult === undefined ? undefined
+      : (result: GoalsKeyResult, direction: 'up' | 'down') => { void submit(undefined, { kind: 'moveResult', result, direction }) },
     onMeasure: port.checkIn === undefined ? undefined : (result: GoalsKeyResult) => { open({ kind: 'checkIn', result }) },
   }
   return (
@@ -309,8 +312,9 @@ export function Goals({ port, t, locale, longListThreshold, accessSignal }: Goal
           {dialog.kind === 'edit' && edited !== undefined ? <section className={css.editResults}>
             <h3>{t('results')}</h3>
             {edited.keyResults.length === 0 ? <p>{t('noResults')}</p> : <ul className={css.results}>
-              {edited.keyResults.map(result => <KeyResult key={result.id} result={result} t={t}
-                onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} locale={locale} />)}
+              {edited.keyResults.map((result, index) => <KeyResult key={result.id} result={result} t={t}
+                onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} locale={locale}
+                onMove={edit?.onMoveResult} first={index === 0} last={index === edited.keyResults.length - 1} />)}
             </ul>}
             {edit?.onAdd === undefined ? null : addingResult ? <form className={css.editForm} onSubmit={(event) => {
               event.preventDefault()
@@ -341,6 +345,7 @@ function dialogTitle(dialog: Dialog | null): GoalsKey {
     case 'edit': return 'editObjective'
     case 'remove': return 'removeObjective'
     case 'removeResult': return 'removeResult'
+    case 'moveResult': return 'moveResultUp'
     default: return 'newObjective'
   }
 }
@@ -394,6 +399,7 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
       return port.updateObjective?.(update, signal)
     }
     case 'removeResult': return port.removeKeyResult?.({ resultId: dialog.result.id }, signal)
+    case 'moveResult': return port.moveKeyResult?.({ resultId: dialog.result.id, direction: dialog.direction }, signal)
     case 'remove': return port.removeObjective?.({ objectiveId: dialog.node.id }, signal)
     case 'restore': return port.setArchived?.({ objectiveId: dialog.node.id, archived: false }, signal)
   }
@@ -417,6 +423,7 @@ type GoalEditing = {
   readonly onAdd: ((objectiveId: string) => void) | undefined
   readonly onRemoveResult: ((result: GoalsKeyResult) => void) | undefined
   readonly onMeasure: ((result: GoalsKeyResult) => void) | undefined
+  readonly onMoveResult: ((result: GoalsKeyResult, direction: 'up' | 'down') => void) | undefined
 }
 
 function Objective({ node, t, locale, edit }: {
@@ -450,7 +457,7 @@ function Objective({ node, t, locale, edit }: {
           {node.description === undefined ? null : <p className={css.description}>{node.description}</p>}
           {node.keyResults.length === 0 ? <p>{t('noResults')}</p> : (
             <ul className={css.results}>
-              {node.keyResults.map(result => (
+              {node.keyResults.map((result, index) => (
                 <KeyResult
                   key={result.id}
                   result={result}
@@ -458,6 +465,9 @@ function Objective({ node, t, locale, edit }: {
                   locale={locale}
                   onMeasure={edit?.onMeasure}
                   onRemove={edit?.onRemoveResult}
+                  onMove={edit?.onMoveResult}
+                  first={index === 0}
+                  last={index === node.keyResults.length - 1}
                 />
               ))}
             </ul>
@@ -682,12 +692,17 @@ function Progress({ title, value, t }: { readonly title: string; readonly value:
   )
 }
 
-function KeyResult({ result, t, locale, onMeasure, onRemove }: {
+function KeyResult({ result, t, locale, onMeasure, onRemove, onMove, first, last }: {
   readonly result: GoalsKeyResult
   readonly t: GoalsTranslate
   readonly locale: string | undefined
   readonly onMeasure: GoalEditing['onMeasure']
   readonly onRemove: GoalEditing['onRemoveResult']
+  readonly onMove: GoalEditing['onMoveResult']
+  /** Whether this is the first of its objective's key results. */
+  readonly first: boolean
+  /** Whether this is the last of its objective's key results. */
+  readonly last: boolean
 }): ReactNode {
   return (
     <li className={css.result}>
@@ -701,6 +716,18 @@ function KeyResult({ result, t, locale, onMeasure, onRemove }: {
         {onMeasure === undefined || result.checkIn !== true ? null : <Tooltip label={t('checkIn')} portal>
           <Button size="sm" aria-label={t('checkIn')} icon={<IconCheckOutlineRegular size={14} />} onClick={() => { onMeasure(result) }} />
         </Tooltip>}
+        {onMove === undefined || result.movable !== true ? null : (
+          <>
+            <Tooltip label={t('moveResultUp')} portal>
+              <Button size="sm" aria-label={t('moveResultUp')} disabled={first} icon={<IconChevronUpOutlineRegular size={14} />}
+                onClick={() => { onMove(result, 'up') }} />
+            </Tooltip>
+            <Tooltip label={t('moveResultDown')} portal>
+              <Button size="sm" aria-label={t('moveResultDown')} disabled={last} icon={<IconChevronDownOutlineRegular size={14} />}
+                onClick={() => { onMove(result, 'down') }} />
+            </Tooltip>
+          </>
+        )}
         {onRemove === undefined || result.removable !== true ? null : <Tooltip label={t('removeResult')} portal>
           <Button size="sm" aria-label={t('removeResult')} icon={<IconTrashOutlineRegular size={14} />} onClick={() => { onRemove(result) }} />
         </Tooltip>}

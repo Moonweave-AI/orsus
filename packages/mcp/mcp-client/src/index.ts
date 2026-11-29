@@ -153,7 +153,7 @@ export const Config = z.union([
     serverName: z.string().required().pattern(SERVER_NAME_PATTERN),
     command: z.string().required(),
     args: z.array(String).default([]),
-    env: z.dict(String).default({}),
+    env: z.dict(z.string().role('secret')).default({}),
     cwd: z.string().default(''),
     toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
     failOnStartupError: z.boolean().default(false),
@@ -165,7 +165,7 @@ export const Config = z.union([
     transport: z.const('streamable-http'),
     serverName: z.string().required().pattern(SERVER_NAME_PATTERN),
     url: z.string().required(),
-    headers: z.dict(String).default({}),
+    headers: z.dict(z.string().role('secret')).default({}),
     oauth: z.object({
       redirectUrl: z.string().required(),
       scope: z.string(),

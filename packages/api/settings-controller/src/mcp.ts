@@ -131,6 +131,27 @@ export class McpController extends TypertRemoteService {
   }
 
   /**
+   * Finish the sign-in whose in-flight `state` matches a browser callback. The Host callback route calls this; it
+   * is not a Remote, and Connection admits only the owner session to that route.
+   * @param code - authorization code the callback carried.
+   * @param state - state value the callback carried.
+   * @param iss - issuer parameter, when the callback carried one.
+   * @returns the name of the server that is now signed in.
+   * @throws Error when no OAuth server has a sign-in in flight with that state, or the exchange fails.
+   */
+  async completeCallback(code: string, state: string, iss: string | undefined): Promise<string> {
+    const runtime = this.runtime()
+    for (const listing of runtime.list()) {
+      if (!listing.oauth) continue
+      const oauth = runtime.oauth(listing.name)
+      if (!await oauth.pending(state)) continue
+      await oauth.complete({ code, state, ...iss === undefined ? {} : { iss } })
+      return listing.name
+    }
+    throw new Error('The sign-in callback does not match a request any server started')
+  }
+
+  /**
    * Read whether tokens are held for one server and what they cover.
    * @param server - configured server name.
    * @returns sign-in state, granted scope and expiry; never a token.

@@ -67,6 +67,35 @@ export function draftConfig(draft: ConnectorDraft): Record<string, JsonValue> {
   }
 }
 
+/** Host route an MCP server's redirect URL points at; mirrors `MCP_OAUTH_CALLBACK_PATH` of the settings controller. */
+export const HOST_OAUTH_CALLBACK_PATH = '/api/mcp.oauth-callback'
+
+/** Broadcast channel the Host callback page posts to; mirrors `MCP_OAUTH_CHANNEL` of the settings controller. */
+export const HOST_OAUTH_CHANNEL = 'dsh-mcp-oauth'
+
+/**
+ * Build the redirect URL that the Host itself serves.
+ * @param origin - the origin this page is served from.
+ * @returns the callback address to register with the authorization server.
+ */
+export function hostCallbackUrl(origin: string): string {
+  return `${origin}${HOST_OAUTH_CALLBACK_PATH}`
+}
+
+/**
+ * Tell whether an authorization request returns the person to this Host's own callback route.
+ * @param authorizationUrl - the address the sign-in opens.
+ * @param origin - the origin this page is served from.
+ * @returns true when no address needs to be pasted back.
+ */
+export function returnsToHost(authorizationUrl: string, origin: string): boolean {
+  try {
+    return new URL(authorizationUrl).searchParams.get('redirect_uri')?.split('?')[0] === hostCallbackUrl(origin)
+  } catch (_malformed) {
+    return false
+  }
+}
+
 /** The pieces of an authorization callback the Host needs to finish a sign-in. */
 export interface OAuthCallback {
   readonly code: string

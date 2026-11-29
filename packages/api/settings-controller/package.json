@@ -52,6 +52,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-config-editor": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-mcp-resources": "workspace:*",
@@ -64,6 +65,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
+    "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-config-editor": "workspace:*",
     "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-mcp-resources": "workspace:*",

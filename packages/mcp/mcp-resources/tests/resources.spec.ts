@@ -387,7 +387,7 @@ describe('server listing and manual reconnect', () => {
 
 describe('sign-in operations and connection tests', () => {
   const oauth = {
-    begin: vi.fn(async () => ({ status: 'authorized' as const })), complete: vi.fn(async () => {}),
+    begin: vi.fn(async () => ({ status: 'authorized' as const })), complete: vi.fn(async () => {}), pending: vi.fn(async () => false),
     status: vi.fn(async () => ({ signedIn: false, refreshable: false })), revoke: vi.fn(async () => ({ revoked: true })),
   }
 

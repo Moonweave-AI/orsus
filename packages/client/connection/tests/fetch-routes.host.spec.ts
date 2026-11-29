@@ -2,6 +2,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserAuth } from '../src/browser-auth.ts'
+import { PEER_PROOF_HEADER } from '../src/peer-proof.ts'
 import { HostConnectionService } from '../src/rpc-host.ts'
 
 async function mounted(): Promise<{
@@ -147,6 +148,11 @@ describe('Connection in-process Peers', () => {
       expect(await (await call('POST', 'test/list')).json()).toMatchObject({ result: { value: 'owner' } })
       expect(resolve).not.toHaveBeenCalled()
       expect(await (await call('POST', 'test/get')).json()).toMatchObject({ result: { value: 'test-guest' } })
+      const withProof = (method: 'GET' | 'POST', endpoint: string) => shared.fetch(new Request(`http://host/api/${endpoint}`, {
+        method, headers: { [PEER_PROOF_HEADER]: 'a'.repeat(64) }, ...method === 'GET' ? {} : { body: '{}' },
+      }), connection.browserPeer)
+      expect((await withProof('POST', 'test/list')).status).toBe(403)
+      expect((await withProof('GET', 'test/get')).status).toBe(403)
       await guest.dispose()
       expect((await call('POST', 'test/get')).status).toBe(401)
       await unregister()
