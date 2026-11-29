@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。置顶和隐藏标记按成员存于 `chat_preference`。
+群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
 
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 
@@ -55,6 +55,10 @@ kind: "package-reference"
 | `reassign(messageId, owner, actor)` | 在镜像线程上发送 `handoff`，并更改关联的智能体任务负责人。发送成功但任务写入失败时报告 `taskWrite: 'failed'`。 |
 | `freeze(messageId, reason, actor)` | 冻结镜像的总线线程。 |
 | `escalate(messageId, actor)` | 在镜像线程上发送 `escalate`。 |
+| `removeMember(channelId, member, actor)` | 移除群组成员，冻结涉及该成员的未完成交接，并返回群组与已取消的交接。 |
+| `leaveGroup(channelId, actor)` | 成员退出；离开前的历史仍可阅读，之后的发言会被拒绝。 |
+| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | 仅创建者可软删除群组；`groupRetentionDays` 内可恢复，之后由 `purgeExpiredGroups` 在启动时清除。 |
+| `editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`setPinned` | 作者编辑或删除自己的消息（留有可恢复的墓碑），用表情回应，并为频道置顶。 |
 | `projectEnvelope(envelope)` | 把已存储的信封镜像到投影频道。插件把它注册在 `agentBus.onEnvelope` 上。 |
 | `stop()` | 拒绝后续调用。 |
 

@@ -27,6 +27,8 @@ export interface ThreadProps {
   readonly list: ChatChannelList
   /** Replace the channel in the page's list after a group edit. */
   readonly onChannelChanged: (channel: ChatChannelView) => void
+  /** Reload the conversation list after a group was left or deleted. */
+  readonly onListChanged: () => void
   /** Report the live agent states of this conversation to the page's list. */
   readonly onStates: (states: Readonly<Record<string, AgentAvatarState>>) => void
   /** Render with the live agent states derived from Session status. Absent where Session status is unavailable. */
@@ -107,7 +109,8 @@ type Load =
  * @returns the thread surface.
  */
 export function Thread({
-  channel, list, onChannelChanged, onStates, renderStates, viewerId, port, t, onBack, refresh, membersOpen, onMembers, draft, draftItems,
+  channel, list, onChannelChanged, onListChanged, onStates, renderStates, viewerId, port, t, onBack, refresh, membersOpen, onMembers,
+  draft, draftItems,
   onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
   startWorkSession, openSession,
@@ -460,7 +463,8 @@ export function Thread({
             {renderRun({ ...openedRun, region: 'full' })}
           </Sheet>}
         </section>
-        {membersOpen && <Details channel={channel} list={list} states={states} sessions={[...linked.values()]} links={sessionLinks}
+        {membersOpen && <Details channel={channel} list={list} viewerId={viewerId} onListChanged={onListChanged} states={states}
+          sessions={[...linked.values()]} links={sessionLinks}
           port={port} t={t}
           onOpenLink={openSession}
           accessSignal={accessSignal} onClose={onMembers} onChanged={onChannelChanged} onStop={stop}

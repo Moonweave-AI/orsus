@@ -80,6 +80,8 @@ All fields are optional and live under `spaceChat`.
 | `chatPage/reassign` | Sends `handoff` to a resident and changes the linked task owner. |
 | `chatPage/freeze` | Freezes the card's bus thread with a reason. |
 | `chatPage/escalate` | Sends `escalate` on the card's bus thread. |
+| `chatPage/leaveGroup`, `chatPage/deleteGroup`, `chatPage/restoreGroup` | Leave a group, delete it as its creator, or restore it within the retention. The Remotes are not on the peer-auth proof allowlist. |
+| `chatPage/editMessage`, `chatPage/deleteMessage`, `chatPage/restoreMessage`, `chatPage/reactMessage`, `chatPage/pinMessage` | Edit or delete the member's own message, restore a deletion, react, and pin. |
 
 A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the source and error code, and the page shows localized text for known codes. A request with a blank or over-long field becomes `space-chat/invalid-request`. Any other failure propagates and the page shows a generic notice.
 

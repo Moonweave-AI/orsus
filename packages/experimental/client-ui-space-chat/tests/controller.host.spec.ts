@@ -60,6 +60,7 @@ interface Options {
   readonly directs?: readonly object[]
   readonly residents?: Readonly<Record<string, string>>
   readonly residentThreads?: readonly { readonly residentId: string; readonly sessionId: string; readonly topicKey: string }[]
+  readonly approvals?: readonly object[]
 }
 
 function fixture(options: Options = {}) {
@@ -82,7 +83,16 @@ function fixture(options: Options = {}) {
     handoffs: vi.fn(() => []),
     sessionLinks: vi.fn(() => []),
     linkSession: vi.fn(),
-    groupLimits: vi.fn(() => ({ maxGroupRecipients: 6, maxHandoffHops: 4 })),
+    groupLimits: vi.fn(() => ({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 })),
+    deletedGroups: vi.fn(() => []),
+    leaveGroup: vi.fn(),
+    deleteGroup: vi.fn(),
+    restoreGroup: vi.fn(),
+    editMessage: vi.fn(),
+    deleteMessage: vi.fn(),
+    restoreMessage: vi.fn(),
+    toggleReaction: vi.fn(),
+    setPinned: vi.fn(),
     createGroup: vi.fn(),
     updateGroup: vi.fn(),
     addMember: vi.fn(),
@@ -101,6 +111,7 @@ function fixture(options: Options = {}) {
     freeze: vi.fn(),
     escalate: vi.fn(),
   }
+  if (options.approvals !== undefined) ctx.provide('humanInbox', { list: vi.fn(() => ({ items: options.approvals, total: options.approvals?.length })) } as never)
   ctx.provide('spaceChat', spaceChat as never)
   ctx.provide('agentBus', agentBus as never)
   const residents = options.residents ?? { r1: 'Analyst', r2: '  ' }
@@ -206,7 +217,7 @@ describe('channels', () => {
     expect(view.viewerId).toBe(ME)
     expect(view.channels[0]).toEqual({
       id: 'chan-1', kind: 'channel', name: 'Product engineering', scopeKind: 'space', projection: true, canConvert: true,
-      unreadCount: 3, pinned: false, hidden: false, needsYou: false,
+      unreadCount: 3, pinned: false, hidden: false, muted: false, readOnly: false, needsYou: false,
       members: [
         { kind: 'human', id: ME, name: 'Mika' },
         { kind: 'agent', id: 'r1', name: 'Analyst' },
@@ -288,7 +299,7 @@ describe('channel files and content references', () => {
     const resolveContentReference = vi.fn(async () => { throw new RemoteError('space-reference/unavailable', 'Unavailable', { reason: 'forbidden' }) })
     ctx.provide('spaceController', { referenceCandidates, resolveContentReference } as never)
     await expect(controller.listReferences({ channelId: 'chan-1', query: 'document' }, signal()))
-      .resolves.toEqual({ items: [{ url, label: 'Authorized document', kind: 'file' }] })
+      .resolves.toEqual({ items: [{ url, label: 'Authorized document', kind: 'file' }], agents: [] })
     expect(referenceCandidates).toHaveBeenCalledWith({ query: 'document', actorId: ME, spaceId: SPACE })
     const timeline = await controller.getTimeline({ channelId: 'chan-1' }, signal())
     expect(timeline.messages[0]?.refs).toEqual([])
@@ -726,11 +737,12 @@ describe('groups, preferences, stopping, and search', () => {
   it('adds a member of the Space and removes any member, refusing unknown rows', async () => {
     const { controller, spaceChat } = fixture(people)
     spaceChat.addMember.mockResolvedValue(group())
-    spaceChat.removeMember.mockResolvedValue(group())
+    spaceChat.removeMember.mockResolvedValue({ channel: group(), cancelled: [{}, {}] })
     await controller.addMember({ channelId: 'chan-g', member: { kind: 'human', id: 'ada' } }, signal())
     expect(spaceChat.addMember).toHaveBeenCalledWith('chan-g', human('ada'), human(ME))
     await expect(controller.addMember({ channelId: 'chan-g', member: { kind: 'human', id: 'nobody' } }, signal())).rejects.toEqual(invalid('members'))
-    await controller.removeMember({ channelId: 'chan-g', member: { kind: 'agent', id: 'r2' } }, signal())
+    await expect(controller.removeMember({ channelId: 'chan-g', member: { kind: 'agent', id: 'r2' } }, signal()))
+      .resolves.toMatchObject({ cancelledHandoffs: 2, channel: { id: 'chan-g' } })
     expect(spaceChat.removeMember).toHaveBeenLastCalledWith('chan-g', agent('r2'), human(ME))
     await controller.removeMember({ channelId: 'chan-g', member: { kind: 'human', id: 'ada' } }, signal())
     expect(spaceChat.removeMember).toHaveBeenLastCalledWith('chan-g', human('ada'), human(ME))
@@ -742,8 +754,11 @@ describe('groups, preferences, stopping, and search', () => {
   it('stores pin and hide flags and refuses other values', async () => {
     const { controller, spaceChat } = fixture()
     spaceChat.setPreference.mockResolvedValue({ pinned: true, hidden: false })
-    await expect(controller.setPreference({ channelId: 'chan-1', pinned: true }, signal())).resolves.toEqual({ pinned: true, hidden: false })
+    await expect(controller.setPreference({ channelId: 'chan-1', pinned: true }, signal())).resolves.toEqual({ pinned: true, hidden: false, muted: false })
     expect(spaceChat.setPreference).toHaveBeenLastCalledWith('chan-1', { pinned: true }, human(ME))
+    spaceChat.setPreference.mockResolvedValue({ pinned: true, hidden: false, muted: true })
+    await expect(controller.setPreference({ channelId: 'chan-1', muted: true }, signal())).resolves.toMatchObject({ muted: true })
+    expect(spaceChat.setPreference).toHaveBeenLastCalledWith('chan-1', { muted: true }, human(ME))
     await controller.setPreference({ channelId: 'chan-1', hidden: true }, signal())
     expect(spaceChat.setPreference).toHaveBeenLastCalledWith('chan-1', { hidden: true }, human(ME))
     await expect(controller.setPreference({ channelId: 'chan-1', pinned: 'yes' as never }, signal())).rejects.toEqual(invalid('preference'))
@@ -821,5 +836,151 @@ describe('groups, preferences, stopping, and search', () => {
     spaceChat.sessionLinks.mockReturnValue([{ channelId: 'chan-g', sessionId: 'sess-1', linkedAt: 5, linkedBy: human(ME) }])
     const timeline = await controller.getTimeline({ channelId: 'chan-g' }, signal())
     expect(timeline.sessions).toEqual([{ sessionId: 'sess-1', linkedAt: 5, by: { kind: 'human', id: ME, name: ME } }])
+  })
+})
+
+describe('group lifecycle, message actions, and routing', () => {
+  const invalid = (reason: string): unknown => expect.objectContaining({ code: 'space-chat/invalid-request', details: { reason } })
+  const group = (patch: Record<string, unknown> = {}) => chatChannel({
+    id: 'chan-g', scope: { kind: 'group', ref: 'g1' }, projectionOf: undefined, members: [human(ME), agent('r1'), agent('r2')],
+    group: { name: 'Release', outcome: 'Ship it', lead: 'r1', createdBy: human(ME) }, ...patch,
+  })
+
+  it('changes the reply mode and the handoff cap, and refuses other values', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.updateGroup.mockResolvedValue(group())
+    await controller.updateGroup({ channelId: 'chan-g', replyMode: 'mention', maxHops: 2 }, signal())
+    expect(spaceChat.updateGroup).toHaveBeenLastCalledWith('chan-g', { replyMode: 'mention', maxHops: 2 }, human(ME))
+    await expect(controller.updateGroup({ channelId: 'chan-g', replyMode: 'everyone' as never }, signal())).rejects.toEqual(invalid('replyMode'))
+    await expect(controller.updateGroup({ channelId: 'chan-g', maxHops: '2' as never }, signal())).rejects.toEqual(invalid('maxHops'))
+  })
+
+  it('shows the group rules, the viewer rights, mute, and read-only state in the list', async () => {
+    const { controller, spaceChat } = fixture({ channels: [
+      group({ group: { name: 'Release', outcome: 'Ship it', lead: 'r1', replyMode: 'mention', maxHops: 9, createdBy: human('ada') } }),
+      group({ id: 'chan-h', members: [human('ada'), agent('r1')], group: { name: 'Old', outcome: 'x', lead: 'r1', maxHops: 2 } }),
+    ] })
+    spaceChat.preferences.mockReturnValue(new Map([['chan-g', { pinned: false, hidden: false, muted: true }]]))
+    spaceChat.deletedGroups.mockReturnValue([{ channel: group({ id: 'chan-d' }), name: 'Gone', deletedAt: 5, restorableUntil: 9 }])
+    const list = await controller.listChannels(signal())
+    expect(list).toMatchObject({ maxHandoffHops: 4, groupRetentionDays: 30, deleted: [{ id: 'chan-d', name: 'Gone', deletedAt: 5, restorableUntil: 9 }] })
+    expect(list.channels[0]).toMatchObject({ muted: true, readOnly: false, group: { replyMode: 'mention', maxHops: 4, createdById: 'ada' } })
+    expect(list.channels[1]).toMatchObject({ muted: false, readOnly: true, group: { replyMode: 'lead', maxHops: 2, createdById: 'ada' } })
+  })
+
+  it('leaves, deletes, and restores a group, reporting what the service did', async () => {
+    const { controller, spaceChat } = fixture()
+    spaceChat.leaveGroup.mockResolvedValue({ channel: group({ members: [agent('r1'), human('ada')] }), cancelled: [{}] })
+    await expect(controller.leaveGroup({ channelId: 'chan-g' }, signal())).resolves.toMatchObject({ cancelledHandoffs: 1, channel: { readOnly: true } })
+    expect(spaceChat.leaveGroup).toHaveBeenCalledWith('chan-g', human(ME))
+    spaceChat.deleteGroup.mockResolvedValue({ channel: group(), name: 'Release', deletedAt: 42, restorableUntil: 99 })
+    await expect(controller.deleteGroup({ channelId: 'chan-g' }, signal())).resolves.toEqual({ deletedAt: 42 })
+    spaceChat.restoreGroup.mockResolvedValue(group())
+    await expect(controller.restoreGroup({ channelId: 'chan-g' }, signal())).resolves.toMatchObject({ id: 'chan-g', kind: 'group' })
+    spaceChat.deleteGroup.mockRejectedValue(new SpaceChatError('not-creator', 'Only the creator'))
+    await expect(controller.deleteGroup({ channelId: 'chan-g' }, signal())).rejects.toEqual(rejectedWith('chat', 'not-creator'))
+    await expect(controller.deleteGroup({ channelId: ' ' }, signal())).rejects.toEqual(invalid('channelId'))
+  })
+
+  const message = (patch: Record<string, unknown> = {}) => stored('m1', { author: human(ME), ...patch })
+
+  it('edits, deletes, restores, reacts to, and pins a message through the service with the member as actor', async () => {
+    const { controller, spaceChat } = fixture({ channel: group() })
+    spaceChat.editMessage.mockResolvedValue(message({ content: 'new', editedAt: 20 }))
+    await expect(controller.editMessage({ messageId: 'm1', content: 'new' }, signal())).resolves.toMatchObject({ content: 'new', editedAt: 20, canEdit: true, canDelete: true })
+    expect(spaceChat.editMessage).toHaveBeenCalledWith('m1', 'new', human(ME))
+    await expect(controller.editMessage({ messageId: 'm1', content: 3 as never }, signal())).rejects.toEqual(invalid('content'))
+    await expect(controller.editMessage({ messageId: 'm1', content: 'x'.repeat(4001) }, signal())).rejects.toEqual(invalid('content'))
+    spaceChat.deleteMessage.mockResolvedValue(message({ content: '', deleted: { by: human(ME), at: 30 } }))
+    const gone = await controller.deleteMessage({ messageId: 'm1' }, signal())
+    expect(gone).toMatchObject({ content: '', deleted: { by: { id: ME }, at: 30 } })
+    expect(gone).not.toHaveProperty('canEdit')
+    spaceChat.restoreMessage.mockResolvedValue(message())
+    await expect(controller.restoreMessage({ messageId: 'm1' }, signal())).resolves.toMatchObject({ content: 'text m1' })
+    spaceChat.toggleReaction.mockResolvedValue(message({ reactions: [
+      { emoji: '👍', by: human(ME) }, { emoji: '🎉', by: agent('r1') }, { emoji: '👍', by: agent('r1') },
+    ] }))
+    const reacted = await controller.reactMessage({ messageId: 'm1', emoji: '👍' }, signal())
+    expect(reacted.reactions?.map(row => [row.emoji, row.by.map(by => by.id)])).toEqual([['👍', [ME, 'r1']], ['🎉', ['r1']]])
+    expect(spaceChat.toggleReaction).toHaveBeenCalledWith('m1', '👍', human(ME))
+    spaceChat.setPinned.mockResolvedValue(message({ pinned: { by: agent('r1'), at: 31 } }))
+    await expect(controller.pinMessage({ messageId: 'm1', pinned: true }, signal())).resolves.toMatchObject({ pinned: { by: { id: 'r1' }, at: 31 } })
+    expect(spaceChat.setPinned).toHaveBeenCalledWith('m1', true, human(ME))
+    await expect(controller.pinMessage({ messageId: 'm1', pinned: 'yes' as never }, signal())).rejects.toEqual(invalid('pinned'))
+    spaceChat.editMessage.mockRejectedValue(new SpaceChatError('message-forbidden', 'Only the author'))
+    await expect(controller.editMessage({ messageId: 'm1', content: 'x' }, signal())).rejects.toEqual(rejectedWith('chat', 'message-forbidden'))
+  })
+
+  it('offers delete to the group creator on another author’s message and never on a bus card', async () => {
+    const { controller, spaceChat } = fixture({ channel: group(), messages: [
+      stored('m2', { author: human('ada') }), stored('m3', { author: human('ada'), envelopeId: 'env-1' }),
+    ] })
+    spaceChat.channel.mockReturnValue(group())
+    const timeline = await controller.getTimeline({ channelId: 'chan-g' }, signal())
+    expect(timeline.messages[0]).toMatchObject({ id: 'm2', canDelete: true })
+    expect(timeline.messages[0]).not.toHaveProperty('canEdit')
+    expect(timeline.messages[1]).not.toHaveProperty('canDelete')
+    const member = fixture({ channel: group({ group: { name: 'R', outcome: 'x', lead: 'r1', createdBy: human('ada') } }), messages: [stored('m2', { author: human('ada') })] })
+    expect((await member.controller.getTimeline({ channelId: 'chan-g' }, signal())).messages[0]).not.toHaveProperty('canDelete')
+  })
+
+  it('posts a per-message route and agent references of the Space only', async () => {
+    const { controller, spaceChat } = fixture({ channel: group() })
+    spaceChat.postMessage.mockResolvedValue({ message: stored('m9', { author: human(ME) }), deliveries: [] })
+    await controller.post({ channelId: 'chan-g', content: 'hi', route: ['r2'], agentRefs: ['r1', 'r1'] }, signal())
+    expect(spaceChat.postMessage).toHaveBeenLastCalledWith(human(ME), expect.objectContaining({
+      route: ['r2'], refs: [{ kind: 'agent', id: 'r1' }],
+    }))
+    await controller.post({ channelId: 'chan-g', content: 'hi', replyTo: 'm1', agentRefs: ['r1'] }, signal()).catch(() => undefined)
+    await expect(controller.post({ channelId: 'chan-g', content: 'hi', route: ['outside'] }, signal())).rejects.toEqual(invalid('agents'))
+    await expect(controller.post({ channelId: 'chan-g', content: 'hi', route: 'r1' as never }, signal())).rejects.toEqual(invalid('agents'))
+    await expect(controller.post({ channelId: 'chan-g', content: 'hi', agentRefs: [1] as never }, signal())).rejects.toEqual(invalid('agents'))
+  })
+
+  it('lists matching agents with the reference candidates', async () => {
+    const { controller, ctx } = fixture()
+    ctx.provide('spaceController', { referenceCandidates: vi.fn(async () => ({ candidates: [], truncated: false })) } as never)
+    await expect(controller.listReferences({ channelId: 'chan-1', query: 'anal' }, signal())).resolves.toEqual({
+      items: [], agents: [{ kind: 'agent', id: 'r1', name: 'Analyst' }],
+    })
+  })
+
+  it('searches one conversation, pages with a cursor, and refuses a conversation the member cannot read', async () => {
+    const many = Array.from({ length: 35 }, (_, index) => stored(`n${String(index).padStart(2, '0')}`, { content: 'release', createdAt: index }))
+    const { controller, spaceChat } = fixture({ channels: [chatChannel(), chatChannel({ id: 'chan-2' })], messages: many })
+    spaceChat.messages.mockImplementation((id: string) => id === 'chan-1' ? many : [stored('z', { content: 'release', createdAt: 100 })])
+    const first = await controller.searchMessages({ query: 'release', channelId: 'chan-1' }, signal())
+    expect(first.items).toHaveLength(30)
+    expect(first.items.every(item => item.channelId === 'chan-1')).toBe(true)
+    expect(first).toMatchObject({ hasMore: true, next: { createdAt: 5, messageId: 'n05' } })
+    const second = await controller.searchMessages({ query: 'release', channelId: 'chan-1', before: first.next }, signal())
+    expect(second).toMatchObject({ hasMore: false })
+    expect(second.items.map(item => item.messageId)).toEqual(['n04', 'n03', 'n02', 'n01', 'n00'])
+    const tie = await controller.searchMessages({ query: 'release', channelId: 'chan-1', before: { createdAt: 5, messageId: 'n06' } }, signal())
+    expect(tie.items[0]?.messageId).toBe('n05')
+    await expect(controller.searchMessages({ query: 'release', before: { createdAt: 'x', messageId: 'n' } as never }, signal())).rejects.toEqual(invalid('before'))
+    spaceChat.channel.mockReturnValue(undefined)
+    await expect(controller.searchMessages({ query: 'release', channelId: 'chan-9' }, signal())).rejects.toEqual(rejectedWith('chat', 'channel-not-found'))
+  })
+
+  it('marks a conversation as needing the viewer when an agent of it waits on an approval, and links the group banner to the direct message', async () => {
+    const approvals = [
+      { id: 'in-1', kind: 'approval', title: 'Push to main', toolCall: { sessionId: 's-1' } },
+      { id: 'in-2', kind: 'draft', title: 'Not an approval', toolCall: { sessionId: 's-2' } },
+      { id: 'in-3', kind: 'approval', title: 'No call' },
+    ]
+    const residentThreads = [
+      { residentId: 'r1', sessionId: 's-1', topicKey: 'chat:chan-g' }, { residentId: 'r2', sessionId: 's-2', topicKey: 'chat:chan-g' },
+    ]
+    const { controller, spaceChat } = fixture({ channels: [group(), chatChannel({ id: 'chan-x' })], channel: group(), approvals, residentThreads })
+    spaceChat.directs.mockReturnValue([{ peer: agent('r1'), channel: { id: 'dm-1' } }, { peer: human('ada'), channel: { id: 'dm-2' } }])
+    const list = await controller.listChannels(signal())
+    expect(list.channels.map(row => row.needsYou)).toEqual([true, false])
+    const timeline = await controller.getTimeline({ channelId: 'chan-g' }, signal())
+    expect(timeline.attention).toEqual([{ agent: { kind: 'agent', id: 'r1', name: 'Analyst' }, title: 'Push to main', inboxItemId: 'in-1', directChannelId: 'dm-1' }])
+    spaceChat.directs.mockReturnValue([])
+    expect((await controller.getTimeline({ channelId: 'chan-g' }, signal())).attention[0]).not.toHaveProperty('directChannelId')
+    const plain = fixture({ channel: chatChannel() })
+    expect((await plain.controller.getTimeline({ channelId: 'chan-1' }, signal())).attention).toEqual([])
   })
 })

@@ -255,7 +255,9 @@ function ChatPanel({
       if (mounted.current && accessSignal?.aborted !== true) setOpenProblem({ key: 'error.generic' })
     }).finally(() => { openingDirect.current = false })
   }
-  const setPreference = (channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean }): void => {
+  const setPreference = (
+    channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
+  ): void => {
     const before = list.channels.find(channel => channel.id === channelId)
     if (before === undefined) return
     replaceChannel({ ...before, ...patch })
@@ -311,7 +313,14 @@ function ChatPanel({
           states={selected === undefined ? {} : states}
           failedIds={new Set(list.channels.filter(channel => failedIn(channel.id)).map(channel => channel.id))}
           busy={load.refreshing} onRefresh={reload} onNew={() => { setCreating(true) }} onSearch={() => { setSearching(true) }}
-          onOpen={show} onOpenContact={(contact) => { openDirect(contact.member) }} onPreference={setPreference} onCursor={setCursor} />
+          onOpen={show} onOpenContact={(contact) => { openDirect(contact.member) }} onPreference={setPreference} onCursor={setCursor}
+          onRestore={(channelId) => {
+            void port.restoreGroup({ channelId }, accessSignal).then((result) => {
+              if (!mounted.current || accessSignal?.aborted === true) return
+              if (result.ok) reload()
+              else setOpenProblem(failureNotice(result.error))
+            }, () => { if (mounted.current && accessSignal?.aborted !== true) setOpenProblem({ key: 'error.generic' }) })
+          }} />
         {selected === undefined && <div className={css.threadPane}>
           <div className={css.emptyState}>
             <EmptyState illustration="people" compact title={t('list.emptyTitle')} body={t('list.emptyBody')}
@@ -334,6 +343,7 @@ function ChatPanel({
             membersOpen={membersOpen}
             onMembers={() => { setMembersOpen(open => !open) }}
             onChannelChanged={replaceChannel}
+            onListChanged={reload}
             onStates={setStates}
             draft={drafts[selected.id] ?? ''}
             draftItems={draftItems[selected.id] ?? []}

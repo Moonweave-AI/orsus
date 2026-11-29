@@ -83,8 +83,12 @@ export interface ConversationListProps {
   readonly onSearch: () => void
   readonly onOpen: (key: string) => void
   readonly onOpenContact: (contact: ChatContactView) => void
-  readonly onPreference: (channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean }) => void
+  readonly onPreference: (
+    channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
+  ) => void
   readonly onCursor: (key: string) => void
+  /** Restore a deleted group the member created. */
+  readonly onRestore: (channelId: string) => void
 }
 
 /**
@@ -158,6 +162,17 @@ export function ConversationList(props: ConversationListProps): ReactNode {
           </ul>
         </section>
       ))}
+      {list.deleted.length > 0 && <section aria-label={t('section.deleted')}>
+        <h3>{t('section.deleted')}</h3>
+        <ul className={css.channelList}>
+          {list.deleted.map(group => <li key={group.id} className={css.rowItem}>
+            <span className={css.deletedName}>{group.name}</span>
+            <Button variant="ghost" size="sm" aria-label={t('deleted.restore', { name: group.name })}
+              title={t('deleted.until', { date: new Intl.DateTimeFormat(t('locale.tag'), { dateStyle: 'medium' }).format(group.restorableUntil) })}
+              onClick={() => { props.onRestore(group.id) }}>{t('deleted.restoreShort')}</Button>
+          </li>)}
+        </ul>
+      </section>}
     </nav>
   )
 }
@@ -173,7 +188,7 @@ function ChannelRow({ channel, peer, current, tabbable, buttons, failed, t, stat
   readonly state: Readonly<Record<string, AgentAvatarState>>
   readonly generatedAt: number
   readonly onOpen: () => void
-  readonly onPreference: (patch: { readonly pinned?: boolean; readonly hidden?: boolean }) => void
+  readonly onPreference: (patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean }) => void
 }): ReactNode {
   const [menu, setMenu] = useState(false)
   const lead = channel.group === undefined ? undefined : channel.members.find(member => member.id === channel.group?.leadId)
@@ -201,7 +216,7 @@ function ChannelRow({ channel, peer, current, tabbable, buttons, failed, t, stat
       </span>
       <span className={css.rowTrail}>
         {channel.lastAt === undefined ? null : <time dateTime={new Date(channel.lastAt).toISOString()}>{formatRowTime(channel.lastAt, generatedAt, t('locale.tag'))}</time>}
-        {channel.unreadCount > 0 && <span className={css.unreadBadge} aria-label={t('channel.unread', { count: channel.unreadCount })}>
+        {channel.unreadCount > 0 && !channel.muted && <span className={css.unreadBadge} aria-label={t('channel.unread', { count: channel.unreadCount })}>
           {formatCount(channel.unreadCount, t('locale.tag'))}
         </span>}
         {failed && <span className={css.badge} aria-label={t('channel.deliveryBadge')}>!</span>}
@@ -216,6 +231,9 @@ function ChannelRow({ channel, peer, current, tabbable, buttons, failed, t, stat
         </MenuItemButton>
         <MenuItemButton onSelect={() => { onPreference({ hidden: !channel.hidden }) }}>
           {t(channel.hidden ? 'row.unhide' : 'row.hide', { name: channel.name })}
+        </MenuItemButton>
+        <MenuItemButton onSelect={() => { onPreference({ muted: !channel.muted }) }}>
+          {t(channel.muted ? 'row.unmute' : 'row.mute', { name: channel.name })}
         </MenuItemButton>
       </Menu>
     </div>

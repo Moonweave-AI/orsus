@@ -35,7 +35,8 @@ export function ChatBadge({ port, memberAccess, changes, t }: Props) {
       void port.listChannels(pending).then((result) => {
         if (pending.aborted) return
         setObserved(result.ok
-          ? { lease, count: result.value.channels.reduce((count, channel) => count + channel.unreadCount, 0) }
+          ? { lease, count: result.value.channels.reduce((count, channel) =>
+            count + (channel.muted ? (channel.needsYou ? 1 : 0) : channel.unreadCount), 0) }
           : undefined)
       }, () => { if (!pending.aborted) setObserved(undefined) })
     }

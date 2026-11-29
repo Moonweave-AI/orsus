@@ -45,6 +45,8 @@ export interface MessageProps {
   readonly nativeRuns?: ReactNode
 }
 
+const REACTIONS = ['👍', '❤️', '🎉', '👀', '🙏'] as const
+
 type Panel = 'reassign' | 'freeze' | 'escalate'
 
 interface Outcome {
@@ -138,7 +140,38 @@ export function Message({
     }))
   }
 
+  const [editing, setEditing] = useState<string>()
+  const [picking, setPicking] = useState(false)
+  const react = (emoji: string): void => {
+    setPicking(false)
+    run(() => port.reactMessage({ messageId: message.id, emoji }), (): Outcome => ({ tone: 'info', notice: { key: 'result.reacted' } }))
+  }
+  const pin = (): void => {
+    run(() => port.pinMessage({ messageId: message.id, pinned: message.pinned === undefined }),
+      (): Outcome => ({ tone: 'info', notice: { key: message.pinned === undefined ? 'result.pinned' : 'result.unpinned' } }))
+  }
+  const saveEdit = (content: string): void => {
+    run(() => port.editMessage({ messageId: message.id, content }), (): Outcome => {
+      setEditing(undefined)
+      return { tone: 'info', notice: { key: 'result.edited' } }
+    })
+  }
+  const remove = (): void => {
+    run(() => port.deleteMessage({ messageId: message.id }), (): Outcome => ({ tone: 'info', notice: { key: 'result.deleted' } }))
+  }
+  const restore = (): void => {
+    run(() => port.restoreMessage({ messageId: message.id }), (): Outcome => ({ tone: 'info', notice: { key: 'result.restored' } }))
+  }
   const runs = mentionRuns(message.content, channel.members)
+  if (message.deleted !== undefined) {
+    return (
+      <li className={css.message} data-deleted="true">
+        <p className={css.hint}>{t('message.deleted')}</p>
+        {message.canDelete && <Button variant="ghost" size="sm" disabled={busy} onClick={restore}>{t('message.undo')}</Button>}
+        {outcome !== undefined && outcome.tone !== 'info' && <p className={css.problem} role="alert">{t(outcome.notice.key, outcome.notice.params)}</p>}
+      </li>
+    )
+  }
   const copy = (): void => {
     void navigator.clipboard.writeText(runs.map(run => run.text).join('')).then(() => {
       setCopied(true)
@@ -152,12 +185,20 @@ export function Message({
         <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
         <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt, t('locale.tag'))}</time>
         {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
-        {(message.content !== '' || onReply !== undefined || onStartWork !== undefined || canConvert) && <div className={css.messageActions}>
+        {<div className={css.messageActions}>
           {message.content !== '' && <Tooltip label={t(copied ? 'message.copied' : 'message.copy')}>
             <Button className={css.iconButton} variant="ghost" size="sm" onClick={copy} aria-label={t('message.copy')}
               icon={copied ? <IconCheckOutlineRegular size={16} /> : <IconCopyOutlineRegular size={16} />} />
           </Tooltip>}
           {onReply && <Button variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
+          <Menu open={picking} onClose={() => { setPicking(false) }} align="end" portal autoFocus dense
+            anchor={<Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={picking} disabled={busy}
+              onClick={() => { setPicking(value => !value) }}>{t('message.react')}</Button>}>
+            {REACTIONS.map(emoji => <MenuItemButton key={emoji} onSelect={() => { react(emoji) }}>{emoji}</MenuItemButton>)}
+          </Menu>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={pin}>{t(message.pinned === undefined ? 'message.pin' : 'message.unpin')}</Button>
+          {message.canEdit && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(message.content) }}>{t('message.edit')}</Button>}
+          {message.canDelete && <Button variant="ghost" size="sm" disabled={busy} onClick={remove}>{t('message.delete')}</Button>}
           {onStartWork && <Button variant="ghost" size="sm" onClick={onStartWork}>{t('work.fromMessage')}</Button>}
           {canConvert && <Tooltip label={t('action.convert')}>
             <Button className={css.iconButton} variant="ghost" size="sm" disabled={busy} onClick={convert}
@@ -170,11 +211,28 @@ export function Message({
         <strong>{quoted.author.name}</strong>
         <p>{mentionRuns(quoted.content, channel.members).map(run => run.text).join('')}</p>
       </blockquote>}
-      {message.content !== '' && <p className={css.content}>
+      {editing !== undefined && <form className={css.panel} onSubmit={(event) => {
+        event.preventDefault()
+        if (editing.trim() !== '') saveEdit(editing.trim())
+      }}>
+        <Input value={editing} aria-label={t('message.edit')} data-modal-autofocus onChange={(event) => { setEditing(event.target.value) }} disabled={busy} />
+        <div className={css.panelButtons}>
+          <Button variant="primary" size="sm" type="submit" disabled={busy || editing.trim() === ''}>{t('details.save')}</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(undefined) }}>{t('action.cancel')}</Button>
+        </div>
+      </form>}
+      {editing === undefined && message.content !== '' && <p className={css.content}>
         {runs.map((run, index) => run.mention
           ? <span key={index} className={css.mention}>{run.text}</span>
           : <span key={index}>{run.text}</span>)}
       </p>}
+      {message.pinned !== undefined && <Tag tone="outline">{t('message.pinned')}</Tag>}
+      {message.reactions !== undefined && message.reactions.length > 0 && <ul className={css.refs} aria-label={t('message.reactions')}>
+        {message.reactions.map(reaction => <li key={reaction.emoji}>
+          <Button size="sm" disabled={busy} aria-label={t('message.reactionCount', { emoji: reaction.emoji, count: String(reaction.by.length) })}
+            onClick={() => { react(reaction.emoji) }}>{reaction.emoji} {reaction.by.length}</Button>
+        </li>)}
+      </ul>}
       {message.attachments !== undefined && message.attachments.length > 0 &&
         <MessageAttachments channelId={channel.id} messageId={message.id} files={message.attachments}
           port={port} accessSignal={accessSignal} t={t} />}

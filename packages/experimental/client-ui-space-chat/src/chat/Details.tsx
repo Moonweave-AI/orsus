@@ -1,11 +1,13 @@
 /** Collapsible right panel: outcome, lead agent, members, linked sessions. */
 import { useState, type ReactNode } from 'react'
 import { Button, IconCloseOutlineRegular, Tag, Tooltip, type AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { ChatAvatar } from './ChatPlaceholders.tsx'
+import { GroupSettings } from './GroupSettings.tsx'
 import { SessionChip, sessionStateKey } from './SessionChip.tsx'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
-import type { ChatChannelList, ChatChannelView, ChatLinkedSessionView, ChatMemberView, ChatRunView } from './types.ts'
+import type { ChatChannelList, ChatChannelView, ChatDetachResult, ChatLinkedSessionView, ChatMemberView, ChatRunView } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** One work Session reachable from this conversation. */
@@ -21,10 +23,12 @@ export interface LinkedSession {
  * @returns the aside landmark.
  */
 export function Details({
-  channel, list, states, sessions, links, onOpenLink, port, t, accessSignal, onClose, onChanged, onOpenSession, onStop,
+  channel, list, viewerId, states, sessions, links, onOpenLink, port, t, accessSignal, onClose, onChanged, onListChanged,
+  onOpenSession, onStop,
 }: {
   readonly channel: ChatChannelView
   readonly list: ChatChannelList
+  readonly viewerId: string
   readonly states: Readonly<Record<string, AgentAvatarState>>
   readonly sessions: readonly LinkedSession[]
   readonly links: readonly ChatLinkedSessionView[]
@@ -34,6 +38,7 @@ export function Details({
   readonly accessSignal: AbortSignal | undefined
   readonly onClose: () => void
   readonly onChanged: (channel: ChatChannelView) => void
+  readonly onListChanged: () => void
   readonly onOpenSession: (session: LinkedSession) => void
   readonly onStop: (member: ChatMemberView) => void
 }): ReactNode {
@@ -42,15 +47,22 @@ export function Details({
   const [outcome, setOutcome] = useState(group?.outcome ?? '')
   const [notice, setNotice] = useState<Notice>()
   const [busy, setBusy] = useState(false)
+  const [settings, setSettings] = useState(false)
   const addable = list.candidates.filter(candidate =>
     !channel.members.some(member => member.kind === candidate.kind && member.id === candidate.id))
-  const run = (call: () => ReturnType<SpaceChatPort['updateGroup']>, done?: () => void): void => {
+  const run = (call: () => Promise<RemoteResult<ChatChannelView | ChatDetachResult>>, done?: () => void): void => {
     if (busy) return
     setBusy(true)
     setNotice(undefined)
     void call().then((result) => {
       if (accessSignal?.aborted === true) return
-      if (result.ok) { onChanged(result.value); done?.() }
+      if (result.ok) {
+        if ('channel' in result.value) {
+          onChanged(result.value.channel)
+          if (result.value.cancelledHandoffs > 0) setNotice({ key: 'details.removedFrozen', params: { count: String(result.value.cancelledHandoffs) } })
+        } else onChanged(result.value)
+        done?.()
+      }
       else setNotice(failureNotice(result.error))
     }, () => { if (accessSignal?.aborted !== true) setNotice({ key: 'error.generic' }) }).finally(() => { setBusy(false) })
   }
@@ -82,6 +94,7 @@ export function Details({
           {agents.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
         </select>
         <p className={css.hint}>{t('details.private')}</p>
+        <Button variant="outline" size="sm" onClick={() => { setSettings(true) }}>{t('settings.open')}</Button>
       </section>}
       <section className={css.detailBlock}>
         <h3>{t('channel.members', { count: channel.members.length })}</h3>
@@ -132,7 +145,9 @@ export function Details({
           </li>)}
         </ul>}
       </section>
-      {notice !== undefined && <p className={css.problem} role="alert">{t(notice.key, notice.params)}</p>}
+      {notice !== undefined && <p className={notice.key === 'details.removedFrozen' ? css.result : css.problem} role="alert">{t(notice.key, notice.params)}</p>}
+      {settings && <GroupSettings channel={channel} list={list} viewerId={viewerId} port={port} t={t} accessSignal={accessSignal}
+        onChanged={onChanged} onListChanged={onListChanged} onClose={() => { setSettings(false) }} />}
     </aside>
   )
 }

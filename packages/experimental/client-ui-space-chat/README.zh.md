@@ -80,6 +80,8 @@ kind: "package-reference"
 | `chatPage/reassign` | 向常驻智能体发送 `handoff` 并更改关联任务的负责人。 |
 | `chatPage/freeze` | 以原因冻结卡片的总线线程。 |
 | `chatPage/escalate` | 在卡片的总线线程上发送 `escalate`。 |
+| `chatPage/leaveGroup`、`chatPage/deleteGroup`、`chatPage/restoreGroup` | 退出群组、以创建者身份删除群组、在保留期内恢复群组。这些 Remote 不在 peer-auth 证明允许列表中。 |
+| `chatPage/editMessage`、`chatPage/deleteMessage`、`chatPage/restoreMessage`、`chatPage/reactMessage`、`chatPage/pinMessage` | 编辑或删除自己的消息、恢复删除、回应与置顶。 |
 
 `space-chat` 或总线的拒绝会成为带来源和错误码的 `space-chat/rejected`，页面对已知错误码显示本地化文本。字段为空或过长的请求会成为 `space-chat/invalid-request`。其他失败会向上传播，页面显示通用提示。
 
