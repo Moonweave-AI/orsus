@@ -21,7 +21,7 @@ function fake(): { readonly posted: NewInboxItem[]; readonly states: Map<string,
       states.set(stored.id, 'open')
       return Promise.resolve(stored)
     },
-    describeToolApproval: () => ({ approved: () => false, release: () => {} }),
+    describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => {} }),
     get: id => ({ id, state: states.get(id) ?? 'done' }) as HumanInboxItem,
   }
   return { posted, states, inbox }

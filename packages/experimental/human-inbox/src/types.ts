@@ -196,10 +196,28 @@ export interface InboxToolCall {
   readonly arguments?: string | undefined
 }
 
+/** What a human decided about the item of one described call; the autonomy gate stores the allowance this names. */
+export interface ToolApprovalDecision {
+  /** Reach of the approval; `once` when the decider named none. */
+  readonly scope: InboxDecisionScope
+  /** The deciding human. */
+  readonly by: PrincipalId
+  /** Id of the inbox item that holds the decision. */
+  readonly itemId: string
+  /** Epoch milliseconds when the human decided. */
+  readonly at: number
+}
+
 /** Held by a tool policy while one described call waits for approval. */
 export interface ToolApprovalClaim {
   /** Whether a human approved the inbox item posted for this call. */
   approved(): boolean
+  /**
+   * Read the human's decision on the call's item.
+   * @returns the decision after a human approved the item; undefined before, after a rejection, and when a
+   * non-human settled it.
+   */
+  decision(): ToolApprovalDecision | undefined
   /** Drop the description. */
   release(): void
 }
