@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { runExecutionResource, runArtifactRecord } from './run-resources.ts'
 import { taskEvidenceCandidateRecord, taskEvidenceInputPin, taskEvidenceInputBinding, TaskEvidenceCandidateId,
@@ -1040,7 +1041,15 @@ export type AuditOrigin = z.infer<typeof auditOrigin>
 /** Validated value of {@link propertyOption}. */
 export type PropertyOption = z.infer<typeof propertyOption>
 /** Validated value of {@link auditRecord}. */
-export type AuditRecord = z.infer<typeof auditRecord>
+/** Undo command of a recorded operation; `input` is the operation's own JSON request. */
+export interface AuditInverse {
+  readonly operation: string
+  readonly input: JsonValue
+  readonly expectedRevision?: number
+}
+
+/** Stored audit row. The inverse input is typed as {@link JsonValue} so Remote codecs see a face-owned JSON type. */
+export type AuditRecord = Omit<z.infer<typeof auditRecord>, 'inverse'> & { readonly inverse?: AuditInverse }
 /** Validated value of {@link leaseRecord}. */
 export type LeaseRecord = z.infer<typeof leaseRecord>
 /** Validated value of {@link assignmentRecord}. */

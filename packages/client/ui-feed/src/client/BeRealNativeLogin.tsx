@@ -65,6 +65,7 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
               case 'connected': setReconnect(false); onConnected(result.connection); break
               case 'registration-required': setError('beRealRegistrationRequired'); break
               case 'verification-required': setError('beRealVerificationRequired'); break
+              /* v8 ignore next -- closed-union exhaustiveness guard */
               default: assertNever(result)
             }
           })

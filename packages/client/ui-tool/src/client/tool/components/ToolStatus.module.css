@@ -1,0 +1,21 @@
+.status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  margin-left: auto;
+  padding-left: var(--dsw-space-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--dsw-text-3);
+}
+
+.status[data-tool-status='error'] {
+  color: var(--dsw-danger-fg);
+}
+
+.status[data-tool-status='ok'] svg {
+  color: var(--dsw-success-fg);
+}

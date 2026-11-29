@@ -148,3 +148,25 @@ it('accepts widget output only from its active iframe and still waits for provid
   expect(m.finish).not.toHaveBeenCalled()
   expect(m.onConnected).not.toHaveBeenCalled()
 })
+
+it('reports additional verification separately from registration and never as a connected account', async () => {
+  const m = methods()
+  m.finish.mockResolvedValue({ ok: true, value: { kind: 'verification-required' } })
+  render(<MaimaiNativeLogin {...m} />)
+  enterPhone()
+  fireEvent.change(await screen.findByLabelText('SMS code'), { target: { value: '123456' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }))
+  await screen.findByText(en.maimaiVerificationRequired)
+  expect(m.onConnected).not.toHaveBeenCalled()
+})
+
+it('disconnects a saved account, and keeps it when the Host did not remove the grant', async () => {
+  const m = methods()
+  m.disconnect.mockResolvedValueOnce({ ok: true, value: false })
+  render(<MaimaiNativeLogin {...m} connection={{ account: 'Existing owner' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+  await screen.findByText(en.accountStorage)
+  expect(m.onConnected).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+  await waitFor(() => { expect(m.onConnected).toHaveBeenCalledExactlyOnceWith(null) })
+})

@@ -239,3 +239,16 @@ it('closes an expired local attempt and reloads connection state when Host cance
   expect(screen.getByRole('button', { name: 'Continue to verification' })).toBeTruthy()
   expect(m.onConnected).not.toHaveBeenCalled()
 })
+
+it('reports an unknown account state when cancelling a reconnect finds no pending attempt', async () => {
+  const m = methods()
+  m.cancel.mockResolvedValue({ ok: true, value: false })
+  render(<BeRealNativeLogin {...m} connection={{ account: 'Existing owner' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Reconnect account' }))
+  enterPhone()
+  await screen.findByTitle('BeReal verification widget')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel reconnect' }))
+  await waitFor(() => { expect(m.onUncertain).toHaveBeenCalledTimes(1) })
+  expect(screen.getByRole('alert').textContent).toBe(en.accountUnavailable)
+  expect(m.onConnected).not.toHaveBeenCalled()
+})

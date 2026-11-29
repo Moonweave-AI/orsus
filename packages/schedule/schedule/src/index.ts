@@ -661,12 +661,13 @@ export default ScheduleService
  * @returns the same value when the sender and one to one hundred recipients are non-blank and recipients are unique.
  * @throws ScheduleInputError when the sender or a recipient is blank, the count is out of range, or a recipient repeats.
  */
-function checkedReminder(reminder: ScheduleReminderTargets): ScheduleReminderTargets {
+/** Validate reminder targets and copy them into the mutable form the task table stores. */
+function checkedReminder(reminder: ScheduleReminderTargets): { from: string; to: string[] } {
   const valid = typeof reminder.from === 'string' && reminder.from.trim() !== '' && Array.isArray(reminder.to)
     && reminder.to.length >= 1 && reminder.to.length <= 100 && new Set(reminder.to).size === reminder.to.length
     && reminder.to.every(member => typeof member === 'string' && member.trim() !== '')
   if (!valid) throw new ScheduleInputError('invalid_rule', 'Reminder recipients need a sender and one to one hundred distinct members.')
-  return reminder
+  return { from: reminder.from, to: [...reminder.to] }
 }
 
 function formUnavailable(): RemoteError<'schedule/form-unavailable'> {
