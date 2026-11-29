@@ -290,7 +290,7 @@ describe('dispatch helpers', () => {
     expect(() => describeExternal({ kind: 'nope' } as never, 10)).toThrow(/external action/)
     const item = approvalRequest(rule, event({ id: 'e9', kind: 'record.created' }), { kind: 'http', method: 'GET', url: 'https://e.com/' }, 99, 100)
     expect(item).toMatchObject({
-      kind: 'approval', to: ['ada'], from: { kind: 'human', principal: 'ada' }, expiresAt: 99, basis: { trigger: 'record.created:e9' },
+      kind: 'approval', to: ['ada'], from: { kind: 'human', principal: 'ada' }, expiresAt: 99, basis: { trigger: 'record.created:e9@a1' },
     })
     expect(item.title).toBe('Approve http for automation "Alert ＜b>"')
   })

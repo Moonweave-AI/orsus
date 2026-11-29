@@ -3,7 +3,7 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   AutomationCard, AutomationList, AutomationRevisionView, HistoryRequest, HistoryView, RemoveRequest,
   RestoreRevisionRequest, RevisionsRequest, RuleProposalDecisionRequest, RuleProposalRequest, RuleProposalView,
-  SaveRequest, TestRequest, TestView,
+  RunCard, RunNowRequest, RunNowView, SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
 /** Browser port for `automationsPage`. */
@@ -56,6 +56,20 @@ export interface AutomationsPort {
    * @returns the dry-run result, or a failure. No action is performed.
    */
   test: (request: TestRequest, signal?: AbortSignal) => Promise<RemoteResult<TestView>>
+  /**
+   * Describe what Run now would do, for the confirmation shown before it starts.
+   * @param request - the rule id.
+   * @param signal - cancels an obsolete request.
+   * @returns the revision to confirm and the actions that would run, or a failure.
+   */
+  previewRunNow?: (request: RunNowRequest, signal?: AbortSignal) => Promise<RemoteResult<RunNowView>>
+  /**
+   * Start one run of a rule now.
+   * @param request - the rule id and the revision the member confirmed.
+   * @param signal - cancels the call before the run starts.
+   * @returns the stored run, or a failure.
+   */
+  runNow?: (request: RunNowRequest, signal?: AbortSignal) => Promise<RemoteResult<RunCard>>
   /**
    * Read run history for one readable rule.
    * @param request - the rule id.

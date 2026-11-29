@@ -22,6 +22,8 @@ import type {
   JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
   JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus, JobToolCall, JobView,
 } from '@moonweaveai/dsh-jobs'
+export { startFileWatchJob } from './file-watch.ts'
+export type { FileWatcher, FileWatchOpen, FileWatchSpec } from './file-watch.ts'
 import { JobEventHub, JobLayer } from './events.ts'
 import { startPump } from './pump.ts'
 import type { PumpHandle } from './pump.ts'

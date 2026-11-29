@@ -170,6 +170,7 @@ This is a scheduled message from the user
 - Daily、Weekly 与 Cron 的未来目标使用宿主当前的 IANA 数据；解码和重启绝不重新计算已提交的目标。UTC 目标仅支持 0001–9999 年；没有后续目标时，任务在投递后保留为未运行状态。
 - 已保存的发送记录在追加确认时按配置的 `deliveryHistoryDays` 窗口（以每条回执的 `deliveredAt` 向前计算）与 `deliveryHistoryRecords` 条数上限裁剪；新追加的最近一次回执始终保留，发生裁剪时任务标记更早记录不可用。JSON 后端把 Schedule domain 存在一个 `schedule.json` 文档中，因此每次任务变更都会重写全部保留任务及其历史，宿主也会把全部保留历史加载到内存。历史分页仅限制返回的记录数，不限制存储增长、保留的内存、提示文本字节数或写入成本。
 - 没有已保存历史的任务仅呈现已有的最近一次回执，直到新投递追加记录。未保存的更早投递和提示文本快照无法恢复；已保存的记录不证明模型执行结果。
+- 提醒可以指定 `participants`；当同时组合 `@moonweaveai/dsh-experimental-automations` 与 `ctx.humanInbox` 时，每条已投递的提醒会在 Session 投递提交后向每位参与者发布一条 `reminder` 收件箱条目，并由 `schedule/reminder-delivered` 事件通告。稳定包不依赖收件箱；没有监听方时，参与者只被存储，不发布任何内容。
 
 <a id="dev-note"></a>
 ### 开发备注

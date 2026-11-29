@@ -49,11 +49,14 @@ export function toRun(run: AutomationRun): RunCard {
     startedAt: run.startedAt,
     ...(run.finishedAt === undefined ? {} : { finishedAt: run.finishedAt }),
     ...(run.reason === undefined ? {} : { reason: run.reason }),
+    ...(run.manualBy === undefined ? {} : { manualBy: run.manualBy }),
     receipts: run.receipts.map(receipt => ({
       index: receipt.index,
       kind: receipt.kind,
       status: receipt.status,
       ...(receipt.detail === undefined ? {} : { detail: receipt.detail }),
+      ...(receipt.durationMs === undefined ? {} : { durationMs: receipt.durationMs }),
+      ...(receipt.sessionId === undefined ? {} : { sessionId: receipt.sessionId }),
     })),
   }
 }

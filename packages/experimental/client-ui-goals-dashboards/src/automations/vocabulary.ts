@@ -37,6 +37,12 @@ export const RECORD_KINDS = ['content', 'task'] as const
 /** Autonomy caps an ask-resident action can set. */
 export const AUTONOMY_CAPS = ['0', '1', '2', '3', '4'] as const
 
+/** Timing modes of a schedule trigger. */
+export const SCHEDULE_MODES = ['interval', 'weekly', 'cron'] as const
+
+/** Overlap policies a rule can set. */
+export const OVERLAP_POLICIES = ['allow', 'skip', 'queue', 'cancel'] as const
+
 /**
  * Value of a property row's `valueType` field that keeps a stored numeric `eq` or `neq` value a number on save.
  * The field is hidden from the form and dropped when the user types a value that is not a canonical number.
@@ -76,7 +82,29 @@ export const TRIGGER_FIELDS: Readonly<Record<string, readonly FieldSpec[]>> = {
   'form.submitted': [text('formPageId', 'field.formPageId')],
   signal: [text('entity', 'field.entity')],
   webhook: [text('hook', 'field.hook')],
-  schedule: [text('everyMinutes', 'field.everyMinutes')],
+  schedule: [
+    select('mode', 'field.scheduleMode', SCHEDULE_MODES.map(id => ({ id, label: `schedule.${id}` as AutomationsKey }))),
+    text('everyMinutes', 'field.everyMinutes'), text('days', 'field.days'), text('time', 'field.time'),
+    text('cron', 'field.cron'), text('utcOffsetMinutes', 'field.utcOffsetMinutes'),
+  ],
+}
+
+/**
+ * The trigger fields to show for the current draft. A schedule shows only the fields of its timing mode.
+ * @param kind - trigger kind.
+ * @param fields - current trigger field values.
+ * @returns the specs to render, in order.
+ */
+export function triggerSpecs(kind: string, fields: Readonly<Record<string, string>>): readonly FieldSpec[] {
+  const specs = fieldsFor(TRIGGER_FIELDS, kind)
+  if (kind !== 'schedule') return specs
+  const mode = fields.mode ?? 'interval'
+  const shown: Readonly<Record<string, readonly string[]>> = {
+    interval: ['mode', 'everyMinutes'],
+    weekly: ['mode', 'days', 'time', 'utcOffsetMinutes'],
+    cron: ['mode', 'cron', 'utcOffsetMinutes'],
+  }
+  return specs.filter(spec => shown[mode]?.includes(spec.key) ?? spec.key === 'mode')
 }
 
 /** Fields a condition kind edits. */

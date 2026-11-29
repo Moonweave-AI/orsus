@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button, ConflictNotice, HoldToConfirm, SegmentedTabs, Sheet, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { compileDraft } from './compile.ts'
+import { upcomingRuns } from './schedule-preview.ts'
 import {
   addAction, addCondition, blankDraft, editActionField, editActionKind, editApproval, editBinding, editCombiner, editConditionField,
-  editConditionKind, editEnabled, editName, editScope, editTriggerField, editTriggerKind, removeAction, removeCondition,
+  editConditionKind, editEnabled, editName, editOverlap, editScope, editTriggerField, editTriggerKind, removeAction, removeCondition,
   unlockConditions,
 } from './edit.ts'
 import type { AutomationsKey } from './locales.ts'
@@ -13,10 +14,11 @@ import {
 } from './model.ts'
 import type { AutomationsPort } from './port.ts'
 import type {
-  AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, NamedOption, PageOption, TestView,
+  AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, NamedOption, PageOption, RunNowView, TestView,
 } from './types.ts'
 import {
-  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, RETIRED_TRIGGER_KIND, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor,
+  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, OVERLAP_POLICIES, RETIRED_TRIGGER_KIND, TRIGGER_KINDS, fieldsFor,
+  triggerSpecs,
   type FieldSpec,
 } from './vocabulary.ts'
 import css from './Automations.module.css'
@@ -87,6 +89,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   const [revisions, setRevisions] = useState<readonly AutomationRevisionView[]>()
   const [revisionError, setRevisionError] = useState<AutomationsKey>()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [runNowView, setRunNowView] = useState<RunNowView | undefined>(undefined)
   const tabId = useId()
   const tabItem = (value: EditorTab) => ({ value, label: t(`tabs.${value}`), id: `${tabId}-${value}`, panelId: `${tabId}-panel-${value}` })
   const selectedRef = useRef(selected)
@@ -329,6 +332,46 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       setNotice('error.generic')
     })
   }
+  const openRunNow = (current: AutomationCard): void => {
+    const call = port.previewRunNow
+    /* v8 ignore next -- Run now renders only with these commands and is disabled while busy. */
+    if (call === undefined || busy) return
+    const signal = begin()
+    setBusy(true)
+    void call({ id: current.id }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) {
+        setNotice(failureKey(result.error))
+        return
+      }
+      setNotice(undefined)
+      setRunNowView(result.value)
+    }, () => {
+      if (signal.aborted) return
+      setBusy(false)
+      setNotice('error.generic')
+    })
+  }
+  const confirmRunNow = (current: AutomationCard, preview: RunNowView): void => {
+    const call = port.runNow
+    /* v8 ignore next -- the confirmation opens only with that command and is disabled while busy. */
+    if (call === undefined || busy) return
+    const signal = begin()
+    setBusy(true)
+    void call({ id: current.id, confirmedRevision: preview.revision }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      setRunNowView(undefined)
+      setNotice(result.ok ? 'runNow.started' : failureKey(result.error))
+      if (result.ok) setAttempt(value => value + 1)
+    }, () => {
+      if (signal.aborted) return
+      setBusy(false)
+      setRunNowView(undefined)
+      setNotice('error.generic')
+    })
+  }
   const runTest = (): void => {
     if (card === undefined || !card.authorizerActive || sample === '') {
       setNotice('testEmpty')
@@ -506,12 +549,21 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
             ? <Button variant="outline" size="sm" disabled={busy} onClick={() => { disable(card) }}>{t('disableRule')}</Button>
             : null}
           <Fields
-            specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
+            specs={triggerSpecs(draft.triggerKind, draft.triggerFields)}
             values={draft.triggerFields}
             disabled={readOnly || busy || draft.triggerKind === RETIRED_TRIGGER_KIND}
             onChange={(key, value) => { changeDraft(editTriggerField(draft, key, value)) }}
             t={t}
           />
+          {draft.triggerKind === 'schedule' ? <UpcomingRuns draft={draft} limits={view.limits} t={t} /> : null}
+          <label className={css.field}>
+            <span>{t('overlap')}</span>
+            <select aria-label={t('overlap')} value={draft.overlap ?? ''} disabled={readOnly || busy}
+              onChange={(event) => { changeDraft(editOverlap(draft, event.target.value)) }}>
+              <option value="">{t('overlap.default')}</option>
+              {OVERLAP_POLICIES.map(policy => <option key={policy} value={policy}>{t(`overlap.${policy}`)}</option>)}
+            </select>
+          </label>
         </section>
         <section className={css.section}>
           <h2>{t('conditions')}</h2>
@@ -611,6 +663,9 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
         </section>
         <div className={css.toolbar}>
           <Button variant="primary" size="sm" onClick={() => { save() }} disabled={readOnly || busy}>{t('save')}</Button>
+          {card !== undefined && !readOnly && port.previewRunNow !== undefined && port.runNow !== undefined ? (
+            <Button variant="outline" size="sm" onClick={() => { openRunNow(card) }} disabled={busy}>{t('runNow')}</Button>
+          ) : null}
           {card !== undefined && !readOnly ? (
             <Button variant="outline" size="sm" onClick={() => { setConfirmDelete(true) }} disabled={busy}>{t('remove')}</Button>
           ) : null}
@@ -658,6 +713,13 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
             </ol>}
         </section>
       )}
+      {card === undefined || runNowView === undefined ? null : <Sheet open title={t('runNow.title')} closeLabel={t('delete.cancel')}
+        onClose={() => { if (!busy) setRunNowView(undefined) }}>
+        <p>{t('runNow.body', { count: runNowView.wouldRun.length })}</p>
+        {runNowView.needsApproval ? <p>{t('runNow.approval')}</p> : null}
+        {runNowView.disabled ? <p>{t('runNow.disabled')}</p> : null}
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => { confirmRunNow(card, runNowView) }}>{t('runNow.confirm')}</Button>
+      </Sheet>}
       {card === undefined || !confirmDelete ? null : <Sheet open title={t('remove')} closeLabel={t('delete.cancel')}
         onClose={() => { if (!busy) setConfirmDelete(false) }}>
         <p>{t('delete.body', { name: card.name })}</p>
@@ -735,6 +797,20 @@ function Fields({ specs, values, executors, disabled, onChange, t }: {
   ))
 }
 
+function UpcomingRuns({ draft, limits, t }: {
+  readonly draft: EditorDraft
+  readonly limits: AutomationList['limits']
+  readonly t: AutomationsTranslate
+}): ReactNode {
+  const runs = upcomingRuns(draft, limits, Date.now(), 3)
+  return (
+    <div>
+      <p>{t('schedule.next')}</p>
+      {runs.length === 0 ? <p>{t('schedule.nextNone')}</p> : <ul>{runs.map(at => <li key={at}>{formatTime(at)}</li>)}</ul>}
+    </div>
+  )
+}
+
 function TestResult({ result, t }: { readonly result: TestView; readonly t: AutomationsTranslate }): ReactNode {
   const ran = result.wouldRun.length === 0 ? t('testNone') : `${t('testWouldRun')} ${result.wouldRun.map(kind => kindLabel(t, 'action', kind)).join(', ')}`
   return (
@@ -762,12 +838,14 @@ function History({ history, t, threshold }: {
     <ul className={css.history} aria-label={t('history')} data-long={longAttribute(history.view.runs.length, threshold)}>
       {history.view.runs.map(run => (
         <li className={css.historyItem} key={run.id}>
-          <p>{formatTime(run.startedAt)} {t(outcomeKey(run.outcome))}</p>
+          <p>{formatTime(run.startedAt)} {t(outcomeKey(run.outcome))}{run.manualBy === undefined ? '' : ` · ${t('run.manual')}`}</p>
           {run.finishedAt === undefined ? null : <p>{formatTime(run.finishedAt)}</p>}
           {run.reason === undefined ? null : <p>{run.reason}</p>}
           <ul className={css.receipts}>
             {run.receipts.map(receipt => (
               <li key={`${run.id}:${String(receipt.index)}`}>
+                {receipt.durationMs === undefined ? null : <span> {t('receipt.duration', { ms: receipt.durationMs })}</span>}
+                {receipt.sessionId === undefined ? null : <span> {t('receipt.session', { id: receipt.sessionId })}</span>}
                 {receipt.detail === undefined
                   ? t('receipt.line', { index: receipt.index, kind: kindLabel(t, 'action', receipt.kind), status: t(statusKey(receipt.status)) })
                   : t('receipt.detail', {

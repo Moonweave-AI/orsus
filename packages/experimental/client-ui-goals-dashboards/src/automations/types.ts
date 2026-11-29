@@ -77,6 +77,8 @@ export interface EditorDraft {
   readonly actions: readonly RowDraft[]
   /** Keep the stored condition tree instead of the rows. */
   readonly conditionsLocked: boolean
+  /** Overlap policy of the rule; absent keeps the engine default. */
+  readonly overlap?: string
 }
 
 /** Counts the editor enforces. They are deployment settings, not protocol constants. */
@@ -182,6 +184,26 @@ export interface TestRequest {
   readonly samplePageId: string
 }
 
+/** Ask what Run now would do before confirming it. */
+export interface RunNowRequest {
+  /** Stored rule id. */
+  readonly id: string
+  /** Revision the member confirmed. Absent when only previewing. */
+  readonly confirmedRevision?: number
+}
+
+/** What Run now would do. */
+export interface RunNowView {
+  /** Revision the preview describes. */
+  readonly revision: number
+  /** Action kinds that would run, in order. */
+  readonly wouldRun: readonly string[]
+  /** Whether an external action would wait for approval. */
+  readonly needsApproval: boolean
+  /** Whether the rule is disabled. Run now still runs it once. */
+  readonly disabled: boolean
+}
+
 /** What a dry run would do. No action is performed. */
 export interface TestView {
   /** Whether the sample matches the trigger and the rule's scope. */
@@ -204,6 +226,10 @@ export interface ReceiptCard {
   readonly status: string
   /** Short engine detail, when one was stored. */
   readonly detail?: string
+  /** Milliseconds the action took, when the engine measured it. */
+  readonly durationMs?: number
+  /** Session the action started, for an ask-resident action. */
+  readonly sessionId?: string
 }
 
 /** One stored run projected for the page. */
@@ -218,6 +244,8 @@ export interface RunCard {
   readonly finishedAt?: number
   /** Why the run was skipped or denied, when the engine stored a reason. */
   readonly reason?: string
+  /** Principal who started the run with Run now; absent for runs an event started. */
+  readonly manualBy?: string
   /** Action receipts. */
   readonly receipts: readonly ReceiptCard[]
 }
@@ -244,6 +272,12 @@ export type CompiledTrigger =
   | { readonly kind: 'form.submitted'; readonly formPageId?: string }
   | { readonly kind: 'webhook'; readonly hook: string }
   | { readonly kind: 'schedule'; readonly everyMinutes: number }
+  | {
+    readonly kind: 'schedule'
+    readonly weekly: { readonly days: readonly number[]; readonly minute: number }
+    readonly utcOffsetMinutes: number
+  }
+  | { readonly kind: 'schedule'; readonly cron: string; readonly utcOffsetMinutes: number }
 /* jscpd:ignore-end */
 
 /** A leaf condition the Host can store. */
@@ -312,6 +346,8 @@ export interface CompiledDraft {
   readonly approveExternal: boolean
   /** Whether the Host must keep the stored condition tree. */
   readonly conditionsLocked: boolean
+  /** Overlap policy; absent keeps the engine default. */
+  readonly overlap?: 'allow' | 'skip' | 'queue' | 'cancel'
   /** Compiled trigger. */
   readonly trigger: CompiledTrigger
   /** Compiled flat group. Unused when `conditionsLocked` is true. */

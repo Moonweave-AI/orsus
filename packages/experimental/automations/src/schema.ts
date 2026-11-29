@@ -7,9 +7,10 @@
 import { z } from 'zod'
 import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { bindingSchema } from './binding.ts'
+import { cronProblem } from './next-fire.ts'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_KINDS,
+  ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, OVERLAP_POLICIES, PROPERTY_OPS, TRIGGER_KINDS,
 } from './types.ts'
 import type {
   AutomationAction, AutomationCondition, AutomationProposalDecision, AutomationRule, AutomationRun, AutomationTrigger,
@@ -28,8 +29,27 @@ const jsonValue: z.ZodType<JsonValue> = z.lazy(() => z.union([
   z.string(), z.number(), z.boolean(), z.null(), z.array(jsonValue), z.record(z.string(), jsonValue),
 ]))
 
-/** Schema of a trigger. Interval and lead values are positive integers. */
-export const triggerSchema: z.ZodType<AutomationTrigger> = z.discriminatedUnion('kind', [
+const utcOffset = z.number().int().min(-840).max(840)
+
+/** Schema of the three `schedule` timings: interval, weekly, and cron. */
+export const scheduleTriggerSchema = z.union([
+  z.object({ kind: z.literal('schedule'), everyMinutes: z.number().int().min(1).max(525_600) }).strict(),
+  z.object({
+    kind: z.literal('schedule'),
+    weekly: z.object({
+      days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+      minute: z.number().int().min(0).max(1439),
+    }).strict(),
+    utcOffsetMinutes: utcOffset,
+  }).strict(),
+  z.object({
+    kind: z.literal('schedule'),
+    cron: z.string().min(1).max(200).refine(expression => cronProblem(expression) === undefined, 'not a valid five-field cron expression'),
+    utcOffsetMinutes: utcOffset,
+  }).strict(),
+])
+
+const eventTriggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('record.created') }).strict(),
   z.object({ kind: z.literal('record.status.changed'), from: name.optional(), to: name.optional() }).strict(),
   z.object({ kind: z.literal('record.property.changed'), propertyId: name }).strict(),
@@ -41,8 +61,10 @@ export const triggerSchema: z.ZodType<AutomationTrigger> = z.discriminatedUnion(
   z.object({ kind: z.literal('form.submitted'), formPageId: name.optional() }).strict(),
   z.object({ kind: z.literal('signal'), entity: name.optional() }).strict(),
   z.object({ kind: z.literal('webhook'), hook: name }).strict(),
-  z.object({ kind: z.literal('schedule'), everyMinutes: z.number().int().min(1).max(525_600) }).strict(),
 ])
+
+/** Schema of a trigger. Interval and lead values are positive integers. */
+export const triggerSchema: z.ZodType<AutomationTrigger> = z.union([eventTriggerSchema, scheduleTriggerSchema])
 
 /** Schema of a condition tree. Depth and node count are checked against configured limits by the service. */
 export const conditionSchema: z.ZodType<AutomationCondition> = z.lazy(() => z.discriminatedUnion('kind', [
@@ -119,6 +141,7 @@ export const ruleSchema: z.ZodType<AutomationRule> = z.object({
   revision: z.number().int().positive(),
   externalApproval: approval.optional(),
   binding: bindingSchema.optional(),
+  overlap: z.enum(OVERLAP_POLICIES).optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 }).strict()
@@ -129,6 +152,9 @@ const receipt = z.object({
   status: z.enum(['done', 'failed', 'skipped', 'denied', 'pending-approval', 'delivered', 'deferred', 'dropped']),
   detail: z.string().max(2000).optional(),
   inboxItem: z.string().min(1).optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  sessionId: z.string().min(1).optional(),
+  createdPageId: z.string().min(1).optional(),
 }).strict()
 
 /** Schema of a stored {@link AutomationRun}. */
@@ -141,8 +167,9 @@ export const runSchema: z.ZodType<AutomationRun> = z.object({
   pageId: z.string().min(1).optional(),
   startedAt: epochMs,
   finishedAt: epochMs.optional(),
-  outcome: z.enum(['running', 'succeeded', 'partial', 'failed', 'skipped', 'denied', 'pending-approval']),
+  outcome: z.enum(['running', 'succeeded', 'partial', 'failed', 'skipped', 'denied', 'pending-approval', 'cancelled']),
   reason: z.string().max(2000).optional(),
+  manualBy: principal.optional(),
   receipts: z.array(receipt),
 }).strict()
 

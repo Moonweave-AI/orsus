@@ -497,7 +497,7 @@ describe('data actions', () => {
     const h = await bootEngine()
     h.space.execute = () => Promise.resolve({})
     await createRule(h, { actions: [{ kind: 'create-record', title: 'T', recordKind: 'content' }] })
-    expect(firstRun(await h.engine.ingest(event())).receipts[0]).toEqual({ index: 0, kind: 'create-record', status: 'done' })
+    expect(firstRun(await h.engine.ingest(event())).receipts[0]).toMatchObject({ index: 0, kind: 'create-record', status: 'done' })
   })
 
   it('orders rules by creation time and then by id', async () => {

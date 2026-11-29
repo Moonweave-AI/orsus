@@ -191,3 +191,29 @@ describe('compileDraft', () => {
     }
   })
 })
+
+describe('schedule triggers and overlap', () => {
+  it('compiles interval, weekly, and cron timing and rejects bad values', () => {
+    const at = (triggerFields: Record<string, string>) => compile({ triggerKind: 'schedule', triggerFields })?.trigger
+    expect(at({ mode: 'weekly', days: '1,2', time: '7:05' })).toEqual({
+      kind: 'schedule', weekly: { days: [1, 2], minute: 425 }, utcOffsetMinutes: 0,
+    })
+    expect(at({ mode: 'cron', cron: '0 9 * * 1-5', utcOffsetMinutes: '-300' })).toEqual({
+      kind: 'schedule', cron: '0 9 * * 1-5', utcOffsetMinutes: -300,
+    })
+    expect(at({ mode: 'weekly', days: '1', time: '25:00' })).toBeUndefined()
+    expect(at({ mode: 'weekly', days: '', time: '09:00' })).toBeUndefined()
+    expect(at({ mode: 'weekly', days: '1', time: '09:00', utcOffsetMinutes: 'x' })).toBeUndefined()
+    expect(at({ mode: 'cron', cron: '99 * * * *' })).toBeUndefined()
+    expect(at({ mode: 'cron', cron: '' })).toBeUndefined()
+    expect(at({ mode: 'daily' })).toBeUndefined()
+    expect(at({ mode: 'weekly', days: '1' })).toBeUndefined()
+  })
+
+  it('accepts only the four overlap policies and round-trips through parseDraft', () => {
+    expect(compile({ overlap: 'queue' })?.overlap).toBe('queue')
+    expect(compile({ overlap: '' })).not.toHaveProperty('overlap')
+    expect(compile({ overlap: 'later' })).toBeUndefined()
+    expect(parseDraft(draft({ overlap: 'cancel' }))?.overlap).toBe('cancel')
+  })
+})

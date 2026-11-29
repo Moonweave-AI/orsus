@@ -20,11 +20,12 @@ import {
 } from './errors.ts'
 import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
 import type { PendingExternal, ruleDomainSpec, runDomainSpec } from './schema.ts'
-import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, TRIGGER_KINDS } from './types.ts'
+import { firesBetween } from './next-fire.ts'
+import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, OVERLAP_POLICIES, TRIGGER_KINDS } from './types.ts'
 import type {
   ActionReceipt, AutomationAction, AutomationApprovalAuthority,
   AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
-  AutomationRule, AutomationRulePatch,
+  AutomationProvenance, AutomationRule, AutomationRulePatch, OverlapPolicy, RunNowPreview,
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
   AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RunQuery,
 } from './types.ts'
@@ -45,7 +46,7 @@ export interface AutomationsEngineOptions {
   readonly ids: () => string
   readonly space: AutomationSpacePort
   readonly duties: Pick<DutyService, 'deliver'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange' | 'registerRecipientRouter'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange' | 'registerRecipientRouter' | 'expireRetiredRequests'>
   readonly limits: RuleLimits
   /** Most stored rules. */
   readonly maxRules: number
@@ -108,6 +109,25 @@ function alertCause(diagnostics: string): string {
   return createHash('sha256').update(diagnostics.replace(VARIABLE_DIAGNOSTIC, '#')).digest('hex').slice(0, 16)
 }
 
+const overlapSchema = z.enum(OVERLAP_POLICIES)
+
+/** The stored overlap field after a create or an update; undefined keeps the stored policy. */
+function overlapField(next: OverlapPolicy | undefined, stored?: OverlapPolicy): { readonly overlap?: OverlapPolicy } {
+  if (next === undefined) return stored === undefined ? {} : { overlap: stored }
+  const parsed = overlapSchema.safeParse(next)
+  if (!parsed.success) throw new AutomationInvalid(`overlap must be one of ${OVERLAP_POLICIES.join(', ')}`)
+  return { overlap: parsed.data }
+}
+
+/** Most fires one tick hands to the engine for one rule, so a long timer stall cannot flood it. */
+const MAX_FIRES_PER_TICK = 5
+
+/** One run that has been admitted and has not finished dispatching. */
+interface ActiveRun {
+  /** Set when a newer run of the rule cancels this one under the `cancel` policy. */
+  cancelled: boolean
+}
+
 function describe(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 500)
 }
@@ -132,6 +152,8 @@ export class AutomationsEngine implements AutomationsService {
   private readonly executors = new Map<string, ExternalExecutor>()
   private readonly listeners = new Set<AutomationRunListener>()
   private readonly fires = new Map<string, number[]>()
+  private readonly active = new Map<AutomationId, Set<ActiveRun>>()
+  private lastTick = 0
   /** Created page id to the page whose loop budget the cascade shares. */
   private readonly pageRoot = new Map<string, string>()
 
@@ -148,6 +170,7 @@ export class AutomationsEngine implements AutomationsService {
 
   /** Start the timers and the approval listener. Call after {@link AutomationsEngine.recover}. */
   arm(): void {
+    this.lastTick = this.now()
     this.timer = this.options.clock.setInterval(() => { this.track(this.tick()) }, this.options.scheduleTickSeconds * SECOND_MS)
     this.watchApprovals()
   }
@@ -221,6 +244,7 @@ export class AutomationsEngine implements AutomationsService {
       authorizer: input.authorizer,
       ...body,
       ...bindingField(input.binding),
+      ...overlapField(input.overlap),
       enabled: input.enabled ?? false,
       revision: 1,
       ...(editor.approveExternal === true && digest !== undefined ? { externalApproval: { digest, by: editor.principal, at: now } } : {}),
@@ -298,9 +322,10 @@ export class AutomationsEngine implements AutomationsService {
     const now = this.now()
     const kept = current.externalApproval !== undefined && current.externalApproval.digest === digest ? current.externalApproval : undefined
     const approval = editor.approveExternal === true && digest !== undefined ? { digest, by: editor.principal, at: now } : kept
-    const { externalApproval: _dropped, binding, ...rest } = current
+    const { externalApproval: _dropped, binding, overlap, ...rest } = current
     const next: AutomationRule = {
       ...bindingField(patch.binding, binding),
+      ...overlapField(patch.overlap, overlap),
       ...rest, ...body, enabled: patch.enabled ?? current.enabled, revision: current.revision + 1, updatedAt: now,
       ...(approval === undefined ? {} : { externalApproval: approval }),
     }
@@ -385,13 +410,124 @@ export class AutomationsEngine implements AutomationsService {
       .filter(rule => (only === undefined || only.includes(rule.id)) && rule.enabled && rule.trigger.kind === event.kind
         && triggerMatches(rule.trigger, event, rule.id) && this.inScope(rule, event))
       .sort(byCreation)
-    const runs = await Promise.allSettled(candidates.map(rule => this.enqueue(rule.scopePage, () => {
-      return authorize?.(rule.id) === false ? Promise.resolve(undefined) : this.runRule(rule.id, event)
-    })))
+    const runs = await Promise.allSettled(candidates.map(rule => this.admit(rule, event, authorize)))
     return runs.flatMap((result) => {
       if (result.status === 'rejected') throw result.reason
       return result.value === undefined ? [] : [result.value]
     })
+  }
+
+  /**
+   * Apply the rule's overlap policy, then run it in its queue. Runs of one scope start in arrival order, except
+   * under `allow`, which gives each run its own queue.
+   */
+  private async admit(
+    rule: AutomationRule, event: AutomationEvent, authorize?: (ruleId: AutomationId) => boolean, manualBy?: PrincipalId,
+  ): Promise<AutomationRun | undefined> {
+    const policy = rule.overlap ?? 'queue'
+    const peers = this.active.get(rule.id) ?? new Set<ActiveRun>()
+    const busy = peers.size > 0 || this.openApprovalRuns(rule.id).length > 0
+    const handle: ActiveRun = { cancelled: false }
+    if (policy === 'cancel') for (const peer of peers) peer.cancelled = true
+    // A skipped run touches no Space data, so it is recorded at once instead of waiting behind the active run.
+    if (policy === 'skip' && busy) {
+      if (authorize?.(rule.id) === false) return undefined
+      return await this.recordOverlap(rule, event, 'skipped', 'overlap policy skip: an earlier run is still active', manualBy)
+    }
+    peers.add(handle)
+    this.active.set(rule.id, peers)
+    const key = policy === 'allow' ? `${rule.scopePage}\0${event.id}\0${rule.id}` : rule.scopePage
+    try {
+      return await this.enqueue(key, async () => {
+        if (authorize?.(rule.id) === false) return undefined
+        if (policy === 'cancel') await this.cancelOpenApprovals(rule)
+        return await this.runRule(rule.id, event, handle, manualBy)
+      })
+    } finally {
+      peers.delete(handle)
+      if (peers.size === 0) this.active.delete(rule.id)
+    }
+  }
+
+  private openApprovalRuns(ruleId: AutomationId): AutomationRun[] {
+    return [...this.runDomain.table('runs').entries()].map(([, run]) => run)
+      .filter(run => run.ruleId === ruleId && run.outcome === 'pending-approval')
+  }
+
+  private async recordOverlap(
+    rule: AutomationRule, event: AutomationEvent, outcome: 'skipped' | 'cancelled', reason: string, manualBy?: PrincipalId,
+  ): Promise<AutomationRun | undefined> {
+    const id = AutomationRunId(`${rule.id}:${event.id}`)
+    if (this.runDomain.table('runs').get(id) !== undefined) return undefined
+    const at = this.now()
+    const run: AutomationRun = {
+      id, ruleId: rule.id, ruleRevision: rule.revision, eventId: event.id, eventKind: event.kind, startedAt: at, finishedAt: at,
+      outcome, reason, receipts: [], ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
+      ...(manualBy === undefined ? {} : { manualBy }),
+    }
+    await this.saveRun(run)
+    return run
+  }
+
+  /** End the rule's runs that wait for approval: their requests are withdrawn and their receipts say why. */
+  private async cancelOpenApprovals(rule: AutomationRule): Promise<void> {
+    for (const run of this.openApprovalRuns(rule.id)) {
+      const itemIds = [...this.runDomain.table('pending_external').entries()].filter(([, row]) => row.runId === run.id).map(([itemId]) => itemId)
+      const receipts = run.receipts.map((receipt): ActionReceipt => receipt.status === 'pending-approval'
+        ? { index: receipt.index, kind: receipt.kind, status: 'skipped', detail: 'cancelled by a newer run (overlap policy)' }
+        : receipt)
+      await this.saveRun({
+        ...run, receipts, outcome: 'cancelled', finishedAt: this.now(), reason: 'cancelled by a newer run (overlap policy)',
+      }, itemIds)
+      try {
+        await this.options.inbox.expireRetiredRequests(`${run.eventKind}:${run.eventId}@${rule.id}`, 'cancelled by a newer run')
+      } catch (error) {
+        this.options.report(error)
+      }
+    }
+  }
+
+  /** @inheritDoc */
+  previewRunNow(id: AutomationId): RunNowPreview {
+    const rule = this.stored(id)
+    const digest = externalDigest(rule.actions)
+    return {
+      revision: rule.revision,
+      wouldRun: rule.actions.map(action => action.kind),
+      needsApproval: digest !== undefined && rule.externalApproval?.digest !== digest,
+      disabled: !rule.enabled,
+    }
+  }
+
+  /** @inheritDoc */
+  async runNow(id: AutomationId, editor: AutomationEditor, confirmedRevision: number, pageId?: string): Promise<AutomationRun> {
+    this.assertOpen()
+    const rule = this.stored(id)
+    this.assertEditor(editor, rule.authorizer, rule.scopePage)
+    if (rule.revision !== confirmedRevision) throw new AutomationRevisionConflict()
+    const event: AutomationEvent = {
+      id: `manual:${this.mint()}`, kind: rule.trigger.kind, actor: editor.principal, at: this.now(), trust: 'internal',
+      data: { manual: true }, ...(pageId === undefined ? {} : { pageId }),
+      ...(pageId === undefined && rule.trigger.kind === 'schedule' ? { scopePage: rule.scopePage } : {}),
+    }
+    const work = this.admit(rule, event, undefined, editor.principal)
+    this.inflight.add(work)
+    try {
+      const run = await work
+      if (run === undefined) throw new AutomationInvalid('the run was not started: the record or its access changed')
+      return run
+    } finally {
+      this.inflight.delete(work)
+    }
+  }
+
+  /** @inheritDoc */
+  provenance(pageId: string): AutomationProvenance | undefined {
+    const created = [...this.runDomain.table('runs').entries()].map(([, run]) => run)
+      .filter(run => run.receipts.some(receipt => receipt.kind === 'create-record' && receipt.status === 'done'
+        && (receipt.createdPageId ?? receipt.detail) === pageId))
+      .sort((a, b) => b.startedAt - a.startedAt)[0]
+    return created === undefined ? undefined : { ruleId: created.ruleId, runId: created.id, at: created.startedAt }
   }
 
   /** @inheritDoc */
@@ -579,19 +715,23 @@ export class AutomationsEngine implements AutomationsService {
     return false
   }
 
-  private async runRule(ruleId: AutomationId, event: AutomationEvent): Promise<AutomationRun | undefined> {
+  private async runRule(
+    ruleId: AutomationId, event: AutomationEvent, handle: ActiveRun, manualBy?: PrincipalId,
+  ): Promise<AutomationRun | undefined> {
     const rule = this.ruleDomain.table('rules').get(ruleId)
-    if (this.isClosed() || rule === undefined || !rule.enabled
-      || !triggerMatches(rule.trigger, event, rule.id) || !this.inScope(rule, event)) return undefined
+    const manual = manualBy !== undefined
+    if (this.isClosed() || rule === undefined || (!manual && (!rule.enabled || !triggerMatches(rule.trigger, event, rule.id)))
+      || !this.inScope(rule, event)) return undefined
     const runId = AutomationRunId(`${rule.id}:${event.id}`)
     if (this.runDomain.table('runs').get(runId) !== undefined) return undefined
     const startedAt = this.now()
     const base = {
       id: runId, ruleId: rule.id, ruleRevision: rule.revision, eventId: event.id, eventKind: event.kind, startedAt,
       ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
+      ...(manualBy === undefined ? {} : { manualBy }),
     }
     const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
-    if (this.loopGuarded(rule, event)) {
+    if (!manual && this.loopGuarded(rule, event)) {
       const skipped: AutomationRun = {
         ...base, outcome: 'skipped', reason: 'loop guard: the rule fired too often for this record', receipts: [], finishedAt: startedAt,
       }
@@ -606,7 +746,7 @@ export class AutomationsEngine implements AutomationsService {
       await this.saveRun(denied)
       return denied
     }
-    if (!evaluateCondition(rule.conditions, { record, event, now: startedAt })) return undefined
+    if (!manual && !evaluateCondition(rule.conditions, { record, event, now: startedAt })) return undefined
     await this.saveRun({ ...base, outcome: 'running', receipts: [] })
     const receipts: ActionReceipt[] = []
     const pending: string[] = []
@@ -620,20 +760,24 @@ export class AutomationsEngine implements AutomationsService {
       pending.push(itemId)
     }
     let stopped = false
+    let cancelled = false
     for (const [index, action] of rule.actions.entries()) {
-      if (stopped || this.isClosed()) {
+      cancelled ||= handle.cancelled
+      if (stopped || cancelled || this.isClosed()) {
         receipts.push({
           index, kind: action.kind, status: 'skipped',
-          detail: this.isClosed() ? 'the service closed' : 'an earlier action did not complete',
+          detail: this.isClosed() ? 'the service closed' : cancelled ? 'cancelled by a newer run (overlap policy)' : 'an earlier action did not complete',
         })
         continue
       }
-      const receipt = await this.dispatch(rule, event, action, index, base.id, admit)
-      receipts.push(receipt)
+      const began = this.now()
+      const receipt = await this.dispatch(rule, event, action, index, base.id, admit, manual)
+      receipts.push({ ...receipt, durationMs: Math.max(0, this.now() - began) })
       stopped = receipt.status === 'failed' || receipt.status === 'denied'
     }
     const finished: AutomationRun = {
-      ...base, outcome: outcomeOf(receipts), receipts,
+      ...base, outcome: cancelled ? 'cancelled' : outcomeOf(receipts), receipts,
+      ...(cancelled ? { reason: 'cancelled by a newer run (overlap policy)' } : {}),
       ...(receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
     }
     await this.saveRun(finished)
@@ -650,12 +794,13 @@ export class AutomationsEngine implements AutomationsService {
     index: number,
     runId: AutomationRunId,
     admit: AdmitPending,
+    manual: boolean,
   ): Promise<ActionReceipt> {
     const kind = action.kind
     try {
-      const denial = this.dispatchDenial(rule, event.pageId)
+      const denial = this.dispatchDenial(rule, event.pageId, manual)
       if (denial !== undefined) return { index, kind, status: 'denied', detail: denial }
-      if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, admit)
+      if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, admit, manual)
       const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
       if (action.kind === 'ask-resident') return await this.dispatchAgent(rule, event, record, action, index)
       if (action.kind === 'notify') return await this.dispatchNotify(rule, event, record, action, index)
@@ -687,7 +832,10 @@ export class AutomationsEngine implements AutomationsService {
         kind: 'create-record', spaceId, title: action.title, recordKind: action.recordKind, parentId: action.parentId ?? rule.scopePage,
       })
       if (done.detail !== undefined && done.detail !== root) this.pageRoot.set(done.detail, root)
-      return { index, kind: action.kind, status: 'done', ...(done.detail === undefined ? {} : { detail: done.detail }) }
+      return {
+        index, kind: action.kind, status: 'done',
+        ...(done.detail === undefined ? {} : { detail: done.detail, createdPageId: done.detail }),
+      }
     }
     if (record === undefined) return { index, kind: action.kind, status: 'failed', detail: 'the record no longer exists' }
     const pageId = record.id
@@ -745,7 +893,7 @@ export class AutomationsEngine implements AutomationsService {
       limits: { autonomyCap: action.autonomyCap, budgetCap: action.budgetCap },
     })
     if (decision.decision === 'activated' || decision.decision === 'coalesced') {
-      return { index, kind: 'ask-resident', status: 'delivered', detail: decision.decision }
+      return { index, kind: 'ask-resident', status: 'delivered', detail: decision.decision, sessionId: decision.sessionId }
     }
     if (decision.decision === 'deferred') return { index, kind: 'ask-resident', status: 'deferred', detail: decision.reason }
     return { index, kind: 'ask-resident', status: 'dropped', detail: decision.reason }
@@ -758,6 +906,7 @@ export class AutomationsEngine implements AutomationsService {
     index: number,
     runId: AutomationRunId,
     admit: AdmitPending,
+    manual: boolean,
   ): Promise<ActionReceipt> {
     const standing = rule.externalApproval !== undefined && rule.externalApproval.by === rule.authorizer
       && rule.externalApproval.digest === externalDigest(rule.actions)
@@ -782,12 +931,13 @@ export class AutomationsEngine implements AutomationsService {
         throw error
       }
     }
-    return await this.runExternal(rule, action, index, runId, event.pageId, this.mint())
+    return await this.runExternal(rule, action, index, runId, event.pageId, this.mint(), manual)
   }
 
-  private dispatchDenial(rule: AutomationRule, pageId: string | undefined): string | undefined {
+  private dispatchDenial(rule: AutomationRule, pageId: string | undefined, manual: boolean): string | undefined {
     const current = this.ruleDomain.table('rules').get(rule.id)
-    if (current?.enabled !== true || current.revision !== rule.revision || current.authorizer !== rule.authorizer) {
+    const runnable = current?.enabled === true || (manual && current !== undefined)
+    if (!runnable || current.revision !== rule.revision || current.authorizer !== rule.authorizer) {
       return 'the rule changed after dispatch was authorized'
     }
     const target = pageId ?? rule.scopePage
@@ -804,8 +954,9 @@ export class AutomationsEngine implements AutomationsService {
     runId: AutomationRunId,
     pageId: string | undefined,
     idempotencyKey: string,
+    manual: boolean,
   ): Promise<ActionReceipt> {
-    const denial = this.authorizerCanWrite(rule, pageId) ? this.dispatchDenial(rule, pageId) : 'the authorizer no longer has write access'
+    const denial = this.authorizerCanWrite(rule, pageId) ? this.dispatchDenial(rule, pageId, manual) : 'the authorizer no longer has write access'
     if (denial !== undefined) {
       return { index, kind: action.kind, status: 'denied', detail: denial }
     }
@@ -879,7 +1030,8 @@ export class AutomationsEngine implements AutomationsService {
     if (state === 'rejected') return { ...base, status: 'denied', detail: 'the authorizer rejected the action' }
     if (state !== 'approved') return { ...base, status: 'denied', detail: 'the approval request lapsed' }
     const rule = this.ruleDomain.table('rules').get(row.ruleId)
-    if (rule?.enabled !== true || rule.authorizer !== row.approver || rule.revision !== run.ruleRevision) {
+    if (rule === undefined || (!rule.enabled && run.manualBy === undefined) || rule.authorizer !== row.approver
+      || rule.revision !== run.ruleRevision) {
       return { ...base, status: 'denied', detail: 'the rule was disabled, removed, reassigned, or edited after the request' }
     }
     if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
@@ -897,7 +1049,7 @@ export class AutomationsEngine implements AutomationsService {
       }
     }
     const idempotencyKey = await this.storeClaim(itemId, row)
-    return await this.runExternal(rule, row.action, row.index, row.runId, row.pageId, idempotencyKey)
+    return await this.runExternal(rule, row.action, row.index, row.runId, row.pageId, idempotencyKey, run.manualBy !== undefined)
   }
 
   private authorizerCanWrite(rule: AutomationRule, pageId: string | undefined): boolean {
@@ -942,16 +1094,30 @@ export class AutomationsEngine implements AutomationsService {
     }
   }
 
+  private fireSchedule(rule: AutomationRule, id: string, at: number): Promise<void> {
+    return this.safeIngest({
+      id, kind: 'schedule', scopePage: rule.scopePage, actor: 'system', at, trust: 'internal', data: { rule: rule.id },
+    })
+  }
+
   private async tick(): Promise<void> {
     const now = this.now()
     const rules = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule).filter(rule => rule.enabled)
+    const since = this.lastTick
+    this.lastTick = now
     for (const rule of rules) {
       if (rule.trigger.kind !== 'schedule') continue
-      const slot = Math.floor(now / (rule.trigger.everyMinutes * MINUTE_MS))
-      await this.safeIngest({
-        id: `schedule:${rule.id}:${String(slot)}`, kind: 'schedule', scopePage: rule.scopePage, actor: 'system', at: now,
-        trust: 'internal', data: { rule: rule.id },
-      })
+      const timing = rule.trigger
+      if ('everyMinutes' in timing) {
+        const slot = Math.floor(now / (timing.everyMinutes * MINUTE_MS))
+        await this.fireSchedule(rule, `schedule:${rule.id}:${String(slot)}`, now)
+        continue
+      }
+      // Occurrences before the last tick or before the rule's last edit are not replayed.
+      const from = Math.max(since, rule.updatedAt)
+      for (const occurrence of firesBetween(timing, from, now, MAX_FIRES_PER_TICK)) {
+        await this.fireSchedule(rule, `schedule:${rule.id}:${String(occurrence)}`, occurrence)
+      }
     }
     if (now - this.lastDueScan < this.options.dueScanMinutes * MINUTE_MS) return
     this.lastDueScan = now

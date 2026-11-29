@@ -111,7 +111,7 @@ export function approvalRequest(
     from: { kind: 'human', principal: rule.authorizer },
     title: `Approve ${action.kind} for automation "${flat(rule.name, 120)}"`,
     body: describeExternal(action, maxChars),
-    basis: { trigger: `${event.kind}:${event.id}` },
+    basis: { trigger: `${event.kind}:${event.id}@${rule.id}` },
     expiresAt,
   }
 }

@@ -92,6 +92,11 @@ function fixture(options: {
     test: vi.fn(() => ({ matched: true, conditionsPassed: true, wouldRun: ['set-property'], needsApproval: false })),
     runs: vi.fn((): readonly AutomationRun[] => []),
     revisions: vi.fn((id: string) => rules.filter(rule => rule.id === id).map(rule => ({ rule, savedBy: rule.authorizer }))),
+    previewRunNow: vi.fn(() => ({ revision: 2, wouldRun: ['set-property'], needsApproval: false, disabled: false })),
+    runNow: vi.fn(async (): Promise<AutomationRun> => ({
+      id: 'run-1', ruleId: 'rule-1', outcome: 'succeeded', startedAt: 7, finishedAt: 9, manualBy: ME,
+      receipts: [{ index: 0, kind: 'set-property', status: 'done', durationMs: 4 }],
+    } as unknown as AutomationRun)),
     ingest: vi.fn(),
   }
   ctx.provide('automations', service as never)
@@ -597,5 +602,47 @@ describe('request validation and bindings', () => {
     await save('general')
     expect(opened.service.update.mock.calls[0]?.[1]).toMatchObject({ binding: { kind: 'channel', id: 'general' } })
     await expect(save('elsewhere')).rejects.toMatchObject({ details: { reason: 'binding' } })
+  })
+})
+
+describe('run now, overlap, and schedule drafts', () => {
+  it('previews and runs once for the authorizer after the previewed revision is confirmed', async () => {
+    const opened = fixture({ rules: [stored()] })
+    await expect(opened.controller.previewRunNow({ id: 'rule-1' }, signal())).resolves.toMatchObject({ revision: 2, wouldRun: ['set-property'] })
+    await expect(opened.controller.runNow({ id: 'rule-1', confirmedRevision: 2 }, signal())).resolves.toMatchObject({
+      id: 'run-1', manualBy: ME, receipts: [{ durationMs: 4 }],
+    })
+    expect(opened.service.runNow).toHaveBeenCalledWith('rule-1', { principal: ME }, 2)
+    await expect(opened.controller.previewRunNow({ id: '' }, signal())).rejects.toMatchObject({ code: 'automationsPage/invalid' })
+    await expect(opened.controller.runNow({ id: 'rule-1' }, signal())).rejects.toMatchObject({ code: 'automationsPage/invalid' })
+    await expect(opened.controller.runNow({ id: 'rule-1', confirmedRevision: 1 }, signal())).rejects.toMatchObject({ code: 'automationsPage/conflict' })
+    await expect(fixture({ rules: [stored({ authorizer: 'other' })] }).controller.previewRunNow({ id: 'rule-1' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'authorizer' } })
+    await expect(fixture({ rules: [stored({ origin: { kind: 'space-button' } } as never)] }).controller.previewRunNow({ id: 'rule-1' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'legacy' } })
+    await expect(fixture({ rules: [stored()], denies: [{ pageId: 'page-1', action: 'write', code: 'forbidden' }] })
+      .controller.previewRunNow({ id: 'rule-1' }, signal())).rejects.toMatchObject({ details: { reason: 'authorizer-write' } })
+  })
+
+  it('maps a revision conflict from the engine and rethrows other failures', async () => {
+    const opened = fixture({ rules: [stored()] })
+    opened.service.runNow.mockRejectedValueOnce(new AutomationRevisionConflict())
+    await expect(opened.controller.runNow({ id: 'rule-1', confirmedRevision: 2 }, signal())).rejects.toMatchObject({ code: 'automationsPage/conflict' })
+    opened.service.runNow.mockRejectedValueOnce(new Error('boom'))
+    await expect(opened.controller.runNow({ id: 'rule-1', confirmedRevision: 2 }, signal())).rejects.toBeInstanceOf(Error)
+  })
+
+  it('stores the overlap policy and a weekly schedule on create and update', async () => {
+    const opened = fixture({ rules: [stored()] })
+    const scheduled = draft({
+      triggerKind: 'schedule', overlap: 'skip',
+      triggerFields: { mode: 'weekly', days: '1,3', time: '09:30', utcOffsetMinutes: '60' },
+    })
+    await opened.controller.save({ draft: scheduled }, signal())
+    expect(opened.service.create.mock.calls[0]?.[0]).toMatchObject({
+      overlap: 'skip', trigger: { kind: 'schedule', weekly: { days: [1, 3], minute: 570 }, utcOffsetMinutes: 60 },
+    })
+    await opened.controller.save({ id: 'rule-1', expectedRevision: 2, draft: scheduled }, signal())
+    expect(opened.service.update.mock.calls[0]?.[1]).toMatchObject({ overlap: 'skip' })
   })
 })
