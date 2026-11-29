@@ -14,15 +14,27 @@
 /deliverables/workspacechangessummary-one-turn-s-change-summary:
   en: 9fc7e9ab3e3a2e18
   zh: b165a5ebfa1f258d
+/deliverables/workspacetestrun-one-published-test-run:
+  en: 7d3508ff40eeb0a6
+  zh: 47fb66d4ac542581
 /deliverables/workspacediffhunk-one-unified-diff-hunk:
   en: 460ee1e47584bb6d
   zh: 459abc474276ae63
 /deliverables/workspacefilediff-one-file-s-comparison:
   en: f46c513203b5c4b3
   zh: 5462c4ab3370d719
+/deliverables/workspacerestorepoint-one-restorable-workspace-state:
+  en: e5d93f2dc03146c4
+  zh: 5a2610f62aef6625
+/deliverables/workspacerestoreauthority-who-authorizes-a-restore:
+  en: e7c944a136fc1dbc
+  zh: ec29bbca9b35f7ab
+/deliverables/workspacerestoreresult-the-outcome-of-a-restore-request:
+  en: 72f362c51e3e25b1
+  zh: 8c7dadf6851a1d62
 /deliverables/workspacechanges-the-host-service-serving-summaries-and-comparisons:
   en: d83ba5599b57425a
   zh: 23fdbccf9173221d
 /deliverables/durable-events-and-the-served-summary:
-  en: 138e4540efe09196
-  zh: 3c50c4e650b19194
+  en: 1f1d63d28e81f831
+  zh: f87f6e90beea9392

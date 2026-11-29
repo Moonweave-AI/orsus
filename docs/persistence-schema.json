@@ -25048,6 +25048,187 @@
           }
         ]
       }
+    },
+    {
+      "key": "event:workspace/restore-point",
+      "kind": "event",
+      "event": "workspace/restore-point",
+      "surface": false,
+      "digest": "10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 6,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "cutSeq",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "kind",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "turn",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "before-restore"
+          },
+          {
+            "kind": "literal",
+            "value": "turn-start"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "workspace/restore-point"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:workspace/restored",
+      "kind": "event",
+      "event": "workspace/restored",
+      "surface": false,
+      "digest": "c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "approval",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "files",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "point",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "saved",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "unrestorable",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "workspace/restored"
+          }
+        ]
+      }
     }
   ],
   "types": [
@@ -25331,6 +25512,11 @@
     },
     {
       "digest": "10e386801903f9d424602c31d3ff837a94aef623c8b391376d8d9e253525fabe",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "10fa657628c0fb12a2b508bcfabaef3c9e9922f09364d75ea90280326fbff8be",
       "names": [],
       "sources": []
     },
@@ -25978,6 +26164,11 @@
       "sources": []
     },
     {
+      "digest": "3588653bd27fa0bb77dc053cc2d1b8c4fc27574cf123c4c1d9afe25904e88b6f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "36d6a9a871d949ea4f3edd919d81d66aa69218bebef38899d2a1282c39420a1f",
       "names": [],
       "sources": []
@@ -26191,6 +26382,13 @@
       "sources": []
     },
     {
+      "digest": "432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5",
+      "names": [],
+      "sources": [
+        "packages/deliverables/workspace-changes/src/types.ts:209"
+      ]
+    },
+    {
       "digest": "43e311235aa537df1bacdd92d144df8a952337a76e9ac892cdf670f1a797bad8",
       "names": [
         "packages/llm/llm/src/types.ts#ToolRemovalBlock"
@@ -26362,7 +26560,7 @@
         "packages/workflow/workflow/src/types.ts#WorkflowRunId"
       ],
       "sources": [
-        "packages/api/session-controller/src/types.ts:409",
+        "packages/api/session-controller/src/types.ts:494",
         "packages/attachment/attachment/src/brand.ts:6",
         "packages/compaction/compaction/src/brand.ts:4",
         "packages/core/session/src/types.ts:21",
@@ -26808,6 +27006,11 @@
       ]
     },
     {
+      "digest": "680c6f7c882c85bc4840f5cb45d9ca9c984b50451903e40904f959e75d6e7957",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "68141cbe3994a5ffcd064c07c75996538437fd9dbf77ce8a2927e89ec577fabe",
       "names": [],
       "sources": []
@@ -27009,6 +27212,13 @@
       ],
       "sources": [
         "packages/jobs/jobs/src/types.ts:247"
+      ]
+    },
+    {
+      "digest": "7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee",
+      "names": [],
+      "sources": [
+        "packages/deliverables/workspace-changes/src/types.ts:215"
       ]
     },
     {
@@ -27282,6 +27492,11 @@
     },
     {
       "digest": "8620189c8e33582708ece48fd2d20dc4d57912486a17bdbb9aea4c44f7018062",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "86843a9f70f08ee56719e9ccd4f7289a7d7778b8a5d1ee85a0e33069267ef07e",
       "names": [],
       "sources": []
     },
@@ -28088,7 +28303,7 @@
       "digest": "b66d9cc7affd96b5eb77f2922131e008d66d46ce15dda6f9bbc7af8e56ff4227",
       "names": [],
       "sources": [
-        "packages/api/session-controller/src/types.ts:420"
+        "packages/api/session-controller/src/types.ts:505"
       ]
     },
     {
@@ -28307,6 +28522,11 @@
     },
     {
       "digest": "c2f49004d9ae38a964e80850c87bc6849d6a872091a1d43e99eedf00c641e2a3",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "c38f5f2edb9a73272002c534b0a41943b486cb8f8a2b432e8552bdddc533c448",
       "names": [],
       "sources": []
     },
@@ -28968,6 +29188,15 @@
       "sources": []
     },
     {
+      "digest": "f4bbb9dc4235e55dcfc8431c6d76b9810ba42554f3ce82980b61c80667aae15f",
+      "names": [
+        "packages/deliverables/workspace-changes/src/types.ts#WorkspaceRestorePointKind"
+      ],
+      "sources": [
+        "packages/deliverables/workspace-changes/src/types.ts:111"
+      ]
+    },
+    {
       "digest": "f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1",
       "names": [],
       "sources": []
@@ -29040,7 +29269,7 @@
       "names": [],
       "sources": [
         "packages/core/session/src/types.ts:289",
-        "packages/deliverables/workspace-changes/src/types.ts:106"
+        "packages/deliverables/workspace-changes/src/types.ts:202"
       ]
     },
     {
@@ -29132,6 +29361,11 @@
     },
     {
       "digest": "fe792a6cd430494503837e21e79f91677704ccdd9e870c679aabd7d43ed47ddd",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "fecafd9a7d4cd84c68b522ae77b57409da4be5c7e959b7c656283839dabbf613",
       "names": [],
       "sources": []
     },
