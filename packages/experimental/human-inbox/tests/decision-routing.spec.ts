@@ -5,25 +5,30 @@ import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-a
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { systemClock } from '@moonweaveai/dsh-util-time'
-import { Config, createHumanInboxPlugin, type InboxChange, type NewInboxItem } from '../src/index.ts'
+import {
+  Config, InboxDecisionForbidden, createHumanInboxPlugin, organizationApprovers, type InboxChange, type NewInboxItem,
+} from '../src/index.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
 
 const RESIDENT = ResidentId('res-analyst')
+let charterHumans: string[] = []
 
 /** Boot over shared media. `routed: false` omits the Space registry, so nothing is routed. */
-async function boot(media: MemoryStorageMedia, persona: () => string, routed = true) {
+async function boot(media: MemoryStorageMedia, persona: () => string, routed = true, config: Parameters<typeof Config>[0] = {}) {
   const ctx = new Context()
   roots.push(ctx)
   await mountMemoryStorageDomain(ctx, { media })
   if (routed) await ctx.plugin(SpaceRegistry)
   ctx.provide('residents', {
-    get: (id: string) => id === RESIDENT ? { name: 'Analyst', charter: { personaPage: { spaceId: persona() } } } : undefined,
+    get: (id: string) => id === RESIDENT ? { name: 'Analyst', charter: {
+      personaPage: { spaceId: persona() }, escalation: charterHumans.map(principal => ({ kind: 'human', principal })),
+    } } : undefined,
     registerCharterResolver: () => () => undefined,
   } as never)
   ctx.provide('residentBindings', { boundResidentId: () => undefined } as never)
-  await ctx.plugin(createHumanInboxPlugin({ clock: systemClock }), Config({}))
+  await ctx.plugin(createHumanInboxPlugin({ clock: systemClock }), Config(config))
   return ctx
 }
 
@@ -154,4 +159,75 @@ it('routes open decisions that were stored before routing started', async () => 
   await setup.fiber.dispose()
   const restarted = await boot(media, () => persona)
   await vi.waitFor(() => { expect(restarted.humanInbox.get(posted.id)?.to).toEqual(['former', owner]) })
+})
+
+it('lets only approvers decide an approval: organization owners and admins, Space owners, charter humans, fallback approvers', async () => {
+  charterHumans = []
+  const media = new MemoryStorageMedia()
+  let persona = ''
+  const ctx = new Context()
+  roots.push(ctx)
+  await mountMemoryStorageDomain(ctx, { media })
+  await ctx.plugin(SpaceRegistry)
+  const space = ctx.spaceRegistry
+  const org = await space.createSpace('Org')
+  const work = await space.createSpace('Work')
+  const invite = async (spaceId: string, name: string, role: 'owner' | 'admin' | 'member') => {
+    const id = (await space.inviteMember(spaceId, 'owner', name, 'member', 'password')).principalId
+    if (role !== 'member') await space.setMember(spaceId, id, role)
+    return id
+  }
+  const orgOwner = await invite(org.id, 'Olga', 'owner')
+  const orgAdmin = await invite(org.id, 'Adam', 'admin')
+  const orgMember = await invite(org.id, 'Mia', 'member')
+  const workOwner = await invite(work.id, 'Wren', 'owner')
+  persona = work.id
+  charterHumans = ['charter-human']
+  ctx.provide('organizationPagesSpace', org.id)
+  ctx.provide('residents', {
+    get: (id: string) => id === RESIDENT ? {
+      name: 'Analyst', charter: { personaPage: { spaceId: persona }, escalation: [...charterHumans.map(principal => ({ kind: 'human', principal })), { kind: 'agent', resident: 'peer' }],
+      },
+    } : undefined,
+    registerCharterResolver: () => () => undefined,
+  } as never)
+  ctx.provide('residentBindings', { boundResidentId: () => undefined } as never)
+  await ctx.plugin(createHumanInboxPlugin({ clock: systemClock }), Config({ fallbackApprovers: ['fallback'] }))
+  const post = (from: NewInboxItem['from']) => ctx.humanInbox.post({
+    kind: 'approval', to: ['charter-human', 'fallback', orgMember], from, title: 'Approve bash', body: 'run',
+  })
+  const agentItem = await post({ kind: 'agent', resident: RESIDENT })
+  expect(agentItem.to).toEqual(['charter-human', 'fallback', orgMember, workOwner, orgOwner, orgAdmin])
+  const human = (principal: string) => ({ kind: 'human', principal }) as const
+  const stray = await post({ kind: 'agent', resident: ResidentId('res-unknown') })
+  expect(stray.to).toEqual(['charter-human', 'fallback', orgMember, orgOwner, orgAdmin])
+  await expect(ctx.humanInbox.decide(stray.id, 'approved', human('charter-human'))).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  expect((await ctx.humanInbox.decide(stray.id, 'approved', human('fallback'))).state).toBe('approved')
+  await expect(ctx.humanInbox.decide(agentItem.id, 'approved', human(orgMember))).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  expect((await ctx.humanInbox.decide(agentItem.id, 'approved', human(orgAdmin))).state).toBe('approved')
+  for (const principal of [orgOwner, workOwner, 'charter-human', 'fallback']) {
+    const item = await post({ kind: 'agent', resident: RESIDENT })
+    expect((await ctx.humanInbox.decide(item.id, 'rejected', human(principal))).decision?.by).toEqual(human(principal))
+  }
+  const humanItem = await post({ kind: 'human', principal: orgMember })
+  expect(humanItem.to).toEqual(['charter-human', 'fallback', orgMember, orgOwner, orgAdmin])
+  await expect(ctx.humanInbox.decide(humanItem.id, 'approved', human('charter-human'))).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  const draft = await ctx.humanInbox.post({ kind: 'draft', to: [orgMember], from: { kind: 'agent', resident: RESIDENT }, title: 'd', body: 'b' })
+  expect((await ctx.humanInbox.decide(draft.id, 'approved', human(orgMember))).state).toBe('approved')
+  charterHumans = []
+})
+
+it('adds no organization approvers while the organization Space is unknown', async () => {
+  charterHumans = []
+  const h = await fixture()
+  const alice = await h.member(h.work.id, 'Alice', 'owner')
+  const item = await h.ctx.humanInbox.post(h.draft(alice, { kind: 'approval' }))
+  expect(item.to).toEqual([alice])
+  expect(organizationApprovers(h.ctx)).toEqual([])
+  h.ctx.provide('organizationPagesSpace', 'missing')
+  expect(organizationApprovers(h.ctx)).toEqual([])
+  const bare = new Context()
+  roots.push(bare)
+  bare.provide('organizationPagesSpace', 'org')
+  expect(organizationApprovers(bare)).toEqual([])
 })

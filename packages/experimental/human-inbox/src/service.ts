@@ -35,13 +35,13 @@ export interface HumanInboxProviderOptions {
   readonly urgencyPhrases: readonly string[]
   /** Seconds between expiry sweeps. */
   readonly expirySweepSeconds: number
-  /** Derives the risk note of a tool approval from the call's Session sandbox policy; absent when none is mounted. */
-  readonly riskOf?: ((sessionId: SessionId) => InboxRisk | undefined) | undefined
+  /** Derives the risk note of a tool approval from the call's Session sandbox policy; `undefined` when none applies. */
+  readonly riskOf: (sessionId: SessionId) => InboxRisk | undefined
   /**
    * Delivers the decider's note to the agent that authored a decided item, as a logged `agent.inject()`.
    * A rejection is logged and does not affect the decision.
    */
-  readonly deliverNote?: ((item: HumanInboxItem, note: string) => Promise<void>) | undefined
+  readonly deliverNote: (item: HumanInboxItem, note: string) => Promise<void>
 }
 
 /** How a final item state answers a waiting approval request; anything but a human approval fails closed. */
@@ -235,7 +235,7 @@ export class HumanInboxProvider implements HumanInboxService {
     // A second request for a described call cannot borrow its description or satisfy its claim.
     const detail = entry?.itemId === undefined && entry?.posting !== true && entry?.detail.toolName === call.toolName ? entry : undefined
     if (detail !== undefined) detail.posting = true
-    const risk = item.risk ?? this.options.riskOf?.(call.sessionId)
+    const risk = item.risk ?? this.options.riskOf(call.sessionId)
     const stored = await this.post({
       ...item,
       ...risk === undefined ? {} : { risk },
@@ -338,9 +338,7 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** Hand a decision note to the author without blocking the inbox queue. */
   private deliver(item: HumanInboxItem, note: string): void {
-    const deliver = this.options.deliverNote
-    if (deliver === undefined) return
-    const delivery = deliver(structuredClone(item), note).catch((error: unknown) => {
+    const delivery = this.options.deliverNote(structuredClone(item), note).catch((error: unknown) => {
       this.ctx.logger.warn(`human-inbox: delivering the decision note of '${item.id}' to its author failed: ${String(error)}`)
     }).finally(() => { this.notes.delete(delivery) })
     this.notes.add(delivery)
@@ -356,22 +354,20 @@ export class HumanInboxProvider implements HumanInboxService {
       if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
       const current = this.requireRecipient(this.domain.table('items'), id, actor.principal)
       const call = current.toolCall
-      if (current.kind !== 'question' || current.question === undefined || call?.callId === undefined) {
+      const payload = current.question
+      if (current.kind !== 'question' || payload === undefined || call?.callId === undefined) {
         throw new InboxDecisionInvalid(id, 'done')
       }
       if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
       const named = new Set(answer.answers.map(entry => entry.id))
-      if (named.size !== answer.answers.length || current.question.questions.length !== named.size
-        || !current.question.questions.every(question => named.has(question.id))) {
+      if (named.size !== answer.answers.length || payload.questions.length !== named.size
+        || !payload.questions.every(question => named.has(question.id))) {
         throw new InboxItemInvalid('its answer must name each question exactly once')
       }
       if (!bridge({ sessionId: call.sessionId, callId: call.callId }, structuredClone(answer))) throw new InboxQuestionClosed(id)
-      const answered = await this.domain.transaction((tx) => {
-        const item = tx.table('items').get(id)
-        if (item?.state !== 'open' || item.question === undefined) throw new InboxItemNotOpen(id, item?.state ?? 'expired')
-        return this.store(tx, { ...item, state: 'done', question: { ...item.question, answer: structuredClone(answer) } },
-          actor, this.options.clock.now().getTime(), undefined, 'answered')
-      })
+      const answered = await this.domain.transaction(tx => this.store(
+        tx, { ...current, state: 'done', question: { ...payload, answer: structuredClone(answer) } },
+        actor, this.options.clock.now().getTime(), undefined, 'answered'))
       this.notify({ type: 'answered', item: answered })
       return structuredClone(answered)
     })
@@ -381,27 +377,27 @@ export class HumanInboxProvider implements HumanInboxService {
   async performAction(
     id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean,
   ): Promise<HumanInboxItem> {
-    const action = await this.serial(async () => {
-      if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
+    if (actor.kind !== 'human') throw new InboxDecisionForbidden(id)
+    const action = await this.serial(() => {
+      if (authorize?.() === false) throw new InboxDecisionForbidden(id)
       const current = this.requireRecipient(this.domain.table('items'), id, actor.principal)
       if (current.kind !== 'alert') throw new InboxDecisionInvalid(id, 'done')
       if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
       const found = current.actions?.[index]
       if (found === undefined) throw new InboxItemInvalid('it has no such action')
-      return structuredClone(found)
+      return Promise.resolve(structuredClone(found))
     })
-    let failure: unknown
+    let failure: Error | undefined
     try {
       await perform(action)
     } catch (error) {
-      failure = error
+      failure = error instanceof Error ? error : new Error(JSON.stringify(error), { cause: error })
     }
     const label = action.kind === 'retry' ? `retry ${action.target.kind}` : `reauth ${action.provider}`
     const acted = await this.serial(() => this.domain.transaction((tx) => {
-      const item = tx.table('items').get(id)
-      if (item === undefined) throw new InboxItemNotFound(id)
+      const item = this.requireRecipient(tx.table('items'), id, actor.principal)
       return this.store(tx, item, actor, this.options.clock.now().getTime(),
-        failure === undefined ? `${label} started` : `${label} failed: ${failure instanceof Error ? failure.message : String(failure)}`,
+        failure === undefined ? `${label} started` : `${label} failed: ${failure.message}`,
         'acted')
     }))
     this.notify({ type: 'acted', item: acted })
