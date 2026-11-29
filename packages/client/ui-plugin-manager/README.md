@@ -39,6 +39,8 @@ The first list read shows a short group-heading placeholder and four skeleton ca
 
 The **Refresh** button shows its tooltip after 500 ms of hovering or keyboard focus. During a manual refresh, the button shows a spinner and stays disabled until all pending reads settle and at least 400 ms have elapsed, preventing a brief spinner flash; repeated refresh requests are ignored and the existing list remains visible. Success shows no toast. With a loaded list, a failed manual refresh keeps the cached content and shows a failure toast, including after leaving Plugins; select **Refresh** again to retry. Before any successful list read, failures show an in-place message with **Retry**. Background reads do not show the refresh spinner.
 
+The **MCP servers** tab lists each MCP server with its connection state, tool count, and last error, and offers **Reconnect**, **Sign in** and **Sign out** for OAuth servers, **Remove** for servers the profile patch added, and **Add local server** with a **Test connection** step. Sign-in opens the authorization page in a new tab; paste the address the provider redirected to, or its `code` and `state`, to finish. A plugin row's detail sheet also shows a configuration form generated from the plugin's schema: keys a higher layer overrides are locked, **Reset** returns a key to the inherited value, and secret fields show only whether a value is set. Both need the owner.
+
 ### Installing a bundle
 
 The **Install from source** button opens a menu of every way to add a plugin. While an installation task is retained, **View installation task** replaces it.

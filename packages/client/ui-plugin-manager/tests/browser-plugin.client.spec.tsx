@@ -37,6 +37,8 @@ async function bench() {
   const remote = new TestRemote(ctx, {
     settings: { describe: vi.fn(async () => ({ ok: true as const, value: { writable: true, hasDocument: true, namespaces: [] } })) },
     pluginInventory: { list },
+    mcp: { list: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })), oauthStatus: vi.fn() },
+    pluginConfig: { describe: vi.fn() },
     pluginRegistryProbe: { fastest: vi.fn(async () => ({ ok: true as const, value: null })) },
     pluginManager: {
       listBundles: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })),
@@ -140,8 +142,24 @@ describe('ui-plugin-manager browser plugin', () => {
     expect((reloadedInjected as PluginRefreshToastFace).hooks.pluginManager.getSnapshot().notice).toBeNull()
   })
 
+  it('registers the connectors tab and the configuration section with their faces', async () => {
+    const b = await bench()
+    b.slots.register({
+      name: 'root',
+      children: { 'plugins.tab': { kind: 'list', scope: 'root' }, 'plugins.detail.section': { kind: 'list', scope: 'root' } },
+    } as never, () => null)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const tab = b.slots.entries('plugins.tab')[0]!
+    expect(tab.options).toMatchObject({ id: 'mcp', order: 15 })
+    expect(typeof resolveSlotLabel(tab.options.label)).toBe('string')
+    expect(tab.inject!()).toHaveProperty('ensure')
+    const section = b.slots.entries('plugins.detail.section')[0]!
+    expect(section.options).toMatchObject({ id: 'plugin-config' })
+    expect(section.inject!()).toHaveProperty('save')
+  })
+
   it('declares only the services the page and its Remote methods use', () => {
-    expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout', 'breadcrumbs'])
+    expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'remote.mcp', 'remote.pluginConfig', 'configForms', 'layout', 'breadcrumbs'])
   })
 
   it('registers the sidebar entry and its page, which reads the Host only once rendered and follows Host changes', async () => {

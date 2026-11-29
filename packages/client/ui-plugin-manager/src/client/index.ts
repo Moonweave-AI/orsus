@@ -26,6 +26,11 @@ import { PluginsPanelIcon } from './PluginsPanelIcon.tsx'
 import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
+import { ConnectorsSection } from './ConnectorsSection.tsx'
+import { PluginConfigSection } from './PluginConfigSection.tsx'
+import { ConnectorsController } from './connectors-store.ts'
+import { ConfigPageController } from './config-store.ts'
+import { en as connectorsEn, zh as connectorsZh } from './connectors-locales.ts'
 import { en, zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore, INSTALLED_TAB } from './navigation-store.ts'
 import { pluginBreadcrumbs } from './breadcrumbs.ts'
@@ -69,11 +74,20 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'pluginManager'
 
+/** Dictionary namespace of the Connectors tab and the plugin configuration section. */
+const CONNECTORS_NS = 'pluginConnectors'
+
+/** `plugins.tab` id of the MCP connectors tab; the app center owns `connectors`. */
+export const CONNECTORS_TAB = 'mcp'
+
+/** Place among the Customize tabs: after Discover and before the app center. */
+const CONNECTORS_ORDER = 15
+
 /** The id shared by the sidebar entry and the main panel it opens. */
 export const PANEL_ID = 'customize' as MainPanelId
 
 /** Services required by the sidebar registration and the Remote methods; the inventory says whether the Host manages a profile. */
-export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout', 'breadcrumbs']
+export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'remote.mcp', 'remote.pluginConfig', 'configForms', 'layout', 'breadcrumbs']
 
 /**
  * Contribute the Plugins entry to the sidebar with the management page it
@@ -164,6 +178,19 @@ export function apply(ctx: ClientContext): void {
     })
     yield () => { void disposeNavigation() }
   })
+  // The MCP connectors tab and the schema-driven configuration section share one dictionary.
+  ctx.effect(() => ctx.locale.register(CONNECTORS_NS, { zh: connectorsZh, en: connectorsEn }), 'ui-plugin-manager: connectors dictionaries')
+  const connectors = new ConnectorsController(ctx)
+  const configPage = new ConfigPageController(ctx)
+  const connectorsFace = connectors.face()
+  const configFace = configPage.face()
+  ctx.slots.inject('plugins.tab', () => ctx.slots.register({
+    name: 'plugins.tab', id: CONNECTORS_TAB, order: CONNECTORS_ORDER, label: () => ctx.locale.bind(CONNECTORS_NS)('title'),
+    locale: CONNECTORS_NS, inject: () => connectorsFace,
+  }, ConnectorsSection))
+  ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
+    name: 'plugins.detail.section', id: 'plugin-config', order: 0, locale: CONNECTORS_NS, inject: () => configFace,
+  }, PluginConfigSection))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
     id: PANEL_ID,

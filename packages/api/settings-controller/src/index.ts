@@ -1,8 +1,8 @@
 /**
  * Host Remote owner for the configuration surfaces over the settings-domain
- * seams. Two namespaces: `settings`, the redacted reads and writes of
- * `ctx.settings`, owned by the class below; and `credentials`, mounted from
- * here as its own plugin.
+ * seams. Namespaces: `settings`, the redacted reads and writes of
+ * `ctx.settings`, owned by the class below; `credentials`, `memberPreferences`,
+ * `mcp` and `pluginConfig`, each mounted from here as its own plugin.
  *
  * @module @moonweaveai/dsh-api-settings-controller
  */
@@ -19,11 +19,15 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { z } from 'zod'
 import { CredentialsController } from './credentials.ts'
+import { McpController } from './mcp.ts'
 import { MemberPreferencesController } from './member-preferences.ts'
+import { PluginConfigController } from './plugin-config.ts'
 import type { SettingsDocumentOpenValue } from './types.ts'
 
 export { CredentialsController } from './credentials.ts'
+export { McpController } from './mcp.ts'
 export { MemberPreferencesController, OWNER_MEMBER } from './member-preferences.ts'
+export { PluginConfigController } from './plugin-config.ts'
 export type * from './types.ts'
 
 const settingsNamespaceRequestSchema = z.object({ ns: z.string().min(1) })
@@ -89,6 +93,8 @@ export class SettingsController extends TypertRemoteService {
     this.openTextFile = internals.openTextFile ?? openNativeTextFile
     ctx.plugin(CredentialsController)
     ctx.plugin(MemberPreferencesController)
+    ctx.plugin(McpController)
+    ctx.plugin(PluginConfigController)
   }
 
   /**

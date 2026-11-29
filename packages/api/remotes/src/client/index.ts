@@ -157,8 +157,13 @@ export type {
 // Provider registry and discovery vocabulary for the llm namespace.
 export type {
   LlmConfigurableProvider, LlmDiscoveredModel,
-  LlmModelDiscoveryRequest, LlmNativeAuth, LlmProviderInfo,
+  LlmModelDiscoveryRequest, LlmNativeAuth, LlmProbeResult, LlmProviderInfo, LlmRemovalImpact, LlmRouteUser,
 } from '@moonweaveai/dsh-llm/types'
+// Connector and plugin-configuration views for the mcp and pluginConfig namespaces (no token or secret rides them).
+export type {
+  McpConnectionView, McpOAuthBeginView, McpOAuthRevokeView, McpOAuthStatusView, McpServerView, McpTestView,
+  PluginConfigEntryView, PluginConfigView,
+} from '@moonweaveai/dsh-api-settings-controller/types'
 // Reference-discovery result vocabulary for the fileReferences and
 // sessionReferenceResolver namespaces.
 export type { FileReferenceCandidate } from '@moonweaveai/dsh-file-reference/types'

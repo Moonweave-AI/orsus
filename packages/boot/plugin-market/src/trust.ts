@@ -1,31 +1,9 @@
 /** Publisher signature verification and the risk tags derived from verified permissions. */
-import { createPublicKey, verify, type KeyObject } from 'node:crypto'
+import { verify } from 'node:crypto'
 import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
 import type { MarketVersion } from '@moonweaveai/dsh-plugin-market-index'
+import type { PublisherKeys } from '@moonweaveai/dsh-plugin-manager/signature'
 import type { MarketRiskTag, MarketTrust } from './types.ts'
-
-/** Trusted publisher keys by publisher id, as imported public keys. */
-export type PublisherKeys = ReadonlyMap<string, KeyObject>
-
-/**
- * Import the configured publisher keys, so a malformed key fails when the service loads.
- * @param publishers - publisher id to base64 SPKI DER ed25519 public key.
- * @returns imported keys by publisher id.
- * @throws {Error} naming the publisher whose key cannot be imported or is not ed25519.
- */
-export function importPublisherKeys(publishers: Readonly<Record<string, string>>): PublisherKeys {
-  const keys = new Map<string, KeyObject>()
-  for (const [id, text] of Object.entries(publishers)) {
-    try {
-      const key = createPublicKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'spki' })
-      if (key.asymmetricKeyType !== 'ed25519') throw new Error('not an ed25519 key')
-      keys.set(id, key)
-    } catch (cause) {
-      throw new Error(`Publisher "${id}" has an unusable public key: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
-    }
-  }
-  return keys
-}
 
 /**
  * Decide how far a version's declared permissions can be trusted.
