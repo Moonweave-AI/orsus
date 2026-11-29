@@ -3,12 +3,12 @@ import type { SpaceMemberEntry } from '@moonweaveai/dsh-client-ui-space/client'
 import type { AgentRoster, RosterAgent } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { OrgChartView } from '../src/chart/types.ts'
 
-export const chart: OrgChartView = { circles: [
-  { id: 'product', revision: 1, name: 'Product', responsibility: 'Ship it', roles: [
+export const chart: OrgChartView = { canEdit: true, circles: [
+  { id: 'product', revision: 1, coordinatorRoleId: 'product-coordinator', name: 'Product', responsibility: 'Ship it', roles: [
     { id: 'lead', name: 'Lead', responsibility: 'Decide', filled: true, holder: { kind: 'human', id: 'ada', name: 'Ada' } },
     { id: 'reviewer', name: 'Reviewer', responsibility: 'Review', filled: false },
   ] },
-  { id: 'research', revision: 2, name: 'Research', responsibility: 'Learn', parentId: 'product', roles: [
+  { id: 'research', revision: 2, coordinatorRoleId: 'research-coordinator', name: 'Research', responsibility: 'Learn', parentId: 'product', roles: [
     { id: 'scout', name: 'Scout', responsibility: 'Explore', filled: true, holder: { kind: 'agent', id: 'res-1', name: 'Analyst' } },
   ] },
 ] }

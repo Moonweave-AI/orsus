@@ -150,7 +150,8 @@ describe('organization notices', () => {
     const view = shell.page()
     expect(view.getByText(en['page.loading'])).toBeTruthy()
     expect(view.getByRole('tabpanel').getAttribute('aria-busy')).toBe('true')
-    expect(await disabled(view, en['page.newTeam'])).toBe(true)
+    expect(view.queryByRole('status', { name: en['page.readOnly'] })).toBeNull()
+    expect(view.queryByText(en['page.readOnly'])).toBeNull()
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     await act(async () => { gate.resolve(offline) })
     expect(logged).toHaveBeenCalled()
@@ -196,13 +197,13 @@ describe('organization notices', () => {
 })
 
 describe('role list and roster rows', () => {
-  const sealed: OrgChartView = { circles: [
+  const sealed: OrgChartView = { canEdit: true, circles: [
     ...chart.circles,
-    { id: 'quiet', revision: 1, name: 'Quiet', responsibility: 'Rest', roles: [] },
-    { id: 'sealed', revision: 1, name: 'Sealed', responsibility: 'Hide', roles: [
+    { id: 'quiet', revision: 1, coordinatorRoleId: 'quiet-coordinator', name: 'Quiet', responsibility: 'Rest', roles: [] },
+    { id: 'sealed', revision: 1, coordinatorRoleId: 'sealed-coordinator', name: 'Sealed', responsibility: 'Hide', roles: [
       { id: 'secret', name: 'Secret', responsibility: 'Hide', filled: true },
     ] },
-    { id: 'old', revision: 1, name: 'Old', responsibility: 'Gone', archivedAt: 1, roles: [] },
+    { id: 'old', revision: 1, coordinatorRoleId: 'old-coordinator', name: 'Old', responsibility: 'Gone', archivedAt: 1, roles: [] },
   ] }
 
   it('opens roles, teams, and holders, and lists teams without roles and archived teams', async () => {
@@ -243,7 +244,7 @@ describe('role list and roster rows', () => {
       row('c', 'Idle', { dailySpendUsd: 1, dailyBudgetUsd: 0 }),
       row('d', 'Trial', { status: 'restoring' }),
     ] }
-    shell.orgChart.getChart.mockResolvedValue(ok({ circles: [{
+    shell.orgChart.getChart.mockResolvedValue(ok({ canEdit: true, circles: [{
       id: 'team', revision: 1, name: 'Team', responsibility: 'Work', roles: [
         { id: 'ghost', name: 'Ghost', responsibility: 'x', filled: true, holder: { kind: 'agent', id: 'gone', name: 'Gone' } },
         { id: 'former', name: 'Former', responsibility: 'x', filled: true, holder: { kind: 'human', id: 'left', name: 'Left' } },

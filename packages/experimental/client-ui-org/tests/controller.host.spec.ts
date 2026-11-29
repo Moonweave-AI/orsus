@@ -194,13 +194,21 @@ describe('authorization', () => {
     expect(failure).toMatchObject({ code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
   })
 
-  it('denies an unconfigured Space, a different Space, and a member other than the configured owner', async () => {
+  it('denies an unconfigured Space and a different Space', async () => {
     const noBinding = fixture({ config: { spaceId: null } })
     const wrongBinding = fixture({ config: { spaceId: 'other-space' } })
-    const nonOwner = fixture({ owner: 'another-human' })
-    for (const { controller } of [noBinding, wrongBinding, nonOwner]) {
+    for (const { controller } of [noBinding, wrongBinding]) {
       await expect(controller.getChart(signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
     }
+  })
+
+  it('lets a member other than the owner read the chart without editing, and refuses every owner-only call', async () => {
+    const { controller } = fixture({ owner: 'another-human', circles: [circle('c1')] })
+    expect(await controller.getChart(signal())).toMatchObject({ canEdit: false, circles: [{ id: 'c1' }] })
+    const refused = { code: 'org-chart/forbidden' }
+    await expect(controller.createCircle({ name: 'N', responsibility: 'R' }, signal())).rejects.toMatchObject(refused)
+    await expect(controller.listAssignmentCandidates(signal())).rejects.toMatchObject(refused)
+    await expect(controller.setCoordinator({ circleId: 'c1' }, signal())).rejects.toMatchObject(refused)
   })
 
   it('stops for an aborted request', async () => {
@@ -214,7 +222,7 @@ describe('authorization', () => {
 describe('organization structure', () => {
   it('returns no teams when the registry is empty', async () => {
     const { controller } = fixture()
-    expect(await controller.getChart(signal())).toEqual({ circles: [] })
+    expect(await controller.getChart(signal())).toEqual({ canEdit: true, circles: [] })
   })
 
   it('returns teams with responsibility, parent, vacant roles, and readable holders', async () => {
@@ -230,12 +238,12 @@ describe('organization structure', () => {
       principals: { acct: 'Account' },
       accountPrincipals: ['acct'],
     })
-    expect(await controller.getChart(signal())).toEqual({ circles: [
-      { id: 'root', revision: 1, name: 'Circle root', responsibility: 'Purpose root', roles: [
+    expect(await controller.getChart(signal())).toEqual({ canEdit: true, circles: [
+      { id: 'root', revision: 1, coordinatorRoleId: 'coord-root', name: 'Circle root', responsibility: 'Purpose root', roles: [
         { id: 'lead', name: 'Lead', responsibility: 'Purpose lead', filled: true,
           holder: { kind: 'human', id: 'acct', name: 'Account' } },
       ] },
-      { id: 'child', revision: 1, name: 'Circle child', responsibility: 'Purpose child', parentId: 'root', archivedAt: 5, roles: [
+      { id: 'child', revision: 1, coordinatorRoleId: 'coord-child', name: 'Circle child', responsibility: 'Purpose child', parentId: 'root', archivedAt: 5, roles: [
         { id: 'bot', name: 'Bot', responsibility: 'Purpose bot', filled: true,
           holder: { kind: 'agent', id: 'r1', name: 'Analyst' } },
         { id: 'empty', name: 'Open', responsibility: 'Purpose empty', filled: false },
@@ -578,5 +586,58 @@ describe('assignment candidates', () => {
     const [row] = (await controller.getChart(signal())).circles
     expect(row?.revision).toBe(3)
     expect(row?.roles.map(item => item.holder)).toEqual([{ kind: 'human', id: 'ghost', name: 'ghost' }, undefined])
+  })
+})
+
+describe('team coordinator', () => {
+  const coordinatorOpen = { member: { kind: 'human', principal: ME } } as const
+
+  it('creates the coordinator role on first use and assigns a human or an agent', async () => {
+    const { controller, org } = fixture({ circles: [circle('c1')], residents: [resident('r1')] })
+    expect(await controller.setCoordinator({ circleId: 'c1', member: { kind: 'human', id: ME } }, signal()))
+      .toEqual({ id: 'coord-c1' })
+    expect(org.createRole).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'coord-c1', circleId: 'c1', name: 'Coordinator' }), expect.any(Function),
+    )
+    expect(org.assign).toHaveBeenCalledWith('coord-c1', { kind: 'human', principal: ME }, expect.any(Function))
+  })
+
+  it('hands the role to a successor and ends it without recreating the role', async () => {
+    const { controller, org } = fixture({
+      circles: [circle('c1')], roles: [role('coord-c1', 'c1', 'Coordinator')], residents: [resident('r1')],
+      assignments: { 'coord-c1': [coordinatorOpen] },
+    })
+    await controller.setCoordinator({ circleId: 'c1', member: { kind: 'agent', id: 'r1' } }, signal())
+    expect(org.createRole).not.toHaveBeenCalled()
+    expect(org.handoffAssignment).toHaveBeenCalledWith(
+      expect.objectContaining({ roleId: 'coord-c1' }), { kind: 'agent', resident: 'r1' }, expect.any(Function),
+    )
+    await controller.setCoordinator({ circleId: 'c1' }, signal())
+    expect(org.endAssignment).toHaveBeenCalledWith('coord-c1', expect.any(Function))
+  })
+
+  it('leaves a vacant coordinator role vacant when asked to clear it', async () => {
+    const { controller, org } = fixture({ circles: [circle('c1')], roles: [role('coord-c1', 'c1')] })
+    await controller.setCoordinator({ circleId: 'c1' }, signal())
+    expect(org.endAssignment).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { name: 'a missing team', input: { circleId: 'nope' } },
+    { name: 'an archived team', input: { circleId: 'old' } },
+    { name: 'an ineligible member', input: { circleId: 'c1', member: { kind: 'agent', id: 'ghost' } } },
+  ] as const)('refuses $name', async ({ input }) => {
+    const { controller } = fixture({ circles: [circle('c1'), circle('old', { archivedAt: 1 })] })
+    await expect(controller.setCoordinator(input, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+  })
+
+  it('maps registry refusals to an invalid assignment and rethrows other failures', async () => {
+    const { controller, org } = fixture({ circles: [circle('c1')], roles: [role('coord-c1', 'c1')] })
+    org.assign.mockRejectedValueOnce(new OrgInvalid('bad'))
+    await expect(controller.setCoordinator({ circleId: 'c1', member: { kind: 'human', id: ME } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    const boom = new Error('boom')
+    org.assign.mockRejectedValueOnce(boom)
+    await expect(controller.setCoordinator({ circleId: 'c1', member: { kind: 'human', id: ME } }, signal())).rejects.toBe(boom)
   })
 })

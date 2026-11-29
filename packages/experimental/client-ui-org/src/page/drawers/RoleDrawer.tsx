@@ -1,7 +1,7 @@
 /** Role drawer: name, responsibility, team, and the optional holder. */
 
 import { useState, type ReactNode } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { OrgAssignmentCandidate } from '../../chart/types.ts'
 import type { OrgModel, OrgRole } from '../model.ts'
 import {
@@ -110,7 +110,8 @@ OrgDrawerProps & { readonly model: OrgModel; readonly role: OrgRole }): ReactNod
   const save = useCommand()
   const assignment = useCommand()
   const [choice, setChoice] = useState('')
-  const list = useCandidates(candidates, model)
+  const editable = model.canEdit
+  const list = useCandidates(candidates, model, editable)
   const agentsAvailable = useOrgAgents(value => value !== null)
   const saved: RoleFields = { name: role.name, responsibility: role.responsibility }
   const fields: RoleFields = {
@@ -150,28 +151,29 @@ OrgDrawerProps & { readonly model: OrgModel; readonly role: OrgRole }): ReactNod
     })
   }
   return <>
-    <h2>{role.name}</h2>
+    <h2>{role.name} {role.coordinator && <Tag tone="quiet">{t('role.coordinatorTag')}</Tag>}</h2>
     <div>
       <span className={css.muted}>{t('role.team')}</span>{' '}
       <button type="button" className={css.link} onClick={() => { show({ type: 'team', id: role.teamId }) }}>{role.teamName}</button>
     </div>
     {role.archived && <p role="status">{t('team.refused.archived')}</p>}
     <form className={css.form} onSubmit={(event) => { event.preventDefault(); submitFields() }}>
-      <RoleInputs t={t} fields={fields} disabled={save.busy || role.archived}
+      <RoleInputs t={t} fields={fields} disabled={save.busy || role.archived || !editable}
         change={(patch) => { setDraft({ ...fields, ...patch }) }} />
       <CommandFailure command={save} t={t} />
-      {!role.archived && <div><Button type="submit" size="sm" variant="accent"
+      {editable && !role.archived && <div><Button type="submit" size="sm" variant="accent"
         disabled={save.busy || !dirty || !complete(fields)}>{t('form.save')}</Button></div>}
     </form>
+    {!editable && <p className={css.muted} role="status">{t('drawer.readOnly')}</p>}
     <section className={css.section}>
       <h3>{t('role.holder')}</h3>
       {role.filled ? <div className={css.row}>
         {holder === undefined ? <span className={css.muted}>{t('roles.hidden')}</span>
           : <button type="button" className={css.link} aria-label={t('role.openHolder', { name: holder.name })}
             onClick={() => { openPerson(holder) }}>{holder.name}</button>}
-        <Button size="sm" variant="outline" disabled={assignment.busy} onClick={unassign}>{t('role.unassign')}</Button>
+        {editable && <Button size="sm" variant="outline" disabled={assignment.busy} onClick={unassign}>{t('role.unassign')}</Button>}
       </div> : <p className={css.muted}>{t('role.vacant')}</p>}
-      {!role.archived && <>
+      {editable && !role.archived && <>
         <CandidateSelect t={t} list={offered} value={choice} onChange={setChoice} label={t('role.assignee')}
           empty={t('role.chooseAssignee')} disabled={assignment.busy} />
         <div className={css.row}>

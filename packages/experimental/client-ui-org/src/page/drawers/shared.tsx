@@ -146,18 +146,22 @@ export type CandidateList =
  * Read the assignable people and agents, and reread them when the organization changes.
  * @param candidates - guarded Remote read.
  * @param version - value that changes after every reread of the organization.
- * @returns the latest list, or `undefined` before the first answer.
+ * @param enabled - whether to read at all; a viewer who cannot assign never calls the owner-only Remote.
+ * @returns the latest list, or `undefined` before the first answer or while disabled.
  */
-export function useCandidates(candidates: OrgDataStore['candidates'], version: unknown): CandidateList | undefined {
+export function useCandidates(
+  candidates: OrgDataStore['candidates'], version: unknown, enabled = true,
+): CandidateList | undefined {
   const [list, setList] = useState<CandidateList>()
   useEffect(() => {
+    if (!enabled) return undefined
     let live = true
     void candidates().then((outcome) => {
       if (!live || outcome.status === 'stale') return
       setList(outcome.status === 'done' ? { status: 'done', value: outcome.value } : { status: 'failed' })
     })
     return () => { live = false }
-  }, [candidates, version])
+  }, [candidates, version, enabled])
   return list
 }
 

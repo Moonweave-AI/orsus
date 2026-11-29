@@ -105,6 +105,8 @@ export function OrgPage({
     else show({ type: target.type, id: target.id })
   }
   const chartReady = data.chart.value !== undefined
+  const canManageAgents = data.roster.value?.canManage === true
+  const hasNew = model.canEdit || canManageAgents || directory.canInvite
   const chartMissing = data.chart.failure === undefined
     ? <p className={css.muted} role="status">{t('page.loading')}</p>
     : <Notice failure={data.chart.failure} reload={reload} t={t} />
@@ -152,21 +154,22 @@ export function OrgPage({
         <div className={css.spacer} />
         <SegmentedControl id={id} label={t('tabs.label')} value={view.tab}
           options={views.map(value => ({ value, label: t(`tab.${value}`) }))} onChange={(tab) => { setView({ tab }) }} />
-        <Menu open={menu} portal autoFocus onClose={() => { setMenu(false) }} anchor={
+        {hasNew && <Menu open={menu} portal autoFocus onClose={() => { setMenu(false) }} anchor={
           <Button variant="accent" size="sm" icon={<IconPlusOutlineRegular size={16} />} aria-haspopup="menu"
             aria-expanded={menu} onClick={() => { setMenu(open => !open) }}>{t('page.new')}</Button>
         }>
-          <MenuItemButton disabled={!agentsAvailable} onSelect={choose(createAgent)}>{t('page.newAgent')}</MenuItemButton>
-          <MenuItemButton disabled={!chartReady || teams.length === 0}
+          {canManageAgents && <MenuItemButton disabled={!agentsAvailable} onSelect={choose(createAgent)}>{t('page.newAgent')}</MenuItemButton>}
+          {model.canEdit && <MenuItemButton disabled={teams.length === 0}
             onSelect={choose(() => { show(filter.teamId === '' ? { type: 'new-role' } : { type: 'new-role', teamId: filter.teamId }) })}>
             {t('page.newRole')}
-          </MenuItemButton>
-          <MenuItemButton disabled={!chartReady} onSelect={choose(() => { show({ type: 'new-team' }) })}>{t('page.newTeam')}</MenuItemButton>
-          <MenuItemButton disabled={!directory.canInvite} onSelect={choose(() => { show({ type: 'invite' }) })}>
+          </MenuItemButton>}
+          {model.canEdit && <MenuItemButton onSelect={choose(() => { show({ type: 'new-team' }) })}>{t('page.newTeam')}</MenuItemButton>}
+          {directory.canInvite && <MenuItemButton onSelect={choose(() => { show({ type: 'invite' }) })}>
             {t('page.invite')}
-          </MenuItemButton>
-        </Menu>
+          </MenuItemButton>}
+        </Menu>}
       </div>
+      {chartReady && !model.canEdit && <p className={css.muted} role="status">{t('page.readOnly')}</p>}
       <div id={panelId} className={css.panel} role="tabpanel" aria-labelledby={`${id}-${view.tab}`}
         aria-busy={data.chart.loading || data.roster.loading}>
         {view.tab === 'chart' && (chartReady ? <>

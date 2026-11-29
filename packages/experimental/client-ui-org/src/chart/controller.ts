@@ -17,12 +17,19 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import { isActiveHumanSpaceMember, matchesOrganizationSpace, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import type {
   AssignOrgRoleRequest, CreatedOrgCircle, CreatedOrgRole, CreateOrgCircleRequest, CreateOrgRoleRequest,
-  EndOrgAssignmentRequest, HandoffOrgAssignmentRequest, OrgAssignmentCandidate, OrgAssignmentMemberRequest, OrgAssignmentView,
+  EndOrgAssignmentRequest, HandoffOrgAssignmentRequest, SetOrgCoordinatorRequest, OrgAssignmentCandidate,
+  OrgAssignmentMemberRequest, OrgAssignmentView,
   OrgChartView, OrgCircleMutationRequest, OrgCircleView, OrgRoleHolder, OrgRoleView, UpdateOrgCircleRequest, UpdateOrgRoleRequest,
 } from './types.ts'
 
 /** Host services the controller reads. */
 export const inject = ['org', 'residents', 'verifiedSpaceMember', 'spaceRegistry']
+
+/** Name stored on a coordinator role the first time a team's coordinator is set. */
+const COORDINATOR_ROLE_NAME = 'Coordinator'
+
+/** Responsibility stored on a coordinator role the first time a team's coordinator is set. */
+const COORDINATOR_ROLE_PURPOSE = 'Coordinates the team.'
 
 /** Loader config validator. */
 export const Config = organizationAccessConfig
@@ -45,16 +52,19 @@ export class OrgChartController extends TypertRemoteService {
   }
 
   /**
-   * Read teams, roles, and role holders for the organization owner.
+   * Read teams, roles, and role holders for any active human member of the organization Space.
    * @param signal - cancels the call when the page unmounts.
-   * @returns every team, with holders limited to members the viewer may read.
+   * @returns every team, with holders limited to members the viewer may read, and whether the viewer may edit.
    */
   @Remote
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async getChart(signal: AbortSignal): Promise<OrgChartView> {
     signal.throwIfAborted()
-    const viewer = this.authenticate()
-    return { circles: this.ctx.org.circles(true).map(circle => this.circleView(circle, viewer)) }
+    const viewer = this.authenticate(false)
+    return {
+      canEdit: this.ctx.org.isOwner(viewer.principalId),
+      circles: this.ctx.org.circles(true).map(circle => this.circleView(circle, viewer)),
+    }
   }
 
   /**
@@ -328,6 +338,48 @@ export class OrgChartController extends TypertRemoteService {
     }
   }
 
+  /**
+   * Set or clear the holder of a team's coordinator role, creating the role on first use.
+   * @param input - team id and the new coordinator, absent to vacate the role.
+   * @param signal - cancels the queued writes.
+   * @returns the coordinator role id.
+   */
+  @Remote
+  async setCoordinator(input: SetOrgCoordinatorRequest, signal: AbortSignal): Promise<CreatedOrgRole> {
+    signal.throwIfAborted()
+    const viewer = this.authenticate()
+    const circle = this.ctx.org.circle(CircleId(input.circleId.trim()))
+    const successor = input.member === undefined ? undefined : this.assignmentMember(viewer, input.member)
+    if (circle === undefined || circle.archivedAt !== undefined || (input.member !== undefined && successor === undefined)) {
+      throw new RemoteError('org-chart/invalid-assignment', 'Invalid coordinator fields.', {})
+    }
+    const roleId = circle.coordinatorRole
+    const authorize = this.authorizeWrite(viewer, signal, successor)
+    try {
+      if (this.ctx.org.role(roleId) === undefined) {
+        await this.ctx.org.createRole(
+          { id: roleId, circleId: circle.id, name: COORDINATOR_ROLE_NAME, purpose: COORDINATOR_ROLE_PURPOSE, accountabilities: [] },
+          authorize,
+        )
+      }
+      const current = openAssignment(this.ctx.org.assignments(roleId))
+      if (successor === undefined) {
+        if (current !== undefined) await this.ctx.org.endAssignment(roleId, authorize)
+      } else if (current === undefined) {
+        await this.ctx.org.assign(roleId, successor, authorize)
+      } else {
+        await this.ctx.org.handoffAssignment(current, successor, authorize)
+      }
+      return { id: roleId }
+    } catch (error) {
+      if (error instanceof OrgInvalid || error instanceof OrgRoleNotFound || error instanceof OrgAssignmentInvalid
+        || error instanceof OrgCircleChangeRefused || error instanceof OrgCircleNotFound) {
+        throw new RemoteError('org-chart/invalid-assignment', 'Coordinator could not be set.', {})
+      }
+      throw error
+    }
+  }
+
   private authorizeWrite(member: VerifiedSpaceMember, signal: AbortSignal, assignee?: MemberRef): () => void {
     return () => {
       signal.throwIfAborted()
@@ -359,13 +411,17 @@ export class OrgChartController extends TypertRemoteService {
       && this.ctx.spaceRegistry.listMembers(viewer.spaceId).some(row => row.principalId === principalId && row.status === 'active')
   }
 
-  private authenticate(): VerifiedSpaceMember {
+  /**
+   * @param requireOwner - whether the member must be the organization owner; reads pass `false`.
+   * @returns the verified active human member of the organization Space.
+   */
+  private authenticate(requireOwner = true): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
     if (!isActiveHumanSpaceMember(this.ctx.spaceRegistry, member)
-      || !matchesOrganizationSpace(this.ctx, this.config, member) || !this.ctx.org.isOwner(member.principalId)) {
+      || !matchesOrganizationSpace(this.ctx, this.config, member) || (requireOwner && !this.ctx.org.isOwner(member.principalId))) {
       throw new RemoteError('org-chart/forbidden', 'Organization access is unavailable for this Space member.', {})
     }
     return member
@@ -378,6 +434,7 @@ export class OrgChartController extends TypertRemoteService {
       name: circle.name,
       responsibility: circle.purpose,
       ...(circle.parent === undefined ? {} : { parentId: circle.parent }),
+      coordinatorRoleId: circle.coordinatorRole,
       ...(circle.archivedAt === undefined ? {} : { archivedAt: circle.archivedAt }),
       roles: this.ctx.org.roles(circle.id).map(role => this.roleView(role, viewer)),
     }

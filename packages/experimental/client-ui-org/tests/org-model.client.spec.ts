@@ -22,7 +22,7 @@ describe('organization graph kinds', () => {
   })
 
   it('omits archived teams and their roles, and roots a team under an archived parent at the Space', () => {
-    const archived = buildOrgModel({ circles: chart.circles.map(circle =>
+    const archived = buildOrgModel({ canEdit: true, circles: chart.circles.map(circle =>
       circle.id === 'product' ? { ...circle, archivedAt: 1 } : circle) }, undefined, [])
     const graph = buildOrgGraph(archived, all, 'Studio')
     expect(graph.nodes.map(node => node.label)).toEqual(['Studio', 'Research', 'Scout', 'Ada', 'Analyst'])

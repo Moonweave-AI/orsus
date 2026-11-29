@@ -2,8 +2,10 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import { teamScope, type OrgModel, type OrgTeam } from '../model.ts'
-import { CommandFailure, useCommand, useDraft, type OrgDrawerProps } from './shared.tsx'
+import { coordinatorOf, teamScope, type OrgModel, type OrgTeam } from '../model.ts'
+import {
+  CandidateSelect, CommandFailure, selectedCandidate, useCandidates, useCommand, useDraft, type OrgDrawerProps,
+} from './shared.tsx'
 import css from '../Org.module.css'
 
 interface TeamFields {
@@ -80,7 +82,7 @@ export function NewTeamDrawer({ model, parentId, t, drafts, write, replace }: Or
  * @param props - drawer services, the merged organization, and the team.
  * @returns the team drawer.
  */
-export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerProps & {
+export function TeamDrawer({ model, team, t, drafts, write, candidates, show }: OrgDrawerProps & {
   readonly model: OrgModel
   readonly team: OrgTeam
 }): ReactNode {
@@ -89,6 +91,11 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
   const [draft, setDraft] = useDraft(drafts, draftId)
   const command = useCommand()
   const [confirming, setConfirming] = useState(false)
+  const coordinatorCommand = useCommand()
+  const [coordinatorChoice, setCoordinatorChoice] = useState('')
+  const editable = model.canEdit
+  const list = useCandidates(candidates, model, editable)
+  const coordinator = coordinatorOf(model, team)
   const saved: TeamFields = { name: team.name, responsibility: team.responsibility, parentId: team.parentId ?? '' }
   const fields: TeamFields = { ...saved, ...draft }
   const baseRevision = draft === undefined ? team.revision : Number(draft['revision'])
@@ -110,6 +117,18 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
       return undefined
     })
   }
+  const chosenCoordinator = selectedCandidate(list, coordinatorChoice)
+  const setCoordinator = (member: { readonly kind: 'agent' | 'human'; readonly id: string } | undefined): void => {
+    coordinatorCommand.run(async () => {
+      const outcome = await write((port, signal) => port.setCoordinator(
+        { circleId: team.id, ...(member === undefined ? {} : { member }) }, signal,
+      ))
+      if (outcome.status === 'stale') return undefined
+      if (outcome.status === 'failed') return { key: outcome.key }
+      setCoordinatorChoice('')
+      return undefined
+    })
+  }
   const setArchived = (archived: boolean): void => {
     command.run(async () => {
       const request = { circleId: team.id, expectedRevision: team.revision }
@@ -126,7 +145,7 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
     <h2>{team.name}</h2>
     {team.archived && <p role="status">{t('team.archived')}</p>}
     <form id={formId} className={css.form} onSubmit={(event) => { event.preventDefault(); save() }}>
-      <TeamInputs t={t} fields={fields} parents={parents} disabled={command.busy || team.archived}
+      <TeamInputs t={t} fields={fields} parents={parents} disabled={command.busy || team.archived || !editable}
         change={(patch) => { setDraft({ ...fields, ...patch, revision: String(baseRevision) }) }} />
       {changedElsewhere && <p className={css.notice} role="alert">
         <span>{t('team.changed')}</span>
@@ -134,13 +153,32 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
       </p>}
     </form>
     <CommandFailure command={command} t={t} />
-    {!team.archived && <div>
+    {!editable && <p className={css.muted} role="status">{t('drawer.readOnly')}</p>}
+    {editable && !team.archived && <div>
       <Button form={formId} type="submit" size="sm" variant="accent"
         disabled={command.busy || !dirty || changedElsewhere || !complete(fields)}>{t('form.save')}</Button>
     </div>}
     <section className={css.section}>
+      <h3>{t('team.coordinator')}</h3>
+      <p className={css.muted}>{coordinator?.name ?? t('team.noCoordinator')}</p>
+      {editable && !team.archived && <>
+        <CandidateSelect t={t} list={list} value={coordinatorChoice} onChange={setCoordinatorChoice}
+          label={t('team.coordinator')} empty={t('role.chooseAssignee')} disabled={coordinatorCommand.busy} />
+        <div className={css.row}>
+          <Button size="sm" variant="outline" disabled={coordinatorCommand.busy || chosenCoordinator === undefined}
+            onClick={chosenCoordinator === undefined ? undefined
+              : () => { setCoordinator({ kind: chosenCoordinator.kind, id: chosenCoordinator.id }) }}>
+            {t('role.assign')}
+          </Button>
+          {coordinator !== undefined && <Button size="sm" variant="ghost" disabled={coordinatorCommand.busy}
+            onClick={() => { setCoordinator(undefined) }}>{t('role.unassign')}</Button>}
+        </div>
+      </>}
+      <CommandFailure command={coordinatorCommand} t={t} />
+    </section>
+    <section className={css.section}>
       <div className={css.row}><h3>{t('team.roles')}</h3>
-        {!team.archived && <Button size="sm" variant="outline" onClick={() => { show({ type: 'new-role', teamId: team.id }) }}>
+        {editable && !team.archived && <Button size="sm" variant="outline" onClick={() => { show({ type: 'new-role', teamId: team.id }) }}>
           {t('team.newRole')}
         </Button>}
       </div>
@@ -153,15 +191,16 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
     </section>
     {!team.archived && <section className={css.section}>
       <div className={css.row}><h3>{t('team.subteams')}</h3>
+        {editable &&
         <Button size="sm" variant="outline" onClick={() => { show({ type: 'new-team', parentId: team.id }) }}>
           {t('team.newSubteam')}
-        </Button>
+        </Button>}
       </div>
       <ul>{subteams.map(child => <li key={child.id}>
         <button type="button" className={css.link} onClick={() => { show({ type: 'team', id: child.id }) }}>{child.name}</button>
       </li>)}</ul>
     </section>}
-    <section className={css.section}>
+    {editable && <section className={css.section}>
       {team.archived
         ? <div><Button size="sm" variant="outline" disabled={command.busy} onClick={() => { setArchived(false) }}>
           {t('team.restore')}
@@ -176,6 +215,6 @@ export function TeamDrawer({ model, team, t, drafts, write, show }: OrgDrawerPro
         </> : <div><Button size="sm" variant="ghost" className={css.danger} onClick={() => { setConfirming(true) }}>
           {t('team.archive')}
         </Button></div>}
-    </section>
+    </section>}
   </>
 }

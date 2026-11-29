@@ -35,6 +35,7 @@ function Body({ entity, model, data, ...props }: OrgDrawerProps & {
 }): ReactNode {
   const chartReady = data.chart.value !== undefined
   const missing = <Missing {...props} data={data.chart} loading={data.chart.loading || !chartReady} />
+  const readOnly = <p role="status">{props.t('drawer.readOnly')}</p>
   switch (entity.type) {
     case 'team': {
       const team = model.teams.find(item => item.id === entity.id)
@@ -45,10 +46,10 @@ function Body({ entity, model, data, ...props }: OrgDrawerProps & {
       return !chartReady || role === undefined ? missing : <RoleDrawer {...props} model={model} role={role} />
     }
     case 'new-team':
-      return chartReady ? <NewTeamDrawer {...props} model={model}
+      return chartReady && !model.canEdit ? readOnly : chartReady ? <NewTeamDrawer {...props} model={model}
         {...(entity.parentId === undefined ? {} : { parentId: entity.parentId })} /> : missing
     case 'new-role':
-      return chartReady ? <NewRoleDrawer {...props} model={model}
+      return chartReady && !model.canEdit ? readOnly : chartReady ? <NewRoleDrawer {...props} model={model}
         {...(entity.teamId === undefined ? {} : { teamId: entity.teamId })} /> : missing
     case 'member': {
       const person = model.people.find(item => item.kind === 'human' && item.id === entity.id)

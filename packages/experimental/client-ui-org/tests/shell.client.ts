@@ -45,6 +45,7 @@ export async function setupShell(options: { readonly roster?: boolean } = {}) {
     assign: vi.fn<OrgChartPort['assign']>(async () => ok(assignment)),
     endAssignment: vi.fn<OrgChartPort['endAssignment']>(async () => ok(assignment)),
     handoffAssignment: vi.fn<OrgChartPort['handoffAssignment']>(async () => ok(assignment)),
+    setCoordinator: vi.fn<OrgChartPort['setCoordinator']>(async () => ok({ id: 'product-coordinator' })),
     listAssignmentCandidates: vi.fn<OrgChartPort['listAssignmentCandidates']>(
       async () => ok([{ kind: 'agent', id: 'res-2', name: 'Drifter' }, { kind: 'human', id: 'grace', name: 'Grace' }])),
   }
