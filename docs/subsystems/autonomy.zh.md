@@ -95,6 +95,17 @@ registerInbox(port: AutonomyInboxPort): () => void
 classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification
 
 /**
+ * List the lifetimes a human may choose when approving one call. A sensitive call, such as a command, an outside
+ * send, a merge, or a workforce change, is approved one call at a time and can only be allowed `once` or `always`.
+ * @param residentId - resident whose call it is.
+ * @param toolName - registered tool name.
+ * @param input - parsed model arguments of the call.
+ * @returns the scopes in menu order. A tool that only its definition classifies, such as an MCP tool, is judged by
+ * the default class, which is sensitive; the gate decides with the definition when the human decides.
+ */
+approvalScopes(residentId: ResidentId, toolName: string, input: unknown): readonly ApprovalScope[]
+
+/**
  * Capture the current turn before starting a producer operation that can wait.
  * @param session - exact live Session that owns the input.
  * @returns the committed live turn's token, if a turn is open.
@@ -159,7 +170,7 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
 inbox(): AutonomyInboxPort | undefined
 ```
 
-Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md)
+Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](resident.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
@@ -201,8 +212,8 @@ Stored approvals that cover later calls. An allowance never exceeds the resident
  * Store an allowance.
  * @param request - lifetime, resident, tool, and the human decision that authorizes it.
  * @returns the stored record.
- * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, or the
- *   session is not bound to that resident.
+ * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, the
+ *   session is not bound to that resident, or a `session` or `hour` allowance is asked for a sensitive call.
  * @throws AllowanceClosed when the autonomy plugin unloads.
  */
 grant(request: GrantAllowanceRequest): Promise<AllowanceRecord>

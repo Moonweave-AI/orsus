@@ -19,6 +19,11 @@ const request = (overrides: Record<string, unknown> = {}) => ({
 
 type Host = Awaited<ReturnType<typeof boot>>
 
+interface Refusal { readonly code: string; readonly details: { readonly itemId: string } }
+
+/** View the typed refusal a call failed with. */
+const refusalOf = (error: unknown): Refusal => error as Refusal
+
 /** Run a tool call inside a Session that no resident is bound to: the member's own conversation. */
 const inMemberSession = <T>(host: Host, work: () => Promise<T>): Promise<T> =>
   host.ctx.agents.withInitiator({ id: 'member-session', session: { id: 'member-session', header: { id: 'member-session' } } } as never, work)
@@ -35,7 +40,7 @@ async function createByMember(host: Host, input: ReturnType<typeof request>) {
   const first = await inMemberSession(host, () => host.ctx.agentLifecycle.createForOwner(host.identity.spaceId, input)).then(
     created => ({ created }), (error: unknown) => ({ error }))
   if ('created' in first) return first.created
-  const itemId = (first.error as { details: { itemId: string } }).details.itemId
+  const itemId = refusalOf(first.error).details.itemId
   const owner = { kind: 'human' as const, principal: host.identity.owner.principalId }
   await host.ctx.humanInbox.decide(InboxItemId(itemId), 'approved', owner)
   return await inMemberSession(host, () => host.ctx.agentLifecycle.createForOwner(host.identity.spaceId, input))
@@ -57,7 +62,7 @@ describe('owner creation', () => {
   it('creates through the registered Space directory and reports its identity and anchor page', async () => {
     const host = await boot(await makeDisk())
     const created = await createByMember(host, request({ requestId: 'owner-2', name: 'Atlas' }))
-    expect(host.ctx.residents.get(ResidentId(created.id))?.charter.personaPage.pageId).toBe(created.pageId)
+    expect(host.ctx.residents.get(ResidentId(created.residentId))?.charter.personaPage.pageId).toBe(created.personaPageId)
     expect(created.revision).toBe(1)
   })
 
@@ -65,7 +70,7 @@ describe('owner creation', () => {
     const host = await boot(await makeDisk())
     const { spaceId, owner } = host.identity
     const attempt = () => inMemberSession(host, () => host.ctx.agentLifecycle.createForOwner(spaceId, request()))
-    const refused = await attempt().catch((error: unknown) => error as { code: string; details: { itemId: string } })
+    const refused = await attempt().then(() => { throw new Error('expected a refusal') }, refusalOf)
     expect(refused).toMatchObject({ code: 'resident-profile/approval-required' })
     const item = host.ctx.humanInbox.get(InboxItemId(refused.details.itemId))
     expect(item).toMatchObject({ kind: 'draft', state: 'open', to: [owner.principalId] })
@@ -87,7 +92,7 @@ describe('owner creation', () => {
         section: 'resident-lifecycle', basis: { trigger: `resident:create:other-${index}` } })
     }
     const attempt = () => inMemberSession(host, () => host.ctx.agentLifecycle.createForOwner(spaceId, request({ requestId: 'many' })))
-    const refused = await attempt().catch((error: unknown) => error as { details: { itemId: string } })
+    const refused = await attempt().then(() => { throw new Error('expected a refusal') }, refusalOf)
     await host.ctx.humanInbox.post({ kind: 'draft', from: human, to: [owner.principalId], title: 'Newest', body: 'x',
       section: 'resident-lifecycle', basis: { trigger: 'resident:create:newest' } })
     await expect(attempt()).rejects.toMatchObject({ details: { itemId: refused.details.itemId } })

@@ -236,9 +236,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'createForOwner(spaceId: string, request: OwnerCreateAgentRequest): Promise<CreateAgentResult>',
-        description: 'Create an agent for the accountable owner of a Space, from a conversation the owner is holding. The owner\'s own management authority applies, exactly as for the `createAgent` Remote; the call needs no peer.',
-        parameters: [{ name: 'spaceId', description: 'Space whose accountable owner creates the agent.' }, { name: 'request', description: 'creation request; repeat a failed call with the same `requestId` and fields.' }],
+        description: 'Create an agent from a model tool call such as `canti_team_apply create`. The calling Session decides whose authority applies. A resident\'s Session creates as that agent: its own plugin permissions, autonomy, and remaining cost limit bound the new agent and its creation count is limited, exactly as for `create`. A member\'s own Session creates for the Space\'s accountable owner but never decides its own approval: the call posts an Inbox request and refuses with `resident-profile/approval-required` until the owner decides it; repeating the call with the same `requestId` then completes the creation.',
+        parameters: [{ name: 'spaceId', description: 'Space the agent belongs to.' }, { name: 'request', description: 'creation request; repeat a failed or awaiting call with the same `requestId` and fields.' }],
         returns: 'the created agent.',
+        throws: ['RemoteError `resident-profile/forbidden` when no Session is making the call.'],
       },
     ],
   },
@@ -874,6 +875,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the class, or the scope violation.',
       },
       {
+        signature: 'approvalScopes(residentId: ResidentId, toolName: string, input: unknown): readonly ApprovalScope[]',
+        description: 'List the lifetimes a human may choose when approving one call. A sensitive call, such as a command, an outside send, a merge, or a workforce change, is approved one call at a time and can only be allowed `once` or `always`.',
+        parameters: [{ name: 'residentId', description: 'resident whose call it is.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments of the call.' }],
+        returns: 'the scopes in menu order. A tool that only its definition classifies, such as an MCP tool, is judged by the default class, which is sensitive; the gate decides with the definition when the human decides.',
+      },
+      {
         signature: 'turnToken(session: Session): AutonomyTurnToken | undefined',
         description: 'Capture the current turn before starting a producer operation that can wait.',
         parameters: [{ name: 'session', description: 'exact live Session that owns the input.' }],
@@ -947,7 +954,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Store an allowance.',
         parameters: [{ name: 'request', description: 'lifetime, resident, tool, and the human decision that authorizes it.' }],
         returns: 'the stored record.',
-        throws: ['AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, or the session is not bound to that resident.', 'AllowanceClosed when the autonomy plugin unloads.'],
+        throws: ['AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, the session is not bound to that resident, or a `session` or `hour` allowance is asked for a sensitive call.', 'AllowanceClosed when the autonomy plugin unloads.'],
       },
       {
         signature: 'use(call: AllowanceCall): Promise<AllowanceRecord | undefined>',
@@ -13485,7 +13492,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GrantAllowanceRequest',
-    declaration: 'export interface GrantAllowanceRequest {\n    readonly scope: AllowanceScope;\n    readonly residentId: ResidentId;\n    readonly sessionId?: SessionId | undefined;\n    readonly toolName: string;\n    readonly matcher?: AllowanceMatcher | undefined;\n    readonly grantedBy: PrincipalId;\n    readonly approvalRef: string;\n}',
+    declaration: 'export interface GrantAllowanceRequest {\n    readonly scope: AllowanceScope;\n    readonly residentId: ResidentId;\n    readonly sessionId?: SessionId | undefined;\n    readonly toolName: string;\n    readonly matcher?: AllowanceMatcher | undefined;\n    readonly actionClass?: ActionClass | undefined;\n    readonly grantedBy: PrincipalId;\n    readonly approvalRef: string;\n}',
   },
   {
     name: 'HexColor',

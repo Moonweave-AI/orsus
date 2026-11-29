@@ -1150,6 +1150,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   CharterDraft: 'resident.md',
   PageRef: 'resident.md',
   ActionClassification: 'autonomy.md',
+  ApprovalScope: 'autonomy.md',
   AutonomyTurnToken: 'autonomy.md',
   ResidentToolGuard: 'resident.md',
   ToolBodyGuard: 'tools.md',

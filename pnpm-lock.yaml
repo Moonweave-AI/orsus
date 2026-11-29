@@ -9556,6 +9556,9 @@ importers:
       '@moonweaveai/dsh-experimental-automations':
         specifier: workspace:*
         version: link:../automations
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-budget':
         specifier: workspace:*
         version: link:../budget
