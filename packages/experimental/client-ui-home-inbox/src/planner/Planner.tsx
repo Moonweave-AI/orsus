@@ -11,7 +11,7 @@ import css from './Planner.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
 import {
   dayBlocks, isPlaced, failureMessage, firstFreeStart, formatClock, formatDayTitle, formatMonthTitle, formatWeekday,
-  formatWeekTitle, markersByDay, milestoneKey, shiftAnchor, unscheduled, visibleRange, type FailureMessage, type PlannerMode,
+  formatWeekTitle, markersByDay, milestoneKey, shiftAnchor, trayTasks, visibleRange, type FailureMessage, type PlannerMode,
   type PlannerTranslate,
 } from './model.ts'
 import { DuePill, MilestonePill, MonthGrid, MONTH_STEP } from './MonthGrid.tsx'
@@ -575,7 +575,8 @@ function Loaded({
 }): ReactNode {
   const { view } = load
   const range = useMemo(() => visibleRange(anchor, mode, weekStart), [anchor, mode, weekStart])
-  const loose = unscheduled(items)
+  const { loose, due: dueLoose } = useMemo(
+    () => trayTasks(items, view.dueTasks, mode === 'month' ? undefined : range), [items, view.dueTasks, mode, range])
   const title = mode === 'month' ? formatMonthTitle(anchor, locale)
     : mode === 'week' ? formatWeekTitle(anchor, weekStart, locale) : formatDayTitle(range.start, locale)
   const markers = useMemo(() => markersByDay(view.dueTasks, view.milestones), [view.dueTasks, view.milestones])
@@ -598,6 +599,16 @@ function Loaded({
     keyboardPlacement.current = id !== undefined && keyboard
     onArm(id)
   }
+  /** One tray row: select it to place it, drag it onto the grid, or open its preview. */
+  const trayRow = (task: PlannerTask): ReactNode => (
+    <li key={task.id} className={css.row} draggable onDragStart={(event) => { beginDrag(event, task.id) }} onDragEnd={endDrag}>
+      <ArmButton task={task} armed={armed} t={t} onArm={arm} showSchedule />
+      {openDue !== undefined && <Tooltip label={t('task.open')} portal>
+        <button type="button" className={css.openTask} aria-label={t('task.openNamed', { title: task.title })}
+          onClick={() => { openDue(task) }}><IconFullscreenOutlineRegular size={14} /></button>
+      </Tooltip>}
+    </li>
+  )
   useEffect(() => {
     if (armedId === undefined || !keyboardPlacement.current) return
     keyboardPlacement.current = false
@@ -841,18 +852,16 @@ function Loaded({
               </li>
             })}</ul>
           </section>}
+          {mode !== 'month' && <section className={css.sideSection} aria-labelledby="planner-due">
+            <h2 id="planner-due">{t(mode === 'day' ? 'tray.dueDay' : 'tray.dueWeek')}<span className={css.count}>{dueLoose.length}</span></h2>
+            {dueLoose.length === 0 ? <p className={css.hint}>{t('tray.dueEmpty')}</p>
+              : <ul className={css.list}>{dueLoose.map(trayRow)}</ul>}
+          </section>}
           <section className={css.sideSection}>
             <h2 id="planner-unscheduled">{t('unscheduled.title')}<span className={css.count}>{loose.length}</span></h2>
             <p className={css.hint}>{t('tray.hint')}</p>
             {loose.length === 0 ? <EmptyState compact illustration="tasks" title={t('unscheduled.empty')} /> :
-              <ul className={css.list}>{loose.map(task =>
-                <li key={task.id} className={css.row} draggable onDragStart={(event) => { beginDrag(event, task.id) }} onDragEnd={endDrag}>
-                  <ArmButton task={task} armed={armed} t={t} onArm={arm} showSchedule />
-                  {openDue !== undefined && <Tooltip label={t('task.open')} portal>
-                    <button type="button" className={css.openTask} aria-label={t('task.openNamed', { title: task.title })}
-                      onClick={() => { openDue(task) }}><IconFullscreenOutlineRegular size={14} /></button>
-                  </Tooltip>}
-                </li>)}</ul>}
+              <ul className={css.list}>{loose.map(trayRow)}</ul>}
             {newTask && <Button className={css.newTask} size="sm" variant="ghost" disabled={creating} onClick={() => { void create() }}>
               <IconPlusOutlineRegular size={14} />{t('page.new')}
             </Button>}

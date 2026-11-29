@@ -637,11 +637,13 @@ function questionView(item: HumanInboxItem): InboxQuestionView | undefined {
   }
 }
 
-/** The actions of an open alert that `act` can run. */
+/** The actions of an open alert that the page can offer: schedule retries `act` can run, and sign-in prompts. */
 function actionViews(item: HumanInboxItem): readonly InboxActionView[] | undefined {
   if (item.state !== 'open' || item.actions === undefined) return undefined
-  const runnable = item.actions.flatMap((action, index) =>
-    action.kind === 'retry' && action.target.kind === 'schedule' ? [{ index, kind: 'retry' as const }] : [])
+  const runnable = item.actions.flatMap((action, index): readonly InboxActionView[] => {
+    if (action.kind === 'reauth') return [{ index, kind: 'reauth', provider: action.provider }]
+    return action.target.kind === 'schedule' ? [{ index, kind: 'retry' }] : []
+  })
   return runnable.length === 0 ? undefined : runnable
 }
 

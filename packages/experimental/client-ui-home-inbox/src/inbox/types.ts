@@ -83,13 +83,26 @@ export interface InboxReviewView {
   readonly taskId: string
 }
 
-/** An action the viewer can run from an alert. Only actions this Host can perform are listed. */
-export interface InboxActionView {
-  /** Position in the item's action list; `act` takes it. */
-  readonly index: number
-  /** `retry` runs the failed schedule again. */
-  readonly kind: 'retry'
-}
+/**
+ * An action the viewer can run from an alert. `retry` runs the failed schedule again on the Host and is sent to
+ * `act` with its `index`. `reauth` names the provider whose sign-in expired; the page opens the sign-in surface and
+ * sends nothing, because the human-guided authorization flow runs where the member can answer its prompts.
+ */
+export type InboxActionView =
+  | {
+    /** Position in the item's action list; `act` takes it. */
+    readonly index: number
+    /** Runs the failed schedule again. */
+    readonly kind: 'retry'
+  }
+  | {
+    /** Position in the item's action list. */
+    readonly index: number
+    /** Opens the sign-in surface. */
+    readonly kind: 'reauth'
+    /** Provider whose credential needs signing in again. */
+    readonly provider: string
+  }
 
 /** Who decided a settled item and how far the approval reaches. */
 export interface InboxDecisionView {

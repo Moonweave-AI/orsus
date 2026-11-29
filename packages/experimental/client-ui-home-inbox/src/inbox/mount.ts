@@ -32,6 +32,7 @@ export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.inbox',
 
 /** Main panel that lists automations, including the rule behind a failed run. */
 const AUTOMATIONS_PANEL = 'schedules' as MainPanelId
+const CUSTOMIZE_PANEL = 'customize' as MainPanelId
 
 const MemberPanel = memberPanel(Inbox)
 const MemberPeek = memberPanel(InboxPeek)
@@ -85,6 +86,9 @@ export function registerInbox(
       openAutomations: layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === AUTOMATIONS_PANEL)
         ? undefined
         : () => { layout.selectPanel(AUTOMATIONS_PANEL) },
+      openReauth: layout === undefined || !ctx.slots.entries('main').some(entry => entry.options.key === CUSTOMIZE_PANEL)
+        ? undefined
+        : () => { layout.selectPanel(CUSTOMIZE_PANEL) },
       onInboxChanged,
     }
   }

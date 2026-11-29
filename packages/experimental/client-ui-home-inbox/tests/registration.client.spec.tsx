@@ -400,6 +400,24 @@ describe('home browser plugin', () => {
       expect(sidePeek.view.getSnapshot().target?.kind).toBe(PLANNER_MILESTONE_PEEK)
     })
 
+    it('offers the sign-in prompt of an alert once the Customize page is mounted', async () => {
+      const alert: InboxRow = {
+        id: 'alert-1', kind: 'alert', title: 'GitHub expired', body: '', section: 'other', storedSection: 'alert',
+        read: false, state: 'open', from: '', fromAgent: false, createdAt: 0, basis: {},
+        actions: [{ index: 0, kind: 'reauth', provider: 'github' }],
+      }
+      const { selectPanel, services } = shell()
+      const { runtime } = await setup(false, [alert], services)
+      await runtime.mount({ inject: ['slots'], apply: (ctx) => {
+        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'customize' as MainPanelId }, () => null))
+      } })
+      const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
+      fireEvent.click(await inbox.view.findByRole('tab', { name: new RegExp(inboxEn['section.otherTab']) }))
+      fireEvent.click(await inbox.view.findByRole('button', { name: /GitHub expired/ }))
+      fireEvent.click(await inbox.view.findByRole('button', { name: 'Sign in to github again' }))
+      await waitFor(() => { expect(selectPanel).toHaveBeenCalledWith('customize') })
+    })
+
     it('links Inbox notices to a task preview and failed runs to Automations', async () => {
       const base: InboxRow = {
         id: 'space-notice:a', kind: 'assignment', title: 'Prepare the brief', body: '', section: 'important',

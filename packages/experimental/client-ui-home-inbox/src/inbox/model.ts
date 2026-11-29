@@ -100,3 +100,24 @@ export function settledLabel(state: InboxItemStateName): InboxKey | undefined {
 export function avatarLetter(name: string): string {
   return Array.from(name.trim())[0] ?? ''
 }
+
+/** How the queue orders the rows inside each group. */
+export const INBOX_SORTS = ['newest', 'oldest', 'risk'] as const
+
+/** One queue order. */
+export type InboxSort = (typeof INBOX_SORTS)[number]
+
+const RISK_RANK = { high: 0, medium: 1, low: 2 } as const
+
+/**
+ * Order one group's rows in place.
+ * @param rows - rows of one group, newest first as the Host lists them.
+ * @param sort - `newest` keeps the Host order, `oldest` reverses it by post time, `risk` puts high risk first and
+ * keeps the newest first within one risk class. A row with no risk class sorts as low.
+ * @returns the same array.
+ */
+export function sortRows<A extends Pick<InboxRow, 'createdAt' | 'risk'>[]>(rows: A, sort: InboxSort): A {
+  if (sort === 'oldest') return rows.sort((a, b) => a.createdAt - b.createdAt)
+  if (sort === 'risk') return rows.sort((a, b) => RISK_RANK[a.risk ?? 'low'] - RISK_RANK[b.risk ?? 'low'] || b.createdAt - a.createdAt)
+  return rows
+}

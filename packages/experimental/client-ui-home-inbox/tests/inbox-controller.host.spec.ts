@@ -769,7 +769,7 @@ describe('row fields of the v7 items', () => {
     expect(rows.asked?.question?.answers).toEqual([{ id: 'q1', selected: ['A'], custom: 'x' }, { id: 'q2', selected: [] }])
   })
 
-  it('lists only the alert actions this Host can run', async () => {
+  it('lists the schedule retries this Host can run and the sign-in prompts', async () => {
     const f = fixture({
       items: [
         { ...item('alert', { kind: 'alert' }), actions: [
@@ -777,12 +777,14 @@ describe('row fields of the v7 items', () => {
           { kind: 'retry', target: { kind: 'automation', automationId: 'a1' } },
         ] },
         { ...item('only-reauth', { kind: 'alert', createdAt: NOW.getTime() - 5 }), actions: [{ kind: 'reauth', provider: 'github' }] },
+        { ...item('automation-only', { kind: 'alert', createdAt: NOW.getTime() - 7 }), actions: [{ kind: 'retry', target: { kind: 'automation', automationId: 'a1' } }] },
         { ...item('closed', { kind: 'alert', state: 'done', createdAt: NOW.getTime() - 6 }), actions: [{ kind: 'retry', target: { kind: 'schedule', scheduleId: 's1' } }] },
       ] as HumanInboxItem[],
     })
     const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
-    expect(rows.alert?.actions).toEqual([{ index: 1, kind: 'retry' }])
-    expect(rows['only-reauth']).not.toHaveProperty('actions')
+    expect(rows.alert?.actions).toEqual([{ index: 0, kind: 'reauth', provider: 'github' }, { index: 1, kind: 'retry' }])
+    expect(rows['only-reauth']?.actions).toEqual([{ index: 0, kind: 'reauth', provider: 'github' }])
+    expect(rows['automation-only']).not.toHaveProperty('actions')
     expect(rows.closed).not.toHaveProperty('actions')
   })
 })
