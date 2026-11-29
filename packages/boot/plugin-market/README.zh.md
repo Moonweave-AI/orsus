@@ -26,6 +26,8 @@ kind: "package-reference"
 
 可选的[自定义插件市场组合包](../../experimental/plugin-market-bundle/README.zh.md)把该服务挂载为 `plugin-market` 行；随附的 profile 默认不启用该组合包。与 `plugin-manager` 一样，该行在没有 profile 时被禁用，并等待 `pluginManager`。默认不配置任何索引源，因此在用户添加索引源之前，Host 不发送任何市场请求。
 
+`publishers` 配置把发布者 id 映射到 base64 Ed25519 公钥；列表版本按其 `permissionsSignature` 分为 `verified`、`unsigned`、`unknown-publisher`、`invalid`，并带风险标签（`writes`、`network`、`secrets`、`external-data`）。`rank` 在本地按智能体章程为插件排序，不发网络请求。
+
 | 配置 | 默认值 | 含义 |
 |---|---|---|
 | `indexes` | `[]` | 按显示顺序排列的索引 URL。可用的 URL 采用规范形式，使用 `http:` 或 `https:`，不含凭据或片段。该字段是 volatile 字段：发现区、设置和 `setIndexes` 修改它时，不会重新挂载本服务或 `plugin-manager`。 |

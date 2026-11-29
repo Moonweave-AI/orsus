@@ -26,6 +26,8 @@ English | [中文](README.zh.md)
 
 The optional [custom plugin markets bundle](../../experimental/plugin-market-bundle/README.md) mounts the service as the `plugin-market` row; shipped profiles leave the bundle off. Like `plugin-manager`, the row is disabled without a profile, and it waits for `pluginManager`. No index source is configured by default, so the Host sends no market request until a user adds one.
 
+The `publishers` config maps publisher ids to base64 Ed25519 public keys; a listing version is `verified`, `unsigned`, `unknown-publisher`, or `invalid` by its `permissionsSignature`, and carries risk tags (`writes`, `network`, `secrets`, `external-data`). `rank` orders plugins against agent charters locally, with no network call.
+
 | Config | Default | Meaning |
 |---|---|---|
 | `indexes` | `[]` | Index URLs in display order. A usable URL is in canonical form and uses `http:` or `https:`, without credentials or fragment. The field is volatile: Discover, Settings, and `setIndexes` change it without remounting this service or `plugin-manager`. |
