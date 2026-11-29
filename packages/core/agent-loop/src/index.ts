@@ -765,14 +765,16 @@ export class AgentLoop extends Service implements AgentFactory {
       try {
         // raceAbortCall normalizes a pre-aborted or mid-create abort and
         // closes a handle that finishes creating after abandonment.
-        stored = options.signal === undefined
-          ? await this.createStoredSession(preparation.session)
-          : await raceAbortCall(
-            () => this.createStoredSession(preparation.session, options.signal),
-            options.signal,
-            options.sessionId,
-            (abandoned) => { void abandoned?.handle.close().catch(() => {}) },
-          )
+        stored = options.ephemeral === true
+          ? undefined
+          : options.signal === undefined
+            ? await this.createStoredSession(preparation.session)
+            : await raceAbortCall(
+              () => this.createStoredSession(preparation.session, options.signal),
+              options.signal,
+              options.sessionId,
+              (abandoned) => { void abandoned?.handle.close().catch(() => {}) },
+            )
       } catch (error: unknown) {
         preparation[Symbol.dispose]()
         throw error

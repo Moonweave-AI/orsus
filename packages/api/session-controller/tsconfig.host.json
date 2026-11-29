@@ -20,6 +20,9 @@
     "src/media-references.ts",
     "src/model-selection-projection.ts",
     "src/archived-session-gate.ts",
+    "src/activity-projection.ts",
+    "src/excerpt.ts",
+    "src/side-chat.ts",
     "src/skill-catalog.ts",
     "src/usage-report.ts"
   ],
@@ -56,6 +59,9 @@
     },
     {
       "path": "../../interaction/permission-presets"
+    },
+    {
+      "path": "../../interaction/user-approval"
     },
     {
       "path": "../../jobs/jobs"

@@ -32,6 +32,9 @@ import { installModelSelectionProjection } from './model-selection-projection.ts
 import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
+import { installSessionActivityProjection } from './activity-projection.ts'
+import { SessionExcerpts } from './excerpt.ts'
+import { SessionSideChats } from './side-chat.ts'
 import { collectUsage } from './usage-report.ts'
 import type {
   ModelCatalog,
@@ -42,8 +45,11 @@ import type {
   SessionCancelRequest,
   SessionCancelValue,
   SessionControlFrame,
+  SessionCloseSideChatRequest,
   SessionCreateRequest,
   SessionCreateValue,
+  SessionExcerptRequest,
+  SessionExcerptValue,
   SessionFollowFrame,
   SessionFollowRequest,
   SessionForkRequest,
@@ -62,6 +68,8 @@ import type {
   SessionSearchValue,
   SessionSelectModelRequest,
   SessionSelectModelValue,
+  SessionSideChatRequest,
+  SessionSideChatValue,
   SessionProjectionsRequest,
   SessionProjectionsValue,
   SessionProjectionValues,
@@ -98,10 +106,12 @@ export interface Config {
   readonly nativeOpen?: boolean
   /** Positive integral milliseconds of list work before yielding between complete rows. */
   readonly listWorkSliceMs?: number
+  /** Most side chats open at once across all Sessions. */
+  readonly maxSideChats?: number
 }
 
 /** Deployment policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { readonly listWorkSliceMs: number }
+type ResolvedConfig = Config & { readonly listWorkSliceMs: number; readonly maxSideChats: number }
 
 /** Host integrations replaceable by direct unit tests. */
 export interface SessionControllerInternals {
@@ -137,6 +147,7 @@ export class SessionController extends TypertRemoteService {
   static Config: z<Config, ResolvedConfig> = z.object({
     nativeOpen: z.boolean(),
     listWorkSliceMs: z.natural().min(1).default(16),
+    maxSideChats: z.natural().min(1).default(4),
   })
 
   private readonly agents: ApiSessionAgentController
@@ -144,6 +155,8 @@ export class SessionController extends TypertRemoteService {
   private readonly controlState: SessionControlController
   private readonly history: SessionHistoryController
   private readonly listState: ApiSessionList
+  private readonly excerpts: SessionExcerpts
+  private readonly sideChats: SessionSideChats
   private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
   private readonly fileApplications: typeof nativeFileApplications
   private readonly openFileApplication: typeof openNativeFileApplication
@@ -161,7 +174,10 @@ export class SessionController extends TypertRemoteService {
     ctx.typert.resources.register('session', { field: 'sessionId' })
     const resolved = SessionController.Config(config)
     installModelSelectionProjection(ctx)
+    installSessionActivityProjection(ctx)
     this.agents = new ApiSessionAgentController(ctx)
+    this.excerpts = new SessionExcerpts(ctx)
+    this.sideChats = new SessionSideChats(ctx, this.agents, resolved.maxSideChats)
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
       const result = await this.agents.resolveAgent(sessionId)
@@ -191,26 +207,27 @@ export class SessionController extends TypertRemoteService {
     ctx.plugin(ArchivedSessionGate)
 
     ctx.on('session/created', (session) => {
+      if (this.sideChats.owns(session.id)) return
       const account = accountScope(ctx)
       const publish = (): void => { ctx.emit('api-session/added', this.listState.summaryFor(session)) }
       if (account === undefined) { publish(); return }
       void account.noteSession(session.id).finally(publish)
     })
     ctx.on('session/disposed', (session) => {
-      ctx.emit('api-session/removed', session.id)
+      if (!this.sideChats.owns(session.id)) ctx.emit('api-session/removed', session.id)
     })
     const publishAgentAvailability = ({ agent }: { agent: Agent }): undefined => {
-      if (ctx.sessions.get(agent.id) === agent.session) {
+      if (!this.sideChats.owns(agent.id) && ctx.sessions.get(agent.id) === agent.session) {
         ctx.emit('api-session/added', this.listState.summaryFor(agent.session))
       }
     }
     ctx.on('agent/created', publishAgentAvailability)
     ctx.on('agent/disposed', publishAgentAvailability)
     ctx.on('agent/status', ({ agent, status }) => {
-      ctx.emit('api-session/status', agent.id, status === 'running')
+      if (!this.sideChats.owns(agent.id)) ctx.emit('api-session/status', agent.id, status === 'running')
     })
     ctx.on('agent/error', ({ agent, error }) => {
-      ctx.emit('api-session/error', agent.id, errorChain(error))
+      if (!this.sideChats.owns(agent.id)) ctx.emit('api-session/error', agent.id, errorChain(error))
     })
     ctx.on('session/event', (session, event) => {
       if (event.type === 'request/header') {
@@ -294,7 +311,10 @@ export class SessionController extends TypertRemoteService {
   async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue> {
     const items = await this.listState.list(signal)
     const visible = await visibleSessionIds(this.ctx, items.map(item => item.sessionId))
-    return { items: items.filter(item => visible.has(item.sessionId) && this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })) }
+    return {
+      items: items.filter(item => !this.sideChats.owns(item.sessionId) && visible.has(item.sessionId)
+        && this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })),
+    }
   }
 
   /**
@@ -490,6 +510,40 @@ export class SessionController extends TypertRemoteService {
   @Remote('fork')
   fork(request: SessionForkRequest): Promise<SessionForkValue> {
     return this.commands.fork(request)
+  }
+
+  /**
+   * Read the newest visible messages of a Session without activating its Agent: user and assistant text only,
+   * each cut to a fixed length, with no tool traffic, reasoning, system text, or attachments.
+   * @param request - Session and message budget.
+   * @param signal - cancellation for the persistence read.
+   * @returns the messages, oldest first.
+   */
+  @Remote('excerpt')
+  excerpt(request: SessionExcerptRequest, signal: AbortSignal): Promise<SessionExcerptValue> {
+    return this.excerpts.read(request, signal)
+  }
+
+  /**
+   * Ask a side question about a Session's conversation. The first call forks the Session's latest completed turn
+   * into an in-memory Agent that has no tools and writes nothing to the Session or to storage; later calls with
+   * the returned id continue that side chat.
+   * @param request - Session, optional open side chat, and the question.
+   * @param signal - cancellation before the question is admitted.
+   * @returns the side chat id and the answer.
+   */
+  @Remote('sideChat')
+  sideChat(request: SessionSideChatRequest, signal: AbortSignal): Promise<SessionSideChatValue> {
+    return this.sideChats.ask(request, signal)
+  }
+
+  /**
+   * Discard one side chat and its in-memory conversation.
+   * @param request - side chat to close; an id that is not open is already closed.
+   */
+  @Remote('closeSideChat')
+  async closeSideChat(request: SessionCloseSideChatRequest): Promise<void> {
+    await this.sideChats.close(request)
   }
 
   /**

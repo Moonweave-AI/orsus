@@ -412,6 +412,14 @@ export class ApiSessionAgentController {
   }
 
   /**
+   * Compose an Agent with no preset: it mounts no tools, so it can only answer from its conversation.
+   * @returns the setup that installs the model selection alone.
+   */
+  composeToolless(): ApiSessionComposition {
+    return { setup: (_agentCtx, agent) => { this.installSelection(agent) } }
+  }
+
+  /**
    * Resolve the preset id and pre-publication Agent setup for a create or resume.
    * @param presetId - requested preset or the configured default when omitted.
    * @returns the resolved preset identity and Agent setup callback.

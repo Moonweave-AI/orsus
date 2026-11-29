@@ -1680,6 +1680,9 @@ importers:
       '@moonweaveai/dsh-typert-registry':
         specifier: workspace:*
         version: link:../../typert/registry
+      '@moonweaveai/dsh-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
