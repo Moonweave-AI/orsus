@@ -127,16 +127,17 @@ describe('ui-settings-general apply', () => {
   it('contributes the real Settings opener to an installed command palette', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     type Entry = { id: string; title: string; section: string; shortcutId: string; onSelect(): void }
-    let entries: (() => readonly Entry[]) | undefined
+    const providers = new Set<() => readonly Entry[]>()
+    const entries = (): readonly Entry[] => [...providers].flatMap(provider => provider())
     const off = c.ctx.provide('commandPalette', {
       registerProvider(provider: () => readonly Entry[]) {
-        entries = provider
-        return () => { entries = undefined }
+        providers.add(provider)
+        return () => { providers.delete(provider) }
       },
     })
     try {
       const item = await vi.waitFor(() => {
-        const item = entries?.()[0]
+        const item = entries().find(entry => entry.id === 'navigate:settings')
         if (item === undefined) throw new Error('Settings command is missing')
         return item
       })
@@ -144,7 +145,7 @@ describe('ui-settings-general apply', () => {
       item.onSelect()
       expect(c.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('settings')
     } finally { off() }
-    await vi.waitFor(() => { expect(entries).toBeUndefined() })
+    await vi.waitFor(() => { expect(providers.size).toBe(0) })
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('registers the zh/en settings dictionaries and frees the seats when its row unloads', async ({ mock, start }) => {
