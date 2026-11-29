@@ -9486,6 +9486,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
@@ -9495,6 +9498,9 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto

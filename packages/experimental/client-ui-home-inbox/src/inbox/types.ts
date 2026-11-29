@@ -24,6 +24,83 @@ export const INBOX_DECISIONS = ['approved', 'rejected', 'done'] as const
 /** A decision the page can send. */
 export type InboxDecisionName = (typeof INBOX_DECISIONS)[number]
 
+/**
+ * How long an approval applies, in the order the Allow menu lists them: this call only, the rest of the call's
+ * Session, one hour, or always (a charter permission change from `ask` to `write`).
+ */
+export const INBOX_ALLOWANCE_SCOPES = ['once', 'session', 'hour', 'always'] as const
+
+/** One approval reach. */
+export type InboxAllowanceScope = (typeof INBOX_ALLOWANCE_SCOPES)[number]
+
+/** One choice of a question the agent asked. */
+export interface InboxQuestionOptionView {
+  /** Label the answer echoes. */
+  readonly label: string
+  /** Supporting text, when the asker gave one. */
+  readonly description?: string
+}
+
+/** One question of a `question` item. */
+export interface InboxQuestionItemView {
+  /** Id the answer echoes. */
+  readonly id: string
+  /** The question text. */
+  readonly question: string
+  /** Supporting detail kept out of the option labels. */
+  readonly detail?: string
+  /** Short heading of the question. */
+  readonly header?: string
+  /** Offered choices; absent asks for free text. */
+  readonly options?: readonly InboxQuestionOptionView[]
+  /** Whether more than one option may be chosen. */
+  readonly multiSelect?: boolean
+}
+
+/** The answer to one question. */
+export interface InboxQuestionAnswerItem {
+  /** Question id. */
+  readonly id: string
+  /** Chosen option labels. */
+  readonly selected: readonly string[]
+  /** Free-text answer. */
+  readonly custom?: string
+}
+
+/** The content of a `question` item and, once answered, the answers. */
+export interface InboxQuestionView {
+  /** Questions in the order the agent asked them. */
+  readonly questions: readonly InboxQuestionItemView[]
+  /** Present once a member answered. */
+  readonly answers?: readonly InboxQuestionAnswerItem[]
+}
+
+/** A task the item asks the viewer to review. */
+export interface InboxReviewView {
+  /** Space that holds the task. */
+  readonly spaceId: string
+  /** Task page id; Accept and Request changes act on it. */
+  readonly taskId: string
+}
+
+/** An action the viewer can run from an alert. Only actions this Host can perform are listed. */
+export interface InboxActionView {
+  /** Position in the item's action list; `act` takes it. */
+  readonly index: number
+  /** `retry` runs the failed schedule again. */
+  readonly kind: 'retry'
+}
+
+/** Who decided a settled item and how far the approval reaches. */
+export interface InboxDecisionView {
+  /** Display name of the decider. */
+  readonly by: string
+  /** Epoch milliseconds of the decision. */
+  readonly at: number
+  /** Reach of an approved tool approval. */
+  readonly scope?: InboxAllowanceScope
+}
+
 /** Evidence the poster stored on an item. Absent fields were empty. */
 export interface InboxBasisView {
   /** Trigger description, when the poster recorded one. */
@@ -103,6 +180,22 @@ export interface InboxRow {
   readonly expiresAt?: number
   /** Evidence shown in the basis panel. */
   readonly basis: InboxBasisView
+  /** Whether the viewer has read the item. */
+  readonly read: boolean
+  /** The sandbox-derived risk sentence the Host stored with the approval. */
+  readonly riskNote?: string
+  /** Present on a `question` item. */
+  readonly question?: InboxQuestionView
+  /** Structured draft the item asks the viewer to approve. */
+  readonly draft?: { readonly to: readonly string[]; readonly subject?: string; readonly body: string }
+  /** Present on a task-review row; its decision accepts the task or asks for changes. */
+  readonly review?: InboxReviewView
+  /** Actions of an alert that the Host can perform. */
+  readonly actions?: readonly InboxActionView[]
+  /** Set when an ordinary Session answers this request; the Inbox shows it and cannot decide it. */
+  readonly mirrored?: true
+  /** Who decided the item, once it is settled. */
+  readonly decision?: InboxDecisionView
   /** Present when approving the item runs a tool call. */
   readonly toolCall?: InboxToolCallView
   /** The call the item is about, in words; absent when the item names no tool. */
@@ -153,11 +246,37 @@ export interface InboxDecisionRequest {
   readonly decision: InboxDecisionName
   /** Note stored on each audit row, when the member wrote one. */
   readonly note?: string
+  /** Reach of an approval of one tool call; the Host takes `once` when absent. Only an approval takes one. */
+  readonly scope?: InboxAllowanceScope
   /**
    * Member who made the decision, for a call sent some time after the click. The Host refuses the whole call with
    * `inbox/identity-changed` when another member is signed in by then.
    */
   readonly viewer?: InboxViewer
+}
+
+/** Answer an open question item. */
+export interface InboxAnswerRequest {
+  /** Question item id. */
+  readonly id: string
+  /** One answer per question of the item. */
+  readonly answers: readonly InboxQuestionAnswerItem[]
+}
+
+/** Run one listed action of an alert. */
+export interface InboxActRequest {
+  /** Alert item id. */
+  readonly id: string
+  /** `index` of the action from the row. */
+  readonly index: number
+}
+
+/** Set the viewer's read flag. */
+export interface InboxReadRequest {
+  /** Item ids; Space notice rows are refused because they carry their own read state. */
+  readonly ids: readonly string[]
+  /** Whether the viewer has read them. */
+  readonly read: boolean
 }
 
 /** Update the viewer’s Later queue. */
@@ -187,9 +306,11 @@ export interface InboxReplyRequest {
 /**
  * Per-item refusal. Missing items and items outside the recipient's Inbox share `not-found`.
  * `role-required` reports a recipient who no longer holds the role or page access that deciding the item needs.
- * `forbidden` remains accepted by the wire codec for older clients and servers.
+ * `forbidden` remains accepted by the wire codec for older clients and servers. `question-closed`: the asking Session
+ * no longer waits for this answer. `action-failed`: the Host started the action and it failed.
  */
-export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed' | 'role-required'
+export type InboxDecisionFailureCode =
+  'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed' | 'role-required' | 'question-closed' | 'action-failed'
 
 /** One id the service refused. */
 export interface InboxDecisionFailure {
