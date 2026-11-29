@@ -37,16 +37,19 @@ Call the endpoints through Typert Remote RPC using a client connection bound to 
 
 | Method | Request | Result |
 | --- | --- | --- |
-| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, and `unavailable` plugins with a reason; module entries carry the package display `title` when its local metadata declares one |
+| `pluginCatalog` | none | `presetId`, grantable `plugins` with the permission levels each offers, `unavailable` plugins with a reason, and `presets`; module entries carry the package display `title` and `blurb` when its local metadata declares them, every plugin carries `risky` (it has a tool that changes something) and `dataDestinations` |
 | `listRoster` | none | `humans` and `agents`, each with zero or more `roles`, and `canManage` |
 | `createAgent` | `requestId`, `name`, `roleId?`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `personaPageId`, `revision` |
 | `updateAgent` | `residentId`, `expectedRevision`, and at least one of `name`, `model`, `systemPrompt`, `pluginPermissions` | `residentId`, `revision` |
-| `archiveAgent` | `residentId` | `residentId`, `status: 'archived'` |
-| `restoreAgent` | `residentId` | `residentId`, `status: 'active'`, `revision` |
+| `archiveAgent` | `residentId` | `residentId`, `status: 'archived'`, `revoked` |
+| `restoreAgent` | `residentId` | `residentId`, `status: 'active'`, `revision`, `regrant` |
+| `agentActivity` | none | one `{ residentId, state, task? }` per readable agent; `state` is `working`, `idle`, `paused`, `refused`, or `archived`, and `task` names the open run's task |
+| `getAssignment` | `residentId` | `residentId`, `revision`, `pluginPermissions` |
+| `setAssignment` | `residentId`, `expectedRevision`, `pluginPermissions` | `residentId`, `revision` |
 
 `pluginPermissions` maps the plugin ids of `pluginCatalog` to `read`, `ask`, or `write`. A plugin that is not listed is unavailable to the agent, and an update replaces the whole map. A plugin that only reads offers `read`; a plugin that only writes offers `ask` and `write`. An update can keep or lower a level the agent already holds even when the catalog no longer offers that plugin.
 
-The last four methods require the Space owner who also matches the bound local organization owner, which is the authority charter approvals require. Assigning `roleId` also requires the organization owner. No request carries a budget or an autonomy level; new agents take both from the deployment configuration.
+`createAgent`, `updateAgent`, `archiveAgent`, `restoreAgent`, and `setAssignment` require the Space owner who also matches the bound local organization owner, or an admin of the organization's Space; that is the authority charter approvals accept. Agents never decide an approval. Assigning `roleId` also requires the organization owner. No request carries a budget or an autonomy level; new agents take both from the deployment configuration.
 
 A failed call can have stored part of its work, and the agent stays refused until the work finishes. Repeat `createAgent` with the same `requestId` and identical fields, or repeat `archiveAgent` or `restoreAgent`. An unfinished archive also resumes when the Host starts. `listRoster` reports `creating`, `archiving`, and `restoring`; a creation that failed before the agent was stored does not appear there.
 
@@ -62,7 +65,11 @@ A failed call can have stored part of its work, and the agent stays refused unti
 | `resident-profile/agent-limit` | The deployment already has `limit` unarchived agents |
 | `resident-profile/revision-conflict` | The charter changed after the editor read `expectedRevision` |
 
-Archiving requires the Human Inbox and Workforce's revocation service; restoring also requires agent messaging and Duty. Restore returns no credential grant, scope, or role. Workforce still refuses an agent whose probation failed or whose enrollment ended.
+Archiving requires the Human Inbox and Workforce's revocation service; restoring also requires agent messaging and Duty. Restore returns no credential grant, scope, or role, and its `regrant` lists what must be granted again or resumed. The archive's `revoked` lists each consequence with its count: duties paused, credential grants and scopes revoked, budget closed, roles ended, objectives handed to the deciding human, follow-ups and automation rules paused, chat work stopped (the bus revocation then keeps the membership readable and silent), and allowances. A step whose owning service is not mounted, and allowance revocation until the autonomy service offers it, report `unavailable` and change nothing. Workforce still refuses an agent whose probation failed or whose enrollment ended.
+
+An agent caller uses `ctx.agentLifecycle`, which the `agent_create`, `agent_configure`, `agent_retire`, and `agent_restore` tools of [tool-resident](../tool-resident/README.md) wrap. The tools are classified `workforce`: at L2 a member approves the call, and at L3 the call runs and is reported. The service keeps every result inside the caller's own permissions: it refuses a plugin or level the caller does not hold, a change to an agent that holds more than the caller, and the caller archiving itself. The charter approval is a brief the Inbox keeps, from the agent to the accountable owner, and the resolver accepts it only while the agent's charter still grants workforce L2 or more. A request carries no role, autonomy, or budget.
+
+`presets` holds one permission per plugin for each of `careful` (read only), `balanced` (read, and ask before writing), and `hands-off` (write where the plugin offers it); a plugin with no fitting permission is left out.
 
 Agents are also the Space [agent directory](../../workspace/space/README.md), so a task can be assigned to one. A finished, unarchived agent without a pause freeze or paused duties is assignable in the Space of its persona page. An archived agent keeps the tasks it holds and accepts no new one. Assignment grants the agent no page access, tool permission, or approval authority.
 
@@ -75,7 +82,7 @@ Every field of `agentDefaults` is optional.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `presetId` | `resident` | Preset of new agents and of the plugin catalog |
-| `autonomy` | 4 for `read`, `write-domain`, and `task`; 2 for `message-agent`, `message-human`, `external-send`, and `merge-deploy`; 0 for `spend` and `workforce` | Autonomy of new agents, within the resident package's per-class caps |
+| `autonomy` | 4 for `read`, `write-domain`, and `task`; 2 for `message-agent`, `message-human`, `external-send`, and `merge-deploy`; 0 for `spend` and `workforce` | Autonomy of new agents: a complete matrix, or the vector name `ask-for-sensitive` or `full`, within the resident package's per-class caps. Settings edits it without a restart |
 | `dailyCostLimitUsd` | `5` | Daily model cost limit of new agents |
 | `monthlyDays` | `30` | Monthly ledger limit as a multiple of the daily limit |
 | `breakerDailyFraction` | `0.5` | Breaker window limit as a fraction of the daily limit |

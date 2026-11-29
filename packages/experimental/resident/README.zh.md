@@ -119,10 +119,12 @@ kind: "package-reference"
 | 每个写成 `{ skill }` 的 duty `procedure` 都能解析为技能 | `unknown-skill` |
 | 每个领域与每个范围授权都指向存在的 Space 页面或项目图对象 | `unknown-scope` |
 | 每个升级对象都是存在的人类成员或未归档的常驻 agent | `unknown-member` |
-| `external-send`、`merge-deploy` 与 `spend` 不超过 L2，`workforce` 不超过 L1 | `autonomy-cap` |
+| `external-send`、`merge-deploy` 与 `spend` 不超过 L2，`workforce` 不超过 L3 | `autonomy-cap` |
 | duty 的 `autonomy` 不高于章程自主矩阵中的最高级别 | `duty-autonomy` |
 
 修改只解析它所改字段中的引用，因此后来被移除的技能不会阻止无关的修改；上限则对整份章程检查。
+
+`AUTONOMY_VECTORS` 命名两个完整的自治矩阵 `ask-for-sensitive` 与 `full`，均不超过上限；`autonomyVectorOf` 给出矩阵等于哪个向量。两个向量都不允许智能体支出。`full` 以 L3 运行编制变更，即执行并报告。
 
 `autonomy`、`budget`、`scopes` 与 `escalation` 是受保护字段。修改其中之一却没有 `approval` 时，会以 `CharterApprovalRequired` 拒绝，其 `fields` 指出被修改的受保护字段；以当前值重新提交的字段视为未改变。任何审批，无论该操作是否需要它（`provision` 与 `archive` 总是需要），都会依据常驻 agent 当前的人设页面判定：只接受对该页面有编辑权限、且其审批请求已被批准的人类成员。否则调用以 `CharterApprovalRejected` 拒绝，其 `verdict` 为 `not-a-member`、`not-human`、`not-an-editor` 或 `request-not-granted`。常驻 agent 无法满足这一要求：审批解析器必须对 agent 与自动化主体回答 `not-human`。
 

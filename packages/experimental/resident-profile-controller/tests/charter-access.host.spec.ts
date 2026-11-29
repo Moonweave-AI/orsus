@@ -25,11 +25,13 @@ function setup(bound = true) {
   }
   const request: ApprovalRef = { ...owner, requestId: item.id, at: new Date(20) }
   const audit: InboxAuditEntry = { seq: 2, itemId: item.id, actor: owner, action: 'approved', at: 20 }
-  const values = { item, audit, role: 'owner', active: true, canWrite: true, persona, revision: 2 }
+  const creator = { state: 'active', charter: { autonomy: { workforce: 3 }, personaPage: persona } }
+  const values = { item, audit, role: 'owner', active: true, canWrite: true, persona, revision: 2, creator, bound: 'real-owner', boundSpace: 'org-space' }
   const resolvers: CharterResolver[] = []
   ctx.provide('residents', {
     get: (id: string) => id === 'agent-1'
-      ? { charterRevision: values.revision, charter: { personaPage: values.persona } } : undefined,
+      ? { charterRevision: values.revision, charter: { personaPage: values.persona } }
+      : id === 'agent-2' ? values.creator : undefined,
     registerCharterResolver: (resolver: CharterResolver) => {
       resolvers.push(resolver)
       return () => { resolvers.splice(resolvers.indexOf(resolver), 1) }
@@ -58,7 +60,7 @@ function setup(bound = true) {
     },
   } as never)
   if (bound) ctx.provide('localOrganizationSpace', {
-    readOwner: () => ({ kind: 'space-member', spaceId: brandString(persona.spaceId), principalId: brandString(owner.principal) }),
+    readOwner: () => ({ kind: 'space-member', spaceId: brandString(values.boundSpace), principalId: brandString(values.bound) }),
   })
   ctx.provide('agentPresets', { list: () => Promise.resolve([{ id: 'resident' }, { id: 'unusable', broken: 'Bad preset' }]) } as never)
   ctx.provide('skills', { list: () => Promise.resolve([{ name: 'review' }]) } as never)
@@ -152,4 +154,77 @@ describe('direct agent management verification', () => {
       }
       expect(verify()).toBe('request-not-granted')
     })
+})
+
+describe('agent-origin approvals', () => {
+  const brief = (fixture: ReturnType<typeof setup>, trigger = 'resident:update:agent-1:2') => {
+    const from = { kind: 'agent', resident: ResidentId('agent-2') } as const
+    fixture.values.item = {
+      ...fixture.values.item, kind: 'brief', state: 'open', from, basis: { trigger },
+    }
+    fixture.values.audit = { ...fixture.values.audit, action: 'posted', actor: from }
+  }
+
+  it('accepts a brief from an agent that still holds workforce autonomy of L2 or more', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    brief(fixture)
+    expect(fixture.verify()).toBe('accepted')
+    fixture.values.creator.charter.autonomy.workforce = 2
+    expect(fixture.verify()).toBe('accepted')
+    fixture.values.creator.charter.autonomy.workforce = 1
+    expect(fixture.verify()).toBe('request-not-granted')
+    fixture.values.creator.charter.autonomy.workforce = 3
+    fixture.values.creator.state = 'archived'
+    expect(fixture.verify()).toBe('request-not-granted')
+  })
+
+  it('refuses a brief that is not the agent\u2019s own post to the approver for the named operation', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    brief(fixture)
+    fixture.values.item = { ...fixture.values.item, kind: 'draft' }
+    expect(fixture.verify()).toBe('request-not-granted')
+    brief(fixture)
+    fixture.values.item = { ...fixture.values.item, to: ['somebody-else'] }
+    expect(fixture.verify()).toBe('request-not-granted')
+    brief(fixture)
+    fixture.values.audit = { ...fixture.values.audit, actor: { kind: 'human', principal: 'real-owner' } }
+    expect(fixture.verify()).toBe('request-not-granted')
+    brief(fixture)
+    expect(fixture.verify({ ...fixture.request, at: new Date(99) })).toBe('request-not-granted')
+    brief(fixture, 'resident:update:agent-1:9')
+    expect(fixture.verify()).toBe('request-not-granted')
+    brief(fixture)
+    fixture.values.item = { ...fixture.values.item, from: { kind: 'agent', resident: ResidentId('ghost') } }
+    expect(fixture.verify()).toBe('request-not-granted')
+  })
+
+  it('refuses a decision that is not a draft from the approving human', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.item = { ...fixture.values.item, kind: 'approval' }
+    expect(fixture.verify()).toBe('request-not-granted')
+    fixture.values.item = { ...fixture.values.item, kind: 'draft', from: { kind: 'human', principal: 'someone-else' } }
+    expect(fixture.verify()).toBe('request-not-granted')
+  })
+
+  it('accepts an admin of the organization Space and an owner only when bound to this one', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.role = 'admin'
+    expect(fixture.verify()).toBe('accepted')
+    fixture.values.bound = 'another-owner'
+    expect(fixture.verify()).toBe('accepted')
+    fixture.values.role = 'owner'
+    expect(fixture.verify()).toBe('not-an-editor')
+  })
+
+  it('refuses an admin when the organization is bound to another Space', async () => {
+    const fixture = setup()
+    await fixture.mount()
+    fixture.values.role = 'admin'
+    fixture.values.boundSpace = 'elsewhere'
+    expect(fixture.verify()).toBe('not-an-editor')
+  })
 })

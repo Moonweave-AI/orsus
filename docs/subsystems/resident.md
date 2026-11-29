@@ -31,7 +31,7 @@ The `resident` domain has a `residents` table keyed by `ResidentId` and an appen
 Saving a charter (`provision` and `amendCharter`) validates it after the record schemas accept it:
 
 - `presetId` must be a registered agent preset, each duty procedure written as a `{ skill }` must resolve to a skill, each domain and scope grant must name an existing Space page or project-graph object, and each escalation target must be an existing human member or a non-archived resident. An amendment resolves only the references in the fields it changes.
-- `external-send`, `merge-deploy`, and `spend` may not exceed L2, and `workforce` may not exceed L1. These caps are constants, not configuration. A duty's `autonomy` may not exceed the highest level in the charter's autonomy matrix.
+- `external-send`, `merge-deploy`, and `spend` may not exceed L2, and `workforce` may not exceed L3. These caps are constants, not configuration. A duty's `autonomy` may not exceed the highest level in the charter's autonomy matrix.
 
 All problems of these two kinds are reported together in one `CharterInvalid` with an `issues` list of `{ kind, path, message }`.
 

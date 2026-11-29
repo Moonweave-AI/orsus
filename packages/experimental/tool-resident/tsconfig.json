@@ -22,6 +22,12 @@
     },
     {
       "path": "../resident"
+    },
+    {
+      "path": "../resident-profile-controller"
+    },
+    {
+      "path": "../autonomy"
     }
   ]
 }

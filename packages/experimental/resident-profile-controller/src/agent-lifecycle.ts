@@ -7,6 +7,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-duty'
@@ -24,24 +25,34 @@ import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-space'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { runArchiveCascade } from './archive-cascade.ts'
 import { KeyedSerializer } from './keyed-serializer.ts'
 import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 import type { agentJournalDomainSpec, AgentLifecycleRecord } from './agent-journal.ts'
-import type { AgentDefaults } from './config.ts'
+import { currentAutonomy, type AgentDefaults } from './config.ts'
 import {
   agentLimit, agentUnavailable, forbidden, invalidAgent, lifecycleConflict, requestConflict, revisionConflict,
   roleUnavailable,
 } from './errors.ts'
 import { readPluginCatalog } from './plugin-catalog.ts'
 import type {
-  AgentCapabilityName, AgentPluginPermission, AgentStatus, ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult,
-  UpdateAgentRequest, UpdateAgentResult,
+  AgentCapabilityName, AgentPluginPermission, AgentStatus, ArchiveAgentResult, CreateAgentRequest, CreateAgentResult,
+  RegrantItem, RestoreAgentResult, RevokedItem, UpdateAgentRequest, UpdateAgentResult,
 } from './types.ts'
 
-/** The authorized human an operation runs for. */
+/** Who decides an operation: a human acting as themselves, or an agent acting inside its own grants. */
+export type AgentOrigin = { readonly kind: 'human' } | { readonly kind: 'agent'; readonly resident: ResidentId }
+
+/**
+ * The authorized caller an operation runs for. An agent actor carries the accountable human in `principal`: the
+ * organization owner who is told of the operation and whose standing the charter approval check applies to.
+ */
 export interface AgentActor {
+  /** The human who decided the operation, or for an agent origin the accountable owner. */
   readonly principal: string
   readonly spaceId: string
+  /** Who the operation is for; an agent origin cannot exceed that agent's own permissions. */
+  readonly origin: AgentOrigin
   /** Authenticate the calling peer again and require its management authority; throws the Remote refusal. */
   recheck(): void
   /** Require the actor's current management authority from inside a storage transaction; throws the Remote refusal. */
@@ -142,6 +153,7 @@ export class AgentLifecycle {
         let draft: Omit<CharterDraft, 'personaPage'> | undefined
         if (existing === undefined) {
           await this.requireGrantable(request.pluginPermissions, undefined)
+          this.requireWithinCeiling(actor, request.pluginPermissions)
           this.requireModel(request.model)
           draft = this.newCharter(actor, request)
           await this.translate(id, () => this.ctx.residents.validateCharter(draft as Omit<CharterDraft, 'personaPage'>))
@@ -189,7 +201,11 @@ export class AgentLifecycle {
         throw revisionConflict(residentId, request.expectedRevision, resident.charterRevision)
       }
       const current = resident.charter.capabilities
-      if (request.pluginPermissions !== undefined) await this.requireGrantable(request.pluginPermissions, current)
+      this.requireTargetWithinCeiling(actor, resident)
+      if (request.pluginPermissions !== undefined) {
+        await this.requireGrantable(request.pluginPermissions, current)
+        this.requireWithinCeiling(actor, request.pluginPermissions)
+      }
       if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
       const capabilities = this.nextCapabilities(current, request)
       actor.recheck()
@@ -212,10 +228,15 @@ export class AgentLifecycle {
   archive(actor: AgentActor, residentId: ResidentId): Promise<ArchiveAgentResult> {
     this.queue.assertOpen()
     return this.queue.run(`resident:${residentId}`, async () => {
-      const result = { residentId, status: 'archived' as const }
       const resident = this.requireResident(residentId)
       const row = this.journal.table('lifecycles').get(residentId)
-      if (resident.state === 'archived' && (row === undefined || row.phase === 'archived')) return result
+      if (resident.state === 'archived' && (row === undefined || row.phase === 'archived')) {
+        return { residentId, status: 'archived', revoked: [] }
+      }
+      if (actor.origin.kind === 'agent' && actor.origin.resident === residentId) {
+        throw forbidden('an agent cannot archive itself')
+      }
+      this.requireTargetWithinCeiling(actor, resident)
       const offboarding = this.storedOffboardingFence(residentId)
       this.revocation()
       const creation = this.pendingCreation(residentId)
@@ -226,8 +247,8 @@ export class AgentLifecycle {
       actor.recheck()
       const started: AgentLifecycleRecord = { phase: 'archiving', fence, archive: storedApproval(approval) }
       await this.journal.table('lifecycles').put(residentId, started)
-      await this.finishArchive(residentId, started, approval)
-      return result
+      const revoked = await this.finishArchive(residentId, started, approval)
+      return { residentId, status: 'archived', revoked }
     })
   }
 
@@ -266,8 +287,9 @@ export class AgentLifecycle {
       if (row?.phase === 'archiving') throw lifecycleConflict(residentId, 'archive-incomplete')
       if (resident.state !== 'archived' && row?.phase !== 'restoring') {
         if (this.pendingCreation(residentId) !== undefined) throw lifecycleConflict(residentId, 'creation-incomplete')
-        return { residentId, status: 'active', revision: resident.charterRevision }
+        return { residentId, status: 'active', revision: resident.charterRevision, regrant: [] }
       }
+      this.requireTargetWithinCeiling(actor, resident)
       const revocation = this.revocation()
       const bus = mounted(this.ctx.get('agentBus'), 'revocation')
       const duties = mounted(this.ctx.get('duties'), 'revocation')
@@ -293,41 +315,95 @@ export class AgentLifecycle {
       actor.recheck()
       await this.controls().releaseOffboardingFence(residentId, fence)
       await this.journal.table('lifecycles').delete(residentId)
-      return { residentId, status: 'active', revision: this.requireResident(residentId).charterRevision }
+      return {
+        residentId, status: 'active', revision: this.requireResident(residentId).charterRevision,
+        regrant: await this.regrantList(residentId),
+      }
     })
   }
 
-  private async finishArchive(residentId: ResidentId, row: AgentLifecycleRecord, approval: ApprovalRef): Promise<void> {
+  /**
+   * Run the steps of an archive that follow its durable fence and report what each one changed. A resumed archive
+   * reports only the work still left, because finished steps leave nothing of the agent's to change.
+   */
+  private async finishArchive(residentId: ResidentId, row: AgentLifecycleRecord, approval: ApprovalRef): Promise<RevokedItem[]> {
     const revocation = this.revocation()
     const duties = mounted(this.ctx.get('duties'), 'revocation')
+    const before = this.requireResident(residentId)
+    const revoked: RevokedItem[] = []
+    const report = (kind: RevokedItem['kind'], outcome: RevokedItem['outcome'], count: number): void => {
+      if (count > 0) revoked.push({ kind, outcome, count })
+    }
+    const grants = this.activeGrants(residentId)
     // The durable fence comes first: from here the agent is refused however the remaining steps end.
     await this.translate(residentId, () => revocation.freezeAndDrain(residentId, row.fence))
     await duties.pause(residentId, 'The agent was archived', { kind: 'human', principal: approval.principal })
-    if (this.requireResident(residentId).state !== 'archived') await revocation.revoke(residentId, () => approval)
+    report('duties', 'paused', before.charter.duties.length)
+    // Rules and follow-ups are paused while the agent still holds the access their owners recheck.
+    revoked.push(...await runArchiveCascade(this.ctx, residentId, { principal: approval.principal }))
+    if (before.state !== 'archived') {
+      await revocation.revoke(residentId, () => approval)
+      report('credential-grants', 'revoked', grants)
+      report('scopes', 'revoked', before.charter.scopes.length)
+    }
     const ledger = this.ctx.get('budget')
     const account = ledger?.accountFor({ kind: 'resident', ref: residentId })
-    if (ledger !== undefined && account !== undefined && account.closed !== true) await ledger.closeAccount(account.id)
-    await this.endAssignments(residentId)
+    if (ledger !== undefined && account !== undefined && account.closed !== true) {
+      await ledger.closeAccount(account.id)
+      report('budget', 'revoked', 1)
+    }
+    report('roles', 'revoked', await this.endAssignments(residentId))
     if (this.requireResident(residentId).state !== 'archived') await this.ctx.residents.archive(residentId, approval)
     const creation = this.pendingCreation(residentId)
     if (creation !== undefined) {
       await this.journal.table('creations').put(creation[0], { ...creation[1], state: 'abandoned' })
     }
     await this.journal.table('lifecycles').put(residentId, { ...row, phase: 'archived' })
+    return revoked
   }
 
-  private async endAssignments(residentId: ResidentId): Promise<void> {
+  private activeGrants(residentId: ResidentId): number {
+    return this.ctx.get('workforceCredentialGrants')?.grantsFor(residentId).filter(grant => grant.state === 'active').length ?? 0
+  }
+
+  /** What a restored agent lacks: revoked credentials, cleared scopes, vacated roles, and paused follow-ups. */
+  private async regrantList(residentId: ResidentId): Promise<RegrantItem[]> {
+    const items: RegrantItem[] = []
+    const grants = this.ctx.get('workforceCredentialGrants')?.grantsFor(residentId).length ?? 0
+    if (grants > 0) items.push({ kind: 'credential-grants', action: 'grant-again', count: grants })
+    items.push({ kind: 'scopes', action: 'grant-again' })
+    const org = this.ctx.get('org')
+    const roles = org === undefined ? 0 : org.circles(true).flatMap(circle => org.roles(circle.id)).filter((role) => {
+      const history = org.assignments(role.id)
+      return history.some(entry => entry.until !== undefined && entry.member.kind === 'agent' && entry.member.resident === residentId)
+        && !history.some(entry => entry.until === undefined)
+    }).length
+    if (roles > 0) items.push({ kind: 'roles', action: 'grant-again', count: roles })
+    const sessions = new Set<string>(this.ctx.residents.threads(residentId).map(thread => thread.sessionId))
+    const paused = (await this.ctx.get('schedule')?.catalog() ?? [])
+      .filter(entry => sessions.has(entry.sessionId) && entry.status === 'active' && entry.paused === true).length
+    if (paused > 0) items.push({ kind: 'schedules', action: 'resume', count: paused })
+    const rules = (this.ctx.get('automations')?.list() ?? [])
+      .filter(rule => rule.authorizer === residentId && !rule.enabled && rule.origin.kind === 'native').length
+    if (rules > 0) items.push({ kind: 'automations', action: 'resume', count: rules })
+    return items
+  }
+
+  private async endAssignments(residentId: ResidentId): Promise<number> {
     const org = mounted(this.ctx.get('org'), 'organization')
     const holds = (roleId: RoleId): boolean => org.assignments(roleId).some(assignment => assignment.until === undefined
       && assignment.member.kind === 'agent' && assignment.member.resident === residentId)
+    let ended = 0
     for (const circle of org.circles(true)) {
       for (const role of org.roles(circle.id)) {
         if (!holds(role.id)) continue
         await org.endAssignment(role.id, () => {
           if (!holds(role.id)) throw new Error(`role '${role.id}' changed members while its agent was being archived`)
         })
+        ended++
       }
     }
+    return ended
   }
 
   /**
@@ -366,11 +442,24 @@ export class AgentLifecycle {
     return mounted(this.ctx.get('residentControls'), 'revocation')
   }
 
-  /** Record the actor's own decision as the Inbox approval the charter resolvers verify. */
+  /**
+   * Record the Inbox approval the charter resolvers verify. A human actor's own decision is the approval. An agent
+   * actor's operation was already authorized by its workforce autonomy: a member approved the call at L2, or the
+   * agent's L3 grant covers it. The approval is then a brief from the agent to the accountable owner, which the
+   * Inbox keeps with the trigger, and the resolver accepts it only while the agent's charter still grants that level.
+   */
   private async approve(actor: AgentActor, trigger: string, title: string): Promise<ApprovalRef> {
     const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
     const human = { kind: 'human' as const, principal: actor.principal }
     actor.recheck()
+    if (actor.origin.kind === 'agent') {
+      const item = await inbox.post({
+        kind: 'brief', from: { kind: 'agent', resident: actor.origin.resident }, to: [actor.principal], title,
+        body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
+      })
+      const posted = mounted(inbox.audit(item.id).find(entry => entry.action === 'posted'), 'approval')
+      return { ...human, at: new Date(posted.at), requestId: item.id }
+    }
     const item = await inbox.post({
       kind: 'draft', from: human, to: [actor.principal], title, body: trigger,
       section: AGENT_APPROVAL_SECTION, basis: { trigger },
@@ -381,6 +470,41 @@ export class AgentLifecycle {
     })
     const decision = mounted(inbox.audit(item.id).find(entry => entry.action === 'approved'), 'approval')
     return { ...human, at: new Date(decision.at), requestId: item.id }
+  }
+
+  /** The permissions an agent origin may hand out: its own. A human origin has no ceiling. */
+  private ceilingOf(actor: AgentActor): Readonly<Record<string, AgentPluginPermission>> | undefined {
+    if (actor.origin.kind === 'human') return undefined
+    const capabilities = this.requireResident(actor.origin.resident).charter.capabilities
+    return capabilities === undefined ? {} : resolvePluginPermissions(capabilities)
+  }
+
+  /** Refuse a permission above the creating agent's own, so nobody grants more than they hold. */
+  private requireWithinCeiling(actor: AgentActor, requested: Readonly<Record<string, AgentPluginPermission>>): void {
+    const ceiling = this.ceilingOf(actor)
+    if (ceiling === undefined) return
+    const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
+    for (const [id, permission] of Object.entries(requested)) {
+      const held = Object.hasOwn(ceiling, id) ? ceiling[id] : undefined
+      if (held === undefined || level(permission) > level(held)) {
+        throw invalidAgent('pluginPermissions', `'${id}' cannot be granted '${permission}': the creating agent does not hold that much`, id)
+      }
+    }
+  }
+
+  /** An agent origin may only change an agent whose current permissions are inside its own. */
+  private requireTargetWithinCeiling(actor: AgentActor, target: ResidentView): void {
+    const ceiling = this.ceilingOf(actor)
+    if (ceiling === undefined) return
+    const held = target.charter.capabilities === undefined ? {} : resolvePluginPermissions(target.charter.capabilities)
+    try {
+      this.requireWithinCeiling(actor, held)
+    } catch (error: unknown) {
+      if (error instanceof RemoteError && error.code === 'resident-profile/invalid-agent') {
+        throw forbidden('the agent holds permissions the acting agent does not')
+      }
+      throw error
+    }
   }
 
   private requireVacancy(actor: AgentActor, roleId: string, residentId: ResidentId, stored: boolean): void {
@@ -482,7 +606,7 @@ export class AgentLifecycle {
       domains: [],
       accountabilities: [],
       duties: [],
-      autonomy: { ...this.defaults.autonomy },
+      autonomy: currentAutonomy(this.defaults),
       budget: { dailyCostLimitUsd: this.defaults.dailyCostLimitUsd },
       scopes: [],
       escalation: [{ kind: 'human', principal: actor.principal }],

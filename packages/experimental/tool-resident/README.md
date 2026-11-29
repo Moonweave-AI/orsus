@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give a resident a tool to read its current charter. A call requires a live resident binding for the calling Session. The tool changes nothing.
+Give a resident a tool to read its current charter, and tools to create, configure, retire, and restore agents. A call requires a live resident binding for the calling Session. The charter tool changes nothing.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ Give a resident a tool to read its current charter. A call requires a live resid
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the tool package alongside the [resident registry](../resident/README.md) and the tool registry. The tool uses `ctx.residentCharters`. The package accepts no configuration.
+Mount the tool package alongside the [resident registry](../resident/README.md) and the tool registry. The charter tool uses `ctx.residentCharters`. The four lifecycle tools exist only while `ctx.autonomy` and `ctx.agentLifecycle` (from the [resident profile controller](../resident-profile-controller/README.md)) are both mounted. The package accepts no configuration.
 
 ```yaml
 - id: tool-resident
@@ -33,7 +33,7 @@ Mount the tool package alongside the [resident registry](../resident/README.md) 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The tool arguments carry no resident id. The registry uses the calling Agent's Session id to look up the durable resident thread and refuses unbound Sessions and archived residents. The tool returns compact JSON in the logged result.
+The tool arguments carry no resident id. The registry uses the calling Agent's Session id to look up the durable resident thread and refuses unbound Sessions and archived residents. The tool returns compact JSON in the logged result. The lifecycle tools are thin wrappers over `ctx.agentLifecycle`, attested as `write` under this package's plugin id, so an agent needs `ask` or `write` on this plugin to use them. Autonomy classifies them `workforce`: at L2 a member approves the call, and at L3 it runs and is reported.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -56,6 +56,16 @@ The current charter is returned in full. Its size depends on the charter fields.
 #### KV Cache effect
 
 The result appends to the Session and leaves existing messages intact.
+
+### Create, configure, retire, and restore agents
+
+#### What the model sees
+
+`agent_create`, `agent_configure`, `agent_retire`, and `agent_restore` each take a `requestId`. Creation and configuration list `plugins` as `{ id, permission }` entries that may not exceed the caller's own permissions, and the request carries no role, autonomy, or budget. `agent_retire` returns what was revoked, and `agent_restore` returns what must be granted again.
+
+#### Token effect
+
+Each result is compact JSON; a retire or restore lists a few items.
 
 ## Known Limitations and Deferred Work
 

@@ -31,7 +31,7 @@
 保存章程（`provision` 与 `amendCharter`）时，在记录 schema 接受之后进行校验：
 
 - `presetId` 必须是已注册的 agent 预设，每个写成 `{ skill }` 的 duty 流程必须能解析为技能，每个领域与范围授权必须指向存在的 Space 页面或项目图对象，每个升级对象必须是存在的人类成员或未归档的常驻 agent。修改只解析它所改字段中的引用。
-- `external-send`、`merge-deploy` 与 `spend` 不得超过 L2，`workforce` 不得超过 L1。这些上限是常量，不是配置。duty 的 `autonomy` 不得高于章程自主矩阵中的最高级别。
+- `external-send`、`merge-deploy` 与 `spend` 不得超过 L2，`workforce` 不得超过 L3。这些上限是常量，不是配置。duty 的 `autonomy` 不得高于章程自主矩阵中的最高级别。
 
 这两类问题会一并在一个 `CharterInvalid` 中报告，其 `issues` 为 `{ kind, path, message }` 列表。
 

@@ -66,7 +66,12 @@
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*"
+    "@moonweaveai/dsh-package-manifest": "workspace:*",
+    "@moonweaveai/dsh-experimental-objectives": "workspace:*",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-schedule": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -101,7 +106,12 @@
     "@moonweaveai/dsh-token-meter": "workspace:*",
     "@moonweaveai/dsh-tool-todo": "workspace:*",
     "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*"
+    "@moonweaveai/dsh-package-manifest": "workspace:*",
+    "@moonweaveai/dsh-experimental-objectives": "workspace:*",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-schedule": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-budget": {
@@ -135,6 +145,21 @@
       "optional": true
     },
     "@moonweaveai/dsh-app-boot": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-objectives": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-automations": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-space-chat": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-schedule": {
       "optional": true
     }
   },

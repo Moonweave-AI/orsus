@@ -10,7 +10,7 @@ The policy applies to calls whose Agent Session is bound to a resident through `
 
 ## Action classes and levels
 
-`ActionClass` and `AutonomyLevel` (L0 to L4) belong to the [resident subsystem](resident.md); the policy caps (external send, merge/deploy, spend at L2; workforce and charter changes at L1) are enforced when a charter is saved, not here.
+`ActionClass` and `AutonomyLevel` (L0 to L4) belong to the [resident subsystem](resident.md); the policy caps (external send, merge/deploy, spend at L2; workforce changes at L3) are enforced when a charter is saved, not here.
 
 A class comes from the first match among dynamic classifiers, declarations (`declare`), and built-in mappings. The built-ins cover file writes (`write`, `edit`, `str_replace_editor`), shell commands (`bash`, `pwsh`), read tools, and `todo_write`. Anything else, including an MCP tool whose server declares no class, is `external-send`.
 

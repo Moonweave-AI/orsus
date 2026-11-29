@@ -106,22 +106,38 @@ function verifyApproval(
   const inbox = ctx.humanInbox
   const item = inbox.get(InboxItemId(approval.requestId))
   if (item === undefined) return undefined
-  // Every grant this resolver accepts needs the organization owner, so a persona editor cannot change a charter.
+  // Every grant this resolver accepts needs the organization owner or an admin, so a persona editor cannot change a charter.
   if (item.section !== AGENT_APPROVAL_SECTION) return undefined
-  if (item.state !== 'approved' || !item.to.includes(approval.principal)
-    || !inbox.audit(item.id).some(entry => entry.action === 'approved' && entry.actor.kind === 'human'
-      && entry.actor.principal === approval.principal && entry.at === approval.at.getTime())) return 'request-not-granted'
-  if (!agentApproval(ctx, item, item.basis.trigger ?? '', persona, approval.principal, approvedPage)) {
+  const granted = item.from.kind === 'agent'
+    ? postedByStandingAgent(ctx, item, approval)
+    : item.state === 'approved' && item.to.includes(approval.principal)
+      && inbox.audit(item.id).some(entry => entry.action === 'approved' && entry.actor.kind === 'human'
+        && entry.actor.principal === approval.principal && entry.at === approval.at.getTime())
+  if (!granted) return 'request-not-granted'
+  if (!agentApproval(item, item.basis.trigger ?? '', persona, approval.principal, approvedPage, ctx)) {
     return 'request-not-granted'
   }
-  return ownerVerdict(ctx, approval.principal, persona)
+  return managerVerdict(ctx, approval.principal, persona)
 }
 
-/** Only the deciding human's own request counts, and only for the operation it names while that operation applies. */
+/**
+ * An agent's operation counts when its brief to the accountable owner was posted by that agent, and the agent still
+ * holds a workforce autonomy of L2 or more: a member approved the call at L2, and L3 acts and reports.
+ */
+function postedByStandingAgent(ctx: Context, item: HumanInboxItem, approval: ApprovalRef): boolean {
+  if (item.kind !== 'brief' || item.from.kind !== 'agent' || !item.to.includes(approval.principal)) return false
+  const creator = item.from.resident
+  const resident = ctx.residents.get(creator)
+  if (resident === undefined || resident.state === 'archived' || resident.charter.autonomy.workforce < 2) return false
+  return ctx.humanInbox.audit(item.id).some(entry => entry.action === 'posted' && entry.actor.kind === 'agent'
+    && entry.actor.resident === creator && entry.at === approval.at.getTime())
+}
+
+/** Only the request of the deciding human or of the standing agent counts, and only for the operation it names. */
 function agentApproval(
-  ctx: Context, item: HumanInboxItem, trigger: string, persona: PageRef, principal: string, approvedPage: ApprovedAgentPage,
+  item: HumanInboxItem, trigger: string, persona: PageRef, principal: string, approvedPage: ApprovedAgentPage, ctx: Context,
 ): boolean {
-  if (item.kind !== 'draft' || item.from.kind !== 'human' || item.from.principal !== principal) return false
+  if (item.from.kind === 'human' && (item.kind !== 'draft' || item.from.principal !== principal)) return false
   const update = AGENT_UPDATE_TRIGGER.exec(trigger)
   if (update !== null) {
     const resident = ctx.residents.get(ResidentId(String(update[1])))
@@ -154,7 +170,8 @@ function permitsPageAction(registry: SpaceRegistry, id: string, principal: strin
   }
 }
 
-function ownerVerdict(ctx: Context, principal: string, persona: PageRef): ApprovalVerdict {
+/** The organization owner, or an admin of the organization's Space, may decide a lifecycle approval. */
+function managerVerdict(ctx: Context, principal: string, persona: PageRef): ApprovalVerdict {
   const registry = ctx.spaceRegistry
   const human = registry.getPrincipal(principal)
   if (human?.kind !== 'local-user' && human?.kind !== 'account') return 'not-human'
@@ -162,8 +179,9 @@ function ownerVerdict(ctx: Context, principal: string, persona: PageRef): Approv
   if (membership?.status !== 'active') return 'not-a-member'
   const binding = ctx.get('localOrganizationSpace')
   const owner = binding?.readOwner()
-  if (membership.role !== 'owner' || (binding !== undefined && (owner?.spaceId !== persona.spaceId
-    || owner.principalId !== principal))) return 'not-an-editor'
+  if (membership.role !== 'owner' && membership.role !== 'admin') return 'not-an-editor'
+  if (binding !== undefined && (owner?.spaceId !== persona.spaceId
+    || (membership.role === 'owner' && owner.principalId !== principal))) return 'not-an-editor'
   const page = registry.getPage(persona.pageId)
   if (page?.spaceId !== persona.spaceId || page.lifecycle !== 'active') return 'not-an-editor'
   return permitsPageAction(registry, persona.pageId, principal, 'write') ? 'accepted' : 'not-an-editor'

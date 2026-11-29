@@ -118,10 +118,12 @@ Every save validates the charter after the stored record schemas accept it. A ch
 | Each duty `procedure` written as a `{ skill }` resolves to a skill | `unknown-skill` |
 | Each domain and each scope grant names an existing Space page or project-graph object | `unknown-scope` |
 | Each escalation target is an existing human member or a non-archived resident | `unknown-member` |
-| `external-send`, `merge-deploy`, and `spend` stay at L2 or below, and `workforce` at L1 or below | `autonomy-cap` |
+| `external-send`, `merge-deploy`, and `spend` stay at L2 or below, and `workforce` at L3 or below | `autonomy-cap` |
 | A duty's `autonomy` is no higher than the highest level in the charter's autonomy matrix | `duty-autonomy` |
 
 An amendment resolves only the references in fields it changes, so a skill that was removed later does not block an unrelated edit; caps are checked on the whole charter.
+
+`AUTONOMY_VECTORS` names two complete autonomy matrices, `ask-for-sensitive` and `full`, each at or below the caps; `autonomyVectorOf` names the vector a matrix equals. Neither vector lets an agent spend. `full` runs workforce changes at L3, so each is acted on and reported.
 
 `autonomy`, `budget`, `scopes`, and `escalation` are protected fields. An amendment that changes one without an `approval` rejects with `CharterApprovalRequired`, whose `fields` names the protected fields; a field re-sent with its current value counts as unchanged. Any approval, whether the operation needs it or not (`provision` and `archive` always do), is judged against the resident's current persona page: only a human member with editor rights on that page, whose approval request was granted, is accepted. Otherwise the call rejects with `CharterApprovalRejected`, whose `verdict` is `not-a-member`, `not-human`, `not-an-editor`, or `request-not-granted`. A resident cannot satisfy this: the approval resolver must answer `not-human` for agent and automation principals.
 
