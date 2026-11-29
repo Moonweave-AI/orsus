@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import { Context, Service } from '@moonweaveai/cordis'
-import { TypertRemoteService, Remote, RemoteError, principalOf } from '@moonweaveai/dsh-typert-protocol'
+import { TypertRemoteService, Remote, RemoteError, principalOf, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { delegationDepthOf } from '@moonweaveai/dsh-subagent'
 import type { SessionId } from '@moonweaveai/dsh-session'
@@ -20,7 +20,8 @@ import {
 import type {
   DeliveryRetentionBounds, ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleDeleteRequest, ScheduleDeleteResult,
   ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleFormCreateRequest, ScheduleListRequest, SchedulePauseRequest,
-  SchedulePauseResult, ScheduleRecord, ScheduleReminderTargets, ScheduleRunNowRequest, ScheduleRunNowResult, ScheduleTrashRequest,
+  SchedulePauseResult, ScheduleRecord, ScheduleReminderPolicy, ScheduleReminderTargets, ScheduleRunNowRequest, ScheduleRunNowResult,
+  ScheduleTrashRequest,
   ScheduleUpdateRequest, ScheduleUpdateResult, SubagentSessionError,
 } from './types.ts'
 
@@ -113,6 +114,7 @@ export class ScheduleService extends TypertRemoteService {
 
   /** Resolved retention bounds shared with the runtime that appends acknowledgments. */
   private readonly retention: DeliveryRetentionBounds
+  private readonly reminderPolicies = new Set<ScheduleReminderPolicy>()
   private readonly ready: Promise<Domain<typeof scheduleDomain>>
   private readonly initialized: PromiseLike<unknown>
   private chain: Promise<unknown> = Promise.resolve()
@@ -247,7 +249,8 @@ export class ScheduleService extends TypertRemoteService {
   async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord> {
     if (principalOf(this.ctx.invocation) !== undefined) throw formUnavailable()
     try {
-      return await this.createTask(request.sessionId, { ...request.schedule, review_required: false }, signal, true, request.reminder)
+      const reminder = request.reminder === undefined ? undefined : this.policedReminder(request.reminder, this.ctx.invocation)
+      return await this.createTask(request.sessionId, { ...request.schedule, review_required: false }, signal, true, reminder)
     } catch (error) {
       if (error instanceof ScheduleInputError) throw new RemoteError('gateway/bad-request', error.message, {})
       throw error
@@ -530,6 +533,8 @@ export class ScheduleService extends TypertRemoteService {
    */
   @Remote('update')
   async update(request: ScheduleUpdateRequest, signal?: AbortSignal): Promise<ScheduleUpdateResult> {
+    const supplied = request.reminder === undefined || request.reminder === null
+      ? request.reminder : this.policedReminder(request.reminder, this.ctx.invocation)
     return this.serialize<ScheduleUpdateResult>(async () => {
       const refusal = this.reminderTargetRefusal(request.sessionId)
       if (refusal !== undefined) return refusal
@@ -543,7 +548,7 @@ export class ScheduleService extends TypertRemoteService {
       const result = resolveScheduleUpdate(current.record, request.expected, request.change, Date.now(), request)
       if (!('record' in result)) return result
       const { reminder: kept, ...rest } = current
-      const reminder = request.reminder === undefined ? kept : request.reminder === null ? undefined : checkedReminder(request.reminder)
+      const reminder = supplied === undefined ? kept : supplied === null ? undefined : supplied
       const reminderChanged = !isDeepStrictEqual(reminder, kept)
       if (!result.updated && !reminderChanged) return result
       await tasks.put(request.id, { ...rest, record: result.record, ...(reminder === undefined ? {} : { reminder }) })
@@ -643,6 +648,28 @@ export class ScheduleService extends TypertRemoteService {
       }
       if (failure !== undefined) throw failure
     })
+  }
+
+  /**
+   * Add a check on the sender and recipients of reminders that a Remote caller sets. Every registered policy must accept.
+   * @param policy - returns a refusal message or `undefined`.
+   * @returns removes the policy.
+   */
+  registerReminderPolicy(policy: ScheduleReminderPolicy): () => void {
+    this.reminderPolicies.add(policy)
+    return () => { this.reminderPolicies.delete(policy) }
+  }
+
+  /** Validate reminder targets, then apply every registered policy. */
+  private policedReminder(
+    reminder: ScheduleReminderTargets, invocation: RemoteInvocation | undefined,
+  ): ReturnType<typeof checkedReminder> {
+    const checked = checkedReminder(reminder)
+    for (const policy of this.reminderPolicies) {
+      const refusal = policy(checked, invocation)
+      if (refusal !== undefined) throw new RemoteError('schedule/reminder-refused', refusal, {})
+    }
+    return checked
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {

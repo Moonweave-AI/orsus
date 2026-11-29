@@ -33,6 +33,17 @@ async function boot(config: Parameters<typeof Config>[0] = {}) {
   return { ctx, clock, resident, author, post }
 }
 
+/** Mount a minimal organization Space whose members have the given roles. */
+function organization(ctx: Context, members: Record<string, 'owner' | 'admin' | 'member'>): (next: Record<string, 'owner' | 'admin' | 'member'>) => void {
+  let current = members
+  ctx.provide('organizationPagesSpace', 'org')
+  ctx.provide('spaceRegistry', {
+    listSpaces: () => [],
+    listMembers: () => Object.entries(current).map(([principalId, role]) => ({ principalId, role, status: 'active' })),
+  } as never)
+  return (next) => { current = next }
+}
+
 const question = { id: 'q1', question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }] }
 const answerOf: AskUserQuestionAnswer = { answers: [{ id: 'q1', selected: ['Yes'] }] }
 
@@ -187,8 +198,8 @@ it('logs a failed note delivery without undoing the decision', async () => {
 })
 
 it('mirrors an ordinary Session approval, settles it from the Session outcome, and refuses an inbox decision', async () => {
-  const { ctx, clock } = await boot()
-  void clock
+  const { ctx } = await boot()
+  organization(ctx, { alice: 'owner', bob: 'admin' })
   let release: (outcome: ApprovalOutcome) => void = () => {}
   ctx.on('approval/request', () => new Promise<ApprovalOutcome>((resolve) => { release = resolve }))
   const agent = await ctx.agentLoop.create(SessionId('ordinary'), { provider: 'mock', model: 'mock' })
@@ -203,6 +214,7 @@ it('mirrors an ordinary Session approval, settles it from the Session outcome, a
     basis: { trigger: 'session-approval:c1' },
   })
   await expect(ctx.humanInbox.decide(item.id, 'approved', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  expect(ctx.humanInbox.list('bob', undefined, { limit: 5 }).total).toBe(0)
   release('allowed-once')
   await expect(pending).resolves.toBe('allowed-once')
   await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
@@ -212,6 +224,7 @@ it('mirrors an ordinary Session approval, settles it from the Session outcome, a
 
 it('settles a mirrored approval as rejected, expired on cancel, and expired when the answerer throws', async () => {
   const { ctx } = await boot()
+  organization(ctx, { alice: 'owner' })
   const outcomes: (() => Promise<ApprovalOutcome>)[] = []
   ctx.on('approval/request', () => outcomes.shift()?.() ?? Promise.resolve('unavailable'))
   const agent = await ctx.agentLoop.create(SessionId('ordinary-2'), { provider: 'mock', model: 'mock' })
@@ -251,6 +264,7 @@ it('does not mirror without approvers and skips a pressured reason', async () =>
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
   const some = await boot()
+  organization(some.ctx, { alice: 'owner' })
   const warn = vi.spyOn(some.ctx.logger, 'warn').mockImplementation(() => {})
   some.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
   const other = await some.ctx.agentLoop.create(SessionId('pressured'), { provider: 'mock', model: 'mock' })
@@ -261,8 +275,9 @@ it('does not mirror without approvers and skips a pressured reason', async () =>
   other.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
-it('mirrors a user question, settles it with the answer, and keeps a timed-out question open', async () => {
+it('mirrors a user question to its Session principal only, settles it without the answer text, and keeps a timed-out question open', async () => {
   const { ctx } = await boot()
+  organization(ctx, { alice: 'owner', bob: 'admin' })
   await ctx.plugin(UserQuestions)
   const answers: (() => Promise<AskUserQuestionAnswer>)[] = []
   ctx.on('user-questions/request', () => answers.shift()?.() ?? Promise.reject(new Error('no answer')))
@@ -274,7 +289,9 @@ it('mirrors a user question, settles it with the answer, and keeps a timed-out q
   await expect(ask()).resolves.toEqual(answerOf)
   const [first] = ctx.humanInbox.list('alice', 'questions', { limit: 5 }).items
   await vi.waitFor(() => { expect(ctx.humanInbox.get(first!.id)?.state).toBe('done') })
-  expect(ctx.humanInbox.get(first!.id)).toMatchObject({ kind: 'question', mirrored: true, title: 'Ship it?', question: { answer: answerOf } })
+  expect(ctx.humanInbox.get(first!.id)).toMatchObject({ kind: 'question', mirrored: true, title: 'Ship it?' })
+  expect(ctx.humanInbox.get(first!.id)?.question?.answer).toBeUndefined()
+  expect(ctx.humanInbox.list('bob', undefined, { limit: 5 }).total).toBe(0)
 
   answers.push(() => Promise.reject(new Error('aborted')))
   await expect(ask()).rejects.toThrow('aborted')
@@ -284,7 +301,25 @@ it('mirrors a user question, settles it with the answer, and keeps a timed-out q
   await expect(ask(true)).rejects.toThrow('timeout')
   const open = ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['open'] }).items
   expect(open).toHaveLength(1)
-  expect(open[0]).toMatchObject({ toolCall: { callId: 'call-9', toolName: 'ask_user_question' } })
+  expect(open[0]).toMatchObject({ toolCall: { callId: 'call-9', toolName: 'ask_user_question' }, to: ['alice'] })
+  const bridge = vi.fn(() => true)
+  await expect(ctx.humanInbox.answerQuestion(open[0]!.id, answerOf, bob, bridge)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  expect(bridge).not.toHaveBeenCalled()
+  await ctx.humanInbox.answerQuestion(open[0]!.id, answerOf, alice, bridge)
+  expect(bridge).toHaveBeenCalledTimes(1)
+})
+
+it('does not mirror an ordinary Session without exactly one active organization owner', async () => {
+  const { ctx } = await boot()
+  await ctx.plugin(UserQuestions)
+  ctx.on('user-questions/request', () => Promise.resolve(answerOf))
+  const agent = await ctx.agentLoop.create(SessionId('solo'), { provider: 'mock', model: 'mock' })
+  const setMembers = organization(ctx, {})
+  await ctx.userQuestions.ask({ questions: [question], agent })
+  setMembers({ alice: 'owner', carol: 'owner', bob: 'admin' })
+  await ctx.userQuestions.ask({ questions: [question], agent })
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+  expect(ctx.humanInbox.list('carol', undefined, { limit: 5 }).total).toBe(0)
 })
 
 it('refuses an agent actor on a question and an action, and records a plan-review question intent', async () => {
@@ -306,7 +341,7 @@ it('ignores a mirror settlement for an item that is not an open mirror', async (
   const provider = ctx.humanInbox as HumanInboxProvider
   const plain = await post({ kind: 'approval' })
   await provider.settleMirroredApproval(plain.id, 'allowed-once')
-  await provider.settleMirroredQuestion(plain.id, undefined)
+  await provider.settleMirroredQuestion(plain.id, false)
   expect(ctx.humanInbox.get(plain.id)?.state).toBe('open')
 })
 
@@ -340,6 +375,7 @@ it('addresses a resident question to its charter humans and falls back when the 
 
 it('does not mirror a question without an agent or without recipients, and survives a failing post', async () => {
   const { ctx } = await boot()
+  organization(ctx, { alice: 'owner' })
   await ctx.plugin(UserQuestions)
   ctx.on('user-questions/request', () => Promise.resolve(answerOf))
   await expect(ctx.userQuestions.ask({ questions: [question] })).resolves.toEqual(answerOf)
@@ -360,6 +396,7 @@ it('does not mirror a question without an agent or without recipients, and survi
 
 it('logs an unexpected mirror failure and a failing settlement without changing the Session answer', async () => {
   const { ctx } = await boot()
+  organization(ctx, { alice: 'owner' })
   const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
   ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
   const agent = await ctx.agentLoop.create(SessionId('ordinary-3'), { provider: 'mock', model: 'mock' })

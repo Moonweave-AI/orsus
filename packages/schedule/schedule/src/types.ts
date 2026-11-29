@@ -6,6 +6,7 @@
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { MessageId } from '@moonweaveai/dsh-llm/brand'
 import type { Branded } from '@moonweaveai/dsh-brand'
+import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import type {} from '@moonweaveai/dsh-session/types'
 // Type-only: the Workspace registry's archive-admission family map this plugin merges `schedule` into.
 import type {} from '@moonweaveai/dsh-workspace/types'
@@ -216,6 +217,14 @@ export interface ScheduleReminderTargets {
   /** Recipient principals, one to one hundred. */
   readonly to: readonly string[]
 }
+
+/**
+ * Check on the reminder targets of a Remote `createFromForm` or `update` call.
+ * @param reminder - the targets, already validated for shape.
+ * @param invocation - the Remote call that supplied them; `undefined` for trusted in-process code.
+ * @returns a plain-language refusal, or `undefined` to accept.
+ */
+export type ScheduleReminderPolicy = (reminder: ScheduleReminderTargets, invocation: RemoteInvocation | undefined) => string | undefined
 
 /** One acknowledged delivery of a task that has {@link ScheduleReminderTargets}. */
 export interface ScheduleReminderDelivery {
@@ -483,6 +492,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The caller or target Session is ineligible for the reminder form. */
     'schedule/form-unavailable': Record<string, never>
+    /** A registered {@link ScheduleReminderPolicy} refused the reminder sender or recipients. */
+    'schedule/reminder-refused': Record<string, never>
   }
 }
 

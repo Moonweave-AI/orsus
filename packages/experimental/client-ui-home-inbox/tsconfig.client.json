@@ -16,6 +16,7 @@
     "src/home/controller.ts",
     "src/inbox/authority.ts",
     "src/inbox/controller.ts",
+    "src/inbox/reminder-policy.ts",
     "src/planner/block-storage.ts",
     "src/planner/proposal-tool.ts",
     "src/planner/controller.ts"

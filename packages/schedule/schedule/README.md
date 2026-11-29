@@ -52,7 +52,7 @@ Pause keeps the task and saved records and disables the timer. Resuming a recurr
 
 A schedule proposal enters the catalog paused and survives a restart. Enable approves the stored task and starts scheduling under the usual resume rules. Discard moves the proposal to Trash with its approval requirement intact. The Host refuses edits, deletion, and Run now while approval is pending.
 
-The manual creation form writes through `schedule.createFromForm`. An owner selects an existing ordinary Session for delivery. The Host checks eligibility before writing the same durable reminder used by the model tools.
+The manual creation form writes through `schedule.createFromForm`. An owner selects an existing ordinary Session for delivery. The Host checks eligibility before writing the same durable reminder used by the model tools. `registerReminderPolicy(policy)` lets a plugin refuse the `reminder` sender or recipients of `createFromForm` and `update`; a refusal is the `schedule/reminder-refused` Remote error and writes nothing.
 
 Run now sends one reminder to the original Session. A recurring task keeps its next automatic target. A one-shot ends after delivery is durably acknowledged. The Host stores a request marker before enqueueing. If the final result cannot be confirmed, it blocks a repeated Run now until the task is replaced. An unconfirmed one-shot also stops its automatic timer. Check the original Session before replacing the task. These optional fields live in the Host task row and leave historical Session events unchanged.
 

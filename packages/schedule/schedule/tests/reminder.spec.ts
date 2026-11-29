@@ -79,3 +79,27 @@ it('announces a manual run and a due one-shot, and survives a failing listener',
   expect(seen.map(item => item.id)).not.toContain(plain.id)
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('reminder-delivered listener failed'))
 })
+
+it('applies registered reminder policies to a form create and an update, and stops after removal', async () => {
+  const test = await setup()
+  const { session } = agentFor(test.ctx, 'policy-session')
+  const schedule = { title: 'Check-in', prompt: 'Share your update', every_seconds: 3600 }
+  const seen: unknown[] = []
+  const remove = test.service.registerReminderPolicy((targets, invocation) => {
+    seen.push([targets, invocation])
+    return targets.from === 'ada' ? undefined : 'Only ada may send reminders.'
+  })
+  await expect(test.service.createFromForm({ sessionId: session.id, schedule, reminder: { from: 'eve', to: ['bob'] } }))
+    .rejects.toMatchObject({ code: 'schedule/reminder-refused', message: 'Only ada may send reminders.' })
+  expect(await test.service.catalog()).toEqual([])
+  const record = await test.service.createFromForm({ sessionId: session.id, schedule, reminder })
+  expect(seen[0]).toEqual([{ from: 'eve', to: ['bob'] }, undefined])
+  const request = { sessionId: session.id, id: record.id, expected: record }
+  await expect(test.service.update({ ...request, reminder: { from: 'eve', to: ['dee'] } }))
+    .rejects.toMatchObject({ code: 'schedule/reminder-refused' })
+  expect((await test.service.catalog())[0]?.reminder).toEqual(reminder)
+  remove()
+  const accepted = await test.service.update({ ...request, reminder: { from: 'eve', to: ['dee'] } })
+  expect(accepted).toMatchObject({ updated: true })
+  expect((await test.service.catalog())[0]?.reminder).toEqual({ from: 'eve', to: ['dee'] })
+})
