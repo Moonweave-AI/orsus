@@ -75,16 +75,16 @@ function fixture(options: Options = {}) {
   const spaceChat = {
     channels: vi.fn(() => options.channels ?? [chatChannel()]),
     channel: vi.fn(() => 'channel' in options ? options.channel : chatChannel()),
-    messages: vi.fn(() => options.messages ?? []),
+    messages: vi.fn((_channelId: string): readonly object[] => options.messages ?? []),
     unreadCounts: vi.fn(() => new Map([['chan-1', 3]])),
     directs: vi.fn(() => options.directs ?? []),
     preferences: vi.fn(() => new Map()),
     latestMessages: vi.fn(() => new Map()),
-    handoffs: vi.fn(() => []),
-    sessionLinks: vi.fn(() => []),
+    handoffs: vi.fn((_channelId: string): readonly object[] => []),
+    sessionLinks: vi.fn((): readonly object[] => []),
     linkSession: vi.fn(),
     groupLimits: vi.fn(() => ({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 })),
-    deletedGroups: vi.fn(() => []),
+    deletedGroups: vi.fn((): readonly object[] => []),
     leaveGroup: vi.fn(),
     deleteGroup: vi.fn(),
     restoreGroup: vi.fn(),
@@ -953,7 +953,7 @@ describe('group lifecycle, message actions, and routing', () => {
     expect(first.items).toHaveLength(30)
     expect(first.items.every(item => item.channelId === 'chan-1')).toBe(true)
     expect(first).toMatchObject({ hasMore: true, next: { createdAt: 5, messageId: 'n05' } })
-    const second = await controller.searchMessages({ query: 'release', channelId: 'chan-1', before: first.next }, signal())
+    const second = await controller.searchMessages({ query: 'release', channelId: 'chan-1', before: first.next! }, signal())
     expect(second).toMatchObject({ hasMore: false })
     expect(second.items.map(item => item.messageId)).toEqual(['n04', 'n03', 'n02', 'n01', 'n00'])
     const tie = await controller.searchMessages({ query: 'release', channelId: 'chan-1', before: { createdAt: 5, messageId: 'n06' } }, signal())

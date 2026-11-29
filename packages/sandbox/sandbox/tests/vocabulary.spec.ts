@@ -40,7 +40,7 @@ describe('SandboxProvider', () => {
   it('reports Host-secret protection absent unless a provider says it applies it', async () => {
     class UnprotectingProvider extends SandboxProvider {
       override confine(argv: readonly string[]): Promise<ConfinedArgv> {
-        return Promise.resolve({ argv: [...argv], enforcement: 'full' })
+        return Promise.resolve({ argv: [...argv], enforcement: 'full', denialSignatures: [], runnerFailureRules: [] })
       }
     }
     const ctx = new Context()

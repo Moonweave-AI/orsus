@@ -169,6 +169,8 @@ export function SpacePageActivity({ snapshot, pageId, avatars, t, openPage }: Pi
     action: receipt.operation, at: receipt.createdAt,
     detail: `${receipt.status}: ${receipt.items.filter(item => item.targetId === pageId).map(item => item.message).join(' · ')}`,
     target: null,
+    result: receipt.status === 'denied' ? 'denied' : receipt.status === 'failed' ? 'refused' : 'applied',
+    undoable: false,
   }))
   return <div className={css.feed}>
     {items.length === 0 ? <p className={css.empty}>{t('teams.noActivity')}</p> : <ActivityRows items={items} precedingDay={null}

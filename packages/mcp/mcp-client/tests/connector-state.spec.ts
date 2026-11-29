@@ -195,7 +195,7 @@ describe('testMcpServer', () => {
   })
 
   it('closes an unattached transport and tolerates a failing close', async () => {
-    mockConnect.mockImplementationOnce(function (this: { transport?: object }) {
+    mockConnect.mockImplementationOnce(function (this: { transport?: object | undefined }) {
       this.transport = undefined
       return Promise.reject(new Error('early'))
     })

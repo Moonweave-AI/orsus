@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { KeyResultView, Objective, ObjectiveBindingResolver, ObjectiveCheckIn, ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { Config, GoalsController } from '../src/goals/controller.ts'
 import { hostNode } from './support.host.ts'
 
@@ -25,7 +26,7 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   ])
   ctx.provide('residents', { list: residents } as never)
   const root = hostNode()
-  const objective = vi.fn(() => root.objective)
+  const objective = vi.fn((): Objective | undefined => root.objective)
   const keyResult = vi.fn(() => root.keyResults[0])
   const recordValue = vi.fn(async () => ({ id: 'result-1' }))
   const createObjective = vi.fn(async () => ({ id: 'new-1' }))
@@ -39,7 +40,7 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   const removeCheckIn = vi.fn(async () => undefined)
   const objectives = vi.fn((): Objective[] => [])
   const progress = vi.fn(() => 0.25)
-  const keyResults = vi.fn(() => [] as KeyResultView[])
+  const keyResults = vi.fn((): readonly KeyResultView[] => [])
   ctx.provide('objectives', {
     registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
     updateObjective, removeObjective, checkIns, checkIn, postCheckIn, publishCheckIn, removeCheckIn, objectives, progress, keyResults,
@@ -396,7 +397,7 @@ describe('Goals participants', () => {
 
 describe('Goals check-ins', () => {
   const ada = { kind: 'human', principal: 'ada' } as const
-  const scout = { kind: 'agent', resident: 'scout' } as const
+  const scout = { kind: 'agent', resident: ResidentId('scout') } as const
   const open = (extra: Partial<Objective> = {}): Objective => ({
     ...hostNode().objective, owner: ada, state: 'active', participants: [scout, { kind: 'human', principal: 'bo' }], ...extra,
   }) as Objective
@@ -414,8 +415,10 @@ describe('Goals check-ins', () => {
     const node = (await owner.controller.getTree(signal())).roots[0]
     expect(node).toMatchObject({ canCheckIn: true })
     expect(node?.checkIns.map(({ id, removable, publishable, draft }) => ({ id, removable, publishable, draft }))).toEqual([
-      { id: 'mine', removable: true }, { id: 'agent', removable: true }, { id: 'draft', removable: true, publishable: true, draft: true },
-    ].map(entry => ({ removable: undefined, publishable: undefined, draft: undefined, ...entry })))
+      { id: 'mine', removable: true, publishable: undefined, draft: undefined },
+      { id: 'agent', removable: true, publishable: undefined, draft: undefined },
+      { id: 'draft', removable: true, publishable: true, draft: true },
+    ])
     expect(node?.checkIns[1]?.author).toMatchObject({ kind: 'agent', id: 'scout', name: 'Scout' })
 
     const guest = fixture({ role: 'guest', roots: [base] })

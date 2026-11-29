@@ -23,7 +23,7 @@ const COMMIT = '0123456789abcdef0123456789abcdef01234567'
 
 function release(name: string, version: string, fields: Partial<MarketListingVersion> = {}): MarketListingVersion {
   return {
-    version, publishTimestamp: 1790476800, source: { type: 'npm' }, engines: {},
+    version, publishTimestamp: 1790476800, source: { type: 'npm' }, engines: {}, osSupported: true, trust: 'unsigned', riskTags: [],
     install: { spec: `${name}@${version}` }, compatibility: { compatible: true }, ...fields,
   }
 }

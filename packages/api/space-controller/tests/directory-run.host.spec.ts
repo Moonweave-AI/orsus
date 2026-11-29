@@ -14,6 +14,7 @@ import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import DataTree from '@moonweaveai/dsh-data-tree'
 import * as DataFiles from '@moonweaveai/dsh-data-files'
 import { SessionId } from '@moonweaveai/dsh-session'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
 import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
@@ -327,18 +328,20 @@ it('refuses a tool call when the stored run no longer names this Session or its 
   const { run } = await f.start()
   await expect.poll(() => f.adapter.requests.length).toBe(1)
   const agent = f.ctx.agents.get(SessionId(`scout-run-${run.id}`))!
-  const tool = f.ctx.tools.get('space_list', agent)!
   expect(f.ctx.tools.get('space_run_status', agent)!.presentCall?.({ phase: 'waiting', message: 'Need input' }))
     .toMatchObject({ title: 'Update task', details: 'Need input' })
-  const call = () => tool.execute({}, { agent, signal: new AbortController().signal })
-  await expect(call()).resolves.toBeDefined()
+  let calls = 0
+  const call = () => f.ctx.tools.execute({ agent, callId: ToolCallId(`space-list-${++calls}`), name: 'space_list', arguments: {},
+    signal: new AbortController().signal })
+  const refusal = async () => JSON.stringify((await call()).content)
+  expect((await call()).isError).not.toBe(true)
   const current = f.space.getRun(run.id)
   const stored = vi.spyOn(f.space, 'getRun').mockReturnValueOnce({ ...current, sessionId: 'another' })
-  await expect(call()).rejects.toThrow('this task run belongs to another session')
+  expect(await refusal()).toContain('this task run belongs to another session')
   stored.mockRestore()
   const getRunWorkSet = f.space.getRunWorkSet.bind(f.space)
   vi.spyOn(f.space, 'getRunWorkSet').mockImplementation(id => ({ ...getRunWorkSet(id), authorizedBy: null }))
-  await expect(call()).rejects.toThrow('the run is no longer authorized')
+  expect(await refusal()).toContain('the run is no longer authorized')
 })
 
 it('needs an explanation for every report and keeps a waiting run open to resume', async () => {

@@ -34,7 +34,7 @@ import css from './SpaceDocumentBlocks.module.css'
 
 interface Props extends ProjectMentionProps {
   readonly block: SpaceBlock
-  readonly pages: readonly { id: string; title: string; headRevisionId: string; kind: PageRecord['kind'] }[]
+  readonly pages: readonly { id: string; title: string; headRevisionId: string; kind: PageRecord['kind']; organizationRole?: PageRecord['organizationRole'] }[]
   readonly agents: readonly { id: string; name: string; pageId: string }[]
   readonly revisions: readonly { id: string; blocks: readonly SpaceBlock[] }[]
   readonly locked: boolean

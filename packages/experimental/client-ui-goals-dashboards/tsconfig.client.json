@@ -47,6 +47,7 @@
     { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
     { "path": "../../typert/protocol" },
+    { "path": "../automations" },
     { "path": "../objectives" },
     { "path": "../../util/crypto" },
     { "path": "../../util/values" },

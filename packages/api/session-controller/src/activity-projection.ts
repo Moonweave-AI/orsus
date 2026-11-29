@@ -47,7 +47,7 @@ function applySessionActivity(state: SessionActivityState, event: SessionEvent):
 export const sessionActivityProjectionDefinition = {
   key: 'sessionActivity',
   stateSchema,
-  init: () => ({ turnOpen: false, approvals: [] }),
+  init: (): SessionActivityState => ({ turnOpen: false, approvals: [] }),
   apply: applySessionActivity,
   wire: {
     viewSchema,

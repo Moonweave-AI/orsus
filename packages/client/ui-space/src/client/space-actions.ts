@@ -84,6 +84,7 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     closeProjectFile: store.projects.closeProjectFile.bind(store.projects),
     cancelProjectClose: store.projects.cancelProjectClose.bind(store.projects),
     confirmProjectClose: store.projects.confirmProjectClose.bind(store.projects),
+    followProjectMove: store.projects.followProjectMove.bind(store.projects),
     adopt: store.adopt.bind(store),
     trash: store.trash.bind(store),
     untrash: store.untrash.bind(store),

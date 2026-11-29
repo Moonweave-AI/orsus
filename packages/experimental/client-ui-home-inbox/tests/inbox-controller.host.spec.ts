@@ -1,7 +1,7 @@
 /** Host tests for the Inbox controller: authorization, section placement, and decisions audited by the inbox. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { HumanInboxItem, InboxChange, InboxChangeListener, InboxDecision, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { HumanInboxItem, InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { Config } from '../src/home/controller.ts'
@@ -180,7 +180,8 @@ function fixture(options: Options = {}) {
       .toSorted((left, right) => right.createdAt - left.createdAt)
     return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
   })
-  const decide = vi.fn(async (id: string, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean) => {
+  const decide = vi.fn(async (id: string, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean,
+    _scope?: InboxDecisionScope) => {
     await options.queuedDecision
     if (authorize?.() === false) throw named('InboxDecisionForbidden')
     const current = stored.get(id)

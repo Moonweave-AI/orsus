@@ -343,12 +343,13 @@ function relinkWorkspace(f: Fixture) {
 it('denies the publication once the linked root differs from the one the save started with', async () => {
   const f = await boot()
   const seen: unknown[] = []
+  const target: DataTarget = { sourceKind: 'files', scopeId: 'mount', objectId: 'root' }
   duringApply(f, async (access) => {
     const relinked = relinkWorkspace(f)
-    seen.push(await access.authorize?.())
-    expect(() => access.authorizeSync?.()).toThrow('The linked project changed while saving.')
+    seen.push(await access.authorize?.(target, 'write'))
+    expect(() => access.authorizeSync?.(target, 'write')).toThrow('The linked project changed while saving.')
     relinked.mockRestore()
-    seen.push(await access.authorize?.())
+    seen.push(await access.authorize?.(target, 'write'))
   })
   await save(f, 'Saved')
   expect(seen).toEqual([false, true])

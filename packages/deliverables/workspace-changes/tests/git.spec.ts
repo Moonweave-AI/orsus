@@ -181,19 +181,19 @@ describe('TurnRecorder', () => {
     const tempRoot = await scratchDir('dsh-git-store-', cleanups)
     const env = { git: gate, tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100, warn: (m: string) => { warnings.push(m) } }
     const disposed = new TurnRecorder(session, cwd, env)
-    disposed.start(1)
+    disposed.start(1, undefined)
     await new Promise(resolve => setTimeout(resolve, 5))
     const disposal = disposed.dispose()
     release(runnerGit)
     await disposal
-    disposed.start(2)
+    disposed.start(2, undefined)
     await disposed.settled()
     expect(warnings).toEqual([])
     expect(disposed.summary(1)).toBeUndefined()
 
     const { git: missing } = await runner(undefined, '/nonexistent/git-binary')
     const failing = new TurnRecorder(session, cwd, { ...env, git: Promise.resolve(missing) })
-    failing.start(1)
+    failing.start(1, undefined)
     await failing.settled()
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toContain('workspace-changes:')
@@ -207,13 +207,13 @@ describe('TurnRecorder', () => {
       warn: (m: string) => { throw new Error(m) },
     }
     const plain = new TurnRecorder(ctx.sessions.create(SessionId('plain'), { meta: { cwd: tempRoot } }), tempRoot, env)
-    plain.start(1)
+    plain.start(1, undefined)
     await plain.settled()
     await plain.dispose()
     const cwd = await scratchDir('dsh-recorder-repo-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     const repo = new TurnRecorder(ctx.sessions.create(SessionId('repo'), { meta: { cwd } }), cwd, env)
-    repo.start(1)
+    repo.start(1, undefined)
     await repo.settled()
     const [objects, ...others] = (await readdir(tempRoot)).filter(entry => entry.startsWith('dsh-workspace-changes-'))
     expect(others).toEqual([])
@@ -237,7 +237,7 @@ describe('TurnRecorder', () => {
     }
     const recorder = new TurnRecorder(session, cwd, env)
     startTurn(session, 1)
-    recorder.start(1)
+    recorder.start(1, undefined)
     await recorder.settled()
     await writeFile(join(cwd, 'tracked.txt'), 'one\ntwo\n')
     recorder.observe(toolCall(session, 1, 'bash', { command: 'x' }))

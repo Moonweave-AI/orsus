@@ -194,7 +194,7 @@ describe('Session side chat', () => {
 
 describe('sessionActivity projection', () => {
   const definition = sessionActivityProjectionDefinition
-  const fold = (events: readonly { type: string; data: unknown }[]) => events.reduce(
+  const fold = (events: readonly { type: string; data: unknown }[]) => events.reduce<ReturnType<typeof definition.init>>(
     (state, event) => definition.apply(state, event as SessionEvent),
     definition.init(),
   )

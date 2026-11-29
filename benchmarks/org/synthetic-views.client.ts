@@ -40,6 +40,7 @@ export function syntheticInbox(): InboxRow[] {
       section: index % 5 === 4 ? 'other' : 'important',
       storedSection: 'inbox',
       state: 'open',
+      read: false,
       from,
       fromAgent: true,
       createdAt: GENERATED_AT - index * 90_000,
@@ -74,13 +75,14 @@ export function syntheticChart(): OrgChartView {
     revision: 1,
     name: `Circle ${circle}`,
     responsibility: `Keeps work area ${circle} moving`,
+    coordinatorRoleId: `role-${circle}-0`,
     ...circle > 0 ? { parentId: `circle-${Math.floor(circle / 4)}` } : {},
     roles: Array.from({ length: MEMBERS_PER_CIRCLE }, (_, index): OrgRoleView => ({
       id: `role-${circle}-${index}`, name: `Role ${index}`, responsibility: `Responsibility of Role ${index}`,
       filled: true, holder: holderOf(circle, index),
     })),
   }))
-  return { circles }
+  return { canEdit: true, circles }
 }
 
 /**
