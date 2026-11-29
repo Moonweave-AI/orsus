@@ -9,7 +9,7 @@ import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonwea
 import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
-  DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentView,
+  DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentThreadRecord, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident/types'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import { SessionId } from '@moonweaveai/dsh-session'
@@ -90,7 +90,9 @@ export async function setup(options: {
         },
       } as Partial<Agent> as Agent)
     },
-    threads: (id: ResidentId) => (threaded.get(id) ?? []).map(channel => ({ topicKey: TopicKey(`chat:${channel}`), sessionId: SessionId(`sess-${id}`) })),
+    threads: (id: ResidentId) => (threaded.get(id) ?? []).map((channel): ResidentThreadRecord => ({
+      residentId: id, topicKey: TopicKey(`chat:${channel}`), sessionId: SessionId(`sess-${id}`), kind: 'work', state: 'open', lastActivityAt: 0,
+    })),
     list: () => [...residents.values()],
     get: (id: ResidentId) => {
       const found = residents.get(id)

@@ -35,6 +35,7 @@ async function fixture() {
     registerCharterResolver: () => () => undefined,
   } as never)
   ctx.provide('residentBindings', { boundResidentId: () => undefined } as never)
+  ctx.provide('organizationPagesSpace', root.id)
   await ctx.plugin(createHumanInboxPlugin({ clock: systemClock }), HumanInboxConfig({}))
   ctx.provide('verifiedSpaceMember', (() => ({ kind: 'space-member', spaceId: root.id, principalId: alice })) as never)
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })

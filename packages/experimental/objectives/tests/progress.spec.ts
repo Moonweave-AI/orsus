@@ -52,7 +52,7 @@ describe('keyResultProgress', () => {
 })
 
 describe('weightedProgress', () => {
-  const view = (weight: number, progress: number): KeyResultView => ({ ...kr({ kind: 'boolean' }, 0), weight, progress })
+  const view = (weight: number, progress: number): KeyResultView => ({ ...kr({ kind: 'boolean' }, 0), weight, progress, lastChange: { at: 0, by: 'binding' } })
 
   it('weights the mean and is 0 for no key results', () => {
     expect(weightedProgress([view(1, 1), view(3, 0)])).toBe(0.25)
@@ -197,7 +197,7 @@ describe('progress stays finite', () => {
   it('survives the largest allowed targets and weights', () => {
     const wide = kr({ kind: 'number', start: -1e12, goal: 1e12 }, 1e12)
     expect(keyResultProgress(wide)).toBe(1)
-    const view = (weight: number): KeyResultView => ({ ...kr({ kind: 'boolean' }, 1), weight, progress: 1 })
+    const view = (weight: number): KeyResultView => ({ ...kr({ kind: 'boolean' }, 1), weight, progress: 1, lastChange: { at: 0, by: 'binding' } })
     expect(weightedProgress([view(1e6), view(1e6)])).toBe(1)
     expect(keyResultProgress(kr({ kind: 'task-rate' }, Number.NaN))).toBe(0)
   })

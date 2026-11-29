@@ -62,7 +62,9 @@ describe('ADV-09 urgent pressure wording', () => {
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
     const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
-    const service = new HumanInboxProvider(ctx, domain, { clock, urgencyPhrases, expirySweepSeconds: 30 })
+    const service = new HumanInboxProvider(ctx, domain, {
+      clock, urgencyPhrases, expirySweepSeconds: 30, riskOf: () => undefined, deliverNote: () => Promise.resolve(),
+    })
     ctx.effect(() => () => domain.close())
     ctx.effect(() => () => service.close())
     urgencyPhrases.splice(0, 1, 'routine', '\u200b')

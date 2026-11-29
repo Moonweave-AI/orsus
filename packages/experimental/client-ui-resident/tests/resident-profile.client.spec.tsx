@@ -94,7 +94,7 @@ describe('agent profile', () => {
       ...CATALOG,
       plugins: [{
         id: '@moonweaveai/dsh-tool-bash', kind: 'preset' as const, label: '@moonweaveai/dsh-tool-bash',
-        title: { en: 'Bash' }, readTools: [], writeTools: ['bash'], permissions: ['ask' as const, 'write' as const],
+        title: { en: 'Bash' }, readTools: [], writeTools: ['bash'], permissions: ['ask' as const, 'write' as const], risky: true, dataDestinations: [],
       }],
     }
     const scripted = port({

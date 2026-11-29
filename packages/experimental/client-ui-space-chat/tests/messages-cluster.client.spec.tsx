@@ -84,8 +84,8 @@ describe('rail sections', () => {
   })
 
   it('pins and hides through the row menu, and restores the row when the Host refuses', async () => {
-    const answers = [() => Promise.resolve(ok({ pinned: true, hidden: false })), () => Promise.resolve(rejected('channel-not-found')),
-      () => Promise.reject(new Error('offline')), () => Promise.resolve(ok({ pinned: false, hidden: true }))]
+    const answers = [() => Promise.resolve(ok({ pinned: true, hidden: false, muted: false })), () => Promise.resolve(rejected('channel-not-found')),
+      () => Promise.reject(new Error('offline')), () => Promise.resolve(ok({ pinned: false, hidden: true, muted: false }))]
     const scripted = port({
       listChannels: () => Promise.resolve(ok(list({ channels: [channel(), dm()] }))),
       setPreference: () => answers.shift()?.() ?? Promise.resolve(internal()),

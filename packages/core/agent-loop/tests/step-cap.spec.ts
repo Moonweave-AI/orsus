@@ -6,7 +6,7 @@ import LlmRuntime, { createUserMessage } from '@moonweaveai/dsh-llm'
 import SessionStore, { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime, { defineContentToolFixture, type ToolEffectAttestation } from '@moonweaveai/dsh-tools'
-import AgentRegistry from '@moonweaveai/dsh-agent'
+import AgentRegistry, { type PreStepDecision } from '@moonweaveai/dsh-agent'
 import AgentLoop from '@moonweaveai/dsh-agent-loop'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
@@ -27,7 +27,10 @@ async function harness(adapter: MockAdapter, maxStepsPerTurn?: number) {
 
 const prompt = createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } })
 
-function toolWithAttestation(ctx: Context, name: string, attestation?: Omit<ToolEffectAttestation, 'intrinsic'>): void {
+/** An attestation that names its plugin and effect, as opposed to the intrinsic marker. */
+type PlainAttestation = Extract<ToolEffectAttestation, { readonly intrinsic?: undefined }>
+
+function toolWithAttestation(ctx: Context, name: string, attestation?: PlainAttestation): void {
   const definition = defineContentToolFixture({
     name, description: name, parameters: {},
     async execute() { return [{ type: 'text', text: 'ok' }] },
@@ -82,7 +85,7 @@ describe('blocked turn code', () => {
     const ctx = await harness(adapter)
     const agent = await ctx.agentLoop.create(SessionId('blocked'), { provider: 'mock', model: 'mock' })
     let code: string | undefined = 'POLICY'
-    ctx.on('agent/pre-step', () => code === undefined ? { kind: 'reject' } : { kind: 'reject', code })
+    ctx.on('agent/pre-step', (): Promise<PreStepDecision> => Promise.resolve(code === undefined ? { kind: 'reject' } : { kind: 'reject', code }))
     const reasons: unknown[] = []
     ctx.on('session/event', (_session, event: SessionEvent) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
     agent.followup(prompt)
@@ -95,7 +98,7 @@ describe('blocked turn code', () => {
 })
 
 describe('tool effect kind on tool/result', () => {
-  async function resultKinds(attestation?: Omit<ToolEffectAttestation, 'intrinsic'>): Promise<unknown[]> {
+  async function resultKinds(attestation?: PlainAttestation): Promise<unknown[]> {
     const adapter = new MockAdapter([toolCallResponse('c1', 't', {}), textResponse('done')])
     const ctx = await harness(adapter)
     toolWithAttestation(ctx, 't', attestation)

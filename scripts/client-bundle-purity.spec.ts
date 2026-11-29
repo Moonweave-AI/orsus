@@ -511,6 +511,8 @@ describe('client bundle purity gate', () => {
     expect(resolveId('@moonweaveai/dsh-plugin-manager/registry')).toBeNull()
     expect(() => resolveId('@moonweaveai/dsh-plugin-manager')).toThrow(/purity/)
     expect(() => resolveId('@moonweaveai/dsh-plugin-manager/registry/internal')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/dsh-experimental-automations/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/dsh-experimental-automations')).toThrow(/purity/)
   })
 
   it('inlines the browser-safe space validator without admitting its ledger service', () => {

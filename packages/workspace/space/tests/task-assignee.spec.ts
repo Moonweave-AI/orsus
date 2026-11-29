@@ -239,9 +239,9 @@ it('reports a lost activity record without failing the stored assignee change', 
 
 it('lets a directory agent own tasks and content only, and shows it as a participant while it is usable', async () => {
   const { registry, space, owner, set, task, revision, pageId } = await directorySetup()
-  const create = (kind: 'content' | 'database') => registry.createPage({ spaceId: space.id, title: `Owned ${kind}`, kind,
+  const create = (kind: 'content' | 'organization') => registry.createPage({ spaceId: space.id, title: `Owned ${kind}`, kind,
     bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner.principalId, assigneeAgentId: 'scout' })
-  await expect(create('database')).rejects.toThrow('the selected member cannot own this record')
+  await expect(create('organization')).rejects.toThrow('the selected member cannot own this record')
   await expect(create('content')).resolves.toBeDefined()
   await expect(registry.createPage({ spaceId: space.id, title: 'No actor', kind: 'content', bodyKind: 'prose',
     mediaType: 'text/markdown', text: '', assigneeAgentId: 'scout' })).resolves.toBeDefined()

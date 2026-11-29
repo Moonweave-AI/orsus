@@ -1,14 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
+import ApprovalService from '@moonweaveai/dsh-user-approval'
+import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { Charter } from '@moonweaveai/dsh-experimental-resident/types'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 /** Mount the real human inbox below autonomy; `escalation` names the humans the fake resident registry reports. */
-async function bootWithInbox(humans: readonly string[]): Promise<Host & { readonly inbox: Context['humanInbox'] }> {
+async function bootWithInbox(humans: readonly string[], approvals = false): Promise<Host & { readonly inbox: Context['humanInbox'] }> {
   const host = await boot({ fallbackApprovers: ['fallback'] }, [], 'native', async (ctx) => {
     await mountMemoryStorageDomain(ctx, {})
+    if (approvals) await ctx.plugin(ApprovalService, { policy: 'ask' })
     const residents: Pick<ResidentService, 'get'> = {
       get: id => id === 'ghost' ? undefined : ({
         id, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1,
@@ -92,5 +96,71 @@ describe('autonomy over the real human inbox', () => {
     expect(textOf(first)).toContain(items[0]!.id)
     expect(textOf(second)).toContain(items[0]!.id)
     expect(items[0]!.body.length).toBeLessThan(2400)
+  })
+})
+
+describe('a decision scope chosen in the real inbox', () => {
+  const FS = '@scope/fs'
+  const alice = { kind: 'human' as const, principal: 'alice' }
+
+  it('stores the allowance the human chose, so the next call does not reach the inbox', async () => {
+    const host = await bootWithInbox(['alice'], true)
+    const ran: string[] = []
+    const save: ToolDefinition = {
+      name: 'save', description: 'save', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
+      execute: () => { ran.push('save'); return Promise.resolve('saved') },
+    }
+    host.ctx.tools.register(save)
+    host.ctx.tools.attestEffect(save, { plugin: FS, effect: 'write' })
+    const agent = agentOf('s1', host.ctx)
+    const granted: Charter = {
+      ...charter({ 'external-send': 4 }),
+      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'ask' } },
+    }
+    host.bind(agent, granted)
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    const first = host.run(agent, 'save')
+    await vi.waitFor(() => { expect(host.inbox.list('alice', 'approvals', { limit: 10 }).total).toBe(1) })
+    const [item] = host.inbox.list('alice', 'approvals', { limit: 10 }).items
+    await host.inbox.decide(item!.id, 'approved', alice, undefined, undefined, 'session')
+    expect((await first).isError).toBe(false)
+    expect(host.ctx.autonomyAllowances.list()).toMatchObject([
+      { scope: 'session', toolName: 'save', grantedBy: 'alice', approvalRef: item!.id, uses: 0 },
+    ])
+
+    expect((await host.run(agent, 'save')).isError).toBe(false)
+    expect(ran).toEqual(['save', 'save'])
+    expect(host.inbox.list('alice', 'approvals', { limit: 10 }).total).toBe(1)
+    expect(host.ctx.autonomyAllowances.list()).toMatchObject([{ uses: 1 }])
+  })
+
+  it('stores nothing for a one-call approval, so the next call asks again', async () => {
+    const host = await bootWithInbox(['alice'], true)
+    const save: ToolDefinition = {
+      name: 'save', description: 'save', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
+      execute: () => Promise.resolve('saved'),
+    }
+    host.ctx.tools.register(save)
+    host.ctx.tools.attestEffect(save, { plugin: FS, effect: 'write' })
+    const agent = agentOf('s1', host.ctx)
+    host.bind(agent, {
+      ...charter({ 'external-send': 4 }),
+      capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: 'ask' } },
+    })
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    for (const round of [1, 2]) {
+      const call = host.run(agent, 'save')
+      await vi.waitFor(() => { expect(host.inbox.list('alice', 'approvals', { limit: 10 }).total).toBe(round) })
+      const open = host.inbox.list('alice', 'approvals', { limit: 10 }).items.find(candidate => candidate.state === 'open')
+      await host.inbox.decide(open!.id, 'approved', alice)
+      expect((await call).isError).toBe(false)
+    }
+    expect(host.ctx.autonomyAllowances.list()).toEqual([])
   })
 })

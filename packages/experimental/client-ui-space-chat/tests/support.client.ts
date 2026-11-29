@@ -61,7 +61,8 @@ export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
 }
 
 export function timeline(patch: Partial<ChatTimeline> = {}): ChatTimeline {
-  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, handoffs: [], sessions: [], ...patch }
+  return { generatedAt: GENERATED_AT, channel: channel(), messages: [message()], truncated: false, handoffs: [], sessions: [],
+    attention: [], ...patch }
 }
 
 export function ok<T>(value: T): RemoteResult<T> {
@@ -92,7 +93,7 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     updateGroup: vi.fn<SpaceChatPort['updateGroup']>(patch.updateGroup ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
     addMember: vi.fn<SpaceChatPort['addMember']>(patch.addMember ?? (() => Promise.resolve(ok(channel({ kind: 'group', scopeKind: 'group' }))))),
     removeMember: vi.fn<SpaceChatPort['removeMember']>(patch.removeMember ?? (() => Promise.resolve(ok({ channel: channel({ kind: 'group', scopeKind: 'group' }), cancelledHandoffs: 0 })))),
-    setPreference: vi.fn<SpaceChatPort['setPreference']>(patch.setPreference ?? (() => Promise.resolve(ok({ pinned: true, hidden: false })))),
+    setPreference: vi.fn<SpaceChatPort['setPreference']>(patch.setPreference ?? (() => Promise.resolve(ok({ pinned: true, hidden: false, muted: false })))),
     linkSession: vi.fn<SpaceChatPort['linkSession']>(patch.linkSession
       ?? (() => Promise.resolve(ok({ sessionId: 'sess-new', linkedAt: GENERATED_AT, by: ME })))),
     stopAgents: vi.fn<SpaceChatPort['stopAgents']>(patch.stopAgents ?? (() => Promise.resolve(ok({ stopped: [] })))),
@@ -109,7 +110,7 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     reactMessage: vi.fn<SpaceChatPort['reactMessage']>(patch.reactMessage ?? (() => Promise.resolve(ok(message())))),
     pinMessage: vi.fn<SpaceChatPort['pinMessage']>(patch.pinMessage ?? (() => Promise.resolve(ok(message({ pinned: { by: ME, at: GENERATED_AT } }))))),
     markRead: vi.fn<SpaceChatPort['markRead']>(patch.markRead ?? (() => Promise.resolve(ok({ unreadCount: 0 })))),
-    listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [] })))),
+    listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [], agents: [] })))),
     getAttachment: vi.fn<SpaceChatPort['getAttachment']>(patch.getAttachment ?? (() => Promise.resolve(invalid()))),
     getTimeline: vi.fn<SpaceChatPort['getTimeline']>(patch.getTimeline ?? (() => Promise.resolve(ok(timeline())))),
     getRunReply: vi.fn<NonNullable<SpaceChatPort['getRunReply']>>(patch.getRunReply

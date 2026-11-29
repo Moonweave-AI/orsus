@@ -1,6 +1,6 @@
 /** Schedule drafts, overlap, run receipts, and the next-runs preview. */
 import { describe, expect, it } from 'vitest'
-import type { AutomationRuleView, AutomationRun } from '@moonweaveai/dsh-experimental-automations/types'
+import { AutomationId, AutomationRunId, type AutomationRuleView, type AutomationRun } from '@moonweaveai/dsh-experimental-automations/types'
 import { draftFromRule } from '../src/automations/draft-from-rule.ts'
 import { blankDraft, editOverlap, editTriggerKind } from '../src/automations/edit.ts'
 import { toRun } from '../src/automations/project.ts'
@@ -35,12 +35,13 @@ describe('draftFromRule schedule and overlap', () => {
 describe('run projection', () => {
   it('keeps duration, session, and the manual starter', () => {
     const run = {
-      id: 'r', ruleId: 'a1', outcome: 'cancelled', startedAt: 1, manualBy: 'user',
+      id: AutomationRunId('r'), ruleId: AutomationId('a1'), ruleRevision: 1, eventId: 'e1', eventKind: 'record.created', outcome: 'cancelled',
+      startedAt: 1, manualBy: 'user',
       receipts: [
         { index: 0, kind: 'ask-resident', status: 'done', durationMs: 12, sessionId: 's-1' },
         { index: 1, kind: 'notify', status: 'done' },
       ],
-    } as AutomationRun
+    } satisfies AutomationRun
     expect(toRun(run)).toMatchObject({ manualBy: 'user', receipts: [{ durationMs: 12, sessionId: 's-1' }, { index: 1 }] })
     expect(toRun(run).receipts[1]).not.toHaveProperty('durationMs')
     expect(toRun({ ...run, manualBy: undefined })).not.toHaveProperty('manualBy')

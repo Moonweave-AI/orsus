@@ -245,7 +245,7 @@ describe('role list and roster rows', () => {
       row('d', 'Trial', { status: 'restoring' }),
     ] }
     shell.orgChart.getChart.mockResolvedValue(ok({ canEdit: true, circles: [{
-      id: 'team', revision: 1, name: 'Team', responsibility: 'Work', roles: [
+      id: 'team', revision: 1, name: 'Team', responsibility: 'Work', coordinatorRoleId: 'ghost', roles: [
         { id: 'ghost', name: 'Ghost', responsibility: 'x', filled: true, holder: { kind: 'agent', id: 'gone', name: 'Gone' } },
         { id: 'former', name: 'Former', responsibility: 'x', filled: true, holder: { kind: 'human', id: 'left', name: 'Left' } },
       ],

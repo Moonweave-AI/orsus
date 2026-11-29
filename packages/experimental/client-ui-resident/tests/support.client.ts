@@ -41,10 +41,11 @@ export function profile(patch: Partial<ResidentProfileView> = {}): ResidentProfi
 export const CATALOG: PluginCatalog = {
   presetId: 'default',
   plugins: [
-    { id: 'files', kind: 'preset', label: 'files', readTools: ['read_file'], writeTools: ['write_file'], permissions: ['read', 'ask'] },
-    { id: 'search', kind: 'host', label: 'search', readTools: ['search'], writeTools: [], permissions: ['read'] },
+    { id: 'files', kind: 'preset', label: 'files', readTools: ['read_file'], writeTools: ['write_file'], permissions: ['read', 'ask'], risky: true, dataDestinations: [] },
+    { id: 'search', kind: 'host', label: 'search', readTools: ['search'], writeTools: [], permissions: ['read'], risky: false, dataDestinations: [] },
   ],
   unavailable: [{ id: 'mcp:docs', kind: 'mcp', reason: 'mcp-not-connected' }],
+  presets: [],
 }
 
 export const MODELS: ModelChoices = {
@@ -78,8 +79,8 @@ export function port(patch: Partial<ResidentProfilePort> = {}) {
     listRoster: method('listRoster', () => Promise.resolve(ok({ humans: [], agents: [], canManage: true }))),
     createAgent: method('createAgent', () => Promise.resolve(ok({ residentId: 'res-new', personaPageId: 'p', revision: 1 }))),
     updateAgent: method('updateAgent', () => Promise.resolve(ok({ residentId: RESIDENT, revision: 4 }))),
-    archiveAgent: method('archiveAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'archived' as const }))),
-    restoreAgent: method('restoreAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'active' as const, revision: 3 }))),
+    archiveAgent: method('archiveAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'archived' as const, revoked: [] }))),
+    restoreAgent: method('restoreAgent', () => Promise.resolve(ok({ residentId: RESIDENT, status: 'active' as const, revision: 3, regrant: [] }))),
     setPaused: method('setPaused', () => Promise.resolve(ok({ paused: true }))),
     openThread: method('openThread', () => Promise.resolve(ok({ sessionId: 'sess-1' }))),
   }
@@ -99,7 +100,7 @@ export function rolePort() {
 }
 
 /** One active allowance of the test agent. */
-export function allowance(patch: Partial<AllowanceView> = {}): AllowanceView {
+export function allowance(patch: Partial<Omit<AllowanceView, 'id'>> & { readonly id?: string } = {}): AllowanceView {
   return {
     id: 'al-1', scope: 'session', residentId: RESIDENT, toolName: 'bash', matcher: { kind: 'any' }, createdAt: 1_700_000_000_000,
     expiresAt: 1_700_003_600_000, grantedBy: 'alice', approvalRef: 'item-1', uses: 0, status: 'active', agentName: 'Analyst', ...patch,

@@ -5,6 +5,7 @@ import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-a
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { systemClock } from '@moonweaveai/dsh-util-time'
+import type { HumanInboxProvider } from '../src/service.ts'
 import {
   Config, InboxDecisionForbidden, createHumanInboxPlugin, organizationApprovers, type InboxChange, type NewInboxItem,
 } from '../src/index.ts'
@@ -126,11 +127,11 @@ it('keeps stored recipients and logs when routing cannot store them', async () =
   const warnings: string[] = []
   vi.spyOn(Object.getPrototypeOf(h.ctx.logger) as typeof h.ctx.logger, 'warn')
     .mockImplementation((message: unknown) => { warnings.push(String(message)) })
-  vi.spyOn(h.ctx.humanInbox, 'reroute').mockRejectedValue(new Error('disk full'))
+  vi.spyOn(h.ctx.humanInbox as HumanInboxProvider, 'reroute').mockRejectedValue(new Error('disk full'))
   await h.space.setMember(h.work.id, bob, 'owner')
   await vi.waitFor(() => { expect(warnings.join(' ')).toContain('after an ownership change failed: Error: disk full') })
   // A failing router rejects the first pass over stored items, which registration reports.
-  vi.mocked(h.ctx.humanInbox.reroute).mockRestore()
+  vi.mocked((h.ctx.humanInbox as HumanInboxProvider).reroute).mockRestore()
   const release = h.ctx.humanInbox.registerRecipientRouter(() => { throw new Error('router broke') })
   await vi.waitFor(() => {
     expect(warnings.join(' ')).toContain('adding recipients to stored open decisions failed: Error: router broke')

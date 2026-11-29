@@ -183,7 +183,7 @@ describe('configuration editor', () => {
     editor({
       value: { model: '', systemPrompt: 'x', pluginPermissions: {} },
       models: { failed: true, retry: retryModels },
-      catalog: { value: { presetId: 'default', plugins: [], unavailable: [] }, retry: vi.fn() },
+      catalog: { value: { presetId: 'default', plugins: [], unavailable: [], presets: [] }, retry: vi.fn() },
     })
     expect(screen.getByRole('alert').textContent).toContain(en['config.modelsFailed'])
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: en['profile.retry'] }))

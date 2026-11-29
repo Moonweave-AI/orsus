@@ -65,7 +65,7 @@ kind: "package-reference"
 | `resident-profile/agent-limit` | 部署中未归档的智能体已达 `limit` 个 |
 | `resident-profile/revision-conflict` | 章程在编辑者读取 `expectedRevision` 之后已变更 |
 
-归档需要人类收件箱和 Workforce 的撤销服务；恢复还需要智能体消息和 Duty。恢复不会带回任何凭据授权、范围或角色，其 `regrant` 列出必须重新授予或恢复的内容。归档的 `revoked` 逐项给出后果及数量：职责暂停、凭据授权与范围撤销、预算关闭、角色结束、目标交给决定者、后续任务与自动化规则暂停、聊天工作停止（随后总线撤销使成员身份保持可读且静默）以及授权额度。所属服务未挂载的步骤，以及自主服务提供之前的额度撤销，会报告 `unavailable` 且不改变任何内容。对于试用未通过或编制已结束的智能体，Workforce 仍然拒绝。
+归档需要人类收件箱和 Workforce 的撤销服务；恢复还需要智能体消息和 Duty。恢复不会带回任何凭据授权、范围或角色，其 `regrant` 列出必须重新授予或恢复的内容。归档的 `revoked` 逐项给出后果及数量：职责暂停、凭据授权与范围撤销、预算关闭、角色结束、目标交给决定者、后续任务与自动化规则暂停、聊天工作停止（随后总线撤销使成员身份保持可读且静默）以及授权额度。所属服务未挂载的步骤会报告 `unavailable` 且不改变任何内容。对于试用未通过或编制已结束的智能体，Workforce 仍然拒绝。
 
 智能体调用方使用 `ctx.agentLifecycle`，[tool-resident](../tool-resident/README.zh.md) 的 `agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 工具是它的薄封装。这些工具归类为 `workforce`：L2 时由成员批准该调用，L3 时调用直接运行并被报告。服务使每个结果保持在调用者自身权限之内：拒绝调用者没有的插件或级别、拒绝修改权限高于调用者的智能体、拒绝调用者归档自己。章程审批是收件箱保存的、由该智能体发给负责人的简报，解析器仅在该智能体的章程仍授予 workforce L2 或更高时接受它。请求不携带角色、自主级别或预算。
 

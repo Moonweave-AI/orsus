@@ -216,6 +216,12 @@ export class HumanInboxProvider implements HumanInboxService {
     this.described.set(key, entry)
     return {
       approved: () => entry.itemId !== undefined && this.domain.table('items').get(entry.itemId)?.state === 'approved',
+      decision: () => {
+        const item = entry.itemId === undefined ? undefined : this.domain.table('items').get(entry.itemId)
+        const record = item?.decision
+        if (item === undefined || item.state !== 'approved' || record === undefined || record.by.kind !== 'human') return undefined
+        return { scope: record.scope ?? 'once', by: record.by.principal, itemId: item.id, at: record.at }
+      },
       release: () => {
         if (this.described.get(key) === entry) this.described.delete(key)
       },

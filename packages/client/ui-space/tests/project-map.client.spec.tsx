@@ -27,14 +27,15 @@ function project(taskIds: readonly string[], fields: Partial<ProjectOverview> = 
 }
 function relation(taskPageId: string, dependencyTaskIds: readonly string[]): TaskRelations {
   return { spaceId: 'space', taskPageId, revision: 1, projectIds: ['project'], primaryProjectId: 'project',
-    dependencyTaskIds: [...dependencyTaskIds], dependencies: dependencyTaskIds.map(taskId => ({ taskId, requires: 'accepted' })) }
+    dependencyTaskIds: [...dependencyTaskIds], dependencies: dependencyTaskIds.map(taskId => ({ taskId, requires: 'accepted' })), relatedTaskIds: [] }
 }
 function page(id: string, dueAt: string): PageRecord & { id: string } {
   return { id, spaceId: 'space', title: id, kind: 'task', parentId: null, bodyKind: 'prose', mediaType: 'text/plain',
     mountRelativePath: null, status: 'draft', assigneeAgentId: null, sessionId: null, weight: null, organizationRole: null,
     lifecycle: 'active', previousParentId: null, favorite: false, orderKey: '0', dueAt, aclMode: 'inherit', tags: [],
     headRevisionId: 'revision', createdBy: null, sourcePageId: null, sourceRevisionId: null, cover: null, icon: null,
-    locked: false, fullWidth: false, smallText: false, trashedAt: null, purgedAt: null, createdAt: instant, updatedAt: instant }
+    locked: false, fullWidth: false, smallText: false, template: false, trashedAt: null, purgedAt: null,
+    createdAt: instant, updatedAt: instant }
 }
 function plan(): StructuredPlanState {
   return { spaceId: 'space', ownerPageId: 'project', level: 'project', revision: 1, activeVersion: 1, draftVersion: null,

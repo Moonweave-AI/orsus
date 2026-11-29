@@ -100,7 +100,7 @@ describe('channels', () => {
   it('creates a group from two or more recipients with a name, an outcome, and a lead agent', async () => {
     const created = channel({
       id: 'chan-created', name: 'release', kind: 'group', scopeKind: 'group', members: [ME, ANALYST, BUILDER],
-      group: { outcome: 'Ship the release', leadId: BUILDER.id },
+      group: { outcome: 'Ship the release', leadId: BUILDER.id, replyMode: 'lead', maxHops: 4, createdById: ME.id },
     })
     const scripted = port({
       listChannels: () => Promise.resolve(ok(list({ candidates: [ANALYST, BUILDER] }))),

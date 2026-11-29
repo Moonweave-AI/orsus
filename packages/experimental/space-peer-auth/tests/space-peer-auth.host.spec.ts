@@ -181,7 +181,7 @@ async function boot(web = false, media = new MemoryMediaPool()) {
   const plugin = ctx.plugin(SpacePeerAuth)
   await plugin.await()
 
-  const { id } = await ctx.spaceRegistry.createSpace('Peer test')
+  const { id } = await ctx.spaceRegistry.createSpace(`Peer test ${ctx.spaceRegistry.listSpaces().length}`)
   const member = await ctx.spaceRegistry.inviteMember(id, null, 'Member', 'member', 'fixture-password')
   const signIn = () => ctx.spaceRegistry.login(id, member.name, 'fixture-password')
   const login = await signIn()
@@ -526,6 +526,7 @@ describe('Space peer authentication', () => {
     expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
       'goalsPage/getTree', 'goalsPage/updateObjective', 'goalsPage/removeObjective', 'goalsPage/setArchived',
       'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/checkIn',
+      'goalsPage/postCheckIn', 'goalsPage/publishCheckIn', 'goalsPage/removeCheckIn',
     ])
     const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
     expect(allowed.status).toBe(200)

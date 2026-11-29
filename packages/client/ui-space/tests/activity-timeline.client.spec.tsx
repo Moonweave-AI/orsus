@@ -45,7 +45,7 @@ it('shows only the open page outcomes, then expands the older entries with local
 
 it('presents unfamiliar activity as a localized update while retaining its failure detail', async () => {
   const item = { id: 'event', actorId: 'owner', actorName: 'owner', action: 'unfamiliar-operation',
-    at: '2026-10-25T12:00:00Z', detail: 'failed: Original failure detail', target: null }
+    at: '2026-10-25T12:00:00Z', detail: 'failed: Original failure detail', target: null, result: 'applied' as const, undoable: false }
   const labels = [zh, en].map(dictionary => teamActivityText(item, key => dictionary[key]))
   expect(labels.every(label => label.detail.includes('Original failure detail'))).toBe(true)
   await expect(JSON.stringify(labels, null, 2) + '\n').toMatchFileSnapshot('./expected/activity-fallback.txt')
@@ -59,7 +59,7 @@ it('filters action and actor across older pages and hides retained rows when acc
   })
   const item = (id: string, actorId: string, action = 'create-page'): TeamActivity => ({
     id, actorId, actorName: actorId, action, at: '2026-10-25T12:00:00Z', detail: id,
-    target: { pageId: id, title: id, kind: 'page', relativePath: null },
+    target: { pageId: id, title: id, kind: 'page', relativePath: null }, result: 'applied', undoable: false,
   })
   const items = [item('older-agent', 'agent'), item('older-human', 'person'), item('older-unknown', 'unknown')]
   const newer = [item('newer-update', 'agent', 'update-page'),
@@ -188,7 +188,7 @@ it('shows the why item only for rows carrying an origin and opens it only when t
   const origin = { kind: 'resident-ledger', entryId: 'entry-1', sessionId: 'session-1', eventId: null } as const
   const row = (id: string, extra: Partial<TeamActivity>): TeamActivity => ({
     id, actorId: 'agent', actorName: 'agent', action: 'update-page', at: '2026-10-25T12:00:00Z',
-    detail: 'resident ledger entry-9', target: null, ...extra })
+    detail: 'resident ledger entry-9', target: null, result: 'applied', undoable: false, ...extra })
   const items = [row('with-origin', { origin }), row('without-origin', {})]
   const useResource = (): ResourceSnapshot<{ kind: 'activity'; value: TeamActivityPage }> =>
     ({ status: 'live', failure: undefined, value: { kind: 'activity', value: { items, nextCursor: null } } })

@@ -93,7 +93,7 @@ function chartPort(): OrgChartPort {
     getChart: () => Promise.resolve({ ok: true, value: view }),
     listAssignmentCandidates: () => Promise.resolve({ ok: true, value: [] }),
     createCircle: unmeasured, updateCircle: unmeasured, archiveCircle: unmeasured, restoreCircle: unmeasured,
-    createRole: unmeasured, updateRole: unmeasured, assign: unmeasured, endAssignment: unmeasured, handoffAssignment: unmeasured,
+    createRole: unmeasured, updateRole: unmeasured, setCoordinator: unmeasured, assign: unmeasured, endAssignment: unmeasured, handoffAssignment: unmeasured,
   }
 }
 

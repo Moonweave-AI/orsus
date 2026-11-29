@@ -149,9 +149,9 @@ describe('agent side peek', () => {
     const host = await setup()
     host.session.modelCatalog.mockResolvedValue(ok({ default: { provider: 'p', model: 'm' }, groups: [] }))
     host.scripted.pluginCatalog.mockResolvedValue(ok({
-      presetId: 'default', unavailable: [], plugins: [{
+      presetId: 'default', unavailable: [], presets: [], plugins: [{
         id: 'files', kind: 'preset', label: 'files', title: { en: 'File tools' }, readTools: [], writeTools: [],
-        permissions: ['read'],
+        permissions: ['read'], risky: false, dataDestinations: [],
       }],
     }))
     host.scripted.listRoster.mockResolvedValue(ok({ humans: [], agents: [], canManage: true }))

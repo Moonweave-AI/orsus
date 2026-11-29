@@ -54,7 +54,7 @@ describe('memberPreferences Remote', () => {
 
   it('refuses a non-owner caller', async () => {
     const controller = await boot()
-    Object.defineProperty(controller.ctx, 'invocation', { value: { peer: { principal: { kind: 'guest' } } } })
+    Object.defineProperty(controller['ctx'], 'invocation', { value: { peer: { principal: { kind: 'guest' } } } })
     expect(() => controller.get()).toThrow('owner session')
   })
 })

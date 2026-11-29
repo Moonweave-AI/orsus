@@ -5,6 +5,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry from '../src/index.ts'
+import type { PageRecord } from '../src/spec.ts'
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -65,8 +66,9 @@ it('backfills keys of tasks created before keys existed, oldest first', async ()
   const { registry, space, owner, member, task } = await fixture('x')
   const old = await task('Old')
   const newer = await task('Newer')
-  await registry['requirePages']().update(old.id, ({ taskKey: _key, ...page }) => ({ ...page, createdAt: '2020-01-01T00:00:00.000Z' }))
-  await registry['requirePages']().update(newer.id, ({ taskKey: _key, ...page }) => page)
+  const withoutKey = ({ taskKey: _key, ...page }: PageRecord): PageRecord => page
+  await registry['requirePages']().update(old.id, (page: PageRecord) => ({ ...withoutKey(page), createdAt: '2020-01-01T00:00:00.000Z' }))
+  await registry['requirePages']().update(newer.id, withoutKey)
   await expect(registry.assignMissingTaskKeys(space.id, member)).rejects.toMatchObject({ code: 'forbidden' })
   expect(await registry.assignMissingTaskKeys(space.id, owner)).toBe(2)
   expect(registry.getPage(old.id)?.taskKey).toBe('TSK-3')

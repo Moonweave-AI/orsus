@@ -10,4 +10,6 @@ export const automationPageEndpoints = [
   'automationsPage/disable',
   'automationsPage/test',
   'automationsPage/history',
+  'automationsPage/previewRunNow',
+  'automationsPage/runNow',
 ] as const

@@ -16,7 +16,7 @@ afterEach(() => {
 it('keeps selected files and references on failure and posts their encoded bytes and canonical link', async () => {
   const reference = { url: '#cantilune-content=%7B%22type%22%3A%22session%22%2C%22sessionId%22%3A%22source%22%7D',
     label: 'Permitted session', kind: 'session' as const }
-  const remote = port({ listReferences: async () => ok({ items: [reference] }) })
+  const remote = port({ listReferences: async () => ok({ items: [reference], agents: [] }) })
   remote.post.mockResolvedValueOnce(invalid())
   let container: HTMLElement | undefined
   await act(async () => { container = render(<SpaceChat port={remote} t={makeTranslate(en)} />).container })

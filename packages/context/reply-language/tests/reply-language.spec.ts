@@ -14,7 +14,7 @@ async function boot(): Promise<Context> {
   await ctx.plugin(SystemPrompt, {})
   await mountMemoryStorageDomain(ctx)
   await memberPreferences.apply(ctx)
-  await ctx.plugin(replyLanguage, {})
+  await ctx.plugin(replyLanguage, { member: 'owner' })
   return ctx
 }
 

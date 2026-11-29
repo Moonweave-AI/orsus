@@ -93,12 +93,24 @@ async function silenceChats(ctx: Context, residentId: ResidentId, actor: Cascade
 }
 
 /**
+ * End the allowances that still cover the agent's calls, so an archived agent keeps no earlier approval.
+ * @param ctx - Host context with an optional autonomy allowance store.
+ * @param residentId - archived agent.
+ * @returns the step report.
+ */
+async function revokeAllowances(ctx: Context, residentId: ResidentId): Promise<RevokedItem> {
+  const allowances = ctx.get('autonomyAllowances')
+  if (allowances === undefined) return unavailable('allowances', 'autonomy allowances are not mounted')
+  const revoked = await allowances.revokeResident(residentId)
+  return { kind: 'allowances', outcome: 'revoked', count: revoked.length }
+}
+
+/**
  * Run every cascade step in order.
  * @param ctx - Host context.
  * @param residentId - agent being archived, already drained and with its duties paused.
  * @param actor - the deciding human.
- * @returns one report per step, in step order. Allowance revocation reports `unavailable` until the autonomy service
- * offers an allowance API.
+ * @returns one report per step, in step order. A step whose owning service is not mounted reports `unavailable`.
  */
 export async function runArchiveCascade(ctx: Context, residentId: ResidentId, actor: CascadeActor): Promise<RevokedItem[]> {
   return [
@@ -106,7 +118,6 @@ export async function runArchiveCascade(ctx: Context, residentId: ResidentId, ac
     await pauseSchedules(ctx, residentId),
     await pauseAutomations(ctx, residentId),
     await silenceChats(ctx, residentId, actor),
-    // TODO(v7-authority): call the autonomy allowance revocation once `ctx.autonomy` offers one.
-    unavailable('allowances', 'the autonomy service has no allowance revocation yet'),
+    await revokeAllowances(ctx, residentId),
   ]
 }

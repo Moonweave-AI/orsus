@@ -233,3 +233,14 @@ declare module '@moonweaveai/cordis' {
     'autonomy/allowance-changed'(change: AllowanceChange): void
   }
 }
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The call lacked a valid Space-authenticated Peer. */
+    'autonomy-allowance/unauthenticated': { readonly reason: string }
+    /** The caller is not an active human owner or administrator of the agent's Space. */
+    'autonomy-allowance/forbidden': { readonly reason: string }
+    /** No allowance of the caller's Space has that id. */
+    'autonomy-allowance/not-found': { readonly id: string }
+  }
+}

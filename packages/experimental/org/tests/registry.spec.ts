@@ -48,7 +48,7 @@ function recordingInbox(): Recording {
       revokeResident: async () => undefined,
       registerRecipientRouter: () => () => undefined,
       expireRetiredRequests: () => Promise.reject(new Error('unused')),
-      describeToolApproval: () => ({ approved: () => false, release: () => {} }),
+      describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => {} }),
       post: async (item) => {
         if (recording.fail) throw new Error('inbox down')
         posts.push(structuredClone(item))
@@ -71,6 +71,11 @@ function recordingInbox(): Recording {
       snooze: () => Promise.reject(new Error('unused')),
       reopen: () => Promise.reject(new Error('unused')),
       reply: () => Promise.reject(new Error('unused')),
+      answerQuestion: () => Promise.reject(new Error('unused')),
+      performAction: () => Promise.reject(new Error('unused')),
+      setRead: () => Promise.reject(new Error('unused')),
+      markAllRead: () => Promise.reject(new Error('unused')),
+      registerApproverPolicy: () => () => undefined,
       postSystemAlert: () => Promise.reject(new Error('unused')),
       get: () => undefined,
       list: () => ({ items: [], total: 0 }),

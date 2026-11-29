@@ -10,6 +10,8 @@ import type {
   WorkspaceDeleteRequest,
   WorkspaceDeleteValue,
   WorkspaceFollowFrame,
+  WorkspaceGitStatusRequest,
+  WorkspaceGitStatusValue,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
@@ -153,6 +155,11 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   unpinSession(request: WorkspaceUnpinSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
     this.record('unpinSession', request)
     return this.onUnpinSession(request)
+  }
+
+  gitStatus(request: WorkspaceGitStatusRequest): Promise<RemoteResult<WorkspaceGitStatusValue>> {
+    this.record('gitStatus', request)
+    return Promise.resolve(remoteOk({ repository: false }))
   }
 
   follow(_signal?: AbortSignal): RemoteStreamHandle<WorkspaceFollowFrame, never> {

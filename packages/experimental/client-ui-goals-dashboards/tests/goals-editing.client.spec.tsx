@@ -469,7 +469,8 @@ describe('check-ins, descriptions, weights, and the first key result', () => {
   })
 
   it('offers no check-in controls to a reader, or without the port commands', async () => {
-    await open(checkInPort(board([withCheckIns({ canCheckIn: undefined })])))
+    const { canCheckIn: _canCheckIn, ...reader } = withCheckIns()
+    await open(checkInPort(board([reader])))
     expect(screen.queryByRole('button', { name: en['checkIns.post'] })).toBeNull()
     cleanup()
     const bare = { ...checkInPort(board([withCheckIns()])), postCheckIn: undefined, publishCheckIn: undefined, removeCheckIn: undefined }
@@ -512,7 +513,7 @@ describe('check-ins, descriptions, weights, and the first key result', () => {
     type(dialog(en.newObjective), en.resultTitle, 'Done rate')
     fireEvent.click(dialog(en.newObjective).getByLabelText(en['source.resolver']))
     await save()
-    expect(scripted.createObjective.mock.calls[0]?.[0]).toMatchObject({ keyResult: { title: 'Done rate', source: 'shared-task-rate' } })
+    expect((scripted.createObjective.mock.calls[0] as never as [Record<string, unknown>])[0]).toMatchObject({ keyResult: { title: 'Done rate', source: 'shared-task-rate' } })
     await press(en.newObjective)
     type(dialog(en.newObjective), en.titleField, 'Plain')
     await save()

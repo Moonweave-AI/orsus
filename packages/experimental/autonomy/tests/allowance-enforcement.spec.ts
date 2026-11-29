@@ -9,6 +9,7 @@ import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Charter, PluginPermission, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { AutonomyApprovalDecision, ApprovalScope } from '../src/index.ts'
+import type { AutonomyAllowances } from '../src/allowances.ts'
 import { agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 const FS = '@scope/fs'
@@ -142,8 +143,8 @@ describe('allowance from a decision scope', () => {
   it('asks every time for a one-call approval or a decision without a scope', async () => {
     const s = await scenario()
     const agent = resident(s, 'ask')
-    for (const decision of [{}, { scope: 'once' as const }]) {
-      s.human.scope = decision
+    for (const scope of [undefined, 'once' as const]) {
+      s.human.scope = scope
       await s.host.run(agent, 'save')
     }
     expect(s.asked).toHaveBeenCalledTimes(2)
@@ -177,7 +178,7 @@ describe('allowance from a decision scope', () => {
     s.human.scope = 'session'
     await s.host.ctx.autonomyAllowances.revokeResident(agent.session.id as never)
     const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
-    await (s.host.ctx.autonomyAllowances as { dispose(): Promise<void> }).dispose()
+    await (s.host.ctx.autonomyAllowances as AutonomyAllowances).dispose()
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(warn.mock.calls.flat().join('\n')).toContain("scope chosen for 'save' was not applied")
   })
