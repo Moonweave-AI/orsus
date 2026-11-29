@@ -49,7 +49,7 @@ describe('ProjectCompare', () => {
   it('compares against another open text file and skips files without text', () => {
     const file = tab('a.txt', 'same')
     const other = tab('b.txt', 'other')
-    const binary: ProjectTab = { ...tab('c.png', ''), body: { kind: 'bytes', data: new Uint8Array(), mediaType: 'image/png' } as ProjectTab['body'] }
+    const binary: ProjectTab = { ...tab('c.png', ''), body: { kind: 'bytes', data: '', mediaType: 'image/png' } }
     render(<ProjectCompare tab={file} others={{ a: file, b: other, c: binary }} t={t} onClose={() => {}} />)
     const select = screen.getByLabelText(t('files.compare.against')) as HTMLSelectElement
     expect([...select.options].map(option => option.textContent)).toEqual(['b.txt'])

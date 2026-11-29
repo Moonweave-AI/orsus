@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createPlaces, MAX_FAVORITES, MAX_RECENT, PLACES_STORAGE_KEY } from '../src/client/places.ts'
+import { createPlaces, placesFromHost, MAX_FAVORITES, MAX_RECENT, PLACES_STORAGE_KEY } from '../src/client/places.ts'
 
 const panel = (id: string) => ({ panel: id as MainPanelId, label: id.toUpperCase() })
 
@@ -128,5 +128,14 @@ describe('sidebar places', () => {
       await pending
       expect(places.places.getSnapshot().favorites).toEqual([panel('a')])
     })
+  })
+})
+
+describe('placesFromHost', () => {
+  it('drops malformed entries and applies the limits', () => {
+    const entry = { panel: 'files', label: 'Files' }
+    const stored = placesFromHost({ favorites: [entry, { panel: 1 }, 'x'], recent: Array.from({ length: MAX_RECENT + 3 }, () => entry) })
+    expect(stored.favorites).toEqual([entry])
+    expect(stored.recent).toHaveLength(MAX_RECENT)
   })
 })

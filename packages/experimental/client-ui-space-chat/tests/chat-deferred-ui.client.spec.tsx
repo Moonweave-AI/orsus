@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Deferred chat UI: route override, attention banner, replies panel, recent files, working line, search scope, Agents tab. */
+import { ChatAttachmentId } from '@moonweaveai/dsh-experimental-space-chat/ids'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -31,14 +32,14 @@ const working: NonNullable<SpaceChatProps['renderSlot']> = (slot, owner, options
   slot === 'spaceChat.states' && hasRender(owner) ? owner.render({ [BUILDER.id]: 'working' }) : options?.fallback ?? null
 
 const reply = (id: string, to: string, content: string) => message({ id, author: ME, content, refs: [{ kind: 'message', id: to }] })
-const file = { id: 'f1', fileName: 'plan.pdf', mediaType: 'application/pdf', size: 10 }
+const file = { id: ChatAttachmentId('f1'), fileName: 'plan.pdf', mediaType: 'application/pdf', byteSize: 10 }
 
 describe('model helpers', () => {
   it('find replies, newest files, and the message a working agent answers', () => {
     const root = message({ id: 'a', author: ME })
     const answered = message({ id: 'b', runs: [{ sessionId: 's', resident: BUILDER, canApprove: false }] })
     const gone = message({ id: 'c', attachments: [file], deleted: { by: ME, at: 1 } })
-    const two = message({ id: 'd', attachments: [file, { ...file, id: 'f2' }] })
+    const two = message({ id: 'd', attachments: [file, { ...file, id: ChatAttachmentId('f2') }] })
     expect(repliesTo([root, reply('r', 'a', 'x'), answered], 'a').map(item => item.id)).toEqual(['r'])
     expect(recentFiles([gone, two], 1).map(item => item.file.id)).toEqual(['f2'])
     expect(recentFiles([gone, two], 5)).toHaveLength(2)

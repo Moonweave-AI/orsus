@@ -12,9 +12,9 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 // Type-only: pulls the Session root standard-props merge.
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 // Type-only: pulls the `ctx.remote.memberPreferences` namespace.
-import type {} from '@moonweaveai/dsh-api-remotes'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type { SidebarPanelMetadata, SidebarPlacesInjected, SidebarRootInjected } from './contract/slots.ts'
-import { createPlaces, type PlacesPort } from './places.ts'
+import { createPlaces, placesFromHost, type PlacesPort } from './places.ts'
 import { FavoritesSection, RecentSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
@@ -122,17 +122,25 @@ export function apply(ctx: ClientContext): void {
   const remote = ctx.get('remote')
   const memberPlaces: PlacesPort | undefined = remote === undefined ? undefined : {
     async load() {
-      const { places } = await remote.memberPreferences.get()
-      return places
+      const result = await remote.memberPreferences.get()
+      if (!result.ok) throw new Error(result.error.message)
+      return placesFromHost(result.value.places)
     },
     async save(places) {
-      await remote.memberPreferences.update({ places }, undefined)
+      const result = await remote.memberPreferences.update(
+        { places: { favorites: [...places.favorites], recent: [...places.recent] } },
+        undefined,
+      )
+      if (!result.ok) throw new Error(result.error.message)
     },
   }
   const placesController = createPlaces(typeof window === 'undefined' ? undefined : window.localStorage, memberPlaces)
   if (remote !== undefined) {
     void placesController.refresh()
-    ctx.effect(() => remote.$on('member-preferences/changed', () => { void placesController.refresh() }), 'ui-sidebar: member places changes')
+    ctx.effect(
+      () => remote.$on('member-preferences/changed', () => { void placesController.refresh() }),
+      'ui-sidebar: member places changes',
+    )
   }
   const activePlace: SidebarPlacesInjected['activePlace'] = (panel) => {
     const metadata = panel === null ? undefined : panels.getSnapshot().find(entry => entry.id === panel)

@@ -111,6 +111,15 @@ function load(storage: Pick<Storage, 'getItem'> | undefined): Places {
   return { favorites: readList(record.favorites, MAX_FAVORITES), recent: readList(record.recent, MAX_RECENT) }
 }
 
+/**
+ * Narrow the lists a Host stored to the panel ids this client knows.
+ * @param stored - favorites and recent entries as the Host returned them.
+ * @returns the lists with malformed entries dropped and the limits applied.
+ */
+export function placesFromHost(stored: { readonly favorites: readonly unknown[]; readonly recent: readonly unknown[] }): Places {
+  return { favorites: readList(stored.favorites, MAX_FAVORITES), recent: readList(stored.recent, MAX_RECENT) }
+}
+
 const isEmpty = (value: Places): boolean => value.favorites.length === 0 && value.recent.length === 0
 
 /**
