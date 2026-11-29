@@ -1,9 +1,12 @@
 /** Adapter from the Host's objectives service to one explicitly configured Space. */
 import { Context } from '@moonweaveai/cordis'
 import {
-  KeyResultBound, KeyResultNotFound, KeyResultId, LinkedProjectId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE,
-  MAX_TITLE_CHARS, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId, ObjectiveNotFound, ObjectivesInvalid,
-  ObjectivesLimitExceeded, type BindingReading, type MemberRef, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
+  CheckInId, CheckInNotFound, KeyResultBound, KeyResultNotFound, KeyResultId, LinkedProjectId, MAX_CHECK_IN_NOTE_CHARS,
+  MAX_DESCRIPTION_CHARS, MAX_MAGNITUDE, MAX_TITLE_CHARS, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
+  ObjectiveNotFound, ObjectivesAuthorityDenied, ObjectivesInvalid, ObjectivesLimitExceeded, type BindingReading, type KeyResultBinding,
+  type KeyResultTarget, type KeyResultView,
+  type MemberRef, type Objective, type ObjectiveCheckIn, type ObjectiveNode, type ObjectiveWriteCheck,
+} from '@moonweaveai/dsh-experimental-objectives'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -11,8 +14,9 @@ import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type {
-  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCreateRequest, GoalsMutationReceipt, GoalsNode,
-  GoalsMember, GoalsMemberRef, GoalsParticipant, GoalsProject, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckIn, GoalsCheckInRequest, GoalsCheckInTarget, GoalsCreateRequest,
+  GoalsFirstKeyResult, GoalsKeyResult, GoalsMutationReceipt, GoalsNode, GoalsMember, GoalsMemberRef, GoalsParticipant,
+  GoalsPostCheckInRequest, GoalsProject, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
 import { canInheritSpaceAccess } from '../space-access.ts'
@@ -68,14 +72,21 @@ export class GoalsController extends TypertRemoteService {
     const viewer = canCreate ? member.principalId : undefined
     const roster = this.roster()
     const tree = this.ctx.objectives.tree()
-    const roots = tree.map(node => project(node, signal, viewer, {
+    const names: MemberNames = {
       owner: principal => this.ctx.spaceRegistry.getPrincipal(principal)?.displayName,
       participant: ref => this.participant(ref, roster),
       projects: refs => this.linkedProjects(refs, member),
-    }))
+      checkIns: id => this.ctx.objectives.checkIns(id),
+    }
+    const roots = tree.map(node => project(node, signal, viewer, names))
+    const archived = viewer === undefined ? [] : this.ctx.objectives.objectives()
+      .filter(row => row.archived === true && row.owner.kind === 'human' && row.owner.principal === viewer)
+      .map(row => project({
+        objective: row, progress: this.ctx.objectives.progress(row.id), keyResults: this.ctx.objectives.keyResults(row.id), children: [],
+      }, signal, viewer, names))
     signal.throwIfAborted()
     return {
-      roots, viewer: member.principalId, canCreate, summary: goalMetrics(tree),
+      roots, archived, viewer: member.principalId, canCreate, summary: goalMetrics(tree),
       ...(canCreate ? { ownerChoices: this.owners(member), participantChoices: roster, projectChoices: this.projectChoices(member) } : {}),
     }
   }
@@ -91,9 +102,10 @@ export class GoalsController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
+    const { objectiveId, title, description, state, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
     if (!validId(objectiveId)) throw invalid()
     if (title !== undefined && !validTitle(title)) throw invalid()
+    if (description != null && !validDescription(description)) throw invalid()
     if (state !== undefined && !OBJECTIVE_STATES.includes(state)) throw invalid()
     if (confidence != null && !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
     const hasPeriod = startsAt !== undefined || endsAt !== undefined
@@ -104,7 +116,8 @@ export class GoalsController extends TypertRemoteService {
     }
     const contributors = participants === undefined ? undefined : memberRefs(participants)
     const requestedProjects = projectIds === undefined ? undefined : projectRefs(projectIds)
-    if (title === undefined && state === undefined && period === undefined && ownerId === undefined && confidence === undefined
+    if (title === undefined && description === undefined && state === undefined && period === undefined
+      && ownerId === undefined && confidence === undefined
       && contributors === undefined && requestedProjects === undefined) throw invalid()
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
@@ -117,6 +130,7 @@ export class GoalsController extends TypertRemoteService {
     ]
     return this.mutate(() => this.ctx.objectives.updateObjective(id, {
       ...(title === undefined ? {} : { title: title.trim() }),
+      ...(description === undefined ? {} : { description }),
       ...(state === undefined ? {} : { state }),
       ...(period === undefined ? {} : { period }),
       ...(owner === undefined ? {} : { owner }),
@@ -127,8 +141,8 @@ export class GoalsController extends TypertRemoteService {
   }
 
   /**
-   * Remove an owned objective.
-   * @param request - objective identifier to remove.
+   * Delete an owned objective with its key results and check-ins. This cannot be undone; archiving keeps the record.
+   * @param request - objective identifier to remove. An objective with sub-goals is refused.
    * @param signal - stops the operation before the write begins when canceled.
    * @returns the removed objective identifier.
    */
@@ -141,8 +155,14 @@ export class GoalsController extends TypertRemoteService {
     if (!validId(objectiveId)) throw invalid()
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
+    const authorize = this.ownedWrite(member, signal)
     try {
-      await this.ctx.objectives.removeObjective(id, this.ownedWrite(member, signal))
+      if (this.ctx.objectives.objectives().some(row => row.parent === id)) throw invalid()
+      // Deleting a goal deletes its key results and, in the objective service, its check-ins; a goal with sub-goals is refused first.
+      for (const result of this.ctx.objectives.keyResults(id)) {
+        await this.ctx.objectives.removeKeyResult(result.id, this.actor(member), authorize)
+      }
+      await this.ctx.objectives.removeObjective(id, authorize)
       return { id }
     } catch (error) {
       if (error instanceof ObjectivesInvalid) throw invalid()
@@ -183,20 +203,34 @@ export class GoalsController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    const { title, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
+    const { title, description, keyResult, startsAt, endsAt, ownerId, confidence, participants, projectIds } = request ?? {}
     if (!validTitle(title) || !validDate(startsAt) || !validDate(endsAt) || startsAt >= endsAt) throw invalid()
+    if (description !== undefined && !validDescription(description)) throw invalid()
+    const first = keyResult === undefined ? undefined : keyResultInput(keyResult, member.spaceId)
     if (confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
     const contributors = participants === undefined ? undefined : memberRefs(participants)
     if (contributors !== undefined) this.assertListed(contributors, [])
     const linked = projectIds === undefined ? undefined : projectRefs(projectIds)
     if (linked !== undefined) this.assertProjects(linked, [], member)
-    return this.mutate(() => this.ctx.objectives.createObjective({
-      ...(contributors === undefined ? {} : { participants: contributors }),
-      ...(linked === undefined ? {} : { projects: linked }),
-      title: title.trim(), period: { startsAt, endsAt }, state: 'active',
-      owner: ownerId === undefined ? this.actor(member) : this.goalOwner(member, ownerId),
-      ...(confidence === undefined ? {} : { confidence }),
-    }))
+    return this.mutate(async () => {
+      const created = await this.ctx.objectives.createObjective({
+        ...(contributors === undefined ? {} : { participants: contributors }),
+        ...(linked === undefined ? {} : { projects: linked }),
+        ...(description === undefined ? {} : { description: description.trim() }),
+        title: title.trim(), period: { startsAt, endsAt }, state: 'active',
+        owner: ownerId === undefined ? this.actor(member) : this.goalOwner(member, ownerId),
+        ...(confidence === undefined ? {} : { confidence }),
+      })
+      if (first === undefined) return created
+      try {
+        await this.createResult(created.id, first, member, this.ownedWrite(member, signal))
+      } catch (failure) {
+        // One request creates both records, so a goal without its first key result is withdrawn.
+        await this.ctx.objectives.removeObjective(created.id)
+        throw failure
+      }
+      return created
+    })
   }
 
   /**
@@ -210,30 +244,83 @@ export class GoalsController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    const { objectiveId, title } = request ?? {}
-    if (!validId(objectiveId) || !validTitle(title)) throw invalid()
+    const { objectiveId } = request ?? {}
+    if (!validId(objectiveId)) throw invalid()
+    const input = keyResultInput(request, member.spaceId)
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
-    const actor = this.actor(member)
-    const authorize = this.ownedWrite(member, signal)
-    if (request.source === 'shared-task-rate') {
-      return this.mutate(async () => {
-        const created = await this.ctx.objectives.createKeyResult({
-          objectiveId: id, title: title.trim(), target: { kind: 'task-rate' },
-          binding: { kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: member.spaceId } },
-        }, actor, authorize)
-        await this.ctx.objectives.refresh(created.id)
-        return created
-      })
-    }
+    return this.mutate(() => this.createResult(id, input, member, this.ownedWrite(member, signal)))
+  }
+
+  /**
+   * Post a check-in as the active member. Only the owner and the participants of an open objective may post.
+   * @param request - objective identifier, text, and the confidence assessed.
+   * @param signal - stops the operation before the write begins when the request is canceled.
+   * @returns the identifier of the new check-in.
+   */
+  @Remote
+  async postCheckIn(request: GoalsPostCheckInRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
+    signal.throwIfAborted()
+    const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-    if (request.source !== undefined && request.source !== 'manual') throw invalid()
-    const { start, goal, unit } = request
-    if (!validValue(start) || !validValue(goal) || start === goal
-      || (unit !== undefined && (typeof unit !== 'string' || unit.trim().length > MAX_UNIT_CHARS))) throw invalid()
-    return this.mutate(() => this.ctx.objectives.createKeyResult({
-      objectiveId: id, title: title.trim(), target: { kind: 'number', start, goal, ...(unit === undefined || unit.trim() === '' ? {} : { unit: unit.trim() }) },
-    }, actor, authorize))
+    const { objectiveId, text, confidence } = request ?? {}
+    if (!validId(objectiveId) || typeof text !== 'string' || text.trim().length === 0 || text.trim().length > MAX_CHECK_IN_NOTE_CHARS
+      || !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
+    const id = ObjectiveId(objectiveId)
+    this.requireContributor(id, member)
+    return this.mutate(() => this.ctx.objectives.postCheckIn(
+      { objectiveId: id, text: text.trim(), confidence }, this.actor(member), this.contributorWrite(member, signal),
+    ))
+  }
+
+  /**
+   * Publish a draft check-in, which applies the confidence it assessed to the objective.
+   * @param request - the draft to publish.
+   * @param signal - stops the operation before the write begins when the request is canceled.
+   * @returns the identifier of the published check-in.
+   */
+  @Remote
+  async publishCheckIn(request: GoalsCheckInTarget, signal: AbortSignal): Promise<GoalsMutationReceipt> {
+    signal.throwIfAborted()
+    const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+    const { checkInId } = request ?? {}
+    if (!validId(checkInId)) throw invalid()
+    const checkIn = this.ctx.objectives.checkIn(CheckInId(checkInId))
+    if (checkIn === undefined) throw forbidden()
+    this.requireContributor(checkIn.objectiveId, member)
+    return this.mutate(() => this.ctx.objectives.publishCheckIn(checkIn.id, this.contributorWrite(member, signal)))
+  }
+
+  /**
+   * Delete a check-in, or discard a draft. Its author and the objective's owner may remove it; confidence stays as it is.
+   * @param request - the check-in to remove.
+   * @param signal - stops the operation before the write begins when the request is canceled.
+   * @returns the identifier of the removed check-in.
+   */
+  @Remote
+  async removeCheckIn(request: GoalsCheckInTarget, signal: AbortSignal): Promise<GoalsMutationReceipt> {
+    signal.throwIfAborted()
+    const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+    const { checkInId } = request ?? {}
+    if (!validId(checkInId)) throw invalid()
+    const checkIn = this.ctx.objectives.checkIn(CheckInId(checkInId))
+    const objective = checkIn === undefined ? undefined : this.ctx.objectives.objective(checkIn.objectiveId)
+    if (checkIn === undefined || objective === undefined
+      || !this.mayRemoveCheckIn(checkIn, objective, member.principalId)) throw forbidden()
+    try {
+      await this.ctx.objectives.removeCheckIn(checkIn.id, this.actor(member), (current) => {
+        signal.throwIfAborted()
+        const active = this.member()
+        if (active.principalId !== member.principalId || !this.canWrite(active)
+          || !this.mayRemoveCheckIn(checkIn, current, active.principalId)) throw forbidden()
+      })
+      return { id: checkIn.id }
+    } catch (error) {
+      if (error instanceof CheckInNotFound || error instanceof ObjectivesAuthorityDenied) throw forbidden()
+      throw error
+    }
   }
 
   /**
@@ -342,8 +429,25 @@ export class GoalsController extends TypertRemoteService {
   private linkedProjects(refs: readonly LinkedProjectId[], member: VerifiedSpaceMember): readonly GoalsProject[] {
     return refs.flatMap((id) => {
       const found = this.readableProject(id, member)
-      return found === undefined ? [] : [found]
+      if (found === undefined) return []
+      const summary = this.projectSummary(id, member)
+      return [summary === undefined ? found : { ...found, summary }]
     })
+  }
+
+  /** Task progress and lead of a readable project; absent when the viewer may not read its workstream. */
+  private projectSummary(id: string, member: VerifiedSpaceMember): GoalsProject['summary'] {
+    const registry = this.ctx.spaceRegistry
+    let overview: ReturnType<typeof registry.projectOverview>
+    try {
+      overview = registry.projectOverview(id, member.principalId)
+    } catch (denied: unknown) {
+      if (denied instanceof Error && denied.name === 'SpaceStateError') return undefined
+      throw denied
+    }
+    const { completed, total, cancelled } = overview.taskCounts
+    const leadName = overview.leadPersonId === null ? undefined : registry.getPrincipal(overview.leadPersonId)?.displayName
+    return { done: completed, total: total - cancelled, status: overview.status, ...(leadName === undefined ? {} : { leadName }) }
   }
 
   /** Projects already stored on an objective may stay after they become unreadable; anything newly linked must be a readable project. */
@@ -442,13 +546,50 @@ export class GoalsController extends TypertRemoteService {
     }
   }
 
+  /** The key result is created as the member and, for a shared-rate binding, read once so it shows a value at once. */
+  private async createResult(
+    id: ObjectiveId, input: ResultInput, member: VerifiedSpaceMember, authorize: ObjectiveWriteCheck,
+  ): Promise<KeyResultView> {
+    const created = await this.ctx.objectives.createKeyResult({ objectiveId: id, ...input.fields }, this.actor(member), authorize)
+    if (input.refresh) await this.ctx.objectives.refresh(created.id)
+    return created
+  }
+
+  private requireContributor(id: ObjectiveId, member: VerifiedSpaceMember): void {
+    const objective = this.ctx.objectives.objective(id)
+    if (objective === undefined) throw forbidden()
+    this.assertContributor(objective, member.principalId)
+  }
+
+  /** The owner and the participants of an open, unarchived objective are contributors. */
+  private assertContributor(objective: Objective, principal: string): void {
+    if (!isContributor(objective, principal)) throw forbidden()
+  }
+
+  /** The author may remove a check-in; so may the owner of the open, unarchived objective. */
+  private mayRemoveCheckIn(checkIn: ObjectiveCheckIn, objective: Objective, principal: string): boolean {
+    if (objective.archived === true) return false
+    const author = checkIn.author.kind === 'human' && checkIn.author.principal === principal
+    return author || (objective.owner.kind === 'human' && objective.owner.principal === principal)
+  }
+
+  private contributorWrite(member: VerifiedSpaceMember, signal: AbortSignal): ObjectiveWriteCheck {
+    return (current) => {
+      signal.throwIfAborted()
+      const active = this.member()
+      if (active.principalId !== member.principalId || !this.canWrite(active)) throw forbidden()
+      this.assertContributor(current, active.principalId)
+    }
+  }
+
   private async mutate(run: () => Promise<{ readonly id: string }>): Promise<GoalsMutationReceipt> {
     try {
       const { id } = await run()
       return { id }
     } catch (error) {
       if (error instanceof ObjectivesInvalid) throw invalid()
-      if (error instanceof KeyResultBound || error instanceof KeyResultNotFound || error instanceof ObjectiveNotFound) throw forbidden()
+      if (error instanceof KeyResultBound || error instanceof KeyResultNotFound || error instanceof ObjectiveNotFound
+        || error instanceof CheckInNotFound || error instanceof ObjectivesAuthorityDenied) throw forbidden()
       if (error instanceof ObjectivesLimitExceeded) throw new RemoteError('goals/limit', 'Goal limit reached.', {})
       throw error
     }
@@ -465,6 +606,10 @@ function invalid(): RemoteError<'goals/invalid'> {
 
 function validTitle(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= MAX_TITLE_CHARS
+}
+
+function validDescription(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length <= MAX_DESCRIPTION_CHARS
 }
 
 function validId(value: unknown): value is string {
@@ -512,29 +657,86 @@ function memberKey(ref: GoalsMemberRef): string {
   return `${ref.kind}:${ref.id}`
 }
 
+/** Validated fields of a key result to create, and whether to read its binding once afterwards. */
+interface ResultInput {
+  readonly fields: { readonly title: string; readonly target: KeyResultTarget; readonly binding?: KeyResultBinding }
+  readonly refresh: boolean
+}
+
+/**
+ * Validate the key result fields of an add-result or create request.
+ * @param request - result title and measurement source from the wire.
+ * @param spaceId - Space whose shared task completion rate a `shared-task-rate` result follows.
+ * @returns the fields to create.
+ */
+function keyResultInput(request: GoalsFirstKeyResult, spaceId: string): ResultInput {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+  const { title } = request ?? {}
+  if (!validTitle(title)) throw invalid()
+  if (request.source === 'shared-task-rate') {
+    return {
+      fields: {
+        title: title.trim(), target: { kind: 'task-rate' }, binding: { kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: spaceId } },
+      },
+      refresh: true,
+    }
+  }
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+  if (request.source !== undefined && request.source !== 'manual') throw invalid()
+  const { start, goal, unit } = request
+  if (!validValue(start) || !validValue(goal) || start === goal
+    || (unit !== undefined && (typeof unit !== 'string' || unit.trim().length > MAX_UNIT_CHARS))) throw invalid()
+  return {
+    fields: { title: title.trim(), target: { kind: 'number', start, goal, ...(unit === undefined || unit.trim() === '' ? {} : { unit: unit.trim() }) } },
+    refresh: false,
+  }
+}
+
+function isContributor(objective: Objective, principal: string): boolean {
+  if (objective.archived === true || (objective.state !== 'active' && objective.state !== 'draft')) return false
+  if (objective.owner.kind === 'human' && objective.owner.principal === principal) return true
+  return objective.participants?.some(ref => ref.kind === 'human' && ref.principal === principal) === true
+}
+
 interface MemberNames {
   owner(principal: string): string | undefined
   participant(ref: MemberRef): GoalsParticipant
   projects(refs: readonly LinkedProjectId[]): readonly GoalsProject[]
+  checkIns(id: ObjectiveId): readonly ObjectiveCheckIn[]
 }
 
 function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined, names: MemberNames): GoalsNode {
   signal.throwIfAborted()
   const { objective, progress, keyResults, children } = node
   const owned = objective.owner.kind === 'human' && objective.owner.principal === viewer
-    && (objective.state === 'active' || objective.state === 'draft')
+    && (objective.state === 'active' || objective.state === 'draft') && objective.archived !== true
+  const canCheckIn = viewer !== undefined && isContributor(objective, viewer)
   const ownerName = objective.owner.kind === 'human' ? names.owner(objective.owner.principal)
     : objective.owner.kind === 'agent' ? names.participant(objective.owner).name : undefined
   const projects = objective.projects === undefined ? [] : names.projects(objective.projects)
   return {
     id: objective.id,
     title: objective.title, owner: objective.owner, state: objective.state, period: objective.period, progress,
+    ...(objective.description === undefined ? {} : { description: objective.description }),
+    ...(objective.archived === true ? { archived: true as const } : {}),
     ...(ownerName === undefined ? {} : { ownerName }),
     ...(objective.participants === undefined ? {} : { participants: objective.participants.map(ref => names.participant(ref)) }),
     ...(projects.length === 0 ? {} : { projects }),
     ...(objective.confidence === undefined ? {} : { confidence: objective.confidence }),
-    keyResults: keyResults.map(row => ({
-      id: row.id, title: row.title, target: row.target, current: row.current, state: row.state, progress: row.progress,
+    ...(canCheckIn ? { canCheckIn } : {}),
+    checkIns: names.checkIns(objective.id).flatMap((row): GoalsCheckIn[] => {
+      if (row.draft === true && !canCheckIn) return []
+      const removable = viewer !== undefined && !objective.archived
+        && ((row.author.kind === 'human' && row.author.principal === viewer) || owned)
+      return [{
+        id: row.id, author: names.participant(row.author), text: row.text, confidence: row.confidence, at: row.at,
+        ...(row.draft === true ? { draft: true as const, ...(canCheckIn ? { publishable: true } : {}) } : {}),
+        ...(removable ? { removable } : {}),
+      }]
+    }),
+    keyResults: keyResults.map((row): GoalsKeyResult => ({
+      id: row.id, title: row.title, target: row.target, current: row.current, state: row.state, progress: row.progress, weight: row.weight,
+      updatedBy: { at: row.lastChange.at, by: row.lastChange.by === 'binding' ? 'binding' : names.participant(row.lastChange.by) },
       measurementSource: row.binding.kind === 'manual' ? 'manual' : 'resolver',
       ...(owned && row.binding.kind === 'manual' ? { checkIn: true } : {}),
       ...(owned && row.setBy.kind === 'human' && row.setBy.principal === viewer ? { removable: true } : {}),

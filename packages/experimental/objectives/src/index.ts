@@ -49,6 +49,8 @@ export interface Config {
   maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   maxHistory: number
+  /** Most check-ins one objective may hold, drafts included. */
+  maxCheckInsPerObjective: number
   /** Most participants one objective may list. */
   maxParticipantsPerObjective: number
   /** Most linked projects one objective may list. */
@@ -67,6 +69,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxObjectives: z.number().step(1).min(1).max(10_000).default(500),
   maxKeyResultsPerObjective: z.number().step(1).min(1).max(200).default(20),
   maxHistory: z.number().step(1).min(1).max(2000).default(200),
+  maxCheckInsPerObjective: z.number().step(1).min(1).max(1000).default(200),
   maxParticipantsPerObjective: z.number().step(1).min(1).max(500).default(50),
   maxProjectsPerObjective: z.number().step(1).min(1).max(200).default(20),
 })
@@ -130,6 +133,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     maxObjectives: config.maxObjectives,
     maxKeyResultsPerObjective: config.maxKeyResultsPerObjective,
     maxHistory: config.maxHistory,
+    maxCheckInsPerObjective: config.maxCheckInsPerObjective,
     maxParticipantsPerObjective: config.maxParticipantsPerObjective,
     maxProjectsPerObjective: config.maxProjectsPerObjective,
     clock: options.clock,

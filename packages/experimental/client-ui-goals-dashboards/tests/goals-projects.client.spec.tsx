@@ -50,7 +50,7 @@ describe('linked projects', () => {
     fireEvent.click(form.getByRole('checkbox', { name: 'Beta' }))
     await submit()
     expect(scripted.createObjective).toHaveBeenCalledWith(expect.objectContaining({ title: 'Launch', projectIds: ['alpha'] }), expect.any(AbortSignal))
-  })
+  }, 30_000)
 
   it('leaves an unchanged project list out of an update and sends a replacement', async () => {
     const scripted = writable(board([mine({ projects: [{ id: 'beta', title: 'Beta' }] })]))

@@ -32,7 +32,7 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   let member: VerifiedSpaceMember | undefined
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   ctx.provide('verifiedSpaceMember', () => member)
-  ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
+  ctx.provide('objectives', { tree: () => [], objectives: () => [], registerResolver: () => () => {} } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)
   ctx.provide('agents', { get: () => undefined } as never)

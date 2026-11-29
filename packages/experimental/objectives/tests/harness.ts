@@ -61,7 +61,8 @@ export async function rawEngine(options: Partial<ObjectivesEngineOptions> = {}):
   let n = 0
   const engine = new ObjectivesEngine(domain, {
     clock, ids: () => `raw-${n++}`, refreshMinutes: 15, refreshConcurrency: 4, resolveTimeoutSeconds: 30, maxDepth: 6,
-    maxObjectives: 500, maxKeyResultsPerObjective: 20, maxHistory: 200, maxParticipantsPerObjective: 50, maxProjectsPerObjective: 20,
+    maxObjectives: 500, maxKeyResultsPerObjective: 20, maxHistory: 200, maxCheckInsPerObjective: 200,
+    maxParticipantsPerObjective: 50, maxProjectsPerObjective: 20,
     report: (error) => { reported.push(error) }, ...options,
   })
   return { engine, domain, clock, reported }

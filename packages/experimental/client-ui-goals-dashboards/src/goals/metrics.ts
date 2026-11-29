@@ -7,7 +7,7 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
-import { isInboxDeferred, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { DECISION_KINDS, isInboxDeferred, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
@@ -45,7 +45,13 @@ export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'agents', 'ob
 const MS_PER_HOUR = 3_600_000
 const MS_PER_DAY = 86_400_000
 const PAGE_SIZE = 100
-const AWAITING_KINDS: readonly string[] = ['approval', 'draft', 'requisition', 'proposal']
+/**
+ * The one definition of "needs you": open items a member must decide or answer, namely the kinds settled with approve or
+ * reject plus `question`, which asks the member for an answer. Alerts, reminders, and failures are listed in the Inbox but
+ * never counted, so Home, the sidebar, and the Inbox header show the same number. Task reviews arrive as `draft` or
+ * `proposal` items and are included.
+ */
+export const PENDING_DECISION_KINDS: readonly string[] = [...DECISION_KINDS, 'question']
 
 /**
  * Compute the mean progress and state counts of an objective tree.
@@ -188,7 +194,7 @@ export class WorkMetricsService extends Service {
 }
 
 function awaiting(item: HumanInboxItem): boolean {
-  return AWAITING_KINDS.includes(item.kind)
+  return PENDING_DECISION_KINDS.includes(item.kind)
 }
 
 function countDue(tasks: readonly WorkMetricsDueTask[], now: number, windowHours: number): WorkMetricsDue {

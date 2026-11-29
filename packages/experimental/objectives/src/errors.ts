@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-experimental-objectives/errors
  */
 
-import type { KeyResultId, ObjectiveId } from './types.ts'
+import type { CheckInId, KeyResultId, ObjectiveId } from './types.ts'
 
 /** Base of every failure the objective service raises. Switch on `code`. */
 export abstract class ObjectivesError extends Error {
@@ -56,6 +56,16 @@ export class KeyResultNotFound extends ObjectivesError {
   /** @param id - the id that matched nothing. */
   constructor(readonly id: KeyResultId) {
     super(`No key result has id '${id}'.`)
+  }
+}
+
+/** No check-in has the requested id. */
+export class CheckInNotFound extends ObjectivesError {
+  readonly code = 'check-in-not-found'
+
+  /** @param id - the id that matched nothing. */
+  constructor(readonly id: CheckInId) {
+    super(`No check-in has id '${id}'.`)
   }
 }
 

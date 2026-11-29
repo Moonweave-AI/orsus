@@ -7,17 +7,21 @@
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
-  BindingResolveFailed, KeyResultBound, KeyResultNotFound, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveNotFound,
+  BindingResolveFailed, CheckInNotFound, KeyResultBound, KeyResultNotFound, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveNotFound,
   ObjectivesAuthorityDenied, ObjectivesClosed, ObjectivesError, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesNoResolver,
 } from './errors.ts'
 import { appendHistory, applyReading, keyResultProgress, weightedProgress } from './progress.ts'
 import { bindingSchema, targetSchema } from './schema.ts'
 import type { objectiveDomainSpec } from './schema.ts'
-import { KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_WEIGHT, MAX_TITLE_CHARS, OBJECTIVE_CONFIDENCES, ObjectiveId } from './types.ts'
+import {
+  CheckInId, KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_DESCRIPTION_CHARS, MAX_MAGNITUDE, MAX_TITLE_CHARS, MAX_WEIGHT,
+  OBJECTIVE_CONFIDENCES, ObjectiveId,
+} from './types.ts'
 import type {
-  BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
-  LinkedProjectId, NewKeyResult, NewObjective, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
-  ObjectiveOwner, ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
+  BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultChange, KeyResultPatch, KeyResultTarget,
+  KeyResultView, LinkedProjectId, MemberRef, NewKeyResult, NewObjective, NewObjectiveCheckIn, Objective, ObjectiveBindingResolver,
+  ObjectiveCheckIn, ObjectiveNode, ObjectiveOwner, ObjectivePatch, ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck,
+  RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
 } from './types.ts'
 
 /** Domain the service holds open. The caller closes it after {@link ObjectivesEngine.close}. */
@@ -42,6 +46,8 @@ export interface ObjectivesEngineOptions {
   readonly maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   readonly maxHistory: number
+  /** Most check-ins one objective may hold, drafts included. */
+  readonly maxCheckInsPerObjective: number
   /** Most participants one objective may list. */
   readonly maxParticipantsPerObjective: number
   /** Most linked projects one objective may list. */
@@ -145,6 +151,19 @@ function byCreation<T extends { readonly createdAt: number; readonly id: string 
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 }
 
+/** Blank text is not stored; longer text is rejected. */
+function description_(value: string | null | undefined): string | undefined {
+  if (value == null || value.trim() === '') return undefined
+  return text(value, 'description', MAX_DESCRIPTION_CHARS).trim()
+}
+
+/** The newest value point when it is not older than the last definition edit, otherwise the edit by `setBy`. */
+function lastChange(keyResult: KeyResult): KeyResultChange {
+  const point = keyResult.history.at(-1)
+  if (point !== undefined && point.at >= keyResult.updatedAt) return { at: point.at, by: point.by }
+  return { at: keyResult.updatedAt, by: keyResult.setBy }
+}
+
 function sameBinding(a: KeyResultBinding, b: KeyResultBinding): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -209,10 +228,12 @@ export class ObjectivesEngine implements ObjectivesService {
     if (input.confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(input.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
     const id = this.mintObjective()
     const now = this.now()
+    const description = description_(input.description)
     const participants = this.checkParticipants(contributors(input.participants ?? [], input.owner))
     const projects = this.checkProjects(distinctProjects(input.projects ?? []))
     const next: Objective = {
       id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
+      ...(description === undefined ? {} : { description }),
       ...(participants.length === 0 ? {} : { participants }),
       ...(projects.length === 0 ? {} : { projects }),
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
@@ -240,7 +261,7 @@ export class ObjectivesEngine implements ObjectivesService {
       if (current === undefined) throw new ObjectiveNotFound(id)
       authorize?.(current)
       const {
-        confidence: previousConfidence, archived: wasArchived,
+        confidence: previousConfidence, archived: wasArchived, description: previousDescription,
         participants: previousParticipants, projects: previousProjects, ...existing
       } = current
       const owner = patch.owner ?? current.owner
@@ -251,6 +272,7 @@ export class ObjectivesEngine implements ObjectivesService {
       if (patch.projects !== undefined) this.checkProjects(projects)
       const confidence = patch.confidence === undefined ? previousConfidence : patch.confidence
       const archived = patch.archived ?? wasArchived
+      const description = patch.description === undefined ? previousDescription : description_(patch.description)
       if (archived === true && [...table.entries()].some(([, row]) => row.parent === id && row.archived !== true)) {
         throw new ObjectivesInvalid('an objective with visible children cannot be archived')
       }
@@ -261,6 +283,7 @@ export class ObjectivesEngine implements ObjectivesService {
       if (patch.parent !== undefined) this.checkPlacement(table, id, parent)
       const next: Objective = {
         ...existing, parent, title: title ?? current.title, owner,
+        ...(description === undefined ? {} : { description }),
         ...(participants.length === 0 ? {} : { participants }),
         ...(projects.length === 0 ? {} : { projects }),
         period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
@@ -286,6 +309,88 @@ export class ObjectivesEngine implements ObjectivesService {
       for (const [, keyResult] of tx.table('key_results').entries()) {
         if (keyResult.objectiveId === id) throw new ObjectivesInvalid(`objective '${id}' still has key results`)
       }
+      const checkIns = tx.table('check_ins')
+      for (const [checkInId, row] of [...checkIns.entries()]) if (row.objectiveId === id) checkIns.delete(checkInId)
+      table.delete(id)
+    })
+  }
+
+  /** @inheritDoc */
+  checkIn(id: CheckInId): ObjectiveCheckIn | undefined {
+    this.assertOpen()
+    return this.domain.table('check_ins').get(id)
+  }
+
+  /** @inheritDoc */
+  checkIns(objectiveId: ObjectiveId): readonly ObjectiveCheckIn[] {
+    this.assertOpen()
+    if (this.domain.table('objectives').get(objectiveId) === undefined) throw new ObjectiveNotFound(objectiveId)
+    return [...this.domain.table('check_ins').entries()]
+      .map(([, row]) => row)
+      .filter(row => row.objectiveId === objectiveId)
+      .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+  }
+
+  /** @inheritDoc */
+  async postCheckIn(input: NewObjectiveCheckIn, author: MemberRef, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn> {
+    this.assertOpen()
+    const message = text(input.text, 'check-in text', MAX_CHECK_IN_NOTE_CHARS).trim()
+    if (!OBJECTIVE_CONFIDENCES.includes(input.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
+    const id = CheckInId(this.mint())
+    const now = this.now()
+    const next: ObjectiveCheckIn = {
+      id, objectiveId: input.objectiveId, author, text: message, confidence: input.confidence, at: now,
+      ...(input.draft === true ? { draft: true as const } : {}),
+    }
+    await this.domain.transaction((tx) => {
+      const objectives = tx.table('objectives')
+      const objective = objectives.get(input.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(input.objectiveId)
+      authorize?.(objective)
+      const table = tx.table('check_ins')
+      if (table.get(id) !== undefined) throw new ObjectivesInvalid(`check-in id '${id}' already exists`)
+      let held = 0
+      for (const [, row] of table.entries()) if (row.objectiveId === input.objectiveId) held++
+      if (held >= this.options.maxCheckInsPerObjective) {
+        throw new ObjectivesLimitExceeded('check-ins of one objective', this.options.maxCheckInsPerObjective)
+      }
+      table.put(id, next)
+      if (next.draft !== true) objectives.put(objective.id, { ...objective, confidence: next.confidence, updatedAt: now })
+    })
+    return next
+  }
+
+  /** @inheritDoc */
+  async publishCheckIn(id: CheckInId, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn> {
+    this.assertOpen()
+    const now = this.now()
+    return await this.domain.transaction((tx) => {
+      const table = tx.table('check_ins')
+      const current = table.get(id)
+      if (current === undefined) throw new CheckInNotFound(id)
+      const objectives = tx.table('objectives')
+      const objective = objectives.get(current.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
+      authorize?.(objective)
+      if (current.draft !== true) throw new ObjectivesInvalid(`check-in '${id}' is already published`)
+      const { draft: _draft, ...published } = current
+      table.put(id, published)
+      objectives.put(objective.id, { ...objective, confidence: current.confidence, updatedAt: now })
+      return published
+    })
+  }
+
+  /** @inheritDoc */
+  async removeCheckIn(id: CheckInId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void> {
+    this.assertOpen()
+    await this.domain.transaction((tx) => {
+      const table = tx.table('check_ins')
+      const current = table.get(id)
+      if (current === undefined) throw new CheckInNotFound(id)
+      const objective = tx.table('objectives').get(current.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
+      authorize?.(objective)
+      guard(current.author, actor, 'check-in', id)
       table.delete(id)
     })
   }
@@ -531,7 +636,7 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   private view(keyResult: KeyResult): KeyResultView {
-    return { ...keyResult, progress: keyResultProgress(keyResult) }
+    return { ...keyResult, progress: keyResultProgress(keyResult), lastChange: lastChange(keyResult) }
   }
 
   private rowsOf(objectiveId: ObjectiveId): KeyResultView[] {

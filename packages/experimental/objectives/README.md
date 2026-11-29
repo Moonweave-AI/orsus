@@ -48,6 +48,7 @@ The plugin needs `storageDomain`. Every field has a default.
 | `maxKeyResultsPerObjective` | 20 | Most key results one objective may hold. |
 | `maxParticipantsPerObjective` | 50 | Most participants one objective may list, from 1 to 500. |
 | `maxProjectsPerObjective` | 20 | Most linked projects one objective may list, from 1 to 200. |
+| `maxCheckInsPerObjective` | 200 | Most check-ins, drafts included, one objective may hold, from 1 to 1000. |
 | `maxHistory` | 200 | Most history points kept per key result; the oldest are dropped. |
 
 ### Using the service
@@ -59,6 +60,7 @@ The service is an in-process capability for trusted Host plugins. Operations tha
 | `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | Manage the tree. Remove only deletes an objective that has no child objective and no key result. |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | Manage key results. Reads include the computed `progress`. |
 | `recordValue` | Record the value of a manual key result. A bound key result rejects it with `key-result-bound`. |
+| `postCheckIn` / `publishCheckIn` / `removeCheckIn` / `checkIn` / `checkIns` | Goal-level check-ins: author, text, the confidence assessed, and time. |
 | `progress` / `tree` | Read an objective's progress, or the nested tree with progress and key results. |
 | `registerResolver(kind, resolver)` | Register the resolver of `task-rate` or `record-aggregate` bindings. Returns the disposer. One resolver per kind. |
 | `refresh` / `refreshAll` / `notifyChanged` | Recompute one key result, every bound key result, or those a source or scope change affects. |
@@ -67,7 +69,7 @@ A key result target is `number` (`start`, `goal`, optional `unit`), `currency` (
 
 A resolver returns `{ value, sampledAt }`, `{ missing: true }` when the source is gone, or `{ denominator: 0 }` for a rate over nothing. The package depends on no Space or project-graph package; adapters supply resolvers and call `notifyChanged({ kind: 'source', source })` or `notifyChanged({ kind: 'scope', scope })` when matching records change.
 
-`participants` lists the members who contribute besides the owner. The service drops repeats and the owner, stores no empty list, and rejects a list longer than `maxParticipantsPerObjective`; an update replaces the whole list. It does not check that a participant is still a member, so the caller applies its own membership rule. `projects` lists the Space project pages an objective is linked to. The service drops repeats, stores no empty list, and rejects a list longer than `maxProjectsPerObjective`; an update replaces the whole list. It does not check that a page exists or is a project, because this package has no Space dependency; the caller validates ids. Owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
+`participants` lists the members who contribute besides the owner. The service drops repeats and the owner, stores no empty list, and rejects a list longer than `maxParticipantsPerObjective`; an update replaces the whole list. It does not check that a participant is still a member, so the caller applies its own membership rule. `projects` lists the Space project pages an objective is linked to. The service drops repeats, stores no empty list, and rejects a list longer than `maxProjectsPerObjective`; an update replaces the whole list. It does not check that a page exists or is a project, because this package has no Space dependency; the caller validates ids. A goal-level check-in is a member's written status. Posting a published check-in sets the objective's confidence to the one it assessed in the same transaction. A draft (an agent's check-in awaiting a member) changes nothing until `publishCheckIn` applies its confidence. `removeCheckIn` deletes a published check-in or discards a draft and leaves the confidence as it is; an agent cannot delete a check-in a human wrote. Removing an objective deletes its check-ins. `checkIns` lists newest first. `description` holds up to 2000 characters of free text; a blank or `null` description is not stored. Each key result view carries `lastChange`: the member or binding that wrote its newest value, or the member who last edited its definition, with the time. Owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -100,7 +102,7 @@ An objective may have one parent. Placement checks that the parent exists, that 
 
 ### Storage
 
-The `objective` domain holds `objectives`, `key_results`, and `north_stars`. One domain keeps removals and rebinding atomic. The service neither reads nor writes `north_stars`; the table stays declared because the JSON storage backend rewrites a domain from its declared tables, so removing the declaration would erase rows an earlier release stored.
+The `objective` domain holds `objectives`, `key_results`, `check_ins`, and `north_stars`. A store written before `check_ins` and `description` existed opens unchanged (the table starts empty and the field is optional), so the domain version stays 1; a release that predates them drops `check_ins` when it rewrites the unit. One domain keeps removals and rebinding atomic. The service neither reads nor writes `north_stars`; the table stays declared because the JSON storage backend rewrites a domain from its declared tables, so removing the declaration would erase rows an earlier release stored.
 
 <a id="further-exploration"></a>
 ## Further Exploration
