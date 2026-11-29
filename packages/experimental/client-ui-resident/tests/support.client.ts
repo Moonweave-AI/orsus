@@ -2,7 +2,8 @@
 import { vi } from 'vitest'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { PluginCatalog, ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
-import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../src/client/port.ts'
+import type { AllowanceView } from '@moonweaveai/dsh-experimental-autonomy/types'
+import type { AllowancePort, ModelChoices, ResidentProfilePort, ResidentRolePort } from '../src/client/port.ts'
 
 export const RESIDENT = 'res-1'
 
@@ -94,5 +95,26 @@ export function rolePort() {
     }))),
     assign: vi.fn<ResidentRolePort['assign']>(() => Promise.resolve(ok({}))),
     endAssignment: vi.fn<ResidentRolePort['endAssignment']>(() => Promise.resolve(ok({}))),
+  }
+}
+
+/** One active allowance of the test agent. */
+export function allowance(patch: Partial<AllowanceView> = {}): AllowanceView {
+  return {
+    id: 'al-1', scope: 'session', residentId: RESIDENT, toolName: 'bash', matcher: { kind: 'any' }, createdAt: 1_700_000_000_000,
+    expiresAt: 1_700_003_600_000, grantedBy: 'alice', approvalRef: 'item-1', uses: 0, status: 'active', agentName: 'Analyst', ...patch,
+  } as AllowanceView
+}
+
+/** An allowance port whose methods are spies over a mutable list. */
+export function allowancePort(initial: readonly AllowanceView[] = [allowance()]) {
+  let rows = [...initial]
+  return {
+    list: vi.fn<AllowancePort['list']>(() => Promise.resolve(ok(rows))),
+    revoke: vi.fn<AllowancePort['revoke']>((request) => {
+      const found = rows.find(row => row.id === request.id) as AllowanceView
+      rows = rows.filter(row => row.id !== request.id)
+      return Promise.resolve(ok({ ...found, status: 'revoked' as const }))
+    }),
   }
 }

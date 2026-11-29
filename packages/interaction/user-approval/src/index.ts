@@ -46,10 +46,10 @@ declare module '@moonweaveai/dsh-session/types' {
 }
 
 import { ApprovalRequestId } from './types.ts'
-import type { ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import type { ApprovalDecisionOrigin, ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
 
-export { ApprovalRequestId } from './types.ts'
-export type { ApprovalOutcome } from './types.ts'
+export { ApprovalRequestId, APPROVAL_DECISION_SOURCES } from './types.ts'
+export type { ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
 const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
@@ -73,6 +73,12 @@ export const APPROVAL_POLICIES: readonly ApprovalPolicy[] = ['ask', 'never']
 const NEVER_SENTENCE = 'Approval prompts are disabled in this session: actions that require approval are rejected automatically — do not request sandbox escalation (do not set `sandbox_permissions`).'
 /** Model-facing statement for an interactive policy that may still fail closed. */
 const ASK_SENTENCE = 'Approval policy: ask. Operations that require approval may ask through the configured answerers; without an available answerer, the request fails closed.'
+
+/** The optional `by` and `source` fields of an `approval/decided` payload for one origin. */
+function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string; source?: ApprovalDecisionOrigin['source'] } {
+  if (origin === undefined) return {}
+  return { source: origin.source, ...origin.by === undefined ? {} : { by: origin.by } }
+}
 
 /**
  * Whether the log currently sits inside an open turn (a `turn/start` not yet
@@ -148,6 +154,9 @@ export interface Config {
  * changes to the model through the runtime-context snapshot and switch notices.
  */
 export class ApprovalService extends Service {
+  /** Origins that answerers reported for pending requests, read once when the request settles. */
+  private readonly origins = new WeakMap<ApprovalRequestEvent, ApprovalDecisionOrigin>()
+
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'never'] as const).default('ask'),
   })
@@ -229,8 +238,51 @@ export class ApprovalService extends Service {
       ...req.reason !== undefined ? { reason: req.reason } : {},
     })
     const outcome = await this.decide(req, session)
-    session.append('approval/decided', { id, outcome })
+    const origin = this.origins.get(req) ?? (this.effectivePolicy(session) === 'never' ? { source: 'policy' as const } : undefined)
+    session.append('approval/decided', { id, outcome, ...originFields(origin) })
     return outcome
+  }
+
+  /**
+   * Report who or what decided a pending request. An answerer calls this with the request it received, before it
+   * returns the outcome; `request` then logs the origin on `approval/decided`. A request that no answerer annotated
+   * logs no origin, except that the `never` policy logs `source: 'policy'`.
+   * @param req - the request object the answerer received.
+   * @param origin - the deciding principal, when known, and the source of the decision.
+   */
+  noteDecision(req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin): void {
+    this.origins.set(req, origin)
+  }
+
+  /**
+   * Log an approval that a trusted caller resolved without asking an answerer, such as a stored allowance.
+   * Appends the `approval/asked` and `approval/decided` pair with outcome `allowed-once`. The caller itself
+   * applies the grant to the action.
+   * @param agent - the agent whose session logs the pair.
+   * @param decision - the tool, optional call id and reason, and the origin of the decision.
+   * @throws when no turn is open or either audit event fails before the session append commit point.
+   */
+  record(
+    agent: Agent,
+    decision: {
+      readonly toolName: string
+      readonly callId?: ToolCallId | undefined
+      readonly reason?: string | undefined
+      readonly origin: ApprovalDecisionOrigin
+    },
+  ): void {
+    const session = agent.session
+    if (!hasOpenTurn(session)) {
+      throw new Error('approval.record() outside an open turn: the approval/asked + approval/decided audit pair must be turn-enclosed.')
+    }
+    const id = ApprovalRequestId(randomUUID())
+    session.append('approval/asked', {
+      id,
+      toolName: decision.toolName,
+      ...decision.callId !== undefined ? { callId: decision.callId } : {},
+      ...decision.reason !== undefined ? { reason: decision.reason } : {},
+    })
+    session.append('approval/decided', { id, outcome: 'allowed-once', ...originFields(decision.origin) })
   }
 
   /**
@@ -240,7 +292,7 @@ export class ApprovalService extends Service {
    * @param session - the exact accepted session whose policy applies.
    * @returns the policy every ask for this session resolves under right now.
    */
-  private effectivePolicy(session: Session): ApprovalPolicy {
+  effectivePolicy(session: Session): ApprovalPolicy {
     return this.overrideOf(session) ?? this.config.policy ?? 'ask'
   }
 

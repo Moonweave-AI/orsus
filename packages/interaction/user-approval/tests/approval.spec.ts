@@ -518,3 +518,76 @@ describe('approval policy (the approval/policy fold)', () => {
     expect(await contextFor()).toBeUndefined()
   })
 })
+
+describe('approval decision origin', () => {
+  it('logs the origin an answerer reported for the request', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent()
+    ctx.on('approval/request', (req) => {
+      ctx.approval.noteDecision(req, { by: 'chika', source: 'inbox' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+
+    await expect(ctx.approval.request(requestOf(agent))).resolves.toBe('allowed-once')
+
+    expect(appended[1]?.data).toMatchObject({ outcome: 'allowed-once', by: 'chika', source: 'inbox' })
+  })
+
+  it('logs a reported source without a decider', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent()
+    ctx.on('approval/request', (req) => {
+      ctx.approval.noteDecision(req, { source: 'autonomy-level' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+
+    await ctx.approval.request(requestOf(agent))
+
+    expect(appended[1]?.data).toEqual({ id: appended[0]?.data['id'], outcome: 'allowed-once', source: 'autonomy-level' })
+  })
+
+  it('omits the origin when no answerer reported one', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent()
+    ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('rejected'))
+
+    await ctx.approval.request(requestOf(agent))
+
+    expect(Object.keys(appended[1]?.data ?? {}).sort()).toEqual(['id', 'outcome'])
+  })
+
+  it('attributes a policy rejection to the policy', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService, { policy: 'never' })
+    const { agent, appended } = fakeAgent()
+
+    await ctx.approval.request(requestOf(agent))
+
+    expect(appended[1]?.data).toMatchObject({ outcome: 'rejected', source: 'policy' })
+  })
+
+  it('records a pre-resolved approval as a turn-enclosed pair', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent()
+
+    ctx.approval.record(agent, {
+      toolName: 'bash', callId: ToolCallId('call-9'), reason: 'allowance a1', origin: { by: 'chika', source: 'allowance' },
+    })
+
+    expect(appended.map(e => e.type)).toEqual(['approval/asked', 'approval/decided'])
+    expect(appended[0]?.data).toMatchObject({ toolName: 'bash', callId: 'call-9', reason: 'allowance a1' })
+    expect(appended[1]?.data).toMatchObject({ outcome: 'allowed-once', by: 'chika', source: 'allowance', id: appended[0]?.data['id'] })
+  })
+
+  it('records without optional fields and refuses outside an open turn', async () => {
+    const ctx = await mounted()
+    const open = fakeAgent()
+    ctx.approval.record(open.agent, { toolName: 'bash', origin: { source: 'allowance' } })
+    expect(Object.keys(open.appended[0]?.data ?? {}).sort()).toEqual(['id', 'toolName'])
+    expect(Object.keys(open.appended[1]?.data ?? {}).sort()).toEqual(['id', 'outcome', 'source'])
+
+    const idle = fakeAgent([])
+    expect(() => ctx.approval.record(idle.agent, { toolName: 'bash', origin: { source: 'allowance' } })).toThrow(/outside an open turn/)
+    expect(idle.appended).toHaveLength(0)
+  })
+})

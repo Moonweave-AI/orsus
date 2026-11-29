@@ -12,7 +12,10 @@ export interface ReadState<T> {
 }
 
 /** Refusals after which a previously read value must not stay on screen. */
-const WITHDRAWING = new Set(['resident-profile/unauthenticated', 'resident-profile/forbidden', 'resident-profile/not-found'])
+const WITHDRAWING = new Set([
+  'resident-profile/unauthenticated', 'resident-profile/forbidden', 'resident-profile/not-found',
+  'autonomy-allowance/unauthenticated', 'autonomy-allowance/forbidden',
+])
 
 /**
  * Read through a Remote until unmount or until the access signal ends.

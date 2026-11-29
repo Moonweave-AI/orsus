@@ -31,6 +31,23 @@ export function ApprovalRequestId(id: string): ApprovalRequestId {
  */
 export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
+/** Every {@link ApprovalDecisionSource}, for validation of untrusted source strings. */
+export const APPROVAL_DECISION_SOURCES = ['inbox', 'allowance', 'autonomy-level', 'policy'] as const
+
+/**
+ * What produced an approval decision: a human deciding an inbox item, a stored allowance, the agent's autonomy
+ * level, or the session approval policy.
+ */
+export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number]
+
+/** Who or what decided an approval; logged on `approval/decided` when the answerer reports it. */
+export interface ApprovalDecisionOrigin {
+  /** Principal id of the deciding human, or of the human who granted the allowance used. */
+  readonly by?: string | undefined
+  /** What produced the decision. */
+  readonly source: ApprovalDecisionSource
+}
+
 declare module '@moonweaveai/dsh-session/types' {
   interface SessionEventMap {
     /**
@@ -50,11 +67,16 @@ declare module '@moonweaveai/dsh-session/types' {
     /**
      * The outcome of a prior `approval/asked` (same `id`) — log-only audit.
      * Exactly one per ask, appended when the outcome is known: a decision, a
-     * cancellation, or the fail-closed `'unavailable'`.
+     * cancellation, or the fail-closed `'unavailable'`. `by` and `source` are
+     * optional: the answerer reports them when it knows who or what decided, so
+     * records written before they existed stay valid and readers that predate
+     * them ignore both fields.
      */
     'approval/decided': {
       id: ApprovalRequestId
       outcome: ApprovalOutcome
+      by?: string
+      source?: ApprovalDecisionSource
     }
   }
 }

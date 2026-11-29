@@ -3,6 +3,7 @@
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
+import type {} from '@moonweaveai/dsh-experimental-autonomy/types'
 import type { NS, ResidentProfileKey } from '../client/locales.ts'
 
 /** Translate in the resident profile namespace. */
@@ -36,9 +37,12 @@ export const TRANSPORT_FAILURE: FailureMessage = { key: 'error.transport' }
 export function failureMessage(error: RemoteFailure): FailureMessage {
   switch (error.code) {
     case 'gateway/bad-request': return { key: 'error.badRequest', params: { message: error.message } }
+    case 'autonomy-allowance/unauthenticated':
     case 'resident-profile/unauthenticated': return { key: 'error.unauthenticated' }
+    case 'autonomy-allowance/forbidden':
     case 'resident-profile/forbidden': return { key: 'error.forbidden' }
     case 'resident-profile/not-found': return { key: 'error.notFound' }
+    case 'autonomy-allowance/not-found': return { key: 'error.allowanceNotFound' }
     case 'resident-profile/agent-unavailable': return { key: `error.unavailable.${error.details.capability}` }
     case 'resident-profile/invalid-agent': return {
       key: `error.invalid.${error.details.field}`,

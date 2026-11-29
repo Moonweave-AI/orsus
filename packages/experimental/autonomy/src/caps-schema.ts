@@ -5,8 +5,10 @@
 
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { allowanceSchema } from './allowance-schema.ts'
+import type { AllowanceId, AllowanceRecord } from './allowance-types.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 
 /** Validation schema of a stored cap. */
@@ -19,11 +21,21 @@ export const autonomyCapSchema: z.ZodType<AutonomyCapRecord> = z.object({
   incidentId: z.string().min(1).optional(),
 })
 
-/** The `autonomy_cap` domain: `autonomy_caps` keyed by resident id. */
+/**
+ * The `autonomy_cap` domain: `autonomy_caps` keyed by resident id, and `autonomy_allowances` keyed by allowance id.
+ * The domain keeps its name because version 1 data lives under it.
+ */
 export const autonomyCapDomainSpec = defineDomain({
   name: 'autonomy_cap',
-  version: 1,
+  version: 2,
   tables: {
     autonomy_caps: domainTable<ResidentId, AutonomyCapRecord>(autonomyCapSchema),
+    autonomy_allowances: domainTable<AllowanceId, AllowanceRecord>(allowanceSchema),
   },
 })
+
+/** Version 2 adds the empty `autonomy_allowances` table and keeps every stored cap. */
+export const autonomyCapDomainMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>

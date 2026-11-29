@@ -173,6 +173,9 @@ const unitTestAliases = {
   '@moonweaveai/dsh-experimental-resident-profile-controller/remote': fileURLToPath(new URL(
     './packages/experimental/client-ui-resident/tests/remote-contribution.client.ts', import.meta.url,
   )),
+  '@moonweaveai/dsh-experimental-autonomy/remote': fileURLToPath(new URL(
+    './packages/experimental/client-ui-resident/tests/remote-contribution.client.ts', import.meta.url,
+  )),
   '@moonweaveai/dsh-experimental-client-ui-space-chat/remote': fileURLToPath(new URL(
     './packages/experimental/client-ui-space-chat/tests/remote-contribution.client.ts', import.meta.url,
   )),

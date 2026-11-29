@@ -2,10 +2,11 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
+import allowanceRemote from '@moonweaveai/dsh-experimental-autonomy/remote'
 import remote from '@moonweaveai/dsh-experimental-resident-profile-controller/remote'
 import { inject as mountInject, registerResidentProfile } from './mount.ts'
 
-export type { ResidentProfilePort, ResidentRolePort } from './port.ts'
+export type { AllowancePort, ResidentProfilePort, ResidentRolePort } from './port.ts'
 export type { ResidentAgents } from './seam.ts'
 export type { ResidentProfileOwnerProps } from './slots.ts'
 export type { ResidentProfileKey } from './locales.ts'
@@ -15,11 +16,12 @@ export { ResidentProfile, type ResidentProfileInjected, type ResidentProfileProp
 export const inject = ['remote', 'slots', 'locale']
 
 /**
- * Mount the generated `residentProfile` Remote contribution, then register the dictionaries and the
+ * Mount the generated `residentProfile` and `autonomyAllowance` Remote contributions, then register the dictionaries and the
  * resident profile slot occupants on the Client Context.
  * @param ctx - Client Context with the declared `inject` services available.
  */
 export async function apply(ctx: ClientContext): Promise<void> {
   await ctx.remote.$mount(remote)
+  await ctx.remote.$mount(allowanceRemote)
   await ctx.inject(mountInject, registerResidentProfile)
 }

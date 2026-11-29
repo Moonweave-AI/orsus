@@ -8612,6 +8612,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -8624,6 +8627,9 @@ importers:
       '@moonweaveai/dsh-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
@@ -8633,6 +8639,12 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/dsh-typert-registry':
+        specifier: workspace:*
+        version: link:../../typert/registry
       '@moonweaveai/dsh-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
@@ -9794,6 +9806,9 @@ importers:
       '@moonweaveai/dsh-client-ui-workspace':
         specifier: workspace:*
         version: link:../../client/ui-workspace
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident

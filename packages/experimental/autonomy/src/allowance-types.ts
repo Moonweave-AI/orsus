@@ -1,0 +1,235 @@
+/**
+ * Service Definition of `ctx.autonomyAllowances`: stored, revocable approvals that cover later calls of one tool
+ * for one resident, and the vocabulary of the decision scope a human picks when approving.
+ * @module @moonweaveai/dsh-experimental-autonomy/allowance-types
+ */
+
+import type { Branded } from '@moonweaveai/dsh-brand'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+
+/** Lifetimes of a stored allowance: one call, the rest of one Session, or one hour. */
+export const ALLOWANCE_SCOPES = ['once', 'session', 'hour'] as const
+
+/** Lifetime of a stored allowance. `once` covers one call, `session` one Session, `hour` one hour from the grant. */
+export type AllowanceScope = (typeof ALLOWANCE_SCOPES)[number]
+
+/** What a human chooses when approving: the three allowance lifetimes, or `always`, a charter permission change. */
+export type ApprovalScope = AllowanceScope | 'always'
+
+/** Length of an `hour` allowance, in milliseconds. Part of the scope's definition, not a deployment setting. */
+export const HOUR_ALLOWANCE_MS = 3_600_000
+
+/** Id of one stored allowance. */
+export type AllowanceId = Branded<'AutonomyAllowanceId'>
+
+/**
+ * Brand an allowance id.
+ * @param value - id string minted by the allowance store.
+ * @returns the same string with its compile-time brand.
+ */
+export function AllowanceId(value: string): AllowanceId {
+  return value as AllowanceId
+}
+
+/** Which calls of the allowance's tool it covers. */
+export type AllowanceMatcher =
+  /** Every call of the tool. */
+  | { readonly kind: 'any' }
+  /** Only calls whose arguments serialize to text with this SHA-256 (lowercase hex). */
+  | { readonly kind: 'arguments'; readonly sha256: string }
+  /** Calls whose top-level string argument `field` equals `value`, for tools that take an `operation` argument. */
+  | { readonly kind: 'operation'; readonly field: string; readonly value: string }
+
+/** Why an allowance stopped covering calls, in the order the store checks them. */
+export type AllowanceStatus = 'active' | 'revoked' | 'used' | 'expired'
+
+/** One stored allowance. */
+export interface AllowanceRecord {
+  /** Store-minted id. */
+  readonly id: AllowanceId
+  /** Lifetime the grantor chose. */
+  readonly scope: AllowanceScope
+  /** Resident the allowance covers. */
+  readonly residentId: ResidentId
+  /** Session the allowance is bound to; present for `once` and `session`. */
+  readonly sessionId?: SessionId | undefined
+  /** Tool the allowance covers, as the model names it. */
+  readonly toolName: string
+  /** Which calls of the tool it covers. */
+  readonly matcher: AllowanceMatcher
+  /** Epoch milliseconds when the allowance was stored. */
+  readonly createdAt: number
+  /** Epoch milliseconds after which the allowance covers nothing. */
+  readonly expiresAt: number
+  /** Calls the allowance still covers; absent for an unlimited allowance. */
+  readonly usesLeft?: number | undefined
+  /** Human who granted it. */
+  readonly grantedBy: PrincipalId
+  /** Id of the decision that created it, normally the inbox item id. */
+  readonly approvalRef: string
+  /** Calls it has covered. */
+  readonly uses: number
+  /** Epoch milliseconds of the latest covered call. */
+  readonly lastUsedAt?: number | undefined
+  /** Epoch milliseconds when a member revoked it. */
+  readonly revokedAt?: number | undefined
+  /** Member who revoked it, or `system` when an agent's retirement revoked it. */
+  readonly revokedBy?: PrincipalId | 'system' | undefined
+  /** Epoch milliseconds when the expiry sweep recorded the expiry. */
+  readonly expiredAt?: number | undefined
+}
+
+/** Input of {@link AutonomyAllowanceService.grant}. */
+export interface GrantAllowanceRequest {
+  /** Lifetime. */
+  readonly scope: AllowanceScope
+  /** Resident to cover. */
+  readonly residentId: ResidentId
+  /** Session to bind; required for `once` and `session`, refused for `hour`. */
+  readonly sessionId?: SessionId | undefined
+  /** Tool to cover. */
+  readonly toolName: string
+  /** Calls to cover; every call of the tool when absent. */
+  readonly matcher?: AllowanceMatcher | undefined
+  /** Human who decided. An agent can never be the grantor. */
+  readonly grantedBy: PrincipalId
+  /** Id of the decision that authorizes the grant. */
+  readonly approvalRef: string
+}
+
+/** One call an allowance may cover. */
+export interface AllowanceCall {
+  /** Resident making the call. */
+  readonly residentId: ResidentId
+  /** Calling Session. */
+  readonly sessionId: SessionId
+  /** Tool name. */
+  readonly toolName: string
+  /** Parsed model arguments. */
+  readonly arguments: unknown
+}
+
+/** Selection of {@link AutonomyAllowanceService.list}. */
+export interface AllowanceFilter {
+  /** Only this resident's allowances. */
+  readonly residentId?: ResidentId | undefined
+  /** Also list allowances that no longer cover calls. */
+  readonly includeEnded?: boolean | undefined
+}
+
+/** A change the allowance store committed, delivered to `autonomy/allowance-changed` listeners. */
+export interface AllowanceChange {
+  /** `granted`, `used` (one covered call), `revoked`, or `expired`. */
+  readonly kind: 'granted' | 'used' | 'revoked' | 'expired'
+  /** The record after the change. */
+  readonly allowance: AllowanceRecord
+}
+
+/**
+ * Stored approvals that cover later calls. An allowance never exceeds the resident's autonomy: it replaces only the
+ * human approval of a call that reached the approval step, so levels 0 and 1, scope violations, plugin
+ * permissions that refuse the call, and persistent caps still apply.
+ */
+export interface AutonomyAllowanceService {
+  /**
+   * Store an allowance.
+   * @param request - lifetime, resident, tool, and the human decision that authorizes it.
+   * @returns the stored record.
+   * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, or the
+   *   session is not bound to that resident.
+   * @throws AllowanceClosed when the autonomy plugin unloads.
+   */
+  grant(request: GrantAllowanceRequest): Promise<AllowanceRecord>
+
+  /**
+   * Cover one call with the earliest matching active allowance, and record the use.
+   * @param call - resident, Session, tool, and arguments of the call.
+   * @returns the allowance that covered the call; undefined when none matches.
+   * @throws AllowanceClosed when the autonomy plugin unloads.
+   */
+  use(call: AllowanceCall): Promise<AllowanceRecord | undefined>
+
+  /**
+   * Revoke one allowance. Repeating the call for a revoked allowance returns it unchanged.
+   * @param id - allowance to revoke.
+   * @param by - member who revokes.
+   * @returns the revoked record.
+   * @throws AllowanceNotFound when no allowance has that id.
+   * @throws AllowanceClosed when the autonomy plugin unloads.
+   */
+  revoke(id: AllowanceId, by: PrincipalId): Promise<AllowanceRecord>
+
+  /**
+   * Revoke every active allowance of a resident, for example when the agent is retired.
+   * @param residentId - resident whose allowances end.
+   * @returns the allowances this call revoked; empty when none was active.
+   * @throws AllowanceClosed when the autonomy plugin unloads.
+   */
+  revokeResident(residentId: ResidentId): Promise<readonly AllowanceRecord[]>
+
+  /**
+   * Read allowances, newest first.
+   * @param filter - resident and ended-allowance selection.
+   * @returns the matching records.
+   */
+  list(filter?: AllowanceFilter): readonly AllowanceRecord[]
+
+  /**
+   * Read one allowance.
+   * @param id - allowance id.
+   * @returns the record, or undefined when none has that id.
+   */
+  get(id: AllowanceId): AllowanceRecord | undefined
+
+  /**
+   * Derive the current status of a record by the store clock.
+   * @param record - a stored record.
+   * @returns why the allowance does or does not cover calls now.
+   */
+  statusOf(record: AllowanceRecord): AllowanceStatus
+
+  /**
+   * Record expiries that the clock has passed and delete ended records older than the retention period.
+   * @returns the allowances this sweep newly marked expired.
+   */
+  sweep(): Promise<readonly AllowanceRecord[]>
+}
+
+/** One allowance as a member sees it. */
+export interface AllowanceView extends AllowanceRecord {
+  /** Why the allowance does or does not cover calls now. */
+  readonly status: AllowanceStatus
+  /** Display name of the agent. */
+  readonly agentName: string
+}
+
+/** Request of `list`. */
+export interface ListAllowancesRequest {
+  /** Only this agent's allowances. */
+  readonly residentId?: string | undefined
+  /** Also list allowances that no longer cover calls. */
+  readonly includeEnded?: boolean | undefined
+}
+
+/** Request of `revoke`. */
+export interface RevokeAllowanceRequest {
+  /** Allowance to revoke. */
+  readonly id: string
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Stored, revocable approvals of resident tool calls. */
+    autonomyAllowances: AutonomyAllowanceService
+  }
+
+  interface Events {
+    /**
+     * An allowance was granted, used, revoked, or expired. Observers must not block the store.
+     * @param change - the change and the record after it.
+     * @mode emit
+     */
+    'autonomy/allowance-changed'(change: AllowanceChange): void
+  }
+}

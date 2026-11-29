@@ -9,7 +9,7 @@ import { AgentDrafts } from '../agent/drafts.ts'
 import { ResidentProfile, type ResidentProfileInjected } from '../profile/ResidentProfile.tsx'
 import { en, NS, zh, type ResidentProfileKey } from './locales.ts'
 import { loadModels } from './models.ts'
-import type { ResidentProfilePort, ResidentRolePort } from './port.ts'
+import type { AllowancePort, ResidentProfilePort, ResidentRolePort } from './port.ts'
 import { inject as surfaceInject, registerAgentSurfaces } from './surfaces.tsx'
 import './slots.ts'
 
@@ -41,6 +41,11 @@ export function registerResidentProfile(ctx: ClientContext): void {
     assign: (input, signal) => (chart() as ResidentRolePort).assign(input, signal),
     endAssignment: (input, signal) => (chart() as ResidentRolePort).endAssignment(input, signal),
   }
+  const allowancePort = () => ctx.get('remote.autonomyAllowance') as AllowancePort | undefined
+  const allowances: AllowancePort = {
+    list: (request, signal) => (allowancePort() as AllowancePort).list(request, signal),
+    revoke: (request, signal) => (allowancePort() as AllowancePort).revoke(request, signal),
+  }
   const openSession = (id: string): void => {
     const workspace = ctx.get('uiWorkspace')
     workspace?.openSession(id as Parameters<UiWorkspace['openSession']>[0])
@@ -50,6 +55,7 @@ export function registerResidentProfile(ctx: ClientContext): void {
     port, drafts, loadModels: models, resolveText,
     openModelSettings: ctx.get('settingsNavigation') === undefined ? undefined : openModelSettings,
     roles: chart() === undefined ? undefined : roles,
+    allowances: allowancePort() === undefined ? undefined : allowances,
     workspaceSession: ctx.get('uiWorkspace') === undefined ? undefined : openSession,
   })
   for (const name of ['resident.profile', 'resident.profile.directory'] as const) {

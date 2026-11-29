@@ -7,7 +7,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ResidentProfileView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { ModelChoices, ResidentProfilePort, ResidentRolePort } from '../client/port.ts'
+import type { AllowancePort, ModelChoices, ResidentProfilePort, ResidentRolePort } from '../client/port.ts'
 import type { ResidentProfileOwnerProps } from '../client/slots.ts'
 import { AgentConfigEditor, AgentConfigSummary } from '../agent/AgentConfigEditor.tsx'
 import { isDirty, type AgentDrafts } from '../agent/drafts.ts'
@@ -15,6 +15,7 @@ import { modelName, type ResolveText } from '../agent/names.ts'
 import { useChoices } from '../agent/use-choices.ts'
 import { useRead } from '../agent/use-read.ts'
 import { EMPTY_VALUES } from '../agent/values.ts'
+import { Allowances } from './Allowances.tsx'
 import { Failure } from './Failure.tsx'
 import { RolesAndSessions } from './RolesAndSessions.tsx'
 import { failureMessage, TRANSPORT_FAILURE, type FailureMessage, type ProfileTranslate } from './model.ts'
@@ -26,6 +27,8 @@ export interface ResidentProfileInjected {
   readonly port: ResidentProfilePort
   /** Organization chart calls; without them roles are listed but not changed. */
   readonly roles?: ResidentRolePort | undefined
+  /** Allowance calls; without them the allowance list is not shown. */
+  readonly allowances?: AllowancePort | undefined
   /** Unsaved edits that outlive this view. */
   readonly drafts: AgentDrafts
   /** Read the Host model catalog. Must be stable across renders. */
@@ -96,7 +99,7 @@ function avatarState(profile: ResidentProfileView): Extract<AgentAvatarState, 'i
 type Action = 'pause' | 'resume' | 'open' | 'archive' | 'restore'
 
 function Loaded({
-  profile, readFailure, reload, port, roles, drafts, loadModels, accessSignal, goBack, openSession, workspaceSession,
+  profile, readFailure, reload, port, roles, allowances, drafts, loadModels, accessSignal, goBack, openSession, workspaceSession,
   showInOrganization, extraActions, resolveText, openModelSettings, t,
 }: ResidentProfileProps & {
   readonly profile: ResidentProfileView
@@ -221,8 +224,8 @@ function Loaded({
         </div>
         <div role="tabpanel" aria-label={t('tab.config')} hidden={tab !== 'config'}>
           {canManage
-            ? <ConfigTab profile={profile} port={port} drafts={drafts} choices={choices} resolveText={resolveText}
-              openModelSettings={openModelSettings} reload={reload} t={t} />
+            ? <ConfigTab profile={profile} port={port} allowances={allowances} drafts={drafts} choices={choices}
+              resolveText={resolveText} accessSignal={accessSignal} openModelSettings={openModelSettings} reload={reload} t={t} />
             : profile.config === undefined
               ? <p className={css.empty}>{t('config.none')}</p>
               : <AgentConfigSummary value={profile.config} models={models} catalog={catalog}
@@ -243,9 +246,11 @@ function Loaded({
   )
 }
 
-function ConfigTab({ profile, port, drafts, choices, resolveText, openModelSettings, reload, t }: {
+function ConfigTab({ profile, port, allowances, drafts, choices, resolveText, accessSignal, openModelSettings, reload, t }: {
   readonly profile: ResidentProfileView
   readonly port: ResidentProfilePort
+  readonly allowances: AllowancePort | undefined
+  readonly accessSignal: AbortSignal | undefined
   readonly drafts: AgentDrafts
   readonly choices: ReturnType<typeof useChoices>
   readonly resolveText: ResolveText
@@ -289,6 +294,7 @@ function ConfigTab({ profile, port, drafts, choices, resolveText, openModelSetti
             onClick={() => { void drafts.save(port, residentId) }}>{t(edit.saving ? 'config.saving' : 'config.save')}</Button>
         </div>
       </div>
+      {allowances !== undefined && <Allowances residentId={residentId} port={allowances} accessSignal={accessSignal} t={t} />}
     </>
   )
 }
