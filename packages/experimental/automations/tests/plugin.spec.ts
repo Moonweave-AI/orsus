@@ -39,7 +39,7 @@ async function boot(options: {
   const prefix = options.prefix ?? 'id'
   await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), Config(options.config ?? {}))
   const space = ctx.spaceRegistry
-  const created = await space.createSpace('Work')
+  const created = await space.createSpace(`Work ${prefix}`)
   const database = await space.createPage({
     spaceId: created.id, title: 'Tasks', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain', text: '', organizationRole: 'database',
   })

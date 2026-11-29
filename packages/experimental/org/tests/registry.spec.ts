@@ -48,7 +48,7 @@ function recordingInbox(): Recording {
       revokeResident: async () => undefined,
       registerRecipientRouter: () => () => undefined,
       expireRetiredRequests: () => Promise.reject(new Error('unused')),
-      describeToolApproval: () => ({ approved: () => false, release: () => {} }),
+      describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => {} }),
       post: async (item) => {
         if (recording.fail) throw new Error('inbox down')
         posts.push(structuredClone(item))
