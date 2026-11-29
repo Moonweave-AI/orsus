@@ -1,5 +1,5 @@
 /**
- * Public package manifest and plugin display types, with no runtime exports.
+ * Public package manifest and plugin display types, and the pure permission helpers.
  * @module @moonweaveai/dsh-package-manifest
  */
 
@@ -9,7 +9,13 @@ export type {
   DshEnginesManifest,
   DshManifest,
   DshPackageManifest,
+  DshPermissionsManifest,
+  DshPermissionsSignature,
   DshProfileManifest,
   LocalizedText,
   PluginLocalizedMeta,
 } from './types.ts'
+export {
+  diffPermissions, parsePermissions, parsePermissionsSignature, permissionsSigningPayload,
+  type PermissionsDiff,
+} from './permissions.ts'

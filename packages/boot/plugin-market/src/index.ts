@@ -11,12 +11,15 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import { normalizeIndexUrl } from './index-url.ts'
 import { parseIndexInWorker } from './parse-thread.ts'
 import { MarketSearch } from './search.ts'
+import { rankPlugins } from './rank.ts'
+import { importPublisherKeys, riskTagsOf, trustOf, type PublisherKeys } from './trust.ts'
 // Type-only: the `pluginManager` service, `settings.update`, and the Loader's `loader/volatile-update` event.
 import type {} from '@moonweaveai/dsh-plugin-manager'
 import type {} from '@moonweaveai/dsh-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {
-  MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult,
+  MarketCharter, MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketListingEntry, MarketListingVersion,
+  MarketQuery, MarketRanking, MarketSearchResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -38,6 +41,8 @@ export interface Config {
   maxBytes: number
   /** Lifetime of a successfully read index document. */
   cacheTtlMs: number
+  /** Trusted publishers: id to the base64 SPKI DER ed25519 public key that verifies their permission signatures. */
+  publishers: Record<string, string>
 }
 
 /** The exact diagnostic of a failure, including a non-Error rejection. */
@@ -80,6 +85,7 @@ export default class PluginMarket extends TypertRemoteService {
     fetchTimeoutMs: z.natural().min(1).max(MAX_TIMER_DELAY_MS).default(15000),
     maxBytes: z.natural().min(1).default(128 * 1024 * 1024),
     cacheTtlMs: z.natural().default(600000),
+    publishers: z.dict(z.string().pattern(/^[A-Za-z0-9+/]+={0,2}$/u)).default({}),
   })
 
   private readonly lifetime = new AbortController()
@@ -87,9 +93,11 @@ export default class PluginMarket extends TypertRemoteService {
   private readonly pending = new Map<string, Promise<IndexDocument>>()
   private readonly errors = new Map<string, string>()
   private readonly entryId: string | undefined
+  private readonly publishers: PublisherKeys
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'pluginMarket')
+    this.publishers = importPublisherKeys(config.publishers)
     this.entryId = ctx.fiber.entry?.options.id
     ctx.on('loader/volatile-update', () => {
       const configured = new Set(this.sources().flatMap(source => source.error === undefined ? [source.url] : []))
@@ -169,7 +177,8 @@ export default class PluginMarket extends TypertRemoteService {
       throw new RemoteError('plugin-market/invalid-query', `limit must be an integer from 1 to ${String(MAX_LIMIT)}`, { field: 'limit', reason: 'range' })
     }
     const document = await this.document(url, query.refresh === true, query.fetchedAt)
-    const matching = await document.search.select(query)
+    const publishers = this.publishers
+    const matching = (await document.search.select(query)).filter(plugin => admitted(plugin, query, publishers))
     const page = matching.slice(query.offset, query.offset + query.limit)
     const listing = await this.annotator()
     const next = query.offset + page.length
@@ -200,6 +209,23 @@ export default class PluginMarket extends TypertRemoteService {
     return plugin === undefined ? undefined : (await this.annotator())(plugin)
   }
 
+  /**
+   * Rank an index's plugins by how much the given agent charters mention what each plugin offers. The ranking is
+   * computed locally from the cached index and the charter text; nothing leaves the process.
+   * @param url - a configured index URL.
+   * @param charters - one entry per agent whose charter should inform the ranking.
+   * @param limit - largest number of plugins returned, from 1 to 100.
+   * @returns plugins with at least one matching term, best first.
+   * @throws {RemoteError} `plugin-market/invalid-query` for an out-of-range limit, plus the index errors of `search`.
+   */
+  @Remote
+  async rank(url: string, charters: MarketCharter[], limit: number): Promise<MarketRanking[]> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+      throw new RemoteError('plugin-market/invalid-query', `limit must be an integer from 1 to ${String(MAX_LIMIT)}`, { field: 'limit', reason: 'range' })
+    }
+    return rankPlugins((await this.document(url, false)).index, charters).slice(0, limit)
+  }
+
   private async document(url: string, refresh: boolean, fetchedAt?: number): Promise<IndexDocument> {
     const source = this.sources().find(candidate => candidate.url === url)
     if (source === undefined) throw new RemoteError('plugin-market/unknown-index', `Not a configured index source: ${url}`, { url })
@@ -215,7 +241,7 @@ export default class PluginMarket extends TypertRemoteService {
   private async annotator(): Promise<(plugin: MarketPlugin) => MarketListingEntry> {
     const [bundles, { exemptions }] = [await this.ctx.pluginManager.listBundles(), this.ctx.pluginManager.listVersionExemptions()]
     const runtimeVersion = getDshRuntimeVersion()
-    return plugin => listingOf(plugin, bundles, exemptions, runtimeVersion)
+    return plugin => listingOf(plugin, bundles, exemptions, runtimeVersion, this.publishers)
   }
 
   /**
@@ -313,14 +339,31 @@ export default class PluginMarket extends TypertRemoteService {
   }
 }
 
+/** Whether a plugin's newest version passes the query's trust and risk filters. */
+function admitted(plugin: MarketPlugin, query: MarketQuery, publishers: PublisherKeys): boolean {
+  if (query.hideRisks === undefined && query.trust === undefined) return true
+  const newest = plugin.versions[0] as MarketVersion
+  const trust = trustOf(plugin.name, newest, publishers)
+  if (query.trust !== undefined && !query.trust.includes(trust)) return false
+  const tags = trust === 'verified' && newest.permissions !== undefined ? riskTagsOf(newest.permissions) : []
+  return !(query.hideRisks ?? []).some(tag => tags.includes(tag))
+}
+
 function listingOf(
   plugin: MarketPlugin, bundles: readonly BundleInfo[], exemptions: Readonly<Record<string, readonly string[]>>, runtimeVersion: string,
+  publishers: PublisherKeys,
 ): MarketListingEntry {
-  const versions = plugin.versions.map((version): MarketListingVersion => ({
-    ...version,
-    install: marketInstallTarget(plugin.name, version),
-    compatibility: compatibilityOf(plugin.name, version, exemptions, runtimeVersion),
-  }))
+  const versions = plugin.versions.map((version): MarketListingVersion => {
+    const trust = trustOf(plugin.name, version, publishers)
+    return {
+      ...version,
+      install: marketInstallTarget(plugin.name, version),
+      compatibility: compatibilityOf(plugin.name, version, exemptions, runtimeVersion),
+      osSupported: version.engines.os === undefined || version.engines.os.includes(process.platform),
+      trust,
+      riskTags: trust === 'verified' && version.permissions !== undefined ? riskTagsOf(version.permissions) : [],
+    }
+  })
   const compatible = versions.filter(version => version.compatibility.compatible)
   const stable = plugin.versions.some(version => semver.prerelease(version.version) === null)
   const defaultVersion = compatible.find(version => !stable || semver.prerelease(version.version) === null)?.version

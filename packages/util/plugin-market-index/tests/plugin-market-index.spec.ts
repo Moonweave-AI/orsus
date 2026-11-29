@@ -280,3 +280,43 @@ describe('marketInstallTarget', () => {
       .toEqual({ spec: `git+https://gitlab.example/g/s/r.git#${COMMIT}&path:/packages/a` })
   })
 })
+
+describe('version record extensions', () => {
+  const permissions = { effect: 'write', domains: ['b.example', 'a.example'], dataDestinations: [], secrets: false }
+  const signature = { publisher: 'acme', algorithm: 'ed25519', value: 'QUJD' }
+
+  it('keeps license, localized notes, OS list, sorted permissions and the signature', () => {
+    const [version] = parseMarketIndex(document({
+      plugins: [entry({ versions: [npmVersion({
+        license: 'MIT', notes: { en: 'Fixes', zh: '修复' }, engines: { dsh: '>=1', os: ['darwin', 'linux'] },
+        permissions, permissionsSignature: signature,
+      })] })],
+    }), INDEX_URL).plugins[0]?.versions ?? []
+    expect(version).toMatchObject({
+      license: 'MIT', notes: { en: 'Fixes', zh: '修复' }, engines: { dsh: '>=1', os: ['darwin', 'linux'] },
+      permissions: { domains: ['a.example', 'b.example'] }, permissionsSignature: signature,
+    })
+  })
+
+  it('accepts an OS list without a DSH range and leaves absent extensions absent', () => {
+    const [version] = parseMarketIndex(document({ plugins: [entry({ versions: [npmVersion({ engines: { os: ['win32'] } })] })] }), INDEX_URL)
+      .plugins[0]?.versions ?? []
+    expect(version?.engines).toEqual({ os: ['win32'] })
+    expect(Object.keys(parseMarketIndex(document(), INDEX_URL).plugins[0]?.versions[0] ?? {}).sort())
+      .toEqual(['engines', 'publishTimestamp', 'source', 'version'])
+  })
+
+  it.each([
+    [{ engines: { os: [] } }, '$.plugins[0].versions[0].engines.os must be a non-empty array'],
+    [{ engines: { os: ['Mac'] } }, '$.plugins[0].versions[0].engines.os[0] must be a lowercase platform id'],
+    [{ engines: { os: [1] } }, '$.plugins[0].versions[0].engines.os[0] must be a lowercase platform id'],
+    [{ engines: { os: ['linux', 'linux'] } }, 'engines.os must not repeat a platform'],
+    [{ license: ' ' }, '$.plugins[0].versions[0].license must be a string'],
+    [{ notes: { zh: 'x' } }, 'notes must contain en'],
+    [{ permissions: { effect: 'admin', domains: [], dataDestinations: [], secrets: false } }, 'permissions effect must be'],
+    [{ permissionsSignature: signature }, 'permissionsSignature requires permissions'],
+    [{ permissions, permissionsSignature: { ...signature, algorithm: 'rsa' } }, 'permissionsSignature algorithm must be'],
+  ])('rejects %j', (overrides, text) => {
+    expect(versionRejection(overrides)).toContain(text)
+  })
+})

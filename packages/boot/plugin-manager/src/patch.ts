@@ -76,3 +76,15 @@ export async function writePluginEnabled(profile: ProfileContext, id: string, na
   await writeFileAtomic(filename, String(document), { mode: 0o600 })
   return true
 }
+
+/**
+ * Find which of the given row ids the profile's own patch configures.
+ * @param profile - the profile whose patch file is read.
+ * @param ids - row ids a bundle declares.
+ * @returns the ids with at least one non-insert override in the profile patch, in the order given.
+ */
+export function profilePatchRowIds(profile: ProfileContext, ids: readonly string[]): string[] {
+  const overridden = new Set((loadOptionalPatches('dsh', profile.patchPath) ?? [])
+    .flatMap(item => item.insert === undefined && typeof item.id === 'string' ? [item.id] : []))
+  return ids.filter(id => overridden.has(id))
+}

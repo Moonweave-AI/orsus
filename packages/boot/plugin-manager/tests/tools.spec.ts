@@ -31,6 +31,8 @@ async function fixture(mode: 'read-only' | 'workspace-write' | 'danger-full-acce
     removeBundle: vi.fn(async () => ({ changed: false, application: 'failed' })),
     listVersionExemptions: vi.fn(() => ({ exemptions: { 'example@1.2.3': ['0.1.7-alpha.1'] }, warnings: [] })),
     setVersionExemption: vi.fn(async () => ({ changed: true, application: 'applied' })),
+    listPluginTools: vi.fn(() => [{ plugin: 'p', name: 't', description: 'd', effect: 'read' }]),
+    reviewUpdate: vi.fn(async () => ({ status: 'refused', reason: 'not installed' })),
   }
   ctx.provide('pluginManager', manager as unknown as PluginManager)
   await ctx.plugin(SystemPrompt)
@@ -47,7 +49,7 @@ async function fixture(mode: 'read-only' | 'workspace-write' | 'danger-full-acce
 
 it.each(['read-only', 'workspace-write'] as const)('denies every management action in %s before accessing the manager', async (mode) => {
   const { call, manager } = await fixture(mode)
-  for (const action of ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption']) {
+  for (const action of ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption', 'list_plugin_tools', 'review_update']) {
     const result = await call({ action, target: 'bundle', enabled: true })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('requires approval, but no approval service is composed')
@@ -143,14 +145,14 @@ it.each(['read-only', 'workspace-write'] as const)('approves each action once in
   const agent = activeAgent()
   const prompted = vi.fn(async () => 'allowed-once' as const)
   const dispose = ctx.on('approval/request', prompted)
-  for (const action of ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption']) {
+  for (const action of ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption', 'list_plugin_tools', 'review_update']) {
     expect((await call({ action, target: 'bundle@1.0.0', enabled: true, runtimeVersion: '0.1.7-alpha.1', acceptRisk: true }, agent)).isError).toBe(false)
   }
-  expect(prompted).toHaveBeenCalledTimes(8)
+  expect(prompted).toHaveBeenCalledTimes(10)
   for (const method of Object.values(manager)) expect(method).toHaveBeenCalledTimes(1)
   expect(ctx.sandboxPolicy.resolve({ session: agent.session }).mode).toBe(mode)
   const audit = agent.session.snapshotEvents().filter(event => event.type.startsWith('approval/'))
-  expect(audit).toHaveLength(16)
+  expect(audit).toHaveLength(20)
   expect(audit[0]).toMatchObject({ type: 'approval/asked', data: {
     toolName: 'plugin_manager', callId: 'manager-call',
   } })
@@ -303,4 +305,17 @@ it('tells the agent the next step for each change outcome it can act on', async 
   expect(await outcome({ changed: false, application: 'failed', packageResult: { kind: 'unknown' }, error: { code: 'operation-error' } }))
     .toContain('Report the diagnostic')
   expect(await outcome({ changed: false, application: 'failed' })).toContain('Report the diagnostic')
+})
+
+it('lists plugin tools and reviews an update through the manager', async () => {
+  const { manager, call } = await fixture()
+  expect(JSON.parse(resultText(await call({ action: 'list_plugin_tools' })))).toEqual({
+    tools: [{ plugin: 'p', name: 't', description: 'd', effect: 'read' }],
+  })
+  expect(JSON.parse(resultText(await call({ action: 'review_update', target: 'pkg@2', registry: 'https://r.example/' }))))
+    .toEqual({ status: 'refused', reason: 'not installed' })
+  expect(manager.reviewUpdate).toHaveBeenCalledWith('pkg@2', { registry: 'https://r.example/' }, expect.anything())
+  await call({ action: 'review_update', target: 'pkg@2' })
+  expect(manager.reviewUpdate).toHaveBeenLastCalledWith('pkg@2', undefined, expect.anything())
+  expect((await call({ action: 'review_update' })).isError).toBe(true)
 })

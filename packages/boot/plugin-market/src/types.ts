@@ -56,10 +56,25 @@ export type MarketCompatibility =
     readonly exempted: boolean
   }
 
+/**
+ * Trust in a version's declared permissions: `verified` when its signature matches a trusted publisher's key,
+ * `unsigned` when it carries no permissions or no signature, `unknown-publisher` when the publisher is not trusted,
+ * `invalid` when the signature does not match the declared permissions (the signature failure case).
+ */
+export type MarketTrust = 'verified' | 'unsigned' | 'unknown-publisher' | 'invalid'
+
+/** What a verified version may do, as a filterable tag. */
+export type MarketRiskTag = 'writes' | 'network' | 'secrets' | 'external-data'
+
 /** One listed version with its compatibility and the arguments that install it. */
 export interface MarketListingVersion extends MarketVersion {
   readonly install: MarketInstallTarget
   readonly compatibility: MarketCompatibility
+  /** Whether the running operating system is in `engines.os`, or the version lists none. */
+  readonly osSupported: boolean
+  readonly trust: MarketTrust
+  /** Empty unless `trust` is `verified`. */
+  readonly riskTags: readonly MarketRiskTag[]
 }
 
 /** One index plugin with the profile-specific facts a market list displays. */
@@ -102,6 +117,10 @@ export interface MarketQuery {
   readonly offset: number
   /** Largest number of plugins returned; an integer from 1 to 100. */
   readonly limit: number
+  /** Hide plugins whose newest version is verified and carries any of these tags. */
+  readonly hideRisks?: readonly MarketRiskTag[]
+  /** Keep only plugins whose newest version has one of these trust results. */
+  readonly trust?: readonly MarketTrust[]
   /** Fetch again instead of using a cached document. */
   readonly refresh?: boolean
   /**
@@ -135,4 +154,22 @@ declare module '@moonweaveai/cordis' {
      */
     'plugin-market/changed'(): void
   }
+}
+
+/** One agent's charter text, for ranking plugins by usefulness to it. */
+export interface MarketCharter {
+  readonly agentId: string
+  /** The charter's mandate, duties and tool wishes as plain text. */
+  readonly text: string
+}
+
+/** One plugin ranked by how much the agents' charters mention what it offers. */
+export interface MarketRanking {
+  readonly name: string
+  /** Weighted count of distinct plugin terms found in charters; higher is more useful. */
+  readonly score: number
+  /** Agents whose charters matched, in input order. */
+  readonly agentIds: readonly string[]
+  /** The plugin terms that matched, sorted. */
+  readonly matched: readonly string[]
 }
