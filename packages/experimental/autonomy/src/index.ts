@@ -171,7 +171,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     boundResident: session => ctx.residentBindings.boundResidentId(session),
     sessionLifetimeMs: config.sessionAllowanceMinutes * 60_000,
     retentionMs: config.allowanceRetentionDays * 86_400_000,
-    notify: change => ctx.emit('autonomy/allowance-changed', change),
+    notify: (change) => { ctx.emit('autonomy/allowance-changed', change) },
   })
   const service = new AutonomyServiceImpl(
     config.mergeDeployPatterns,
@@ -192,7 +192,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     const sweep = options.clock.setInterval(() => allowances.sweep().then(() => undefined, (error: unknown) => {
       ctx.logger.warn(`autonomy: allowance sweep failed: ${String(error)}`)
     }), config.allowanceSweepSeconds * 1000)
-    yield () => options.clock.clearInterval(sweep)
+    yield () => { options.clock.clearInterval(sweep) }
     yield service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)])
     yield ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
       const recipients = (resident: ResidentId): readonly PrincipalId[] =>

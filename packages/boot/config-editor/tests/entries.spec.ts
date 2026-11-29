@@ -53,7 +53,7 @@ it('describes an entry by its schema, layers and keys a higher layer overrides',
 it('adds a profile row that starts, refuses a taken id, and removes only rows the profile inserted', async () => {
   const { ctx, profile } = await fixture()
   await ctx.configEditor.addEntry({ id: 'server-a', name: PROBE, config: { label: 'a' } })
-  expect(ctx.get('probe_a' as never)).toBe(true)
+  expect(Reflect.get(ctx, 'probe_a')).toBe(true)
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('id: server-a')
   const added = ctx.configEditor.entries().find(row => row.options.id === 'server-a')!
   expect(ctx.configEditor.describe(added).profileOwned).toBe(true)
@@ -61,7 +61,7 @@ it('adds a profile row that starts, refuses a taken id, and removes only rows th
   await expect(ctx.configEditor.addEntry({ id: 'base-probe', name: PROBE })).rejects.toThrow('already in the composition')
   await expect(ctx.configEditor.removeEntry('base-probe')).rejects.toThrow('inserted no entry')
   await ctx.configEditor.removeEntry('server-a')
-  expect(ctx.get('probe_a' as never)).toBeUndefined()
+  expect(Reflect.get(ctx, 'probe_a')).toBeUndefined()
   expect(ctx.configEditor.entries().some(row => row.options.id === 'server-a')).toBe(false)
   expect(readFileSync(profile.patchPath, 'utf8')).not.toContain('server-a')
 })

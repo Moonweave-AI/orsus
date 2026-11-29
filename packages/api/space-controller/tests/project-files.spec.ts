@@ -27,7 +27,7 @@ async function project() {
 }
 
 const allow = () => {}
-const refusal = (reason: string) => expect.objectContaining({ reason })
+const refusal = (reason: string) => expect.objectContaining({ reason }) as object
 
 describe('moveProjectEntry', () => {
   it('renames and moves files and directories without replacing anything', async () => {

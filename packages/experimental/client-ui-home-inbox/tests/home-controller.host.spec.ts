@@ -770,7 +770,7 @@ describe('task changes from a row menu', () => {
     await controller.updateTask({ id: 't1', change: { kind: 'restore' } }, signal())
     expect(mine.untrashPage).toHaveBeenCalledWith('t1', { authorize: expect.any(Function) as () => void })
     const authorize = mine.untrashPage.mock.calls[0]?.[1]?.authorize
-    authorize()
+    authorize?.()
     expect(assertPageAction).toHaveBeenLastCalledWith('t1', ME, 'read')
   })
 

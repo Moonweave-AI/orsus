@@ -788,7 +788,7 @@ export class SpaceController extends TypertRemoteService {
     const actorId = this.projectActor(request.spaceId, request.actorId)
     try {
       return { project: await this.registry.applyProject({ ...request, actorId },
-        () => this.registry.assertMayAuthorProjects(request.spaceId, actorId)) }
+        () => { this.registry.assertMayAuthorProjects(request.spaceId, actorId) }) }
     } catch (error) {
       if (!(error instanceof SpaceProjectLinkError)) throw error
       const code = error.code === 'project/link-unknown' ? 'space-project-link/unknown' : 'space-project-link/unverifiable'

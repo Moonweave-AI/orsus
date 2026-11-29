@@ -134,7 +134,7 @@ export function AgentCreateDialog({
   </>
   return (
     <Dialog title={t('create.title')} size="lg" closeLabel={t('create.close')} onClose={onClose} footer={footer}
-      {...manages && roster.value !== undefined ? { steps: {
+      {...manages ? { steps: {
         labels: STEPS.map(name => t(`create.step.${name}`)), current: step, label: t('create.steps', { step: step + 1, total: STEPS.length }),
       } } : {}}>
       <div className={css.content}>{body}</div>

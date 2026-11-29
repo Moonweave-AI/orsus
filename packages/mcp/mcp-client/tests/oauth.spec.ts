@@ -1,6 +1,6 @@
 /** OAuth 2.1 PKCE sign-in against an in-process authorization server. */
 import { createHash } from 'node:crypto'
-import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -23,7 +23,10 @@ async function authorizationServer(revocation = true) {
   const server = createServer((request, response) => {
     void (async () => {
       const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
-      const json = (value: unknown, status = 200) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
+      const json = (value: unknown, status = 200): ServerResponse => {
+        response.writeHead(status, { 'content-type': 'application/json' })
+        return response.end(JSON.stringify(value))
+      }
       const path = new URL(request.url ?? '/', origin).pathname
       if (path.startsWith('/.well-known/oauth-protected-resource')) return json({ resource: `${origin}/mcp`, authorization_servers: [origin] })
       if (path.startsWith('/.well-known/oauth-authorization-server')) {
@@ -150,6 +153,7 @@ describe('revocation', () => {
     const down = await revokeMcpOAuth(options(origin, again, { fetchFn: () => Promise.reject(new Error('offline')) }))
     expect(down).toEqual({ revoked: false, reason: 'offline' })
     const failing = memoryStore({ tokens: { access_token: 'a', token_type: 'Bearer' } })
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A non-Error rejection reason is the case under test.
     expect(await revokeMcpOAuth(options(origin, failing, { fetchFn: () => Promise.reject('plain') }))).toEqual({ revoked: false, reason: 'plain' })
     expect(await revokeMcpOAuth(options(origin, memoryStore()))).toEqual({ revoked: false, reason: 'not signed in' })
   })

@@ -1839,10 +1839,10 @@ it('withdraws the Undo offer once its toast fades', async () => {
     fireEvent.change(within(modal).getByRole('textbox'), { target: { value: 'Fading Space' } })
     const fades: (() => void)[] = []
     const realSetTimeout = globalThis.setTimeout
-    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, delay?: number) => {
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((handler: () => void, delay?: number) => {
       if (delay !== undefined && delay >= 6000) fades.push(handler)
       return realSetTimeout(handler, delay)
-    }) as typeof setTimeout)
+    })
     fireEvent.click(within(modal).getByRole('button', { name: zh['space.deleteAction'] }))
     await screen.findByRole('button', { name: zh['space.undo'] })
     expect(fades).toHaveLength(1)

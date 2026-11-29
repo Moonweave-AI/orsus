@@ -172,7 +172,7 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
     })
   }
 
-  private async end(record: AllowanceRecord, by: PrincipalId | 'system'): Promise<AllowanceRecord> {
+  private async end(record: AllowanceRecord, by: PrincipalId): Promise<AllowanceRecord> {
     const ended: AllowanceRecord = { ...record, revokedAt: this.now(), revokedBy: by }
     await this.table.put(ended.id, ended)
     this.options.notify({ kind: 'revoked', allowance: ended })

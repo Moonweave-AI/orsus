@@ -711,7 +711,7 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     this.requireOperable(messageId, actor)
     const symbol = emoji.trim()
-    if (symbol === '' || [...symbol].length > MAX_REACTION_EMOJI) {
+    if (symbol === '' || Array.from(symbol).length > MAX_REACTION_EMOJI) {
       throw new SpaceChatError('reaction-invalid', `A reaction is 1 to ${MAX_REACTION_EMOJI} characters.`)
     }
     return this.messageDomain.table('message').update(messageId, (current) => {

@@ -51,7 +51,7 @@ const query = (extra: Partial<MarketQuery> = {}): MarketQuery => ({ sort: { kind
 
 const PLUGINS = [
   plugin('good', {}, signed('good', '1.0.0', WRITE)),
-  plugin('quiet', {}, signed('quiet', '1.0.0', READ as typeof WRITE)),
+  plugin('quiet', {}, signed('quiet', '1.0.0', READ)),
   plugin('forged', {}, signed('forged', '1.0.0', WRITE, other.privateKey)),
   plugin('stranger', {}, signed('stranger', '1.0.0', WRITE, privateKey, 'nobody')),
   plugin('plain'),
@@ -104,7 +104,7 @@ it('ranks plugins by charter terms and names the agents and terms behind each sc
     { agentId: 'a3', text: 'Say hi' },
   ], 10)
   expect(ranking.map(item => item.name)).toEqual(['dsh-github', 'dsh-notes'])
-  expect(ranking[0]).toMatchObject({ agentIds: ['a1'], matched: expect.arrayContaining(['github', 'issues', 'triage']) })
+  expect(ranking[0]).toMatchObject({ agentIds: ['a1'], matched: expect.arrayContaining(['github', 'issues', 'triage']) as string[] })
   expect(ranking[1]).toMatchObject({ agentIds: ['a2'], score: 4, matched: ['meeting', 'notes'] })
   expect(await market.rank(URL_A, [], 10)).toEqual([])
   expect(await market.rank(URL_A, [{ agentId: 'a1', text: 'github' }], 1)).toHaveLength(1)

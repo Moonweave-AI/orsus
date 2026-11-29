@@ -82,7 +82,7 @@ describe('RequestAccess', () => {
     render(<RequestAccess port={host as never} spaceId="s" pageId="p" actorId="bo" t={t} />)
     fireEvent.click(screen.getByRole('button', { name: en['docs.request.send'] }))
     expect((await screen.findByRole('alert')).textContent).toBe('Already asked.')
-    expect(host.requestAccess).toHaveBeenCalledWith(expect.not.objectContaining({ note: expect.anything() }))
+    expect(host.requestAccess).toHaveBeenCalledWith(expect.not.objectContaining({ note: expect.anything() as string }))
     fireEvent.click(screen.getByRole('button', { name: en['docs.request.send'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['docs.request.withdraw'] }))
     expect((await screen.findByRole('alert')).textContent).toBe('Too late.')

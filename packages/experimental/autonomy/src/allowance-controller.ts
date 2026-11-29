@@ -37,6 +37,7 @@ export class AllowanceController extends TypertRemoteService {
    * @returns the allowances of agents whose persona page is in the caller's Space.
    */
   @Remote('list')
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
   async list(request: ListAllowancesRequest, signal: AbortSignal): Promise<readonly AllowanceView[]> {
     signal.throwIfAborted()
     const member = this.authorize()

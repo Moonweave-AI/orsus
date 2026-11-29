@@ -14,7 +14,7 @@ type Props = Parameters<typeof AssistantLauncher>[0]
 /** Standard props the launcher never reads. */
 const rest = {} as Omit<Props, 'usePanelInfo' | 'openAssistant' | 't'>
 const usePanelInfo = (activePanelId: string | null): Props['usePanelInfo'] =>
-  (select => select({ activePanelId } as never)) as Props['usePanelInfo']
+  select => select({ activePanelId } as never)
 
 it('renders nothing on the Conversation, settings and sessions pages', () => {
   for (const id of [null, 'settings', 'sessions']) {

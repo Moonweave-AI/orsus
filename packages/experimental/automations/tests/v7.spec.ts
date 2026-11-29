@@ -166,7 +166,7 @@ describe('runNow', () => {
     const rule = await createRule(h)
     await h.engine.update(rule.id, { name: 'Edited' }, editor)
     await expect(h.engine.runNow(rule.id, editor, 1)).rejects.toBeInstanceOf(AutomationRevisionConflict)
-    await expect(h.engine.runNow(rule.id, { principal: 'bob' }, 2)).rejects.toMatchObject({ name: expect.stringContaining('Forbidden') })
+    await expect(h.engine.runNow(rule.id, { principal: 'bob' }, 2)).rejects.toMatchObject({ name: expect.stringContaining('Forbidden') as string })
   })
 
   it('runs schedule rules without a record and record rules about a given record', async () => {

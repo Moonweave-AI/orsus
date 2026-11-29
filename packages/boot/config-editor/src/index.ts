@@ -150,7 +150,7 @@ export class ConfigEditor extends Service {
       const items = document.contents as unknown as { items: unknown[] }
       let found = false
       for (let index = items.items.length - 1; index >= 0; index--) {
-        const inserted = document.getIn([index, 'insert'])
+        const inserted: unknown = document.getIn([index, 'insert'])
         if (!isSeq(inserted)) continue
         for (let position = inserted.items.length - 1; position >= 0; position--) {
           if (document.getIn([index, 'insert', position, 'id']) !== id) continue

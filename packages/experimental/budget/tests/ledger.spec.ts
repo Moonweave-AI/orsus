@@ -3,7 +3,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { SessionId } from '@moonweaveai/dsh-session'
 import {
   BudgetAccountId, BudgetError, budgetAccountDomainSpec, budgetAccountSchema, budgetEntryDomainSpec,
-  budgetEntrySchema, type BudgetAccount, type BudgetAccountInput, type BudgetOwner,
+  budgetEntrySchema, type BudgetAccountInput, type BudgetOwner,
 } from '../src/index.ts'
 import { followDailyLimit } from '../src/ledger.ts'
 import { openLedger, stop } from './harness.ts'
@@ -85,7 +85,7 @@ describe('a daily limit that follows the charter', () => {
     const account = {
       id: BudgetAccountId('a'), owner: { kind: 'resident' as const, ref: 'resident-a' }, daily: 5_000_000, ...own,
     }
-    const followed = followDailyLimit(account as BudgetAccount, 20, ratios)
+    const followed = followDailyLimit(account, 20, ratios)
     expect(followed?.ceilings).toEqual(ceilings)
     expect(followed).toMatchObject({ daily: 20_000_000, ...ceilings, ...derived })
   })

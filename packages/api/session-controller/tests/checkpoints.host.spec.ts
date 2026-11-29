@@ -29,7 +29,7 @@ function changesDouble(): WorkspaceChanges & {
   restorePoints: ReturnType<typeof vi.fn>
   summary: ReturnType<typeof vi.fn>
 } {
-  return { summary: vi.fn(), diff: vi.fn(), restorePoints: vi.fn(), restore: vi.fn() } as never
+  return { summary: vi.fn(), diff: vi.fn(), restorePoints: vi.fn(), restore: vi.fn() }
 }
 
 async function harness(options: { workspaceChanges?: boolean } = { workspaceChanges: true }) {
@@ -115,7 +115,7 @@ describe('restore', () => {
     changes.restore.mockResolvedValue(restored)
     await controller.restore({ sessionId: SHARED, point: 4, approval: 'approval-1' }, signal)
     await controller.restore({ sessionId: SHARED, point: 4 }, signal)
-    expect(changes.restore.mock.calls.map(call => call[2])).toEqual([{ kind: 'approval', id: 'approval-1' }, { kind: 'approval', id: '' }])
+    expect(changes.restore.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ kind: 'approval', id: 'approval-1' }, { kind: 'approval', id: '' }])
   })
 
   it.each(['unknown-point', 'busy', 'unapproved'] as const)('maps the service refusal %s to a typed Remote error', async (reason) => {
@@ -142,7 +142,7 @@ describe('restore', () => {
     changes.restore.mockRejectedValueOnce(new Error('EACCES'))
     const failed = await controller.restore({ sessionId: SHARED, point: 4 }, signal).catch((error: unknown) => error)
     expect(failed).toBeInstanceOf(RemoteError)
-    expect(failed).toMatchObject({ code: 'gateway/internal', message: expect.stringContaining('EACCES') })
+    expect(failed).toMatchObject({ code: 'gateway/internal', message: expect.stringContaining('EACCES') as string })
     const cancelled = new AbortController()
     cancelled.abort()
     changes.restore.mockRejectedValueOnce(new Error('aborted'))

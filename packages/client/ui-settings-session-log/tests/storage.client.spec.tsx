@@ -28,7 +28,7 @@ it('shows the totals and disables clean-up while they are unavailable', async ()
   cleanup()
   row({ usage: () => Promise.reject(new Error('down')) })
   expect(await screen.findByText(en.storageUnavailable)).toBeTruthy()
-  expect((screen.getByRole('button', { name: en.storageManage }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: en.storageManage }).disabled).toBe(true)
 })
 
 it('previews, confirms, removes, and refreshes the totals', async () => {
@@ -56,7 +56,7 @@ it('says when nothing is idle, and rejects an invalid day count', async () => {
   row({ prune: () => Promise.resolve({ sessions: 0, bytes: 0, removed: 0 }) })
   fireEvent.click(await screen.findByRole('button', { name: en.storageManage }))
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '0' } })
-  expect((screen.getByRole('button', { name: en.storagePreview }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: en.storagePreview }).disabled).toBe(true)
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
   fireEvent.click(screen.getByRole('button', { name: en.storagePreview }))
   expect(await screen.findByText('No stored session has been idle for 7 days.')).toBeTruthy()

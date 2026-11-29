@@ -404,7 +404,10 @@ export function startConnection(
       async reconnect(): Promise<void> {
         if (disposed) throw new Error(`${label}: disposed`)
         // An attempt in flight is already a fresh one.
-        if (reconnectTimer === undefined && client !== undefined && connectedAt === undefined) return await settling
+        if (reconnectTimer === undefined && client !== undefined && connectedAt === undefined) {
+          await settling
+          return
+        }
         if (reconnectTimer !== undefined) {
           clearTimeout(reconnectTimer)
           reconnectTimer = undefined

@@ -106,7 +106,7 @@ describe('ui-settings-plugins apply', () => {
     ctx.provide('pluginNavigation', { openBundle: vi.fn(), openTab })
     const open = entry.inject!()['openCustomize']
     if (typeof open !== 'function') throw new Error('openCustomize was not injected')
-    open()
+    Reflect.apply(open, undefined, [])
     expect(openTab).toHaveBeenCalledWith('installed')
   })
 })

@@ -6,7 +6,6 @@
 
 import type { NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ScheduleReminderDelivery } from '@moonweaveai/dsh-schedule'
-import type { PrincipalId } from './types.ts'
 
 /** Most characters of the item title and body. */
 const ITEM_CHARS = 2000
@@ -19,8 +18,8 @@ const ITEM_CHARS = 2000
 export function scheduleReminderItem(delivery: ScheduleReminderDelivery): NewInboxItem {
   return {
     kind: 'reminder',
-    to: delivery.reminder.to as readonly PrincipalId[],
-    from: { kind: 'human', principal: delivery.reminder.from as PrincipalId },
+    to: delivery.reminder.to,
+    from: { kind: 'human', principal: delivery.reminder.from },
     title: delivery.title.slice(0, ITEM_CHARS),
     body: delivery.prompt.slice(0, ITEM_CHARS),
     basis: { trigger: `schedule:${delivery.id}:${delivery.scheduledAt}` },

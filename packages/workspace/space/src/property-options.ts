@@ -66,22 +66,22 @@ export function remapOptionValue(type: 'select' | 'multi-select', text: string,
  */
 export function remapFilterOptions(filter: FilterSpec, property: string,
   remap: ReadonlyMap<string, string | null>): FilterSpec | null {
-  let changed = false
+  const edit = { changed: false }
   const next = filter.flatMap((clause) => {
     if (clause.property !== property) return [clause]
     if ('in' in clause) {
       const values = clause.in.flatMap(id => remap.has(id) ? [remap.get(id) ?? null] : [id]).filter(id => id !== null)
       const unique = [...new Set(values)]
       if (unique.length === clause.in.length && unique.every((id, index) => id === clause.in[index])) return [clause]
-      changed = true
+      edit.changed = true
       return unique.length === 0 ? [] : [{ property, in: unique }]
     }
     if (!remap.has(clause.equals)) return [clause]
-    changed = true
+    edit.changed = true
     const replacement = remap.get(clause.equals) ?? null
     return replacement === null ? [] : [{ property, equals: replacement }]
   })
-  return changed ? next : null
+  return edit.changed ? next : null
 }
 
 /**

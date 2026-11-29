@@ -172,7 +172,7 @@ describe('CreateDialog', () => {
 
   it('omits optional parts and disables create', () => {
     render(<CreateDialog {...base} onCreate={() => {}} disabled static onFiles={() => {}} dropLabel="Drop" titleLabel="Task title" descLabel="Task text" />)
-    expect((screen.getByRole('button', { name: /Create/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Create/ }).disabled).toBe(true)
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.getByLabelText('Task title')).toBeTruthy()
   })

@@ -587,7 +587,7 @@ describe('approval decision origin', () => {
     expect(Object.keys(open.appended[1]?.data ?? {}).sort()).toEqual(['id', 'outcome', 'source'])
 
     const idle = fakeAgent([])
-    expect(() => ctx.approval.record(idle.agent, { toolName: 'bash', origin: { source: 'allowance' } })).toThrow(/outside an open turn/)
+    expect(() => { ctx.approval.record(idle.agent, { toolName: 'bash', origin: { source: 'allowance' } }) }).toThrow(/outside an open turn/)
     expect(idle.appended).toHaveLength(0)
   })
 })

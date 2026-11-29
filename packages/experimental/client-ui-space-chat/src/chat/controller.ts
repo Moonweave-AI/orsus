@@ -264,6 +264,7 @@ export class SpaceChatController extends TypertRemoteService {
     const outcome = field('outcome', 280)
     const leadId = field('leadId', 256)
     const { replyMode, maxHops } = request
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (replyMode !== undefined && replyMode !== 'lead' && replyMode !== 'mention') throw invalidRequest('replyMode')
     if (maxHops !== undefined && typeof maxHops !== 'number') throw invalidRequest('maxHops')
     const updated = await this.guard(() => this.ctx.spaceChat.updateGroup(channelId, {

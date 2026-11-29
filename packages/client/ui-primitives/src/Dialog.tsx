@@ -89,7 +89,7 @@ function pixelWidth({ size, wide, width }: Pick<DialogProps, 'size' | 'wide' | '
   return widths[size ?? width ?? (wide === true ? 'md' : 'sm')]
 }
 
-type TabItem = SegmentedTab<string>
+type TabItem = SegmentedTab
 
 function tabItems(tabs: DialogTabs, id: string): [TabItem, ...TabItem[]] {
   const [first, ...rest] = tabs.items.map((item): TabItem => ({

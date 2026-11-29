@@ -212,7 +212,7 @@ const READY: ConnectorsState = {
   status: 'ready', error: null, busy: {}, notices: { beta: { tone: 'error', key: 'actionFailed', detail: 'x' }, gamma: { tone: 'ok', key: 'reconnected' } },
   servers: [
     SERVER,
-    { name: 'beta', oauth: true, removable: false } as never,
+    { name: 'beta', oauth: true, removable: false },
     { name: 'gamma', oauth: false, entryId: 'g', removable: false, connection: { status: 'connected', toolCount: 1, failedAttempts: 0, maxAttempts: 5 } } as never,
   ],
   oauth: { alpha: { signedIn: true, scope: 'read', expiresAt: 1000, refreshable: true }, beta: { signedIn: false, refreshable: false } },
@@ -363,12 +363,12 @@ describe('ConnectorsSection', () => {
     expect(screen.getByText(en.issueUrl)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(en.fieldUrl), { target: { value: 'https://x.example/mcp' } })
     fireEvent.click(screen.getByLabelText(en.fieldOauth))
-    expect((screen.getByLabelText(en.fieldRedirect) as HTMLInputElement).value).toBe(hostCallbackUrl(window.location.origin))
+    expect(screen.getByLabelText<HTMLInputElement>(en.fieldRedirect).value).toBe(hostCallbackUrl(window.location.origin))
     fireEvent.change(screen.getByLabelText(en.fieldRedirect), { target: { value: '' } })
     expect(screen.getByText(en.issueRedirect)).toBeTruthy()
     fireEvent.click(screen.getByLabelText(en.fieldOauth))
     fireEvent.click(screen.getByLabelText(en.fieldOauth))
-    expect((screen.getByLabelText(en.fieldRedirect) as HTMLInputElement).value).toBe(hostCallbackUrl(window.location.origin))
+    expect(screen.getByLabelText<HTMLInputElement>(en.fieldRedirect).value).toBe(hostCallbackUrl(window.location.origin))
     fireEvent.change(screen.getByLabelText(en.fieldRedirect), { target: { value: 'https://cb.example/cb' } })
     fireEvent.change(screen.getByLabelText(en.fieldScope), { target: { value: 'read' } })
     expect(screen.getByRole('button', { name: en.addConfirm })).toHaveProperty('disabled', false)
