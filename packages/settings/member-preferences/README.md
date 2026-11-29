@@ -21,7 +21,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start.
+Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start. The `home` field holds the Home section order, the hidden section ids, and the member's last Home visit. A list in a patch replaces the stored list, an empty list restores the page default, a row stored before the field existed reads as the defaults, and `reset` leaves the field unchanged.
 
 -----
 

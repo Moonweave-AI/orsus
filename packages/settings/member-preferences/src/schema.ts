@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { AppearancePrefs, CustomTheme, MemberProfile, ThemeSpec } from './types.ts'
+import type { AppearancePrefs, CustomTheme, HomePrefs, MemberProfile, ThemeSpec } from './types.ts'
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/u).transform(value => value.toLowerCase())
 
@@ -47,6 +47,16 @@ export const appearanceSchema: z.ZodType<AppearancePrefs> = z.object({
   fullWidthByDefault: z.boolean(),
 })
 
+const sectionIds = z.array(z.string().min(1).max(32)).max(16)
+  .refine(ids => new Set(ids).size === ids.length, 'section ids must be unique')
+
+/** Home layout schema. Rows stored before Home preferences existed read as the defaults. */
+export const homePrefsSchema: z.ZodType<HomePrefs> = z.object({
+  sectionOrder: sectionIds,
+  hiddenSections: sectionIds,
+  lastVisitAt: z.number().int().nonnegative().optional(),
+}).default({ sectionOrder: [], hiddenSections: [] })
+
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/u)
 
 /** Member profile schema. */
@@ -60,6 +70,7 @@ export const profileSchema: z.ZodType<MemberProfile> = z.object({
     dateFormat: z.enum(['auto', 'iso', 'long']),
     interfaceLanguage: z.enum(['zh', 'en']).optional(),
   }),
+  home: homePrefsSchema,
 })
 
 /** Stored profile row. */

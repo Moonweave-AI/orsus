@@ -19,6 +19,15 @@ export type HomeResidentState = 'probation' | 'active' | 'dormant'
 /** Item kinds that a human settles with an approve or reject decision. */
 export type HomeAwaitingKind = 'approval' | 'draft' | 'requisition' | 'proposal'
 
+/** Home sections the member can reorder and hide, in the default order. */
+export const HOME_SECTIONS = ['away', 'setup', 'needs', 'today'] as const
+
+/** One Home section. */
+export type HomeSectionId = (typeof HOME_SECTIONS)[number]
+
+/** Manual step the viewer may take on a human-owned task without a run. */
+export type HomeTaskAction = 'start' | 'submit' | 'accept'
+
 /** One open dated task of the Space that the viewer may read. */
 export interface HomeDueCandidate {
   /** Task page id. */
@@ -29,6 +38,8 @@ export interface HomeDueCandidate {
   readonly due: string
   /** Whether the viewer owns it as human work: no agent assignee and no run. Only these rows are listed. */
   readonly mine: boolean
+  /** Manual steps the Space offers the viewer now. Absent when the Host did not check or none applies. */
+  readonly actions?: readonly HomeTaskAction[]
 }
 
 /**
@@ -167,12 +178,46 @@ export interface HomeActivityTrend {
   readonly truncated: boolean
 }
 
+/** The member's Home layout. */
+export interface HomeSectionLayout {
+  /** Every section id, in the member's order. */
+  readonly order: readonly HomeSectionId[]
+  /** Section ids the member hides; they stay in `order`. */
+  readonly hidden: readonly HomeSectionId[]
+  /** Whether this Host stores a layout. Without member preferences the page offers no Customize Home. */
+  readonly customizable: boolean
+}
+
+/** One run that ended after the member's last visit. */
+export interface HomeAwayRun {
+  /** Run id. */
+  readonly id: string
+  /** Task page the run worked on. */
+  readonly taskId: string
+  /** Task title. */
+  readonly title: string
+  /** `finished`: the run submitted its result. `failed`: the run failed. */
+  readonly outcome: 'finished' | 'failed'
+  /** Epoch milliseconds when the run ended. */
+  readonly endedAt: number
+}
+
+/** Runs of tasks the viewer can read that ended after the viewer's last Home visit. */
+export interface HomeAway {
+  /** Epoch milliseconds of the last visit the summary starts from. */
+  readonly since: number
+  /** Runs that submitted a result since then, including those beyond `items`. */
+  readonly finished: number
+  /** Runs that failed since then, including those beyond `items`. */
+  readonly failed: number
+  /** Newest runs first, limited to `home.awayRunLimit`. */
+  readonly items: readonly HomeAwayRun[]
+}
+
 /** Everything the Home page shows for the signed-in member. */
 export interface HomeView {
   /** Epoch milliseconds when the Host assembled the view. */
   readonly generatedAt: number
-  /** Stable key of this member in this Space, for state the browser keeps per member such as the last visit. */
-  readonly visitKey: string
   /** Current authorized Space title. */
   readonly spaceName?: string
   /** Display name of the authenticated member, when available. */
@@ -201,6 +246,75 @@ export interface HomeView {
   readonly setup?: HomeSetupProgress
   /** Whether this Space member has dismissed the setup checklist. */
   readonly checklistDismissed?: boolean
+  /** Section order and visibility of this member. */
+  readonly sections: HomeSectionLayout
+  /** Epoch milliseconds when this member last left Home; absent before the first visit. */
+  readonly lastVisitAt?: number
+  /** Finished and failed runs since `lastVisitAt`; absent without a recorded visit. */
+  readonly away?: HomeAway
+}
+
+/** Store the member's Home layout. */
+export interface HomeSectionsRequest {
+  /** Section ids in display order. */
+  readonly order: readonly HomeSectionId[]
+  /** Section ids to hide. */
+  readonly hidden: readonly HomeSectionId[]
+}
+
+/** Change to one task from a Home row menu. */
+export type HomeTaskChange =
+  | {
+    /** New due instant (`Date.toISOString()` text), or `null` for no due date. */
+    readonly kind: 'due'
+    readonly due: string | null
+  }
+  | {
+    /** New owner, or `null` to clear it. */
+    readonly kind: 'assign'
+    readonly assignee: { readonly kind: 'person' | 'agent'; readonly id: string } | null
+  }
+  | {
+    /** A manual step the Space offered the viewer. `submit` and `accept` need a note. */
+    readonly kind: 'advance'
+    readonly action: HomeTaskAction
+    readonly note?: string
+  }
+  /** Move the task to the trash. */
+  | { readonly kind: 'trash' }
+  /** Return a trashed task to the tree. */
+  | { readonly kind: 'restore' }
+
+/** One task change. */
+export interface HomeTaskUpdateRequest {
+  /** Task page id. */
+  readonly id: string
+  /** What to change. */
+  readonly change: HomeTaskChange
+}
+
+/** Outcome of `updateTask`. `changed` means the task was edited after the page read it, so nothing was written. */
+export interface HomeTaskUpdateResult {
+  /** `updated`: the Space stored the change. `changed`: the task changed first. */
+  readonly outcome: 'updated' | 'changed'
+}
+
+/** Look for an open task with the same title. */
+export interface HomeDuplicateRequest {
+  /** Title the member is about to capture. */
+  readonly title: string
+}
+
+/** Open task whose title equals the captured title. */
+export interface HomeDuplicateResult {
+  /** The first match the viewer can read; absent when none matches. */
+  readonly match?: { readonly id: string; readonly title: string }
+}
+
+/** Record the member's last Home visit. */
+export interface HomeVisitResult {
+  /** Epoch milliseconds the Host stored. */
+  readonly at: number
 }
 
 /** File an unassigned task in the current Space's reserved Inbox project. */
@@ -264,5 +378,11 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'home/capture-denied': {
       readonly reason: string
     }
+    /** The Space registry refused a task change from a Home row menu. */
+    'home/task-denied': {
+      readonly reason: string
+    }
+    /** This Host stores no member preferences, so the Home layout and visits cannot be saved. */
+    'home/preferences-unavailable': {}
   }
 }

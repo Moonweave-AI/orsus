@@ -6,7 +6,7 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   InboxActRequest, InboxAnswerRequest, InboxDecisionReport, InboxDecisionRequest, InboxLaterRequest, InboxReadRequest,
-  InboxReopenRequest, InboxReplyRequest, InboxSnoozeRequest, InboxView,
+  InboxReopenRequest, InboxReplyRequest, InboxSearchRequest, InboxSearchResult, InboxSnoozeRequest, InboxView,
 } from './types.ts'
 
 /** Client-side view of the `inbox` Remote namespace. */
@@ -24,6 +24,13 @@ export interface InboxPort {
    * @returns which ids were settled and which the service refused.
    */
   decide(request: InboxDecisionRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
+  /**
+   * Search every stored item, including those the list left out when the scan limit cut it.
+   * @param request - the text to find.
+   * @param signal - cancels the call when the query changes.
+   * @returns matching items, newest first.
+   */
+  search?(request: InboxSearchRequest, signal?: AbortSignal): Promise<RemoteResult<InboxSearchResult>>
   /** Move items into or out of the viewer's own Later queue. */
   setLater?(request: InboxLaterRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
   /** Defer open items until the indicated timestamp. */

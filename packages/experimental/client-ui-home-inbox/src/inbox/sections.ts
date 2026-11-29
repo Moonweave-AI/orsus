@@ -15,19 +15,22 @@ export type { InboxDecisionName, InboxSection }
 /** Section value the page shows under Later. */
 const LATER_SECTION = 'later'
 
-/** Tabs the page shows: Priority holds the open decisions, Other holds every remaining item. */
-export const INBOX_TABS = ['important', 'other'] as const
+/**
+ * Tabs the page shows, one per wire section: Priority holds the open decisions and questions, Other the remaining
+ * open items, Snoozed the items deferred or snoozed by the viewer, and Done every settled item.
+ */
+export const INBOX_TABS = INBOX_SECTIONS
 
 /** One visible tab. */
-export type InboxTab = (typeof INBOX_TABS)[number]
+export type InboxTab = InboxSection
 
 /**
  * Place an item on a tab.
  * @param section - the item's wire section.
- * @returns `important` for an open decision; otherwise `other`, which also holds Later and cleared items.
+ * @returns the tab with the same name as the section.
  */
 export function tabOf(section: InboxSection): InboxTab {
-  return section === 'important' ? 'important' : 'other'
+  return section
 }
 
 /**

@@ -4,6 +4,7 @@ import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { InboxKey, NS } from './locales.ts'
 import type { InboxDecisionAuthority, InboxDecisionReport, InboxItemStateName, InboxRow } from './types.ts'
+import type { InboxTab } from './sections.ts'
 
 /** Translate in the Inbox namespace. */
 export type InboxTranslate = TranslateNS<typeof NS>
@@ -120,4 +121,47 @@ export function sortRows<A extends Pick<InboxRow, 'createdAt' | 'risk'>[]>(rows:
   if (sort === 'oldest') return rows.sort((a, b) => a.createdAt - b.createdAt)
   if (sort === 'risk') return rows.sort((a, b) => RISK_RANK[a.risk ?? 'low'] - RISK_RANK[b.risk ?? 'low'] || b.createdAt - a.createdAt)
   return rows
+}
+
+/**
+ * Order one group's rows for the tab that shows them. Snoozed rows follow their wake time with deferred rows after
+ * them; Done rows follow the time of the decision. Other tabs follow `sort`.
+ * @param rows - rows of one group, newest first as the Host lists them.
+ * @param tab - the tab being shown.
+ * @param sort - the member's chosen order.
+ * @returns the same array.
+ */
+export function sortTabRows<A extends InboxRow[]>(rows: A, tab: InboxTab, sort: InboxSort): A {
+  if (tab === 'later') {
+    return rows.sort((a, b) => (a.snoozedUntil ?? Number.POSITIVE_INFINITY) - (b.snoozedUntil ?? Number.POSITIVE_INFINITY)
+      || b.createdAt - a.createdAt)
+  }
+  if (tab === 'cleared') return rows.sort((a, b) => (b.decision?.at ?? b.createdAt) - (a.decision?.at ?? a.createdAt))
+  return sortRows(rows, sort)
+}
+
+/** Whether an open item passed the time its poster gave it. The Host settles it as expired on its next sweep. */
+export function isLapsed(item: Pick<InboxRow, 'state' | 'expiresAt'>, now: number): boolean {
+  return item.state === 'open' && item.expiresAt !== undefined && item.expiresAt <= now
+}
+
+const CSV_COLUMNS = ['id', 'type', 'title', 'from', 'state', 'created', 'expires', 'decided_by', 'decided_at'] as const
+
+/** Quote a cell, and neutralize a leading character that a spreadsheet would read as a formula. */
+function csvCell(raw: string): string {
+  const value = /^[=+\-@\t\r]/u.test(raw) ? `'${raw}` : raw
+  return /[",\n\r]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+}
+
+/**
+ * Write rows as CSV, one line per item, for the member's own record of what was asked and decided.
+ * @param rows - the rows to export.
+ * @returns CSV text with a header line; times are ISO-8601 instants and empty cells mean the field is absent.
+ */
+export function inboxCsv(rows: readonly InboxRow[]): string {
+  const iso = (epochMs: number | undefined): string => epochMs === undefined ? '' : new Date(epochMs).toISOString()
+  const lines = rows.map(row => [
+    row.id, row.kind, row.title, row.from, row.state, iso(row.createdAt), iso(row.expiresAt), row.decision?.by ?? '', iso(row.decision?.at),
+  ].map(csvCell).join(','))
+  return [CSV_COLUMNS.join(','), ...lines].join('\n')
 }

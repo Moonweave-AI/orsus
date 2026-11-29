@@ -31,7 +31,7 @@ export function view(patch: Partial<HomeView> = {}): HomeView {
     attention: [],
     attentionTotal: 0,
     captureChoices: { projects: [], people: [], agents: [] },
-    visitKey: 'k1',
+    sections: { order: ['away', 'setup', 'needs', 'today'], hidden: [], customizable: true },
     brief: { id: 'b1', title: 'Monday brief', body: 'Line one\nLine two', createdAt: GENERATED_AT - 5000, unread: true },
     residents: [resident()],
     ...patch,
@@ -51,5 +51,11 @@ export const internal = (): RemoteResult<never> => fail(new RemoteError('gateway
 
 /** A port whose method is a spy; an override replaces the default answer and stays a spy. */
 export function port(patch: Partial<HomePort> = {}) {
-  return { getToday: vi.fn<HomePort['getToday']>(patch.getToday ?? (() => Promise.resolve(ok(view())))) }
+  return {
+    getToday: vi.fn<HomePort['getToday']>(patch.getToday ?? (() => Promise.resolve(ok(view())))),
+    ...(patch.markVisit === undefined ? {} : { markVisit: vi.fn<NonNullable<HomePort['markVisit']>>(patch.markVisit) }),
+    ...(patch.updateTask === undefined ? {} : { updateTask: vi.fn<NonNullable<HomePort['updateTask']>>(patch.updateTask) }),
+    ...(patch.findDuplicate === undefined ? {} : { findDuplicate: vi.fn<NonNullable<HomePort['findDuplicate']>>(patch.findDuplicate) }),
+    ...(patch.setSections === undefined ? {} : { setSections: vi.fn<NonNullable<HomePort['setSections']>>(patch.setSections) }),
+  }
 }

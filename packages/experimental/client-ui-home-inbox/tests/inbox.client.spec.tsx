@@ -150,7 +150,7 @@ describe('reading', () => {
     const takeInitialItem = vi.fn(() => 'l1')
     render(<InboxUnderTest port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
     await screen.findByRole('heading', { name: 'Read later' })
-    expect(screen.getByRole('tab', { name: /Other/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Snoozed/ }).getAttribute('aria-selected')).toBe('true')
     expect(document.querySelector('[data-pane="detail"]')).toBeTruthy()
   })
 
@@ -174,7 +174,7 @@ describe('reading', () => {
     expect(screen.queryByText(en['detail.expires'].replace('{time}', ''))).toBeNull()
   })
 
-  it('lists everything that is not a priority decision under Other, with Later and done items', async () => {
+  it('lists acknowledgements under Other, deferred items under Snoozed, and decided items under Done', async () => {
     await open(port({}, items))
     fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
     expect(screen.getAllByText('You were mentioned').length).toBeGreaterThan(0)
@@ -182,7 +182,10 @@ describe('reading', () => {
     expect(screen.getByRole('button', { name: en['action.done'] })).toBeTruthy()
     expect(screen.getByText(en['state.rejected'])).toBeTruthy()
     expect(screen.getAllByText(en['kind.unknown']).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Read later')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: /Snoozed/ }))
     expect(screen.getAllByText('Read later').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
     expect(screen.getAllByText(en['state.approved']).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
   })
@@ -494,13 +497,14 @@ describe('keyboard and accessibility', () => {
   it('navigates tabs with arrow keys and keeps one tab stop', async () => {
     await open(port({}, many()))
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map(node => node.tabIndex)).toEqual([0, -1])
+    expect(tabs.map(node => node.tabIndex)).toEqual([0, -1, -1, -1])
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
     expect(screen.getAllByRole('tab')[1]?.getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(screen.getAllByRole('tab')[1])
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' })
-    expect(screen.getAllByRole('tab')[1]?.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByRole('tab')[3]?.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
+    expect(screen.getAllByRole('tab')[3]?.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' })
     expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'x' })

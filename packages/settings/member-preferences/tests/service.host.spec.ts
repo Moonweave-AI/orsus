@@ -88,6 +88,29 @@ describe('MemberPreferences', () => {
   })
 })
 
+describe('Home preferences', () => {
+  it('stores section order, hidden sections, and the last visit per member, and keeps them through an appearance reset', async () => {
+    const { ctx } = await boot()
+    expect(ctx.memberPreferences.get('a').home).toEqual({ sectionOrder: [], hiddenSections: [] })
+    await ctx.memberPreferences.update('a', { home: { sectionOrder: ['today', 'needs'], hiddenSections: ['away'] } })
+    await ctx.memberPreferences.update('a', { home: { lastVisitAt: 1_700_000_000_000 } })
+    expect(ctx.memberPreferences.get('a').home).toEqual({
+      sectionOrder: ['today', 'needs'], hiddenSections: ['away'], lastVisitAt: 1_700_000_000_000,
+    })
+    expect(ctx.memberPreferences.get('b').home).toEqual({ sectionOrder: [], hiddenSections: [] })
+    expect((await ctx.memberPreferences.reset('a')).home.sectionOrder).toEqual(['today', 'needs'])
+    expect((await ctx.memberPreferences.update('a', { home: { sectionOrder: [], hiddenSections: [] } })).home)
+      .toEqual({ sectionOrder: [], hiddenSections: [], lastVisitAt: 1_700_000_000_000 })
+  })
+
+  it('rejects duplicate section ids and a negative visit time', async () => {
+    const { ctx } = await boot()
+    await expect(ctx.memberPreferences.update('a', { home: { sectionOrder: ['needs', 'needs'] } })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(ctx.memberPreferences.update('a', { home: { lastVisitAt: -1 } })).rejects.toMatchObject({ code: 'invalid' })
+    expect(ctx.memberPreferences.get('a').revision).toBe(0)
+  })
+})
+
 describe('isQuietNow', () => {
   const night = { enabled: true, from: '22:00', to: '07:00' }
   it('wraps past midnight and honors the zone', () => {

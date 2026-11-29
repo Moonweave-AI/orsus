@@ -47,8 +47,11 @@ async function open(port: InboxPort) {
   return view
 }
 
-const tab = (section: 'important' | 'other' | 'later' | 'cleared') => {
-  fireEvent.click(screen.getByRole('tab', { name: new RegExp(en[section === 'important' ? 'section.priority' : 'section.otherTab']) }))
+const TAB_NAME = {
+  important: 'section.priority', other: 'section.otherTab', later: 'section.snoozedTab', cleared: 'section.doneTab',
+} as const
+const tab = (section: keyof typeof TAB_NAME) => {
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp(en[TAB_NAME[section]]) }))
 }
 const openItem = (id: string) => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`Title ${id}, from`) })) }
 const page = () => screen.getByRole('article')
@@ -174,10 +177,11 @@ describe('Later', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
     fireEvent.click(screen.getAllByRole('button', { name: en['later.save'] })[0]!)
     fireEvent.click(screen.getByRole('menuitem', { name: en['later.hour'] }))
-    await waitFor(() => { expect(port.snooze.mock.calls[0]?.[0].ids).toEqual(['a', 'b', 'mine']) })
+    await waitFor(() => { expect(port.snooze.mock.calls[0]?.[0].ids).toEqual(['a', 'b']) })
     await settle()
+    tab('later')
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Title mine') }))
-    fireEvent.click(button(en['later.restore']))
+    fireEvent.click(screen.getAllByRole('button', { name: en['later.restore'] }).find(node => node.closest('[data-pane="detail"]') === null)!)
     await waitFor(() => { expect(port.setLater.mock.calls[0]?.[0]).toEqual({ ids: ['mine'], later: false }) })
     first.unmount()
     const { snooze: _snooze, ...laterOnly } = port
@@ -186,7 +190,7 @@ describe('Later', () => {
     fireEvent.click(button(en['list.selectMode']))
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
     fireEvent.click(screen.getAllByRole('button', { name: en['later.save'] })[0]!)
-    await waitFor(() => { expect(port.setLater.mock.calls[1]?.[0]).toEqual({ ids: ['a', 'b', 'mine'], later: true }) })
+    await waitFor(() => { expect(port.setLater.mock.calls[1]?.[0]).toEqual({ ids: ['a', 'b'], later: true }) })
   })
 
   it('does not send an item whose approval is still unanswered', async () => {

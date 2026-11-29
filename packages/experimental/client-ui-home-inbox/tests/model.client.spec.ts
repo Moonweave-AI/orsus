@@ -1,7 +1,7 @@
 /** Pure Home page model. */
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, dueWork, formatDueDay, formatAgo, sinceLeft } from '../src/home/model.ts'
+import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, dueWork, formatDueDay, formatAgo, sinceLeft, duePreset } from '../src/home/model.ts'
 
 describe('formatting', () => {
   it('shows the clock on the same local day and adds the date on another day, never the seconds', () => {
@@ -62,7 +62,7 @@ describe('due work in the viewer\'s time zone', () => {
     const today = '2026-11-12T00:00:00.000Z'
     for (const now of [new Date(2026, 10, 12, 0, 1), new Date(2026, 10, 12, 23, 59)]) {
       expect(work([today], now.getTime()).tasks).toEqual([
-        { id: today, title: today, dueAt: new Date(2026, 10, 12).getTime(), dateOnly: true, overdue: false },
+        { id: today, title: today, dueAt: new Date(2026, 10, 12).getTime(), dateOnly: true, overdue: false, due: today, actions: [] },
       ])
     }
     expect(work([today], new Date(2026, 10, 13).getTime()).tasks[0]?.overdue).toBe(true)
@@ -91,23 +91,45 @@ describe('due work in the viewer\'s time zone', () => {
 
 describe('since you left', () => {
   const now = 1_700_000_000_000
-  const base = { generatedAt: now, awaiting: [{ id: 'i', createdAt: now - 60_000 }] } as never
-  const view = (patch: object) => ({ ...(base as object), ...patch }) as never
+  const base = { generatedAt: now, awaiting: [{ id: 'i', createdAt: now - 60_000 }], lastVisitAt: now - 3_600_000 }
+  const view = (patch: object) => ({ ...base, ...patch }) as never
 
   it('says nothing on a first visit or after a short absence', () => {
-    expect(sinceLeft(base, undefined)).toBeUndefined()
-    expect(sinceLeft(base, now - 5 * 60_000)).toBeUndefined()
+    expect(sinceLeft(view({ lastVisitAt: undefined }))).toBeUndefined()
+    expect(sinceLeft(view({ lastVisitAt: now - 5 * 60_000 }))).toBeUndefined()
   })
 
   it('counts decisions that arrived after the last visit and a newer brief', () => {
     const brief = { id: 'b', title: 'T', body: '', createdAt: now - 1000, unread: true }
-    expect(sinceLeft(view({ brief }), now - 3_600_000)).toEqual({ since: now - 3_600_000, decisions: 1, brief })
-    expect(sinceLeft(base, now - 3_600_000)).toEqual({ since: now - 3_600_000, decisions: 1 })
+    expect(sinceLeft(view({ brief }))).toEqual({ since: now - 3_600_000, decisions: 1, finished: 0, failed: 0, runs: [], brief })
+    expect(sinceLeft(view({}))).toEqual({ since: now - 3_600_000, decisions: 1, finished: 0, failed: 0, runs: [] })
+  })
+
+  it('counts the runs that ended while away', () => {
+    const items = [{ id: 'r', taskId: 't', title: 'T', outcome: 'failed', endedAt: now - 1000 }]
+    expect(sinceLeft(view({ awaiting: [], away: { since: now - 3_600_000, finished: 3, failed: 1, items } }))).toEqual({
+      since: now - 3_600_000, decisions: 0, finished: 3, failed: 1, runs: items,
+    })
   })
 
   it('says nothing when everything arrived before the last visit', () => {
     const brief = { id: 'b', title: 'T', body: '', createdAt: now - 7_200_000, unread: true }
-    expect(sinceLeft(view({ brief, awaiting: [] }), now - 3_600_000)).toBeUndefined()
+    expect(sinceLeft(view({ brief, awaiting: [] }))).toBeUndefined()
+  })
+})
+
+describe('due presets', () => {
+  const wednesday = new Date(2026, 10, 11, 15).getTime()
+  it('picks a calendar day at midnight UTC of the local date', () => {
+    expect(duePreset('today', wednesday)).toBe('2026-11-11T00:00:00.000Z')
+    expect(duePreset('tomorrow', wednesday)).toBe('2026-11-12T00:00:00.000Z')
+    expect(duePreset('monday', wednesday)).toBe('2026-11-16T00:00:00.000Z')
+    expect(duePreset('none', wednesday)).toBeNull()
+  })
+
+  it('moves a Monday to the next Monday and a Sunday to the following day', () => {
+    expect(duePreset('monday', new Date(2026, 10, 16, 9).getTime())).toBe('2026-11-23T00:00:00.000Z')
+    expect(duePreset('monday', new Date(2026, 10, 15, 9).getTime())).toBe('2026-11-16T00:00:00.000Z')
   })
 })
 

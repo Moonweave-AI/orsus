@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
-  Avatar, Button, Card, EmptyState, ListRow, PageFrame, Select, Skeleton, StatusChip, Toast, Tooltip,
-  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
+  Avatar, Button, Card, EmptyState, ListRow, Menu, PageFrame, Select, Skeleton, StatusChip, Toast, Tooltip,
+  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
+  IconSettingsOutlineRegular, type MenuEntry,
   type StatusChipStatus,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { bindHomeCapture, bindHomeUndo, type UiHomeCaptureTask } from './capture.ts'
+import { bindHomeCapture, bindHomeDuplicate, bindHomeTaskUpdate, bindHomeUndo, type UiHomeCaptureTask } from './capture.ts'
+import { CustomizeHome } from './CustomizeHome.tsx'
 import { FirstRunChecklist } from './FirstRunChecklist.tsx'
 import css from './Home.module.css'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
@@ -16,15 +18,15 @@ import { authorityKey } from '../inbox/model.ts'
 import { plainKey } from '../inbox/risk.ts'
 import { permits } from '../inbox/sections.ts'
 import {
-  dueWork, failureMessage, formatAgo, formatDay, formatDueDay, formatTime, sinceLeft,
-  type FailureMessage, type HomeDueTask, type HomeTranslate,
+  dueWork, duePreset, failureMessage, formatAgo, formatDay, formatDueDay, formatTime, sinceLeft,
+  type DuePreset, type FailureMessage, type HomeDueTask, type HomeTranslate,
 } from './model.ts'
 import type { HomePort } from './port.ts'
 import type {
-  HomeAttentionReason, HomeAttentionTask, HomeAwaitingItem, HomeCaptureChoices, HomeCaptureResult, HomeSetupProgress,
+  HomeAttentionReason, HomeAttentionTask, HomeAwaitingItem, HomeCaptureChoices, HomeCaptureResult, HomeDuplicateResult,
+  HomeSectionId, HomeSectionsRequest, HomeSetupProgress, HomeTaskChange, HomeTaskUpdateRequest, HomeTaskUpdateResult,
   HomeUndoCaptureRequest, HomeUndoCaptureResult, HomeView,
 } from './types.ts'
-import { readLastVisit, writeLastVisit } from './visit.ts'
 
 /** Port supplied by the registration owner. */
 export interface HomeInjected {
@@ -66,6 +68,14 @@ export interface HomeProps extends HomeInjected {
 
 type Ready = { readonly status: 'ready'; readonly view: HomeView; readonly refreshing: boolean; readonly failure?: FailureMessage }
 
+/** Result of a row menu action, shown under the capture form. */
+type RowNotice =
+  | { readonly kind: 'done'; readonly text: string; readonly undo?: () => void }
+  | { readonly kind: 'changed' | 'failed' }
+
+const DUE_PRESETS = ['today', 'tomorrow', 'monday', 'none'] as const satisfies readonly DuePreset[]
+const ADVANCE_TEXT = { start: 'row.started', submit: 'row.submitted', accept: 'row.accepted' } as const
+
 type Load =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly message: FailureMessage; readonly refreshing: boolean }
@@ -74,6 +84,8 @@ type Load =
 const INBOX_PROJECT = '__inbox'
 const UNASSIGNED = '__none'
 const NEEDS_LIMIT = 5
+/** Wait after the last keystroke before the Host looks for a duplicate title. */
+const DUPLICATE_DELAY_MS = 300
 
 /**
  * Show what needs the member now and what is on today, and record tasks.
@@ -170,6 +182,25 @@ export function Home({ port, planner, watchInbox, t, formatLocale, accessSignal,
   }
 
   const setChecklist = port.setChecklistDismissed === undefined || accessSignal?.aborted === true ? undefined : submitChecklist
+  const markVisit = useCallback(() => {
+    if (port.markVisit === undefined || accessSignal?.aborted === true) return
+    void port.markVisit().then(undefined, () => {
+      // The next visit's summary then starts from the older marker.
+    })
+  }, [port, accessSignal])
+  const updateTask = useMemo(() => bindHomeTaskUpdate(port), [port])
+  const findDuplicate = useMemo(() => bindHomeDuplicate(port), [port])
+  const setLayout = port.setSections?.bind(port)
+  const saveSections = setLayout === undefined || accessSignal?.aborted === true ? undefined
+    : async (request: HomeSectionsRequest): Promise<boolean> => {
+      const result = await setLayout(request, accessSignal)
+      if (!result.ok) return false
+      const stored = result.value
+      setLoad(current => current.status === 'ready'
+        ? { ...current, view: { ...current.view, sections: { ...current.view.sections, order: stored.order, hidden: stored.hidden } } }
+        : current)
+      return true
+    }
 
   if (load.status === 'loading') {
     return (
@@ -197,13 +228,15 @@ export function Home({ port, planner, watchInbox, t, formatLocale, accessSignal,
   return (
     <Loaded load={load} calendar={calendar} locale={locale}
       t={t} reload={reload} captureTask={bindHomeCapture(port, t)} undo={bindHomeUndo(port)} accessSignal={accessSignal}
-      setChecklist={setChecklist} savingChecklist={savingChecklist} checklistFailed={checklistFailed} {...actions} />
+      setChecklist={setChecklist} savingChecklist={savingChecklist} checklistFailed={checklistFailed}
+      markVisit={markVisit} updateTask={updateTask} findDuplicate={findDuplicate} saveSections={saveSections} {...actions} />
   )
 }
 
 function Loaded({
   load, calendar, locale, t, reload, accessSignal, newTask, captureTask, openInbox, openCalendar, openInboxItem, onInboxChanged,
   openTaskPeek, inbox, ask, setupActions, undo, setChecklist, savingChecklist, checklistFailed,
+  markVisit, updateTask, findDuplicate, saveSections,
 }: Omit<HomeInjected, 'port' | 'formatLocale' | 'watchInbox' | 'planner'> & {
   readonly load: Ready
   readonly calendar: readonly PlannerBlock[] | undefined
@@ -216,6 +249,10 @@ function Loaded({
   readonly savingChecklist: boolean
   readonly checklistFailed: boolean
   readonly accessSignal: AbortSignal | undefined
+  readonly markVisit: () => void
+  readonly updateTask: ((request: HomeTaskUpdateRequest) => Promise<HomeTaskUpdateResult | undefined>) | undefined
+  readonly findDuplicate: ((title: string, signal?: AbortSignal) => Promise<HomeDuplicateResult | undefined>) | undefined
+  readonly saveSections: ((request: HomeSectionsRequest) => Promise<boolean>) | undefined
 }): ReactNode {
   const { view } = load
   const readOnly = accessSignal?.aborted === true
@@ -240,8 +277,14 @@ function Loaded({
   const decision = useRef<AbortController | undefined>(undefined)
   const [settled, setSettled] = useState<readonly string[]>([])
   const [awayDismissed, setAwayDismissed] = useState(false)
-  const lastVisit = useRef(readLastVisit(view.visitKey))
-  const away = awayDismissed ? undefined : sinceLeft(view, lastVisit.current)
+  const firstVisit = useRef(view.lastVisitAt === undefined)
+  const away = awayDismissed ? undefined : sinceLeft(view)
+  const [customizing, setCustomizing] = useState(false)
+  const [menuFor, setMenuFor] = useState<string>()
+  const [rowBusy, setRowBusy] = useState(false)
+  const [rowNotice, setRowNotice] = useState<RowNotice>()
+  const [duplicate, setDuplicate] = useState<HomeDuplicateResult['match']>()
+  const [duplicateAck, setDuplicateAck] = useState(false)
   const awaiting = view.awaiting.filter(item => !settled.includes(item.id))
   const due = dueWork(view.due, view.generatedAt)
   const calendarDate = new Date(view.generatedAt)
@@ -262,11 +305,25 @@ function Loaded({
   ].slice(0, NEEDS_LIMIT)
 
   useEffect(() => {
-    const key = view.visitKey
-    const leave = (): void => { writeLastVisit(key, Date.now()) }
-    window.addEventListener('pagehide', leave)
-    return () => { window.removeEventListener('pagehide', leave); leave() }
-  }, [view.visitKey])
+    if (firstVisit.current) markVisit()
+    window.addEventListener('pagehide', markVisit)
+    return () => { window.removeEventListener('pagehide', markVisit); markVisit() }
+  }, [markVisit])
+  useEffect(() => {
+    setDuplicateAck(false)
+    const title = draft.trim()
+    if (findDuplicate === undefined || title === '') { setDuplicate(undefined); return }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      void findDuplicate(title, controller.signal).then((result) => {
+        if (!controller.signal.aborted) setDuplicate(result?.match)
+      }, () => {
+        // A failed check never blocks capture.
+        if (!controller.signal.aborted) setDuplicate(undefined)
+      })
+    }, DUPLICATE_DELAY_MS)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [draft, findDuplicate])
   useEffect(() => () => { decision.current?.abort(); captureRequest.current?.abort() }, [])
   const focusCapture = useCallback(() => { capture.current?.focus() }, [])
   useLayoutEffect(() => {
@@ -334,6 +391,68 @@ function Loaded({
     }
   }
 
+  async function changeTask(
+    task: HomeDueTask, change: HomeTaskChange, text: string, undo?: { readonly change: HomeTaskChange; readonly text: string },
+  ): Promise<void> {
+    if (updateTask === undefined || rowBusy || accessSignal?.aborted === true) return
+    setRowBusy(true)
+    setRowNotice(undefined)
+    try {
+      const result = await updateTask({ id: task.id, change })
+      if (result === undefined) setRowNotice({ kind: 'failed' })
+      else if (result.outcome === 'changed') { setRowNotice({ kind: 'changed' }); reload() }
+      else {
+        setRowNotice({
+          kind: 'done', text,
+          ...(undo === undefined ? {} : { undo: () => { void changeTask(task, undo.change, undo.text) } }),
+        })
+        reload()
+      }
+    } catch {
+      setRowNotice({ kind: 'failed' })
+    } finally {
+      setRowBusy(false)
+    }
+  }
+
+  function taskMenu(task: HomeDueTask): MenuEntry[] {
+    const choices = view.captureChoices
+    const owners = [
+      ...choices.people.map(item => ({ id: `assign:person:${item.id}`, label: item.name })),
+      ...choices.agents.map(item => ({ id: `assign:agent:${item.id}`, label: t('capture.agent', { name: item.name }) })),
+    ]
+    return [
+      ...task.actions.map(action => ({ id: `advance:${action}`, label: t(`row.${action}`) })),
+      { id: 'due', label: t('row.reschedule'), submenu: DUE_PRESETS.map(preset => ({ id: `due:${preset}`, label: t(`row.due.${preset}`) })) },
+      ...(owners.length === 0 ? [] : [{
+        id: 'assign', label: t('row.reassign'), submenu: [...owners, { id: 'assign:none', label: t('capture.assigneeNone') }],
+      }]),
+      ...(openTaskPeek === undefined ? [] : [{ id: 'open', label: t('row.open') }]),
+      { type: 'separator' as const, id: 'sep-delete' },
+      { id: 'trash', label: t('row.delete'), danger: true },
+    ]
+  }
+
+  function onTaskMenu(task: HomeDueTask, id: string): void {
+    setMenuFor(undefined)
+    const preset = DUE_PRESETS.find(candidate => id === `due:${candidate}`)
+    const action = task.actions.find(candidate => id === `advance:${candidate}`)
+    const title = task.title
+    if (id === 'open') openTaskPeek?.(task.id)
+    else if (id === 'trash') void changeTask(task, { kind: 'trash' }, t('row.deleted', { title }), { change: { kind: 'restore' }, text: t('row.restored', { title }) })
+    else if (preset !== undefined) {
+      void changeTask(task, { kind: 'due', due: duePreset(preset, view.generatedAt) }, t('row.rescheduled', { title }),
+        { change: { kind: 'due', due: task.due }, text: t('row.rescheduled', { title }) })
+    } else if (action !== undefined) {
+      void changeTask(task, { kind: 'advance', action, ...(action === 'start' ? {} : { note: t(`row.note.${action}`) }) }, t(ADVANCE_TEXT[action], { title }))
+    } else if (id === 'assign:none') void changeTask(task, { kind: 'assign', assignee: null }, t('row.assigned', { title }))
+    else if (id.startsWith('assign:person:')) {
+      void changeTask(task, { kind: 'assign', assignee: { kind: 'person', id: id.slice('assign:person:'.length) } }, t('row.assigned', { title }))
+    } else if (id.startsWith('assign:agent:')) {
+      void changeTask(task, { kind: 'assign', assignee: { kind: 'agent', id: id.slice('assign:agent:'.length) } }, t('row.assigned', { title }))
+    }
+  }
+
   async function decide(id: string, result: 'approved' | 'rejected'): Promise<void> {
     if (inbox === undefined || decision.current !== undefined || load.refreshing || accessSignal?.aborted === true) return
     const controller = new AbortController()
@@ -358,47 +477,31 @@ function Loaded({
 
   const summary = needsTotal === 0 ? t('today.empty')
     : t('today.summary', { needs: t(needsTotal === 1 ? 'needs.count.one' : 'needs.count', { count: needsTotal }), today: t(todayCount === 1 ? 'today.count.one' : 'today.count', { count: todayCount }) })
-  return (
-    <article className={css.page} aria-label={greeting}>
-      <PageFrame
-        title={greeting}
-        subtitle={<><span className={css.date}>{formatDay(view.generatedAt, locale)}</span> · {summary}</>}
-        actions={<Tooltip label={t('page.refresh')} side="bottom">
-          <Button variant="ghost" size="sm" aria-label={t('page.refresh')} onClick={reload} disabled={readOnly || load.refreshing || pending !== undefined}>
-            <IconRefreshOutlineRegular size={16} />
-          </Button>
-        </Tooltip>}>
-        {load.failure !== undefined && <div className={css.notice}>
-          <p className={css.failure} role="alert">{t(load.failure.key)}</p>
-          <Button variant="outline" size="sm" onClick={reload} disabled={readOnly || load.refreshing}>{t('page.retry')}</Button>
-        </div>}
-        {canCapture && <CaptureForm
-          t={t} draft={draft} setDraft={setDraft} inputRef={capture} disabled={readOnly || creating} invalid={emptyCapture}
-          choices={captureTask === undefined ? undefined : view.captureChoices} project={project} setProject={setProject}
-          assignee={assignee} setAssignee={setAssignee} due={dueDraft} setDue={setDueDraft} ask={ask} placeholder={t(captureTask === undefined ? 'capture.placeholder' : 'capture.placeholderInbox')}
-          onSubmit={() => {
-            const title = draft.trim()
-            if (title === '') { setEmptyCapture(true); capture.current?.focus() } else void create(title)
-          }}
-          clearInvalid={() => { setEmptyCapture(false) }} />}
-        {captured && <Toast key={captured.id} tone="success" holdMs={8000}
-          text={t(undoState === 'undone' ? 'capture.undone' : undoState === 'changed' ? 'capture.undoChanged' : 'capture.confirmation', { title: captured.title })}
-          actions={[
-            ...(openTaskPeek === undefined || undoState === 'undone' ? [] : [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }]),
-            ...(undo === undefined || captured.revision === undefined || undoState !== 'idle' ? [] : [{ label: t('capture.undo'), prefix: ' ', onClick: () => { void undoCapture(captured) } }]),
-          ]} onDone={() => { setCaptured(undefined) }} />}
-        {undoState === 'failed' && <p className={css.failure} role="alert">{t('capture.undoFailed')}</p>}
-        {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
-        {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
-        {away !== undefined && <Card as="section" title={t('away.title', { time: formatAgo(away.since, view.generatedAt, locale) })} padding="sm"
-          actions={<Button size="sm" variant="ghost" onClick={() => { setAwayDismissed(true) }}>{t('away.dismiss')}</Button>}>
+  const sectionNodes: Record<HomeSectionId, ReactNode> = {
+    away: (
+      away !== undefined && <Card as="section" title={t('away.title', { time: formatAgo(away.since, view.generatedAt, locale) })} padding="sm"
+          actions={<Button size="sm" variant="ghost" onClick={() => { setAwayDismissed(true); markVisit() }}>{t('away.dismiss')}</Button>}>
           <p className={css.away}>
             {away.decisions > 0 && <span>{t(away.decisions === 1 ? 'away.decisions.one' : 'away.decisions', { count: away.decisions })}</span>}
+            {away.finished > 0 && <span>{t(away.finished === 1 ? 'away.runs.finished.one' : 'away.runs.finished', { count: away.finished })}</span>}
+            {away.failed > 0 && <span>{t(away.failed === 1 ? 'away.runs.failed.one' : 'away.runs.failed', { count: away.failed })}</span>}
             {away.brief !== undefined && (openInboxItem === undefined
               ? <span>{t('away.brief', { title: away.brief.title })}</span>
               : <button type="button" className={css.link} onClick={() => { if (away.brief) openInboxItem(away.brief.id) }}>{t('away.brief', { title: away.brief.title })}</button>)}
           </p>
-        </Card>}
+          {away.runs.length > 0 && <ul className={css.awayRuns} aria-label={t('section.away')}>
+            {away.runs.map(run => <li key={run.id}>
+              {openTaskPeek === undefined
+                ? <span>{t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}</span>
+                : <button type="button" className={css.link} onClick={() => { openTaskPeek(run.taskId) }}>
+                  {t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}
+                </button>}
+            </li>)}
+          </ul>}
+        </Card>
+    ),
+    setup: (
+      <>
         {setup && (view.checklistDismissed === true
           ? setChecklist !== undefined && <Button className={css.checklistToggle} size="sm" disabled={savingChecklist}
             onClick={() => { void setChecklist(false) }}>
@@ -414,6 +517,9 @@ function Loaded({
             }))} />
         )}
         {checklistFailed && <p className={css.failure} role="alert">{t('firstRun.saveFailed')}</p>}
+      </>
+    ),
+    needs: (
         <section className={css.block} aria-labelledby="home-needs">
           <div className={css.sectionHead}>
             <h2 id="home-needs">{t('needs.title')}</h2>
@@ -429,6 +535,8 @@ function Loaded({
                 open={openTaskPeek && (() => { openTaskPeek(entry.item.id) })} />)}</ul>}
           {needsTotal > listed.length && <p className={css.more}>{t('needs.more', { count: needsTotal - listed.length })}</p>}
         </section>
+    ),
+    today: (
         <section className={css.block} aria-labelledby="home-today">
           <div className={css.sectionHead}>
             <h2 id="home-today">{t('today.title')}</h2>
@@ -450,17 +558,74 @@ function Loaded({
                 </li>
               })}
               {dueTasks.map(task => <TaskRow key={task.id} task={task} day={view.generatedAt}
-                locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })} />)}
+                locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })}
+                menu={updateTask === undefined ? undefined : {
+                  open: menuFor === task.id, disabled: readOnly || rowBusy, items: taskMenu(task),
+                  onToggle: () => { setMenuFor(current => current === task.id ? undefined : task.id) },
+                  onClose: () => { setMenuFor(undefined) }, onSelect: (id) => { onTaskMenu(task, id) },
+                }} />)}
             </ol>}
         </section>
+    ),
+  }
+  const shown = view.sections.order.filter(id => !view.sections.hidden.includes(id))
+  return (
+    <article className={css.page} aria-label={greeting}>
+      <PageFrame
+        title={greeting}
+        subtitle={<><span className={css.date}>{formatDay(view.generatedAt, locale)}</span> · {summary}</>}
+        actions={<>
+          {view.sections.customizable && saveSections !== undefined && <Button variant="ghost" size="sm" onClick={() => { setCustomizing(true) }}
+            icon={<IconSettingsOutlineRegular size={14} />}>{t('customize.open')}</Button>}
+          <Tooltip label={t('page.refresh')} side="bottom">
+            <Button variant="ghost" size="sm" aria-label={t('page.refresh')} onClick={reload} disabled={readOnly || load.refreshing || pending !== undefined}>
+              <IconRefreshOutlineRegular size={16} />
+            </Button>
+          </Tooltip>
+        </>}>
+        {load.failure !== undefined && <div className={css.notice}>
+          <p className={css.failure} role="alert">{t(load.failure.key)}</p>
+          <Button variant="outline" size="sm" onClick={reload} disabled={readOnly || load.refreshing}>{t('page.retry')}</Button>
+        </div>}
+        {canCapture && <CaptureForm
+          t={t} draft={draft} setDraft={setDraft} inputRef={capture} disabled={readOnly || creating} invalid={emptyCapture}
+          choices={captureTask === undefined ? undefined : view.captureChoices} project={project} setProject={setProject}
+          assignee={assignee} setAssignee={setAssignee} due={dueDraft} setDue={setDueDraft} ask={ask} placeholder={t(captureTask === undefined ? 'capture.placeholder' : 'capture.placeholderInbox')}
+          duplicate={duplicate} duplicateAck={duplicateAck}
+          onSubmit={() => {
+            const title = draft.trim()
+            if (title === '') { setEmptyCapture(true); capture.current?.focus() } else if (duplicate !== undefined && !duplicateAck) setDuplicateAck(true)
+            else void create(title)
+          }}
+          clearInvalid={() => { setEmptyCapture(false) }} />}
+        {captured && <Toast key={captured.id} tone="success" holdMs={8000}
+          text={t(undoState === 'undone' ? 'capture.undone' : undoState === 'changed' ? 'capture.undoChanged' : 'capture.confirmation', { title: captured.title })}
+          actions={[
+            ...(openTaskPeek === undefined || undoState === 'undone' ? [] : [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }]),
+            ...(undo === undefined || captured.revision === undefined || undoState !== 'idle' ? [] : [{ label: t('capture.undo'), prefix: ' ', onClick: () => { void undoCapture(captured) } }]),
+          ]} onDone={() => { setCaptured(undefined) }} />}
+        {undoState === 'failed' && <p className={css.failure} role="alert">{t('capture.undoFailed')}</p>}
+        {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
+        {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
+        {rowNotice?.kind === 'done' && <Toast key={rowNotice.text} tone="success" holdMs={8000} text={rowNotice.text}
+          {...(rowNotice.undo === undefined ? {} : { actions: [{ label: t('capture.undo'), prefix: ' ', onClick: rowNotice.undo }] })}
+          onDone={() => { setRowNotice(undefined) }} />}
+        {rowNotice?.kind === 'changed' && <p className={css.failure} role="alert">{t('row.changed')}</p>}
+        {rowNotice?.kind === 'failed' && <p className={css.failure} role="alert">{t('row.failed')}</p>}
+        {shown.length === 0
+          ? <EmptyState compact illustration="tasks" title={t('sections.allHidden')} body={t('sections.allHiddenBody')}
+            primary={saveSections === undefined ? undefined : <Button variant="ghost" size="sm" onClick={() => { void saveSections({ order: view.sections.order, hidden: [] }) }}>{t('sections.showAll')}</Button>} />
+          : shown.map(id => <Fragment key={id}>{sectionNodes[id]}</Fragment>)}
       </PageFrame>
+      {customizing && saveSections !== undefined && <CustomizeHome layout={view.sections} t={t} save={saveSections}
+        onClose={() => { setCustomizing(false) }} />}
     </article>
   )
 }
 
 function CaptureForm({
   t, draft, setDraft, inputRef, disabled, invalid, choices, project, setProject, assignee, setAssignee, due, setDue, ask, placeholder,
-  onSubmit, clearInvalid,
+  duplicate, duplicateAck, onSubmit, clearInvalid,
 }: {
   readonly t: HomeTranslate
   readonly draft: string
@@ -477,6 +642,10 @@ function CaptureForm({
   readonly setDue: (value: string) => void
   readonly ask: (() => void) | undefined
   readonly placeholder: string
+  /** An open task with the same title, when the Host found one. */
+  readonly duplicate: HomeDuplicateResult['match']
+  /** Whether the member has seen the duplicate and pressed Add again. */
+  readonly duplicateAck: boolean
   readonly onSubmit: () => void
   readonly clearInvalid: () => void
 }): ReactNode {
@@ -505,8 +674,11 @@ function CaptureForm({
       {ask && <Button size="sm" variant="ghost" aria-label={t('capture.askLabel')} onClick={ask} disabled={disabled}>
         {t('capture.ask')}<kbd>{t('capture.askKey')}</kbd>
       </Button>}
-      <Button variant="accent" type="submit" disabled={disabled}>{t('capture.add')}</Button>
+      <Button variant="accent" type="submit" disabled={disabled}>{t(duplicate !== undefined && !duplicateAck ? 'capture.check' : 'capture.add')}</Button>
       {invalid && <p className={css.captureError} id="home-capture-error" role="alert">{t('capture.empty')}</p>}
+      {duplicate !== undefined && <p className={css.duplicate} role="status">
+        {t(duplicateAck ? 'capture.duplicateConfirm' : 'capture.duplicate', { title: duplicate.title })}
+      </p>}
     </form>
   )
 }
@@ -523,12 +695,29 @@ function TaskNeedRow({ task, t, open }: {
     trailing={open && <IconChevronRightOutlineRegular size={14} />} /></li>
 }
 
-function TaskRow({ task, day, locale, t, open }: {
+/** Row menu state of one due task. */
+interface RowMenu {
+  /** Whether the menu is open. */
+  readonly open: boolean
+  /** Whether a change is pending. */
+  readonly disabled: boolean
+  /** Entries to show. */
+  readonly items: MenuEntry[]
+  /** Open or close from the More button. */
+  readonly onToggle: () => void
+  /** Close without choosing. */
+  readonly onClose: () => void
+  /** Choose an entry. */
+  readonly onSelect: (id: string) => void
+}
+
+function TaskRow({ task, day, locale, t, open, menu }: {
   readonly task: HomeDueTask
   readonly day: number
   readonly locale: string | undefined
   readonly t: HomeTranslate
   readonly open?: (() => void) | undefined
+  readonly menu?: RowMenu | undefined
 }): ReactNode {
   const when = task.dateOnly ? formatDueDay(task.dueAt, locale) : formatTime(task.dueAt, day, locale)
   const time = t('today.due', { time: when })
@@ -544,6 +733,14 @@ function TaskRow({ task, day, locale, t, open }: {
           <span className={task.overdue ? css.late : undefined}>{time}</span>
         </p>
       </div>
+      {menu !== undefined && <Menu open={menu.open} portal align="end" autoFocus onClose={menu.onClose}
+        anchor={<Tooltip label={t('row.more', { title: task.title })}>
+          <Button variant="ghost" size="sm" className={css.rowMenu} aria-label={t('row.more', { title: task.title })}
+            aria-haspopup="menu" aria-expanded={menu.open} disabled={menu.disabled} onClick={menu.onToggle}>
+            <IconEllipsisOutlineRegular size={16} />
+          </Button>
+        </Tooltip>}
+        items={menu.items} onSelect={menu.onSelect} />}
     </li>
   )
 }

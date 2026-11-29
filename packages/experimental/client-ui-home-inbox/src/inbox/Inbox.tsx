@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Avatar, EmptyState, Illustration, Button, PageHeader, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular, IconSlidersTwoOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, EmptyState, Illustration, Button, PageHeader, Menu, Toast, Tooltip, IconEllipsisOutlineRegular, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconLinkOutlineRegular, IconSlidersTwoOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { ToolCallDetail } from './ToolCallDetail.tsx'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
-import { authorityKey, avatarLetter, failureMessage, INBOX_KIND_KEYS, INBOX_SORTS, kindKey, refusalKey, rowKindKey, settledLabel, sortRows, type FailureMessage, type InboxSort, type InboxTranslate } from './model.ts'
+import { authorityKey, avatarLetter, failureMessage, INBOX_KIND_KEYS, INBOX_SORTS, inboxCsv, isLapsed, kindKey, refusalKey, rowKindKey, settledLabel, sortTabRows, type FailureMessage, type InboxSort, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
 import type { InboxDecisions, InboxDraft } from './pending-decisions.ts'
@@ -17,7 +17,7 @@ import {
 } from './sections.ts'
 import { plainKey, type PlainApproval } from './risk.ts'
 import type {
-  InboxAllowanceScope, InboxDecisionReport, InboxDecisionRequest, InboxQuestionAnswerItem, InboxRow, InboxView, InboxViewer,
+  InboxAllowanceScope, InboxDecisionReport, InboxDecisionRequest, InboxQuestionAnswerItem, InboxRow, InboxSearchResult, InboxView, InboxViewer,
 } from './types.ts'
 import { INBOX_ALLOWANCE_SCOPES } from './types.ts'
 
@@ -392,6 +392,7 @@ export function Inbox({
       </article>
     )
   }
+  const searchRemote = port.search?.bind(port)
   return (
     <Loaded
       load={{ ...load, view: wordAlerts(load.view, t) }}
@@ -441,27 +442,43 @@ export function Inbox({
       onAct={port.act ? runAction : undefined}
       onRead={port.setRead ? setRead : undefined}
       onReadAll={port.markAllRead ? markAllRead : undefined}
+      onSearch={searchRemote === undefined ? undefined : (query, signal) => searchRemote({ query }, signal)}
     />
   )
 }
 
 /** A failed-automation alert carries the rule name as its title; the heading is worded here, in the reader's locale. */
 function wordAlerts(view: InboxView, t: InboxTranslate): InboxView {
-  return {
-    ...view,
-    items: view.items.map(item => item.alertSource === 'automations'
-      ? { ...item, title: t('alert.automation.title', { rule: item.title }) }
-      : item),
-  }
+  return { ...view, items: wordItems(view.items, t) }
 }
 
-type GroupKey = ReturnType<typeof kindKey> | 'section.later' | 'section.cleared'
-const GROUP_KEYS: readonly GroupKey[] = [...INBOX_KIND_KEYS, 'section.later', 'section.cleared']
+function wordItems(items: readonly InboxRow[], t: InboxTranslate): InboxRow[] {
+  return items.map(item => item.alertSource === 'automations'
+    ? { ...item, title: t('alert.automation.title', { rule: item.title }) }
+    : item)
+}
 
-/** Group of a row: Later and cleared rows form their own groups, every other row groups by kind. */
+type GroupKey = ReturnType<typeof kindKey>
+const GROUP_KEYS: readonly GroupKey[] = INBOX_KIND_KEYS
+
+/** Wait after the last keystroke before the Host searches rows the list left out. */
+const SEARCH_DELAY_MS = 300
+
+const TAB_LABEL: Readonly<Record<InboxTab, InboxKey>> = {
+  important: 'section.priority', other: 'section.otherTab', later: 'section.snoozedTab', cleared: 'section.doneTab',
+}
+
+/** Empty-tab title and body for each tab. */
+const TAB_EMPTY: Readonly<Record<InboxTab, readonly [InboxKey, InboxKey]>> = {
+  important: ['section.clear', 'section.clearBody'],
+  other: ['section.clear', 'section.clearBody'],
+  later: ['section.snoozedEmpty', 'section.snoozedEmptyBody'],
+  cleared: ['section.doneEmpty', 'section.doneEmptyBody'],
+}
+
+/** Group of a row: rows group by kind inside the tab that holds them. */
 function groupKey(item: InboxRow): GroupKey {
-  if (item.section === 'later') return 'section.later'
-  return item.section === 'cleared' ? 'section.cleared' : rowKindKey(item)
+  return rowKindKey(item)
 }
 
 function belongsToSection(item: InboxRow, tab: InboxTab): boolean {
@@ -472,12 +489,13 @@ function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
   laterUndo, completionUndo, resolved, onReopen, onSnooze, onFeedbackDone, cancellable, onUndoApproval,
   held, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
-  detailItem, showDetailCrumb, links, onAnswer, onAct, onRead, onReadAll,
+  detailItem, showDetailCrumb, links, onAnswer, onAct, onRead, onReadAll, onSearch,
 }: {
   readonly onAnswer: ((id: string, answers: readonly InboxQuestionAnswerItem[]) => void) | undefined
   readonly onAct: ((id: string, index: number) => void) | undefined
   readonly onRead: ((ids: readonly string[], read: boolean) => void) | undefined
   readonly onReadAll: (() => void) | undefined
+  readonly onSearch: ((query: string, signal: AbortSignal) => Promise<RemoteResult<InboxSearchResult>>) | undefined
   readonly detailItem: string | undefined
   readonly showDetailCrumb: ShowDetailCrumb | undefined
   readonly links: InboxLinks
@@ -531,9 +549,30 @@ function Loaded({
     if (!columnRef.current?.contains(focused) || (focused instanceof HTMLButtonElement && focused.disabled)) columnRef.current?.focus()
   }, [cancellable])
   const query = search.trim().toLocaleLowerCase(locale)
+  const asked = search.trim()
+  const [found, setFound] = useState<{ readonly query: string; readonly result: InboxSearchResult }>()
+  const [moreOpen, setMoreOpen] = useState(false)
+  useEffect(() => {
+    if (!view.truncated || asked === '' || onSearch === undefined) { setFound(undefined); return }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      void onSearch(asked, controller.signal).then((result) => {
+        if (!controller.signal.aborted) setFound(result.ok ? { query: asked, result: result.value } : undefined)
+      }, () => {
+        // A failed server search leaves the rows already loaded in place.
+        if (!controller.signal.aborted) setFound(undefined)
+      })
+    }, SEARCH_DELAY_MS)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [view.truncated, asked, onSearch])
+  const searched = found?.query === asked ? found.result : undefined
+  const searchable = searched === undefined ? view.items : [
+    ...view.items,
+    ...wordItems(searched.items.filter(item => !view.items.some(known => known.id === item.id)), t),
+  ]
   const grouped = new Map<GroupKey, [InboxRow, ...InboxRow[]]>()
   const presentKinds = new Set<GroupKey>()
-  for (const item of view.items) {
+  for (const item of searchable) {
     if (!belongsToSection(item, section)) continue
     const kind = groupKey(item)
     presentKinds.add(kind)
@@ -546,7 +585,7 @@ function Loaded({
   }
   const groups = GROUP_KEYS.flatMap((kind) => {
     const rows = grouped.get(kind)
-    return rows === undefined ? [] : [[kind, sortRows(rows, sort)] as const]
+    return rows === undefined ? [] : [[kind, sortTabRows(rows, section, sort)] as const]
   })
   const filtering = kindFilter !== undefined || unreadOnly
   const visible = groups.flatMap(([, items]) => items)
@@ -559,7 +598,7 @@ function Loaded({
   const laterSelection = visible.filter(item => selectedVisible.includes(item.id) && item.state === 'open'
     && item.notice === undefined && (item.section !== 'later' || item.deferred)).map(item => item.id)
   const restoring = laterSelection.length > 0 && visible.filter(item => laterSelection.includes(item.id)).every(item => item.section === 'later')
-  const counts = new Map(INBOX_TABS.map(id => [id, view.items.filter(item => belongsToSection(item, id) && (id === 'important' || item.state === 'open')).length]))
+  const counts = new Map(INBOX_TABS.map(id => [id, view.items.filter(item => belongsToSection(item, id)).length]))
   const waiting = view.items.filter(item => belongsToSection(item, 'important')).length
 
   const [showDetail, setShowDetail] = useState(openedFromElsewhere || detailItem !== undefined)
@@ -801,6 +840,22 @@ function Loaded({
               if (id.startsWith('sort:')) { setSort(INBOX_SORTS.find(order => `sort:${order}` === id) ?? 'newest'); return }
               setKindFilter(GROUP_KEYS.find(kind => `type:${kind}` === id))
             }} />
+          <Menu open={moreOpen} portal align="end" autoFocus onClose={() => { setMoreOpen(false) }}
+            anchor={<Tooltip label={t('more.label')}>
+              <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('more.label')} aria-haspopup="menu"
+                aria-expanded={moreOpen} onClick={() => { setMoreOpen(open => !open) }}>
+                <IconEllipsisOutlineRegular size={16} />
+              </Button>
+            </Tooltip>}
+            items={[
+              { id: 'export', label: t('more.export') },
+              ...(links.openReauth === undefined ? [] : [{ id: 'settings', label: t('more.settings') }]),
+            ]}
+            onSelect={(id) => {
+              setMoreOpen(false)
+              if (id === 'export') saveCsv(inboxCsv(view.items), view.generatedAt)
+              else links.openReauth?.()
+            }} />
           {onReadAll !== undefined && view.items.some(item => !item.read && item.notice === undefined) && (
             <Button variant="ghost" size="sm" onClick={onReadAll} disabled={busy}>{t('read.all')}</Button>
           )}
@@ -825,13 +880,28 @@ function Loaded({
               disabled={deciding}
               onClick={() => { onSection(id); setShowDetail(false); setLaterMenuOpen(false) }}
             >
-              {t(id === 'important' ? 'section.priority' : 'section.otherTab')}
+              {t(TAB_LABEL[id])}
               <span className={css.count}>{counts.get(id)}</span>
             </button>
           ))}
         </div>
       </div>
     </div>
+  )
+  const foldedList = (
+    resolved.some(entry => entry.tab === section) && <ul className={css.folded} aria-label={t('resolved.label')}>
+      {resolved.filter(entry => entry.tab === section
+        && view.items.find(item => item.id === entry.id)?.state !== 'open').map((entry) => {
+        const settled = view.items.find(item => item.id === entry.id)
+        const undo = entry.decision === 'done' && settled?.completion !== undefined && onReopen !== undefined
+          ? () => { onReopen(settled) } : undefined
+        return <li key={entry.id}>
+          <IconCheckOutlineRegular size={14} />
+          <span className={css.foldedTitle}>{t(`resolved.${entry.decision}`, { title: entry.title })}</span>
+          {undo !== undefined && <Button size="sm" variant="ghost" disabled={busy} onClick={undo}>{t('later.undo')}</Button>}
+        </li>
+      })}
+    </ul>
   )
   return (
     <article ref={columnRef} className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
@@ -859,10 +929,10 @@ function Loaded({
               </div>}
             </div>
 
-            {visible.length === 0 ? <EmptyState className={/* v8 ignore next -- CSS Modules type every class as optional. */ css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
-              title={t(query === '' && !filtering ? 'section.clear' : 'section.noResults')}
-              body={t(query === '' && !filtering ? 'section.clearBody' : 'section.noResultsBody')}
-              primary={query === '' && !filtering ? undefined : <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setKindFilter(undefined); setUnreadOnly(false) }}>{t(filtering ? 'filter.clear' : 'list.clearSearch')}</Button>} /> : (
+            {visible.length === 0 ? <>{foldedList}<EmptyState className={/* v8 ignore next -- CSS Modules type every class as optional. */ css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
+              title={t(query === '' && !filtering ? TAB_EMPTY[section][0] : 'section.noResults')}
+              body={t(query === '' && !filtering ? TAB_EMPTY[section][1] : 'section.noResultsBody')}
+              primary={query === '' && !filtering ? undefined : <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setKindFilter(undefined); setUnreadOnly(false) }}>{t(filtering ? 'filter.clear' : 'list.clearSearch')}</Button>} /></> : (
               <>
                 {(selectMode || some) && <div className={css.tools}>
                   <input type="checkbox" className={css.selectVisible} aria-label={t('list.selectAll')}
@@ -887,19 +957,7 @@ function Loaded({
                   data-long={visible.length > threshold ? 'true' : undefined}
                   onKeyDown={onListKeyDown}
                 >
-                  {resolved.some(entry => entry.tab === section) && <ul className={css.folded} aria-label={t('resolved.label')}>
-                    {resolved.filter(entry => entry.tab === section
-                      && view.items.find(item => item.id === entry.id)?.state !== 'open').map((entry) => {
-                      const settled = view.items.find(item => item.id === entry.id)
-                      const undo = entry.decision === 'done' && settled?.completion !== undefined && onReopen !== undefined
-                        ? () => { onReopen(settled) } : undefined
-                      return <li key={entry.id}>
-                        <IconCheckOutlineRegular size={14} />
-                        <span className={css.foldedTitle}>{t(`resolved.${entry.decision}`, { title: entry.title })}</span>
-                        {undo !== undefined && <Button size="sm" variant="ghost" disabled={busy} onClick={undo}>{t('later.undo')}</Button>}
-                      </li>
-                    })}
-                  </ul>}
+                  {foldedList}
                   {groups.map(([kind, items]) => (
                     <section key={kind} className={css.group}>
                       <h3 className={css.groupHead}><KindIcon kind={items[0].kind} size={14} />{t(kind)}
@@ -924,7 +982,7 @@ function Loaded({
                 </div>
               </>
             )}
-            {view.truncated ? <p className={css.truncated}>{t('truncated')}</p> : null}
+            {view.truncated ? <p className={css.truncated}>{t(searched === undefined ? 'truncated' : searched.truncated ? 'search.limited' : 'search.all')}</p> : null}
             <div className={css.shortcutBar} aria-label={t('keys.help')}>
               {commands.map(({ keys, label }) => <span key={keys[0]}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {label}</span>)}
             </div>
@@ -1009,6 +1067,7 @@ function Row({
   readonly onFocus: () => void
 }): ReactNode {
   const state = settledLabel(item.state)
+  const lapsed = isLapsed(item, day)
   return (
     <li className={css.item} data-current={current ? 'true' : undefined} data-active={item.state === 'open' ? 'true' : undefined}>
       {selectable && <input
@@ -1044,6 +1103,9 @@ function Row({
             </>}
             <span className={css.kindPill} data-kind={item.kind}>{t(rowKindKey(item))}</span>
             {state === undefined ? null : <span>{t(state)}</span>}
+            {item.state === 'open' && item.snoozedUntil !== undefined && <span>{t('row.wakes', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
+            {lapsed ? <span className={css.expired}>{t('state.expired')}</span>
+              : item.state === 'open' && item.expiresAt !== undefined && <span>{t('row.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
           </span>
         </span>
       </button>
@@ -1132,7 +1194,8 @@ function Detail({
           <div className={css.statusLine}>
             <span className={css.detailStatus} data-state={item.state}>{t(state ?? 'state.open')}</span>
             {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
-            {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
+            {isLapsed(item, day) ? <span className={css.expired}>{t('state.expired')}</span>
+              : item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
             {item.decision !== undefined && <span>{item.decision.scope === undefined
               ? t('decision.byPlain', { name: item.decision.by })
               : t('decision.by', { name: item.decision.by, scope: t(`scope.${item.decision.scope}`) })}</span>}
@@ -1474,4 +1537,14 @@ function QuestionCard({ question, open, t, disabled, onAnswer }: {
       </div>
     </form>
   )
+}
+
+/** Offer the rows as a CSV file download. */
+function saveCsv(text: string, generatedAt: number): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `inbox-${new Date(generatedAt).toISOString().slice(0, 10)}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
 }
