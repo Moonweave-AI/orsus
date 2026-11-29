@@ -39,6 +39,8 @@ import {
   type InboxReopenRequest,
   type InboxReplyRequest,
   type InboxRow,
+  type InboxSearchRequest,
+  type InboxSearchResult,
   type InboxSnoozeRequest,
   type InboxToolCallView,
   type InboxView,
@@ -47,6 +49,8 @@ import {
 const PAGE_SIZE = 100
 const MAX_IDS = 100
 /** Prefix that keeps a Space notice id apart from stored inbox item ids in one list. */
+/** Longest search text the Host accepts. */
+const MAX_QUERY = 200
 const NOTICE_PREFIX = 'space-notice:'
 /** Prefix of a task-review row that the Space, not the human inbox, stores. */
 const REVIEW_PREFIX = 'space-review:'
@@ -89,6 +93,8 @@ export interface InboxControllerConfig {
     readonly inboxScanLimit: number
     /** Minutes before an open decision expires within which a new request counts as urgent. */
     readonly urgentWithinMinutes: number
+    /** Most items Search reads across all states, newest first. */
+    readonly inboxSearchLimit: number
   }
 }
 
@@ -154,6 +160,30 @@ export class InboxController extends TypertRemoteService {
       items,
       truncated: settled.truncated || dropped,
     }
+  }
+
+  /**
+   * Search every stored item of the member, in any state, up to `home.inboxSearchLimit` items. `list` cuts settled
+   * history at `home.inboxScanLimit`; this call reaches the older rows.
+   * @param request - the text to find in a title, body or sender name, ignoring case.
+   * @param signal - cancels before the scan starts and before the result is built.
+   * @returns the matching rows, newest first, and whether the limit left older items unread.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async search(request: InboxSearchRequest, signal: AbortSignal): Promise<InboxSearchResult> {
+    signal.throwIfAborted()
+    const query = request.query.trim().toLocaleLowerCase()
+    if (query === '' || query.length > MAX_QUERY) throw invalidRequest('query')
+    const { member } = this.authorizePeer()
+    const scanned = this.readItems(member, INBOX_ITEM_STATES, this.config.home.inboxSearchLimit)
+    signal.throwIfAborted()
+    const recipients = new Set(this.ctx.spaceRegistry.listMembers(member.spaceId).map(row => row.principalId))
+    const generatedAt = Date.now()
+    const items = scanned.items
+      .map(item => this.row(item, member, recipients, generatedAt))
+      .filter(row => [row.title, row.body, row.from].some(field => field.toLocaleLowerCase().includes(query)))
+    return { items, truncated: scanned.truncated }
   }
 
   /**

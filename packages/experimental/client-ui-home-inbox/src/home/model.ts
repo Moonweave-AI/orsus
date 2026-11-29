@@ -4,7 +4,7 @@ import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { HomeKey, NS } from './locales.ts'
 import { dueDay, isDateOnly } from '../planner/model.ts'
-import type { HomeBrief, HomeDue, HomeResidentBudget, HomeView } from './types.ts'
+import type { HomeAwayRun, HomeBrief, HomeDue, HomeResidentBudget, HomeTaskAction, HomeView } from './types.ts'
 
 
 /** Translate in the Home namespace. */
@@ -119,6 +119,10 @@ export interface HomeDueTask {
   readonly dateOnly: boolean
   /** Whether the due time has passed; a date-only deadline passes when its day ends. */
   readonly overdue: boolean
+  /** The stored deadline text, which a reschedule undo sends back. */
+  readonly due: string
+  /** Manual steps the Space offers the viewer on this task. */
+  readonly actions: readonly HomeTaskAction[]
 }
 
 /** The due work shown on the Home page. */
@@ -149,7 +153,7 @@ export function dueWork(due: HomeDue, now: number): HomeDueWork {
     const dueAt = dateOnly ? dueDay(candidate.due).getTime() : Date.parse(candidate.due)
     if (!candidate.mine || dueAt >= tomorrow) continue
     const overdue = dateOnly ? now >= localMidnight(dueAt, 1) : dueAt < now
-    tasks.push({ id: candidate.id, title: candidate.title, dueAt, dateOnly, overdue })
+    tasks.push({ id: candidate.id, title: candidate.title, dueAt, dateOnly, overdue, due: candidate.due, actions: candidate.actions ?? [] })
   }
   return { tasks: tasks.toSorted((left, right) => left.dueAt - right.dueAt).slice(0, due.limit) }
 }
@@ -175,20 +179,48 @@ export interface SinceLeft {
   readonly decisions: number
   /** The brief, when it was posted since then. */
   readonly brief?: HomeBrief
+  /** Runs that submitted a result since then. */
+  readonly finished: number
+  /** Runs that failed since then. */
+  readonly failed: number
+  /** Newest ended runs, as many as the Host listed. */
+  readonly runs: readonly HomeAwayRun[]
 }
 
 /**
- * Summarize what changed since the member's last visit from the view's own decisions and brief.
- * @param view - the page's data.
- * @param lastVisit - epoch milliseconds of the previous visit, when known.
+ * Summarize what changed since the member's last visit from the view's own decisions and brief and from the Host's
+ * finished and failed runs.
+ * @param view - the page's data, including the visit time the Host stored for this member.
  * @returns the summary, or undefined on a first visit, a short absence, or when nothing arrived.
  */
-export function sinceLeft(view: HomeView, lastVisit: number | undefined): SinceLeft | undefined {
+export function sinceLeft(view: HomeView): SinceLeft | undefined {
+  const lastVisit = view.lastVisitAt
   if (lastVisit === undefined || view.generatedAt - lastVisit < MIN_AWAY_MS) return undefined
   const decisions = view.awaiting.filter(item => item.createdAt > lastVisit).length
   const brief = view.brief !== undefined && view.brief.createdAt > lastVisit ? view.brief : undefined
-  if (decisions === 0 && brief === undefined) return undefined
-  return { since: lastVisit, decisions, ...(brief === undefined ? {} : { brief }) }
+  const finished = view.away?.finished ?? 0
+  const failed = view.away?.failed ?? 0
+  if (decisions === 0 && brief === undefined && finished === 0 && failed === 0) return undefined
+  return { since: lastVisit, decisions, finished, failed, runs: view.away?.items ?? [], ...(brief === undefined ? {} : { brief }) }
+}
+
+/** Day a row menu moves a task to. */
+export type DuePreset = 'today' | 'tomorrow' | 'monday' | 'none'
+
+/**
+ * Compute the due text a row menu sends.
+ * @param preset - the chosen day.
+ * @param now - the page's generated instant.
+ * @returns a canonical instant at midnight UTC of the viewer's local calendar day, which the page shows as a date without a
+ * time; `null` clears the deadline.
+ */
+export function duePreset(preset: DuePreset, now: number): string | null {
+  if (preset === 'none') return null
+  const day = new Date(now)
+  day.setHours(0, 0, 0, 0)
+  if (preset === 'tomorrow') day.setDate(day.getDate() + 1)
+  if (preset === 'monday') day.setDate(day.getDate() + ((8 - day.getDay()) % 7 || 7))
+  return new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())).toISOString()
 }
 
 /**

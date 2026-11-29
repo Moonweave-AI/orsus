@@ -113,6 +113,16 @@ export interface RegionPrefs {
   interfaceLanguage?: 'zh' | 'en' | undefined
 }
 
+/** Home page layout and visit marker of one member. */
+export interface HomePrefs {
+  /** Home section ids in display order. Empty keeps the page's default order; ids missing from the list follow in default order. */
+  readonly sectionOrder: readonly string[]
+  /** Home section ids the member hides. Hiding deletes nothing. */
+  readonly hiddenSections: readonly string[]
+  /** Epoch milliseconds when the member last left Home; absent before the first visit. */
+  readonly lastVisitAt?: number | undefined
+}
+
 /** One pinned or recently opened sidebar destination. */
 export interface PlaceEntry {
   /** Global panel id the entry opens. */
@@ -144,6 +154,8 @@ export interface MemberProfile {
   quietHours: QuietHours
   /** Region. */
   region: RegionPrefs
+  /** Home layout and last visit. */
+  home: HomePrefs
   /** Sidebar Favorites and Recent. */
   places: PlacesPrefs
 }
@@ -216,6 +228,16 @@ export interface RegionPatch {
   interfaceLanguage?: RegionPrefs['interfaceLanguage']
 }
 
+/** Home fields to change. A list replaces the stored list; an empty list restores the default. */
+export interface HomePatch {
+  /** Section ids in display order. */
+  sectionOrder?: readonly string[]
+  /** Section ids to hide. */
+  hiddenSections?: readonly string[]
+  /** Epoch milliseconds of the member's last visit. */
+  lastVisitAt?: number
+}
+
 /** Partial update of {@link MemberProfile}. */
 export interface MemberProfilePatch {
   /** Appearance fields to change. */
@@ -226,6 +248,8 @@ export interface MemberProfilePatch {
   quietHours?: QuietHoursPatch
   /** Region fields to change. */
   region?: RegionPatch
+  /** Home fields to change. */
+  home?: HomePatch
   /** Replaces the Favorites and Recent lists; omitted lists stay. */
   places?: Partial<PlacesPrefs>
 }

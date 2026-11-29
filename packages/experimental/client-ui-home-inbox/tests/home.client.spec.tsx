@@ -9,6 +9,7 @@ import { memberPanel } from '../src/client/member-panel.ts'
 import { en, zh } from '../src/home/locales.ts'
 import { formatAgo, formatDay, formatDueDay, formatTime } from '../src/home/model.ts'
 import type { HomePort } from '../src/home/port.ts'
+import type { HomeView } from '../src/home/types.ts'
 import { GENERATED_AT, due, internal, ok, port, unauthenticated, view } from './support.client.ts'
 
 const fill = (key: keyof typeof en, values: Record<string, string | number>): string =>
@@ -128,31 +129,72 @@ describe('reading', () => {
   })
 })
 
+const withoutBrief = (patch: Partial<HomeView>): HomeView => {
+  const { brief: _brief, ...rest } = view(patch)
+  return rest
+}
+
 describe('since you left', () => {
-  const KEY = 'cantilune.home.visit:k1'
   const hourAgo = GENERATED_AT - 3_600_000
+  const visit = vi.fn(async () => ok({ at: GENERATED_AT }))
+  afterEach(() => { visit.mockClear() })
 
-  afterEach(() => { window.localStorage.clear() })
-
-  it('summarizes new decisions and the brief once and writes the visit when the page closes', async () => {
-    window.localStorage.setItem(KEY, String(GENERATED_AT - 2 * 3_600_000))
+  it('summarizes new decisions and the brief and records the visit when the page closes', async () => {
+    const since = GENERATED_AT - 2 * 3_600_000
     const openInboxItem = vi.fn()
-    const rendered = render(<Home port={port()} t={makeTranslate(en)} openInboxItem={openInboxItem} />)
-    await screen.findByText(fill('away.title', { time: formatAgo(GENERATED_AT - 2 * 3_600_000, GENERATED_AT) }))
+    const mine = port({ getToday: async () => ok(view({ lastVisitAt: since })), markVisit: visit })
+    const rendered = render(<Home port={mine} t={makeTranslate(en)} openInboxItem={openInboxItem} />)
+    await screen.findByText(fill('away.title', { time: formatAgo(since, GENERATED_AT) }))
     const card = screen.getByText(en['away.dismiss']).closest('section')!
     expect(within(card).getByText(fill('away.decisions.one', { count: 1 }))).toBeTruthy()
     fireEvent.click(within(card).getByRole('button', { name: fill('away.brief', { title: 'Monday brief' }) }))
     expect(openInboxItem).toHaveBeenCalledWith('b1')
+    expect(visit).not.toHaveBeenCalled()
     fireEvent.click(within(card).getByRole('button', { name: en['away.dismiss'] }))
     expect(screen.queryByText(en['away.dismiss'])).toBeNull()
-    const before = Number(window.localStorage.getItem(KEY))
+    expect(visit).toHaveBeenCalledTimes(1)
     rendered.unmount()
-    expect(Number(window.localStorage.getItem(KEY))).toBeGreaterThan(before)
+    expect(visit).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists the runs that ended while away and opens their task', async () => {
+    const openTaskPeek = vi.fn()
+    const away = {
+      since: hourAgo - 3_600_000, finished: 2, failed: 1,
+      items: [
+        { id: 'r1', taskId: 't1', title: 'Send the report', outcome: 'finished' as const, endedAt: hourAgo },
+        { id: 'r2', taskId: 't2', title: 'Review the plan', outcome: 'failed' as const, endedAt: hourAgo },
+      ],
+    }
+    const mine = port({ getToday: async () => ok(withoutBrief({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0 })) })
+    render(<Home port={mine} t={makeTranslate(en)} openTaskPeek={openTaskPeek} />)
+    const card = (await screen.findByText(en['away.dismiss'])).closest('section')!
+    expect(within(card).getByText(fill('away.runs.finished', { count: 2 }))).toBeTruthy()
+    expect(within(card).getByText(fill('away.runs.failed.one', { count: 1 }))).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: fill('away.run.finished', { title: 'Send the report' }) }))
+    expect(openTaskPeek).toHaveBeenCalledWith('t1')
+  })
+
+  it('shows runs as plain text without a peek', async () => {
+    const away = {
+      since: hourAgo - 3_600_000, finished: 1, failed: 2,
+      items: [
+        { id: 'r1', taskId: 't1', title: 'Send the report', outcome: 'finished' as const, endedAt: hourAgo },
+        { id: 'r2', taskId: 't2', title: 'Review the plan', outcome: 'failed' as const, endedAt: hourAgo },
+      ],
+    }
+    await open(port({ getToday: async () => ok(withoutBrief({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0 })) }))
+    expect(screen.getByText(fill('away.run.finished', { title: 'Send the report' }))).toBeTruthy()
+    expect(screen.getByText(fill('away.run.failed', { title: 'Review the plan' }))).toBeTruthy()
+    expect(screen.getByText(fill('away.runs.failed', { count: 2 }))).toBeTruthy()
   })
 
   it('shows the brief as plain text without a peek and counts several decisions', async () => {
-    window.localStorage.setItem(KEY, String(hourAgo - 3_600_000))
-    const many = view({ awaiting: [1, 2].map(n => ({ id: `n${String(n)}`, kind: 'approval' as const, title: `N${String(n)}`, from: 'A', fromAgent: true, createdAt: hourAgo + n })), awaitingTotal: 2 })
+    const many = view({
+      lastVisitAt: hourAgo - 3_600_000,
+      awaiting: [1, 2].map(n => ({ id: `n${String(n)}`, kind: 'approval' as const, title: `N${String(n)}`, from: 'A', fromAgent: true, createdAt: hourAgo + n })),
+      awaitingTotal: 2,
+    })
     await open(port({ getToday: async () => ok(many) }))
     expect(screen.getByText(fill('away.decisions', { count: 2 }))).toBeTruthy()
     expect(screen.getByText(fill('away.brief', { title: 'Monday brief' }))).toBeTruthy()
@@ -160,32 +202,31 @@ describe('since you left', () => {
 
   it.each([
     ['a first visit', undefined],
-    ['a short absence', String(GENERATED_AT - 60_000)],
-    ['an unreadable value', 'never'],
-  ])('shows nothing after %s', async (_label, stored) => {
-    if (stored !== undefined) window.localStorage.setItem(KEY, stored)
-    await open(port())
+    ['a short absence', GENERATED_AT - 60_000],
+  ])('shows nothing after %s', async (_label, lastVisitAt) => {
+    await open(port({ getToday: async () => ok(view(lastVisitAt === undefined ? {} : { lastVisitAt })) }))
     expect(screen.queryByText(en['away.dismiss'])).toBeNull()
   })
 
-  it('shows nothing when browser storage is unavailable', async () => {
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
-    try {
-      const rendered = await open(port())
-      expect(screen.queryByText(en['away.dismiss'])).toBeNull()
-      rendered.unmount()
-      expect(write).toHaveBeenCalled()
-    } finally {
-      read.mockRestore()
-      write.mockRestore()
-    }
+  it('records a first visit at once and the next one when the page is hidden', async () => {
+    await open(port({ markVisit: visit }))
+    expect(visit).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(visit).toHaveBeenCalledTimes(2)
   })
 
-  it('writes the visit when the page is hidden', async () => {
-    await open(port())
+  it('writes no visit when the port has no write', async () => {
+    const mine = port()
+    await open(mine)
     window.dispatchEvent(new Event('pagehide'))
-    expect(window.localStorage.getItem(KEY)).not.toBeNull()
+    expect(mine.getToday).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the page when a visit write fails', async () => {
+    const failing = vi.fn(async () => { throw new Error('offline') })
+    await open(port({ markVisit: failing }))
+    await waitFor(() => { expect(failing).toHaveBeenCalled() })
+    expect(screen.getByRole('heading', { name: en['needs.title'] })).toBeTruthy()
   })
 })
 

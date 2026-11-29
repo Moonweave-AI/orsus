@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import { MAX_FAVORITE_PLACES, MAX_RECENT_PLACES, type AppearancePrefs, type CustomTheme, type MemberProfile, type PlacesPrefs, type ThemeSpec } from './types.ts'
+import { MAX_FAVORITE_PLACES, MAX_RECENT_PLACES, type AppearancePrefs, type CustomTheme, type HomePrefs, type MemberProfile, type PlacesPrefs, type ThemeSpec } from './types.ts'
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/u).transform(value => value.toLowerCase())
 
@@ -47,18 +47,28 @@ export const appearanceSchema: z.ZodType<AppearancePrefs> = z.object({
   fullWidthByDefault: z.boolean(),
 })
 
+const sectionIds = z.array(z.string().min(1).max(32)).max(16)
+  .refine(ids => new Set(ids).size === ids.length, 'section ids must be unique')
+
+/** Home layout schema. Rows stored before Home preferences existed read as the defaults. */
+export const homePrefsSchema: z.ZodType<HomePrefs> = z.object({
+  sectionOrder: sectionIds,
+  hiddenSections: sectionIds,
+  lastVisitAt: z.number().int().nonnegative().optional(),
+}).default({ sectionOrder: [], hiddenSections: [] })
+
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/u)
 
 const placeEntry = z.object({ panel: z.string().min(1).max(80), label: z.string().max(120) })
 
 /** Sidebar places schema; rows written before places existed read as empty lists. */
-export const placesSchema: z.ZodType<PlacesPrefs, unknown> = z.object({
+export const placesSchema: z.ZodType<PlacesPrefs> = z.object({
   favorites: z.array(placeEntry).max(MAX_FAVORITE_PLACES),
   recent: z.array(placeEntry).max(MAX_RECENT_PLACES),
 }).default({ favorites: [], recent: [] })
 
 /** Member profile schema. */
-export const profileSchema: z.ZodType<MemberProfile, unknown> = z.object({
+export const profileSchema: z.ZodType<MemberProfile> = z.object({
   appearance: appearanceSchema,
   replyLanguage: z.enum(['match-message', 'match-interface', 'en', 'zh']),
   quietHours: z.object({ enabled: z.boolean(), from: clock, to: clock }),
@@ -68,6 +78,7 @@ export const profileSchema: z.ZodType<MemberProfile, unknown> = z.object({
     dateFormat: z.enum(['auto', 'iso', 'long']),
     interfaceLanguage: z.enum(['zh', 'en']).optional(),
   }),
+  home: homePrefsSchema,
   places: placesSchema,
 })
 
@@ -85,7 +96,7 @@ export interface ThemeRow extends CustomTheme {
   seq: number
 }
 
-const profileRowSchema: z.ZodType<ProfileRow, unknown> = z.intersection(profileSchema, z.object({ revision: z.number().int().positive() }))
+const profileRowSchema: z.ZodType<ProfileRow> = z.intersection(profileSchema, z.object({ revision: z.number().int().positive() }))
 
 const themeRowSchema: z.ZodType<ThemeRow> = z.object({
   id: z.string().regex(/^custom:[\w-]{1,64}$/u),

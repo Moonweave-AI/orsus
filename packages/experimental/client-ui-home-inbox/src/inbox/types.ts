@@ -276,6 +276,20 @@ export interface InboxAnswerRequest {
   readonly answers: readonly InboxQuestionAnswerItem[]
 }
 
+/** Search every stored item of the viewer, past the rows `list` returns. */
+export interface InboxSearchRequest {
+  /** Text to find in an item's title, body or sender name, ignoring case. At most 200 characters. */
+  readonly query: string
+}
+
+/** Stored items that match a search. */
+export interface InboxSearchResult {
+  /** Matching items, newest first, in the same form `list` returns. Space notices and task reviews are not searched. */
+  readonly items: readonly InboxRow[]
+  /** True when `home.inboxSearchLimit` left older items unread. */
+  readonly truncated: boolean
+}
+
 /** Run one listed action of an alert. */
 export interface InboxActRequest {
   /** Alert item id. */

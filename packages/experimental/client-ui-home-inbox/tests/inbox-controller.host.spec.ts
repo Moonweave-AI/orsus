@@ -73,6 +73,7 @@ function named(name: string): Error {
 interface Options {
   readonly items?: readonly HumanInboxItem[]
   readonly scanLimit?: number
+  readonly searchLimit?: number
   readonly invocation?: object | undefined
   readonly principals?: Record<string, { displayName: string } | undefined>
   readonly residents?: Record<string, { name: string; charter?: { personaPage: { spaceId: string } } } | undefined>
@@ -237,7 +238,10 @@ function fixture(options: Options = {}) {
     ...mutations, answerQuestion, performAction, setRead, markAllRead, list, decide, get: (id: string) => stored.get(id),
     onChange: (callback: InboxChangeListener) => { listener = callback; return stop },
   } as never)
-  const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
+  const config = Config({ home: {
+    ...(options.scanLimit === undefined ? {} : { inboxScanLimit: options.scanLimit }),
+    ...(options.searchLimit === undefined ? {} : { inboxSearchLimit: options.searchLimit }),
+  } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)
   return {
@@ -725,7 +729,7 @@ describe('row fields of the v7 items', () => {
         ...entry.id === 'done' ? { decision: { verdict: 'approved', scope: 'session', by: { kind: 'human', principal: OTHER }, at: 5 } } : {},
         ...entry.id === 'draft' ? { draft: { to: ['a@b.c'], subject: 'Hi', body: 'Hello' } } : {},
         ...entry.id === 'mirror' ? { mirrored: true } : {},
-      })) as HumanInboxItem[],
+      })),
     })
     const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
     expect(rows['open-read']).toMatchObject({ read: true, risk: 'high' })
@@ -849,7 +853,7 @@ describe('task review', () => {
   })
 
   it('stops the Space write when the member changed, and settles a stored review item in the inbox too', async () => {
-    const f = fixture({ tasks: [{ id: 't1' }], items: [{ ...item('p1', { kind: 'proposal' }), review } as HumanInboxItem] })
+    const f = fixture({ tasks: [{ id: 't1' }], items: [{ ...item('p1', { kind: 'proposal' }), review }] })
     f.transitionTask.mockImplementationOnce(async (_id, _status, _actor, preconditions) => {
       vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: SPACE, principalId: OTHER } as never)
       preconditions.authorize()
@@ -930,5 +934,56 @@ describe('answers, actions and read flags', () => {
     expect(f.markAllRead).toHaveBeenCalledWith(ME)
     await expect(f.controller.setRead({ ids: ['space-notice:x'], read: true }, signal()))
       .resolves.toEqual({ settled: [], failed: [{ id: 'space-notice:x', code: 'invalid' }] })
+  })
+})
+
+describe('search', () => {
+  const stored = [
+    item('a', { title: 'Quarterly Invoice', body: 'pay it' }),
+    item('b', { title: 'Hello', body: 'The INVOICE is late', state: 'approved' }),
+    item('c', { title: 'Other', body: 'none', from: { kind: 'human', principal: OTHER } }),
+    item('d', { title: 'Unrelated', body: 'text', state: 'done', kind: 'brief', section: 'brief' }),
+  ]
+
+  it('finds a title or body match in any state, ignoring case', async () => {
+    const { controller } = fixture({ items: stored })
+    const found = await controller.search({ query: '  invoice ' }, signal())
+    expect(found.items.map(row => row.id).toSorted()).toEqual(['a', 'b'])
+    expect(found.truncated).toBe(false)
+  })
+
+  it('matches the sender name', async () => {
+    const { controller } = fixture({ items: stored })
+    expect((await controller.search({ query: 'other person' }, signal())).items.map(row => row.id)).toEqual(['c'])
+  })
+
+  it('says when the search limit left older items unread', async () => {
+    const many = Array.from({ length: 5 }, (_unused, index) => item(`x${String(index)}`, { title: 'match', createdAt: NOW.getTime() - index }))
+    const { controller } = fixture({ items: many, searchLimit: 3 })
+    const found = await controller.search({ query: 'match' }, signal())
+    expect(found.items).toHaveLength(3)
+    expect(found.truncated).toBe(true)
+  })
+
+  it('refuses an empty or oversized query, an unverified peer, and an aborted call', async () => {
+    const { controller } = fixture({ items: stored })
+    for (const query of ['   ', 'x'.repeat(201)]) {
+      await expect(controller.search({ query }, signal())).rejects.toMatchObject({ code: 'inbox/invalid-request' })
+    }
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(controller.search({ query: 'a' }, aborted.signal)).rejects.toBeDefined()
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    await expect(controller.search({ query: 'a' }, signal())).rejects.toBeInstanceOf(RemoteError)
+  })
+
+  it('stops when the read aborts the call', async () => {
+    const during = new AbortController()
+    const { controller, list } = fixture({ items: stored })
+    list.mockImplementation(() => {
+      during.abort()
+      return { items: [], total: 0 }
+    })
+    await expect(controller.search({ query: 'a' }, during.signal)).rejects.toBeDefined()
   })
 })

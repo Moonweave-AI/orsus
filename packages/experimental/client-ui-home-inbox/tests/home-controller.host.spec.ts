@@ -11,6 +11,7 @@ import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import * as plugin from '../src/index.ts'
 import { InboxController } from '../src/inbox/controller.ts'
 import { plannerBlockDomain } from '../src/planner/block-storage.ts'
+import { apply as mountPreferences } from '@moonweaveai/dsh-member-preferences'
 import { Config, HomeController, type HomeControllerConfigInput } from '../src/home/controller.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
@@ -105,7 +106,15 @@ interface Options {
   readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
   readonly ledger?: Record<string, readonly LedgerInput[]>
   readonly budget?: Readonly<Record<string, readonly { readonly at: number; readonly costMicros: number; readonly reason: string }[]>>
-  readonly runs?: readonly { readonly taskPageId: string }[]
+  readonly runs?: readonly {
+    readonly id?: string; readonly taskPageId: string; readonly phase?: string; readonly endedAt?: string | null
+  }[]
+  /** Manual steps the Space offers the viewer, by task id. */
+  readonly humanActions?: Readonly<Record<string, readonly string[]>>
+  /** Mount the member preferences service. */
+  readonly preferences?: boolean
+  /** Registry methods the page edits call. */
+  readonly registry?: object
   readonly principalKinds?: Readonly<Record<string, string>>
   readonly agents?: readonly { readonly id: string; readonly name: string; readonly status: string; readonly mayOwnTasks: boolean }[]
   readonly directoryAgents?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
@@ -134,7 +143,10 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
   })
   const snapshot = vi.fn(() => snapshotOf(options.tasks ?? [], options))
   const getPrincipal = (id: string) => principals[id]
-  ctx.provide('spaceRegistry', { snapshot, assertPageAction, getPrincipal, listMembers: () => [] } as never)
+  ctx.provide('spaceRegistry', {
+    snapshot, assertPageAction, getPrincipal, listMembers: () => [],
+    humanTaskActions: (id: string) => options.humanActions?.[id] ?? [], ...options.registry,
+  } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const residents = options.residents ?? []
   ctx.provide('residents', {
@@ -165,6 +177,7 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
   }
   ctx.provide('agents', { get: (sessionId: string) => ({ status: options.running?.includes(sessionId) === true ? 'running' : 'idle' }) } as never)
   await mountMemoryStorageDomain(ctx, media === undefined ? {} : { media })
+  if (options.preferences === true) await mountPreferences(ctx)
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   const controller = new HomeController(ctx, { ...Config({ ...options.config }), blocks })
   return { controller, ctx, list, ledger, snapshot, assertPageAction }
@@ -577,9 +590,20 @@ describe('what needs the member', () => {
     expect(dueTasks).toHaveBeenCalledWith(expect.objectContaining({ principalId: ME }))
   })
 
-  it('keys the last visit by Space and member', async () => {
-    const started = await fixture()
-    expect((await started.controller.getToday(signal())).visitKey).toBe(JSON.stringify([SPACE, ME]))
+  it('attaches the manual steps the Space offers to the viewer\'s own tasks only', async () => {
+    const at = new Date(NOW.getTime() + hour).toISOString()
+    const { controller } = await fixture({
+      tasks: [{ id: 'mine', dueAt: at }, { id: 'theirs', dueAt: at, assignee: OTHER }],
+      humanActions: { mine: ['start'], theirs: ['start'] },
+    })
+    const view = await controller.getToday(signal())
+    expect(view.due.candidates.map(task => [task.id, task.actions])).toEqual([['mine', ['start']], ['theirs', undefined]])
+  })
+
+  it('attaches the same steps to tasks the shared work metrics list', async () => {
+    const started = await fixture({ humanActions: { shared: ['submit'] } })
+    started.ctx.provide('workMetrics', { dueTasks: () => [{ id: 'shared', title: 'Shared task', due: NOW.toISOString(), mine: true }] } as never)
+    expect((await started.controller.getToday(signal())).due.candidates[0]?.actions).toEqual(['submit'])
   })
 })
 
@@ -605,7 +629,7 @@ describe('plugin', () => {
     expect(Config({})).toEqual({
       home: {
         dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000,
-        budgetNearPercent: 90, urgentWithinMinutes: 60,
+        budgetNearPercent: 90, urgentWithinMinutes: 60, awayRunLimit: 5, inboxSearchLimit: 5000,
       },
     })
   })
@@ -624,5 +648,183 @@ describe('plugin', () => {
     await root.plugin(plugin, Config({}))
     expect(root.get('home')).toBeInstanceOf(HomeController)
     expect(root.get('inbox')).toBeInstanceOf(InboxController)
+  })
+})
+
+describe('Home layout and visits', () => {
+  it('reports a default layout that cannot be saved while no member preferences are mounted', async () => {
+    const { controller } = await fixture()
+    expect((await controller.getToday(signal())).sections).toEqual({
+      order: ['away', 'setup', 'needs', 'today'], hidden: [], customizable: false,
+    })
+    await expect(controller.setSections({ order: ['away', 'setup', 'needs', 'today'], hidden: [] }, signal()))
+      .rejects.toMatchObject({ code: 'home/preferences-unavailable' })
+    await expect(controller.markVisit(signal())).rejects.toMatchObject({ code: 'home/preferences-unavailable' })
+  })
+
+  it('stores each member\'s section order and hidden sections', async () => {
+    const { controller } = await fixture({ preferences: true })
+    expect(await controller.setSections({ order: ['today', 'needs', 'away', 'setup'], hidden: ['away'] }, signal()))
+      .toEqual({ order: ['today', 'needs', 'away', 'setup'], hidden: ['away'] })
+    expect((await controller.getToday(signal())).sections).toEqual({
+      order: ['today', 'needs', 'away', 'setup'], hidden: ['away'], customizable: true,
+    })
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: OTHER } as never)
+    expect((await controller.getToday(signal())).sections.order).toEqual(['away', 'setup', 'needs', 'today'])
+  })
+
+  it('stores the default order as empty lists and ignores ids the page no longer has', async () => {
+    const { controller, ctx } = await fixture({ preferences: true })
+    await controller.setSections({ order: ['away', 'setup', 'needs', 'today'], hidden: ['today'] }, signal())
+    expect(ctx.memberPreferences.get(ME).home).toEqual({ sectionOrder: [], hiddenSections: ['today'] })
+    await ctx.memberPreferences.update(ME, { home: { sectionOrder: ['retired', 'today'], hiddenSections: ['retired'] } })
+    expect((await controller.getToday(signal())).sections).toMatchObject({ order: ['today', 'away', 'setup', 'needs'], hidden: [] })
+  })
+
+  it('refuses a layout that omits, repeats, or invents a section', async () => {
+    const { controller } = await fixture({ preferences: true })
+    const bad = [
+      { order: ['away', 'setup', 'needs'], hidden: [] },
+      { order: ['away', 'setup', 'needs', 'needs'], hidden: [] },
+      { order: ['away', 'setup', 'needs', 'today'], hidden: ['nope'] },
+      { order: ['away', 'setup', 'needs', 'today'], hidden: ['away', 'away'] },
+    ] as never[]
+    for (const request of bad) await expect(controller.setSections(request, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
+  it('summarizes runs that ended after the last visit and lists the newest few', async () => {
+    const { controller } = await fixture({
+      preferences: true, config: { home: { awayRunLimit: 2 } },
+      tasks: [{ id: 'a', dueAt: null }, { id: 'b', dueAt: null }],
+      runs: [
+        { id: 'r1', taskPageId: 'a', phase: 'submitted', endedAt: new Date(NOW.getTime() + hour).toISOString() },
+        { id: 'r2', taskPageId: 'b', phase: 'failed', endedAt: new Date(NOW.getTime() + 2 * hour).toISOString() },
+        { id: 'r3', taskPageId: 'a', phase: 'submitted', endedAt: new Date(NOW.getTime() + 3 * hour).toISOString() },
+        { id: 'r4', taskPageId: 'a', phase: 'running', endedAt: null },
+        { id: 'r5', taskPageId: 'a', phase: 'submitted', endedAt: new Date(NOW.getTime() - hour).toISOString() },
+        { id: 'r6', taskPageId: 'gone', phase: 'failed', endedAt: new Date(NOW.getTime() + hour).toISOString() },
+      ],
+    })
+    expect((await controller.getToday(signal())).away).toBeUndefined()
+    expect(await controller.markVisit(signal())).toEqual({ at: NOW.getTime() })
+    vi.setSystemTime(new Date(NOW.getTime() + 4 * hour))
+    const view = await controller.getToday(signal())
+    expect(view.lastVisitAt).toBe(NOW.getTime())
+    expect(view.away).toEqual({
+      since: NOW.getTime(), finished: 2, failed: 1,
+      items: [
+        { id: 'r3', taskId: 'a', title: 'Task a', outcome: 'finished', endedAt: NOW.getTime() + 3 * hour },
+        { id: 'r2', taskId: 'b', title: 'Task b', outcome: 'failed', endedAt: NOW.getTime() + 2 * hour },
+      ],
+    })
+  })
+})
+
+describe('duplicate check', () => {
+  it('finds an open task with the same title, ignoring case and spacing', async () => {
+    const { controller } = await fixture({
+      tasks: [{ id: 'x', dueAt: null }, { id: 'finished', dueAt: null, status: 'done' }, { id: 'check', dueAt: null, verificationFor: 'x' }],
+    })
+    expect(await controller.findDuplicate({ title: '  task X ' }, signal())).toEqual({ match: { id: 'x', title: 'Task x' } })
+    expect(await controller.findDuplicate({ title: 'Task finished' }, signal())).toEqual({})
+    expect(await controller.findDuplicate({ title: 'Task check' }, signal())).toEqual({})
+    expect(await controller.findDuplicate({ title: '   ' }, signal())).toEqual({})
+  })
+})
+
+describe('task changes from a row menu', () => {
+  const page = (patch: object = {}) => ({ id: 't1', spaceId: SPACE, kind: 'task', title: 'Task t1', updatedAt: 'x', ...patch })
+  function registry() {
+    return {
+      getPage: vi.fn(() => page()),
+      updatePage: vi.fn((..._args: unknown[]) => Promise.resolve(page())),
+      assignTask: vi.fn(() => Promise.resolve({})),
+      advanceHumanTask: vi.fn(() => Promise.resolve(page())),
+      trashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
+      untrashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
+    }
+  }
+
+  it('reschedules, reassigns, advances, trashes and restores through the Space registry', async () => {
+    const mine = registry()
+    const { controller, assertPageAction } = await fixture({ tasks: [{ id: 't1', dueAt: null }], registry: mine })
+    const due = new Date(Date.UTC(2026, 10, 13)).toISOString()
+    expect(await controller.updateTask({ id: 't1', change: { kind: 'due', due } }, signal())).toEqual({ outcome: 'updated' })
+    expect(mine.updatePage).toHaveBeenCalledWith('t1', { dueAt: due }, undefined, undefined,
+      expect.objectContaining({ expectedStateRevision: expect.any(String), authorize: expect.any(Function) }))
+    await controller.updateTask({ id: 't1', change: { kind: 'due', due: null } }, signal())
+    expect(mine.updatePage).toHaveBeenLastCalledWith('t1', { dueAt: null }, undefined, undefined, expect.anything())
+    await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: { kind: 'agent', id: 'agent-1' } } }, signal())
+    expect(mine.assignTask).toHaveBeenLastCalledWith('t1', 1, 'agent-1', ME, expect.any(Function))
+    await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: null } }, signal())
+    expect(mine.assignTask).toHaveBeenLastCalledWith('t1', 1, null, ME, expect.any(Function))
+    await controller.updateTask({ id: 't1', change: { kind: 'advance', action: 'submit', note: 'done' } }, signal())
+    expect(mine.advanceHumanTask).toHaveBeenLastCalledWith({ pageId: 't1', actorId: ME, action: 'submit', note: 'done' }, expect.any(Function))
+    await controller.updateTask({ id: 't1', change: { kind: 'advance', action: 'start' } }, signal())
+    expect(mine.advanceHumanTask).toHaveBeenLastCalledWith({ pageId: 't1', actorId: ME, action: 'start' }, expect.any(Function))
+    await controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal())
+    expect(mine.trashPage).toHaveBeenCalledWith('t1', expect.objectContaining({ expectedStateRevision: expect.any(String) }))
+    await controller.updateTask({ id: 't1', change: { kind: 'restore' } }, signal())
+    expect(mine.untrashPage).toHaveBeenCalledWith('t1', { authorize: expect.any(Function) })
+    const authorize = mine.untrashPage.mock.calls[0]?.[1]?.authorize as (() => void)
+    authorize()
+    expect(assertPageAction).toHaveBeenLastCalledWith('t1', ME, 'read')
+  })
+
+  it('checks the page action each write needs when the registry asks for authorization', async () => {
+    const mine = registry()
+    mine.updatePage.mockImplementation(async (...args: unknown[]) => {
+      (args[4] as { authorize: () => void }).authorize()
+      return page()
+    })
+    const { controller, assertPageAction } = await fixture({ registry: mine })
+    await controller.updateTask({ id: 't1', change: { kind: 'due', due: null } }, signal())
+    expect(assertPageAction).toHaveBeenLastCalledWith('t1', ME, 'write')
+  })
+
+  it('assigns against the task revision the snapshot shows', async () => {
+    const mine = registry()
+    const { controller, snapshot } = await fixture({ tasks: [{ id: 't1', dueAt: null }], registry: mine })
+    snapshot.mockReturnValue({ ...snapshotOf([{ id: 't1', dueAt: null }]), taskMeta: [{ pageId: 't1', revision: 4 }] } as never)
+    await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: { kind: 'person', id: OTHER } } }, signal())
+    expect(mine.assignTask).toHaveBeenCalledWith('t1', 4, OTHER, ME, expect.any(Function))
+  })
+
+  it('reports a task edited first as changed and a refused change as denied', async () => {
+    const mine = registry()
+    const { controller } = await fixture({ registry: mine })
+    mine.updatePage.mockRejectedValueOnce(new SpaceStateError('page/revision-conflict', 'stale'))
+    expect(await controller.updateTask({ id: 't1', change: { kind: 'due', due: null } }, signal())).toEqual({ outcome: 'changed' })
+    mine.trashPage.mockRejectedValueOnce(new SpaceStateError('task/active-run', 'running'))
+    await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal()))
+      .rejects.toMatchObject({ code: 'home/task-denied', details: { reason: 'task/active-run' } })
+    mine.trashPage.mockRejectedValueOnce(new Error('disk'))
+    await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal())).rejects.toThrow('disk')
+  })
+
+  it('refuses a missing, foreign, or non-task page and a due text that is not canonical', async () => {
+    const mine = registry()
+    const { controller } = await fixture({ registry: mine })
+    for (const found of [undefined, page({ spaceId: 'other-space' }), page({ kind: 'content' })]) {
+      mine.getPage.mockReturnValueOnce(found as never)
+      await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    }
+    await expect(controller.updateTask({ id: 't1', change: { kind: 'due', due: '2026-11-13' } }, signal()))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+    expect(mine.updatePage).not.toHaveBeenCalled()
+  })
+
+  it('stops a write whose member changed or whose request was cancelled', async () => {
+    const mine = registry()
+    const { controller } = await fixture({ registry: mine })
+    mine.trashPage.mockImplementation(async (_id: string, preconditions?: { authorize: () => void }) => {
+      vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: OTHER } as never)
+      preconditions?.authorize()
+      return page()
+    })
+    await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, aborted.signal)).rejects.toBeDefined()
   })
 })

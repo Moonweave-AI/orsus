@@ -1,7 +1,10 @@
 /** Browser action shared by Home and the command palette. */
 import type { HomeTranslate } from './model.ts'
 import type { HomePort } from './port.ts'
-import type { HomeCaptureRequest, HomeCaptureResult, HomeUndoCaptureRequest, HomeUndoCaptureResult } from './types.ts'
+import type {
+  HomeCaptureRequest, HomeCaptureResult, HomeDuplicateResult, HomeTaskUpdateRequest, HomeTaskUpdateResult, HomeUndoCaptureRequest,
+  HomeUndoCaptureResult,
+} from './types.ts'
 
 /** Record one task in the current Space's reserved Inbox project. */
 export interface UiHomeCaptureTask {
@@ -40,6 +43,38 @@ export function bindHomeUndo(
   if (undo === undefined) return undefined
   return async (request, signal) => {
     const result = await undo(request, signal)
+    return result.ok ? result.value : undefined
+  }
+}
+
+/**
+ * Bind the optional Host task-change method.
+ * @param port - the Home Remote connection.
+ * @returns a change action that resolves to the outcome, or undefined when the Host refused; undefined when the Remote is missing.
+ */
+export function bindHomeTaskUpdate(
+  port: HomePort,
+): ((request: HomeTaskUpdateRequest, signal?: AbortSignal) => Promise<HomeTaskUpdateResult | undefined>) | undefined {
+  const update = port.updateTask?.bind(port)
+  if (update === undefined) return undefined
+  return async (request, signal) => {
+    const result = await update(request, signal)
+    return result.ok ? result.value : undefined
+  }
+}
+
+/**
+ * Bind the optional Host duplicate search.
+ * @param port - the Home Remote connection.
+ * @returns a search that resolves to the match or undefined when the Host refused; undefined when the Remote is missing.
+ */
+export function bindHomeDuplicate(
+  port: HomePort,
+): ((title: string, signal?: AbortSignal) => Promise<HomeDuplicateResult | undefined>) | undefined {
+  const find = port.findDuplicate?.bind(port)
+  if (find === undefined) return undefined
+  return async (title, signal) => {
+    const result = await find({ title }, signal)
     return result.ok ? result.value : undefined
   }
 }

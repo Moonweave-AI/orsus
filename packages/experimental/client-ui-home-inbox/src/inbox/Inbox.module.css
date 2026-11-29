@@ -306,3 +306,4 @@
   display: inline-flex;
   gap: 1px;
 }
+.expired { color: var(--dsx-warn); }

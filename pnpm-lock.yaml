@@ -9480,6 +9480,9 @@ importers:
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -9550,6 +9553,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-member-preferences':
+        specifier: workspace:*
+        version: link:../../settings/member-preferences
       '@moonweaveai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule

@@ -13,32 +13,45 @@ import type { DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty/types'
 import { isInboxDeferred, type HumanInboxItem, type InboxItemState, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import type { MemberPreferences } from '@moonweaveai/dsh-member-preferences'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
+import { assertNever } from '@moonweaveai/dsh-util-values'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { decisionAuthority } from '../inbox/authority.ts'
 import { describeApproval, inboxRisk, riskSource } from '../inbox/risk.ts'
 import type { PlannerBlockDomain } from '../planner/block-storage.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
-import type {
-  HomeActivityDay,
-  HomeAwaitingItem,
-  HomeAttentionTask,
-  HomeAwaitingKind,
-  HomeBrief,
-  HomeCaptureChoices,
-  HomeCaptureRequest,
-  HomeCaptureResult,
-  HomeDue,
-  HomeDueCandidate,
-  HomeResident,
-  HomeResidentState,
-  HomeUndoCaptureRequest,
-  HomeUndoCaptureResult,
-  HomeSetupProgress,
-  HomeView,
-  ResidentWarning,
+import {
+  HOME_SECTIONS,
+  type HomeActivityDay,
+  type HomeAway,
+  type HomeAwayRun,
+  type HomeDuplicateRequest,
+  type HomeDuplicateResult,
+  type HomeSectionId,
+  type HomeSectionLayout,
+  type HomeSectionsRequest,
+  type HomeTaskUpdateRequest,
+  type HomeTaskUpdateResult,
+  type HomeVisitResult,
+  type HomeAwaitingItem,
+  type HomeAttentionTask,
+  type HomeAwaitingKind,
+  type HomeBrief,
+  type HomeCaptureChoices,
+  type HomeCaptureRequest,
+  type HomeCaptureResult,
+  type HomeDue,
+  type HomeDueCandidate,
+  type HomeResident,
+  type HomeResidentState,
+  type HomeUndoCaptureRequest,
+  type HomeUndoCaptureResult,
+  type HomeSetupProgress,
+  type HomeView,
+  type ResidentWarning,
 } from './types.ts'
 
 const MS_PER_HOUR = 3_600_000
@@ -63,6 +76,10 @@ export interface HomeConfig {
   budgetNearPercent: number
   /** Minutes before an open decision expires within which a new agent request raises a toast. */
   urgentWithinMinutes: number
+  /** Most ended runs listed in the "While you were away" summary; the counts still include all of them. */
+  awayRunLimit: number
+  /** Most inbox items Inbox search reads across all states, newest first. */
+  inboxSearchLimit: number
 }
 
 /** Plugin configuration after defaults are applied. */
@@ -80,6 +97,8 @@ export interface HomeControllerConfigInput {
     readonly ledgerReadLimit?: number | null
     readonly budgetNearPercent?: number | null
     readonly urgentWithinMinutes?: number | null
+    readonly awayRunLimit?: number | null
+    readonly inboxSearchLimit?: number | null
   } | null
 }
 
@@ -92,6 +111,8 @@ export const Config = z.object({
     ledgerReadLimit: z.number().step(1).min(1).default(1000),
     budgetNearPercent: z.number().step(1).min(1).max(100).default(90),
     urgentWithinMinutes: z.number().step(1).min(1).default(60),
+    awayRunLimit: z.number().step(1).min(1).default(5),
+    inboxSearchLimit: z.number().step(1).min(1).default(5000),
   }).default({}),
 })
 
@@ -168,10 +189,11 @@ export class HomeController extends TypertRemoteService {
     const viewerName = this.ctx.spaceRegistry.getPrincipal(current.principalId)?.displayName
     const due = this.dueWork(current, snapshot, now)
     const attention = attentionTasks(snapshot, current)
+    const preferences = this.ctx.get('memberPreferences')?.get(current.principalId).home
+    const lastVisitAt = preferences?.lastVisitAt
     const roleTitles = new Map(this.ctx.residents.list().map(resident => [String(resident.id), resident.charter.role?.title]))
     const view = {
       generatedAt: now.getTime(),
-      visitKey: checklistKey(current),
       spaceName: snapshot.space.title,
       ...(viewerName === undefined ? {} : { viewerName }),
       activityTrend: { days: activityDays(since, visible), truncated: visible.some(entry => entry.truncated) },
@@ -183,10 +205,17 @@ export class HomeController extends TypertRemoteService {
       attention: attention.slice(0, this.config.home.awaitingLimit),
       attentionTotal: attention.length,
       captureChoices: captureChoices(snapshot, current, roleTitles),
+      sections: sectionLayout(preferences, this.ctx.get('memberPreferences') !== undefined),
       awaitingToday: awaiting.filter(item => item.createdAt >= dayStart.getTime() && item.createdAt <= now.getTime()).length,
       residents,
     }
-    return brief === undefined ? view : { ...view, brief }
+    const away = lastVisitAt === undefined ? undefined : awayRuns(snapshot, lastVisitAt, this.config.home.awayRunLimit)
+    return {
+      ...view,
+      ...(brief === undefined ? {} : { brief }),
+      ...(lastVisitAt === undefined ? {} : { lastVisitAt }),
+      ...(away === undefined ? {} : { away }),
+    }
   }
 
   /**
@@ -319,6 +348,140 @@ export class HomeController extends TypertRemoteService {
     })
   }
 
+  /**
+   * Change one task of the member's Space from a Home row menu. Every change runs the Space registry operation that
+   * the Projects pages use, so its write access, assignee and state checks apply to the viewer.
+   * @param request - task id and the change.
+   * @param signal - cancellation checked before and inside the write.
+   * @returns `updated`, or `changed` when the task was edited between the page read and the write.
+   */
+  @Remote
+  async updateTask(request: HomeTaskUpdateRequest, signal: AbortSignal): Promise<HomeTaskUpdateResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const { change } = request
+    const registry = this.ctx.spaceRegistry
+    const authorize = (): void => {
+      signal.throwIfAborted()
+      const current = this.authenticate()
+      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+        throw unauthenticated('authenticated Space member peer changed')
+      }
+      registry.assertPageAction(request.id, member.principalId, change.kind === 'restore' ? 'read' : 'write')
+    }
+    const page = registry.getPage(request.id)
+    if (page?.spaceId !== member.spaceId || page.kind !== 'task') {
+      throw new RemoteError('gateway/bad-request', 'The task does not exist in this Space.', {})
+    }
+    if (change.kind === 'due' && change.due !== null && !isCanonicalInstant(change.due)) {
+      throw new RemoteError('gateway/bad-request', 'A due date must be an ISO-8601 instant.', {})
+    }
+    const preconditions = { expectedStateRevision: pageMutationRevision(page), authorize }
+    try {
+      switch (change.kind) {
+        case 'due':
+          await registry.updatePage(request.id, { dueAt: change.due }, undefined, undefined, preconditions)
+          break
+        case 'assign': {
+          const meta = registry.snapshot(member.spaceId, member.principalId).taskMeta
+          const revision = meta.find(row => row.pageId === request.id)?.revision ?? 1
+          await registry.assignTask(request.id, revision, change.assignee?.id ?? null, member.principalId, authorize)
+          break
+        }
+        case 'advance':
+          await registry.advanceHumanTask({
+            pageId: request.id, actorId: member.principalId, action: change.action,
+            ...(change.note === undefined ? {} : { note: change.note }),
+          }, authorize)
+          break
+        case 'trash':
+          await registry.trashPage(request.id, preconditions)
+          break
+        case 'restore':
+          await registry.untrashPage(request.id, { authorize })
+          break
+        /* v8 ignore next -- The change kind is a closed union at a typed same-process call. */
+        default: return assertNever(change)
+      }
+      return { outcome: 'updated' }
+    } catch (error: unknown) {
+      if (error instanceof SpaceStateError && error.code === 'page/revision-conflict') return { outcome: 'changed' }
+      if (error instanceof SpaceStateError) {
+        throw new RemoteError('home/task-denied', 'The Space refused this task change.', { reason: error.code })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Find an open task of the member's Space whose title equals the title about to be captured, ignoring case and
+   * surrounding white space. Only tasks the member can read are considered.
+   * @param request - the title.
+   * @param signal - cancels the search.
+   * @returns the first match, or none.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async findDuplicate(request: HomeDuplicateRequest, signal: AbortSignal): Promise<HomeDuplicateResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const wanted = request.title.trim().toLowerCase()
+    if (wanted === '') return {}
+    const snapshot = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
+    const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
+    const match = snapshot.pages.find(page => page.kind === 'task' && page.lifecycle === 'active'
+      && page.status !== 'done' && page.status !== 'cancelled' && !verification.has(page.id)
+      && page.title.trim().toLowerCase() === wanted)
+    return match === undefined ? {} : { match: { id: match.id, title: match.title } }
+  }
+
+  /**
+   * Store the member's Home section order and hidden sections in their preferences.
+   * @param request - section ids in display order and the hidden ids.
+   * @param signal - cancels before the write.
+   * @returns the stored layout.
+   * @throws RemoteError `home/preferences-unavailable` when this Host stores no member preferences, and
+   * `gateway/bad-request` for an unknown, duplicate or missing section id.
+   */
+  @Remote
+  async setSections(request: HomeSectionsRequest, signal: AbortSignal): Promise<HomeSectionsRequest> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const order = [...request.order]
+    if (order.length !== HOME_SECTIONS.length || !HOME_SECTIONS.every(id => order.includes(id))
+      || request.hidden.some(id => !HOME_SECTIONS.includes(id)) || new Set(request.hidden).size !== request.hidden.length) {
+      throw new RemoteError('gateway/bad-request', 'A Home layout lists every section once and hides known sections.', {})
+    }
+    const preferences = this.preferences()
+    // An empty list restores the default, so a layout equal to the default is stored as empty lists.
+    const isDefault = order.every((id, index) => id === HOME_SECTIONS[index])
+    await preferences.update(member.principalId, {
+      home: { sectionOrder: isDefault ? [] : order, hiddenSections: [...request.hidden] },
+    })
+    signal.throwIfAborted()
+    return { order, hidden: [...request.hidden] }
+  }
+
+  /**
+   * Record that the member is leaving Home. The next visit's "While you were away" summary starts here.
+   * @param signal - cancels before the write.
+   * @returns the stored visit time.
+   */
+  @Remote
+  async markVisit(signal: AbortSignal): Promise<HomeVisitResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const at = Date.now()
+    await this.preferences().update(member.principalId, { home: { lastVisitAt: at } })
+    return { at }
+  }
+
+  private preferences(): MemberPreferences {
+    const preferences = this.ctx.get('memberPreferences')
+    if (preferences === undefined) throw new RemoteError('home/preferences-unavailable', 'This Host stores no member preferences.', {})
+    return preferences
+  }
+
   private authenticate(): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
@@ -337,7 +500,7 @@ export class HomeController extends TypertRemoteService {
     const shared = this.ctx.get('workMetrics') as SharedWorkMetrics | undefined
     if (shared !== undefined) {
       const tasks = shared.dueTasks(member)
-      const candidates = tasks.map(({ id, title, due, mine }) => ({ id, title, due, mine }))
+      const candidates = tasks.map(({ id, title, due, mine }) => this.withActions(member, { id, title, due, mine }))
       return { candidates, limit: dueTaskLimit }
     }
     const endOfDay = new Date(now)
@@ -357,9 +520,16 @@ export class HomeController extends TypertRemoteService {
       const owner = snapshot.principals.find(person => person.id === meta?.ownerPrincipalId)
       const mine = page.assigneeAgentId === null && owner?.id === member.principalId
         && (owner.kind === 'local-user' || owner.kind === 'account') && !snapshot.runs.some(run => run.taskPageId === page.id)
-      candidates.push({ id: page.id, title: page.title, due: page.dueAt, mine })
+      candidates.push(this.withActions(member, { id: page.id, title: page.title, due: page.dueAt, mine }))
     }
     return { candidates, limit: dueTaskLimit }
+  }
+
+  /** Attach the manual steps the Space offers the viewer on a task of their own. */
+  private withActions(member: VerifiedSpaceMember, candidate: HomeDueCandidate): HomeDueCandidate {
+    if (!candidate.mine) return candidate
+    const actions = this.ctx.spaceRegistry.humanTaskActions(candidate.id, member.principalId)
+    return actions.length === 0 ? candidate : { ...candidate, actions }
   }
 
   /**
@@ -500,6 +670,36 @@ function activityDays(since: Date, visible: readonly ResidentActivity[]): HomeAc
       sum + (entry.at >= start.getTime() && entry.at < end.getTime() ? entry.costMicros : 0), 0) / 1_000_000
     return { dayStart: start.getTime(), activations, ...(recordedSpendUsd === undefined ? {} : { recordedSpendUsd }) }
   })
+}
+
+/** The member's stored Home layout, completed with every section the page has. */
+function sectionLayout(
+  stored: { readonly sectionOrder: readonly string[]; readonly hiddenSections: readonly string[] } | undefined,
+  customizable: boolean,
+): HomeSectionLayout {
+  const known = (id: string): id is HomeSectionId => (HOME_SECTIONS as readonly string[]).includes(id)
+  const ordered = (stored?.sectionOrder ?? []).filter(known)
+  const order = [...ordered, ...HOME_SECTIONS.filter(id => !ordered.includes(id))]
+  return { order, hidden: (stored?.hiddenSections ?? []).filter(known), customizable }
+}
+
+/** Runs of readable tasks that ended after `since`: submitted results and failures. */
+function awayRuns(snapshot: SpaceSnapshot, since: number, limit: number): HomeAway {
+  const titles = new Map(snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active').map(page => [page.id, page.title]))
+  const ended: HomeAwayRun[] = []
+  for (const run of snapshot.runs) {
+    const title = titles.get(run.taskPageId)
+    const endedAt = run.endedAt === null ? Number.NaN : Date.parse(run.endedAt)
+    if (title === undefined || !(endedAt > since) || (run.phase !== 'submitted' && run.phase !== 'failed')) continue
+    ended.push({ id: run.id, taskId: run.taskPageId, title, outcome: run.phase === 'failed' ? 'failed' : 'finished', endedAt })
+  }
+  ended.sort((left, right) => right.endedAt - left.endedAt)
+  return {
+    since,
+    finished: ended.filter(run => run.outcome === 'finished').length,
+    failed: ended.filter(run => run.outcome === 'failed').length,
+    items: ended.slice(0, limit),
+  }
 }
 
 /** Tasks the viewer owns that wait for the viewer: a result to accept, a run waiting for input, or a failed run. */

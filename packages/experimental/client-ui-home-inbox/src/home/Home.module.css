@@ -96,7 +96,7 @@
 
 .timelineItem {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   gap: var(--dsw-space-3);
   padding: var(--dsw-space-2);
   border-radius: var(--dsw-radius-6);
@@ -137,3 +137,6 @@
 }
 .risk[data-risk='medium'] { background: var(--dsx-warn-soft); color: var(--dsx-warn); }
 .risk[data-risk='high'] { background: var(--dsx-danger-soft); color: var(--dsx-danger); }
+.awayRuns { display: flex; flex-direction: column; gap: var(--dsw-space-1); margin: var(--dsw-space-2) 0 0; padding: 0; list-style: none; color: var(--dsw-text-2); }
+.rowMenu { align-self: start; }
+.duplicate { flex-basis: 100%; margin: 0; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }

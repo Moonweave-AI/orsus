@@ -35,6 +35,7 @@ export const DEFAULT_PROFILE: MemberProfile = Object.freeze({
   replyLanguage: 'match-message',
   quietHours: Object.freeze({ enabled: false, from: '22:00', to: '07:00' }),
   region: Object.freeze({ weekStart: 'mon', dateFormat: 'auto' }),
+  home: Object.freeze({ sectionOrder: [], hiddenSections: [] }),
   places: Object.freeze({ favorites: [], recent: [] }),
 } as const)
 
@@ -84,6 +85,7 @@ export class MemberPreferences {
         replyLanguage: patch.replyLanguage ?? current.replyLanguage,
         quietHours: { ...current.quietHours, ...patch.quietHours },
         region: mergeRegion(current.region, patch.region),
+        home: { ...current.home, ...patch.home },
         places: { ...current.places, ...patch.places },
       })
       for (const id of [merged.appearance.lightThemeId, merged.appearance.darkThemeId]) {

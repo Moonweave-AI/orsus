@@ -27,6 +27,8 @@
     { "path": "../../core/agent" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
+    { "path": "../../util/values" },
+    { "path": "../../settings/member-preferences" },
     { "path": "../../util/time" },
     { "path": "../../workspace/space" },
     { "path": "../../interaction/user-questions" },
