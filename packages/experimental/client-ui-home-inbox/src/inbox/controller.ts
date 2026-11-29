@@ -4,42 +4,59 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/controller
  */
 
+import { randomUUID } from 'node:crypto'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
-import { DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import {
+  DECISION_KINDS, INBOX_ITEM_STATES, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement,
+  type HumanInboxItem, type InboxAction, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef,
+} from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/dsh-schedule'
+import { pageMutationRevision } from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/dsh-user-questions'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { decisionAuthority } from './authority.ts'
-import { describeApproval, inboxRisk, riskSource } from './risk.ts'
+import { describeApproval, inboxRisk, riskSource, type InboxRisk } from './risk.ts'
 import { INBOX_DECISIONS, isDecisionKind, sectionOf, type InboxDecisionName } from './sections.ts'
-import type {
-  InboxBasisView,
-  InboxDecisionFailure,
-  InboxDecisionReport,
-  InboxDecisionRequest,
-  InboxLaterRequest,
-  InboxReopenRequest,
-  InboxReplyRequest,
-  InboxRow,
-  InboxSnoozeRequest,
-  InboxToolCallView,
-  InboxView,
+import {
+  INBOX_ALLOWANCE_SCOPES,
+  type InboxActRequest,
+  type InboxActionView,
+  type InboxAnswerRequest,
+  type InboxAllowanceScope,
+  type InboxBasisView,
+  type InboxDecisionFailure,
+  type InboxDecisionReport,
+  type InboxDecisionRequest,
+  type InboxDecisionView,
+  type InboxQuestionView,
+  type InboxReadRequest,
+  type InboxReviewView,
+  type InboxLaterRequest,
+  type InboxReopenRequest,
+  type InboxReplyRequest,
+  type InboxRow,
+  type InboxSnoozeRequest,
+  type InboxToolCallView,
+  type InboxView,
 } from './types.ts'
 
 const PAGE_SIZE = 100
 const MAX_IDS = 100
 /** Prefix that keeps a Space notice id apart from stored inbox item ids in one list. */
 const NOTICE_PREFIX = 'space-notice:'
+/** Prefix of a task-review row that the Space, not the human inbox, stores. */
+const REVIEW_PREFIX = 'space-review:'
 /** Stored states that no longer wait for anyone. */
 const SETTLED_STATES = INBOX_ITEM_STATES.filter(state => state !== 'open')
 /** Shape of a system alert's stored id, `system-alert:<source>:<incidentId>`. */
 const SYSTEM_ALERT_ID = /^system-alert:([a-z][a-z0-9-]*):./u
 
 /** Host services the controller reads. Home's plugin inject already provides them. */
-export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember'] as const
+export const inject = ['spaceRegistry', 'residents', 'humanInbox', 'verifiedSpaceMember', 'agents'] as const
 
 /** Marks a refusal for lost authority so the batch reports it apart from an absent item. */
 class InboxDecisionRoleRequired extends Error {
@@ -48,6 +65,20 @@ class InboxDecisionRoleRequired extends Error {
   constructor(id: InboxItemId) {
     super(`the current member lacks the authority to decide inbox item '${id}'`)
   }
+}
+
+/** A task-review decision the Space could not apply, for example because the task left review. */
+class InboxReviewUnavailable extends Error {
+  override readonly name = 'InboxReviewUnavailable'
+
+  constructor(taskId: string) {
+    super(`task '${taskId}' cannot be accepted or sent back now`)
+  }
+}
+
+/** An alert action that failed after the Host started it. */
+class InboxActionFailed extends Error {
+  override readonly name = 'InboxActionFailed'
 }
 
 /** Tunables the controller reads. Inbox uses Home's inbox scan limit. */
@@ -71,6 +102,9 @@ function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
     case 'InboxItemInvalid':
     case 'InboxDecisionInvalid': return 'invalid'
     case 'InboxClosed': return 'closed'
+    case 'InboxReviewUnavailable': return 'not-open'
+    case 'InboxQuestionClosed': return 'question-closed'
+    case 'InboxActionFailed': return 'action-failed'
     default: return undefined
   }
 }
@@ -111,6 +145,7 @@ export class InboxController extends TypertRemoteService {
     const rows = [
       ...[...open.items, ...settled.items].map(item => this.row(item, member, recipients, generatedAt)),
       ...this.noticeRows(member),
+      ...this.reviewRows(member),
     ]
     const { items, dropped } = boundRows(rows, limit)
     return {
@@ -133,7 +168,27 @@ export class InboxController extends TypertRemoteService {
         id: `${NOTICE_PREFIX}${notice.id}`, kind: notice.kind, title: notice.summary, body: notice.pageTitle,
         section: sectionOf({ kind: notice.kind, state, storedSection: notice.kind }), storedSection: notice.kind,
         state, from: '', fromAgent: false, createdAt: Date.parse(notice.createdAt), basis: {},
+        read: notice.readAt !== null,
         notice: { spaceId: member.spaceId, pageId: notice.pageId, task: notice.pageKind === 'task' },
+      }]
+    })
+  }
+
+  /**
+   * Tasks the member owns that wait for their acceptance. They are rows of the Space, like notices; deciding one runs
+   * the Space's own accept or send-back operation.
+   */
+  private reviewRows(member: VerifiedSpaceMember): InboxRow[] {
+    const snapshot = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
+    return snapshot.pages.flatMap((page) => {
+      const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
+      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status !== 'review'
+        || meta?.verificationFor != null || meta?.ownerPrincipalId !== member.principalId) return []
+      return [{
+        id: `${REVIEW_PREFIX}${page.id}`, kind: 'proposal', title: page.title, body: '',
+        section: 'important' as const, storedSection: 'important', state: 'open' as const, from: '', fromAgent: false,
+        createdAt: Date.parse(page.updatedAt), basis: {}, read: true, authority: { canApprove: true, canReject: true },
+        review: { spaceId: member.spaceId, taskId: page.id },
       }]
     })
   }
@@ -200,6 +255,13 @@ export class InboxController extends TypertRemoteService {
     return this.applyToItems(parsed.ids, signal, async (id, actor, authorize, member) => {
       // A property, so the catch below reads what the authorization callback wrote.
       const refusal = { roleRequired: false }
+      const stored = this.ctx.humanInbox.get(id)
+      const review = id.startsWith(REVIEW_PREFIX) ? { spaceId: member.spaceId, taskId: id.slice(REVIEW_PREFIX.length) }
+        : stored?.review
+      if (review !== undefined && parsed.decision !== 'done') {
+        await this.settleReview(member, review, parsed.decision, parsed.note, authorize)
+      }
+      if (id.startsWith(REVIEW_PREFIX)) return undefined
       try {
         return await this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, () => {
           if (!authorize()) return false
@@ -209,12 +271,126 @@ export class InboxController extends TypertRemoteService {
           const authority = decisionAuthority(this.ctx, item, member)
           refusal.roleRequired = parsed.decision === 'rejected' ? !authority.canReject : !authority.canApprove
           return !refusal.roleRequired
-        })
+        }, parsed.scope)
       } catch (error: unknown) {
         if (refusal.roleRequired) throw new InboxDecisionRoleRequired(id)
         throw error
       }
-    }, parsed.decision === 'done')
+    }, parsed.decision === 'done', parsed.decision !== 'done')
+  }
+
+  /**
+   * Accept or send back the task a review row names, through the Space's own operations: a submitted run is accepted
+   * with `acceptRun`, a task without a run moves to done, and a rejection moves it to rework.
+   * @throws InboxReviewUnavailable when the task is no longer in review.
+   */
+  private async settleReview(
+    member: VerifiedSpaceMember,
+    review: InboxReviewView,
+    decision: 'approved' | 'rejected',
+    note: string | undefined,
+    authorize: () => boolean,
+  ): Promise<void> {
+    const registry = this.ctx.spaceRegistry
+    const guard = (): void => { if (!authorize()) throw new InboxReviewUnavailable(review.taskId) }
+    const page = registry.getPage(review.taskId)
+    if (page?.spaceId !== member.spaceId || page.status !== 'review') throw new InboxReviewUnavailable(review.taskId)
+    const run = decision === 'approved'
+      ? registry.snapshot(member.spaceId, member.principalId).runs
+        .filter(row => row.taskPageId === review.taskId && row.phase === 'submitted')
+        .toSorted((left, right) => right.attempt - left.attempt)[0]
+      : undefined
+    try {
+      if (run !== undefined) {
+        await registry.acceptRun(run.id, member.principalId, note ?? 'Accepted from the Inbox', null,
+          { expectedRevision: run.revision, authorize: guard })
+      } else {
+        await registry.transitionTask(review.taskId, decision === 'approved' ? 'done' : 'rework', member.principalId,
+          { expectedStateRevision: pageMutationRevision(page), authorize: guard })
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'SpaceStateError') throw new InboxReviewUnavailable(review.taskId)
+      throw error
+    }
+  }
+
+  /**
+   * Answer an open question item and hand the answer to the Session that asked.
+   * @param request - question item id and one answer per question.
+   * @param signal - cancels before the answer is delivered.
+   * @returns the id when the answer was delivered, or its refusal.
+   */
+  @Remote
+  async answer(request: InboxAnswerRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds([request.id])
+    if (request.answers.length === 0 || request.answers.length > MAX_IDS) throw invalidRequest('answers')
+    const answer = { answers: request.answers.map(entry => ({
+      id: entry.id, selected: [...entry.selected], ...(entry.custom === undefined ? {} : { custom: entry.custom }),
+    })) }
+    return this.applyToItems([request.id], signal, (id, actor, authorize) => this.ctx.humanInbox.answerQuestion(
+      id, answer, actor,
+      (call, delivered) => {
+        const agent = this.ctx.agents.get(call.sessionId)
+        // The service is optional: without it no Session can wait for an answer, so the question is closed.
+        return agent !== undefined && this.ctx.get('userQuestions')?.answer(agent, call.callId, delivered) === true
+      },
+      authorize,
+    ))
+  }
+
+  /**
+   * Run one action of an alert, such as retrying the failed schedule, and audit it.
+   * @param request - alert id and the `index` of a listed action.
+   * @param signal - cancels before the action starts.
+   * @returns the id when the action was started, or its refusal. `action-failed` means the action ran and failed.
+   */
+  @Remote
+  async act(request: InboxActRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds([request.id])
+    if (!Number.isSafeInteger(request.index) || request.index < 0) throw invalidRequest('index')
+    return this.applyToItems([request.id], signal, (id, actor, authorize) => this.ctx.humanInbox.performAction(
+      id, request.index, actor, action => this.perform(action), authorize,
+    ))
+  }
+
+  /** Run one alert action. Only a schedule retry has a Host seam today; anything else is refused. */
+  private async perform(action: InboxAction): Promise<void> {
+    const target = action.kind === 'retry' ? action.target : undefined
+    if (target?.kind !== 'schedule') throw new InboxActionFailed('this Host cannot run that action')
+    const schedule = this.ctx.get('schedule')
+    if (schedule === undefined) throw new InboxActionFailed('schedules are not mounted')
+    const entry = (await schedule.catalog()).find(candidate => candidate.id === target.scheduleId)
+    if (entry === undefined) throw new InboxActionFailed('the schedule no longer exists')
+    const result = await schedule.runNow({
+      id: entry.id, sessionId: entry.sessionId, requestId: randomUUID(),
+      ...(entry.manualRun === undefined ? {} : { expectedRunId: entry.manualRun.requestId }),
+    })
+    if (result.state === 'refused') throw new InboxActionFailed(`the schedule refused the run: ${result.code}`)
+  }
+
+  /**
+   * Set the member's read flag on stored items. Space notice and review rows have no stored flag and are refused.
+   * @param request - ids and the flag.
+   * @param signal - cancels before the next item.
+   * @returns the ids changed or their refusals.
+   */
+  @Remote
+  async setRead(request: InboxReadRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds(request.ids)
+    return this.applyToItems(request.ids, signal, (id, actor, authorize) =>
+      this.ctx.humanInbox.setRead(id, request.read, actor, authorize))
+  }
+
+  /**
+   * Mark every unread stored item of the member as read.
+   * @param signal - cancels before the write.
+   * @returns how many items were newly marked.
+   */
+  @Remote
+  async markAllRead(signal: AbortSignal): Promise<{ readonly marked: number }> {
+    signal.throwIfAborted()
+    const { member } = this.authorizePeer()
+    return { marked: await this.ctx.humanInbox.markAllRead(member.principalId) }
   }
 
   /**
@@ -277,8 +453,11 @@ export class InboxController extends TypertRemoteService {
   private async applyToItems(
     ids: readonly string[],
     signal: AbortSignal,
-    apply: (id: InboxItemId, actor: MemberRef, authorize: () => boolean, member: VerifiedSpaceMember) => Promise<HumanInboxItem>,
+    apply: (
+      id: InboxItemId, actor: MemberRef, authorize: () => boolean, member: VerifiedSpaceMember,
+    ) => Promise<HumanInboxItem | undefined>,
     resolvesNotices = false,
+    acceptsReviewRows = false,
   ): Promise<InboxDecisionReport> {
     signal.throwIfAborted()
     const { member, peer } = this.authorizePeer()
@@ -298,6 +477,10 @@ export class InboxController extends TypertRemoteService {
           : 'invalid' as const
         if (outcome === 'resolved') settled.push(id)
         else failed.push({ id, code: outcome })
+        continue
+      }
+      if (id.startsWith(REVIEW_PREFIX) && !acceptsReviewRows) {
+        failed.push({ id, code: 'invalid' })
         continue
       }
       try {
@@ -345,7 +528,22 @@ export class InboxController extends TypertRemoteService {
     const source = riskSource(item)
     const plain = describeApproval(source)
     const alertSource = item.kind === 'alert' ? SYSTEM_ALERT_ID.exec(item.id)?.[1] : undefined
+    const open = item.state === 'open'
+    const risk = open && isDecisionKind(item.kind) ? higherRisk(inboxRisk(source), item.risk?.level) : undefined
+    const question = questionView(item)
+    const actions = actionViews(item)
+    const decision = this.decisionView(item)
     const row: InboxRow = {
+      read: !open || item.readBy?.includes(viewer.principalId) === true,
+      ...(item.risk === undefined ? {} : { riskNote: item.risk.note }),
+      ...(question === undefined ? {} : { question }),
+      ...(item.draft === undefined ? {} : { draft: {
+        to: item.draft.to, body: item.draft.body, ...(item.draft.subject === undefined ? {} : { subject: item.draft.subject }),
+      } }),
+      ...(item.review === undefined ? {} : { review: { spaceId: item.review.spaceId, taskId: item.review.taskId } }),
+      ...(actions === undefined ? {} : { actions }),
+      ...(item.mirrored === true ? { mirrored: true as const } : {}),
+      ...(decision === undefined ? {} : { decision }),
       ...(alertSource === undefined ? {} : { alertSource }),
       id: item.id,
       kind: item.kind,
@@ -365,9 +563,18 @@ export class InboxController extends TypertRemoteService {
       basis: basisView(item.basis),
       ...(item.toolCall === undefined ? {} : { toolCall: toolCallView(item.toolCall) }),
       ...(plain === undefined ? {} : { plain }),
-      ...(item.state === 'open' && isDecisionKind(item.kind) ? { risk: inboxRisk(source) } : {}),
+      ...(risk === undefined ? {} : { risk }),
     }
     return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
+  }
+
+  private decisionView(item: HumanInboxItem): InboxDecisionView | undefined {
+    const record = item.decision
+    if (record === undefined) return undefined
+    return {
+      by: this.memberName(record.by), at: record.at,
+      ...(record.scope === undefined ? {} : { scope: record.scope }),
+    }
   }
 
   private memberName(ref: MemberRef): string {
@@ -393,13 +600,49 @@ export class InboxController extends TypertRemoteService {
  */
 function boundRows(rows: readonly InboxRow[], limit: number): { readonly items: InboxRow[]; readonly dropped: boolean } {
   const newest = rows.toSorted((left, right) => right.createdAt - left.createdAt)
-  const decisions = newest.filter(row => row.state === 'open' && isDecisionKind(row.kind))
-  const others = newest.filter(row => row.state === 'open' && !isDecisionKind(row.kind))
+  const waiting = (row: InboxRow): boolean => row.state === 'open' && (isDecisionKind(row.kind) || row.kind === 'question')
+  const decisions = newest.filter(waiting)
+  const others = newest.filter(row => row.state === 'open' && !waiting(row))
     .slice(0, Math.max(0, limit - decisions.length))
   const cleared = newest.filter(row => row.state !== 'open')
     .slice(0, Math.max(0, limit - decisions.length - others.length))
   const kept = new Set<InboxRow>([...decisions, ...others, ...cleared])
   return { items: newest.filter(row => kept.has(row)), dropped: kept.size < newest.length }
+}
+
+const RISK_ORDER: readonly InboxRisk[] = ['low', 'medium', 'high']
+
+/** The higher of the tool's class and the class the Host derived from the Session's sandbox policy. */
+function higherRisk(tool: InboxRisk, sandbox: InboxRisk | undefined): InboxRisk {
+  return sandbox !== undefined && RISK_ORDER.indexOf(sandbox) > RISK_ORDER.indexOf(tool) ? sandbox : tool
+}
+
+/** The question content of a `question` item; its answer, once given, is listed with the questions. */
+function questionView(item: HumanInboxItem): InboxQuestionView | undefined {
+  const payload = item.question
+  if (payload === undefined) return undefined
+  return {
+    questions: payload.questions.map(question => ({
+      id: question.id, question: question.question,
+      ...(question.detail === undefined ? {} : { detail: question.detail }),
+      ...(question.header === undefined ? {} : { header: question.header }),
+      ...(question.options === undefined ? {} : { options: question.options.map(option => ({
+        label: option.label, ...(option.description === undefined ? {} : { description: option.description }),
+      })) }),
+      ...(question.multiSelect === true ? { multiSelect: true } : {}),
+    })),
+    ...(payload.answer === undefined ? {} : { answers: payload.answer.answers.map(entry => ({
+      id: entry.id, selected: entry.selected, ...(entry.custom === undefined ? {} : { custom: entry.custom }),
+    })) }),
+  }
+}
+
+/** The actions of an open alert that `act` can run. */
+function actionViews(item: HumanInboxItem): readonly InboxActionView[] | undefined {
+  if (item.state !== 'open' || item.actions === undefined) return undefined
+  const runnable = item.actions.flatMap((action, index) =>
+    action.kind === 'retry' && action.target.kind === 'schedule' ? [{ index, kind: 'retry' as const }] : [])
+  return runnable.length === 0 ? undefined : runnable
 }
 
 function basisView(basis: InboxBasis): InboxBasisView {
@@ -424,12 +667,18 @@ function parseDecision(request: InboxDecisionRequest): {
   readonly ids: readonly string[]
   readonly decision: InboxDecisionName
   readonly note?: string
+  readonly scope?: InboxAllowanceScope
 } {
   validateIds(request.ids)
   if (!(INBOX_DECISIONS as readonly string[]).includes(request.decision)) throw invalidRequest('decision')
+  const { scope } = request
+  if (scope !== undefined && (!INBOX_ALLOWANCE_SCOPES.includes(scope) || request.decision !== 'approved')) throw invalidRequest('scope')
   const note = request.note?.trim()
-  if (note === undefined || note === '') return { ids: request.ids, decision: request.decision }
-  return { ids: request.ids, decision: request.decision, note }
+  return {
+    ids: request.ids, decision: request.decision,
+    ...(note === undefined || note === '' ? {} : { note }),
+    ...(scope === undefined ? {} : { scope }),
+  }
 }
 
 function validateIds(ids: readonly string[]): void {

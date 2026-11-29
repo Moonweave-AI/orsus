@@ -65,9 +65,11 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-user-questions": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -90,7 +92,9 @@
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-user-questions": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

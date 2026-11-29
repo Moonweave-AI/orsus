@@ -464,6 +464,14 @@ describe('quick capture with a project and an assignee', () => {
     expect(capture.mock.calls[1]?.[0]).toMatchObject({ assignee: { kind: 'agent', id: 'a1' } })
   })
 
+  it('labels an agent with its charter role when it has one', async () => {
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(async () => ok({ id: 'task-1', projectId: 'p1' }))
+    const withRole = { ...choices, agents: [{ id: 'a1', name: 'Analyst', role: 'Researcher' }] }
+    render(<Home port={{ ...port({ getToday: async () => ok(view({ captureChoices: withRole })) }), capture }} t={makeTranslate(en)} />)
+    await screen.findByRole('textbox', { name: en['capture.label'] })
+    await pick(en['capture.assigneeLabel'], fill('capture.agentRole', { name: 'Analyst', role: 'Researcher' }))
+  })
+
   it('offers no choices when the Space has none to pick from', async () => {
     const capture = vi.fn(async () => ok({ id: 'task-1', projectId: 'p1' }))
     render(<Home port={{ ...port(), capture }} t={makeTranslate(en)} />)

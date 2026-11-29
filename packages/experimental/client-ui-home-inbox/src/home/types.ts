@@ -4,7 +4,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/types
  */
 
-import type { PlainApproval } from '../inbox/risk.ts'
+import type { InboxRisk, PlainApproval } from '../inbox/risk.ts'
 import type { InboxDecisionAuthority } from '../inbox/types.ts'
 
 /** Authorization state the Home page derives for one resident from live Host services. */
@@ -62,6 +62,8 @@ export interface HomeAwaitingItem {
   readonly plain?: PlainApproval
   /** Present when approving runs a tool call. Home does not show the call, so it offers no Approve for the item. */
   readonly runsToolCall?: true
+  /** Risk class the Host assigned from the sandbox policy and tool, as the Inbox shows it. */
+  readonly risk?: InboxRisk
 }
 
 /** Why a task needs the viewer. */
@@ -83,8 +85,8 @@ export interface HomeCaptureChoices {
   readonly projects: readonly { readonly id: string; readonly title: string }[]
   /** Active non-guest human members, the viewer included. */
   readonly people: readonly { readonly id: string; readonly name: string }[]
-  /** Active agents that may own tasks. */
-  readonly agents: readonly { readonly id: string; readonly name: string }[]
+  /** Active agents that may own tasks. `role` is the charter role title of a resident agent, when it has one. */
+  readonly agents: readonly { readonly id: string; readonly name: string; readonly role?: string }[]
 }
 
 /** The newest brief addressed to the viewer. */
@@ -213,6 +215,11 @@ export interface HomeCaptureRequest {
   readonly projectId?: string
   /** Human member or agent that owns the task; absent leaves it unassigned. */
   readonly assignee?: { readonly kind: 'person' | 'agent'; readonly id: string }
+  /**
+   * Canonical ISO-8601 due instant (`Date.toISOString()` text). Midnight UTC names a date without a time of day. A due
+   * task with no assignee belongs to the capturing member.
+   */
+  readonly due?: string
 }
 
 /** A durably filed task and its project. */
@@ -223,6 +230,22 @@ export interface HomeCaptureResult {
   readonly projectId: string
   /** Space containing the stored task. Older Hosts may omit this field. */
   readonly spaceId?: string
+  /** Page revision right after capture. `undoCapture` accepts it only while the task still has this revision. */
+  readonly revision?: string
+}
+
+/** Take back a capture while the task is unchanged. */
+export interface HomeUndoCaptureRequest {
+  /** Task page id from the capture result. */
+  readonly id: string
+  /** Revision from the capture result. */
+  readonly revision: string
+}
+
+/** Outcome of `undoCapture`. `changed` means the task was edited after capture, so it was left in place. */
+export interface HomeUndoCaptureResult {
+  /** `undone`: the task is in the trash. `changed`: the task changed since capture and stays. */
+  readonly outcome: 'undone' | 'changed'
 }
 
 /** Inbox wire types, re-exported from the package `./types` entry. */

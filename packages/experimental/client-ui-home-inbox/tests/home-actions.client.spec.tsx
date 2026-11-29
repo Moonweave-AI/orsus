@@ -122,6 +122,11 @@ describe('navigation', () => {
     expect(screen.getByText(en['plain.generic'].replace('{from}', 'Analyst').replace('{tool}', 'grep'))).toBeTruthy()
   })
 
+  it('shows the Host risk class on a waiting decision', async () => {
+    await open({ port: homePort(view({ awaiting: [approval({ risk: 'high' })] })) })
+    expect(screen.getByText(en['risk.high'])).toBeTruthy()
+  })
+
   it('opens an awaiting item in the peek, with the limit the viewer has', async () => {
     const openInboxItem = vi.fn()
     await open({
@@ -224,6 +229,55 @@ describe('capture', () => {
     expect(openTaskPeek).toHaveBeenCalledExactlyOnceWith('task-1')
     expect(screen.queryByText(fill('capture.confirmation', { title: 'Ship it' }))).toBeNull()
     await waitFor(() => { expect(port.getToday).toHaveBeenCalledTimes(2) })
+  })
+
+  it('sends the chosen due date as a UTC date', async () => {
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 'task-1', projectId: 'p' })))
+    await open({ port: homePort(view(), { capture }) })
+    fireEvent.change(screen.getByLabelText(en['capture.dueLabel']), { target: { value: '2026-12-01' } })
+    type('Dated')
+    submit()
+    await waitFor(() => { expect(capture).toHaveBeenCalledOnce() })
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ due: '2026-12-01T00:00:00.000Z' })
+    expect((screen.getByLabelText(en['capture.dueLabel']) as HTMLInputElement).value).toBe('')
+  })
+
+  it('undoes a capture while the task is unchanged and says so when it changed or the call failed', async () => {
+    const answers = [ok({ outcome: 'undone' as const }), ok({ outcome: 'changed' as const }), internal(), 'throw' as const]
+    const undoCapture = vi.fn<NonNullable<HomePort['undoCapture']>>(() => {
+      const next = answers.shift()
+      return next === 'throw' ? Promise.reject(new Error('offline')) : Promise.resolve(next as never)
+    })
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 'task-1', projectId: 'p', revision: 'r1' })))
+    const port = homePort(view(), { capture, undoCapture })
+    await open({ port })
+    const run = async (expected: string) => {
+      type('Take back')
+      submit()
+      fireEvent.click(await screen.findByRole('button', { name: en['capture.undo'] }))
+      await screen.findByText(expected)
+    }
+    await run(fill('capture.undone', { title: 'Take back' }))
+    expect(undoCapture).toHaveBeenCalledWith({ id: 'task-1', revision: 'r1' }, undefined)
+    expect(screen.queryByRole('button', { name: en['capture.undo'] })).toBeNull()
+    await run(fill('capture.undoChanged', { title: 'Take back' }))
+    type('Again')
+    submit()
+    fireEvent.click(await screen.findByRole('button', { name: en['capture.undo'] }))
+    expect((await screen.findByText(en['capture.undoFailed'])).textContent).toBe(en['capture.undoFailed'])
+    type('Last')
+    submit()
+    fireEvent.click(await screen.findByRole('button', { name: en['capture.undo'] }))
+    await screen.findByText(en['capture.undoFailed'])
+  })
+
+  it('offers no undo without a revision or without the Remote', async () => {
+    const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 'task-1', projectId: 'p' })))
+    await open({ port: homePort(view(), { capture, undoCapture: vi.fn() }) })
+    type('Plain')
+    submit()
+    await screen.findByText(fill('capture.confirmation', { title: 'Plain' }))
+    expect(screen.queryByRole('button', { name: en['capture.undo'] })).toBeNull()
   })
 
   it('dismisses the confirmation by itself and runs one capture at a time', async () => {

@@ -49,16 +49,19 @@ export function isDecisionKind(kind: string): boolean {
 export function sectionOf(item: { readonly kind: string; readonly state: string; readonly storedSection: string }): InboxSection {
   if (item.state !== 'open') return 'cleared'
   if (item.storedSection === LATER_SECTION) return 'later'
-  return isDecisionKind(item.kind) ? 'important' : 'other'
+  return isDecisionKind(item.kind) || item.kind === 'question' ? 'important' : 'other'
 }
 
 /**
  * Decisions the page offers for one item. Cleared items offer none.
- * @param item - the kind and lifecycle state.
- * @returns approve and reject, done, or nothing.
+ * @param item - the kind, lifecycle state, and whether an ordinary Session answers the request itself.
+ * @returns approve and reject, done, or nothing. A question is answered, never decided, and a mirrored request is
+ * decided in its Session.
  */
-export function actionsFor(item: { readonly kind: string; readonly state: string }): readonly InboxDecisionName[] {
-  if (item.state !== 'open') return []
+export function actionsFor(
+  item: { readonly kind: string; readonly state: string; readonly mirrored?: boolean },
+): readonly InboxDecisionName[] {
+  if (item.state !== 'open' || item.kind === 'question' || item.mirrored === true) return []
   return isDecisionKind(item.kind) ? ['approved', 'rejected'] : ['done']
 }
 
@@ -85,7 +88,7 @@ export function permits(item: Authorized, decision: InboxDecisionName): boolean 
  * @returns true when {@link actionsFor} includes it and {@link permits} allows it.
  */
 export function accepts(
-  item: { readonly kind: string; readonly state: string } & Authorized, decision: InboxDecisionName,
+  item: { readonly kind: string; readonly state: string; readonly mirrored?: boolean } & Authorized, decision: InboxDecisionName,
 ): boolean {
   return actionsFor(item).includes(decision) && permits(item, decision)
 }
@@ -98,7 +101,7 @@ export function accepts(
  * @returns the ids to send. Empty when none apply.
  */
 export function applicableIds(
-  items: readonly ({ readonly id: string; readonly kind: string; readonly state: string } & Authorized)[],
+  items: readonly ({ readonly id: string; readonly kind: string; readonly state: string; readonly mirrored?: boolean } & Authorized)[],
   selected: readonly string[],
   decision: InboxDecisionName,
 ): string[] {

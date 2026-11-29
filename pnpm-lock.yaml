@@ -9498,6 +9498,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
@@ -9507,6 +9510,9 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
       '@moonweaveai/dsh-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
@@ -10621,6 +10627,9 @@ importers:
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/dsh-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/dsh-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -10639,6 +10648,9 @@ importers:
       '@moonweaveai/dsh-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
+      '@moonweaveai/dsh-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

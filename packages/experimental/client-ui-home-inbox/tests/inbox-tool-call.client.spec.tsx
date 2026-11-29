@@ -23,7 +23,7 @@ const LONG = `{"command":"echo ${'a'.repeat(20_000)} END-OF-COMMAND"}`
 
 function row(patch: Partial<InboxRow> = {}): InboxRow {
   return {
-    id: 'a1', kind: 'approval', title: 'Approve shell', body: 'Body', section: 'important', storedSection: 'approval',
+    id: 'a1', kind: 'approval', title: 'Approve shell', body: 'Body', section: 'important', storedSection: 'approval', read: false,
     state: 'open', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000, basis: {},
     toolCall: { toolName: 'shell', pluginId: 'dsh-shell', arguments: LONG }, ...patch,
   }

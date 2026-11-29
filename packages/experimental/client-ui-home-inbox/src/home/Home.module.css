@@ -118,3 +118,22 @@
 .checklistState { display: grid; place-items: center; width: var(--dsw-space-4); height: var(--dsw-space-4); border: var(--dsw-border-width) solid var(--dsw-border-strong); border-radius: var(--dsw-radius-full); flex: none; }
 .checklist li[data-done='true'] .checklistState { background: var(--dsw-bg-sunken); }
 .checklistBadge { color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
+
+.dueInput {
+  flex: none;
+  width: auto;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+}
+.risk {
+  flex: none;
+  padding: 0 var(--dsw-space-2);
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
+}
+.risk[data-risk='medium'] { background: var(--dsx-warn-soft); color: var(--dsx-warn); }
+.risk[data-risk='high'] { background: var(--dsx-danger-soft); color: var(--dsx-danger); }

@@ -549,6 +549,25 @@ describe('what needs the member', () => {
     })
   })
 
+  it('names the charter role of an agent that is also a resident, and omits it for an agent without one', async () => {
+    const started = await fixture({
+      agents: [{ id: 'res-1', name: 'Analyst', status: 'active', mayOwnTasks: true }, { id: 'plain', name: 'Plain', status: 'active', mayOwnTasks: true }],
+      residents: [resident('res-1')],
+    })
+    expect((await started.controller.getToday(signal())).captureChoices.agents)
+      .toEqual([{ id: 'res-1', name: 'Analyst', role: 'Analyst' }, { id: 'plain', name: 'Plain' }])
+  })
+
+  it('rates every waiting decision with the Inbox risk class', async () => {
+    const { controller } = await fixture({
+      items: [
+        item('a1', { toolCall: { sessionId: 's', toolName: 'bash' } } as Partial<HumanInboxItem>),
+        item('a2', { toolCall: { sessionId: 's', toolName: 'grep' } } as Partial<HumanInboxItem>),
+      ],
+    })
+    expect((await controller.getToday(signal())).awaiting.map(entry => [entry.id, entry.risk])).toEqual([['a1', 'high'], ['a2', 'low']])
+  })
+
   it('takes due tasks from the shared work metrics service when it is mounted', async () => {
     const started = await fixture({ tasks: [{ id: 'own-copy', dueAt: NOW.toISOString() }] })
     const dueTasks = vi.fn(() => [{ id: 'shared', title: 'Shared task', due: NOW.toISOString(), mine: true, extra: 1 }])

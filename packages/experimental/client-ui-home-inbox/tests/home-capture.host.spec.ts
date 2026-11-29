@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { pageMutationRevision, SpaceStateError } from '@moonweaveai/dsh-space'
 import * as plugin from '../src/index.ts'
 import { Config, HomeController } from '../src/home/controller.ts'
 import { plannerBlockDomain } from '../src/planner/block-storage.ts'
@@ -38,12 +38,16 @@ async function fixture(captureTask: Capture = (_input, authorize) => {
     authorize()
     return { page: { id: 'page-1' } }
   })
-  ctx.provide('spaceRegistry', { captureTask: capture, createInboxTask, createPage } as never)
+  const pages = new Map<string, object>()
+  const getPage = vi.fn((id: string) => pages.get(id))
+  const trashPage = vi.fn(async (_id: string, _preconditions: { authorize: () => void; expectedStateRevision: string }) => ({}))
+  const assertPageAction = vi.fn()
+  ctx.provide('spaceRegistry', { captureTask: capture, createInboxTask, createPage, getPage, trashPage, assertPageAction } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   await mountMemoryStorageDomain(ctx)
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
   const controller = new HomeController(ctx, { ...Config({}), blocks })
-  return { controller, capture, blocks, createInboxTask, createPage }
+  return { controller, capture, blocks, createInboxTask, createPage, pages, getPage, trashPage, assertPageAction }
 }
 
 const signal = () => new AbortController().signal
@@ -135,6 +139,75 @@ describe('task capture with a project or an owner', () => {
       return { page: { id: 'never' } }
     })
     await expect(controller.capture({ ...request, projectId: 'project-9' }, signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })
+  })
+})
+
+describe('task capture with a due date', () => {
+  const due = '2026-12-01T00:00:00.000Z'
+
+  it('files an unassigned dated task for the capturing member through the Inbox project', async () => {
+    const { controller, capture, createInboxTask } = await fixture()
+    await controller.capture({ ...request, due }, signal())
+    expect(capture).not.toHaveBeenCalled()
+    expect(createInboxTask.mock.calls[0]?.[0]).toMatchObject({
+      taskAgreement: { ownerPersonId: 'me', dueAt: due, objective: 'Ship it' },
+    })
+  })
+
+  it('keeps the due date for an agent owner and in a chosen project, without a person owner on the agent', async () => {
+    const { controller, createInboxTask, createPage } = await fixture()
+    await controller.capture({ ...request, due, assignee: { kind: 'agent', id: 'agent-1' } }, signal())
+    expect(createInboxTask.mock.calls[0]?.[0]).toMatchObject({ assigneeAgentId: 'agent-1', taskAgreement: { dueAt: due } })
+    expect(createInboxTask.mock.calls[0]?.[0]).not.toHaveProperty('taskAgreement.ownerPersonId')
+    await controller.capture({ ...request, due, projectId: 'project-9' }, signal())
+    expect(createPage.mock.calls[0]?.[0]).toMatchObject({ taskAgreement: { dueAt: due, ownerPersonId: 'me' } })
+  })
+
+  it.each(['tomorrow', '2026-12-01', '2026-12-01T00:00:00Z', '2026-02-31T00:00:00.000Z'])('refuses the due text %s', async (bad) => {
+    const { controller, createInboxTask } = await fixture()
+    await expect(controller.capture({ ...request, due: bad }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    expect(createInboxTask).not.toHaveBeenCalled()
+  })
+})
+
+describe('capture undo', () => {
+  const page = { id: 'task-1', spaceId: 'space-1', title: 'Ship it', lifecycle: 'active' }
+
+  it('returns the page revision with the captured task', async () => {
+    const { controller, pages } = await fixture()
+    pages.set('task-1', page)
+    await expect(controller.capture(request, signal())).resolves
+      .toEqual({ id: 'task-1', projectId: 'project-1', spaceId: 'space-1', revision: pageMutationRevision(page as never) })
+  })
+
+  it('trashes the task at that revision for a member who may write it', async () => {
+    const { controller, pages, trashPage, assertPageAction } = await fixture()
+    pages.set('task-1', page)
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'rev-1' }, signal())).resolves.toEqual({ outcome: 'undone' })
+    const preconditions = trashPage.mock.calls[0]?.[1]
+    expect(preconditions?.expectedStateRevision).toBe('rev-1')
+    preconditions?.authorize()
+    expect(assertPageAction).toHaveBeenCalledWith('task-1', 'me', 'write')
+  })
+
+  it('reports a changed task, refuses other refusals and unknown pages, and stops when the Peer changed', async () => {
+    const { controller, pages, trashPage } = await fixture()
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'rev-1' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    pages.set('task-1', page)
+    trashPage.mockRejectedValueOnce(new SpaceStateError('page/revision-conflict', 'changed'))
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'old' }, signal())).resolves.toEqual({ outcome: 'changed' })
+    trashPage.mockRejectedValueOnce(new SpaceStateError('task/active-run', 'running'))
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'rev-1' }, signal()))
+      .rejects.toMatchObject({ code: 'home/capture-denied', details: { reason: 'task/active-run' } })
+    const failure = new Error('disk')
+    trashPage.mockRejectedValueOnce(failure)
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'rev-1' }, signal())).rejects.toBe(failure)
+    trashPage.mockImplementationOnce(async (_id, preconditions) => {
+      vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: 'space-1', principalId: 'you' } as never)
+      preconditions.authorize()
+      return {}
+    })
+    await expect(controller.undoCapture({ id: 'task-1', revision: 'rev-1' }, signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })
   })
 })
 

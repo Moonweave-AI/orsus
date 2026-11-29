@@ -5,7 +5,7 @@ import {
   type StatusChipStatus,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { bindHomeCapture, type UiHomeCaptureTask } from './capture.ts'
+import { bindHomeCapture, bindHomeUndo, type UiHomeCaptureTask } from './capture.ts'
 import { FirstRunChecklist } from './FirstRunChecklist.tsx'
 import css from './Home.module.css'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
@@ -21,7 +21,8 @@ import {
 } from './model.ts'
 import type { HomePort } from './port.ts'
 import type {
-  HomeAttentionReason, HomeAttentionTask, HomeAwaitingItem, HomeCaptureChoices, HomeCaptureResult, HomeSetupProgress, HomeView,
+  HomeAttentionReason, HomeAttentionTask, HomeAwaitingItem, HomeCaptureChoices, HomeCaptureResult, HomeSetupProgress,
+  HomeUndoCaptureRequest, HomeUndoCaptureResult, HomeView,
 } from './types.ts'
 import { readLastVisit, writeLastVisit } from './visit.ts'
 
@@ -195,14 +196,14 @@ export function Home({ port, planner, watchInbox, t, formatLocale, accessSignal,
   }
   return (
     <Loaded load={load} calendar={calendar} locale={locale}
-      t={t} reload={reload} captureTask={bindHomeCapture(port, t)} accessSignal={accessSignal}
+      t={t} reload={reload} captureTask={bindHomeCapture(port, t)} undo={bindHomeUndo(port)} accessSignal={accessSignal}
       setChecklist={setChecklist} savingChecklist={savingChecklist} checklistFailed={checklistFailed} {...actions} />
   )
 }
 
 function Loaded({
   load, calendar, locale, t, reload, accessSignal, newTask, captureTask, openInbox, openCalendar, openInboxItem, onInboxChanged,
-  openTaskPeek, inbox, ask, setupActions, setChecklist, savingChecklist, checklistFailed,
+  openTaskPeek, inbox, ask, setupActions, undo, setChecklist, savingChecklist, checklistFailed,
 }: Omit<HomeInjected, 'port' | 'formatLocale' | 'watchInbox' | 'planner'> & {
   readonly load: Ready
   readonly calendar: readonly PlannerBlock[] | undefined
@@ -210,6 +211,7 @@ function Loaded({
   readonly t: HomeTranslate
   readonly reload: () => void
   readonly captureTask: UiHomeCaptureTask | undefined
+  readonly undo: ((request: HomeUndoCaptureRequest) => Promise<HomeUndoCaptureResult | undefined>) | undefined
   readonly setChecklist: ((dismissed: boolean) => Promise<void>) | undefined
   readonly savingChecklist: boolean
   readonly checklistFailed: boolean
@@ -224,10 +226,12 @@ function Loaded({
   const [draft, setDraft] = useState('')
   const [project, setProject] = useState(INBOX_PROJECT)
   const [assignee, setAssignee] = useState(UNASSIGNED)
+  const [dueDraft, setDueDraft] = useState('')
+  const [undoState, setUndoState] = useState<'idle' | 'busy' | 'undone' | 'changed' | 'failed'>('idle')
   const [creating, setCreating] = useState(false)
   const [captured, setCaptured] = useState<HomeCaptureResult & { title: string }>()
   const captureRequest = useRef<AbortController>()
-  const captureAttempt = useRef<{ title: string; requestId: string; project: string; assignee: string }>()
+  const captureAttempt = useRef<{ title: string; requestId: string; project: string; assignee: string; due: string }>()
   const canCapture = captureTask !== undefined || newTask !== undefined
   const [createFailed, setCreateFailed] = useState(false)
   const [emptyCapture, setEmptyCapture] = useState(false)
@@ -292,18 +296,21 @@ function Loaded({
       }
       const previous = captureAttempt.current
       const request = previous?.title === title && previous.project === project && previous.assignee === assignee
-        ? previous : { title, project, assignee, requestId: randomUUID() }
+        && previous.due === dueDraft ? previous : { title, project, assignee, due: dueDraft, requestId: randomUUID() }
       captureAttempt.current = request
       const person = view.captureChoices.people.some(choice => choice.id === assignee)
       const result = await captureTask({
         title, requestId: request.requestId,
         ...(project === INBOX_PROJECT ? {} : { projectId: project }),
+        ...(dueDraft === '' ? {} : { due: `${dueDraft}T00:00:00.000Z` }),
         ...(assignee === UNASSIGNED ? {} : { assignee: { kind: person ? 'person' as const : 'agent' as const, id: assignee } }),
       }, signal)
       if (signal.aborted) return
       if (result !== undefined) {
         captureAttempt.current = undefined
         setDraft('')
+        setDueDraft('')
+        setUndoState('idle')
         setCaptured({ ...result, title })
         reload()
       } else setCreateFailed(true)
@@ -312,6 +319,18 @@ function Loaded({
     } finally {
       captureRequest.current = undefined
       if (!signal.aborted) setCreating(false)
+    }
+  }
+
+  async function undoCapture(done: HomeCaptureResult & { title: string }): Promise<void> {
+    if (undo === undefined || done.revision === undefined || undoState === 'busy') return
+    setUndoState('busy')
+    try {
+      const result = await undo({ id: done.id, revision: done.revision })
+      setUndoState(result === undefined ? 'failed' : result.outcome)
+      if (result?.outcome === 'undone') reload()
+    } catch {
+      setUndoState('failed')
     }
   }
 
@@ -356,16 +375,19 @@ function Loaded({
         {canCapture && <CaptureForm
           t={t} draft={draft} setDraft={setDraft} inputRef={capture} disabled={readOnly || creating} invalid={emptyCapture}
           choices={captureTask === undefined ? undefined : view.captureChoices} project={project} setProject={setProject}
-          assignee={assignee} setAssignee={setAssignee} ask={ask} placeholder={t(captureTask === undefined ? 'capture.placeholder' : 'capture.placeholderInbox')}
+          assignee={assignee} setAssignee={setAssignee} due={dueDraft} setDue={setDueDraft} ask={ask} placeholder={t(captureTask === undefined ? 'capture.placeholder' : 'capture.placeholderInbox')}
           onSubmit={() => {
             const title = draft.trim()
             if (title === '') { setEmptyCapture(true); capture.current?.focus() } else void create(title)
           }}
           clearInvalid={() => { setEmptyCapture(false) }} />}
-        {captured && <Toast key={captured.id} tone="success" holdMs={8000} text={t('capture.confirmation', { title: captured.title })}
-          {...(openTaskPeek === undefined ? {} : {
-            actions: [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }],
-          })} onDone={() => { setCaptured(undefined) }} />}
+        {captured && <Toast key={captured.id} tone="success" holdMs={8000}
+          text={t(undoState === 'undone' ? 'capture.undone' : undoState === 'changed' ? 'capture.undoChanged' : 'capture.confirmation', { title: captured.title })}
+          actions={[
+            ...(openTaskPeek === undefined || undoState === 'undone' ? [] : [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }]),
+            ...(undo === undefined || captured.revision === undefined || undoState !== 'idle' ? [] : [{ label: t('capture.undo'), prefix: ' ', onClick: () => { void undoCapture(captured) } }]),
+          ]} onDone={() => { setCaptured(undefined) }} />}
+        {undoState === 'failed' && <p className={css.failure} role="alert">{t('capture.undoFailed')}</p>}
         {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
         {decisionFailed && <p className={css.failure} role="alert">{t('error.decide')}</p>}
         {away !== undefined && <Card as="section" title={t('away.title', { time: formatAgo(away.since, view.generatedAt, locale) })} padding="sm"
@@ -437,7 +459,7 @@ function Loaded({
 }
 
 function CaptureForm({
-  t, draft, setDraft, inputRef, disabled, invalid, choices, project, setProject, assignee, setAssignee, ask, placeholder,
+  t, draft, setDraft, inputRef, disabled, invalid, choices, project, setProject, assignee, setAssignee, due, setDue, ask, placeholder,
   onSubmit, clearInvalid,
 }: {
   readonly t: HomeTranslate
@@ -451,6 +473,8 @@ function CaptureForm({
   readonly setProject: (value: string) => void
   readonly assignee: string
   readonly setAssignee: (value: string) => void
+  readonly due: string
+  readonly setDue: (value: string) => void
   readonly ask: (() => void) | undefined
   readonly placeholder: string
   readonly onSubmit: () => void
@@ -460,7 +484,10 @@ function CaptureForm({
   const assignees = [
     { id: UNASSIGNED, label: t('capture.assigneeNone') },
     ...(choices?.people ?? []).map(item => ({ id: item.id, label: item.name })),
-    ...(choices?.agents ?? []).map(item => ({ id: item.id, label: t('capture.agent', { name: item.name }) })),
+    ...(choices?.agents ?? []).map(item => ({
+      id: item.id,
+      label: item.role === undefined ? t('capture.agent', { name: item.name }) : t('capture.agentRole', { name: item.name, role: item.role }),
+    })),
   ]
   return (
     <form role="search" aria-label={t('capture.label')} className={css.capture} data-invalid={invalid || undefined}
@@ -473,6 +500,8 @@ function CaptureForm({
         ariaLabel={t('capture.projectLabel')} placeholder={t('capture.projectNone')} disabled={disabled} />}
       {choices !== undefined && assignees.length > 1 && <Select options={assignees} value={assignee} onChange={setAssignee}
         ariaLabel={t('capture.assigneeLabel')} placeholder={t('capture.assigneeNone')} disabled={disabled} />}
+      {choices !== undefined && <input type="date" className={css.dueInput} aria-label={t('capture.dueLabel')} value={due}
+        onChange={(event) => { setDue(event.target.value) }} disabled={disabled} />}
       {ask && <Button size="sm" variant="ghost" aria-label={t('capture.askLabel')} onClick={ask} disabled={disabled}>
         {t('capture.ask')}<kbd>{t('capture.askKey')}</kbd>
       </Button>}
@@ -543,6 +572,7 @@ function DecisionRow({ item, day, locale, t, disabled, decide, open, openInbox }
         {open ? <button className={css.link} type="button" onClick={open}>{title}</button> : <p className={css.title}>{title}</p>}
         <p className={css.sub}>
           <span>{t(`kind.${item.kind}`)}</span>
+          {item.risk !== undefined && <span className={css.risk} data-risk={item.risk}>{t(`risk.${item.risk}`)}</span>}
           <span>{t('today.awaitingFrom', { from: item.from })}</span>
           <span>{formatTime(item.createdAt, day, locale)}</span>
           {item.runsToolCall && review === undefined && <span>{t('today.reviewInInbox')}</span>}

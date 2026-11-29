@@ -25,7 +25,7 @@ const t = makeTranslate(en)
 
 const ITEM: InboxRow = {
   id: 'a1', kind: 'approval', title: 'Approve the purchase', body: 'Body', section: 'important',
-  storedSection: 'approval', state: 'open', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000, basis: {},
+  storedSection: 'approval', read: false, state: 'open', from: 'Analyst', fromAgent: true, createdAt: GENERATED_AT - 1000, basis: {},
 }
 
 type Answer = Awaited<ReturnType<InboxPort['decide']>>

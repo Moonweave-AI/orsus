@@ -4,7 +4,7 @@
  */
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { HomeCaptureRequest, HomeCaptureResult, HomeView } from './types.ts'
+import type { HomeCaptureRequest, HomeCaptureResult, HomeUndoCaptureRequest, HomeUndoCaptureResult, HomeView } from './types.ts'
 
 /** Client-side view of the `home` Remote namespace. */
 export interface HomePort {
@@ -21,6 +21,13 @@ export interface HomePort {
    * @returns stored task/project IDs or a refusal.
    */
   capture?(request: HomeCaptureRequest, signal?: AbortSignal): Promise<RemoteResult<HomeCaptureResult>>
+  /**
+   * Move a just-captured task to the trash while it is unchanged.
+   * @param request - task id and the revision the capture returned.
+   * @param signal - cancels a pending authorization or write.
+   * @returns whether the task was trashed or had changed since capture.
+   */
+  undoCapture?(request: HomeUndoCaptureRequest, signal?: AbortSignal): Promise<RemoteResult<HomeUndoCaptureResult>>
   /**
    * Save or undo dismissal for the calling member.
    * @param dismissed - whether to hide the setup checklist.

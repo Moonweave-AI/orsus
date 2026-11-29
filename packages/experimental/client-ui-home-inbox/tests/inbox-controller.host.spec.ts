@@ -81,6 +81,21 @@ interface Options {
   readonly queuedDecision?: Promise<void>
   readonly onDecided?: (id: string) => void
   readonly notices?: readonly NoticeRow[]
+  readonly tasks?: readonly ReviewTask[]
+  readonly runs?: readonly { id: string; taskPageId: string; phase: string; attempt: number; revision: number }[]
+  readonly agentsGet?: (sessionId: string) => unknown
+  readonly answerReturns?: boolean
+  readonly withoutQuestions?: boolean
+  readonly schedule?: unknown
+}
+
+interface ReviewTask {
+  readonly id: string
+  readonly title?: string
+  readonly status?: string
+  readonly owner?: string
+  readonly updatedAt?: string
+  readonly spaceId?: string
 }
 
 interface NoticeRow {
@@ -118,7 +133,27 @@ function fixture(options: Options = {}) {
     notices.set(id, { ...row, archivedAt: NOW.toISOString() })
     return 'resolved' as const
   })
+  const pages = (options.tasks ?? []).map(task => ({
+    id: task.id, kind: 'task', lifecycle: 'active', title: task.title ?? `Task ${task.id}`, status: task.status ?? 'review',
+    updatedAt: task.updatedAt ?? NOW.toISOString(), spaceId: task.spaceId ?? SPACE,
+  }))
+  const acceptRun = vi.fn(async (_runId: string, _by: string, _basis: string, _rule: null, preconditions: { authorize: () => void }) => {
+    preconditions.authorize()
+    return {}
+  })
+  const transitionTask = vi.fn(async (_id: string, _status: string, _actor: string, preconditions: { authorize: () => void }) => {
+    preconditions.authorize()
+    return {}
+  })
   ctx.provide('spaceRegistry', {
+    snapshot: () => ({
+      pages,
+      taskMeta: (options.tasks ?? []).map(task => ({ pageId: task.id, ownerPrincipalId: task.owner ?? ME })),
+      runs: options.runs ?? [],
+    }),
+    getPage: (id: string) => pages.find(page => page.id === id),
+    acceptRun,
+    transitionTask,
     listAddressedNotices: (_space: string, principal: string) => [...notices.values()]
       .filter(row => row.recipientPrincipalId === principal),
     resolveNotice,
@@ -175,15 +210,38 @@ function fixture(options: Options = {}) {
       authorize(ME) && !authorize(OTHER) ? moved(id) : Promise.reject(named('InboxDecisionForbidden'))),
     isDeferred: undefined,
   }
+  const answerQuestion = vi.fn(async (
+    id: string, answer: object, _actor: MemberRef,
+    bridge: (call: { sessionId: string; callId: string }, answer: object) => boolean,
+  ) => {
+    const current = stored.get(id)
+    if (current?.toolCall === undefined) throw named('InboxDecisionInvalid')
+    if (!bridge({ sessionId: current.toolCall.sessionId, callId: current.toolCall.callId ?? 'c1' }, answer)) throw named('InboxQuestionClosed')
+    return current
+  })
+  const performAction = vi.fn(async (
+    id: string, index: number, _actor: MemberRef, perform: (action: unknown) => Promise<void>,
+  ) => {
+    const action = (stored.get(id) as { actions?: unknown[] } | undefined)?.actions?.[index]
+    await perform(action)
+    return stored.get(id)
+  })
+  const setRead = vi.fn((id: string, _read: boolean, _actor: MemberRef, _authorize: () => boolean) => moved(id))
+  const markAllRead = vi.fn(async (_principal: string) => 3)
+  ctx.provide('agents', { get: options.agentsGet ?? (() => ({ id: 'agent' })) } as never)
+  const userAnswer = vi.fn(() => options.answerReturns ?? true)
+  if (options.withoutQuestions !== true) ctx.provide('userQuestions', { answer: userAnswer } as never)
+  if (options.schedule !== undefined) ctx.provide('schedule', options.schedule as never)
   ctx.provide('humanInbox', {
-    ...mutations, list, decide, get: (id: string) => stored.get(id),
+    ...mutations, answerQuestion, performAction, setRead, markAllRead, list, decide, get: (id: string) => stored.get(id),
     onChange: (callback: InboxChangeListener) => { listener = callback; return stop },
   } as never)
   const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)
   return {
-    ...mutations, controller, list, decide, audit, stored, resolveNotice, stop,
+    ...mutations, controller, list, decide, audit, stored, resolveNotice, stop, acceptRun, transitionTask,
+    answerQuestion, performAction, setRead, markAllRead, userAnswer,
     change: (event: InboxChange) => { listener?.(event) },
   }
 }
@@ -475,7 +533,7 @@ describe('decide', () => {
     const { controller, decide, audit } = fixture({ items: [item('a1', { title: 'Buy paper' })] })
     const report = await controller.decide({ ids: ['a1'], decision: 'approved', note: '  ship it  ' }, signal())
     expect(report).toEqual({ settled: ['a1'], failed: [] })
-    expect(decide).toHaveBeenCalledWith('a1', 'approved', { kind: 'human', principal: ME }, 'ship it', expect.any(Function))
+    expect(decide).toHaveBeenCalledWith('a1', 'approved', { kind: 'human', principal: ME }, 'ship it', expect.any(Function), undefined)
     expect(audit('a1')).toEqual([{
       seq: 1, itemId: 'a1', action: 'approved', actor: { kind: 'human', principal: ME }, at: NOW.getTime(), note: 'ship it',
     }])
@@ -610,7 +668,7 @@ describe('Space notices and system alerts', () => {
     ])
     expect(view.items[0]).toEqual({
       id: 'space-notice:a', kind: 'assignment', title: 'Summary a', body: 'Page a', section: 'other', storedSection: 'assignment',
-      state: 'open', from: '', fromAgent: false, createdAt: NOW.getTime() - 50, basis: {}, notice: { spaceId: 'space-1', pageId: 'page-a', task: true },
+      state: 'open', from: '', fromAgent: false, createdAt: NOW.getTime() - 50, basis: {}, read: false, notice: { spaceId: 'space-1', pageId: 'page-a', task: true },
     })
     expect(view.items[1]).toMatchObject({ alertSource: 'automations' })
     expect(view.items[2]).toMatchObject({ notice: { spaceId: 'space-1', pageId: 'page-m', task: false } })
@@ -635,5 +693,239 @@ describe('Space notices and system alerts', () => {
       .toEqual({ settled: [], failed: [{ id, code: 'not-open' }] })
     expect(resolveNotice).toHaveBeenCalledTimes(4)
     expect(decide).not.toHaveBeenCalled()
+  })
+})
+
+describe('allowance scope on approval', () => {
+  it('passes a scope for an approval to the inbox and refuses one on any other decision', async () => {
+    const f = fixture({ items: [item('a1'), item('m1', { kind: 'mention', section: 'mention' })] })
+    await f.controller.decide({ ids: ['a1'], decision: 'approved', scope: 'hour' }, signal())
+    expect(f.decide.mock.calls[0]?.[5]).toBe('hour')
+    await expect(f.controller.decide({ ids: ['a1'], decision: 'rejected', scope: 'hour' }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/invalid-request', details: { reason: 'scope' } })
+    await expect(f.controller.decide({ ids: ['a1'], decision: 'approved', scope: 'forever' as never }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/invalid-request' })
+  })
+})
+
+describe('row fields of the v7 items', () => {
+  it('lists read state, the sandbox risk note, the decision record, drafts and mirrored requests', async () => {
+    const f = fixture({
+      items: [
+        item('open-read', { toolCall: BASH, createdAt: NOW.getTime() - 10 }),
+        item('sandbox', { toolCall: { sessionId: 's1', toolName: 'grep' }, createdAt: NOW.getTime() - 20 }),
+        item('done', { state: 'approved', createdAt: NOW.getTime() - 30 }),
+        item('draft', { kind: 'draft', createdAt: NOW.getTime() - 40 }),
+        item('mirror', { createdAt: NOW.getTime() - 50 }),
+      ].map(entry => ({
+        ...entry,
+        ...entry.id === 'open-read' ? { readBy: [ME] } : {},
+        ...entry.id === 'sandbox' ? { risk: { level: 'high', sandboxMode: 'danger-full-access', note: 'Full access' } } : {},
+        ...entry.id === 'done' ? { decision: { verdict: 'approved', scope: 'session', by: { kind: 'human', principal: OTHER }, at: 5 } } : {},
+        ...entry.id === 'draft' ? { draft: { to: ['a@b.c'], subject: 'Hi', body: 'Hello' } } : {},
+        ...entry.id === 'mirror' ? { mirrored: true } : {},
+      })) as HumanInboxItem[],
+    })
+    const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
+    expect(rows['open-read']).toMatchObject({ read: true, risk: 'high' })
+    expect(rows.sandbox).toMatchObject({ read: false, risk: 'high', riskNote: 'Full access' })
+    expect(rows.done).toMatchObject({ read: true, decision: { by: 'Other Person', at: 5, scope: 'session' } })
+    expect(rows.draft).toMatchObject({ draft: { to: ['a@b.c'], subject: 'Hi', body: 'Hello' } })
+    expect(rows.mirror).toMatchObject({ mirrored: true })
+  })
+
+  it('keeps the tool class when the sandbox class is lower and omits a draft subject and a decision scope', async () => {
+    const f = fixture({
+      items: [
+        { ...item('low', { toolCall: BASH }), risk: { level: 'low', sandboxMode: 'read-only', note: 'n' } },
+        { ...item('plain-draft', { kind: 'draft', createdAt: NOW.getTime() - 5 }), draft: { to: [], body: 'x' } },
+        { ...item('rejected', { state: 'rejected', createdAt: NOW.getTime() - 6 }), decision: { verdict: 'rejected', by: { kind: 'human', principal: ME }, at: 1 } },
+      ] as HumanInboxItem[],
+    })
+    const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
+    expect(rows.low).toMatchObject({ risk: 'high' })
+    expect(rows['plain-draft']?.draft).toEqual({ to: [], body: 'x' })
+    expect(rows.rejected?.decision).toEqual({ by: 'Me', at: 1 })
+  })
+
+  it('lists a question with its options and, once answered, the answers', async () => {
+    const question = { questions: [
+      { id: 'q1', question: 'Which?', detail: 'More', header: 'Pick', multiSelect: true, options: [{ label: 'A', description: 'a' }, { label: 'B' }] },
+      { id: 'q2', question: 'Why?' },
+    ] }
+    const f = fixture({
+      items: [
+        { ...item('ask', { kind: 'question' as never }), question },
+        { ...item('asked', { kind: 'question' as never, state: 'done', createdAt: NOW.getTime() - 5 }),
+          question: { ...question, answer: { answers: [{ id: 'q1', selected: ['A'], custom: 'x' }, { id: 'q2', selected: [] }] } } },
+      ] as HumanInboxItem[],
+    })
+    const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
+    expect(rows.ask?.question).toEqual({ questions: [
+      { id: 'q1', question: 'Which?', detail: 'More', header: 'Pick', multiSelect: true, options: [{ label: 'A', description: 'a' }, { label: 'B' }] },
+      { id: 'q2', question: 'Why?' },
+    ] })
+    expect(rows.asked?.question?.answers).toEqual([{ id: 'q1', selected: ['A'], custom: 'x' }, { id: 'q2', selected: [] }])
+  })
+
+  it('lists only the alert actions this Host can run', async () => {
+    const f = fixture({
+      items: [
+        { ...item('alert', { kind: 'alert' }), actions: [
+          { kind: 'reauth', provider: 'github' }, { kind: 'retry', target: { kind: 'schedule', scheduleId: 's1' } },
+          { kind: 'retry', target: { kind: 'automation', automationId: 'a1' } },
+        ] },
+        { ...item('only-reauth', { kind: 'alert', createdAt: NOW.getTime() - 5 }), actions: [{ kind: 'reauth', provider: 'github' }] },
+        { ...item('closed', { kind: 'alert', state: 'done', createdAt: NOW.getTime() - 6 }), actions: [{ kind: 'retry', target: { kind: 'schedule', scheduleId: 's1' } }] },
+      ] as HumanInboxItem[],
+    })
+    const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
+    expect(rows.alert?.actions).toEqual([{ index: 1, kind: 'retry' }])
+    expect(rows['only-reauth']).not.toHaveProperty('actions')
+    expect(rows.closed).not.toHaveProperty('actions')
+  })
+})
+
+describe('task review', () => {
+  const review = { spaceId: SPACE, taskId: 't1' }
+
+  it('lists the viewer’s tasks in review as decision rows, newest first, and skips other work', async () => {
+    const f = fixture({
+      tasks: [
+        { id: 't1', title: 'Check the draft' },
+        { id: 't2', status: 'running' },
+        { id: 't3', owner: OTHER },
+      ],
+    })
+    const rows = (await f.controller.list(signal())).items
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: 'space-review:t1', kind: 'proposal', title: 'Check the draft', section: 'important', state: 'open', review,
+      authority: { canApprove: true, canReject: true },
+    })
+  })
+
+  it('accepts the newest submitted run with its revision', async () => {
+    const f = fixture({
+      tasks: [{ id: 't1' }],
+      runs: [
+        { id: 'r1', taskPageId: 't1', phase: 'submitted', attempt: 1, revision: 4 },
+        { id: 'r2', taskPageId: 't1', phase: 'submitted', attempt: 2, revision: 7 },
+        { id: 'r3', taskPageId: 't1', phase: 'running', attempt: 3, revision: 1 },
+      ],
+    })
+    await expect(f.controller.decide({ ids: ['space-review:t1'], decision: 'approved', note: 'Good' }, signal()))
+      .resolves.toEqual({ settled: ['space-review:t1'], failed: [] })
+    expect(f.acceptRun.mock.calls[0]?.slice(0, 4)).toEqual(['r2', ME, 'Good', null])
+    expect(f.decide).not.toHaveBeenCalled()
+  })
+
+  it('moves a task without a submitted run to done, or sends any task back to rework', async () => {
+    const f = fixture({ tasks: [{ id: 't1' }] })
+    await f.controller.decide({ ids: ['space-review:t1'], decision: 'approved' }, signal())
+    expect(f.transitionTask.mock.calls[0]?.slice(0, 3)).toEqual(['t1', 'done', ME])
+    expect(f.acceptRun.mock.calls[0]?.[2]).toBeUndefined()
+    await f.controller.decide({ ids: ['space-review:t1'], decision: 'rejected' }, signal())
+    expect(f.transitionTask.mock.calls[1]?.slice(0, 3)).toEqual(['t1', 'rework', ME])
+  })
+
+  it('refuses a task that left review, a Space error, and a done decision, and rethrows other failures', async () => {
+    const f = fixture({ tasks: [{ id: 't1', status: 'done' }, { id: 't4' }] })
+    await expect(f.controller.decide({ ids: ['space-review:t1'], decision: 'approved' }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:t1', code: 'not-open' }] })
+    await expect(f.controller.decide({ ids: ['space-review:gone'], decision: 'approved' }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:gone', code: 'not-open' }] })
+    await expect(f.controller.decide({ ids: ['space-review:t4'], decision: 'done' }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:t4', code: 'invalid' }] })
+    f.transitionTask.mockRejectedValueOnce(named('SpaceStateError'))
+    await expect(f.controller.decide({ ids: ['space-review:t4'], decision: 'approved' }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:t4', code: 'not-open' }] })
+    const failure = new Error('disk')
+    f.transitionTask.mockRejectedValueOnce(failure)
+    await expect(f.controller.decide({ ids: ['space-review:t4'], decision: 'approved' }, signal())).rejects.toBe(failure)
+  })
+
+  it('stops the Space write when the member changed, and settles a stored review item in the inbox too', async () => {
+    const f = fixture({ tasks: [{ id: 't1' }], items: [{ ...item('p1', { kind: 'proposal' }), review } as HumanInboxItem] })
+    f.transitionTask.mockImplementationOnce(async (_id, _status, _actor, preconditions) => {
+      vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: SPACE, principalId: OTHER } as never)
+      preconditions.authorize()
+      return {}
+    })
+    await expect(f.controller.decide({ ids: ['space-review:t1'], decision: 'approved' }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:t1', code: 'not-open' }] })
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: SPACE, principalId: ME } as never)
+    await expect(f.controller.decide({ ids: ['p1'], decision: 'rejected' }, signal())).resolves.toEqual({ settled: ['p1'], failed: [] })
+    expect(f.transitionTask.mock.calls[1]?.slice(0, 2)).toEqual(['t1', 'rework'])
+    expect(f.decide).toHaveBeenCalledWith('p1', 'rejected', expect.anything(), undefined, expect.any(Function), undefined)
+  })
+
+  it('refuses another operation on a review row', async () => {
+    const f = fixture({ tasks: [{ id: 't1' }] })
+    await expect(f.controller.setLater({ ids: ['space-review:t1'], later: true }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-review:t1', code: 'invalid' }] })
+  })
+})
+
+describe('answers, actions and read flags', () => {
+  const asked = { ...item('ask', { kind: 'question' as never, toolCall: { sessionId: 's1', callId: 'c1', toolName: 'ask_user_question' } }) } as HumanInboxItem
+
+  it('delivers an answer to the asking Session’s question', async () => {
+    const f = fixture({ items: [asked] })
+    const answers = [{ id: 'q1', selected: ['A'], custom: 'why' }, { id: 'q2', selected: [] }]
+    await expect(f.controller.answer({ id: 'ask', answers }, signal())).resolves.toEqual({ settled: ['ask'], failed: [] })
+    expect(f.answerQuestion.mock.calls[0]?.[1]).toEqual({ answers: [{ id: 'q1', selected: ['A'], custom: 'why' }, { id: 'q2', selected: [] }] })
+    expect(f.userAnswer).toHaveBeenCalledWith({ id: 'agent' }, 'c1', expect.anything())
+  })
+
+  it('reports a question the Session no longer waits for, and refuses an empty answer', async () => {
+    const closed = fixture({ items: [asked], answerReturns: false })
+    await expect(closed.controller.answer({ id: 'ask', answers: [{ id: 'q1', selected: [] }] }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
+    const gone = fixture({ items: [asked], agentsGet: () => undefined })
+    await expect(gone.controller.answer({ id: 'ask', answers: [{ id: 'q1', selected: [] }] }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
+    const bare = fixture({ items: [asked], withoutQuestions: true })
+    await expect(bare.controller.answer({ id: 'ask', answers: [{ id: 'q1', selected: [] }] }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'ask', code: 'question-closed' }] })
+    await expect(closed.controller.answer({ id: 'ask', answers: [] }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/invalid-request', details: { reason: 'answers' } })
+  })
+
+  const retry = { kind: 'retry', target: { kind: 'schedule', scheduleId: 's1' } }
+  const alert = (actions: unknown[]) => ({ ...item('alert', { kind: 'alert' }), actions }) as HumanInboxItem
+  const catalog = (entry: object) => ({ catalog: vi.fn(async () => [entry]), runNow: vi.fn(async () => ({ state: 'delivered' })) })
+
+  it('runs the failed schedule again with the request the catalog last saw', async () => {
+    const schedule = catalog({ id: 's1', sessionId: 'ses-1', manualRun: { requestId: 'earlier', state: 'delivered' } })
+    const f = fixture({ items: [alert([retry])], schedule })
+    await expect(f.controller.act({ id: 'alert', index: 0 }, signal())).resolves.toEqual({ settled: ['alert'], failed: [] })
+    expect(schedule.runNow).toHaveBeenCalledWith({ id: 's1', sessionId: 'ses-1', requestId: expect.any(String), expectedRunId: 'earlier' })
+    const first = fixture({ items: [alert([retry])], schedule: catalog({ id: 's1', sessionId: 'ses-1' }) })
+    await first.controller.act({ id: 'alert', index: 0 }, signal())
+  })
+
+  it('fails the action when the schedule is missing, refuses the run, or is not mounted, and for any other action', async () => {
+    const run = (actions: unknown[], schedule?: unknown) =>
+      fixture({ items: [alert(actions)], ...schedule === undefined ? {} : { schedule } }).controller.act({ id: 'alert', index: 0 }, signal())
+    const failed = { settled: [], failed: [{ id: 'alert', code: 'action-failed' }] }
+    await expect(run([retry])).resolves.toEqual(failed)
+    await expect(run([retry], { catalog: async () => [] })).resolves.toEqual(failed)
+    const refuse = { catalog: async () => [{ id: 's1', sessionId: 'ses-1' }], runNow: async () => ({ state: 'refused', code: 'stale_run' }) }
+    await expect(run([retry], refuse)).resolves.toEqual(failed)
+    await expect(run([{ kind: 'reauth', provider: 'github' }])).resolves.toEqual(failed)
+    await expect(run([{ kind: 'retry', target: { kind: 'automation', automationId: 'a' } }])).resolves.toEqual(failed)
+    await expect(fixture().controller.act({ id: 'x', index: -1 }, signal()))
+      .rejects.toMatchObject({ code: 'inbox/invalid-request', details: { reason: 'index' } })
+  })
+
+  it('sets and clears the read flag and marks everything read', async () => {
+    const f = fixture({ items: [item('a1')] })
+    await expect(f.controller.setRead({ ids: ['a1'], read: true }, signal())).resolves.toEqual({ settled: ['a1'], failed: [] })
+    expect(f.setRead.mock.calls[0]?.slice(0, 3)).toEqual(['a1', true, { kind: 'human', principal: ME }])
+    await expect(f.controller.markAllRead(signal())).resolves.toEqual({ marked: 3 })
+    expect(f.markAllRead).toHaveBeenCalledWith(ME)
+    await expect(f.controller.setRead({ ids: ['space-notice:x'], read: true }, signal()))
+      .resolves.toEqual({ settled: [], failed: [{ id: 'space-notice:x', code: 'invalid' }] })
   })
 })

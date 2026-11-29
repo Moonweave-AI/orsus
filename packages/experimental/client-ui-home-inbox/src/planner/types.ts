@@ -78,6 +78,10 @@ export interface PlannerTaskSummary {
   readonly projectTitle?: string
   /** Display name of the responsible person, when assigned. */
   readonly ownerName?: string
+  /** Primary project id, absent under the same conditions as `projectTitle`. Lets the calendar filter by project identity. */
+  readonly projectId?: string
+  /** Whether the responsible owner is a person or an agent, when an owner is assigned. */
+  readonly ownerKind?: 'person' | 'agent'
 }
 
 /** A readable task with a due instant. */
