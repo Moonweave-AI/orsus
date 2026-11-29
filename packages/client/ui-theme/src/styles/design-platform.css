@@ -135,6 +135,8 @@ body {
   --dsx-sunken: var(--dsw-bg-sunken);
   --dsx-elevated: var(--dsw-bg-elevated);
   --dsx-ink: var(--dsw-text-1);
+  --dsw-field: color-mix(in srgb, var(--dsw-text-1) 6%, transparent);
+  --dsw-field-hover: color-mix(in srgb, var(--dsw-text-1) 9%, transparent);
   --dsx-ink-rgb: 29 28 26;
   --dsx-shadow-rgb: var(--dsw-shadow-rgb);
   --dsx-hover: var(--dsw-state-hover);
