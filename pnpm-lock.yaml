@@ -4289,6 +4289,9 @@ importers:
       '@moonweaveai/dsh-client-ui-chat':
         specifier: workspace:*
         version: link:../ui-chat
+      '@moonweaveai/dsh-client-ui-commands':
+        specifier: workspace:*
+        version: link:../ui-commands
       '@moonweaveai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../ui-conversation
@@ -4313,6 +4316,9 @@ importers:
       '@moonweaveai/dsh-client-ui-tool':
         specifier: workspace:*
         version: link:../ui-tool
+      '@moonweaveai/dsh-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../ui-workspace
       '@moonweaveai/dsh-fs':
         specifier: workspace:*
         version: link:../../fs/fs

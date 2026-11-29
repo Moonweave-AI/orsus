@@ -1,7 +1,27 @@
 /** Pure Discover query and display helpers over market search results. */
 import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
-import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketSort } from '@moonweaveai/dsh-api-remotes/client'
+import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSort } from '@moonweaveai/dsh-api-remotes/client'
 import type { MarketIndexMetadata } from '@moonweaveai/dsh-plugin-market-index'
+
+/** How far a version's declared permissions can be trusted, as the Host reports it. */
+export type MarketTrustId = NonNullable<MarketQuery['trust']>[number]
+
+/** What a verified version may do, as a filterable tag. */
+export type MarketRiskId = NonNullable<MarketQuery['hideRisks']>[number]
+
+/** Every risk tag, in the order the filter menu lists them. */
+export const RISK_TAGS: readonly MarketRiskId[] = ['writes', 'network', 'secrets', 'external-data']
+
+/**
+ * Add an item to a list that lacks it, or remove it from a list that has it.
+ * @param list - the current choices; absent means none.
+ * @param item - the choice to flip.
+ * @returns the new choices, empty when none remain.
+ */
+export function flipped<T>(list: readonly T[] | undefined, item: T): T[] {
+  const current = list ?? []
+  return current.includes(item) ? current.filter(value => value !== item) : [...current, item]
+}
 
 /** The Discover query: text, filters, and order, without paging. */
 export interface DiscoverQuery {
@@ -9,6 +29,10 @@ export interface DiscoverQuery {
   readonly category: string | null
   readonly labels: readonly string[]
   readonly sort: MarketSort
+  /** Keep only plugins whose newest version has one of these trust results; absent or empty keeps all. */
+  readonly trust?: readonly MarketTrustId[]
+  /** Hide plugins whose newest verified version carries any of these tags; absent or empty hides none. */
+  readonly hideRisks?: readonly MarketRiskId[]
 }
 
 /** The query a newly selected index starts with. */

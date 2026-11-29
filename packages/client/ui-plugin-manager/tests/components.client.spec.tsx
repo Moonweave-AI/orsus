@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import type { PluginEntryId, PluginInstallRequestId } from '@moonweaveai/dsh-api-remotes/client'
+import type { PluginEntryId, PluginInstallRequestId, PluginUpdateReview } from '@moonweaveai/dsh-api-remotes/client'
 import { allowAllAccess, bindSnapshotSelector, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
 import type { ConfigForm, ConfigFormSnapshot, SettingsMirrorSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
@@ -80,6 +80,8 @@ const READY: PluginManagerState = {
   notice: null,
   install: IDLE_INSTALL,
   confirm: null,
+  updateReview: null,
+  tools: [],
   highlight: null,
 }
 
@@ -118,6 +120,8 @@ function renderTab(
     editInstallSpec: vi.fn(),
     runInstall: vi.fn(),
     update: vi.fn(),
+    confirmUpdate: vi.fn(),
+    cancelUpdate: vi.fn(),
     cancelInstall: vi.fn(),
     reconcileInstall: vi.fn(),
     toggleInstallDetails: vi.fn(),
@@ -2431,5 +2435,92 @@ describe('on-demand Official bundles', () => {
     expect(within(detail).queryByText(en.sourceBuiltIn)).toBeNull()
     expect(screen.queryByRole('button', { name: en.uninstallLabel.replace('{name}', title) })).toBeNull()
     expect(detail.querySelector('[data-plugin-rows]')).toBeNull()
+  })
+})
+
+describe('permissions, tools and update review', () => {
+  const PERMISSIONS = { effect: 'write' as const, domains: ['api.example'], dataDestinations: ['model-provider'], secrets: true }
+  const open = (): void => { fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'Better Sidebar') })) }
+
+  it('lists the declared permissions and the tools of the bundle in its detail', () => {
+    renderTab({
+      packages: [pkg({ permissions: PERMISSIONS, rows: [row({ moduleName: 'dsh-better-sidebar/panel' })] })],
+      tools: [
+        { name: 'open_panel', description: 'Open the panel', effect: 'write', plugin: 'dsh-better-sidebar/panel' },
+        { name: 'peek', description: 'Peek', effect: 'varies', plugin: 'dsh-better-sidebar' },
+        { name: 'other', description: 'Elsewhere', effect: 'read', plugin: 'someone-else' },
+        { name: 'bare', description: 'No owner', effect: 'unattested' },
+      ],
+    })
+    open()
+    const permissions = within(document.querySelector('[data-plugin-permissions]') as HTMLElement)
+    expect(permissions.getByText('api.example')).toBeTruthy()
+    expect(permissions.getByText('model-provider')).toBeTruthy()
+    expect(permissions.getByText(en.permWrite)).toBeTruthy()
+    expect(permissions.getByText(en.permYes)).toBeTruthy()
+    const tools = within(document.querySelector('[data-plugin-tools]') as HTMLElement)
+    expect(Array.from(document.querySelectorAll('[data-plugin-tool]')).map(node => node.getAttribute('data-plugin-tool'))).toEqual(['open_panel', 'peek'])
+    expect(tools.getByText(en.toolEffectWrite)).toBeTruthy()
+    expect(tools.getByText(en.toolEffectVaries)).toBeTruthy()
+  })
+
+  it('shows no permission or tool section for a bundle without them, and no domains as none', () => {
+    renderTab({ packages: [pkg()] })
+    open()
+    expect(document.querySelector('[data-plugin-permissions]')).toBeNull()
+    expect(document.querySelector('[data-plugin-tools]')).toBeNull()
+    cleanup()
+    renderTab({ packages: [pkg({ permissions: { effect: 'read', domains: [], dataDestinations: [], secrets: false } })] })
+    open()
+    expect(within(document.querySelector('[data-plugin-permissions]') as HTMLElement).getAllByText(en.permNone)).toHaveLength(2)
+  })
+
+  const REVIEWED: Extract<PluginUpdateReview, { status: 'reviewed' }> = {
+    status: 'reviewed', name: 'dsh-better-sidebar', installed: {}, problems: ['target: effect must be "read" or "write"'],
+    target: { version: '2.0.0', permissions: PERMISSIONS },
+    diff: { widened: true, unchanged: false, effectRaised: true, effectLowered: false, domainsAdded: ['api.example'], domainsRemoved: [],
+      dataDestinationsAdded: ['model-provider'], dataDestinationsRemoved: [], secretsAdded: true, secretsRemoved: false },
+  }
+
+  it('shows what an update adds and starts it only on the explicit choice', () => {
+    const view = renderTab({ packages: [pkg()], updateReview: { packageName: 'dsh-better-sidebar', phase: 'ready', review: REVIEWED } })
+    const dialog = within(screen.getByRole('dialog'))
+    for (const text of [en.diffEffectRaised, en.diffSecretsAdded, 'New domains contacted: api.example', 'New data destinations: model-provider']) {
+      expect(dialog.getByText(text)).toBeTruthy()
+    }
+    expect(dialog.getByText(/effect must be/u)).toBeTruthy()
+    expect(dialog.getByText('Permissions after the update (2.0.0)')).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: en.cancel }))
+    expect(view.actions.cancelUpdate).toHaveBeenCalledOnce()
+    fireEvent.click(dialog.getByRole('button', { name: en.updateAnyway }))
+    expect(view.actions.confirmUpdate).toHaveBeenCalledOnce()
+  })
+
+  it('says a target without permissions declares none, and an update that only narrows lists no addition', () => {
+    renderTab({ packages: [pkg()], updateReview: { packageName: 'dsh-better-sidebar', phase: 'ready', review: {
+      ...REVIEWED, problems: [], target: {},
+      diff: { ...REVIEWED.diff, effectRaised: false, secretsAdded: false, domainsAdded: [], dataDestinationsAdded: [] },
+    } } })
+    expect(screen.getByText(en.permissionsNone)).toBeTruthy()
+    expect(screen.queryByRole('list', { name: en.diffAdds })).toBeNull()
+  })
+
+  it('reads, fails, refuses, and blocks on an invalid signature', () => {
+    const base = { packageName: 'unlisted' }
+    renderTab({ updateReview: { ...base, phase: 'reading' } })
+    expect(screen.getByRole('dialog').textContent).toContain(en.updateReviewReading)
+    expect(screen.queryByRole('button', { name: en.updateAnyway })).toBeNull()
+    cleanup()
+    renderTab({ updateReview: { ...base, phase: 'failed' } })
+    expect(screen.getByRole('alert').textContent).toContain(en.updateReviewFailed)
+    expect(screen.queryByRole('button', { name: en.updateAnyway })).toBeNull()
+    cleanup()
+    renderTab({ updateReview: { ...base, phase: 'ready', review: { status: 'refused', reason: 'offline', problem: 'network' } } })
+    expect(screen.getByRole('alert').textContent).toContain('The new version could not be read before updating: offline.')
+    expect(screen.getByRole('button', { name: en.updateAnyway })).toBeTruthy()
+    cleanup()
+    renderTab({ updateReview: { ...base, phase: 'ready', review: { status: 'refused', reason: 'bad', problem: 'invalid-signature' } } })
+    expect(screen.getByRole('alert').textContent).toContain(en.updateInvalidSignature)
+    expect(screen.queryByRole('button', { name: en.updateAnyway })).toBeNull()
   })
 })

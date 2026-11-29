@@ -2,12 +2,14 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { once } from 'node:events'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
+import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
 import type { Context } from '@moonweaveai/cordis'
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import {
@@ -1739,7 +1741,7 @@ it('reviews an update by the permissions it adds, and refuses what is not an upd
   write('stranger', { bundle: { patch: './cordis.patch.yml' } })
   expect(await manager.reviewUpdate(target)).toEqual({ status: 'refused', reason: 'stranger is not an installed bundle' })
   expect(await manager.reviewUpdate('https://example.com/pkg.tgz')).toMatchObject({ status: 'refused', reason: expect.stringContaining('names no package') as string })
-  expect(await manager.reviewUpdate(join(target, 'missing'))).toMatchObject({ status: 'refused', reason: 'the path does not exist' })
+  expect(await manager.reviewUpdate(join(target, 'missing'))).toMatchObject({ status: 'refused', reason: 'the path does not exist', problem: 'not-a-package' })
 })
 
 it('lists plugin tools with their attested effect, and nothing without the tool registry', async () => {
@@ -1758,4 +1760,42 @@ it('lists plugin tools with their attested effect, and nothing without the tool 
     { plugin: '@acme/dsh-a', name: 'read_a', description: 'Reads', effect: 'varies' },
     { name: 'plain', description: 'Unattested', effect: 'unattested' },
   ])
+})
+
+const signingPair = generateKeyPairSync('ed25519')
+
+function signedManifest(name: string, tampered: boolean): object {
+  const permissions = { effect: 'write', domains: [], dataDestinations: [], secrets: false }
+  const value = sign(null, Buffer.from(permissionsSigningPayload(name, '1.0.0', permissions as DshPermissionsManifest), 'utf8'), signingPair.privateKey).toString('base64')
+  return {
+    name, version: '1.0.0',
+    dsh: { bundle: { patch: './cordis.patch.yml' }, permissions: tampered ? { ...permissions, secrets: true } : permissions, permissionsSignature: { publisher: 'acme', algorithm: 'ed25519', value } },
+  }
+}
+
+const TRUSTED = { publishers: { acme: signingPair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64') } }
+
+it('refuses to inspect a package whose permission signature does not verify', async () => {
+  const { manager, profile } = await fixture('live', false, undefined, TRUSTED)
+  const dir = join(profile.home, 'signed')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(signedManifest('signed', false)))
+  expect(await manager.inspect(dir)).toMatchObject({ status: 'accepted', name: 'signed' })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(signedManifest('signed', true)))
+  expect(await manager.inspect(dir)).toMatchObject({ status: 'refused', problem: 'invalid-signature' })
+})
+
+it('refuses to keep an installed package whose permission signature does not verify, and restores the profile files', async () => {
+  const { manager, dir } = await fixture('live', false, undefined, TRUSTED)
+  const install = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async () => {
+    mkdirSync(join(dir, 'node_modules', 'forged'), { recursive: true })
+    writeFileSync(join(dir, 'node_modules', 'forged', 'package.json'), JSON.stringify(signedManifest('forged', true)))
+    const manifest = readProfileManifest('test', dir)
+    manifest.dependencies = { ...manifest.dependencies, forged: '1' }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
+    return { exitCode: 0, output: 'installed', truncated: false, logPath: join(dir, 'pnpm.log') }
+  })
+  onTestFinished(() => { install.mockRestore() })
+  expect(await manager.installBundle('forged')).toMatchObject({ changed: false, application: 'failed', stage: 'install', error: { code: 'invalid-signature' } })
+  expect(readProfileManifest('test', dir).dependencies).toEqual({ extra: '1.0.0' })
 })

@@ -55,7 +55,29 @@ export function selectDeliverables(owner: TurnTailOwnerProps): DeliverablesMatch
  */
 export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail'> & PropsLocale<typeof NS> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
   const matched = selectDeliverables(props)
-  return matched === null ? null : <Deliverables {...props} matched={matched} />
+  const capped = stepCapLimit(props.turn.end)
+  if (matched === null && capped === undefined) return null
+  return <>
+    {capped === undefined ? null : <StepCapNotice limit={capped} t={props.t} />}
+    {matched === null ? null : <Deliverables {...props} matched={matched} />}
+  </>
+}
+
+/**
+ * Read the step limit that ended a turn.
+ * @param end - the turn's `turn/end` event, absent while the turn is open.
+ * @returns the limit, or undefined when the turn ended another way.
+ */
+export function stepCapLimit(end: TurnTailOwnerProps['turn']['end']): number | undefined {
+  return end?.data.reason.kind === 'step-cap' ? end.data.reason.limit : undefined
+}
+
+/** The notice under a turn the per-turn step limit stopped; the agent kept its work and continues on the next message. */
+function StepCapNotice({ limit, t }: { readonly limit: number } & PropsLocale<typeof NS>) {
+  return <div className={css.hostStatus} role="status" data-step-cap={limit}>
+    <span>{t('stepCap.title', { limit: String(limit) })}</span>
+    <span>{t('stepCap.hint')}</span>
+  </div>
 }
 
 /**
