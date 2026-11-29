@@ -292,6 +292,16 @@ describe('filterRows', () => {
   })
 })
 
+describe('any-of filter clauses', () => {
+  it('keeps rows whose value is one of the listed values and reads stored in clauses', () => {
+    const rows = [makeRow('1', { status: 'running' }), makeRow('2', { status: 'done' }), makeRow('3', { status: 'idle' })]
+    const filter = [{ property: databaseSystemFields.status, in: ['running', 'done'] }]
+    expect(filterRows(rows, filter, new Map()).map(r => r.id)).toEqual(['1', '2'])
+    const config = { filter: [{ property: 'priority', in: ['High', 'Low'] }, { property: 'x', in: [] }, { property: 'y', in: [1] }, { property: 'z', in: 'High' }] }
+    expect(boardSettings(makeView({ config })).filter).toEqual([{ property: 'priority', in: ['High', 'Low'] }])
+  })
+})
+
 describe('buildBoard', () => {
   it('handles cards with unknown column values falling back to first or empty column', () => {
     const rows = [makeRow('1')]
