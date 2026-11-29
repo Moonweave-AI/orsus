@@ -369,7 +369,7 @@ describe('server listing and manual reconnect', () => {
     ctx.mcpResources.register('alpha', { request: async () => ({}) })
     ctx.mcpResources.register('mid', { request: async () => ({}), status: () => state })
     expect(ctx.mcpResources.list()).toEqual([
-      { name: 'alpha' }, { name: 'mid', state }, { name: 'zeta', state },
+      { name: 'alpha', oauth: false }, { name: 'mid', oauth: false, state }, { name: 'zeta', oauth: false, state },
     ])
   })
 
@@ -382,5 +382,30 @@ describe('server listing and manual reconnect', () => {
     expect(reconnect).toHaveBeenCalledOnce()
     await expect(ctx.mcpResources.reconnect('fixed')).rejects.toThrow('cannot be reconnected')
     await expect(ctx.mcpResources.reconnect('absent')).rejects.toThrow('cannot be reconnected')
+  })
+})
+
+describe('sign-in operations and connection tests', () => {
+  const oauth = {
+    begin: vi.fn(async () => ({ status: 'authorized' as const })), complete: vi.fn(async () => {}),
+    status: vi.fn(async () => ({ signedIn: false, refreshable: false })), revoke: vi.fn(async () => ({ revoked: true })),
+  }
+
+  it('lists an OAuth server and hands out its sign-in operations', async () => {
+    const ctx = await setup()
+    ctx.mcpResources.register('signed', { request: async () => ({}), oauth })
+    ctx.mcpResources.register('plain', { request: async () => ({}) })
+    expect(ctx.mcpResources.list().map(({ name, oauth: uses }) => [name, uses])).toEqual([['plain', false], ['signed', true]])
+    expect(ctx.mcpResources.oauth('signed')).toBe(oauth)
+    expect(() => ctx.mcpResources.oauth('plain')).toThrow('does not use OAuth')
+  })
+
+  it('answers a connection test with the first live prober and refuses without one', async () => {
+    const ctx = await setup()
+    await expect(ctx.mcpResources.test({})).rejects.toThrow('No MCP client is loaded')
+    const dispose = ctx.mcpResources.registerProber(async config => ({ seen: config as string }))
+    await expect(ctx.mcpResources.test('draft')).resolves.toEqual({ seen: 'draft' })
+    dispose()
+    await expect(ctx.mcpResources.test({})).rejects.toThrow('No MCP client is loaded')
   })
 })

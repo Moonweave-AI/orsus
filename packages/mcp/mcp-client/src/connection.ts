@@ -15,7 +15,7 @@
  * @module
  */
 
-import { Client, type Transport } from '@modelcontextprotocol/client'
+import { Client, type OAuthClientProvider, type Transport } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
 import { assertNever, type JsonValue } from '@moonweaveai/dsh-util-values'
 import type { McpServerState } from '@moonweaveai/dsh-mcp-resources'
@@ -124,9 +124,12 @@ export interface ConnectionHandle extends ServerContext {
  * @param ctx - Cordis context providing the `tools` registry and logger.
  * @param config - Resolved plugin config selecting the transport and server identity.
  * @param policy - Resolved reconnect policy from {@link resolveReconnectPolicy}.
+ * @param authProvider - OAuth provider whose tokens a Streamable HTTP transport presents and refreshes.
  * @returns Handle with a `ready` promise for startup-await and a `dispose` for teardown.
  */
-export function startConnection(ctx: Context, config: Config, policy: ResolvedReconnectPolicy): ConnectionHandle {
+export function startConnection(
+  ctx: Context, config: Config, policy: ResolvedReconnectPolicy, authProvider?: OAuthClientProvider,
+): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const incompleteDisposalMessage = `${label}: transport closure could not be confirmed during disposal — server shutdown may be incomplete`
   const opts: ToolBridgeOptions = {
@@ -315,7 +318,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     }
     let instructions: string
     try {
-      transport = createTransport(config)
+      transport = createTransport(config, authProvider)
       await generation.connect(transport)
       if (hasClosed()) {
         attemptSettled = true

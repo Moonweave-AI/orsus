@@ -42,9 +42,35 @@ export interface McpServerState {
   readonly connectedAt?: number
 }
 
+/** Sign-in of one OAuth-protected server, driven by a connector page. */
+export interface McpServerOAuth {
+  /**
+   * Start a sign-in.
+   * @returns `authorized` when stored tokens already work, else the authorization URL to send the person to.
+   */
+  begin(): Promise<{ status: 'authorized' } | { status: 'redirect'; authorizationUrl: string }>
+  /**
+   * Finish a sign-in from the callback query parameters.
+   * @param callback - the returned `code` and `state`, and the `iss` parameter when present.
+   */
+  complete(callback: { code: string; state: string; iss?: string }): Promise<void>
+  /** @returns whether tokens are held and what they cover; never a token. */
+  status(): Promise<{ signedIn: boolean; scope?: string; expiresAt?: number; refreshable: boolean }>
+  /**
+   * Revoke the tokens at the authorization server where it supports revocation, then forget them locally.
+   * @returns whether the server revoked them, with the reason when it did not.
+   */
+  revoke(): Promise<{ revoked: boolean; reason?: string }>
+}
+
+/** Connects once with a draft configuration; resolves with what it found and never registers tools. */
+export type McpProber = (config: unknown) => Promise<JsonValue>
+
 /** One listed server of a scope. */
 export interface McpServerListing {
   readonly name: string
+  /** The server signs in with OAuth. */
+  readonly oauth: boolean
   /** Absent when the server's provider reports no state. */
   readonly state?: McpServerState
 }
@@ -61,6 +87,8 @@ export interface McpResourceProvider {
    * @returns after the new attempt settles; a failed attempt is reported through `status`, not by rejection.
    */
   reconnect?(): Promise<void>
+  /** Sign-in operations; present only for a server configured with OAuth. */
+  readonly oauth?: McpServerOAuth
   /**
    * Run an operation against one live connection generation.
    * @param request - MCP resource method and parameters.
@@ -85,6 +113,7 @@ export class McpResourceRuntime extends Service {
   /** Tool registry required by the resource consumer. */
   static inject = ['tools']
 
+  private readonly probers = new Set<McpProber>()
   private readonly layers = new ScopedLayers(() => new ResourceLayer(), () => undefined)
   /** Shared tool registrations outlive any one server's registering context. */
   private readonly selfCtx: Context
@@ -162,7 +191,47 @@ export class McpResourceRuntime extends Service {
    */
   list(scope?: ScopeKey): McpServerListing[] {
     return [...this.layers.merge(scope, layer => layer.servers)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-      .map(([name, provider]) => ({ name, ...provider.status === undefined ? {} : { state: provider.status() } }))
+      .map(([name, provider]) => ({
+        name, oauth: provider.oauth !== undefined, ...provider.status === undefined ? {} : { state: provider.status() },
+      }))
+  }
+
+  /**
+   * Read the sign-in operations of one server as the viewing scope sees it.
+   * @param server - configured server name.
+   * @param scope - the viewing scope (the agent); omitted uses the global view.
+   * @returns the server's OAuth operations.
+   * @throws {Error} when the server is unavailable in the scope or is not configured with OAuth.
+   */
+  oauth(server: string, scope?: ScopeKey): McpServerOAuth {
+    const oauth = this.layers.merge(scope, layer => layer.servers).get(server)?.oauth
+    if (oauth === undefined) throw new Error(`MCP server "${server}" does not use OAuth in this scope`)
+    return oauth
+  }
+
+  /**
+   * Offer a one-shot connection test, used by connector pages before a server is added. The first live offer answers.
+   * @param prober - connects with a draft configuration and reports what it found.
+   * @returns the disposer that withdraws the offer.
+   */
+  registerProber(prober: McpProber): () => void {
+    const dispose = this.ctx.effect(function* (this: McpResourceRuntime) {
+      this.probers.add(prober)
+      yield () => { this.probers.delete(prober) }
+    }.bind(this), 'mcpResources.registerProber()')
+    return () => void dispose()
+  }
+
+  /**
+   * Test a draft server configuration with the first live prober.
+   * @param config - the MCP client plugin configuration to try; the prober validates it.
+   * @returns the prober's result.
+   * @throws {Error} when no MCP client plugin is loaded to answer.
+   */
+  async test(config: unknown): Promise<JsonValue> {
+    const [prober] = this.probers
+    if (prober === undefined) throw new Error('No MCP client is loaded to test a connection')
+    return await prober(config)
   }
 
   /**

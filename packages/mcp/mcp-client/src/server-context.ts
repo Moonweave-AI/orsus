@@ -5,7 +5,8 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { McpResourceProvider } from '@moonweaveai/dsh-mcp-resources'
+import type { McpResourceProvider, McpServerOAuth } from '@moonweaveai/dsh-mcp-resources'
+import { beginMcpOAuth, completeMcpOAuth, mcpOAuthStatus, revokeMcpOAuth, type McpOAuthOptions } from './oauth.ts'
 import type {} from '@moonweaveai/dsh-system-prompt'
 
 /** Connection-owned values used by the resource and prompt consumers. */
@@ -24,10 +25,12 @@ export interface ServerContext {
  * @param ctx - server plugin's registration scope and effect owner.
  * @param server - configured server identity.
  * @param connection - live resource operations and successful instruction snapshot.
+ * @param oauth - sign-in options when the server uses OAuth; the connector page then drives the sign-in.
  */
-export function registerServerContext(ctx: Context, server: string, connection: ServerContext): void {
+export function registerServerContext(ctx: Context, server: string, connection: ServerContext, oauth?: McpOAuthOptions): void {
   ctx.inject(['mcpResources'], (inner) => {
-    inner.mcpResources.register(server, connection.resources)
+    const provider = oauth === undefined ? connection.resources : { ...connection.resources, oauth: oauthOperations(oauth) }
+    inner.mcpResources.register(server, provider)
   })
   ctx.inject(['systemPrompt'], (inner) => {
     inner.systemPrompt.section({
@@ -37,4 +40,14 @@ export function registerServerContext(ctx: Context, server: string, connection: 
       text: () => connection.instructions(),
     })
   })
+}
+
+/** The sign-in operations a connector page drives, bound to one server's options. */
+function oauthOperations(options: McpOAuthOptions): McpServerOAuth {
+  return {
+    begin: () => beginMcpOAuth(options),
+    complete: callback => completeMcpOAuth(options, callback),
+    status: () => mcpOAuthStatus(options.store),
+    revoke: () => revokeMcpOAuth(options),
+  }
 }
