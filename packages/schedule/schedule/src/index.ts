@@ -1,4 +1,5 @@
 /** Host-wide durable reminders and shared human/model management. */
+import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import { Context, Service } from '@moonweaveai/cordis'
@@ -19,7 +20,7 @@ import {
 import type {
   DeliveryRetentionBounds, ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleDeleteRequest, ScheduleDeleteResult,
   ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleFormCreateRequest, ScheduleListRequest, SchedulePauseRequest,
-  SchedulePauseResult, ScheduleRecord, ScheduleRunNowRequest, ScheduleRunNowResult, ScheduleTrashRequest,
+  SchedulePauseResult, ScheduleRecord, ScheduleReminderTargets, ScheduleRunNowRequest, ScheduleRunNowResult, ScheduleTrashRequest,
   ScheduleUpdateRequest, ScheduleUpdateResult, SubagentSessionError,
 } from './types.ts'
 
@@ -246,7 +247,7 @@ export class ScheduleService extends TypertRemoteService {
   async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord> {
     if (principalOf(this.ctx.invocation) !== undefined) throw formUnavailable()
     try {
-      return await this.createTask(request.sessionId, { ...request.schedule, review_required: false }, signal, true)
+      return await this.createTask(request.sessionId, { ...request.schedule, review_required: false }, signal, true, request.reminder)
     } catch (error) {
       if (error instanceof ScheduleInputError) throw new RemoteError('gateway/bad-request', error.message, {})
       throw error
@@ -254,7 +255,7 @@ export class ScheduleService extends TypertRemoteService {
   }
 
   private async createTask(
-    sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal, fromForm = false,
+    sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal, fromForm = false, reminder?: ScheduleReminderTargets,
   ): Promise<ScheduleRecord> {
     if (Number(request.at !== undefined) + Number(request.after_seconds !== undefined)
       + Number(request.every_seconds !== undefined) + Number(request.daily !== undefined)
@@ -289,6 +290,7 @@ export class ScheduleService extends TypertRemoteService {
       await domain.table('tasks').put(id, {
         sessionId, record, status: 'active', deliveryHistory: { records: [], earlierRecordsUnavailable: false },
         ...(awaitingReview ? { paused: true, reviewRequired: true } : {}),
+        ...(reminder === undefined ? {} : { reminder: checkedReminder(reminder) }),
       })
       this.emitChanged()
       this.runtime?.requestDrive()
@@ -339,6 +341,7 @@ export class ScheduleService extends TypertRemoteService {
           ...(task.manualRun === undefined ? {} : { manualRun: task.manualRun }),
           ...(task.paused === undefined ? {} : { paused: task.paused }),
           ...(task.reviewRequired === undefined ? {} : { reviewRequired: task.reviewRequired }),
+          ...(task.reminder === undefined ? {} : { reminder: task.reminder }),
           ...(task.lastDelivery === undefined ? {} : { lastDelivery: task.lastDelivery }),
           ...(recentDeliveries === undefined || recentDeliveries.length === 0 ? {} : { recentDeliveries }),
         }
@@ -496,7 +499,9 @@ export class ScheduleService extends TypertRemoteService {
       this.emitChanged()
       try {
         const delivered = await this.runtime.deliverNow(admitted)
-        await tasks.put(request.id, { ...delivered, manualRun: { requestId: request.requestId, state: 'delivered' } })
+        const settled: ScheduleTask = { ...delivered, manualRun: { requestId: request.requestId, state: 'delivered' } }
+        await tasks.put(request.id, settled)
+        this.runtime.announce(settled)
         this.emitChanged()
         return { state: 'delivered' }
       } catch (error) {
@@ -536,11 +541,15 @@ export class ScheduleService extends TypertRemoteService {
       }
       if (current.status === 'inactive') return { id: request.id, updated: false, code: 'schedule_ended' }
       const result = resolveScheduleUpdate(current.record, request.expected, request.change, Date.now(), request)
-      if (!('record' in result) || !result.updated) return result
-      await tasks.put(request.id, { ...current, record: result.record })
+      if (!('record' in result)) return result
+      const { reminder: kept, ...rest } = current
+      const reminder = request.reminder === undefined ? kept : request.reminder === null ? undefined : checkedReminder(request.reminder)
+      const reminderChanged = !isDeepStrictEqual(reminder, kept)
+      if (!result.updated && !reminderChanged) return result
+      await tasks.put(request.id, { ...rest, record: result.record, ...(reminder === undefined ? {} : { reminder }) })
       this.emitChanged()
       this.runtime?.requestDrive()
-      return result
+      return { ...result, updated: true }
     })
   }
 
@@ -645,6 +654,20 @@ export class ScheduleService extends TypertRemoteService {
 }
 
 export default ScheduleService
+
+/**
+ * Validate the Inbox recipients a caller supplied over RPC.
+ * @param reminder - Untrusted sender and recipients.
+ * @returns the same value when the sender and one to one hundred recipients are non-blank and recipients are unique.
+ * @throws ScheduleInputError when the sender or a recipient is blank, the count is out of range, or a recipient repeats.
+ */
+function checkedReminder(reminder: ScheduleReminderTargets): ScheduleReminderTargets {
+  const valid = typeof reminder.from === 'string' && reminder.from.trim() !== '' && Array.isArray(reminder.to)
+    && reminder.to.length >= 1 && reminder.to.length <= 100 && new Set(reminder.to).size === reminder.to.length
+    && reminder.to.every(member => typeof member === 'string' && member.trim() !== '')
+  if (!valid) throw new ScheduleInputError('invalid_rule', 'Reminder recipients need a sender and one to one hundred distinct members.')
+  return reminder
+}
 
 function formUnavailable(): RemoteError<'schedule/form-unavailable'> {
   return new RemoteError('schedule/form-unavailable', 'Choose an available conversation to schedule a reminder.', {})

@@ -97,6 +97,23 @@ export class ScheduleRuntime {
     return { ...next, ...appendDelivery(task, { scheduledAt, ...receipt }, this.retention) }
   }
 
+  /**
+   * Announce an acknowledged delivery to Inbox consumers. Tasks without recipients announce nothing.
+   * A throwing listener is logged and never fails the delivery that already committed.
+   * @param task - the committed task whose `lastDelivery` is the delivery to announce.
+   */
+  announce(task: ScheduleTask): void {
+    const { reminder, lastDelivery } = task
+    if (reminder === undefined || lastDelivery === undefined) return
+    try {
+      this.ctx.emit('schedule/reminder-delivered', {
+        id: task.record.id, sessionId: task.sessionId, title: task.record.title, prompt: task.record.prompt, ...lastDelivery, reminder,
+      })
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`schedule: schedule/reminder-delivered listener failed: ${String(error)}`)
+    }
+  }
+
   private async enqueue(agent: Agent, text: string): Promise<Omit<ScheduleDeliveryReceipt, 'scheduledAt'>> {
     const message = createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'schedule' } })
     agent.followup(message)
@@ -145,20 +162,24 @@ export class ScheduleRuntime {
           : renderReminderFraming(task.record)
         const receipt = await this.enqueue(resolved.agent, text)
         if (!isRecurringScheduleRecord(task.record)) {
-          await this.commit({
+          const delivered: ScheduleTask = {
             ...task, status: 'inactive',
             ...appendDelivery(task, { scheduledAt: task.record.scheduledAt, ...receipt }, this.retention),
-          })
+          }
+          await this.commit(delivered)
           committed.add(task.record.id)
+          this.announce(delivered)
         }
         for (const { task: member, occurrence } of occurrences) {
-          await this.commit({
+          const delivered: ScheduleTask = {
             ...member,
             record: { ...member.record, scheduledAt: occurrence.nextScheduledAt ?? occurrence.occurrenceAt },
             status: occurrence.nextScheduledAt === undefined ? 'inactive' : 'active',
             ...appendDelivery(member, { scheduledAt: occurrence.occurrenceAt, ...receipt }, this.retention),
-          })
+          }
+          await this.commit(delivered)
           committed.add(member.record.id)
+          this.announce(delivered)
         }
       } catch (error: unknown) {
         // Successful commits and targets made future by clock rollback keep their timer obligation.

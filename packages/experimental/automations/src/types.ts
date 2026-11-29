@@ -6,6 +6,7 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { CronSchedule, IntervalSchedule, WeeklySchedule } from './next-fire.ts'
 
 export type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
@@ -66,7 +67,17 @@ export type AutomationTrigger =
   | { readonly kind: 'form.submitted'; readonly formPageId?: string | undefined }
   | { readonly kind: 'signal'; readonly entity?: string | undefined }
   | { readonly kind: 'webhook'; readonly hook: string }
-  | { readonly kind: 'schedule'; readonly everyMinutes: number }
+  | ({ readonly kind: 'schedule' } & (IntervalSchedule | WeeklySchedule | CronSchedule))
+
+/** What happens when a rule starts while an earlier run of it is still active. */
+export const OVERLAP_POLICIES = ['allow', 'skip', 'queue', 'cancel'] as const
+
+/**
+ * Overlap policy of a rule. `allow` starts the run at once. `skip` records the new run as skipped. `queue` starts it
+ * after earlier runs of the rule finish. `cancel` stops the earlier runs, then starts the new one. A run is active
+ * while it dispatches actions or waits for an external-action approval.
+ */
+export type OverlapPolicy = (typeof OVERLAP_POLICIES)[number]
 
 /** Comparison operators of a property condition. */
 export const PROPERTY_OPS = ['eq', 'neq', 'contains', 'gt', 'gte', 'lt', 'lte', 'empty', 'not-empty'] as const
@@ -200,6 +211,8 @@ export interface AutomationRule {
   readonly externalApproval?: ExternalApproval | undefined
   /** Team or channel the rule is bound to. */
   readonly binding?: AutomationBinding | undefined
+  /** Overlap policy. Absent means `allow`. */
+  readonly overlap?: OverlapPolicy | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number
   /** Epoch milliseconds. */
@@ -224,6 +237,8 @@ export interface NewAutomationRule {
   readonly enabled?: boolean | undefined
   /** Team or channel the new rule is bound to. */
   readonly binding?: AutomationBinding | undefined
+  /** Overlap policy; defaults to `allow`. */
+  readonly overlap?: OverlapPolicy | undefined
 }
 
 /** Fields of a rule that {@link AutomationsService.update} replaces. `scopePage` and `authorizer` never change. */
@@ -235,6 +250,8 @@ export interface AutomationRulePatch {
   readonly enabled?: boolean | undefined
   /** `null` removes the stored binding; undefined keeps it. */
   readonly binding?: AutomationBinding | null | undefined
+  /** Replaces the overlap policy; undefined keeps it. */
+  readonly overlap?: OverlapPolicy | undefined
 }
 
 /** Who changes a rule and whether they approve its external actions. */
@@ -282,10 +299,16 @@ export interface ActionReceipt {
   readonly detail?: string | undefined
   /** Inbox item that holds an external action until its authorizer approves it. */
   readonly inboxItem?: string | undefined
+  /** Milliseconds the action took, from dispatch to receipt. */
+  readonly durationMs?: number | undefined
+  /** Session the resident activated or joined for an `ask-resident` action. */
+  readonly sessionId?: string | undefined
+  /** Record a `create-record` action created. */
+  readonly createdPageId?: string | undefined
 }
 
 /** Overall result of a run. */
-export type RunOutcome = 'running' | 'succeeded' | 'partial' | 'failed' | 'skipped' | 'denied' | 'pending-approval'
+export type RunOutcome = 'running' | 'succeeded' | 'partial' | 'failed' | 'skipped' | 'denied' | 'pending-approval' | 'cancelled'
 
 /** One dispatch of one rule for one event. */
 export interface AutomationRun {
@@ -300,9 +323,31 @@ export interface AutomationRun {
   /** Epoch milliseconds; absent while external actions wait for approval. */
   readonly finishedAt?: number | undefined
   readonly outcome: RunOutcome
-  /** Why the run was skipped or denied. */
+  /** Why the run was skipped, denied, or cancelled. */
   readonly reason?: string | undefined
+  /** Principal who started the run with `runNow`; absent for runs an event started. */
+  readonly manualBy?: PrincipalId | undefined
   readonly receipts: readonly ActionReceipt[]
+}
+
+/** What a member confirms before {@link AutomationsService.runNow} starts a run. */
+export interface RunNowPreview {
+  /** Revision the preview describes; `runNow` refuses when the rule changed since. */
+  readonly revision: number
+  /** Actions that would run, in order. */
+  readonly wouldRun: readonly AutomationActionKind[]
+  /** Whether an external action would wait for the authorizer's approval. */
+  readonly needsApproval: boolean
+  /** Whether the rule is disabled; `runNow` still runs a disabled rule once. */
+  readonly disabled: boolean
+}
+
+/** The record a rule's run created, so a surface can say "created by automation". */
+export interface AutomationProvenance {
+  readonly ruleId: AutomationId
+  readonly runId: AutomationRunId
+  /** Epoch milliseconds of the run start. */
+  readonly at: number
 }
 
 /** Result of a dry run. Nothing is written, delivered, or sent. */
@@ -567,6 +612,35 @@ export interface AutomationsService {
   ): Promise<readonly AutomationRun[]>
 
   /**
+   * Describe what {@link AutomationsService.runNow} would do, for the confirmation a member sees first.
+   * @param id - stored rule id.
+   * @returns the preview.
+   * @throws AutomationNotFound when no stored rule has the id.
+   */
+  previewRunNow(id: AutomationId): RunNowPreview
+
+  /**
+   * Start one run of a stored rule now, with no trigger match and no conditions. The run goes through the same
+   * authorization, overlap policy, receipts, and approvals as an event run, and records the editor as `manualBy`.
+   * @param id - stored rule id.
+   * @param editor - the starting principal; it must be the authorizer.
+   * @param confirmedRevision - revision the member confirmed in the preview.
+   * @param pageId - record the run is about, for rules whose actions read one.
+   * @returns the stored run.
+   * @throws AutomationNotFound when no stored rule has the id.
+   * @throws AutomationRevisionConflict when the rule changed since the preview.
+   * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+   */
+  runNow(id: AutomationId, editor: AutomationEditor, confirmedRevision: number, pageId?: string): Promise<AutomationRun>
+
+  /**
+   * Find the rule run that created a record.
+   * @param pageId - record page id.
+   * @returns the newest creating run, or undefined when no run created the record.
+   */
+  provenance(pageId: string): AutomationProvenance | undefined
+
+  /**
    * Check what a rule would do for a sample event without writing, delivering, or sending anything.
    * @param id - rule id, stored or legacy.
    * @param event - sample occurrence.
@@ -598,3 +672,8 @@ export interface AutomationsService {
    */
   onRun(listener: AutomationRunListener): () => void
 }
+
+export { CronSyntaxError, cronProblem, firesBetween, nextFire, nextFires, parseCron } from './next-fire.ts'
+export type { CronSchedule, IntervalSchedule, ParsedCron, ScheduleTiming, WeeklySchedule } from './next-fire.ts'
+export { isRecurringTask, ownerAgentRule, recurringTaskRule } from './templates.ts'
+export type { OwnerRuleSpec, RecurringTaskSpec } from './templates.ts'

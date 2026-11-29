@@ -41,6 +41,10 @@ export const scheduleTaskSchema = z.object({
   paused: z.literal(true).optional(),
   reviewRequired: z.literal(true).optional(),
   trashed: z.literal(true).optional(),
+  reminder: z.object({
+    from: z.string().min(1).max(200),
+    to: z.array(z.string().min(1).max(200)).min(1).max(100),
+  }).strict().optional(),
   manualRun: z.object({
     requestId: z.string().min(1).max(80),
     state: z.enum(['unconfirmed', 'delivered']),

@@ -455,3 +455,27 @@ describe('Space port', () => {
     expect(names).toEqual(['mcp__docs__search'])
   })
 })
+
+describe('schedule reminders', () => {
+  const delivery = {
+    id: 'schedule-1', sessionId: 'session-1', title: 'Weekly check-in', prompt: 'Share your update', scheduledAt: '2026-11-16T01:00:00.000Z',
+    deliveredAt: '2026-11-16T01:00:02.000Z', messageId: 'message-1', reminder: { from: 'ada', to: ['bob', 'cy'] },
+  } as never
+
+  it('posts one Inbox reminder to the participants of a delivered task', async () => {
+    const t = await boot()
+    t.ctx.emit('schedule/reminder-delivered', delivery)
+    await vi.waitFor(() => { expect(t.inbox.items.size).toBe(1) })
+    expect([...t.inbox.items.values()][0]).toMatchObject({
+      kind: 'reminder', to: ['bob', 'cy'], from: { kind: 'human', principal: 'ada' }, title: 'Weekly check-in', body: 'Share your update',
+      basis: { trigger: 'schedule:schedule-1:2026-11-16T01:00:00.000Z' },
+    })
+  })
+
+  it('logs a refused post and keeps serving', async () => {
+    const t = await boot()
+    t.inbox.failPost = new Error('inbox closed')
+    t.ctx.emit('schedule/reminder-delivered', delivery)
+    await vi.waitFor(() => { expect(t.reported).toHaveLength(1) })
+  })
+})

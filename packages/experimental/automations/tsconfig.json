@@ -52,6 +52,9 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../schedule/schedule"
     }
   ]
 }

@@ -16,6 +16,7 @@ import type {} from '@moonweaveai/dsh-credentials'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/dsh-schedule'
 import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
@@ -23,6 +24,7 @@ import { createMcpCallExecutor } from './mcp-call.ts'
 import { ruleDomainMigration, ruleDomainSpec, runDomainMigration, runDomainSpec } from './schema.ts'
 import { AutomationsEngine } from './service.ts'
 import { fromMention, fromRecordEvent } from './space-events.ts'
+import { scheduleReminderItem } from './schedule-reminders.ts'
 import { createSpacePort } from './space-port.ts'
 import type { AutomationsService } from './types.ts'
 
@@ -39,6 +41,7 @@ export * from './http-call.ts'
 export * from './mcp-call.ts'
 export * from './space-events.ts'
 export * from './space-port.ts'
+export * from './schedule-reminders.ts'
 export { AutomationsEngine } from './service.ts'
 export type { AutomationsEngineOptions, RuleDomain, RunDomain } from './service.ts'
 
@@ -248,6 +251,9 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     engine.arm()
     yield ctx.on('space/record-event', (event) => { forward(fromRecordEvent(event, ids(), options.clock.now().getTime())) })
     yield ctx.on('space/comment-mentioned', (mention) => { forward(fromMention(mention, ids(), options.clock.now().getTime())) })
+    yield ctx.on('schedule/reminder-delivered', (delivery) => {
+      ctx.humanInbox.post(scheduleReminderItem(delivery)).catch((error: unknown) => { ctx.logger.error(error) })
+    })
     yield ctx.provide('automations', engine)
   }, 'automations.service')
 }

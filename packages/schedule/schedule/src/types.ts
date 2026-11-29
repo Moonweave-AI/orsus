@@ -209,8 +209,32 @@ export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {
   readonly prompt?: string
 }
 
+/** Members an Inbox reminder reaches each time a task is delivered, and the member it is sent in the name of. */
+export interface ScheduleReminderTargets {
+  /** Principal the reminder is attributed to; the member who set the participants. */
+  readonly from: string
+  /** Recipient principals, one to one hundred. */
+  readonly to: readonly string[]
+}
+
+/** One acknowledged delivery of a task that has {@link ScheduleReminderTargets}. */
+export interface ScheduleReminderDelivery {
+  readonly id: ScheduleId
+  readonly sessionId: SessionId
+  readonly title: string
+  /** Instruction that was sent to the Session. */
+  readonly prompt: string
+  /** Nominal occurrence the delivery answers. */
+  readonly scheduledAt: string
+  readonly deliveredAt: string
+  readonly messageId: MessageId
+  readonly reminder: ScheduleReminderTargets
+}
+
 /** Browser-safe retained reminder with its original Session binding. */
 export type ScheduleCatalogEntry = ScheduleRecord & {
+  /** Members who also receive an Inbox reminder on every delivery. */
+  readonly reminder?: ScheduleReminderTargets
   /** Session receiving this reminder when it becomes due. */
   readonly sessionId: SessionId
   /** Inactive reminders remain visible but never schedule another delivery. */
@@ -451,6 +475,8 @@ export interface ScheduleFormCreateRequest {
   readonly sessionId: SessionId
   /** Instruction, name and one timing selector. Saving the form enables the reminder. */
   readonly schedule: Omit<ScheduleCreateRequest, 'review_required'>
+  /** Members who receive an Inbox reminder on every delivery. */
+  readonly reminder?: ScheduleReminderTargets
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {
@@ -488,6 +514,8 @@ export interface ScheduleUpdateRequest extends ScheduleDeleteRequest, ScheduleUp
   readonly expected: ScheduleRecord
   /** New timing; its kind may differ from the stored record's kind, and an omitted value keeps the committed target. */
   readonly change?: ScheduleTimingChange
+  /** Replacement Inbox recipients; `null` stops Inbox reminders and an omitted value keeps them. */
+  readonly reminder?: ScheduleReminderTargets | null
 }
 
 /** Non-mutating compare-and-update outcome: unknown, inactive, or changed since the read. */
@@ -544,5 +572,12 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'schedule/changed'(): void
+
+    /**
+     * A task with Inbox recipients was durably delivered; a consumer posts the Inbox reminder.
+     * @mode emit
+     * @param delivery - the acknowledged delivery and its recipients.
+     */
+    'schedule/reminder-delivered'(delivery: ScheduleReminderDelivery): void
   }
 }
