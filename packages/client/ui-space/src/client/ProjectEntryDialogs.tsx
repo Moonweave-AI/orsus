@@ -1,6 +1,6 @@
 /** Rename, move and delete dialogs for one entry of a linked project folder. */
 import { useId, useState } from 'react'
-import { Button, Input, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, ConfirmDialog, Dialog, Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { ProjectEntryOutcome } from './project-store.ts'
@@ -41,8 +41,8 @@ export function RenameProjectEntry({ target, actions, t, onClose }: {
     else setFailure(outcome.status)
   }
   const name = target.relativePath.split('/').at(-1) ?? target.relativePath
-  return <Modal open title={t('files.renameTitle', { name })} closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) onClose() }}
-    className={css.dialog as string} footer={<>
+  return <Dialog title={t('files.renameTitle', { name })} closeLabel={t('confirm.cancel')} size="md"
+    onClose={() => { if (!busy) onClose() }} footer={<>
       <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>{t('confirm.cancel')}</Button>
       <Button size="sm" variant="primary" type="submit" form={formId} disabled={busy || next === '' || next === target.relativePath}>
         {t(busy ? 'files.renaming' : 'files.renameConfirm')}</Button>
@@ -54,7 +54,7 @@ export function RenameProjectEntry({ target, actions, t, onClose }: {
       <p id={`${formId}:hint`} className={css.hint}>{t('files.renameHint')}</p>
       {failure === null ? null : <p role="alert" className={css.error}>{t(`files.entry.${failure}`)}</p>}
     </form>
-  </Modal>
+  </Dialog>
 }
 
 /**
@@ -80,15 +80,10 @@ export function DeleteProjectEntry({ target, actions, t, onClose }: {
     else setFailure(outcome.status)
   }
   const name = target.relativePath.split('/').at(-1) ?? target.relativePath
-  return <Modal open title={t('files.deleteTitle', { name })} closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) onClose() }}
-    className={css.dialog as string} footer={<>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>{t('confirm.cancel')}</Button>
-      <Button size="sm" variant="primary" disabled={busy} onClick={() => { void submit() }}>
-        {t(busy ? 'files.deleting' : 'files.deleteConfirm')}</Button>
-    </>}>
-    <div className={css.form}>
-      <p className={css.hint}>{t(target.kind === 'directory' ? 'files.deleteDirectory' : 'files.deleteFile')}</p>
-      {failure === null ? null : <p role="alert" className={css.error}>{t(`files.entry.${failure}`)}</p>}
-    </div>
-  </Modal>
+  return <ConfirmDialog title={t('files.deleteTitle', { name })} closeLabel={t('confirm.cancel')} cancelLabel={t('confirm.cancel')}
+    confirmLabel={t(busy ? 'files.deleting' : 'files.deleteConfirm')} danger={false}
+    onConfirm={() => { void submit() }} onClose={() => { if (!busy) onClose() }}>
+    <p className={css.hint}>{t(target.kind === 'directory' ? 'files.deleteDirectory' : 'files.deleteFile')}</p>
+    {failure === null ? null : <p role="alert" className={css.error}>{t(`files.entry.${failure}`)}</p>}
+  </ConfirmDialog>
 }
