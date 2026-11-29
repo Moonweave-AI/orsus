@@ -170,7 +170,7 @@ export const Config = z.union([
       redirectUrl: z.string().required(),
       scope: z.string(),
       clientName: z.string(),
-    }),
+    }).default(undefined as never),
     toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
     failOnStartupError: z.boolean().default(false),
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
