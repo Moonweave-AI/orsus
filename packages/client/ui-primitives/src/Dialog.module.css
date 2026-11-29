@@ -143,6 +143,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-field);
   font-size: 11px;
 }

@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { packageStylesheets, parseRules, varReferences } from './stylesheet-scan.ts'
 
-const base = readFileSync(fileURLToPath(new URL('../src/styles/base.css', import.meta.url)), 'utf8')
-const tokens = new Set(parseRules(base).flatMap(rule => rule.declarations)
+const themeSheets = ['base.css', 'tokens.css']
+  .map(name => readFileSync(fileURLToPath(new URL(`../src/styles/${name}`, import.meta.url)), 'utf8'))
+const tokens = new Set(themeSheets.flatMap(sheet => parseRules(sheet)).flatMap(rule => rule.declarations)
   .filter(([name]) => name.startsWith('--dsw-radius-')).map(([name]) => name))
 // Navigation markers and the 10px switch track are drawings, not control containers.
 const drawings = new Map([

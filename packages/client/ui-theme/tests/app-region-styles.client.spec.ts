@@ -141,11 +141,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
   },
   {
     file: WORK_PAGES,
-    selector: '.header',
-    markup: WORK_MARKUP,
-  },
-  {
-    file: WORK_PAGES,
     selector: '.detailHeader',
     markup: WORK_MARKUP,
   },
