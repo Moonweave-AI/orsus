@@ -141,9 +141,9 @@ interface WorkspaceRestorePoint {
   seq: number
   /** The turn whose start the point captured; for `before-restore`, the latest turn when the restore ran. */
   turn: number
-  /** `turn-start` was taken when a turn began; `before-restore` was saved automatically by a restore, so that restore can itself be reverted. */
+  /** `turn-start` was taken when a turn began; `before-restore` was saved by a restore, so that restore can itself be reverted. */
   kind: WorkspaceRestorePointKind
-  /** Last log event the captured state includes; a fork cut at this sequence branches from the same point. Absent when no event precedes it. */
+  /** Last log event the captured state includes; a fork cut here branches from the same point. Absent when no event precedes it. */
   cutSeq?: number
 }
 ```
@@ -216,7 +216,8 @@ interface WorkspaceChanges {
    * @param authority - who authorizes the restore.
    * @param signal - cancels the restore between files; files already rewritten stay rewritten.
    * @returns the restore, or the reason it was refused.
-   * @throws when git or a file write fails; the log then holds no `workspace/restored` event, and the saved `before-restore` point can restore the earlier state.
+   * @throws when git or a file write fails; the log then holds no `workspace/restored` event, and the saved
+   *   `before-restore` point can restore the earlier state.
    */
   restore(sessionId: SessionId, point: number, authority: WorkspaceRestoreAuthority, signal: AbortSignal): Promise<WorkspaceRestoreResult>
 }

@@ -1977,6 +1977,31 @@
       "source": "packages/credentials/credentials/src/types.ts"
     },
     {
+      "doc": "docs/subsystems/credentials.md",
+      "symbol": "CredentialConsumer",
+      "source": "packages/credentials/credentials/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/credentials.md",
+      "symbol": "CredentialUsage",
+      "source": "packages/credentials/credentials/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/credentials.md",
+      "symbol": "CredentialChange",
+      "source": "packages/credentials/credentials/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/credentials.md",
+      "symbol": "CredentialCascadeReceipt",
+      "source": "packages/credentials/credentials/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/credentials.md",
+      "symbol": "CredentialUsageReporter",
+      "source": "packages/credentials/credentials/src/index.ts"
+    },
+    {
       "doc": "docs/subsystems/llm-streaming.md",
       "symbol": "LlmConfigurableProvider",
       "source": "packages/llm/llm/src/types.ts"

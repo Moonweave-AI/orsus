@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-credentials-local` 把 API 密钥和其他机密保存在 harness home 下的私有文件中。你可以通过配置界面保存凭据，也可以直接编辑文件；变更会自动重载，保存的值也会跨重启保留。凭据查找采用固定优先级：存储文件优先，其次是启动环境、项目 `.env` 和 harness home 的 `.env`；新保存的值会立即覆盖环境中的旧值。只有你的 OS 用户能读取该文件，但 agent（智能体）的工具进程以同一用户身份运行，因此该存储无法向 agent 隔离机密。设置 `storage: keychain` 后，新的机密改存入操作系统钥匙串，文件只保留其名称。
+`dsh-credentials-local` 把 API 密钥和其他机密保存在 harness home 下的私有文件中。可在配置界面保存凭据或直接编辑文件；变更会自动重载。查找优先级固定：存储文件，其次是启动环境、项目 `.env` 和 harness home 的 `.env`，因此新保存的值会覆盖环境中的旧值。只有你的 OS 用户能读取该文件，但 agent（智能体）的工具进程以该用户身份运行，因此无法向 agent 隔离机密。设置 `storage: keychain` 后，新的机密改存入操作系统钥匙串，文件只保留其名称。
 
 ## 目录
 

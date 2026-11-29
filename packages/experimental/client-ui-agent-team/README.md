@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds an Agent Teams panel to the Web conversation, where a user can inspect the current roster, inspect the shared task board, and navigate into a teammate's conversation. The panel opens from the command palette entry "Agent Team"; there is no header button. It reads the Lead Session's `agentTeam` projection from the shared Session store, where Host projection frames keep it current without a refresh control, and keeps ordinary child-history navigation on the stable addressed-subagent path. Choose it through the published experimental Agent Teams bundle. The browser projection does not extend the stable API Proxy, store Team state, or register model-facing input.
+This package adds an Agent Teams panel to the Web conversation, where a user can inspect the current roster and the shared task board and navigate into a teammate's conversation. The panel opens from the command palette entry "Agent Team"; there is no header button. It reads the Lead Session's `agentTeam` projection from the shared Session store, where Host projection frames keep it current without a refresh control, and keeps child-history navigation on the stable addressed-subagent path. Choose it through the experimental Agent Teams bundle. It does not extend the stable API Proxy, store Team state, or register model-facing input.
 
 ## Table of Contents
 

@@ -169,6 +169,14 @@
     - id: account-controller
       name: '@moonweaveai/dsh-api-account-controller'
 
+    # Per-member preferences back the Settings pages; the reply-language
+    # context turns the saved reply language into one system-prompt section.
+    - id: member-preferences
+      name: '@moonweaveai/dsh-member-preferences'
+
+    - id: reply-language
+      name: '@moonweaveai/dsh-reply-language'
+
     - id: settings-controller
       name: '@moonweaveai/dsh-api-settings-controller'
 

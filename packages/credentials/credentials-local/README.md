@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. You can save credentials through the configuration UI or edit the file directly; changes reload automatically and saved values survive restarts. Credential lookup follows a fixed precedence: the stored file wins, followed by the launch environment, the project's `.env`, and the harness-home `.env`; a newly saved value immediately overrides older environment values. Only your OS user can read the file, but agent tool processes run as that same user, so this store cannot isolate secrets from the agent. With `storage: keychain` new secrets go to the operating system keychain instead, and the file keeps only their names.
+`dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. Save credentials in the configuration UI or edit the file directly; changes reload automatically. Lookup precedence is fixed: the stored file, then the launch environment, the project's `.env`, and the harness-home `.env`, so a newly saved value overrides older environment values. The file is readable only by your OS user, but agent tool processes run as that user, so it cannot isolate secrets from the agent. With `storage: keychain`, new secrets go to the operating system keychain and the file keeps only their names.
 
 ## Table of Contents
 

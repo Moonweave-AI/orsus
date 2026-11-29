@@ -15,6 +15,8 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [源码地图](#source-map)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
 -----
@@ -36,6 +38,26 @@ kind: "package-reference"
 | [`src/schema.ts`](src/schema.ts) | 存储域与 zod 模式。 |
 | [`src/types.ts`](src/types.ts) | 公开的值类型与补丁类型。 |
 | [`src/quiet-hours.ts`](src/quiet-hours.ts) | 免打扰时段判断。 |
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+间接通过 reply-language 上下文，它把已保存的回复语言渲染进系统提示词。
+
+#### KV Cache 影响
+
+本包自身不向请求添加内容；回复语言变化时，由使用方上下文改变系统提示词。
+
+## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **自定义主题有上限**——每位成员最多 50 个名称唯一的主题，超出后保存失败。
+- **整条记录冲突**——过期版本号以 `conflict` 失败，调用方需重新读取；服务不会合并并发编辑。
+
+-----
 
 <a id="dev-note"></a>
 ### 开发备注

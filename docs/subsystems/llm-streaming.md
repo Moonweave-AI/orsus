@@ -512,6 +512,11 @@ interface LlmConfigurableProvider {
   baseURLEnv?: readonly string[]
   /** Authentication the adapter performs when the profile names no credential reference; absent when it reports none. */
   nativeAuth?: LlmNativeAuth
+  /**
+   * Credential references the route's stored profile names, so credential usage and removal impact can list this
+   * route as a dependent of each. Absent when the profile names none or the adapter does not report them.
+   */
+  credentialRefs?: readonly string[]
   /** Configuration diagnostic for repair; unaffected models may remain serviceable. */
   error?: string
 }

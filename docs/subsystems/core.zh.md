@@ -332,7 +332,11 @@ pre-step 决策使用与持久 user-role 输入相同、带标识的 `UserMessag
 ```ts type-equiv
 /** Whether and with which messages the loop enters a proposed step. */
 type PreStepDecision =
-  | { kind: 'reject' }
+  | {
+    kind: 'reject'
+    /** Stable machine code recorded on the blocked `turn/end`; absent when the rejecting plugin gives none. */
+    code?: string
+  }
   | {
     kind: 'enter'
     messages: UserMessage[]

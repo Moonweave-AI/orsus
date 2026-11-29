@@ -19,7 +19,7 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
-| `@moonweaveai/dsh-cantilune-tools` | `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `可信 Cantilune 应用操作`, `所属 Agent` | `tool/call`, `tool/result`, `已授权 Cantilune 聚合及原生执行引用` | - | 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。 |
+| `@moonweaveai/dsh-cantilune-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `可信 Cantilune 应用操作`, `所属 Agent` | `tool/call`, `tool/result`, `已授权 Cantilune 聚合及原生执行引用` | - | 四组按 Agent 限定的工具暴露语义操作及原生工作流程指引。Host 提供经过认证并检查当前 ACL 的应用操作。写操作的请求标识和修订属于各自领域聚合；工具绝不接受模型传入的操作者或角色。 |
 | `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `所有者发起的会话` | `tool/call`, `tool/result` | - | 受保护内容需要所有者的一次性授权。采集器在返回内容前再次核验账号和会话。 |
 | `@moonweaveai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@moonweaveai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
@@ -61,6 +61,35 @@
 <a id="moonweaveaidsh-cantilune-tools"></a>
 
 ## `@moonweaveai/dsh-cantilune-tools`
+
+### `canti_activity_undo`
+
+通过运行其存储的逆操作，撤销活动日志中记录的一次常规操作。目标在该操作之后已变更时以“changed since”拒绝，此时不写入任何内容。传入活动行 id；requestId 使重试持久化。敏感操作和没有存储逆操作的操作无法撤销。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "spaceId": {
+      "type": "string"
+    },
+    "activityId": {
+      "type": "string"
+    },
+    "requestId": {
+      "type": "string",
+      "description": "Stable idempotency key; reuse only with identical arguments."
+    }
+  },
+  "required": [
+    "spaceId",
+    "activityId",
+    "requestId"
+  ]
+}
+```
+
+Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
 
 ### `canti_agent_control`
 
@@ -4575,7 +4604,7 @@
 
 ### `plugin_manager`
 
-列出当前 profile 中的插件或组合包，启用或禁用它们，安装组合包或移除已安装的组合包。每项操作都要求 danger-full-access 权限或本次调用的批准。批准不改变会话权限模式。变更影响该 profile 的所有会话。先列出条目以获取准确标识。包安装可能运行已获批准的构建脚本。支持热更新的 profile 立即应用变更，包括已安装包的升级；未直接应用的变更结果带有 nextStep，说明下一步要做什么或告诉用户什么。不兼容的 DSH peer 依赖会阻止安装和激活。版本豁免可能导致崩溃和数据丢失：授权前必须警告用户，并获得用户对精确插件版本与运行时版本组合的明确许可。
+列出当前 profile 中的插件或组合包，列出插件注册的工具及其读写效果，把已安装组合包声明的权限与更新目标比较（review_update），启用或禁用它们，安装组合包或移除已安装的组合包。每项操作都要求 danger-full-access 权限或本次调用的批准。批准不改变会话权限模式。变更影响该 profile 的所有会话。先列出条目以获取准确标识。包安装可能运行已获批准的构建脚本。支持热更新的 profile 立即应用变更，包括已安装包的升级；未直接应用的变更结果带有 nextStep，说明下一步要做什么或告诉用户什么。不满足的 DSH 版本要求（engines.dsh，否则为 DSH peer 依赖）会阻止安装和激活。版本豁免可能导致崩溃和数据丢失：授权前必须警告用户，并获得用户对精确插件版本与运行时版本组合的明确许可。
 
 ```json
 {
@@ -4592,7 +4621,9 @@
         "install_bundle",
         "remove_bundle",
         "list_version_exemptions",
-        "set_version_exemption"
+        "set_version_exemption",
+        "list_plugin_tools",
+        "review_update"
       ]
     },
     "target": {

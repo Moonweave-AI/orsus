@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin serves a Web Goals panel, a Host work metrics service, an Automations page rule provider, and one owner-only settings card. Goals reads the objective tree and key results, and shows each goal with its owner, contributors, linked projects, dates, and days left. `ctx.workMetrics` is the one Host source of the pending-decision, due-task, running-agent, and goal-progress counts. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `automationsPage`, and `appCenterPage`, and provides `ctx.workMetrics`.
+This plugin serves a Web Goals panel, a Host work metrics service, an Automations page rule provider, and one owner-only settings card. Goals shows each goal with its owner, contributors, linked projects, dates, and days left. `ctx.workMetrics` is the one Host source of the pending-decision, due-task, running-agent, and goal-progress counts. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and external-field owners. Page reads recheck Space access, and the app center rechecks the local Host owner.
 
 ## Table of Contents
 

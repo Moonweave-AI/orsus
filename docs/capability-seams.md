@@ -104,6 +104,16 @@ flowchart LR
   pkg_api_settings_controller["api-settings-controller"]
   svc_credentialsController["ctx.credentialsController<br/>Host credential-surface Remote controller"]
   svc_settingsController["ctx.settingsController<br/>Host settings-surface Remote controller"]
+  pkg_member_preferences["member-preferences"]
+  svc_memberPreferences["ctx.memberPreferences<br/>Per-member preference service"]
+  svc_memberPreferencesController["ctx.memberPreferencesController<br/>Host member-preference Remote controller"]
+  svc_pluginConfigController["ctx.pluginConfigController<br/>Host plugin-configuration Remote controller"]
+  svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
+  pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
+  svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
+  pkg_experimental_autonomy["experimental-autonomy"]
+  svc_autonomyAllowances["ctx.autonomyAllowances<br/>Autonomy allowance service"]
+  svc_autonomyAllowanceController["ctx.autonomyAllowanceController<br/>Autonomy allowance Remote controller"]
   pkg_api_workspace_files["api-workspace-files"]
   svc_workspaceFiles["ctx.workspaceFiles<br/>Host workspace file Remote service"]
   pkg_workspace_changes["workspace-changes"]
@@ -351,7 +361,6 @@ flowchart LR
   svc_orgGovernance["ctx.orgGovernance<br/>Organization governance Remote controller"]
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
-  pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
@@ -361,7 +370,6 @@ flowchart LR
   svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
-  pkg_experimental_autonomy["experimental-autonomy"]
   svc_autonomyCaps["ctx.autonomyCaps<br/>Autonomy ceiling controls"]
   svc_residentControls["ctx.residentControls<br/>Resident thread controls"]
   svc_autonomy["ctx.autonomy<br/>Resident tool authorization"]
@@ -383,6 +391,9 @@ flowchart LR
   pkg_api_session_controller --> svc_sessionFileReferences
   pkg_api_session_controller --> svc_sessionSkillCatalog
   pkg_api_settings_controller --> svc_credentialsController
+  pkg_api_settings_controller --> svc_mcpController
+  pkg_api_settings_controller --> svc_memberPreferencesController
+  pkg_api_settings_controller --> svc_pluginConfigController
   pkg_api_settings_controller --> svc_settingsController
   pkg_api_space_controller --> svc_nativeProjectRuns
   pkg_api_space_controller --> svc_nativeReviews
@@ -429,6 +440,8 @@ flowchart LR
   pkg_experimental_api_speech_to_text --> svc_speechController
   pkg_experimental_automations --> svc_automations
   pkg_experimental_autonomy --> svc_autonomy
+  pkg_experimental_autonomy --> svc_autonomyAllowanceController
+  pkg_experimental_autonomy --> svc_autonomyAllowances
   pkg_experimental_autonomy --> svc_autonomyCaps
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
   pkg_experimental_browser_use_playwright_mcp --> svc_browserUse
@@ -459,6 +472,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
+  pkg_experimental_resident_profile_controller --> svc_agentLifecycle
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
@@ -498,6 +512,7 @@ flowchart LR
   pkg_lsp_stdio --> svc_lsp
   pkg_mcp_client --> svc_mcpResources
   pkg_mcp_resources --> svc_mcpResources
+  pkg_member_preferences --> svc_memberPreferences
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
@@ -803,6 +818,13 @@ flowchart LR
 | `ctx.jobController` | `core` | [`api-job-controller`](../packages/api/job-controller) | - | - | - | Streams one background job's observation record over the generated Remote namespace; the roster stays on the session control stream. |
 | `ctx.credentialsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the credential-reference seam onto the generated Remote namespace: batch fan-out, view projection, and refusal mapping live here, not on the seam Definition. |
 | `ctx.settingsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the user-settings seam onto the generated Remote namespace: the read is always redacted and every refusal is classified here, not on the seam Definition. |
+| `ctx.memberPreferences` | `core` | [`member-preferences`](../packages/settings/member-preferences) | - | - | - | Stores one revision-checked preference record per member in its own storage domain and emits member-preferences/changed after each committed write. |
+| `ctx.memberPreferencesController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the member-preference service onto the generated Remote namespace and maps revision conflicts to refusals. |
+| `ctx.pluginConfigController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Reads and writes plugin configuration rows over the generated Remote namespace for the configuration page. |
+| `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists configured MCP servers, reports their connection state, and starts sign-in and reconnect over the generated Remote namespace. |
+| `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Creates, configures, retires, and restores resident agents inside the caller's grants; every agent is a resident and the Space agent record projects from it. |
+| `ctx.autonomyAllowances` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Stores time-limited allowances granted for one use, one session, or one hour; each use is logged and a member can revoke it. |
+| `ctx.autonomyAllowanceController` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Serves allowance creation, listing, and revocation to human members over the generated Remote namespace. |
 | `ctx.workspaceFiles` | `core` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | Serves stat, paged text, byte windows, directory listings, and the change feed for files inside a Session's workspace root, confined by lstat, containment, and a stat re-check. |
 | `ctx.workspaceChanges` | `core` | [`workspace-changes`](../packages/deliverables/workspace-changes) | - | - | - | Serves the summary each workspace/changes event announced and each listed file's turn-start and turn-end comparison, by Session and event sequence, until that Session is disposed; the log carries only the turn. |
 | `ctx.terminalController` | `core` | [`api-terminal-controller`](../packages/api/terminal-controller) | - | - | - | Owns user terminal processes, default shell resolution and bounded screen recovery through the subprocess provider and typed Remote transport. |

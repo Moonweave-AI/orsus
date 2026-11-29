@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包向 Web 会话添加 Agent Teams 面板，让用户检查当前 roster、查看共享任务板并导航到 teammate 会话。面板从命令面板的“智能体团队”条目打开，没有页头按钮。它从共享 Session store 读取 Lead Session 的 `agentTeam` 投影，Host 投影 frame 使其保持最新而无需刷新控件，并让普通 child history 导航保持在稳定的 addressed-subagent 路径上。通过已发布的实验性 Agent Teams bundle 选用。浏览器投影不扩展稳定 API Proxy、不存储 Team 状态，也不注册面向模型的输入。
+本包向 Web 会话添加 Agent Teams 面板，让用户检查当前 roster 和共享任务板，并导航到 teammate 会话。面板从命令面板的“智能体团队”条目打开，没有页头按钮。它从共享 Session store 读取 Lead Session 的 `agentTeam` 投影，Host 投影 frame 使其保持最新而无需刷新控件，并让 child history 导航保持在稳定的 addressed-subagent 路径上。通过实验性 Agent Teams bundle 选用。它不扩展稳定 API Proxy、不存储 Team 状态，也不注册面向模型的输入。
 
 ## 目录
 
