@@ -40,6 +40,10 @@
       "types": "./lib/types/operations.d.ts",
       "default": "./lib/types/operations.js"
     },
+    "./signature": {
+      "types": "./lib/types/signature.d.ts",
+      "default": "./lib/types/signature.js"
+    },
     "./tools": {
       "types": "./lib/types/tools.d.ts",
       "default": "./lib/types/tools.js"

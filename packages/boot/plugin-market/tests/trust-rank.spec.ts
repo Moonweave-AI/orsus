@@ -5,7 +5,8 @@ import { remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import PluginMarket, { type MarketQuery } from '../src/index.ts'
 import { parseIndexBody } from '../src/parse.ts'
-import { importPublisherKeys, riskTagsOf, trustOf } from '../src/trust.ts'
+import { importPublisherKeys } from '@moonweaveai/dsh-plugin-manager/signature'
+import { riskTagsOf, trustOf } from '../src/trust.ts'
 import { rankPlugins } from '../src/rank.ts'
 
 vi.mock('../src/parse-thread.ts', () => ({
