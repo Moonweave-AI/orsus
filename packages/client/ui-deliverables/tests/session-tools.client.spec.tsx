@@ -128,6 +128,7 @@ describe('restore points view', () => {
   })
 
   it('reports a rejected read that is not an Error by its text', async () => {
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the non-Error rejection is the scenario under test
     renderTab('restore', api({ restorePoints: vi.fn(() => Promise.reject('plain')) }))
     expect((await screen.findByRole('alert')).textContent).toContain('plain')
   })
