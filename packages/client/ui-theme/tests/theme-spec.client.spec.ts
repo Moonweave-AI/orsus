@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   contrastRatio, contrastWarnings, decodeThemeString, DEFAULT_THEME_SPEC, encodeThemeString, generateTheme,
   isHexColor, parseThemeSpec, presetById, THEME_PRESETS, type HexColor, type ThemeSpec,
@@ -97,5 +97,13 @@ describe('parseThemeSpec', () => {
     expect(parseThemeSpec({ ...ok, overrides: { sidebar: '#010101', danger: '#ff0000' } })).toMatchObject({ ok: true })
     expect(isHexColor('#00ff00')).toBe(true)
     expect(isHexColor(3)).toBe(false)
+  })
+})
+
+describe('decodeThemeString failures', () => {
+  it('reports a non-Error parse failure as an invalid payload', () => {
+    const parse = vi.spyOn(JSON, 'parse').mockImplementation(() => { throw 'plain' })
+    expect(decodeThemeString(encodeThemeString(DEFAULT_THEME_SPEC))).toEqual({ ok: false, error: 'unreadable payload: invalid' })
+    parse.mockRestore()
   })
 })

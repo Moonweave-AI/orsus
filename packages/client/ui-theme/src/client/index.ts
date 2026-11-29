@@ -486,7 +486,7 @@ export class ThemeRuntime {
     // Both built-ins always exist; a registered preference id resolves or has
     // been reset by its disposer, so the lookup cannot miss.
     const active = this.themes.find(t => t.id === resolvedId)
-      ?? (this.member === undefined ? undefined : this.themes.find(t => t.id === (systemDark ? 'dark' : 'light')))
+      ?? this.themes.find(t => t.id === (systemDark ? 'dark' : 'light'))
     /* v8 ignore next 2 -- needs a registry without light/dark, which register()/dispose() cannot produce */
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
