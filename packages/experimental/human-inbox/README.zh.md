@@ -56,17 +56,27 @@ kind: "package-reference"
 | 成员 | 作用 |
 |---|---|
 | `post(item)` | 将条目加入队列，返回带 id、`open` 状态与 `createdAt` 的条目。拒绝字段无效、标题空白、已到期或过期的条目，以及带催促的审批。 |
-| `decide(id, decision, actor, note?)` | 把未决条目处理为 `approved`、`rejected` 或 `done`。决定者必须是条目的人类收件人。 |
+| `decide(id, decision, actor, note?, authorize?, scope?)` | 把未决条目处理为 `approved`、`rejected` 或 `done`。决定者必须是条目的人类收件人；对 `approval`，决定者还必须是审批人。审批把 `scope`（`once`、`session`、`hour` 或 `always`，缺省为 `once`）记录在条目和审计记录上。 |
 | `get(id)` / `list(principal, section, page)` | 读取单个条目，或按时间倒序列出某人的条目，可按分区与状态过滤。 |
 | `describeToolApproval(detail)` | 把插件和参数附到一次调用的审批事项上，并返回一个凭据：人类批准该事项后 `approved()` 为真；`release()` 丢弃该描述。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
-| `onChange(listener)` | 观察 `posted`、`decided`、`expired` 变更；返回注销函数。 |
+| `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted` 变更；返回注销函数。 |
+| `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
+| `performAction(id, index, actor, perform)` | 经 Host 的 `perform` 回调执行未决 `alert` 的一个动作（重试调度或自动化运行的 `retry`，或 `reauth`），并把这次尝试审计为 `acted`。条目保持未决。 |
+| `setRead(id, read, actor)` / `markAllRead(principal, section?)` | 设置某个人类的已读标记，或把其整个列表标为已读。标记按主体保存，不写审计记录；`list` 用 `unread` 过滤。 |
+| `registerApproverPolicy(policy)` | 添加每个 `approval` 决定者都必须通过的检查。没有策略时，任何收件人都可以决定。 |
 
 答复器发布的 `approval` 事项带有 `toolCall`：`sessionId`、`callId`、`toolName`，以及当请求方策略用 `describeToolApproval` 描述过该调用时的 `pluginId` 和 `arguments`（完整的参数 JSON 文本）。审批界面展示这些字段，并用 `decide(id, 'approved' | 'rejected', { kind: 'human', principal })` 结束事项；决定只适用于这一次调用。紧迫措辞检查不扫描 `arguments`。
 
-条目种类为 `approval`、`draft`、`requisition`、`proposal`、`mention`、`assignment`、`reminder`、`brief`、`alert`。前四种以 `approved` 或 `rejected` 决定，其余以 `done` 确认。条目含 `to`（收件主体）、`from`（成员）、`title`、`body`、`basis`、`section`（默认为种类名）、`state`（`open`、`approved`、`rejected`、`done`、`expired`）、`createdAt` 与可选的 `expiresAt`。`basis` 保存条目旁展示的依据：`trigger`、`triage`、`facts`（事实 id）与 `diff`。
+条目种类为 `approval`、`draft`、`requisition`、`proposal`、`mention`、`assignment`、`reminder`、`brief`、`alert`、`question`。前四种以 `approved` 或 `rejected` 决定，`question` 以 `answerQuestion` 回答，其余以 `done` 确认。条目含 `to`（收件主体）、`from`（成员）、`title`、`body`、`basis`、`section`（默认为种类名）、`state`（`open`、`approved`、`rejected`、`done`、`expired`）、`createdAt` 与可选的 `expiresAt`。`basis` 保存条目旁展示的依据：`trigger`、`triage`、`facts`（事实 id）与 `diff`。
 
 把超出自主级别的行动转为草稿的包，投递带 `basis` 的 `draft` 条目并通过 `onChange` 等待，自己从不做决定。agent 不能做决定：`decide` 拒绝任何不是人类收件人的决定者。
+
+条目种类还包括 `question`，它携带一次 `ask_user_question` 调用的问题，回答后携带答案。`draft` 可带结构化的 `draft` 载荷（`to`、`subject`、`body`），`proposal` 可带 `review` 桥（`spaceId`、`taskId`、`attemptId`、`sessionId`），`alert` 可带 `actions`。`approval` 条目可带 `risk` 说明，其级别来自会话的沙箱模式（`read-only` 为低，`workspace-write` 为中，`danger-full-access` 为高），从不取自模型文本。每个条目用 `readBy` 记录哪些主体已读。
+
+已处理的条目把裁决存为 `decision`（`verdict`、`scope`、`by`、`at`）。已批准 `approval` 的 `scope` 告诉消费者批准的范围：收件箱自身只放行正在等待的那次调用，自主级别闸门把 `session`、`hour`、`always` 转为许可或章程变更。已决定的审批是最终的，不能撤销；只有个人 `done` 确认可重新打开。决定者给常驻 agent 写的已决条目附上非空备注时，收件箱把备注作为带日志的 `inbox_decision` 用户消息注入该常驻 agent 的 `inbox-decisions` 线程；投递失败会记录日志，决定仍然有效。
+
+`approval` 只能由审批人决定：组织空间（`organizationPagesSpace`）的活跃所有者或管理员、持有作者人设页的空间的所有者、作者章程升级中点名的人类，或配置的备用审批人。组织审批人也会收到每个审批。agent 从不决定。
 
 Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向人类返回条目、审计记录或变更通知前，控制器必须验证此人是收件人。
 
@@ -103,6 +113,10 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 | 常驻 agent 不存在或已归档、授权时绑定已变更、没有人类收件人、存储失败或关闭 | `unavailable` |
 | 理由含催促短语 | `rejected`；不存储任何内容 |
 
+### 会话镜像
+
+两个带 `prepend: true` 的监听器镜像普通会话在自己界面中应答的请求；它们总是用 `next()` 委托并原样返回其答案，因此从不认领请求。没有常驻绑定的会话的 `approval/request` 会向组织审批人和备用审批人投递带 `mirrored: true`、`toolCall` 和沙箱风险说明的 `approval` 条目；条目按应答者的结果收尾（批准则批准，驳回则驳回，其他情形则过期），并写入 `system` 审计记录。`user-questions/request` 以同样方式向常驻 agent 章程中的人类，或组织与备用审批人投递 `question` 条目，并在得到答案后置为 `done`；超出等待时限的定时问题保持未决，等待 `answerQuestion`。`decide` 拒绝镜像条目，因为由会话自己的卡片决定，收件箱显示同一张卡片。没有收件人时不投递任何条目。
+
 <a id="further-exploration"></a>
 ## 延伸阅读
 
@@ -127,6 +141,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 - Host 停止时正在等待审批的工具调用不会恢复。下次启动时，收件箱让每个带 `toolCall` 的未决 `approval` 事项过期，并写入一条 `system` 审计记录，之后无法再批准它。模型必须重新发起调用。
 - 之后章程升级对象或常驻 agent 人设页面的变更本身不会为未决条目重新指定收件人。空间所有权变更后和启动时会重新路由未决的决定条目。
+- Host 停止时仍在等待的镜像问题保持未决，尽管已没有等待；此后 `answerQuestion` 报告问题已关闭。重试和重新授权动作只通过控制器传给 `performAction` 的 Host 回调执行。
 - 非审批条目的打扰评分与简报属于后续包，收件箱视图属于客户端 UI。
 
 <a id="dev-note"></a>

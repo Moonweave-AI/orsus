@@ -7,9 +7,13 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/dsh-sandbox-policy'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import { deliverDecisionNote } from './decision-note.ts'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
 import { registerDecisionRouting } from './decision-routing.ts'
+import { sandboxRisk } from './risk.ts'
+import { registerSessionMirrors } from './session-mirror.ts'
 import { inboxItemDomainSpec } from './schema.ts'
 import { HumanInboxProvider } from './service.ts'
 import type { HumanInboxService } from './types.ts'
@@ -20,6 +24,9 @@ export * from './schema.ts'
 export * from './service.ts'
 export * from './approval-answerer.ts'
 export * from './decision-routing.ts'
+export * from './risk.ts'
+export * from './session-mirror.ts'
+export * from './decision-note.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -113,6 +120,12 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
       clock: options.clock,
       urgencyPhrases: config.urgencyPhrases,
       expirySweepSeconds: config.expirySweepSeconds,
+      riskOf: (sessionId) => {
+        const session = ctx.get('sessions')?.get(sessionId)
+        const policy = ctx.get('sandboxPolicy')
+        return session === undefined || policy === undefined ? undefined : sandboxRisk(policy.resolve({ session }).mode)
+      },
+      deliverNote: (item, note) => deliverDecisionNote(ctx.residents, item, note),
     })
   } catch (error) {
     await domain.close()
@@ -133,7 +146,11 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     fallbackApprovers: config.fallbackApprovers,
   })
 
-  ctx.inject(['spaceRegistry'], (spaceCtx) => { registerDecisionRouting(spaceCtx, provider, ctx.residents) })
+  registerSessionMirrors(ctx, provider, ctx.residents, ctx.residentBindings, { fallbackApprovers: config.fallbackApprovers })
+
+  ctx.inject(['spaceRegistry'], (spaceCtx) => {
+    registerDecisionRouting(spaceCtx, provider, ctx.residents, config.fallbackApprovers)
+  })
 
   ctx.provide('humanInbox', provider)
 }

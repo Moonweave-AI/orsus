@@ -759,7 +759,9 @@ describe('shutdown and restart', () => {
     await h.ctx.fiber.dispose()
 
     h = await boot(media)
-    expect(h.ctx.humanInbox.get(item.id)).toEqual({ ...item, state: 'approved' })
+    expect(h.ctx.humanInbox.get(item.id)).toEqual({
+      ...item, state: 'approved', decision: { verdict: 'approved', by: alice, at: item.createdAt },
+    })
     const second = await h.ctx.humanInbox.post(draft())
     expect(h.ctx.humanInbox.audit(item.id).map(entry => entry.seq)).toEqual([1, 2])
     expect(h.ctx.humanInbox.audit(second.id).map(entry => entry.seq)).toEqual([3])

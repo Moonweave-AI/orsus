@@ -1,0 +1,399 @@
+/** Inbox behavior added for the v7 design: scope, questions, read flags, actions, mirrors, risk, and notes. */
+import { expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionId } from '@moonweaveai/dsh-session'
+import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
+import ApprovalService from '@moonweaveai/dsh-user-approval'
+import UserQuestions from '@moonweaveai/dsh-user-questions'
+import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
+import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
+import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import { approval, provisionRequest } from '../../resident/tests/harness.ts'
+import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import {
+  deliverDecisionNote, HumanInboxProvider, Config, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotOpen,
+  InboxQuestionClosed, createHumanInboxPlugin, inboxItemDomainSpec, sandboxRisk,
+  type HumanInboxItem, type InboxAction, type MemberRef, type NewInboxItem,
+} from '../src/index.ts'
+
+const alice: MemberRef = { kind: 'human', principal: 'alice' }
+const bob: MemberRef = { kind: 'human', principal: 'bob' }
+
+async function boot(config: Parameters<typeof Config>[0] = {}) {
+  const { ctx, clock } = await bootHost(await makeDisk())
+  await ctx.plugin(ApprovalService)
+  await ctx.plugin(createHumanInboxPlugin({ clock }), Config({ fallbackApprovers: ['alice'], ...config }))
+  const resident = await ctx.residents.provision(provisionRequest(), approval)
+  const author: MemberRef = { kind: 'agent', resident: resident.id }
+  const post = (patch: Partial<NewInboxItem> = {}): Promise<HumanInboxItem> => ctx.humanInbox.post({
+    kind: 'draft', to: ['alice', 'bob'], from: author, title: 'Reply', body: 'text', ...patch,
+  })
+  return { ctx, clock, resident, author, post }
+}
+
+const question = { id: 'q1', question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }] }
+const answerOf: AskUserQuestionAnswer = { answers: [{ id: 'q1', selected: ['Yes'] }] }
+
+it('records the scope of an approval and defaults it to once', async () => {
+  const { ctx, post } = await boot()
+  const first = await post({ kind: 'approval', title: 'Approve send_email' })
+  const decided = await ctx.humanInbox.decide(first.id, 'approved', alice, 'ok', undefined, 'hour')
+  expect(decided.decision).toEqual({ verdict: 'approved', scope: 'hour', by: alice, at: decided.decision?.at })
+  expect(ctx.humanInbox.audit(first.id).at(-1)).toMatchObject({ action: 'approved', scope: 'hour', note: 'ok' })
+  const second = await post({ kind: 'approval', title: 'Approve send_file' })
+  expect((await ctx.humanInbox.decide(second.id, 'approved', alice)).decision?.scope).toBe('once')
+  const rejected = await post({ kind: 'approval', title: 'Approve rm' })
+  expect((await ctx.humanInbox.decide(rejected.id, 'rejected', alice)).decision).toMatchObject({ verdict: 'rejected' })
+  expect((await ctx.humanInbox.decide(rejected.id, 'rejected', alice).catch((error: unknown) => error))).toBeInstanceOf(InboxItemNotOpen)
+})
+
+it('refuses a scope on a rejection or on an item that is not an approval', async () => {
+  const { ctx, post } = await boot()
+  const tool = await post({ kind: 'approval', title: 'Approve send_email' })
+  await expect(ctx.humanInbox.decide(tool.id, 'rejected', alice, undefined, undefined, 'always')).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  const proposal = await post({ kind: 'proposal', title: 'Hire' })
+  await expect(ctx.humanInbox.decide(proposal.id, 'approved', alice, undefined, undefined, 'session')).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  expect((await ctx.humanInbox.decide(proposal.id, 'approved', alice)).decision?.scope).toBeUndefined()
+})
+
+it('stores structured payloads only on their item kinds', async () => {
+  const { ctx, post } = await boot()
+  const draft = await post({ draft: { to: ['vendor@example.com'], subject: 'Re: quote', body: 'Hello' } })
+  expect(ctx.humanInbox.get(draft.id)?.draft).toEqual({ to: ['vendor@example.com'], subject: 'Re: quote', body: 'Hello' })
+  const review = await post({ kind: 'proposal', review: { spaceId: 's1', taskId: 't1', attemptId: 'a1', sessionId: SessionId('s') } })
+  expect(review.review?.taskId).toBe('t1')
+  await expect(post({ kind: 'mention', draft: { to: [], body: 'x' } })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'draft', review: { spaceId: 's', taskId: 't' } })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'draft', actions: [] })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'draft', risk: sandboxRisk('read-only') })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'draft', mirrored: true })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'draft', question: { questions: [question] } })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'question' })).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(post({ kind: 'question', question: { questions: [question], answer: answerOf } })).rejects.toBeInstanceOf(InboxItemInvalid)
+})
+
+it('tracks read flags per principal and marks all read', async () => {
+  const { ctx, post } = await boot()
+  const changes: string[] = []
+  ctx.humanInbox.onChange((change) => { changes.push(change.type) })
+  const one = await post({ section: 'a' })
+  const two = await post({ section: 'b' })
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 10, unread: true }).total).toBe(2)
+  await ctx.humanInbox.setRead(one.id, true, alice)
+  await ctx.humanInbox.setRead(one.id, true, alice)
+  expect(changes.filter(type => type === 'read')).toHaveLength(1)
+  expect(ctx.humanInbox.get(one.id)?.readBy).toEqual(['alice'])
+  expect(ctx.humanInbox.list('bob', undefined, { limit: 10, unread: true }).total).toBe(2)
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 10, unread: false }).items.map(item => item.id)).toEqual([one.id])
+  await ctx.humanInbox.setRead(one.id, false, alice)
+  expect(ctx.humanInbox.get(one.id)?.readBy).toEqual([])
+  await expect(ctx.humanInbox.setRead(one.id, true, { kind: 'human', principal: 'mallory' })).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  expect(await ctx.humanInbox.markAllRead('alice', 'b')).toBe(1)
+  expect(ctx.humanInbox.get(two.id)?.readBy).toEqual(['alice'])
+  expect(await ctx.humanInbox.markAllRead('alice')).toBe(1)
+  expect(await ctx.humanInbox.markAllRead('alice')).toBe(0)
+  expect(ctx.humanInbox.get(one.id)?.readBy).toEqual(['alice'])
+})
+
+it('answers a continued question through the bridge and refuses other answers', async () => {
+  const { ctx, post } = await boot()
+  const call = { sessionId: SessionId('asker'), callId: ToolCallId('call-1'), toolName: 'ask_user_question' }
+  const item = await post({ kind: 'question', question: { questions: [question] }, toolCall: call })
+  const bridge = vi.fn(() => true)
+  await expect(ctx.humanInbox.decide(item.id, 'done', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  await expect(ctx.humanInbox.answerQuestion(item.id, { answers: [] }, alice, bridge)).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(ctx.humanInbox.answerQuestion(item.id, answerOf, { kind: 'human', principal: 'mallory' }, bridge))
+    .rejects.toBeInstanceOf(InboxDecisionForbidden)
+  await expect(ctx.humanInbox.answerQuestion(item.id, answerOf, alice, () => false)).rejects.toBeInstanceOf(InboxQuestionClosed)
+  const answered = await ctx.humanInbox.answerQuestion(item.id, answerOf, alice, bridge)
+  expect(bridge).toHaveBeenCalledWith({ sessionId: 'asker', callId: 'call-1' }, answerOf)
+  expect(answered).toMatchObject({ state: 'done', question: { answer: answerOf } })
+  expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'answered' })
+  await expect(ctx.humanInbox.answerQuestion(item.id, answerOf, alice, bridge)).rejects.toBeInstanceOf(InboxItemNotOpen)
+  await expect(ctx.humanInbox.reopen(item.id, 1, alice)).rejects.toThrow()
+  const plain = await post({ kind: 'draft' })
+  await expect(ctx.humanInbox.answerQuestion(plain.id, answerOf, alice, bridge)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  const unbridged = await post({ kind: 'question', question: { questions: [question] } })
+  await expect(ctx.humanInbox.answerQuestion(unbridged.id, answerOf, alice, bridge)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+})
+
+it('performs and audits alert actions, recording a failed attempt', async () => {
+  const { ctx } = await boot()
+  const actions: InboxAction[] = [
+    { kind: 'retry', target: { kind: 'schedule', scheduleId: 'sch-1' } },
+    { kind: 'reauth', provider: 'github' },
+  ]
+  const { item } = await ctx.humanInbox.postSystemAlert({ source: 'schedule', incidentId: 'run-1', to: ['alice'], title: 'Run failed', body: 'x', actions })
+  const perform = vi.fn(() => Promise.resolve())
+  const acted = await ctx.humanInbox.performAction(item.id, 0, alice, perform)
+  expect(perform).toHaveBeenCalledWith(actions[0])
+  expect(acted.state).toBe('open')
+  expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'acted', note: 'retry schedule started' })
+  await expect(ctx.humanInbox.performAction(item.id, 1, alice, () => Promise.reject(new Error('denied')))).rejects.toThrow('denied')
+  expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'acted', note: 'reauth github failed: denied' })
+  await expect(ctx.humanInbox.performAction(item.id, 5, alice, perform)).rejects.toBeInstanceOf(InboxItemInvalid)
+  await expect(ctx.humanInbox.performAction(item.id, 0, bob, perform, () => false)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  await ctx.humanInbox.decide(item.id, 'done', alice)
+  await expect(ctx.humanInbox.performAction(item.id, 0, alice, perform)).rejects.toBeInstanceOf(InboxItemNotOpen)
+  const plain = await ctx.humanInbox.post({ kind: 'mention', to: ['alice'], from: { kind: 'human', principal: 'bob' }, title: 't', body: 'b' })
+  await expect(ctx.humanInbox.performAction(plain.id, 0, alice, perform)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+})
+
+it('derives the risk of a tool approval from the sandbox mode', async () => {
+  const levels = (['read-only', 'workspace-write', 'danger-full-access'] as const).map(mode => sandboxRisk(mode).level)
+  expect(levels).toEqual(['low', 'medium', 'high'])
+  expect(() => sandboxRisk('nonsense' as never)).toThrow('unreachable')
+  const { ctx, resident } = await boot()
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write' })
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pending = ctx.approval.request({ agent, toolName: 'bash' })
+  const item = await posted
+  expect(item.risk).toMatchObject({ level: 'medium', sandboxMode: 'workspace-write' })
+  await ctx.humanInbox.decide(item.id, 'rejected', { kind: 'human', principal: approval.principal })
+  await expect(pending).resolves.toBe('rejected')
+})
+
+it('delivers a decision note to the authoring resident through agent.inject', async () => {
+  const { ctx, resident, post } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('inbox-decisions'))
+  const inject = vi.spyOn(agent, 'inject')
+  const item = await post({ kind: 'proposal' })
+  await ctx.humanInbox.decide(item.id, 'rejected', alice, 'Too expensive')
+  await vi.waitFor(() => { expect(inject).toHaveBeenCalledTimes(1) })
+  const message = inject.mock.calls[0]?.[0]
+  expect(message?.source).toEqual({ kind: 'inbox_decision', itemId: item.id, verdict: 'rejected' })
+  expect(JSON.stringify(message?.content)).toContain('Too expensive')
+  const silent = await post({ kind: 'proposal' })
+  await ctx.humanInbox.decide(silent.id, 'approved', alice, '  ')
+  const acknowledged = await post({ kind: 'mention' })
+  await ctx.humanInbox.decide(acknowledged.id, 'done', alice, 'seen')
+  expect(inject).toHaveBeenCalledTimes(1)
+})
+
+it('logs a failed note delivery without undoing the decision', async () => {
+  const { ctx, resident, post } = await boot()
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  vi.spyOn(ctx.residents, 'openThread').mockRejectedValueOnce(new Error('thread unavailable'))
+  const item = await post({ kind: 'proposal' })
+  expect((await ctx.humanInbox.decide(item.id, 'approved', alice, 'go')).state).toBe('approved')
+  await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('decision note')) })
+  expect(resident.id).toBeDefined()
+})
+
+it('mirrors an ordinary Session approval, settles it from the Session outcome, and refuses an inbox decision', async () => {
+  const { ctx, clock } = await boot()
+  void clock
+  let release: (outcome: ApprovalOutcome) => void = () => {}
+  ctx.on('approval/request', () => new Promise<ApprovalOutcome>((resolve) => { release = resolve }))
+  const agent = await ctx.agentLoop.create(SessionId('ordinary'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pending = ctx.approval.request({ agent, toolName: 'bash', callId: ToolCallId('c1'), reason: 'run tests' })
+  const item = await posted
+  expect(item).toMatchObject({
+    kind: 'approval', mirrored: true, to: ['alice'], toolCall: { sessionId: 'ordinary', callId: 'c1', toolName: 'bash' },
+    basis: { trigger: 'session-approval:c1' },
+  })
+  await expect(ctx.humanInbox.decide(item.id, 'approved', alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+  release('allowed-once')
+  await expect(pending).resolves.toBe('allowed-once')
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(item.id)?.state).toBe('approved') })
+  expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'approved', actor: { kind: 'system', source: 'session' } })
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('settles a mirrored approval as rejected, expired on cancel, and expired when the answerer throws', async () => {
+  const { ctx } = await boot()
+  const outcomes: (() => Promise<ApprovalOutcome>)[] = []
+  ctx.on('approval/request', () => outcomes.shift()?.() ?? Promise.resolve('unavailable'))
+  const agent = await ctx.agentLoop.create(SessionId('ordinary-2'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  let latest: HumanInboxItem | undefined
+  ctx.humanInbox.onChange((change) => { if (change.type === 'posted') latest = change.item })
+  const run = async (
+    answer: () => Promise<ApprovalOutcome>, signal?: AbortSignal,
+  ): Promise<[ApprovalOutcome, HumanInboxItem | undefined]> => {
+    outcomes.push(answer)
+    const result = await ctx.approval.request({ agent, toolName: 'bash', ...signal === undefined ? {} : { signal } })
+    const id = latest!.id
+    await vi.waitFor(() => { expect(ctx.humanInbox.get(id)?.state).not.toBe('open') })
+    return [result, ctx.humanInbox.get(id)]
+  }
+  const [, rejected] = await run(() => Promise.resolve('rejected'))
+  expect(rejected?.state).toBe('rejected')
+  const controller = new AbortController()
+  const hangUntilAborted = () => new Promise<ApprovalOutcome>(() => { queueMicrotask(() => { controller.abort() }) })
+  const [cancelled, expired] = await run(hangUntilAborted, controller.signal)
+  expect(cancelled).toBe('cancelled')
+  expect(expired?.state).toBe('expired')
+  const [thrown, failed] = await run(() => Promise.reject(new Error('boom')))
+  expect(thrown).toBe('unavailable')
+  expect(failed?.state).toBe('expired')
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('does not mirror without approvers and skips a pressured reason', async () => {
+  const none = await boot({ fallbackApprovers: [] })
+  const generic = vi.fn(() => Promise.resolve<ApprovalOutcome>('allowed-once'))
+  none.ctx.on('approval/request', generic)
+  const agent = await none.ctx.agentLoop.create(SessionId('quiet'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  await expect(none.ctx.approval.request({ agent, toolName: 'bash' })).resolves.toBe('allowed-once')
+  expect(none.ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+  const some = await boot()
+  const warn = vi.spyOn(some.ctx.logger, 'warn').mockImplementation(() => {})
+  some.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
+  const other = await some.ctx.agentLoop.create(SessionId('pressured'), { provider: 'mock', model: 'mock' })
+  other.session.append('turn/start', { turn: 1 })
+  await expect(some.ctx.approval.request({ agent: other, toolName: 'bash', reason: 'Do it URGENT' })).resolves.toBe('allowed-once')
+  expect(some.ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+  expect(warn).not.toHaveBeenCalled()
+  other.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('mirrors a user question, settles it with the answer, and keeps a timed-out question open', async () => {
+  const { ctx } = await boot()
+  await ctx.plugin(UserQuestions)
+  const answers: (() => Promise<AskUserQuestionAnswer>)[] = []
+  ctx.on('user-questions/request', () => answers.shift()?.() ?? Promise.reject(new Error('no answer')))
+  const agent = await ctx.agentLoop.create(SessionId('asker'), { provider: 'mock', model: 'mock' })
+  const ask = (wait?: boolean) => ctx.userQuestions.ask({
+    questions: [question], agent, ...wait === true ? { wait: { callId: ToolCallId('call-9'), timed: true } } : {},
+  })
+  answers.push(() => Promise.resolve(answerOf))
+  await expect(ask()).resolves.toEqual(answerOf)
+  const [first] = ctx.humanInbox.list('alice', 'questions', { limit: 5 }).items
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(first!.id)?.state).toBe('done') })
+  expect(ctx.humanInbox.get(first!.id)).toMatchObject({ kind: 'question', mirrored: true, title: 'Ship it?', question: { answer: answerOf } })
+
+  answers.push(() => Promise.reject(new Error('aborted')))
+  await expect(ask()).rejects.toThrow('aborted')
+  await vi.waitFor(() => { expect(ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['expired'] }).total).toBe(1) })
+
+  answers.push(() => Promise.reject(Object.assign(new Error('timeout'), { code: 'ASK_TIMED_OUT' })))
+  await expect(ask(true)).rejects.toThrow('timeout')
+  const open = ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['open'] }).items
+  expect(open).toHaveLength(1)
+  expect(open[0]).toMatchObject({ toolCall: { callId: 'call-9', toolName: 'ask_user_question' } })
+})
+
+it('refuses an agent actor on a question and an action, and records a plan-review question intent', async () => {
+  const { ctx, author, post } = await boot()
+  const call = { sessionId: SessionId('asker'), callId: ToolCallId('call-2'), toolName: 'ask_user_question' }
+  const plan = { ...question, detail: 'plan', header: 'Plan', multiSelect: false, intent: { kind: 'plan-review' as const, approve: 'Yes', callId: ToolCallId('p1') } }
+  const item = await post({ kind: 'question', question: { questions: [plan] }, toolCall: call })
+  expect(ctx.humanInbox.get(item.id)?.question?.questions[0]?.intent?.approve).toBe('Yes')
+  await expect(ctx.humanInbox.answerQuestion(item.id, answerOf, author, () => true)).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  const alert = await post({ kind: 'alert', actions: [{ kind: 'reauth', provider: 'github', accountId: 'a' }] })
+  await expect(ctx.humanInbox.performAction(alert.id, 0, author, () => Promise.resolve())).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- exercises a rejection that is not an Error
+  await expect(ctx.humanInbox.performAction(alert.id, 0, alice, () => Promise.reject(42))).rejects.toThrow('42')
+  expect(ctx.humanInbox.audit(alert.id).at(-1)?.note).toBe('reauth github failed: 42')
+})
+
+it('ignores a mirror settlement for an item that is not an open mirror', async () => {
+  const { ctx, post } = await boot()
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const plain = await post({ kind: 'approval' })
+  await provider.settleMirroredApproval(plain.id, 'allowed-once')
+  await provider.settleMirroredQuestion(plain.id, undefined)
+  expect(ctx.humanInbox.get(plain.id)?.state).toBe('open')
+})
+
+it('delivers an approved note and skips a human author', async () => {
+  const openThread = vi.fn(() => Promise.resolve({ inject: vi.fn() } as never))
+  const base = { id: 'i1', kind: 'proposal', to: ['alice'], title: 't', body: 'b', basis: {}, section: 's', state: 'approved', createdAt: 1 }
+  await deliverDecisionNote({ openThread }, { ...base, from: bob } as never, 'x')
+  expect(openThread).not.toHaveBeenCalled()
+  await deliverDecisionNote({ openThread }, { ...base, from: { kind: 'agent', resident: ResidentId('r') } } as never, 'x')
+  expect(openThread).toHaveBeenCalledTimes(1)
+})
+
+it('addresses a resident question to its charter humans and falls back when the resident is unknown', async () => {
+  const { ctx, resident } = await boot({ fallbackApprovers: ['fallback'] })
+  await ctx.plugin(UserQuestions)
+  ctx.on('user-questions/request', () => Promise.resolve(answerOf))
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  await ctx.userQuestions.ask({ questions: [{ ...question, header: 'Deploy' }], agent })
+  const [asked] = ctx.humanInbox.list(approval.principal, 'questions', { limit: 5 }).items
+  expect(asked).toMatchObject({ title: 'Deploy', to: [approval.principal, 'fallback'] })
+
+  const get = vi.spyOn(ctx.residents, 'get')
+  get.mockReturnValue(undefined)
+  await ctx.userQuestions.ask({ questions: [question], agent })
+  await vi.waitFor(() => { expect(ctx.humanInbox.list('fallback', 'questions', { limit: 5, states: ['done'] }).total).toBe(2) })
+  get.mockReturnValue({ charter: { escalation: [{ kind: 'agent', resident: ResidentId('peer') }, { kind: 'human', principal: 'carol' }] } } as never)
+  await ctx.userQuestions.ask({ questions: [question], agent })
+  expect(ctx.humanInbox.list('carol', 'questions', { limit: 5 }).total).toBe(1)
+  get.mockRestore()
+})
+
+it('does not mirror a question without an agent or without recipients, and survives a failing post', async () => {
+  const { ctx } = await boot()
+  await ctx.plugin(UserQuestions)
+  ctx.on('user-questions/request', () => Promise.resolve(answerOf))
+  await expect(ctx.userQuestions.ask({ questions: [question] })).resolves.toEqual(answerOf)
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  const agent = await ctx.agentLoop.create(SessionId('asker-2'), { provider: 'mock', model: 'mock' })
+  vi.spyOn(ctx.humanInbox, 'post').mockRejectedValueOnce(new Error('disk full'))
+  await expect(ctx.userQuestions.ask({ questions: [question], agent })).resolves.toEqual(answerOf)
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('mirroring a question failed'))
+
+  const none = await boot({ fallbackApprovers: [] })
+  await none.ctx.plugin(UserQuestions)
+  none.ctx.on('user-questions/request', () => Promise.resolve(answerOf))
+  const quiet = await none.ctx.agentLoop.create(SessionId('quiet-asker'), { provider: 'mock', model: 'mock' })
+  await none.ctx.userQuestions.ask({ questions: [question], agent: quiet })
+  expect(none.ctx.humanInbox.list('alice', undefined, { limit: 5 }).total).toBe(0)
+})
+
+it('logs an unexpected mirror failure and a failing settlement without changing the Session answer', async () => {
+  const { ctx } = await boot()
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'))
+  const agent = await ctx.agentLoop.create(SessionId('ordinary-3'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  const provider = ctx.humanInbox as HumanInboxProvider
+  vi.spyOn(provider, 'postToolApproval').mockRejectedValueOnce(new Error('disk full'))
+  await expect(ctx.approval.request({ agent, toolName: 'bash' })).resolves.toBe('allowed-once')
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("mirroring 'bash' failed"))
+  vi.spyOn(provider, 'settleMirroredApproval').mockRejectedValueOnce(new Error('disk full'))
+  await expect(ctx.approval.request({ agent, toolName: 'bash' })).resolves.toBe('allowed-once')
+  await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('settling the mirrored approval failed')) })
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('leaves the approvals of a resident descendant Session to the resident answerer', async () => {
+  const { ctx, resident } = await boot()
+  const parent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  const child = await ctx.agents.create({
+    sessionId: SessionId('child-of-resident'), meta: { parentSession: parent.id }, agentOptions: { provider: 'mock', model: 'mock' },
+  })
+  child.agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const pending = ctx.approval.request({ agent: child.agent, toolName: 'bash' })
+  const item = await posted
+  expect(item.mirrored).toBeUndefined()
+  await ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: approval.principal })
+  await expect(pending).resolves.toBe('allowed-once')
+  child.agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('keeps the stored schema version while adding optional fields', () => {
+  expect(inboxItemDomainSpec.version).toBe(1)
+})
+
+export type { Context }

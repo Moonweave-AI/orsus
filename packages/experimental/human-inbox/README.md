@@ -56,17 +56,27 @@ The provider exposes a copy of its configured phrases through the optional read-
 | Member | Purpose |
 |---|---|
 | `post(item)` | Queues an item and returns it with its id, `open` state, and `createdAt`. Rejects invalid fields, blank titles, expiries that are due or past, and pressured approvals. |
-| `decide(id, decision, actor, note?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to. |
+| `decide(id, decision, actor, note?, authorize?, scope?)` | Settles an open item as `approved`, `rejected`, or `done`. The actor must be a human the item is addressed to; for an `approval` the actor must also be an approver. An approval records its `scope` (`once`, `session`, `hour`, or `always`; `once` when absent) on the item and its audit entry. |
 | `get(id)` / `list(principal, section, page)` | Read one item, or list a human's items newest first with an optional section and state filter. |
 | `describeToolApproval(detail)` | Attaches the plugin and arguments to the approval item of one call and returns a claim: `approved()` is true once a human approved that item; `release()` drops the description. |
 | `audit(id)` | Reads the item's audit entries in append order. |
-| `onChange(listener)` | Observes `posted`, `decided`, and `expired` changes; returns a disposer. |
+| `onChange(listener)` | Observes `posted`, `decided`, `expired`, `reopened`, `rerouted`, `read`, `answered`, and `acted` changes; returns a disposer. |
+| `answerQuestion(id, answer, actor, bridge)` | Answers an open `question` item through the Host's bridge to `userQuestions.answer`, then settles it as `done`. The bridge accepts only a question the Session continued after its wait ended. |
+| `performAction(id, index, actor, perform)` | Runs one action of an open `alert` (a `retry` of a schedule or automation run, or a `reauth`) through the Host's `perform` callback and audits the attempt as `acted`. The item stays open. |
+| `setRead(id, read, actor)` / `markAllRead(principal, section?)` | Sets one human's read flag, or marks that human's whole listing as read. Flags are per principal and write no audit entry; `list` filters on them with `unread`. |
+| `registerApproverPolicy(policy)` | Adds a check that every `approval` decider must pass. Without one, any recipient decides. |
 
 An `approval` item posted by the answerer carries `toolCall`: `sessionId`, `callId`, `toolName`, and, when the requesting policy described the call with `describeToolApproval`, `pluginId` and `arguments` (the complete argument JSON text). An approval UI shows these fields and settles the item with `decide(id, 'approved' | 'rejected', { kind: 'human', principal })`; the decision applies to that call only. The urgency check does not scan `arguments`.
 
-Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assignment`, `reminder`, `brief`, and `alert`. The first four are decided with `approved` or `rejected`; the others are acknowledged with `done`. An item carries `to` (recipient principals), `from` (a member), `title`, `body`, `basis`, `section` (default: the kind), `state` (`open`, `approved`, `rejected`, `done`, or `expired`), `createdAt`, and optional `expiresAt`. `basis` holds the evidence shown beside the item: `trigger`, `triage`, `facts` (fact ids), and `diff`.
+Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assignment`, `reminder`, `brief`, `alert`, and `question`. The first four are decided with `approved` or `rejected`; a `question` is answered with `answerQuestion`; the others are acknowledged with `done`. An item carries `to` (recipient principals), `from` (a member), `title`, `body`, `basis`, `section` (default: the kind), `state` (`open`, `approved`, `rejected`, `done`, or `expired`), `createdAt`, and optional `expiresAt`. `basis` holds the evidence shown beside the item: `trigger`, `triage`, `facts` (fact ids), and `diff`.
 
 A package that turns an out-of-level action into a draft posts a `draft` item with its `basis` and waits for `onChange`; it never decides. Agents cannot decide: `decide` refuses any actor that is not a human recipient.
+
+Item kinds also include `question`, which carries the questions of an `ask_user_question` call and, once answered, the answer. A `draft` may carry a structured `draft` payload (`to`, `subject`, `body`), a `proposal` a `review` bridge (`spaceId`, `taskId`, `attemptId`, `sessionId`), and an `alert` its `actions`. An `approval` item may carry a `risk` note whose level comes from the Session's sandbox mode (`read-only` low, `workspace-write` medium, `danger-full-access` high) and never from model text. Every item records which principals have read it in `readBy`.
+
+A settled item stores its verdict as `decision` (`verdict`, `scope`, `by`, `at`). The `scope` of an approved `approval` tells the consumer how far the approval reaches: the inbox itself grants only the waiting call, and the autonomy gate turns `session`, `hour`, and `always` into an allowance or a charter change. A decided approval is final and has no undo; only a personal `done` acknowledgement reopens. When the decider adds a non-empty note to a decided item written by a resident, the inbox injects the note into that resident's `inbox-decisions` thread as a logged `inbox_decision` user message; a delivery failure is logged and the decision stands.
+
+An `approval` may be decided only by an approver: an active owner or admin of the organization Space (`organizationPagesSpace`), an owner of the Space that holds the author's persona page, a human the author's charter escalation names, or a configured fallback approver. Organization approvers also receive every approval. Agents never decide.
 
 Host controllers must pass the authenticated human identity to `list` and `decide`. Before returning an item, its audit, or a change notification to a human, the controller must verify that the human is a recipient.
 
@@ -103,6 +113,10 @@ When the Space registry is mounted, the inbox also adds the current owners of th
 | Missing or archived resident, changed binding at grant time, no human recipient, storage failure, or shutdown | `unavailable` |
 | The reason contains an urgency phrase | `rejected`; nothing is stored |
 
+### Session mirrors
+
+Two listeners with `prepend: true` mirror requests that ordinary Sessions answer in their own UI; they always delegate with `next()` and return its answer unchanged, so they never claim a request. An `approval/request` of a Session with no resident binding posts an `approval` item with `mirrored: true`, `toolCall`, and the sandbox risk note to the organization approvers and the fallback approvers; the item resolves from the answerer's outcome (a grant approves it, a rejection rejects it, anything else expires it) with a `system` audit entry. A `user-questions/request` posts a `question` item the same way, to the resident's charter humans or the organization and fallback approvers, and settles `done` with the answer; a timed question that outlives its wait stays open for `answerQuestion`. `decide` refuses a mirrored item, because the Session's own card decides it and the inbox shows the same card. Without recipients nothing is posted.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
@@ -127,6 +141,7 @@ These are current package constraints, not a task backlog:
 
 - A tool call waiting for approval when the Host stops is not resumed. At the next start the inbox expires each open `approval` item that has a `toolCall`, with a `system` audit entry, so it cannot be approved afterwards. The model must issue the call again.
 - A later change of charter escalation or of a resident's persona page does not re-address open items by itself. Open decisions are routed again after a Space ownership change and at startup.
+- A mirrored question that is still waiting when the Host stops stays open although no wait remains; `answerQuestion` then reports the question closed. Retry and re-authentication actions run only through the Host callback that the controller passes to `performAction`.
 - Interruption scoring and digests for non-approval items belong to a later package, and the inbox views to the client UI.
 
 <a id="dev-note"></a>

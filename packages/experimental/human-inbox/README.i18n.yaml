@@ -24,8 +24,8 @@
   en: 83b3ae4e7789776c
   zh: 832c3662f3a74bdd
 /moonweaveai-dsh-experimental-human-inbox/use-this-package/using-the-service:
-  en: 485e75e9f317603f
-  zh: cdd242c36ff7a1a1
+  en: 5717c316a9a9865d
+  zh: e4bcf9c770cf6939
 /moonweaveai-dsh-experimental-human-inbox/understand-the-implementation:
   en: 8f0d3f94572bb7ab
   zh: 6e6bb8564250140b
@@ -36,8 +36,11 @@
   en: a335149185c8308a
   zh: 9c5ef2460cd4abef
 /moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/approval-answerer:
-  en: 8a95cdb2727a989b
-  zh: 43db98875a37141b
+  en: 3bad8fab191c7ad1
+  zh: 855b777402e85178
+/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/session-mirrors:
+  en: 7e87099ada4cbb82
+  zh: 47d9a401eea65385
 /moonweaveai-dsh-experimental-human-inbox/further-exploration:
   en: 9b78defa4102b21d
   zh: 48168730240dd376
@@ -48,8 +51,8 @@
   en: 3b3df4a56e9a47e3
   zh: 10139e6dad1983e9
 /moonweaveai-dsh-experimental-human-inbox/known-limitations-and-deferred-work:
-  en: c7668ef10f5e0276
-  zh: f998071f37925bd8
+  en: f72689cbb42aaf87
+  zh: c92c1111a9eedd59
 /moonweaveai-dsh-experimental-human-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 6c5f9788c6536776
