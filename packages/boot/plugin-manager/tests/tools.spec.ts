@@ -108,6 +108,7 @@ it('exposes an absent Official bundle installation target without display metada
           "official": true,
           "optional": false,
           "overrides": [],
+          "profileOverrides": [],
           "removable": false,
           "rows": [],
         },

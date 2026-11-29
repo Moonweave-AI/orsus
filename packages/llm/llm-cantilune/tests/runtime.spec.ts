@@ -1762,6 +1762,7 @@ describe('plugin registration and config', () => {
       displayName: 'DeepSeek',
       settingsNs: 'llm-cantilune-api-key',
       settingsPath: [],
+      credentialRefs: ['CANTILUNE_API_KEY'],
     }])
     await fiber.dispose()
     expect(ctx.llm.listProviders()).toEqual([])
