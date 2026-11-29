@@ -20,7 +20,7 @@ describe('plugin wiring', () => {
       refreshMinutes: 15, refreshConcurrency: 4, resolveTimeoutSeconds: 30, maxDepth: 6, maxObjectives: 500,
       maxKeyResultsPerObjective: 20, maxHistory: 200,
       maxParticipantsPerObjective: 50,
-      maxProjectsPerObjective: 20,
+      maxProjectsPerObjective: 20, maxCheckInsPerObjective: 200,
     })
   })
 
@@ -30,6 +30,7 @@ describe('plugin wiring', () => {
       { resolveTimeoutSeconds: 0 }, { maxDepth: 0 }, { maxDepth: 33 }, { maxObjectives: 0 }, { maxObjectives: 10_001 },
       { maxKeyResultsPerObjective: 0 }, { maxHistory: 0 }, { maxHistory: 2001 }, { maxParticipantsPerObjective: 0 },
       { maxParticipantsPerObjective: 501 }, { maxProjectsPerObjective: 0 }, { maxProjectsPerObjective: 201 },
+      { maxCheckInsPerObjective: 0 }, { maxCheckInsPerObjective: 1001 },
     ]) {
       expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
     }

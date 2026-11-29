@@ -35,6 +35,18 @@ export function LinkedProjectId(value: string): LinkedProjectId {
   return value as LinkedProjectId
 }
 
+/** Identifies one goal-level check-in. */
+export type CheckInId = Branded<'CheckInId'>
+
+/**
+ * Brand a check-in id.
+ * @param value - id minted by the service or read from storage.
+ * @returns the same string with its compile-time brand.
+ */
+export function CheckInId(value: string): CheckInId {
+  return value as CheckInId
+}
+
 /** Identifies one key result. */
 export type KeyResultId = Branded<'KeyResultId'>
 
@@ -69,8 +81,10 @@ export interface ScopeRef {
 
 /** Longest stored title, in characters. */
 export const MAX_TITLE_CHARS = 200
-/** Longest manual check-in note. */
+/** Longest manual check-in note and longest goal check-in text. */
 export const MAX_CHECK_IN_NOTE_CHARS = 1000
+/** Longest objective description, in characters. */
+export const MAX_DESCRIPTION_CHARS = 2000
 /** Longest target unit, in characters. */
 export const MAX_UNIT_CHARS = 32
 /** Largest absolute value of a target bound, current value, or reading. It keeps progress arithmetic finite. */
@@ -122,6 +136,8 @@ export interface Objective {
   /** Parent objective. Absent for a top-level objective. */
   readonly parent?: ObjectiveId | undefined
   readonly title: string
+  /** Free-text explanation of the aim. Absent when none was written. */
+  readonly description?: string | undefined
   readonly owner: ObjectiveOwner
   /** Members who contribute besides the owner, each listed once. Absent when there are none. */
   readonly participants?: readonly MemberRef[] | undefined
@@ -141,6 +157,8 @@ export interface Objective {
 export interface NewObjective {
   readonly parent?: ObjectiveId | undefined
   readonly title: string
+  /** Free-text explanation of the aim. A blank description is not stored. */
+  readonly description?: string | undefined
   readonly owner: ObjectiveOwner
   /** Contributing members. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[] | undefined
@@ -156,6 +174,8 @@ export interface NewObjective {
 export interface ObjectivePatch {
   readonly parent?: ObjectiveId | null
   readonly title?: string
+  /** Supply null or blank text to clear the description. */
+  readonly description?: string | null
   readonly owner?: ObjectiveOwner
   /** Replaces the whole list; an empty list clears it. The service drops repeats and the owner. */
   readonly participants?: readonly MemberRef[]
@@ -243,9 +263,44 @@ export interface KeyResult {
   readonly updatedAt: number
 }
 
+/** Newest change of a key result: a value written by a binding or member, or the last definition edit. */
+export interface KeyResultChange {
+  /** Epoch milliseconds of the change. */
+  readonly at: number
+  /** `binding` when a refresh wrote it, otherwise the member. */
+  readonly by: 'binding' | MemberRef
+}
+
 /** A key result with its computed progress between 0 and 1. */
 export interface KeyResultView extends KeyResult {
+  /** Progress between 0 and 1. The objective's progress weighs it by `weight`. */
   readonly progress: number
+  /** Who changed the key result last and when. */
+  readonly lastChange: KeyResultChange
+}
+
+/** One goal-level check-in: a member's written status of an objective with the confidence they assessed at that time. */
+export interface ObjectiveCheckIn {
+  readonly id: CheckInId
+  readonly objectiveId: ObjectiveId
+  /** Who wrote it. An agent writes a draft until a member publishes it. */
+  readonly author: MemberRef
+  readonly text: string
+  /** Confidence the author assessed when writing. Publishing applies it to the objective. */
+  readonly confidence: ObjectiveConfidence
+  /** Epoch milliseconds of writing. */
+  readonly at: number
+  /** Present while the check-in awaits publication. A draft changes no confidence and is hidden from published views. */
+  readonly draft?: true | undefined
+}
+
+/** Fields a caller supplies to post a goal-level check-in. */
+export interface NewObjectiveCheckIn {
+  readonly objectiveId: ObjectiveId
+  readonly text: string
+  readonly confidence: ObjectiveConfidence
+  /** Store it as a draft that changes no confidence until published. */
+  readonly draft?: boolean | undefined
 }
 
 /** Fields a caller supplies to create a key result. */
@@ -354,6 +409,38 @@ export interface ObjectivesService {
    * @throws ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.
    */
   removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>
+  /**
+   * List the check-ins of an objective, newest first.
+   * @param objectiveId - objective id.
+   * @returns published and draft check-ins.
+   * @throws ObjectiveNotFound.
+   */
+  checkIns(objectiveId: ObjectiveId): readonly ObjectiveCheckIn[]
+  /**
+   * Post a check-in. A published check-in sets the objective's confidence to the one it assessed, in the same transaction.
+   * @param input - objective, text, confidence, and whether it is a draft.
+   * @param author - who writes it.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @returns the stored check-in.
+   * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesClosed.
+   */
+  postCheckIn(input: NewObjectiveCheckIn, author: MemberRef, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn>
+  /**
+   * Publish a draft check-in and apply its confidence to the objective.
+   * @param id - check-in id.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @returns the published check-in.
+   * @throws CheckInNotFound, ObjectivesInvalid when it is not a draft, ObjectivesClosed.
+   */
+  publishCheckIn(id: CheckInId, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn>
+  /**
+   * Delete a published check-in or discard a draft. The objective's confidence stays as it is.
+   * @param id - check-in id.
+   * @param actor - who deletes it. An agent cannot delete a check-in a human wrote.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @throws CheckInNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.
+   */
+  removeCheckIn(id: CheckInId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void>
   /**
    * Read one key result.
    * @param id - key result id.

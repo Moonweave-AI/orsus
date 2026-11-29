@@ -10,10 +10,10 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
 import { memberRefSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
-  MAX_CHECK_IN_NOTE_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
+  MAX_CHECK_IN_NOTE_CHARS, MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT, CheckInId,
   LinkedProjectId, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
 } from './types.ts'
-import type { KeyResult, KeyResultBinding, KeyResultTarget, MemberRef, Objective } from './types.ts'
+import type { KeyResult, KeyResultBinding, KeyResultTarget, MemberRef, Objective, ObjectiveCheckIn } from './types.ts'
 
 /** Longest statement a retained row may hold, as the releases that wrote it allowed. */
 const RETAINED_STATEMENT_CHARS = 2000
@@ -82,6 +82,7 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   id: z.string().min(1).transform(value => ObjectiveId(value)),
   parent: z.string().min(1).transform(value => ObjectiveId(value)).optional(),
   title,
+  description: z.string().min(1).max(MAX_DESCRIPTION_CHARS).optional(),
   owner,
   participants: z.array(memberRefSchema).optional(),
   projects: z.array(z.string().min(1).transform(value => LinkedProjectId(value))).optional(),
@@ -91,6 +92,17 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   archived: z.literal(true).optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
+})
+
+/** Schema of a stored {@link ObjectiveCheckIn}. */
+export const checkInSchema: z.ZodType<ObjectiveCheckIn> = z.object({
+  id: z.string().min(1).transform(value => CheckInId(value)),
+  objectiveId: z.string().min(1).transform(value => ObjectiveId(value)),
+  author: memberRefSchema,
+  text: z.string().min(1).max(MAX_CHECK_IN_NOTE_CHARS),
+  confidence: z.enum(OBJECTIVE_CONFIDENCES),
+  at: epochMs,
+  draft: z.literal(true).optional(),
 })
 
 /** Schema of a stored {@link KeyResult}. */
@@ -131,7 +143,9 @@ export const retainedNorthStarSchema: z.ZodType<RetainedNorthStar> = z.object({
 })
 
 /**
- * Objective domain. Tables: `objectives` keyed by objective id, `key_results` keyed by key result id, and `north_stars`.
+ * Objective domain. Tables: `objectives` keyed by objective id, `key_results` keyed by key result id, `check_ins` keyed by
+ * check-in id, and `north_stars`. A store written before `check_ins` and `description` existed opens unchanged: the table
+ * starts empty and the field is optional, so the version stays 1.
  * `north_stars` stays declared although nothing writes it: a backend that rewrites a whole unit keeps only declared tables,
  * so removing the declaration would erase rows that earlier releases stored.
  */
@@ -142,5 +156,6 @@ export const objectiveDomainSpec = defineDomain({
     north_stars: domainTable<'current', RetainedNorthStar>(retainedNorthStarSchema),
     objectives: domainTable<ObjectiveId, Objective>(objectiveSchema),
     key_results: domainTable<KeyResultId, KeyResult>(keyResultSchema),
+    check_ins: domainTable<CheckInId, ObjectiveCheckIn>(checkInSchema),
   },
 })
