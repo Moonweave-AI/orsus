@@ -21,7 +21,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start.
+Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start. The profile also holds the sidebar Favorites and Recent lists as `places` (at most 12 pinned and 8 recent entries, each a panel id and label); `update` replaces one list at a time, and a record stored before `places` existed reads as empty lists.
 
 -----
 

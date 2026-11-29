@@ -80,6 +80,7 @@ import landingCss from './SpaceLanding.module.css'
 import { SpacePublicLink } from './SpacePublicLink.tsx'
 import managementCss from './SpaceManagementFlows.module.css'
 import { SpaceMembers } from './SpaceMembers.tsx'
+import { AccessRequests, BlockAuthors, RequestAccess, TemplateLibrary } from './SpaceDocsAccess.tsx'
 import { SpaceSettings } from './SpaceSettings.tsx'
 import { SpaceTrash } from './SpaceTrash.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
@@ -128,6 +129,7 @@ export function SpacePage({
   requestNativeReview,
   startSso,
   saveMemberDescription,
+  docs,
   useResource,
 }: SpacePageProps) {
   const screen = useSpace(value => value)
@@ -522,6 +524,8 @@ export function SpacePage({
           ) : null}
           {destination === 'templates' ? (
             <section className={css.homeSheet}>
+              {docs === undefined || screen.spaceId === null ? null
+                : <TemplateLibrary port={docs} spaceId={screen.spaceId} actorId={screen.actorId ?? 'owner'} onOpen={openPage} t={t} />}
               <SectionList
                 label={t('shell.templates')}
                 items={activePages.filter(
@@ -545,6 +549,9 @@ export function SpacePage({
               }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
                 mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />} />
           </section>}
+          {destination === 'members' && docs !== undefined && canManageSpace && screen.spaceId !== null
+            && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={screen.actorId ?? 'owner'} t={t}
+              nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
           {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
             onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error}
             spaceId={screen.spaceId} startSso={startSso} useResource={useResource} saveDescription={saveMemberDescription}
@@ -982,6 +989,10 @@ export function SpacePage({
                   ) : null}
                 </div>
               )}
+              {docs === undefined ? null : <BlockAuthors port={docs} pageId={page.id} actorId={screen.actorId ?? 'owner'} t={t}
+                nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
+              {docs === undefined || viewerRole !== 'guest' || screen.actorId === null ? null
+                : <RequestAccess port={docs} spaceId={page.spaceId} pageId={page.id} actorId={screen.actorId} t={t} />}
               <SpaceBacklinks key={page.id} groups={links} t={t} openContentReference={openContentReference}
                 pageId={page.id} spaceId={page.spaceId} actorId={screen.actorId ?? 'owner'} useResource={useResource}
                 onRetry={() => { void store.refresh() }} />

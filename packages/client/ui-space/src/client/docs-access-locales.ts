@@ -1,0 +1,51 @@
+/** Copy of the Docs access-request, template and block-author surfaces. */
+
+/** Simplified Chinese copy. */
+export const zh = {
+  'docs.level.read': '查看',
+  'docs.level.comment': '评论',
+  'docs.level.write': '编辑',
+  'docs.requests.title': '访问申请',
+  'docs.requests.loading': '正在读取',
+  'docs.requests.none': '没有待处理的访问申请。',
+  'docs.requests.line': '{name} 申请「{page}」的{level}权限',
+  'docs.requests.grant': '授予',
+  'docs.requests.approve': '批准',
+  'docs.requests.deny': '拒绝',
+  'docs.request.level': '申请的权限',
+  'docs.request.note': '给管理者的留言（可选）',
+  'docs.request.send': '申请访问',
+  'docs.request.pending': '申请已发送，等待管理者决定。',
+  'docs.request.withdraw': '撤回申请',
+  'docs.authors.title': '各块的作者',
+  'docs.authors.none': '这个页面没有可归属的块。',
+  'docs.authors.line': '{name}：{count} 个块',
+  'docs.authors.unknown': '未记录作者',
+  'docs.templates.title': '模板库',
+  'docs.templates.none': '没有可用的模板。',
+} satisfies Record<string, string>
+
+/** English copy. */
+export const en: Record<keyof typeof zh, string> = {
+  'docs.level.read': 'view',
+  'docs.level.comment': 'comment',
+  'docs.level.write': 'edit',
+  'docs.requests.title': 'Access requests',
+  'docs.requests.loading': 'Loading',
+  'docs.requests.none': 'No open access requests.',
+  'docs.requests.line': '{name} asks to {level} "{page}"',
+  'docs.requests.grant': 'Grant',
+  'docs.requests.approve': 'Approve',
+  'docs.requests.deny': 'Deny',
+  'docs.request.level': 'Access to ask for',
+  'docs.request.note': 'Note for the managers (optional)',
+  'docs.request.send': 'Request access',
+  'docs.request.pending': 'Request sent; a manager will decide.',
+  'docs.request.withdraw': 'Withdraw request',
+  'docs.authors.title': 'Who wrote each block',
+  'docs.authors.none': 'This page has no blocks to attribute.',
+  'docs.authors.line': '{name}: {count} blocks',
+  'docs.authors.unknown': 'Author not recorded',
+  'docs.templates.title': 'Template library',
+  'docs.templates.none': 'No templates available.',
+}
