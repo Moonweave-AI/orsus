@@ -15,6 +15,7 @@ English | [中文](README.zh.md)
 
 - [Use this package](#use-this-package)
 - [Source map](#source-map)
+- [Dev Note](#dev-note)
 
 -----
 
@@ -31,5 +32,15 @@ Mount the plugin after `memberPreferences`. `member` selects the preference reco
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry and prompt section text. |
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>
 
 Sibling packages: [Context group](../README.md).
