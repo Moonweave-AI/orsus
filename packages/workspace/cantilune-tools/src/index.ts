@@ -16,7 +16,13 @@ import { projectCommandParameters, executeProjectCommand, dispatchProjectOperati
 import { graphResultSummary } from './graph-presentation.ts'
 import { nativeWorkflow } from './workflow.ts'
 import { agencyDescriptions } from './describe.ts'
+import { auditedByWrapper, selectOperation, type CantiluneOperationAudit, type OperationAuditEntry } from './catalog.ts'
+import { cantiluneToolGroups } from './tool-groups.ts'
 import type { CantiluneCallContext, CantiluneExecution, CantiluneToolGroup } from './types.ts'
+
+export { OPERATION_CATALOG, classifyCantiluneCall, selectOperation } from './catalog.ts'
+export type { CantiluneOperationAudit, CatalogActionClass, CatalogClassification, CatalogOperation, OperationAuditEntry,
+  OperationClass, OperationKind } from './catalog.ts'
 
 export { createNativeAgencyExecution, NativeAgencyError } from './agency.ts'
 export type { NativeAgencyContext, NativeAgencyExecution } from './agency.ts'
@@ -35,13 +41,7 @@ export type { NativeReadObservation, NativeReadObserver } from './read-evidence.
 export { createContentCapabilities, ContentCapabilityError } from './content.ts'
 export type { ContentCapabilityContext } from './content.ts'
 
-/** Model tool names in the four independently selectable groups. */
-export const cantiluneToolGroups = {
-  space: ['project_graph_overview', 'project_graph_expand', 'project_graph_path', 'project_graph_changes', 'project_graph_inspect', 'project_execution_next', 'project_checkpoint', 'project_command', 'canti_space_query', 'canti_space_apply', 'canti_team_query', 'canti_team_apply', 'canti_project_query', 'canti_project_apply', 'canti_project_plan', 'canti_project_run'],
-  content: ['data_tree_query', 'data_object_read', 'data_reference_resolve', 'data_change_apply', 'data_history_query', 'data_snapshot_create', 'data_change_observe', 'canti_content_find', 'canti_content_read', 'canti_content_edit', 'canti_content_organize'],
-  work: ['project_review_request', 'canti_task_query', 'canti_task_apply', 'canti_task_plan', 'canti_task_transition', 'canti_review_decide', 'canti_review_request'],
-  agency: ['canti_agent_dispatch', 'canti_agent_observe', 'canti_agent_control', 'canti_artifact_submit'],
-} as const
+export { cantiluneToolGroups }
 
 const GROUPS = ['space', 'content', 'work', 'agency'] as const
 
@@ -86,10 +86,37 @@ function checkArguments(name: string, value: object, allowed: readonly string[])
   }
 }
 
+type ToolExecutor<S extends ParameterSchemaSpec> =
+  | ((args: InferArgs<S>, signal: AbortSignal, call?: CantiluneCallContext) => Promise<JsonValue>)
+  | { withContext: (args: InferArgs<S>, context: ToolRunContext) => Promise<JsonValue> }
+
+/** Run one catalog operation, then write its single audit row; a failed write is reported, never thrown over the result. */
+async function audited(audit: CantiluneOperationAudit, entry: Omit<OperationAuditEntry, 'outcome' | 'value' | 'error'>,
+  run: () => Promise<JsonValue>): Promise<JsonValue> {
+  let outcome: OperationAuditEntry
+  let value: JsonValue
+  try {
+    value = await run()
+    outcome = { ...entry, outcome: 'applied', value }
+  } catch (error) {
+    try {
+      await audit.record({ ...entry, outcome: 'failed', error })
+    } catch (auditError) {
+      audit.failed(auditError, { ...entry, outcome: 'failed', error })
+    }
+    throw error
+  }
+  try {
+    await audit.record(outcome)
+  } catch (error) {
+    audit.failed(error, outcome)
+  }
+  return value
+}
+
 /** Build a definition without retaining caller-supplied identity fields. */
-function tool<const S extends ParameterSchemaSpec>(agent: Agent, name: string, description: string, title: string,
-  schema: S, execute: ((args: InferArgs<S>, signal: AbortSignal, call?: CantiluneCallContext) => Promise<JsonValue>) |
-  { withContext: (args: InferArgs<S>, context: ToolRunContext) => Promise<JsonValue> }): ToolDefinition {
+function makeTool<const S extends ParameterSchemaSpec>(audit: CantiluneOperationAudit | undefined, agent: Agent, name: string,
+  description: string, title: string, schema: S, execute: ToolExecutor<S>): ToolDefinition {
   return defineTool({
     name, description, parameters: schema,
     output: { schema: { type: 'json' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -98,9 +125,16 @@ function tool<const S extends ParameterSchemaSpec>(agent: Agent, name: string, d
       if (exec.agent !== agent) throw new Error('this Cantilune capability belongs to another session')
       exec.signal.throwIfAborted()
       checkArguments(name, args, Object.keys(schema))
-      if (typeof execute !== 'function') return execute.withContext(args, exec)
-      return name === 'canti_content_read' || name === 'data_object_read'
-        ? execute(args, exec.signal, exec) : execute(args, exec.signal)
+      const run = (): Promise<JsonValue> => {
+        if (typeof execute !== 'function') return execute.withContext(args, exec)
+        return name === 'canti_content_read' || name === 'data_object_read' || name === 'canti_activity_undo'
+          ? execute(args, exec.signal, exec) : execute(args, exec.signal)
+      }
+      const fields = args as Readonly<Record<string, JsonValue>>
+      const operation = audit === undefined || !auditedByWrapper(name) ? undefined : selectOperation(name, fields)
+      if (audit === undefined || operation === undefined) return run()
+      return audited(audit, { ...operation, tool: name, args: fields,
+        origin: { kind: 'session-tool-call', sessionId: String(agent.session.id), toolCallId: String(exec.callId) } }, run)
     },
     presentCall: () => ({ card: 'generic', title, kind: 'other' }),
     ...((name.startsWith('data_') || name.startsWith('project_')) ? { presentResult: (_args: InferArgs<S>, result: import('@moonweaveai/dsh-tools').ToolResult) => {
@@ -112,7 +146,10 @@ function tool<const S extends ParameterSchemaSpec>(agent: Agent, name: string, d
 }
 
 /** Construct group definitions before publishing any registrations. */
-function definitions(agent: Agent, execution: CantiluneExecution): Record<CantiluneToolGroup, ToolDefinition[]> {
+function definitions(agent: Agent, execution: CantiluneExecution,
+  audit: CantiluneOperationAudit | undefined): Record<CantiluneToolGroup, ToolDefinition[]> {
+  const tool = <const S extends ParameterSchemaSpec>(owner: Agent, name: string, description: string, title: string, schema: S,
+    execute: ToolExecutor<S>): ToolDefinition => makeTool(audit, owner, name, description, title, schema, execute)
   return {
     space: [
       tool(agent, 'project_graph_overview', 'Read the authorized project overview first. Returns source revision watermarks, current plan, progress and bounded navigation nodes. Summaries are navigation facts, not acceptance evidence. Follow continuation when complete coverage is needed.', 'Project overview', parameters.projectGraphOverview, execution.projectGraphOverview),
@@ -128,6 +165,7 @@ function definitions(agent: Agent, execution: CantiluneExecution): Record<Cantil
       tool(agent, 'canti_space_apply', 'Create, rename, archive, or restore one logical space. Creation needs no project. Archiving preserves project files and sessions. Existing spaces require expectedRevision; requestId is durable across retries.', 'Manage space', parameters.spaceApply, execution.spaceApply),
       tool(agent, 'canti_team_query', 'List or read actual authorized human and AI members of one logical space. Returns responsibilities, available identity, model, status, permission preset, and task ownership eligibility. Use returned id as a task assignee principalId or AI agentProfile. Lists are paginated; descriptive fields are capped at 4000 characters with explicit truncation markers.', 'Read personnel', parameters.teamQuery, execution.teamQuery),
       tool(agent, 'canti_team_apply', 'Create one missing AI member only when the user requests new personnel. Reuse existing members when suitable. Requires current team-management authority, an explicit available provider/model, and an allowed permission preset. New profiles can access selected pages only and receive no collaborators. Never updates an existing profile or creates a human identity; requestId makes retries durable.', 'Create AI member', parameters.teamApply, execution.teamApply),
+      tool(agent, 'canti_activity_undo', 'Undo one recorded routine operation from the activity log by running its stored inverse. Refuses with "changed since" when the target changed after the operation; nothing is written then. Pass the activity row id; requestId makes a retry durable. Sensitive operations and operations without a stored inverse cannot be undone.', 'Undo activity', parameters.activityUndo, execution.activityUndo),
       tool(agent, 'canti_project_query', 'Discover logical projects with list; use get or overview for the complete current agreement. Prefer project_graph_overview and targeted graph tools for navigation. Legacy view graph delegates to the same bounded service; edge kinds and direction follow Project Graph. graphRevision is not a mutation precondition. A logical project need not have a filesystem directory.', 'Read projects', parameters.projectQuery, execution.projectQuery),
       tool(agent, 'canti_project_apply', 'Create or change one logical project and its supplied metadata, bind or unbind an existing resource, archive, or restore. Use associated content and formal-plan tools when the authorized request also needs explanatory text or plans. Binding never creates or modifies files and grants no access. Existing projects require expectedRevision. Inspection alone does not authorize mutation.', 'Manage project', parameters.projectApply, execution.projectApply),
       tool(agent, 'canti_project_plan', 'Create or revise a structured project plan draft, or activate the selected draft. expectedRevision is the plan aggregate revision, initially zero. Activation never starts execution or creates tasks implicitly. Change plan content only for actual structural or requirement changes; refreshing graph/progress is read-only and needs no new version.', 'Plan project', parameters.projectPlan, execution.projectPlan),
@@ -171,19 +209,21 @@ function definitions(agent: Agent, execution: CantiluneExecution): Record<Cantil
  * @param agent - exact Agent receiving these capabilities.
  * @param execution - trusted application operations, with no model-supplied principal.
  * @param groups - explicit preset groups; omission installs all four groups.
+ * @param audit - ledger that receives one row per executed catalog operation; omitted, none is recorded.
  * @returns disposer removing this installation's registrations.
  */
 export function installCantiluneTools(ctx: Context, agent: Agent, execution: CantiluneExecution,
-  groups: readonly CantiluneToolGroup[] = GROUPS): () => Promise<void> {
-  const dispose = registerDefinitions(agent, execution, groups)
+  groups: readonly CantiluneToolGroup[] = GROUPS, audit?: CantiluneOperationAudit): () => Promise<void> {
+  const dispose = registerDefinitions(agent, execution, groups, audit)
   return ctx.effect(() => dispose, 'cantilune.sessionTools')
 }
 
-function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[]): () => void {
+function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[],
+  audit: CantiluneOperationAudit | undefined): () => void {
   const scoped = agent.ctx.extend({})
   const tools = scoped.get('tools')
   if (tools === undefined) throw new Error('native capabilities require the tool registry')
-  const all = definitions(agent, execution)
+  const all = definitions(agent, execution, audit)
   const selected = [...new Set(groups)].flatMap(group => all[group])
   const undo: (() => void)[] = []
   try {
@@ -205,6 +245,7 @@ function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups
 interface Installation {
   readonly agent: Agent
   readonly execution: CantiluneExecution
+  readonly audit: CantiluneOperationAudit | undefined
   readonly selected: ReadonlySet<CantiluneToolGroup>
   readonly groups: Map<CantiluneToolGroup, () => void>
   readonly release: () => void
@@ -269,11 +310,13 @@ export class CantiluneToolRegistry extends Service {
    * @param agent - Exact Agent owning all tool registrations and cleanup.
    * @param execution - Trusted application operations retaining current authorization.
    * @param groups - Explicit selected groups; omission selects all four providers.
+   * @param audit - ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.
    * @returns Agent-owned disposer removing this installation and its registrations.
    */
-  install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS): () => Promise<void> {
+  install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS,
+    audit?: CantiluneOperationAudit): () => Promise<void> {
     const installation: Installation = {
-      agent, execution, selected: new Set(groups), groups: new Map(),
+      agent, execution, audit, selected: new Set(groups), groups: new Map(),
       release: () => {
         this.installations.delete(installation)
         for (const dispose of [...installation.groups.values()].reverse()) dispose()
@@ -294,7 +337,7 @@ export class CantiluneToolRegistry extends Service {
 
   private attach(installation: Installation, group: CantiluneToolGroup): void {
     if (installation.selected.has(group)) {
-      installation.groups.set(group, registerDefinitions(installation.agent, installation.execution, [group]))
+      installation.groups.set(group, registerDefinitions(installation.agent, installation.execution, [group], installation.audit))
     }
   }
 

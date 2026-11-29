@@ -72,19 +72,26 @@ describe('agent lifecycle tools', () => {
   async function mounted(options: { autonomy?: boolean; lifecycle?: boolean } = {}) {
     const { ctx } = await bootHost(await makeDisk())
     const declared: string[] = []
+    const classifiers: unknown[] = []
     const lifecycle = {
       create: vi.fn((_creator: unknown, request: { name: string }) => Promise.resolve({ residentId: 'new', personaPageId: 'p', revision: 1, name: request.name })),
       configure: vi.fn(() => Promise.resolve({ residentId: 'new', revision: 2 })),
       retire: vi.fn(() => Promise.resolve({ residentId: 'new', status: 'archived', revoked: [] })),
       restore: vi.fn(() => Promise.resolve({ residentId: 'new', status: 'active', revision: 3, regrant: [] })),
     }
-    if (options.autonomy !== false) ctx.provide('autonomy', { declare: (name: string) => { declared.push(name); return () => {} } } as never)
+    if (options.autonomy !== false) ctx.provide('autonomy', { declare: (name: string) => { declared.push(name); return () => {} },
+      registerClassifier: (classifier: unknown) => { classifiers.push(classifier); return () => {} } } as never)
     if (options.lifecycle !== false) ctx.provide('agentLifecycle', lifecycle as never)
     const handle = await ctx.plugin(plugin)
     const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await ctx.residents.openThread(resident.id, TopicKey('work'))
-    return { ctx, lifecycle, declared, agent, resident, handle }
+    return { ctx, lifecycle, declared, classifiers, agent, resident, handle }
   }
+
+  it('registers the operation catalog classifier whenever autonomy is mounted', async () => {
+    const { classifiers } = await mounted({ lifecycle: false })
+    expect(classifiers).toHaveLength(1)
+  })
 
   it('wraps each service call for the calling resident and classifies the tools as workforce', async () => {
     const { ctx, lifecycle, declared, agent, resident } = await mounted()

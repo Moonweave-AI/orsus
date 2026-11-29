@@ -31,7 +31,8 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*"
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-cantilune-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -47,7 +48,8 @@
     "@moonweaveai/dsh-storage-json": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*"
+    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-cantilune-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-resident-profile-controller": {

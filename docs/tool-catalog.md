@@ -15,7 +15,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
-| `@moonweaveai/dsh-cantilune-tools` | `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `trusted Cantilune application operations`, `owning Agent` | `tool/call`, `tool/result`, `authorized Cantilune aggregates and native execution references` | - | Four Agent-scoped groups expose semantic operations and native workflow guidance. The Host supplies authenticated, live ACL-checked application operations. Mutation request identities and revisions belong to their domain aggregates; tools never accept a model-supplied actor or role. |
+| `@moonweaveai/dsh-cantilune-tools` | `canti_activity_undo`, `canti_agent_control`, `canti_agent_dispatch`, `canti_agent_observe`, `canti_artifact_submit`, `canti_content_edit`, `canti_content_find`, `canti_content_organize`, `canti_content_read`, `canti_project_apply`, `canti_project_plan`, `canti_project_query`, `canti_project_run`, `canti_review_decide`, `canti_review_request`, `canti_space_apply`, `canti_space_query`, `canti_task_apply`, `canti_task_plan`, `canti_task_query`, `canti_task_transition`, `canti_team_apply`, `canti_team_query`, `data_change_apply`, `data_change_observe`, `data_history_query`, `data_object_read`, `data_reference_resolve`, `data_snapshot_create`, `data_tree_query`, `project_checkpoint`, `project_command`, `project_execution_next`, `project_graph_changes`, `project_graph_expand`, `project_graph_inspect`, `project_graph_overview`, `project_graph_path`, `project_review_request` | `ctx.tools`, `ctx.systemPrompt`, `trusted Cantilune application operations`, `owning Agent` | `tool/call`, `tool/result`, `authorized Cantilune aggregates and native execution references` | - | Four Agent-scoped groups expose semantic operations and native workflow guidance. The Host supplies authenticated, live ACL-checked application operations. Mutation request identities and revisions belong to their domain aggregates; tools never accept a model-supplied actor or role. |
 | `@moonweaveai/dsh-feed-collector` | `canti_feed_read`, `canti_feed_search` | `ctx.tools`, `ctx.agents`, `ctx.sessionProjections`, `ctx.approval`, `owner-authored conversation` | `tool/call`, `tool/result` | - | Protected content requires one-time owner approval. The collector checks the account and conversation again before returning content. |
 | `@moonweaveai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@moonweaveai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
@@ -57,6 +57,35 @@ This table connects model-visible tool names to the plugin package and service s
 <a id="moonweaveaidsh-cantilune-tools"></a>
 
 ## `@moonweaveai/dsh-cantilune-tools`
+
+### `canti_activity_undo`
+
+Undo one recorded routine operation from the activity log by running its stored inverse. Refuses with "changed since" when the target changed after the operation; nothing is written then. Pass the activity row id; requestId makes a retry durable. Sensitive operations and operations without a stored inverse cannot be undone.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "spaceId": {
+      "type": "string"
+    },
+    "activityId": {
+      "type": "string"
+    },
+    "requestId": {
+      "type": "string",
+      "description": "Stable idempotency key; reuse only with identical arguments."
+    }
+  },
+  "required": [
+    "spaceId",
+    "activityId",
+    "requestId"
+  ]
+}
+```
+
+Source: [`packages/workspace/cantilune-tools/src/index.ts`](../packages/workspace/cantilune-tools/src/index.ts)
 
 ### `canti_agent_control`
 
@@ -4571,7 +4600,7 @@ Protected content requires one-time owner approval. The collector checks the acc
 
 ### `plugin_manager`
 
-List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. Live profiles apply changes immediately, including upgrades of installed packages; a change result that is not applied carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.
+List plugins or bundles in the current profile, list the tools plugins register with their read/write effect, compare the declared permissions of an installed bundle with an update target (review_update), enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. Live profiles apply changes immediately, including upgrades of installed packages; a change result that is not applied carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.
 
 ```json
 {
@@ -4588,7 +4617,9 @@ List plugins or bundles in the current profile, enable or disable them, install 
         "install_bundle",
         "remove_bundle",
         "list_version_exemptions",
-        "set_version_exemption"
+        "set_version_exemption",
+        "list_plugin_tools",
+        "review_update"
       ]
     },
     "target": {

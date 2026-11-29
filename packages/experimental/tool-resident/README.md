@@ -61,7 +61,7 @@ The result appends to the Session and leaves existing messages intact.
 
 #### What the model sees
 
-`agent_create`, `agent_configure`, `agent_retire`, and `agent_restore` each take a `requestId`. Creation and configuration list `plugins` as `{ id, permission }` entries that may not exceed the caller's own permissions, and the request carries no role, autonomy, or budget. `agent_retire` returns what was revoked, and `agent_restore` returns what must be granted again.
+`agent_create`, `agent_configure`, `agent_retire`, and `agent_restore` each take a `requestId`. Creation and configuration list `plugins` as `{ id, permission }` entries that may not exceed the caller's own permissions, and the request carries no role, autonomy, or budget. `agent_retire` returns what was revoked, and `agent_restore` returns what must be granted again. With autonomy mounted, the plugin also registers `classifyCantiluneCall` as the classifier of the Cantilune `canti_*`, project, and data tools, so reads are `read` and each mutating operation takes the action class of its [operation catalog](../../workspace/cantilune-tools/README.md) row.
 
 #### Token effect
 

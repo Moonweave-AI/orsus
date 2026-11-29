@@ -12085,6 +12085,9 @@ importers:
       '@moonweaveai/dsh-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/dsh-cantilune-tools':
+        specifier: workspace:*
+        version: link:../../workspace/cantilune-tools
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy

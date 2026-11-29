@@ -17,13 +17,13 @@ import * as spacePlugin from '../src/space-plugin.ts'
 import * as contentPlugin from '../src/content-plugin.ts'
 import * as workPlugin from '../src/work-plugin.ts'
 import * as agencyPlugin from '../src/agency-plugin.ts'
-import type { CantiluneExecution, CantiluneToolGroup } from '../src/index.ts'
+import type { CantiluneExecution, CantiluneOperationAudit, CantiluneToolGroup, OperationAuditEntry } from '../src/index.ts'
 import { parameters } from '../src/parameters.ts'
 
 const contexts: Context[] = []
 afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose())) })
 
-async function setup(groups?: readonly CantiluneToolGroup[], managed = false) {
+async function setup(groups?: readonly CantiluneToolGroup[], managed = false, audit?: CantiluneOperationAudit) {
   const ctx = new Context(); contexts.push(ctx)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
@@ -37,7 +37,7 @@ async function setup(groups?: readonly CantiluneToolGroup[], managed = false) {
       providerIds.set(group as CantiluneToolGroup, await ctx.loader.create({ name: `cordis:${plugin.name}` }))
     }
   }
-  const agent = { id: SessionId('native-cantilune-test') } as Agent
+  const agent = { id: SessionId('native-cantilune-test'), session: { id: SessionId('native-cantilune-test') } } as Agent
   const other = { id: SessionId('other-cantilune-test') } as Agent
   const execution: CantiluneExecution = {
     projectGraphOverview: vi.fn(async () => ({ graphRevision: 'graph-1', nodes: [], edges: [], truncated: false })),
@@ -59,6 +59,7 @@ async function setup(groups?: readonly CantiluneToolGroup[], managed = false) {
     spaceApply: vi.fn(async () => ({ spaceId: 'space-1', revision: 2 })),
     teamQuery: vi.fn(async () => ({ items: [], total: 0, nextCursor: null })),
     teamApply: vi.fn(async () => ({ id: 'agent-1', kind: 'ai' })),
+    activityUndo: vi.fn(async () => ({ activityId: 'row-1', undoActivityId: 'row-2' })),
     projectQuery: vi.fn(async () => ({ projectId: 'project-1' })),
     projectApply: vi.fn(async () => ({ projectId: 'project-1', revision: 1 })),
     projectPlan: vi.fn(async () => ({ revision: 1, activeVersion: null })),
@@ -82,7 +83,8 @@ async function setup(groups?: readonly CantiluneToolGroup[], managed = false) {
   await ctx.plugin(Object.assign((inner: Context) => {
     const scope = createScope(inner, agent)
     Object.assign(agent, { ctx: scope.ctx })
-    dispose = managed ? inner.cantiluneTools.install(agent, execution, groups) : installCantiluneTools(inner, agent, execution, groups)
+    dispose = managed ? inner.cantiluneTools.install(agent, execution, groups, audit)
+      : installCantiluneTools(inner, agent, execution, groups, audit)
   }, { inject: managed ? ['cantiluneTools'] : [] }))
   async function run(name: string, args: object, signal = new AbortController().signal, caller = agent) {
     return ctx.tools.execute({ callId: ToolCallId('native-cantilune-call'), name, arguments: args, agent: caller, signal })
@@ -99,17 +101,17 @@ describe('Cantilune semantic native tools', () => {
       'cordis:cantilune-space:active', 'cordis:cantilune-work:active',
     ])
     expect(test.ctx.cantiluneTools.groups()).toEqual(['space', 'content', 'work', 'agency'])
-    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(38)
+    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(39)
     expect(() => test.ctx.cantiluneTools.register('space')).toThrow("Cantilune group 'space' is already registered")
     const contentId = test.providerIds.get('content')!
     await test.ctx.loader.update(contentId, { disabled: true })
-    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(27)
+    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(28)
     await expect.poll(async () => (await inventory.list()).entries.find(entry => entry.entryId === contentId))
       .toMatchObject({ enabled: false, fiberPhase: null })
     expect((await test.run('canti_content_read', { refs: [{ nodeId: 'page-1' }], view: 'metadata' })).isError).toBe(true)
     expect(test.execution.contentRead).not.toHaveBeenCalled()
     await test.ctx.loader.update(contentId, { disabled: false })
-    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(38)
+    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(39)
     expect(test.ctx.tools.schemas()).toEqual([])
     expect(test.ctx.tools.schemas(test.other)).toEqual([])
     await test.dispose()
@@ -184,12 +186,12 @@ describe('Cantilune semantic native tools', () => {
 
   it('retains selected groups through provider reloads and exposes localized metadata with distinct artwork', async () => {
     const test = await setup(['space'], true)
-    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(16)
+    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(17)
     const spaceId = test.providerIds.get('space')!
     await test.ctx.loader.update(spaceId, { disabled: true })
     expect(test.ctx.tools.schemas(test.agent)).toEqual([])
     await test.ctx.loader.update(spaceId, { disabled: false })
-    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(16)
+    expect(test.ctx.tools.schemas(test.agent)).toHaveLength(17)
     const artwork = new Set<string | undefined>()
     for (const [group, en, zh] of [
       ['space', 'Cantilune spaces and projects', 'Cantilune 空间与项目'],
@@ -205,10 +207,10 @@ describe('Cantilune semantic native tools', () => {
     expect(artwork.size).toBe(4)
   })
 
-  it('exposes thirty-eight tools in four groups only to their exact Agent and unregisters on disposal', async () => {
+  it('exposes thirty-nine tools in four groups only to their exact Agent and unregisters on disposal', async () => {
     const test = await setup()
     const names = Object.values(cantiluneToolGroups).flat().sort()
-    expect(names).toHaveLength(38)
+    expect(names).toHaveLength(39)
     expect(test.ctx.tools.schemas(test.agent).map(schema => schema.name).sort()).toEqual(names)
     expect(test.ctx.tools.schemas()).toEqual([])
     expect(test.ctx.tools.schemas(test.other)).toEqual([])
@@ -416,7 +418,7 @@ describe('Cantilune semantic native tools', () => {
   })
 
   it('has one operation per manifest entry with no model-controlled principal', () => {
-    expect(Object.keys(parameters)).toHaveLength(36)
+    expect(Object.keys(parameters)).toHaveLength(37)
     for (const schema of Object.values(parameters)) {
       expect(schema).not.toHaveProperty('actorId')
       expect(schema).not.toHaveProperty('role')
@@ -478,5 +480,33 @@ describe('Cantilune semantic native tools', () => {
         expect(test.execution[operation], name).toHaveBeenCalledWith(args, expect.any(AbortSignal), expect.objectContaining({ name }))
       } else expect(test.execution[operation], name).toHaveBeenCalledWith(args, expect.any(AbortSignal))
     }
+  })
+
+  it('writes exactly one audit row per executed catalog operation, with its tool-call origin', async () => {
+    const rows: OperationAuditEntry[] = []
+    const test = await setup(undefined, false, { record: (entry) => { rows.push(entry); return Promise.resolve() }, failed: vi.fn() })
+    await test.run('canti_content_edit', { action: 'create', spaceId: 'space-1', requestId: 'create-page', title: 'Notes' })
+    await test.run('canti_task_query', { view: 'list', spaceId: 'space-1' })
+    await test.run('canti_agent_dispatch', { taskId: 'task-1', agentProfile: 'agent-1', projectBindingId: 'mount-1', inputRefs: [], requestId: 'dispatch' })
+    await test.run('canti_activity_undo', { spaceId: 'space-1', activityId: 'row-1', requestId: 'undo-1' })
+    expect(rows.map(row => [row.operation, row.kind, row.outcome])).toEqual([
+      ['canti_content_edit.create', 'routine', 'applied'], ['canti_agent_dispatch', 'sensitive', 'applied'],
+    ])
+    expect(rows[0]).toMatchObject({ tool: 'canti_content_edit', value: { nodeId: 'page-1' },
+      origin: { kind: 'session-tool-call', sessionId: 'native-cantilune-test', toolCallId: 'native-cantilune-call' } })
+  })
+
+  it('records a failed operation and rethrows its error, and reports an audit write that fails', async () => {
+    const failed = vi.fn()
+    const record = vi.fn(() => Promise.reject(new Error('ledger down')))
+    const test = await setup(undefined, false, { record, failed })
+    vi.mocked(test.execution.taskApply).mockRejectedValueOnce(new Error('stale revision'))
+    const refused = await test.run('canti_task_apply', { action: 'create', spaceId: 'space-1', task: { title: 'Task' }, requestId: 'task-1' })
+    expect(refused.isError).toBe(true)
+    expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'failed', operation: 'canti_task_apply.create' }))
+    expect(failed).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'ledger down' }), expect.objectContaining({ outcome: 'failed' }))
+    const applied = await test.run('canti_task_apply', { action: 'create', spaceId: 'space-1', task: { title: 'Task' }, requestId: 'task-2' })
+    expect(applied.isError).toBe(false)
+    expect(failed).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'ledger down' }), expect.objectContaining({ outcome: 'applied' }))
   })
 })

@@ -18,6 +18,7 @@ import {
 } from '@moonweaveai/dsh-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { brandString } from '@moonweaveai/dsh-brand'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { activityReader } from './agent-activity.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
@@ -68,7 +69,7 @@ import type {
 export * from './types.ts'
 export * from './errors.ts'
 export * from './config.ts'
-export type { AgentLifecycleService } from './agent-lifecycle-service.ts'
+export type { AgentLifecycleService, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
 export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
 export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
 
@@ -118,7 +119,8 @@ export class ResidentProfileController extends TypertRemoteService {
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
     this.ctx.effect(() => this.ctx.provide('agentLifecycle', this.agentService()), 'agent lifecycle for agents')
-    registerAgentDirectory(this.ctx, resident => lifecycle.status(resident))
+    registerAgentDirectory(this.ctx, resident => lifecycle.status(resident),
+      (spaceId, request) => this.agentService().createForOwner(spaceId, request))
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
     this.ctx.effect(() => this.ctx.spaceRegistry.registerNavigationExclusion(
       creationRequestId => lifecycle.isPersonaCreation(creationRequestId)), 'agent persona pages outside Space navigation')
@@ -386,6 +388,19 @@ export class ResidentProfileController extends TypertRemoteService {
     return { principal: this.accountableOwner(spaceId), spaceId, origin: { kind: 'agent', resident: creator }, standing, recheck: standing }
   }
 
+  /** Authorize the accountable owner of a Space from a conversation the owner holds; every recheck repeats the checks. */
+  private ownerActor(spaceId: string): AgentActor {
+    const principal = this.accountableOwner(spaceId)
+    const standing = (): void => {
+      const member = this.accountableOwner(spaceId)
+      if (member !== principal) throw forbidden('the accountable owner of the organization changed')
+      this.assertHuman({ kind: 'space-member', spaceId: brandString<VerifiedSpaceMember['spaceId']>(spaceId),
+        principalId: brandString<VerifiedSpaceMember['principalId']>(principal) })
+    }
+    standing()
+    return { principal, spaceId, origin: { kind: 'human' }, standing, recheck: standing }
+  }
+
   /** Lifecycle operations for agent callers, validated like the Remote requests. */
   private agentService(): AgentLifecycleService {
     return {
@@ -394,6 +409,18 @@ export class ResidentProfileController extends TypertRemoteService {
         assertKeys(request, ['requestId', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
         assertCreation(request)
         return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
+      },
+      createForOwner: async (spaceId, request) => {
+        assertKeys(request, ['requestId', 'name', 'model', 'systemPrompt', 'permissionPreset'])
+        const actor = this.ownerActor(spaceId)
+        const { presetId, supportPlugins } = this.config.agentDefaults
+        const preset = (await readPluginCatalog(this.ctx, presetId, supportPlugins)).presets
+          .find(item => item.id === request.permissionPreset)
+        if (preset === undefined) throw badRequest(`unknown permission preset '${request.permissionPreset}'`)
+        const { permissionPreset: _, ...fields } = request
+        const creation = { ...fields, name: request.name.trim(), pluginPermissions: preset.permissions }
+        assertCreation(creation)
+        return await this.refreshing(actor, this.agents().create(actor, creation))
       },
       configure: async (creator, request) => {
         const actor = this.agentActor(creator)

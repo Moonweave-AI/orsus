@@ -51,6 +51,7 @@ import { DEFAULT_TRASH_RETENTION_DAYS, DocsStateError, blockAuthors as attribute
 import { ACCESS_LEVEL_ACTIONS, type AccessRequestRecord } from './access-requests.ts'
 import { introducedReferences, pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
 import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
+import { UndoOperations, pageInverseInput, type UndoCommand, type UndoHandler } from './undo.ts'
 import { pageMutationRevision, type PageWritePreconditions, type SpaceWritePreconditions } from './mutation.ts'
 import {
   defaultSettings,
@@ -110,9 +111,10 @@ import { detailedBuckets, overdueCount, taskBuckets, taskProgress, transitionTas
 import { databaseSystemFields } from './public-types.ts'
 import type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
 export type { AddCommentInput, UpsertAgentInput } from './public-types.ts'
-import type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost } from './public-types.ts'
-export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunGrant, SpaceDirectoryRunGrantedTool,
-  SpaceDirectoryRunHost, SpaceDirectoryRunTool, SpaceDirectoryRunToolGrant } from './public-types.ts'
+import type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryAgentCreated, SpaceDirectoryAgentRequest,
+  SpaceDirectoryRunHost } from './public-types.ts'
+export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryAgentCreated, SpaceDirectoryAgentRequest,
+  SpaceDirectoryRunGrant, SpaceDirectoryRunGrantedTool, SpaceDirectoryRunHost, SpaceDirectoryRunTool, SpaceDirectoryRunToolGrant } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { deriveTaskKeyPrefix, formatTaskKey, TASK_KEY_PREFIX } from './task-key.ts'
 import { formatOptionIds, remapOptionValue, remapViewOptions } from './property-options.ts'
@@ -164,6 +166,7 @@ export { pageReferences } from './references.ts'
 export type { ReferenceView, ReferenceSourceGroup, ReferenceClaimView, ReferenceOwner, ReferenceClaimId, ReferenceRelationId } from './reference-spec.ts'
 export type { ReferenceQuery } from './reference-query.ts'
 export { pageMutationRevision } from './mutation.ts'
+export type { UndoCommand, UndoHandler } from './undo.ts'
 export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation.ts'
 
 /** Largest avatar payload accepted into the blob table, in base64 characters. */
@@ -439,7 +442,7 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable' | 'activity/not-undoable' | 'activity/changed-since', message: string, options?: ErrorOptions) {
     super(message, options)
   }
 }
@@ -540,6 +543,29 @@ export default class SpaceRegistry extends Service {
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
   private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
+  private readonly undoOperations = (() => {
+    const operations = new UndoOperations()
+    const page = (restore: boolean): UndoHandler => {
+      const preconditions = ({ actorId, input }: UndoCommand) => {
+        const { pageId, expectedStateRevision } = pageInverseInput(input)
+        return { pageId, preconditions: { ...expectedStateRevision === undefined ? {} : { expectedStateRevision },
+          authorize: () => { this.assertPageAction(pageId, actorId, 'write') } } }
+      }
+      return {
+        check: (command) => {
+          const { pageId, preconditions: checks } = preconditions(command)
+          this.assertPageWrite(this.requirePage(pageId), checks)
+        },
+        run: async (command) => {
+          const { pageId, preconditions: checks } = preconditions(command)
+          await (restore ? this.untrashPage(pageId, checks) : this.trashPage(pageId, checks))
+        },
+      }
+    }
+    operations.register('page.trash', page(false))
+    operations.register('page.untrash', page(true))
+    return operations
+  })()
   private readonly navigationExclusions = new Set<NavigationExclusion>()
   private readonly agentDirectories = new Set<SpaceAgentDirectory>()
   private readonly viewKinds = new ViewKindRegistry()
@@ -2302,6 +2328,68 @@ export default class SpaceRegistry extends Service {
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
     return { items, nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null }
+  }
+
+  /**
+   * Add the handler of an inverse operation that an activity row can store.
+   * @param operation - stable inverse operation name.
+   * @param handler - runs the inverse under the undoing member's permissions.
+   * @returns a disposer that removes the handler. A producer registers inside `ctx.effect()`.
+   */
+  registerUndoOperation(operation: string, handler: UndoHandler): () => void {
+    return this.undoOperations.register(operation, handler)
+  }
+
+  /**
+   * Reverse one recorded operation by running its stored inverse as an ordinary operation. A target that changed
+   * after the operation refuses with `activity/changed-since`; nothing is written then. The row is marked `undone`
+   * and one new row records the undo, so the activity log keeps both. Repeating a request id returns the first result.
+   * @param input - Space, undoing member, activity row, request identity, issuing surface, and producing origin.
+   * @returns the reversed row, the row that records the undo, and the inverse operation that ran.
+   * @throws SpaceStateError `activity/not-undoable` for a row without an inverse or already undone, and
+   *   `activity/changed-since` when the target changed.
+   */
+  undoActivity(input: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly activityId: string
+    readonly requestId: string
+    readonly source: 'ui' | 'agent'
+    readonly origin?: AuditRecord['origin']
+  }): Promise<{ readonly activityId: string; readonly undoActivityId: string; readonly operation: string }> {
+    const { spaceId, actorId, activityId } = input
+    const stored = () => {
+      const row = this.requireAudits().get(activityId)
+      if (row === undefined || row.spaceId !== spaceId) throw new SpaceStateError('page/not-found', 'the activity is unavailable')
+      const inverse = row.inverse
+      const handler = inverse === undefined || row.result === 'undone' ? undefined : this.undoOperations.get(inverse.operation)
+      if (inverse === undefined || handler === undefined) {
+        throw new SpaceStateError('activity/not-undoable', 'this activity has no undo, or it was already undone')
+      }
+      const command: UndoCommand = { spaceId, actorId, requestId: input.requestId, input: inverse.input,
+        expectedRevision: inverse.expectedRevision }
+      return { row, inverse, handler, command }
+    }
+    return this.runNativeCommand({ spaceId, actorId, operation: 'activity.undo', requestId: input.requestId, input: { activityId } },
+      () => { this.requireEditor(spaceId, actorId) }, async () => {
+        const { row, inverse, handler, command } = stored()
+        await handler.run(command)
+        await this.requireAudits().put(activityId, { ...row, result: 'undone' })
+        const undoActivityId = await this.recordActivity({ spaceId, actorId, action: `undo:${row.action}`, pageId: row.pageId,
+          detail: `Undid ${row.action}`, kind: row.kind ?? 'routine', source: input.source, result: 'applied',
+          ...input.origin === undefined ? {} : { origin: input.origin } })
+        return { activityId, undoActivityId, operation: inverse.operation }
+      }, () => {
+        const { handler, command } = stored()
+        try {
+          handler.check(command)
+        } catch (error) {
+          if (error instanceof SpaceStateError && error.code === 'page/revision-conflict') {
+            throw new SpaceStateError('activity/changed-since', 'the target changed since this operation; undo it by hand', { cause: error })
+          }
+          throw error
+        }
+      }) as Promise<{ activityId: string; undoActivityId: string; operation: string }>
   }
 
   /**
@@ -6067,6 +6155,32 @@ export default class SpaceRegistry extends Service {
       this.agentDirectories.delete(directory)
       refresh()
     }
+  }
+
+  /**
+   * Create an agent through the registered directory that creates agents.
+   * @param spaceId - Space the agent belongs to.
+   * @param request - validated agent profile.
+   * @returns the created agent's id, anchor page, and revision.
+   * @throws SpaceStateError `forbidden` when no registered directory creates agents.
+   */
+  createDirectoryAgent(spaceId: string, request: SpaceDirectoryAgentRequest): Promise<SpaceDirectoryAgentCreated> {
+    return this.directoryCreator().create(spaceId, request)
+  }
+
+  /**
+   * Refuse before any command is reserved when no registered directory creates agents.
+   * @throws SpaceStateError `forbidden` when none does.
+   */
+  assertDirectoryAgentCreator(): void {
+    this.directoryCreator()
+  }
+
+  private directoryCreator(): Required<Pick<SpaceAgentDirectory, 'create'>> {
+    for (const directory of this.agentDirectories) {
+      if (directory.create !== undefined) return { create: directory.create.bind(directory) }
+    }
+    throw new SpaceStateError('forbidden', 'no agent owner is available to create this agent')
   }
 
   /**

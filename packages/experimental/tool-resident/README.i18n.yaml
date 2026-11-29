@@ -9,17 +9,17 @@
   en: 6d038cb31b3cd180
   zh: d9555d92886adf84
 /moonweaveai-dsh-experimental-tool-resident/summary:
-  en: 2ac8c84368b14bd2
-  zh: 9937c5ecfeab53c1
+  en: 8c4d8e9d642add24
+  zh: c72aceac8681ed82
 /moonweaveai-dsh-experimental-tool-resident/table-of-contents:
   en: 23386452a66b2fbd
   zh: 92534c47b3905125
 /moonweaveai-dsh-experimental-tool-resident/use-this-package:
-  en: 9e448f60a45c4a67
-  zh: 21bcc1fefa3486ca
+  en: fa2fb4ed04407467
+  zh: 3073169164817fd9
 /moonweaveai-dsh-experimental-tool-resident/understand-the-implementation:
-  en: 85a9e2b06c33a191
-  zh: f6e75af5650889ed
+  en: b71bf7fa541ab353
+  zh: f99bd20cf660ec7d
 /moonweaveai-dsh-experimental-tool-resident/further-exploration:
   en: 43d02f0eb2478de5
   zh: 8aa5103e6334803e
@@ -38,6 +38,15 @@
 /moonweaveai-dsh-experimental-tool-resident/model-experience/read-charter/kv-cache-effect:
   en: 9540f2c91028037f
   zh: 98c27f045f3fe8b7
+/moonweaveai-dsh-experimental-tool-resident/model-experience/create-configure-retire-and-restore-agents:
+  en: f151c2e60f8a4a06
+  zh: f0a5aa85c045d44f
+/moonweaveai-dsh-experimental-tool-resident/model-experience/create-configure-retire-and-restore-agents/what-the-model-sees:
+  en: 31f702757a178609
+  zh: 489e4067565803a2
+/moonweaveai-dsh-experimental-tool-resident/model-experience/create-configure-retire-and-restore-agents/token-effect:
+  en: 7e0ea6e853b12a5b
+  zh: a3b6c48ce9988234
 /moonweaveai-dsh-experimental-tool-resident/known-limitations-and-deferred-work:
   en: 2fe72621823fe725
   zh: cd8f4bb1af13ec06
