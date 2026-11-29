@@ -4,7 +4,7 @@
  */
 import { Button } from './Button.tsx'
 import { IconWarningOutlineRegular } from './icons/index.tsx'
-import { Modal } from './Modal.tsx'
+import { Dialog } from './Dialog.tsx'
 import css from './RiskConfirmation.module.css'
 
 export interface RiskConfirmationProps {
@@ -40,14 +40,12 @@ export function RiskConfirmation({
   onCancel,
   onConfirm,
 }: RiskConfirmationProps) {
+  if (!open) return null
   return (
-    <Modal
-      open={open}
-      onClose={onCancel}
+    <Dialog
       title={title}
       closeLabel={closeLabel}
-      className={css.confirmation ?? ''}
-      contentClassName={css.confirmationContent ?? ''}
+      onClose={onCancel}
       footer={(
         <>
           <Button variant="outline" className={css.modalAction} onClick={onCancel}>
@@ -73,11 +71,11 @@ export function RiskConfirmation({
           type="checkbox"
           checked={acknowledged}
           disabled={disabled}
-          data-modal-autofocus
+          data-autofocus
           onChange={(event) => { onAcknowledgedChange(event.currentTarget.checked) }}
         />
         <span>{acknowledgeLabel}</span>
       </label>
-    </Modal>
+    </Dialog>
   )
 }
