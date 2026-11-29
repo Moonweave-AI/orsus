@@ -1729,6 +1729,9 @@ importers:
       '@moonweaveai/dsh-agent-preset-registry':
         specifier: workspace:*
         version: link:../../preset/agent-preset-registry
+      '@moonweaveai/dsh-client-connection':
+        specifier: workspace:*
+        version: link:../../client/connection
       '@moonweaveai/dsh-config-editor':
         specifier: workspace:*
         version: link:../../boot/config-editor

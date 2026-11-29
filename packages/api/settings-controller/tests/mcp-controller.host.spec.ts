@@ -13,6 +13,7 @@ function oauth(overrides: Partial<McpServerOAuth> = {}): McpServerOAuth {
   return {
     begin: () => Promise.resolve({ status: 'redirect', authorizationUrl: 'https://auth.example/authorize' }),
     complete: () => Promise.resolve(),
+    pending: () => Promise.resolve(true),
     status: () => Promise.resolve({ signedIn: true, scope: 'read', expiresAt: 9, refreshable: true }),
     revoke: () => Promise.resolve({ revoked: false, reason: 'unsupported' }),
     ...overrides,
@@ -109,6 +110,21 @@ describe('mcp Remote', () => {
     expect(await ctx.mcpController.oauthStatus('beta')).toEqual({ signedIn: true, scope: 'read', expiresAt: 9, refreshable: true })
     expect(await ctx.mcpController.oauthRevoke('beta')).toEqual({ revoked: false, reason: 'unsupported' })
     await expect(ctx.mcpController.oauthBegin('plain')).rejects.toMatchObject({ code: 'mcp/rejected' })
+  })
+
+  it('finishes the sign-in whose in-flight state matches a callback', async () => {
+    const ctx = await boot()
+    const complete = vi.fn(() => Promise.resolve())
+    ctx.mcpResources.register('plain', provider())
+    ctx.mcpResources.register('other', provider({ oauth: oauth({ pending: () => Promise.resolve(false) }) }))
+    ctx.mcpResources.register('beta', provider({ oauth: oauth({ complete }) }))
+    expect(await ctx.mcpController.completeCallback('code', 'state', undefined)).toBe('beta')
+    expect(await ctx.mcpController.completeCallback('code', 'state', 'https://iss.example')).toBe('beta')
+    expect(complete).toHaveBeenNthCalledWith(1, { code: 'code', state: 'state' })
+    expect(complete).toHaveBeenNthCalledWith(2, { code: 'code', state: 'state', iss: 'https://iss.example' })
+    const lone = await boot()
+    lone.mcpResources.register('other', provider({ oauth: oauth({ pending: () => Promise.resolve(false) }) }))
+    await expect(lone.mcpController.completeCallback('code', 'state', undefined)).rejects.toThrow('does not match')
   })
 
   it('omits absent optional OAuth facts', async () => {

@@ -5,6 +5,7 @@ import ToolRuntime from '@moonweaveai/dsh-tools'
 import { ToolCallId } from '@moonweaveai/dsh-llm'
 import McpResources from '@moonweaveai/dsh-mcp-resources'
 import { createScope } from '@moonweaveai/dsh-scope'
+import type { McpOAuthStore } from '../src/oauth.ts'
 import { registerServerContext } from '../src/server-context.ts'
 
 const roots: Context[] = []
@@ -53,5 +54,19 @@ describe('MCP server context', () => {
     } })
     expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: scopeKey }))).toContain('Private server instructions.')
     expect(renderPrompt(await ctx.systemPrompt.assemble())).not.toContain('Private server instructions.')
+  })
+
+  it('tells whether a callback state belongs to the sign-in in flight', async () => {
+    const ctx = await setup()
+    const store: McpOAuthStore = { read: async () => ({ state: 'in-flight' }), update: async () => {}, clear: async () => {} }
+    await ctx.plugin({ apply(inner: Context) {
+      registerServerContext(inner, 'docs', {
+        resources: { request: async () => ({ resources: [] }) },
+        instructions: () => '',
+      }, { serverUrl: 'http://127.0.0.1/mcp', redirectUrl: 'http://127.0.0.1/api/mcp.oauth-callback', store })
+    } })
+    const oauth = ctx.mcpResources.oauth('docs')
+    expect(await oauth.pending('in-flight')).toBe(true)
+    expect(await oauth.pending('forged')).toBe(false)
   })
 })

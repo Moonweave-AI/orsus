@@ -4,8 +4,12 @@ import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpServerView } from '@moonweaveai/dsh-api-remotes/client'
+import { MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CHANNEL } from '../../../api/settings-controller/src/mcp-oauth-callback.ts'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { BLANK_DRAFT, draftConfig, fill, draftIssue, parseOAuthCallback } from '../src/client/connectors-draft.ts'
+import {
+  BLANK_DRAFT, HOST_OAUTH_CALLBACK_PATH, HOST_OAUTH_CHANNEL, draftConfig, fill, draftIssue,
+  hostCallbackUrl, parseOAuthCallback, returnsToHost,
+} from '../src/client/connectors-draft.ts'
 import { ConnectorsController, type ConnectorsState } from '../src/client/connectors-store.ts'
 import { ConfigPageController } from '../src/client/config-store.ts'
 import { configFields, parseField, valueText } from '../src/client/config-form.ts'
@@ -359,13 +363,66 @@ describe('ConnectorsSection', () => {
     expect(screen.getByText(en.issueUrl)).toBeTruthy()
     fireEvent.change(screen.getByLabelText(en.fieldUrl), { target: { value: 'https://x.example/mcp' } })
     fireEvent.click(screen.getByLabelText(en.fieldOauth))
+    expect((screen.getByLabelText(en.fieldRedirect) as HTMLInputElement).value).toBe(hostCallbackUrl(window.location.origin))
+    fireEvent.change(screen.getByLabelText(en.fieldRedirect), { target: { value: '' } })
     expect(screen.getByText(en.issueRedirect)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(en.fieldOauth))
+    fireEvent.click(screen.getByLabelText(en.fieldOauth))
+    expect((screen.getByLabelText(en.fieldRedirect) as HTMLInputElement).value).toBe(hostCallbackUrl(window.location.origin))
     fireEvent.change(screen.getByLabelText(en.fieldRedirect), { target: { value: 'https://cb.example/cb' } })
     fireEvent.change(screen.getByLabelText(en.fieldScope), { target: { value: 'read' } })
     expect(screen.getByRole('button', { name: en.addConfirm })).toHaveProperty('disabled', false)
     fireEvent.click(screen.getByRole('button', { name: en.transportStdio }))
     fireEvent.click(screen.getByRole('button', { name: en.cancel }))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('waits for the Host callback instead of asking for a pasted address, and refreshes when it reports back', async () => {
+    const { face } = connectors()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const reload = vi.fn()
+    const url = `https://auth.example/a?redirect_uri=${encodeURIComponent(hostCallbackUrl(window.location.origin))}`
+    const props = sectionProps({ ...face, reload, beginSignIn: () => Promise.resolve({ kind: 'redirect', url }) }, READY)
+    render(<ConnectorsSection {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: en.signInFor.replace('{name}', 'beta') }))
+    await settle()
+    const group = screen.getByRole('group', { name: en.callbackTitle.replace('{name}', 'beta') })
+    expect(group).toBeTruthy()
+    expect(screen.queryByLabelText(en.callbackLabel)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.openAgain }))
+    expect(open).toHaveBeenCalledTimes(2)
+    const sender = new BroadcastChannel(HOST_OAUTH_CHANNEL)
+    sender.postMessage({ server: 'beta', ok: true })
+    sender.close()
+    await waitFor(() => { expect(screen.queryByRole('group', { name: en.callbackTitle.replace('{name}', 'beta') })).toBeNull() })
+    expect(reload).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: en.signInFor.replace('{name}', 'beta') }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('group', { name: en.callbackTitle.replace('{name}', 'beta') })).toBeNull()
+    open.mockRestore()
+  })
+
+  it('keeps the paste step without BroadcastChannel', async () => {
+    const original = globalThis.BroadcastChannel
+    Reflect.deleteProperty(globalThis, 'BroadcastChannel')
+    try {
+      const { face } = connectors()
+      render(<ConnectorsSection {...sectionProps(face, READY)} />)
+      expect(screen.getByRole('button', { name: en.add })).toBeTruthy()
+    } finally {
+      globalThis.BroadcastChannel = original
+    }
+  })
+
+  it('recognizes the Host callback in an authorization address', () => {
+    const origin = 'http://127.0.0.1:3000'
+    expect(HOST_OAUTH_CALLBACK_PATH).toBe(MCP_OAUTH_CALLBACK_PATH)
+    expect(HOST_OAUTH_CHANNEL).toBe(MCP_OAUTH_CHANNEL)
+    expect(returnsToHost(`https://a.example/auth?redirect_uri=${encodeURIComponent(hostCallbackUrl(origin))}`, origin)).toBe(true)
+    expect(returnsToHost('https://a.example/auth?redirect_uri=https%3A%2F%2Fother.example%2Fcb', origin)).toBe(false)
+    expect(returnsToHost('https://a.example/auth', origin)).toBe(false)
+    expect(returnsToHost('not a url', origin)).toBe(false)
   })
 
   it('reads the servers when it first renders', () => {

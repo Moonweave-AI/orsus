@@ -54,6 +54,12 @@ export interface McpServerOAuth {
    * @param callback - the returned `code` and `state`, and the `iss` parameter when present.
    */
   complete(callback: { code: string; state: string; iss?: string }): Promise<void>
+  /**
+   * Tell whether a callback `state` belongs to the sign-in this server has in flight.
+   * @param state - the `state` query parameter of an authorization callback.
+   * @returns true when the stored request carries that state.
+   */
+  pending(state: string): Promise<boolean>
   /** @returns whether tokens are held and what they cover; never a token. */
   status(): Promise<{ signedIn: boolean; scope?: string; expiresAt?: number; refreshable: boolean }>
   /**
