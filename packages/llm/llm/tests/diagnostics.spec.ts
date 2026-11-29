@@ -79,5 +79,8 @@ describe('probes', () => {
     const silent = await setup(new ScriptAdapter([{ type: 'text-delta', index: 0, text: 'x' }]))
     expect(await silent.llm.testModelCall('p', 'm', signal())).toMatchObject({ ok: false, error: expect.stringContaining('without a finish') as string })
     expect(await ok.llm.testModelCall('absent', 'm', signal())).toMatchObject({ ok: false })
+    const throwing = await setup(new ScriptAdapter([]))
+    throwing.on('llm/stream', () => { throw new LlmError('listener down', 'NETWORK') })
+    expect(await throwing.llm.testModelCall('p', 'm', signal())).toMatchObject({ ok: false, error: 'listener down', code: 'NETWORK' })
   })
 })

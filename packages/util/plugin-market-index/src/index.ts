@@ -232,9 +232,10 @@ function checked<T>(path: string, read: () => T): T {
   try {
     return read()
   } catch (error) {
-    if (error instanceof TypeError) return fail(path, error.message)
-    /* v8 ignore next -- the permission parsers throw only TypeError */
-    throw error
+    /* v8 ignore start -- the permission parsers throw only TypeError */
+    if (!(error instanceof TypeError)) throw error
+    /* v8 ignore stop */
+    return fail(path, error.message)
   }
 }
 
