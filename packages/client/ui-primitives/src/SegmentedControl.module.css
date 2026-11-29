@@ -71,3 +71,13 @@
     transition: none;
   }
 }
+
+/* Light variant for dialogs: no track ring or inset shadow, a field-tinted track. */
+.control[data-light] {
+  background: var(--dsw-field);
+  box-shadow: none;
+}
+
+.control[data-light] .indicator {
+  box-shadow: var(--dsx-sh-xs);
+}

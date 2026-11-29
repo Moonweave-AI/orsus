@@ -29,7 +29,7 @@ kind: "package-reference"
 
 可选的 `sidebar.space.switcher` 席位显示当前 Space 和切换菜单。命令面板在 `sidebar.command` 放置**搜索或跳转…**入口。旁边的加号新建会话。`sidebar.actions` 在导航之后放置全局操作。
 
-面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。
+面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。 收藏与最近同样填充 `sidebar.navigation`：收藏会固定当前面板并列出已固定的面板，最近列出最近打开的面板并提供清除操作。两个列表都是浏览器级偏好。面板导航固定在顶部，这些分区在其下方滚动，收件箱是唯一的通知入口。
 
 ### Space 标识与新建会话
 

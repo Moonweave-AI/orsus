@@ -29,7 +29,7 @@ Use the sidebar to switch Spaces, search or start a Session, and browse pages, f
 
 The optional `sidebar.space.switcher` slot displays the active Space and its switch menu. The command palette fills `sidebar.command` with **Search or jump to…**. The adjacent plus starts a new Session. The `sidebar.actions` slot places global utilities after navigation.
 
-Space, Files, and Sessions follow the panel navigation in that order. The space and file sections fill `sidebar.navigation`, the session browser fills `sidebar.workspaces`, and the account menu fills `sidebar.settings`.
+Space, Files, and Sessions follow the panel navigation in that order. The space and file sections fill `sidebar.navigation`, the session browser fills `sidebar.workspaces`, and the account menu fills `sidebar.settings`. Favorites and Recent also fill `sidebar.navigation`: Favorites pins the current panel and lists pinned panels, and Recent lists the last opened panels with a clear action. Both lists are per-browser preferences. The panel navigation stays pinned to the top while these sections scroll, and the Inbox is the only notification surface.
 
 ### Space identity and New Session
 
