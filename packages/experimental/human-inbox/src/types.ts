@@ -9,6 +9,7 @@ import type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
 import type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
 
 export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
@@ -27,12 +28,13 @@ export function InboxItemId(value: string): InboxItemId {
 
 /** Every inbox item kind. */
 export const INBOX_ITEM_KINDS = [
-  'approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert',
+  'approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert', 'question',
 ] as const
 
 /**
  * What an item asks of its recipients. `approval`, `draft`, `requisition`, and `proposal` need an approve or
- * reject decision; the others are acknowledged with `done`.
+ * reject decision; a `question` is answered with {@link HumanInboxService.answerQuestion}; the others are
+ * acknowledged with `done`.
  */
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number]
 
@@ -50,6 +52,114 @@ export const INBOX_DECISIONS = ['approved', 'rejected', 'done'] as const
 
 /** A human's verdict on an open item. */
 export type InboxDecision = (typeof INBOX_DECISIONS)[number]
+
+/** How long an approved tool approval keeps applying; every scope except `once` becomes an allowance or a charter change. */
+export const INBOX_DECISION_SCOPES = ['once', 'session', 'hour', 'always'] as const
+
+/**
+ * Reach of an approval: `once` (this call), `session` (the rest of the call's Session), `hour` (one hour), or
+ * `always` (a charter permission change from `ask` to `write`).
+ */
+export type InboxDecisionScope = (typeof INBOX_DECISION_SCOPES)[number]
+
+/**
+ * The verdict recorded on a settled item. Consumers of an approval (the autonomy gate) read `scope` here;
+ * the inbox itself grants nothing beyond the one waiting call.
+ */
+export interface InboxDecisionRecord {
+  /** What the human decided. */
+  readonly verdict: InboxDecision
+  /**
+   * Reach of an approved `approval` item; `once` when the decider named none. Absent on rejections and on other kinds.
+   * `InboxDecision.scope` in the design vocabulary.
+   */
+  readonly scope?: InboxDecisionScope | undefined
+  /** The deciding human. */
+  readonly by: MemberRef
+  /** Epoch milliseconds. */
+  readonly at: number
+}
+
+/** Sandbox mode names the risk note is derived from; mirrors the `dsh-sandbox` modes. */
+export const INBOX_RISK_MODES = ['read-only', 'workspace-write', 'danger-full-access'] as const
+
+/** One sandbox mode name. */
+export type InboxRiskMode = (typeof INBOX_RISK_MODES)[number]
+
+/** Risk levels, lowest first. */
+export const INBOX_RISK_LEVELS = ['low', 'medium', 'high'] as const
+
+/**
+ * Risk note of a tool approval. It is computed from the Session's sandbox policy, never from model text,
+ * so an agent cannot talk its own request down.
+ */
+export interface InboxRisk {
+  readonly level: (typeof INBOX_RISK_LEVELS)[number]
+  /** Sandbox mode of the call's Session when the approval was posted. */
+  readonly sandboxMode: InboxRiskMode
+  /** One English sentence for clients without their own wording. */
+  readonly note: string
+}
+
+/** Structured payload of a `draft` item: what would be sent if the recipient approves. */
+export interface InboxDraftPayload {
+  /** Addressees of the drafted message. */
+  readonly to: readonly string[]
+  readonly subject?: string | undefined
+  /** Drafted message text. */
+  readonly body: string
+}
+
+/** One question of an `ask_user_question` call, as the inbox stores it. */
+export interface InboxQuestionItem {
+  /** Id the answer echoes. */
+  readonly id: string
+  readonly question: string
+  readonly detail?: string | undefined
+  readonly header?: string | undefined
+  readonly options?: readonly { readonly label: string; readonly description?: string | undefined }[] | undefined
+  readonly multiSelect?: boolean | undefined
+  /** A plan review names the option that approves the plan. */
+  readonly intent?: { readonly kind: 'plan-review'; readonly approve: string; readonly callId?: ToolCallId | undefined } | undefined
+}
+
+/** The answer to one {@link InboxQuestionItem}. */
+export interface InboxQuestionAnswerItem {
+  readonly id: string
+  readonly selected: readonly string[]
+  readonly custom?: string | undefined
+}
+
+/** The questions a `question` item bridges from `ask_user_question`, and the answer once given. */
+export interface InboxQuestionPayload {
+  readonly questions: readonly InboxQuestionItem[]
+  /** Present once the item is answered. */
+  readonly answer?: { readonly answers: readonly InboxQuestionAnswerItem[] } | undefined
+}
+
+/** Task-review bridge metadata of a `proposal` that asks for a verdict on a task outcome. */
+export interface InboxReviewBridge {
+  /** Space that owns the task. */
+  readonly spaceId: string
+  readonly taskId: string
+  /** Attempt under review, when the task has several. */
+  readonly attemptId?: string | undefined
+  /** Session that produced the outcome. */
+  readonly sessionId?: SessionId | undefined
+}
+
+/** Where a retry action reruns. */
+export type InboxRetryTarget =
+  | { readonly kind: 'schedule'; readonly scheduleId: string }
+  | { readonly kind: 'automation'; readonly automationId: string; readonly runId?: string | undefined }
+
+/**
+ * What a human can do about an `alert` besides acknowledging it. The Host performs the action through
+ * {@link HumanInboxService.performAction}; the inbox only validates and audits.
+ */
+export type InboxAction =
+  | { readonly kind: 'retry'; readonly target: InboxRetryTarget }
+  | { readonly kind: 'reauth'; readonly provider: string; readonly accountId?: string | undefined }
 
 /** Why the poster believes the item is worth the recipient's attention; shown beside the item as its evidence (依据). */
 export interface InboxBasis {
@@ -119,6 +229,25 @@ export interface HumanInboxItem {
   readonly toolCall?: InboxToolCall | undefined
   /** Epoch milliseconds after which an open item becomes `expired`. */
   readonly expiresAt?: number | undefined
+  /** Recipients who have read the item. Everyone else sees it unread. */
+  readonly readBy?: readonly PrincipalId[] | undefined
+  /** The verdict, once a human decided or the mirrored Session call settled. */
+  readonly decision?: InboxDecisionRecord | undefined
+  /** Sandbox-derived risk of an `approval` item. */
+  readonly risk?: InboxRisk | undefined
+  /** Structured content of a `draft` item. */
+  readonly draft?: InboxDraftPayload | undefined
+  /** Content of a `question` item. */
+  readonly question?: InboxQuestionPayload | undefined
+  /** Task-review bridge of a `proposal` item. */
+  readonly review?: InboxReviewBridge | undefined
+  /** Actions a human can run from an `alert` item. */
+  readonly actions?: readonly InboxAction[] | undefined
+  /**
+   * Set on an `approval` or `question` item that mirrors a request answered in an ordinary Session.
+   * The Session's own answerer decides it; {@link HumanInboxService.decide} refuses it.
+   */
+  readonly mirrored?: boolean | undefined
 }
 
 /**
@@ -151,7 +280,7 @@ export function isInboxDeferred(item: HumanInboxItem, principal: PrincipalId, no
  * @returns whether the sole recipient may restore the current acknowledgement before expiry.
  */
 export function isPersonalAcknowledgement(item: HumanInboxItem, principal: PrincipalId, now: number): boolean {
-  return item.state === 'done' && !DECISION_KINDS.includes(item.kind)
+  return item.state === 'done' && !DECISION_KINDS.includes(item.kind) && item.kind !== 'question'
     && item.to.every(recipient => recipient === principal)
     && (item.expiresAt === undefined || item.expiresAt > now)
 }
@@ -171,6 +300,18 @@ export interface NewInboxItem {
   readonly expiresAt?: number | undefined
   /** The call an `approval` item decides. */
   readonly toolCall?: InboxToolCall | undefined
+  /** Sandbox-derived risk of an `approval` item. */
+  readonly risk?: InboxRisk | undefined
+  /** Structured content of a `draft` item. */
+  readonly draft?: InboxDraftPayload | undefined
+  /** Content of a `question` item; its `answer` must be absent. */
+  readonly question?: InboxQuestionPayload | undefined
+  /** Task-review bridge of a `proposal` item. */
+  readonly review?: InboxReviewBridge | undefined
+  /** Actions a human can run from an `alert` item. */
+  readonly actions?: readonly InboxAction[] | undefined
+  /** Marks a mirrored Session request; see {@link HumanInboxItem.mirrored}. */
+  readonly mirrored?: boolean | undefined
 }
 
 /**
@@ -180,7 +321,9 @@ export interface NewInboxItem {
 export type InboxAuditActor = MemberRef | { readonly kind: 'system'; readonly source?: string | undefined }
 
 /** Every audited action. */
-export const INBOX_AUDIT_ACTIONS = ['posted', 'approved', 'rejected', 'done', 'expired', 'deferred', 'restored'] as const
+export const INBOX_AUDIT_ACTIONS = [
+  'posted', 'approved', 'rejected', 'done', 'expired', 'deferred', 'restored', 'answered', 'acted',
+] as const
 
 /** What happened to an item. */
 export type InboxAuditAction = (typeof INBOX_AUDIT_ACTIONS)[number]
@@ -198,6 +341,8 @@ export interface InboxAuditEntry {
   readonly note?: string | undefined
   /** Original acknowledgement sequence when a restore reopens a done item. */
   readonly restoredCompletion?: number | undefined
+  /** Reach of the approval this entry records. */
+  readonly scope?: InboxDecisionScope | undefined
 }
 
 /** Fields of a system alert; the inbox assigns the item id from `source` and `incidentId`. */
@@ -213,6 +358,8 @@ export interface NewSystemAlert {
   readonly basis?: InboxBasis | undefined
   /** Defaults to `alert`. */
   readonly section?: string | undefined
+  /** Retry or re-authentication actions offered with the alert. */
+  readonly actions?: readonly InboxAction[] | undefined
 }
 
 /** Result of {@link HumanInboxService.postSystemAlert}. */
@@ -231,6 +378,8 @@ export interface InboxPage {
   readonly limit: number
   /** Restrict to these states; all states when absent. */
   readonly states?: readonly InboxItemState[] | undefined
+  /** Keep only items the listing principal has not read (`true`) or has read (`false`); all when absent. */
+  readonly unread?: boolean | undefined
 }
 
 /** One page of items, newest first. */
@@ -242,8 +391,11 @@ export interface InboxPageResult {
 
 /** A change that {@link HumanInboxService.onChange} listeners observe. */
 export interface InboxChange {
-  /** `rerouted` means recipients were added to an open decision; its state did not change. */
-  readonly type: 'posted' | 'decided' | 'expired' | 'reopened' | 'rerouted'
+  /**
+   * `rerouted` means recipients were added to an open decision; its state did not change. `read` means a read flag
+   * changed. `answered` is a question answered by a human. `acted` is a retry or re-authentication started from an alert.
+   */
+  readonly type: 'posted' | 'decided' | 'expired' | 'reopened' | 'rerouted' | 'read' | 'answered' | 'acted'
   /** The item after the change. */
   readonly item: HumanInboxItem
   /** The recipients a `rerouted` change added. */
@@ -255,6 +407,9 @@ export interface InboxChange {
  * Recipients are only added. Being a recipient does not grant the authority to decide.
  */
 export type InboxRecipientRouter = (item: HumanInboxItem) => readonly PrincipalId[]
+
+/** Tells whether a principal may decide one `approval` item. */
+export type InboxApproverPolicy = (item: HumanInboxItem, principal: PrincipalId) => boolean
 
 /** Receives each committed inbox change. */
 export type InboxChangeListener = (change: InboxChange) => void
@@ -331,13 +486,82 @@ export interface HumanInboxService {
    * @param actor - the deciding member.
    * @param note - optional explanation recorded in the audit entry.
    * @param authorize - optional synchronous check of the actor's current authority at transaction admission.
+   * @param scope - reach of an approval; `once` when absent. Only an `approved` verdict on an `approval` item takes one.
+   * The verdict and scope are stored as {@link HumanInboxItem.decision}. A non-empty note on an agent-authored item is also
+   * delivered to that agent through a logged `agent.inject()`; a delivery failure is logged and does not undo the decision.
    * @returns the settled item.
    * @throws InboxItemNotFound when no item has that id.
-   * @throws InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.
-   * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
-   * @throws InboxItemNotOpen when the item is already final, including by expiry.
+   * @throws InboxDecisionForbidden when the authority check fails, the actor is not a human recipient, or the actor is
+   * not an approver of an `approval` item (the org owner or an admin, the deciding Space's owners, or a human the charter names).
+   * @throws InboxDecisionInvalid when the decision does not apply to the item kind, the item mirrors a Session request or
+   * is a `question`, or the scope does not apply to the verdict.
+   * @throws InboxItemNotOpen when the item is already final, including by expiry. A decided approval is final: it has no undo.
    */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>
+  decide(
+    id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean,
+    scope?: InboxDecisionScope,
+  ): Promise<HumanInboxItem>
+
+  /**
+   * Answer an open `question` item through the Host's bridge to `userQuestions.answer`, then settle it as `done`.
+   * The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given
+   * by the Session's own answer UI, and the mirror settles the item when that wait ends.
+   * @param id - the question item.
+   * @param answer - one answer per question of the item.
+   * @param actor - human recipient.
+   * @param bridge - delivers the answer to the asking Session; returns false when no continued question matches.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the answered item.
+   * @throws InboxDecisionInvalid when the item is not an open question.
+   * @throws InboxItemInvalid when the answer does not name each question of the item exactly once.
+   * @throws InboxQuestionClosed when the bridge reports no continued question.
+   */
+  answerQuestion(
+    id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef,
+    bridge: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean,
+    authorize?: () => boolean,
+  ): Promise<HumanInboxItem>
+
+  /**
+   * Run one action of an open `alert` item (a retry or a re-authentication) and audit it. The item stays open.
+   * @param id - the alert.
+   * @param index - position of the action in the item's `actions`.
+   * @param actor - human recipient.
+   * @param perform - the Host's execution of the action, for example `schedule.runNow`; a rejection is recorded and rethrown.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the item after the audit entry.
+   * @throws InboxDecisionInvalid when the item is not an open alert.
+   * @throws InboxItemInvalid when the item has no such action.
+   */
+  performAction(
+    id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean,
+  ): Promise<HumanInboxItem>
+
+  /**
+   * Set or clear the actor's read flag of an item. It touches no other recipient's flag and writes no audit entry.
+   * @param id - existing inbox item.
+   * @param read - whether the actor has read it.
+   * @param actor - human recipient.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the item after the change.
+   */
+  setRead(id: InboxItemId, read: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+  /**
+   * Mark every unread item of one human's listing as read in one transaction.
+   * @param principal - verified recipient identity.
+   * @param section - section to mark, or `undefined` for all.
+   * @returns the number of items newly marked.
+   */
+  markAllRead(principal: PrincipalId, section?: string): Promise<number>
+
+  /**
+   * Add a check that every `approval` decision must pass. A decider who is not an approver is refused with
+   * `InboxDecisionForbidden`. Without a policy any recipient may decide.
+   * @param policy - returns whether the principal may decide the item.
+   * @returns disposer that removes the policy.
+   */
+  registerApproverPolicy(policy: InboxApproverPolicy): () => void
 
   /**
    * Move an open item into or out of one human recipient's Later queue.

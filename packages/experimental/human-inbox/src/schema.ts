@@ -10,12 +10,51 @@ import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
 import { FactId } from '@moonweaveai/dsh-experimental-memory'
 import { memberRefSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
-  INBOX_AUDIT_ACTIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, InboxItemId,
+  INBOX_AUDIT_ACTIONS, INBOX_DECISION_SCOPES, INBOX_DECISIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, INBOX_RISK_LEVELS,
+  INBOX_RISK_MODES, InboxItemId,
 } from './types.ts'
 import type { InboxAuditEntry, HumanInboxItem } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
+
+const principal = z.string().min(1)
+
+const questionItem = z.object({
+  id: z.string().min(1),
+  question: z.string(),
+  detail: z.string().optional(),
+  header: z.string().optional(),
+  options: z.array(z.object({ label: z.string(), description: z.string().optional() })).optional(),
+  multiSelect: z.boolean().optional(),
+  intent: z.object({
+    kind: z.literal('plan-review'),
+    approve: z.string(),
+    callId: z.string().min(1).transform(value => ToolCallId(value)).optional(),
+  }).optional(),
+})
+
+const questionAnswer = z.object({
+  answers: z.array(z.object({ id: z.string().min(1), selected: z.array(z.string()), custom: z.string().optional() })),
+})
+
+const retryTarget = z.union([
+  z.object({ kind: z.literal('schedule'), scheduleId: z.string().min(1) }),
+  z.object({ kind: z.literal('automation'), automationId: z.string().min(1), runId: z.string().min(1).optional() }),
+])
+
+/** Schema of an {@link InboxAction}. */
+export const inboxActionSchema = z.union([
+  z.object({ kind: z.literal('retry'), target: retryTarget }),
+  z.object({ kind: z.literal('reauth'), provider: z.string().min(1), accountId: z.string().min(1).optional() }),
+])
+
+/** Schema of the sandbox-derived {@link InboxRisk}. */
+export const inboxRiskSchema = z.object({
+  level: z.enum(INBOX_RISK_LEVELS),
+  sandboxMode: z.enum(INBOX_RISK_MODES),
+  note: z.string().min(1),
+})
 
 /** Schema of a stored {@link HumanInboxItem}. */
 export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
@@ -45,6 +84,24 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   state: z.enum(INBOX_ITEM_STATES),
   createdAt: epochMs,
   expiresAt: epochMs.optional(),
+  readBy: z.array(principal).optional(),
+  decision: z.object({
+    verdict: z.enum(INBOX_DECISIONS),
+    scope: z.enum(INBOX_DECISION_SCOPES).optional(),
+    by: memberRefSchema,
+    at: epochMs,
+  }).optional(),
+  risk: inboxRiskSchema.optional(),
+  draft: z.object({ to: z.array(z.string()), subject: z.string().optional(), body: z.string() }).optional(),
+  question: z.object({ questions: z.array(questionItem).min(1), answer: questionAnswer.optional() }).optional(),
+  review: z.object({
+    spaceId: z.string().min(1),
+    taskId: z.string().min(1),
+    attemptId: z.string().min(1).optional(),
+    sessionId: z.string().min(1).transform(value => SessionId(value)).optional(),
+  }).optional(),
+  actions: z.array(inboxActionSchema).optional(),
+  mirrored: z.boolean().optional(),
 })
 
 /** Schema of a stored {@link InboxAuditEntry}. */
@@ -56,6 +113,7 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   at: epochMs,
   note: z.string().optional(),
   restoredCompletion: z.number().int().positive().optional(),
+  scope: z.enum(INBOX_DECISION_SCOPES).optional(),
 })
 
 /** Atomic storage domain for items keyed by id and audit entries keyed by zero-padded sequence. */

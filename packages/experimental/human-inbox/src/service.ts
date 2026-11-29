@@ -9,16 +9,20 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
+import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
 import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
-  InboxItemNotOpen, InboxReopenInvalid, InboxUrgencyRejected,
+  InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, isPersonalAcknowledgement } from './types.ts'
 import type {
-  HumanInboxService, InboxAuditAction, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
-  InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
+  HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
+  InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
+  InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
   MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
   SystemAlertReceipt, ToolApprovalClaim, ToolApprovalDetail,
 } from './types.ts'
@@ -31,6 +35,13 @@ export interface HumanInboxProviderOptions {
   readonly urgencyPhrases: readonly string[]
   /** Seconds between expiry sweeps. */
   readonly expirySweepSeconds: number
+  /** Derives the risk note of a tool approval from the call's Session sandbox policy; absent when none is mounted. */
+  readonly riskOf?: ((sessionId: SessionId) => InboxRisk | undefined) | undefined
+  /**
+   * Delivers the decider's note to the agent that authored a decided item, as a logged `agent.inject()`.
+   * A rejection is logged and does not affect the decision.
+   */
+  readonly deliverNote?: ((item: HumanInboxItem, note: string) => Promise<void>) | undefined
 }
 
 /** How a final item state answers a waiting approval request; anything but a human approval fails closed. */
@@ -52,6 +63,18 @@ interface DescribedApproval {
   readonly detail: ToolApprovalDetail
   posting?: boolean
   itemId?: InboxItemId
+}
+
+/** The optional structured payload fields of a new item, without the absent ones. */
+function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored'>> {
+  return {
+    ...item.risk === undefined ? {} : { risk: item.risk },
+    ...item.draft === undefined ? {} : { draft: item.draft },
+    ...item.question === undefined ? {} : { question: item.question },
+    ...item.review === undefined ? {} : { review: item.review },
+    ...item.actions === undefined ? {} : { actions: item.actions },
+    ...item.mirrored === undefined ? {} : { mirrored: item.mirrored },
+  }
 }
 
 function callKey(session: string, call: string): string {
@@ -84,6 +107,9 @@ export class HumanInboxProvider implements HumanInboxService {
   private readonly sweepTimer: TimerHandle
   /** Calls that a tool policy described and is waiting on, keyed by Session and call id. */
   private readonly described = new Map<string, DescribedApproval>()
+  private readonly approverPolicies = new Set<InboxApproverPolicy>()
+  /** Note deliveries still running; `close` waits for them. */
+  private readonly notes = new Set<Promise<void>>()
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
 
@@ -129,6 +155,7 @@ export class HumanInboxProvider implements HumanInboxService {
         createdAt: now,
         ...input.toolCall === undefined ? {} : { toolCall: input.toolCall },
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
+        ...payloadOf(input),
       })
       if (!parsed.success) {
         const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
@@ -208,8 +235,10 @@ export class HumanInboxProvider implements HumanInboxService {
     // A second request for a described call cannot borrow its description or satisfy its claim.
     const detail = entry?.itemId === undefined && entry?.posting !== true && entry?.detail.toolName === call.toolName ? entry : undefined
     if (detail !== undefined) detail.posting = true
+    const risk = item.risk ?? this.options.riskOf?.(call.sessionId)
     const stored = await this.post({
       ...item,
+      ...risk === undefined ? {} : { risk },
       toolCall: {
         sessionId: call.sessionId,
         toolName: call.toolName,
@@ -252,6 +281,7 @@ export class HumanInboxProvider implements HumanInboxService {
         section: input.section ?? 'alert',
         state: 'open',
         createdAt: now,
+        ...input.actions === undefined ? {} : { actions: input.actions },
       })
       if (!parsed.success) {
         const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
@@ -269,7 +299,10 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem> {
+  decide(
+    id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean,
+    scope?: InboxDecisionScope,
+  ): Promise<HumanInboxItem> {
     const decider = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
@@ -277,17 +310,182 @@ export class HumanInboxProvider implements HumanInboxService {
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
         if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
+        if (item.kind === 'approval' && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider.principal))) {
+          throw new InboxDecisionForbidden(id)
+        }
         if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
         const now = this.options.clock.now().getTime()
         if (item.expiresAt !== undefined && item.expiresAt <= now) {
           return this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'expired before it was decided')
         }
-        if (DECISION_KINDS.includes(item.kind) === (decision === 'done')) throw new InboxDecisionInvalid(id, decision)
-        return this.store(tx, { ...item, state: decision }, decider, now, note)
+        const grantsScope = decision === 'approved' && item.kind === 'approval'
+        if (DECISION_KINDS.includes(item.kind) === (decision === 'done') || item.kind === 'question'
+          || item.mirrored === true || (scope !== undefined && !grantsScope)) {
+          throw new InboxDecisionInvalid(id, decision)
+        }
+        const reach = grantsScope ? scope ?? 'once' : undefined
+        const record = { verdict: decision, ...reach === undefined ? {} : { scope: reach }, by: decider, at: now }
+        return this.store(tx, { ...item, state: decision, decision: record }, decider, now, note, undefined, undefined, reach)
       })
       this.publishSettlement(settled)
       if (settled.state === 'expired') throw new InboxItemNotOpen(id, 'expired')
+      if (note !== undefined && note.trim() !== '' && DECISION_KINDS.includes(settled.kind) && settled.from.kind === 'agent') {
+        this.deliver(settled, note)
+      }
       return structuredClone(settled)
+    })
+  }
+
+  /** Hand a decision note to the author without blocking the inbox queue. */
+  private deliver(item: HumanInboxItem, note: string): void {
+    const deliver = this.options.deliverNote
+    if (deliver === undefined) return
+    const delivery = deliver(structuredClone(item), note).catch((error: unknown) => {
+      this.ctx.logger.warn(`human-inbox: delivering the decision note of '${item.id}' to its author failed: ${String(error)}`)
+    }).finally(() => { this.notes.delete(delivery) })
+    this.notes.add(delivery)
+  }
+
+  /** @inheritDoc */
+  answerQuestion(
+    id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef,
+    bridge: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean,
+    authorize?: () => boolean,
+  ): Promise<HumanInboxItem> {
+    return this.serial(async () => {
+      if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
+      const current = this.requireRecipient(this.domain.table('items'), id, actor.principal)
+      const call = current.toolCall
+      if (current.kind !== 'question' || current.question === undefined || call?.callId === undefined) {
+        throw new InboxDecisionInvalid(id, 'done')
+      }
+      if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      const named = new Set(answer.answers.map(entry => entry.id))
+      if (named.size !== answer.answers.length || current.question.questions.length !== named.size
+        || !current.question.questions.every(question => named.has(question.id))) {
+        throw new InboxItemInvalid('its answer must name each question exactly once')
+      }
+      if (!bridge({ sessionId: call.sessionId, callId: call.callId }, structuredClone(answer))) throw new InboxQuestionClosed(id)
+      const answered = await this.domain.transaction((tx) => {
+        const item = tx.table('items').get(id)
+        if (item?.state !== 'open' || item.question === undefined) throw new InboxItemNotOpen(id, item?.state ?? 'expired')
+        return this.store(tx, { ...item, state: 'done', question: { ...item.question, answer: structuredClone(answer) } },
+          actor, this.options.clock.now().getTime(), undefined, 'answered')
+      })
+      this.notify({ type: 'answered', item: answered })
+      return structuredClone(answered)
+    })
+  }
+
+  /** @inheritDoc */
+  async performAction(
+    id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean,
+  ): Promise<HumanInboxItem> {
+    const action = await this.serial(async () => {
+      if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
+      const current = this.requireRecipient(this.domain.table('items'), id, actor.principal)
+      if (current.kind !== 'alert') throw new InboxDecisionInvalid(id, 'done')
+      if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      const found = current.actions?.[index]
+      if (found === undefined) throw new InboxItemInvalid('it has no such action')
+      return structuredClone(found)
+    })
+    let failure: unknown
+    try {
+      await perform(action)
+    } catch (error) {
+      failure = error
+    }
+    const label = action.kind === 'retry' ? `retry ${action.target.kind}` : `reauth ${action.provider}`
+    const acted = await this.serial(() => this.domain.transaction((tx) => {
+      const item = tx.table('items').get(id)
+      if (item === undefined) throw new InboxItemNotFound(id)
+      return this.store(tx, item, actor, this.options.clock.now().getTime(),
+        failure === undefined ? `${label} started` : `${label} failed: ${failure instanceof Error ? failure.message : String(failure)}`,
+        'acted')
+    }))
+    this.notify({ type: 'acted', item: acted })
+    if (failure !== undefined) throw failure
+    return structuredClone(acted)
+  }
+
+  /** @inheritDoc */
+  setRead(id: InboxItemId, read: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    let changed = false
+    return this.changeAsRecipient(id, actor, authorize, (tx, current, recipient) => {
+      const readers = current.readBy ?? []
+      if (readers.includes(recipient.principal) === read) return current
+      changed = true
+      const next = { ...current, readBy: read ? [...readers, recipient.principal] : readers.filter(item => item !== recipient.principal) }
+      tx.table('items').put(id, next)
+      return next
+    }, (item) => { if (changed) this.notify({ type: 'read', item }) })
+  }
+
+  /** @inheritDoc */
+  markAllRead(principal: PrincipalId, section?: string): Promise<number> {
+    return this.serial(async () => {
+      const marked = await this.domain.transaction((tx) => {
+        const items: HumanInboxItem[] = []
+        for (const [, item] of tx.table('items').entries()) {
+          if (!item.to.includes(principal) || (section !== undefined && item.section !== section)
+            || item.readBy?.includes(principal) === true) continue
+          const next = { ...item, readBy: [...item.readBy ?? [], principal] }
+          tx.table('items').put(next.id, next)
+          items.push(next)
+        }
+        return items
+      })
+      for (const item of marked) this.notify({ type: 'read', item })
+      return marked.length
+    })
+  }
+
+  /** @inheritDoc */
+  registerApproverPolicy(policy: InboxApproverPolicy): () => void {
+    this.approverPolicies.add(policy)
+    return () => { this.approverPolicies.delete(policy) }
+  }
+
+  /**
+   * Settle the mirror of an ordinary Session's approval once that Session's own answerer decided it.
+   * A call that is no longer open, or is no mirror, stays as it is.
+   * @param id - the mirror item.
+   * @param outcome - the outcome the Session logged: a grant approves, a rejection rejects, anything else expires the item.
+   * @returns after the settlement and its `system` audit entry are stored.
+   */
+  settleMirroredApproval(id: InboxItemId, outcome: ApprovalOutcome): Promise<void> {
+    const state: InboxItemState = outcome === 'allowed-once' ? 'approved' : outcome === 'rejected' ? 'rejected' : 'expired'
+    return this.settleMirror(id, 'approval', item => ({ ...item, state }), `the Session answered ${outcome}`, state)
+  }
+
+  /**
+   * Settle the mirror of an ordinary Session's question when its live wait ended.
+   * @param id - the mirror item.
+   * @param answer - the batch the Session's answer UI returned; `undefined` expires the item because the wait was aborted.
+   * @returns after the settlement is stored. A question that outlived its wait must not be passed here.
+   */
+  settleMirroredQuestion(id: InboxItemId, answer: AskUserQuestionAnswer | undefined): Promise<void> {
+    return this.settleMirror(id, 'question', item => answer === undefined || item.question === undefined
+      ? { ...item, state: 'expired' }
+      : { ...item, state: 'done', question: { ...item.question, answer: structuredClone(answer) } },
+    answer === undefined ? 'the question wait ended without an answer' : 'answered in the Session',
+    answer === undefined ? 'expired' : 'answered')
+  }
+
+  private settleMirror(
+    id: InboxItemId, kind: 'approval' | 'question', change: (item: HumanInboxItem) => HumanInboxItem, note: string,
+    action: InboxAuditAction,
+  ): Promise<void> {
+    return this.serial(async () => {
+      const settled = await this.domain.transaction((tx) => {
+        const item = tx.table('items').get(id)
+        if (item?.state !== 'open' || item.kind !== kind || item.mirrored !== true) return undefined
+        return this.store(tx, change(item), { kind: 'system', source: 'session' }, this.options.clock.now().getTime(), note, action)
+      })
+      if (settled === undefined) return
+      if (action === 'answered') this.notify({ type: 'answered', item: settled })
+      else this.publishSettlement(settled)
     })
   }
 
@@ -349,7 +547,7 @@ export class HumanInboxProvider implements HumanInboxService {
     return this.serial(async () => {
       const item = await this.domain.transaction((tx) => {
         if (recipient === undefined || authorize?.() === false) throw new InboxDecisionForbidden(id)
-        const current = this.requireRecipient(tx, id, recipient.principal)
+        const current = this.requireRecipient(tx.table('items'), id, recipient.principal)
         return change(tx, current, recipient, this.options.clock.now().getTime())
       })
       committed?.(item)
@@ -362,7 +560,7 @@ export class HumanInboxProvider implements HumanInboxService {
     return this.serial(async () => {
       const reply = await this.domain.transaction((tx) => {
         if (actor.kind !== 'human') throw new InboxDecisionForbidden(id)
-        const original = this.requireRecipient(tx, id, actor.principal)
+        const original = this.requireRecipient(tx.table('items'), id, actor.principal)
         if (original.from.kind !== 'human' || original.from.principal === actor.principal || !authorize(original.from.principal)) {
           throw new InboxDecisionForbidden(id)
         }
@@ -380,8 +578,10 @@ export class HumanInboxProvider implements HumanInboxService {
     })
   }
 
-  private requireRecipient(tx: DomainTransaction<typeof inboxItemDomainSpec>, id: InboxItemId, principal: PrincipalId): HumanInboxItem {
-    const item = tx.table('items').get(id)
+  private requireRecipient(
+    items: { get(id: InboxItemId): HumanInboxItem | undefined }, id: InboxItemId, principal: PrincipalId,
+  ): HumanInboxItem {
+    const item = items.get(id)
     if (item === undefined) throw new InboxItemNotFound(id)
     if (!item.to.includes(principal)) throw new InboxDecisionForbidden(id)
     return item
@@ -398,7 +598,8 @@ export class HumanInboxProvider implements HumanInboxService {
       .map(([, item]) => item)
       .filter(item => item.to.includes(principal)
         && (section === undefined || item.section === section)
-        && (page.states === undefined || page.states.includes(item.state)))
+        && (page.states === undefined || page.states.includes(item.state))
+        && (page.unread === undefined || (item.readBy?.includes(principal) !== true) === page.unread))
       .sort((a, b) => b.createdAt - a.createdAt)
     const offset = page.offset ?? 0
     const items = matching.slice(offset, offset + page.limit)
@@ -506,6 +707,7 @@ export class HumanInboxProvider implements HumanInboxService {
     this.closed = true
     this.options.clock.clearInterval(this.sweepTimer)
     await this.tail
+    await Promise.all([...this.notes])
     for (const waiter of [...this.waiters]) waiter.resolve('unavailable')
   }
 
@@ -526,10 +728,27 @@ export class HumanInboxProvider implements HumanInboxService {
     }
     if (item.title.trim().length === 0) throw new InboxItemInvalid('its title is empty')
     if (item.expiresAt !== undefined && !(item.expiresAt > now)) throw new InboxItemInvalid('it expires in the past')
+    this.validatePayload(item)
     if (item.kind === 'approval') {
       const text = comparable(`${item.title}\n${item.body}`)
       const phrase = this.urgencyMatchers.find(({ normalized }) => text.includes(normalized))
       if (phrase !== undefined) throw new InboxUrgencyRejected(phrase.original)
+    }
+  }
+
+  /** Each structured payload belongs to exactly one item kind. */
+  private validatePayload(item: NewInboxItem): void {
+    const only = (present: boolean, kinds: readonly InboxItemKind[], name: string): void => {
+      if (present && !kinds.includes(item.kind)) throw new InboxItemInvalid(`${name} belongs to ${kinds.join(' or ')} items`)
+    }
+    only(item.risk !== undefined, ['approval'], 'its risk note')
+    only(item.draft !== undefined, ['draft'], 'its draft payload')
+    only(item.review !== undefined, ['proposal'], 'its review bridge')
+    only(item.actions !== undefined, ['alert'], 'its actions')
+    only(item.mirrored === true, ['approval', 'question'], 'its mirror flag')
+    only(item.question !== undefined, ['question'], 'its questions')
+    if (item.kind === 'question' && (item.question === undefined || item.question.answer !== undefined)) {
+      throw new InboxItemInvalid('a question needs its questions and no answer')
     }
   }
 
@@ -548,6 +767,7 @@ export class HumanInboxProvider implements HumanInboxService {
     note?: string,
     action: InboxAuditAction = item.state === 'open' ? 'posted' : item.state,
     restoredCompletion?: number,
+    scope?: InboxDecisionScope,
   ): HumanInboxItem {
     const audit = tx.table('inbox_audit')
     const seq = audit.size + 1
@@ -555,6 +775,7 @@ export class HumanInboxProvider implements HumanInboxService {
       seq, itemId: item.id, action, actor, at,
       ...(note === undefined ? {} : { note }),
       ...(restoredCompletion === undefined ? {} : { restoredCompletion }),
+      ...(scope === undefined ? {} : { scope }),
     }
     const stored = action === 'done' ? { ...item, completion: seq } : item
     audit.put(auditKey(seq), entry)

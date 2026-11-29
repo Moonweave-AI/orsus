@@ -86,6 +86,16 @@ export class InboxDecisionInvalid extends HumanInboxError {
   }
 }
 
+/** The asking Session has no continued question for the item, so the Host bridge accepted no answer. */
+export class InboxQuestionClosed extends HumanInboxError {
+  readonly code = 'question-closed'
+
+  /** @param id - the question item that could not be answered. */
+  constructor(readonly id: InboxItemId) {
+    super(`The Session no longer accepts an answer for inbox question '${id}'.`)
+  }
+}
+
 /** The observed acknowledgement cannot be reopened. No change was stored. */
 export class InboxReopenInvalid extends HumanInboxError {
   readonly code = 'reopen-invalid'
