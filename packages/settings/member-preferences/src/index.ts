@@ -14,10 +14,11 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import { MemberPreferences } from './service.ts'
 import { memberPreferencesDomain } from './schema.ts'
 
-export { memberPreferencesDomain, profileSchema, themeSpecSchema, appearanceSchema, homePrefsSchema } from './schema.ts'
+export { memberPreferencesDomain, profileSchema, placesSchema, themeSpecSchema, appearanceSchema, homePrefsSchema } from './schema.ts'
 export { DEFAULT_PROFILE, MemberPreferences, MemberPreferencesError, type MemberPreferencesDomain } from './service.ts'
 export { isQuietNow, minutesOfDay } from './quiet-hours.ts'
 export type * from './types.ts'
+export { MAX_FAVORITE_PLACES, MAX_RECENT_PLACES } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

@@ -37,7 +37,8 @@ export type {
   BundleInfo, BundleRowInfo, ChangeResult, IncompatiblePlugin, InspectOptions, InstallBundleOptions, InstallSpecKind, ManagementError,
   PackageResult,
   PluginChange, PluginEntryId, PluginInfo, PluginInspectProblem, PluginInstallCancellation, PluginInstallFailureKind,
-  PluginInstallLogChunk, PluginInstallProgress, PluginInstallRequestId, PluginRegistries, PluginSpecInspection,
+  PluginInstallLogChunk, PluginInstallProgress, PluginInstallRequestId, PluginRegistries, PluginSpecInspection, PluginToolInfo,
+  PluginUpdateReview,
   ReadOnlyReason, Registry, RestartReason,
 } from '@moonweaveai/dsh-plugin-manager/types'
 export type {} from '@moonweaveai/dsh-plugin-manager/remote'

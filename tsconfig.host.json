@@ -27,6 +27,7 @@
     "packages/client/ui-space/src/client/space-settings-locales.ts",
     "packages/client/ui-space/src/client/work-project-locales.ts",
     "packages/client/ui-space/src/client/project-files-locales.ts",
+    "packages/client/ui-space/src/client/docs-access-locales.ts",
     "packages/client/ui-space/src/client/run-failure.ts",
     "apps/web/tests/space-sign-in.ts"
   ],

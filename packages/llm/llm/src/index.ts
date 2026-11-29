@@ -7,6 +7,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
+import type { CredentialUsage } from '@moonweaveai/dsh-credentials'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { deepFreeze } from '@moonweaveai/dsh-util-values'
 import type {
@@ -366,6 +367,24 @@ export class LlmRuntime extends TypertRemoteService {
 
   constructor(ctx: Context) {
     super(ctx, 'llm')
+    // The routes are dependents of the credentials they name; the reporter
+    // lives exactly as long as both services do.
+    ctx.inject(['credentials'], (child) => {
+      child.credentials.registerUsageReporter({ report: () => this.credentialUsage() })
+    })
+  }
+
+  /**
+   * List the credential references each declared provider route names.
+   * A route is a dependent of every reference its stored profile names, whether
+   * or not an adapter is registered for it right now.
+   * @returns one entry per route and reference, with references only, never values.
+   */
+  credentialUsage(): CredentialUsage[] {
+    return [...this.directory.values()].flatMap(entry => (entry.credentialRefs ?? []).map(credential => ({
+      credential,
+      consumer: { kind: 'llm-route', id: entry.provider, label: entry.displayName },
+    })))
   }
 
   /** Notify topology observers without letting one broken listener veto the commit. */
@@ -682,13 +701,19 @@ export class LlmRuntime extends TypertRemoteService {
   /**
    * Preview what removing a provider route would affect.
    * @param provider - the route that would be removed or lose its key.
-   * @returns the consumers every usage source reports and another registered route calls can fall back to.
+   * @returns the consumers every usage source reports, the routes sharing a credential reference, the references the
+   *   route names, and another registered route calls can fall back to.
    */
   @Remote
   removalImpact(provider: string): LlmRemovalImpact {
-    const users = [...this.routeUsage].flatMap(source => [...source(provider)])
+    const reported = [...this.routeUsage].flatMap(source => [...source(provider)])
+    const credentialRefs = this.directory.get(provider)?.credentialRefs ?? []
+    // Removing a key also breaks every other route whose profile names it.
+    const siblings = [...this.directory.values()]
+      .filter(entry => entry.provider !== provider && entry.credentialRefs?.some(ref => credentialRefs.includes(ref)) === true)
+      .map(entry => ({ kind: 'llm-route', id: entry.provider, label: entry.displayName }))
     const fallback = [...this.adapters.keys()].find(route => route !== provider)
-    return { provider, users, fallbackProvider: fallback ?? null }
+    return { provider, users: [...reported, ...siblings], fallbackProvider: fallback ?? null, credentialRefs: [...credentialRefs] }
   }
 
   /**
@@ -1302,6 +1327,7 @@ function detachDirectoryEntry(entry: LlmConfigurableProvider): LlmConfigurablePr
     ...entry,
     settingsPath: [...entry.settingsPath],
     ...entry.baseURLEnv === undefined ? {} : { baseURLEnv: [...entry.baseURLEnv] },
+    ...entry.credentialRefs === undefined ? {} : { credentialRefs: [...entry.credentialRefs] },
     ...(nativeAuth === undefined ? {} : { nativeAuth: { ...nativeAuth, env: [...nativeAuth.env] } }),
   }
 }

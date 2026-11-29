@@ -11,7 +11,7 @@ export type CantiluneOperation = keyof typeof parameters
 export type CantiluneArguments<K extends CantiluneOperation> = InferArgs<(typeof parameters)[K]>
 
 /** Trusted runtime identity of the actual logged tool call; never accepted from model arguments. */
-export type CantiluneCallContext = Pick<ToolRunContext, 'callId' | 'name'>
+export type CantiluneCallContext = Pick<ToolRunContext, 'callId' | 'name' | 'agent'>
 
 /**
  * Authenticated operations close over the calling Session's principal, work set,

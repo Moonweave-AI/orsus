@@ -33,7 +33,7 @@ export interface NativeSessionScope {
 export function nativeSessionCapabilities(ctx: Context, registry: SpaceRegistry, current: () => NativeSessionScope,
   submitCurrentAttempt: NonNullable<NativeWorkContext['submitCurrentAttempt']>,
   onOutput: NonNullable<ContentCapabilityContext['onOutput']>, session: Session): {
-  execution: Omit<CantiluneExecution, 'agentDispatch' | 'agentObserve' | 'agentControl' | 'artifactSubmit' | 'teamQuery' | 'teamApply' | 'reviewRequest' | 'projectRun'>
+  execution: Omit<CantiluneExecution, 'agentDispatch' | 'agentObserve' | 'agentControl' | 'artifactSubmit' | 'teamQuery' | 'teamApply' | 'activityUndo' | 'reviewRequest' | 'projectRun'>
   authority: ContentCapabilityContext
   assertMutation: () => void
   verifyDataEvidence: NonNullable<NativeWorkContext['verifyDataEvidence']>

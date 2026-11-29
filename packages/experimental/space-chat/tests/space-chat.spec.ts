@@ -1059,7 +1059,7 @@ describe('space-chat', () => {
     const ctx = new Context()
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
@@ -1145,6 +1145,7 @@ describe('space-chat', () => {
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
       list: () => [],
+      onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
@@ -1263,6 +1264,7 @@ describe('space-chat', () => {
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
       list: () => [],
+      onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
@@ -1355,7 +1357,7 @@ describe('space-chat', () => {
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
@@ -1506,6 +1508,7 @@ describe('space-chat', () => {
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
       list: () => [],
+      onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
@@ -1599,7 +1602,7 @@ describe('space-chat', () => {
       },
       freeze: () => Promise.reject(new Error('unused')),
     } as Partial<AgentBusService> as AgentBusService
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1681,7 +1684,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1758,7 +1761,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1815,6 +1818,7 @@ describe('space-chat', () => {
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
       list: () => [],
+      onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)

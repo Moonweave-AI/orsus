@@ -24,8 +24,9 @@ import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
 import type { ChatFileMentions, TurnTailOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
 import { makeTranslate, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
-import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
+import { Deliverables, DeliverablesTail, selectDeliverables, stepCapLimit, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
+import type { SessionToolsInjected } from '../src/client/SessionToolsTab.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
@@ -841,14 +842,34 @@ describe('plugin registration', () => {
         'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
       },
     } as never, () => null)
-    const registerTab = vi.fn(() => () => { registered = undefined })
-    let registered: unknown
-    ctx.provide('sidebarRightTabs', { register: (definition: unknown) => { registered = definition; return registerTab() } } as never)
+    const registerTab = vi.fn(() => () => { registered = [] })
+    let registered: unknown[] = []
+    ctx.provide('sidebarRightTabs', { register: (definition: unknown) => { registered = [...registered, definition]; return registerTab() } } as never)
     const openResource = vi.fn()
     ctx.provide('sidebarRight', { openResource } as never)
+    const fork = vi.fn()
+    const openSession = vi.fn()
+    ctx.provide('sessions', { fork } as never)
+    ctx.provide('uiWorkspace', { openSession } as never)
+    const commands: Array<{
+      name: string
+      label: () => string
+      description: () => string
+      available: () => boolean
+      ui: { run: (session: { sessionId: string }) => void }
+    }> = []
+    ctx.provide('commandUi', { register: (command: never) => { commands.push(command); return () => {} } } as never)
     // ui-theme's Appearance row binds a durable scope through these two.
+    const sessionCalls = {
+      restorePoints: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })),
+      restore: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })),
+      artifacts: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })),
+      sideChat: vi.fn(() => Promise.resolve({ ok: true as const, value: [] })),
+      closeSideChat: vi.fn(() => Promise.resolve({ ok: true as const, value: undefined })),
+    }
     const session = {
       canOpenWorkspacePath: () => Promise.resolve({ ok: true as const, value: true }),
+      ...sessionCalls,
     }
     ctx.provide('remote', {
       $on: () => () => {},
@@ -865,9 +886,19 @@ describe('plugin registration', () => {
     expect(entry).toBeDefined()
     expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(1)
     expect(entry?.inject).toBeDefined()
-    expect(registered).toMatchObject({ kind: 'changes-review', patterns: ['dsh-resource://changes-review/**'] })
-    const [tabEntry] = ctx.slots.entries('sidebar.right.pane.tab')
+    expect(registered).toMatchObject([
+      { kind: 'changes-review', patterns: ['dsh-resource://changes-review/**'] },
+      { kind: 'session-tools', patterns: ['dsh-resource://session-tools/session/**'] },
+    ])
+    const [tabEntry, toolsEntry] = ctx.slots.entries('sidebar.right.pane.tab')
     expect(tabEntry?.options.key).toBe('@moonweaveai/dsh-client-ui-deliverables')
+    expect(toolsEntry?.options.key).toBe('@moonweaveai/dsh-client-ui-deliverables/session-tools')
+    expect(commands.map(command => [command.name, command.label(), command.description().length > 0])).toEqual([
+      ['restore-points', 'Restore points', true], ['artifacts', 'Artifacts', true], ['side-chat', 'Side chat', true],
+    ])
+    expect(commands.map(command => command.available())).toEqual([true, true, true])
+    commands[1]?.ui.run({ sessionId: 'viewed session' })
+    expect(openResource).toHaveBeenCalledWith('dsh-resource://session-tools/session/viewed%20session/artifacts')
 
     // The prose face is live while the plugin is: a produced turn yields a
     // resolver whose matches open through the owner-supplied opener.
@@ -920,7 +951,26 @@ describe('plugin registration', () => {
     expect(face.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=0']).toBe('opened')
     face.openChangesReview({ sessionId: SessionId('child-session'), seq: 5, turn: 3 }, 1)
     expect(openResource).toHaveBeenCalledWith('dsh-resource://changes-review/session/child-session/5/3', { params: { index: 1 } })
-    expect((registered as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
+    expect((registered[0] as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
+    const { api } = toolsEntry!.inject!(SessionId('child-session') as never) as unknown as SessionToolsInjected
+    const point = { turn: 2, cutSeq: 7 } as never
+    await api.restorePoints(SessionId('child-session'))
+    await api.restore(SessionId('child-session'), point)
+    await api.artifacts(SessionId('child-session'))
+    await api.sideChat(SessionId('child-session'), undefined, 'hello')
+    await api.sideChat(SessionId('child-session'), 'side-1' as never, 'again')
+    await api.closeSideChat('side-1' as never)
+    expect(sessionCalls.restore).toHaveBeenCalledWith({ sessionId: 'child-session', point })
+    expect(sessionCalls.sideChat).toHaveBeenNthCalledWith(1, { sessionId: 'child-session', text: 'hello' })
+    expect(sessionCalls.sideChat).toHaveBeenNthCalledWith(2, { sessionId: 'child-session', text: 'again', sideChatId: 'side-1' })
+    expect(sessionCalls.closeSideChat).toHaveBeenCalledWith({ sideChatId: 'side-1' })
+    fork.mockResolvedValueOnce('forked')
+    await api.branch(SessionId('child-session'), 7)
+    expect(fork).toHaveBeenCalledWith({ sessionId: 'child-session', atSeq: 7, increaseTitle: true })
+    expect(openSession).toHaveBeenCalledWith('forked')
+    fork.mockRejectedValueOnce(new Error('fork failed'))
+    await api.branch(SessionId('child-session'), undefined)
+    expect(openSession).toHaveBeenCalledTimes(1)
     const tabFace = tabEntry!.inject!(SessionId('child-session') as never) as unknown as ReviewInjected
     fetcher.mockResolvedValueOnce(Response.json({ turn: 3, files: [], total: 0, added: 0, deleted: 0 }))
     await tabFace.loadChangesSummary(SessionId('child-session'), 6)
@@ -955,7 +1005,7 @@ describe('plugin registration', () => {
     expect(ctx.slots.entries('conversation.chat.turnTail')).toHaveLength(0)
     expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(0)
     expect(ctx.slots.entries('sidebar.right.pane.tab')).toHaveLength(0)
-    expect(registered).toBeUndefined()
+    expect(registered).toEqual([])
     // Fiber teardown retracts the service: the consumer's ctx.get sees the off state.
     expect((ctx as { get(name: string): unknown }).get('chatFileMentions')).toBeUndefined()
   })
@@ -1116,4 +1166,20 @@ it('contributes file artifacts to the tail list only for turns with deliveries',
   const withFile = tailOwner({ produced: [], presented: [{ path: 'report.md', seq: 2, index: 0 }] }, 3)
   view.rerender(<DeliverablesTail {...props} {...withFile} />)
   expect(view.getByText('report.md')).toBeTruthy()
+})
+
+it('says so under a turn the step limit stopped, with or without deliveries, and reads no limit from other endings', () => {
+  const owner = tailOwner(undefined, 3)
+  const ended = (reason: object): TurnTailOwnerProps => ({ ...owner, turn: { ...owner.turn, end: { data: { reason } } as never } })
+  const props = (tail: TurnTailOwnerProps) => ({ ...openProps(), ...tail, sessionId: SessionId('session'), t: makeTranslate(en) }) as unknown as Parameters<typeof DeliverablesTail>[0]
+  const view = render(<DeliverablesTail {...props(ended({ kind: 'step-cap', limit: 40 }))} />)
+  expect(view.getByRole('status').textContent).toContain('40-step limit')
+  expect(view.container.querySelector('[data-step-cap="40"]')).not.toBeNull()
+  view.rerender(<DeliverablesTail {...props(ended({ kind: 'completed' }))} />)
+  expect(view.container.innerHTML).toBe('')
+  const withFile = tailOwner({ produced: [], presented: [{ path: 'report.md', seq: 2, index: 0 }] }, 3)
+  view.rerender(<DeliverablesTail {...props({ ...withFile, turn: { ...withFile.turn, end: { data: { reason: { kind: 'step-cap', limit: 8 } } } as never } })} />)
+  expect(view.getByText('report.md')).toBeTruthy()
+  expect(view.container.querySelector('[data-step-cap="8"]')).not.toBeNull()
+  expect(stepCapLimit(undefined)).toBeUndefined()
 })

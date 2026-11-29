@@ -317,6 +317,34 @@ export interface SpaceAgentDirectory {
   list(spaceId: string): readonly SpaceDirectoryAgent[]
   /** Absent when this owner cannot execute task runs; Space then refuses to start them. */
   readonly runs?: SpaceDirectoryRunHost
+  /**
+   * Create an agent for a Space's accountable owner. Absent when this owner creates no agents; Space then refuses.
+   * @param spaceId - Space the agent belongs to.
+   * @param request - validated agent profile; repeat a failed call with the same `requestId` and fields.
+   * @returns the created agent and the page that anchors it in the Space.
+   * @throws the owner's typed refusal, for example when the creator holds no management authority.
+   */
+  create?(spaceId: string, request: SpaceDirectoryAgentRequest): Promise<SpaceDirectoryAgentCreated>
+}
+
+/** An agent that a {@link SpaceAgentDirectory} created: its identity, the page that anchors it in the Space, and its revision. */
+export interface SpaceDirectoryAgentCreated {
+  readonly id: string
+  readonly pageId: string
+  readonly revision: number
+}
+
+/** Profile of an agent that a {@link SpaceAgentDirectory} creates. */
+export interface SpaceDirectoryAgentRequest {
+  /** Caller-minted identity of this creation. */
+  readonly requestId: string
+  readonly name: string
+  /** Model route as `provider/model`. */
+  readonly model: string
+  /** Instructions given to the agent. */
+  readonly systemPrompt: string
+  /** Permission preset of the owner's plugin catalog: `careful`, `balanced`, or `hands-off`. */
+  readonly permissionPreset: string
 }
 
 /** One space as a client renders it. */

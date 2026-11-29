@@ -28,6 +28,9 @@
     },
     {
       "path": "../autonomy"
+    },
+    {
+      "path": "../../workspace/cantilune-tools"
     }
   ]
 }

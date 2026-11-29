@@ -202,6 +202,18 @@ describe('DiscoverController', () => {
     expect(snapshot().listing?.status).toBe('loading')
   })
 
+  it('sends the trust and risk filters only when they choose something', async () => {
+    const { face, market, snapshot } = setup()
+    face.ensure()
+    await vi.waitFor(() => { expect(snapshot().listing?.status).toBe('ready') })
+    face.search({ ...INITIAL_QUERY, trust: ['verified'], hideRisks: ['network', 'secrets'] })
+    await vi.waitFor(() => { expect(snapshot().listing?.status).toBe('ready') })
+    expect(market.search).toHaveBeenLastCalledWith(A, { sort: { kind: 'index' }, trust: ['verified'], hideRisks: ['network', 'secrets'], offset: 0, limit: PAGE_SIZE })
+    face.search({ ...INITIAL_QUERY, trust: [], hideRisks: [] })
+    await vi.waitFor(() => { expect(snapshot().listing?.status).toBe('ready') })
+    expect(market.search).toHaveBeenLastCalledWith(A, { sort: { kind: 'index' }, offset: 0, limit: PAGE_SIZE })
+  })
+
   it('sends the query text, filters, and order, and starts each index with the initial query', async () => {
     const { face, market, snapshot } = setup()
     face.ensure()

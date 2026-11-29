@@ -36,6 +36,7 @@ export const DEFAULT_PROFILE: MemberProfile = Object.freeze({
   quietHours: Object.freeze({ enabled: false, from: '22:00', to: '07:00' }),
   region: Object.freeze({ weekStart: 'mon', dateFormat: 'auto' }),
   home: Object.freeze({ sectionOrder: [], hiddenSections: [] }),
+  places: Object.freeze({ favorites: [], recent: [] }),
 } as const)
 
 const MAX_THEMES = 50
@@ -85,6 +86,7 @@ export class MemberPreferences {
         quietHours: { ...current.quietHours, ...patch.quietHours },
         region: mergeRegion(current.region, patch.region),
         home: { ...current.home, ...patch.home },
+        places: { ...current.places, ...patch.places },
       })
       for (const id of [merged.appearance.lightThemeId, merged.appearance.darkThemeId]) {
         if (id.startsWith('custom:') && tx.table('themes').get(keyOf(principalId, id)) === undefined) {

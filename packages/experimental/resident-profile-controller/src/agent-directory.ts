@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import { ResidentId, TopicKey, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { SessionId } from '@moonweaveai/dsh-session'
-import type { SpaceDirectoryAgent, SpaceDirectoryRunHost } from '@moonweaveai/dsh-space'
+import type { SpaceDirectoryAgent, SpaceDirectoryAgentRequest, SpaceDirectoryRunHost } from '@moonweaveai/dsh-space'
 import type { AgentStatus } from './types.ts'
 
 /**
@@ -47,14 +47,19 @@ function runHost(ctx: Context): SpaceDirectoryRunHost {
   }
 }
 
+/** Agent created by the lifecycle: its identity, persona page, and charter revision. */
+interface CreatedAgent { residentId: string; personaPageId: string; revision: number }
+
 /**
  * Register residents with the Space registry for the caller's lifetime and refresh a Space when one of its residents
  * changes. A resident belongs to the Space of its persona page.
  * @param ctx - Host context with `spaceRegistry` and `residents`; `residentControls`, `duties`, and
  *   `residentToolPolicy` are read when mounted.
  * @param status - lifecycle status people see for a stored agent.
+ * @param create - creates an agent for the accountable owner of a Space.
  */
-export function registerAgentDirectory(ctx: Context, status: (resident: ResidentView) => AgentStatus): void {
+export function registerAgentDirectory(ctx: Context, status: (resident: ResidentView) => AgentStatus,
+  create: (spaceId: string, request: SpaceDirectoryAgentRequest) => Promise<CreatedAgent>): void {
   const assignment = (resident: ResidentView): SpaceDirectoryAgent['status'] => {
     if (resident.state === 'archived') return 'archived'
     // An unfinished creation, archive, or restore, a freeze, and a duty pause all refuse the agent new work.
@@ -68,6 +73,10 @@ export function registerAgentDirectory(ctx: Context, status: (resident: Resident
       .map(resident => ({ id: resident.id, name: resident.name, pageId: resident.charter.personaPage.pageId,
         status: assignment(resident) })),
     runs: runHost(ctx),
+    create: async (spaceId, request) => {
+      const created = await create(spaceId, request)
+      return { id: created.residentId, pageId: created.personaPageId, revision: created.revision }
+    },
   }), 'agents as Space task assignees')
   ctx.effect(() => ctx.residents.onChange((change) => {
     ctx.spaceRegistry.refreshAgentDirectory(change.resident.charter.personaPage.spaceId)

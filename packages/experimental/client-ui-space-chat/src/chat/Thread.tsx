@@ -12,7 +12,7 @@ import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
 import { ChannelRun, Message } from './Message.tsx'
 import type { LinkedSession } from './Details.tsx'
 import { SessionChip, sessionStateKey } from './SessionChip.tsx'
-import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
+import { failureNotice, formatTime, mentionRuns, repliesTo, workingOn, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
 import type { ChatWorkReference } from './SpaceChat.tsx'
@@ -80,6 +80,8 @@ export interface ThreadProps {
   readonly longListThreshold: number
   /** Render an authorized native Session region. */
   readonly renderRun?: ((owner: RunOwner) => ReactNode) | undefined
+  /** Open another conversation, such as the direct message with an agent that waits for a decision. */
+  readonly onOpenChannel?: ((channelId: string) => void) | undefined
   /** Elect the channel’s native approval while preserving the draft in the channel composer. */
   readonly renderApproval?: ((runs: readonly ChatRunTarget[], composerFallback: ReactNode) => ReactNode) | undefined
 }
@@ -113,13 +115,15 @@ export function Thread({
   draft, draftItems,
   onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
-  startWorkSession, openSession,
+  startWorkSession, openSession, onOpenChannel,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [pickingReference, setPickingReference] = useState(false)
   const [draftProblem, setDraftProblem] = useState<Notice>()
   const [openedRun, setOpenedRun] = useState<ChatRunTarget>()
+  const [route, setRoute] = useState<string>()
+  const [repliesOf, setRepliesOf] = useState<string>()
   const log = useRef<HTMLDivElement>(null)
   const latest = useRef<HTMLDivElement>(null)
   const acknowledged = useRef<string>()
@@ -182,6 +186,7 @@ export function Thread({
       const request = {
         channelId: channel.id, content, ...(replyTo ? { replyTo: replyTo.id } : {}),
         ...(attachments.length === 0 ? {} : { attachments }), ...(references.length === 0 ? {} : { references }),
+        ...(route === undefined ? {} : { route: [route] }),
       }
       const result = await (accessSignal === undefined ? port.post(request) : port.post(request, accessSignal))
       if (!result.ok) return failureNotice(result.error)
@@ -193,12 +198,13 @@ export function Thread({
         onDraftItems(current => current.filter(item => !sent.has(item.id)))
       }
       if (replyTo !== undefined) onReply(current => current?.id === replyTo.id ? undefined : current)
+      setRoute(undefined)
       reload()
       return undefined
     } catch {
       return { key: 'error.generic' }
     }
-  }, [port, channel.id, reload, draftItems, onDraftItems, onDeliveries, onDraft, replyTo, onReply, accessSignal])
+  }, [port, channel.id, reload, draftItems, onDraftItems, onDeliveries, onDraft, replyTo, onReply, accessSignal, route])
 
   const selectFiles = (files: readonly File[], imagesOnly: boolean): void => {
     if (files.length === 0) return
@@ -312,6 +318,10 @@ export function Thread({
         aria-label={t('message.replyCancel')} onClick={() => { onReply(() => undefined) }} icon={<IconCloseOutlineRegular size={16} />} />
     </div>}
     <Composer residents={residents} mentions={channel.kind !== 'dm'} t={t} draft={draft}
+      {...(channel.group === undefined || channel.readOnly ? {} : { route: {
+        options: residents, value: route, onChange: setRoute,
+        autoLabel: residents.find(member => member.id === channel.group?.leadId)?.name ?? '',
+      } })}
       placeholder={t('composer.channelPlaceholder', { name: channelLabel })}
       onDraft={(text) => { onDraft(() => text) }} onSend={send}
       add={{ items: draftItems, onFiles: selectFiles, onReference: () => { setPickingReference(true) },
@@ -325,6 +335,7 @@ export function Thread({
     if (!linked.has(target.run.sessionId)) linked.set(target.run.sessionId, { run: target.run, messageId: target.messageId })
   }
   const handoffs = load.status === 'ready' ? load.timeline.handoffs : []
+  const attention = load.status === 'ready' ? load.timeline.attention : []
   const sessionLinks = load.status === 'ready' ? load.timeline.sessions : []
   // A linked Session has no resident; its state is published under a `session:` key through the same status slot.
   const linkRuns: ChatRunTarget[] = sessionLinks.map(link => ({
@@ -367,6 +378,14 @@ export function Thread({
             </li>)}
           </ul>}
           <Handoffs handoffs={handoffs} t={t} onStop={stopHandoff} />
+          {attention.length > 0 && <ul className={css.attention} role="status" aria-label={t('attention.label')}>
+            {attention.map(item => <li key={item.inboxItemId}>
+              <ChatAvatar member={item.agent} size={20} />
+              <span>{t('attention.waiting', { name: item.agent.name, title: item.title })}</span>
+              {item.directChannelId !== undefined && onOpenChannel !== undefined && <Button variant="outline" size="sm"
+                onClick={() => { onOpenChannel(item.directChannelId as string) }}>{t('attention.open', { name: item.agent.name })}</Button>}
+            </li>)}
+          </ul>}
           {stopNotice === undefined ? null : (
             <div className={css.notice}>
               <p className={stopNotice.key.startsWith('stop.') ? css.result : css.problem} role="status">{t(stopNotice.key, stopNotice.params)}</p>
@@ -421,6 +440,8 @@ export function Thread({
                           deliveries={deliveries[message.id]}
                           quoted={displayed.get(message.refs.find(ref => ref.kind === 'message')?.id ?? '')}
                           onChanged={reload}
+                          replyCount={repliesTo(timeline, message.id).length}
+                          onOpenReplies={() => { setRepliesOf(message.id) }}
                           openReference={openReference}
                           accessSignal={accessSignal}
                           onStartWork={startWork === undefined ? undefined : () => { startWork(message.id) }}
@@ -445,6 +466,9 @@ export function Thread({
                   {working.map(member => <li key={member.id}>
                     <ChatAvatar member={member} size={20} state={states[member.id] as AgentAvatarState} stateLabel={t(`state.${states[member.id] ?? 'working'}`)} />
                     <span>{t('typing.one', { name: member.name, state: t(`state.${states[member.id] ?? 'working'}`) })}</span>
+                    {workingOn(timeline, member.id) !== undefined && <span className={css.workingOn}>
+                      {t('typing.on', { text: mentionRuns(workingOn(timeline, member.id)?.content ?? '', channel.members).map(run => run.text).join('').slice(0, 60) })}
+                    </span>}
                     <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
                   </li>)}
                 </ul>}
@@ -457,13 +481,25 @@ export function Thread({
           </div>
           {pickingReference && <ReferencePicker channelId={channel.id} port={port} t={t} accessSignal={accessSignal}
             onClose={() => { setPickingReference(false) }} onPick={selectReference} />}
+          {repliesOf !== undefined && displayed.get(repliesOf) !== undefined && <Sheet open
+            title={t('replies.title', { name: displayed.get(repliesOf)?.author.name ?? '' })} closeLabel={t('replies.close')}
+            onClose={() => { setRepliesOf(undefined) }}>
+            <RepliesPanel root={displayed.get(repliesOf) as ChatMessageView} replies={repliesTo(timeline, repliesOf)}
+              members={channel.members} generatedAt={load.status === 'ready' ? load.timeline.generatedAt : 0} t={t}
+              onReply={channel.readOnly ? undefined : () => {
+                onReply(() => displayed.get(repliesOf))
+                setRepliesOf(undefined)
+                composer.current?.querySelector('textarea')?.focus()
+              }} />
+          </Sheet>}
           {openedRun !== undefined && renderRun !== undefined && <Sheet open
             title={t('run.title', { name: openedRun.run.resident.name })} closeLabel={t('run.close')}
             onClose={() => { setOpenedRun(undefined) }} contentClassName={css.runSheet ?? ''}>
             {renderRun({ ...openedRun, region: 'full' })}
           </Sheet>}
         </section>
-        {membersOpen && <Details channel={channel} list={list} viewerId={viewerId} onListChanged={onListChanged} states={states}
+        {membersOpen && <Details channel={channel} messages={timeline} list={list} viewerId={viewerId}
+          onListChanged={onListChanged} states={states}
           sessions={[...linked.values()]} links={sessionLinks}
           port={port} t={t}
           onOpenLink={openSession}
@@ -483,4 +519,28 @@ function StatesSync({ states, onStates }: {
   const key = Object.entries(states).map(([id, state]) => `${id}=${state}`).sort().join('|')
   useEffect(() => { onStates(states) }, [key])
   return null
+}
+
+/** The replies to one message: the original, then each reply with its author and time. */
+function RepliesPanel({ root, replies, members, generatedAt, t, onReply }: {
+  readonly root: ChatMessageView
+  readonly replies: readonly ChatMessageView[]
+  readonly members: readonly ChatMemberView[]
+  readonly generatedAt: number
+  readonly t: SpaceChatTranslate
+  readonly onReply: (() => void) | undefined
+}): ReactNode {
+  const row = (message: ChatMessageView): ReactNode => <li key={message.id} className={css.replyRow}>
+    <ChatAvatar member={message.author} size={24} />
+    <div>
+      <strong>{message.author.name}</strong>{' '}
+      <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt, t('locale.tag'))}</time>
+      <p>{message.deleted === undefined ? mentionRuns(message.content, members).map(run => run.text).join('') : t('message.deleted')}</p>
+    </div>
+  </li>
+  return <div className={css.replies}>
+    <ol>{[root, ...replies].map(row)}</ol>
+    {replies.length === 0 && <p className={css.hint}>{t('replies.none')}</p>}
+    {onReply !== undefined && <Button variant="outline" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
+  </div>
 }

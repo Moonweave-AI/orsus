@@ -19,7 +19,7 @@ export interface IncompatiblePlugin {
 
 /** Localizable management failure and optional external diagnostic. */
 export interface ManagementError {
-  code: ReadOnlyReason | 'unknown-plugin' | 'invalid-spec' | 'already-installed' | 'ambiguous-install' | 'not-bundle' | 'not-removable' | 'stop-profile' | 'bundle-in-use' | 'stale-approval' | 'incompatible-version' | 'operation-error'
+  code: ReadOnlyReason | 'unknown-plugin' | 'invalid-spec' | 'already-installed' | 'ambiguous-install' | 'not-bundle' | 'not-removable' | 'stop-profile' | 'bundle-in-use' | 'stale-approval' | 'incompatible-version' | 'invalid-signature' | 'operation-error'
   diagnostic?: string
   /** Present with `incompatible-version`: the packages the running DSH version rejects. */
   incompatible?: IncompatiblePlugin[]
@@ -123,6 +123,8 @@ export type PluginUpdateReview =
   | {
     readonly status: 'refused'
     readonly reason: string
+    /** Why `inspect` refused the target, when it was the target's own refusal rather than a missing installed bundle. */
+    readonly problem?: PluginInspectProblem
   }
 
 /** A registry to install from: an http(s) URL, or null for the one pnpm's own configuration names. */
@@ -226,6 +228,7 @@ export type InstallSpecKind = 'registry' | 'path' | 'git' | 'tarball'
 /** Why a spec was refused before anything installed. */
 export type PluginInspectProblem =
   | 'invalid-spec'
+  | 'invalid-signature'
   | 'already-installed'
   | 'not-found'
   | 'not-a-package'

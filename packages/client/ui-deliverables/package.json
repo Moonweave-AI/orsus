@@ -37,7 +37,10 @@
         "@moonweaveai/dsh-client-ui-renderer",
         "@moonweaveai/dsh-client-ui-sidebar-right",
         "@moonweaveai/dsh-client-ui-tool",
-        "@moonweaveai/dsh-client-ui-settings"
+        "@moonweaveai/dsh-client-ui-settings",
+        "@moonweaveai/dsh-api-session-controller",
+        "@moonweaveai/dsh-client-ui-commands",
+        "@moonweaveai/dsh-client-ui-workspace"
       ],
       "platform": "web"
     }
@@ -83,7 +86,9 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-sandbox-policy": "workspace:*",
     "@moonweaveai/dsh-client-ui-settings": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-client-ui-commands": "workspace:*",
+    "@moonweaveai/dsh-client-ui-workspace": "workspace:*"
   },
   "files": [
     "locale/*.json",

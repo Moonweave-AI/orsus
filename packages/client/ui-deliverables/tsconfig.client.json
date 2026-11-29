@@ -40,6 +40,15 @@
       "path": "../ui-chat/tsconfig.client.json"
     },
     {
+      "path": "../ui-commands"
+    },
+    {
+      "path": "../ui-workspace"
+    },
+    {
+      "path": "../../api/session-controller/tsconfig.client.json"
+    },
+    {
       "path": "../ui-renderer"
     },
     {

@@ -56,6 +56,26 @@ import type {
   ResolvedCredential,
 } from '@moonweaveai/dsh-credentials'
 import type { LaunchEnvironmentEntry } from '@moonweaveai/dsh-launch-environment'
+import {
+  assertKeychainService,
+  createKeychainBackend,
+  KeychainError,
+  runKeychainCommand,
+} from './keychain.ts'
+import type { KeychainBackend, KeychainCommandRunner } from './keychain.ts'
+
+export {
+  createKeychainBackend,
+  KeychainError,
+  runKeychainCommand,
+} from './keychain.ts'
+export type {
+  KeychainBackend,
+  KeychainCommand,
+  KeychainCommandResult,
+  KeychainCommandRunner,
+  KeychainFailureReason,
+} from './keychain.ts'
 
 /** Basename of the credentials document inside the harness home. */
 export const CREDENTIALS_FILENAME = '.credentials.yaml'
@@ -70,6 +90,20 @@ export interface Config {
   watch?: boolean
   /** Watcher write-settle window in milliseconds; defaults to 100. */
   debounceMs?: number
+  /**
+   * Where new secrets are stored: the private `0600` file, or the OS keychain
+   * (macOS Keychain, Windows Credential Manager, Linux Secret Service). A
+   * host without a usable keychain falls back to the file with a warning.
+   * Defaults to `file`.
+   */
+  storage?: 'file' | 'keychain'
+  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`. */
+  keychainService?: string
+  /**
+   * Move every secret still in the file into the keychain at startup, once the
+   * keychain is active. Defaults to false; {@link LocalCredentialProvider.migrateToKeychain} does the same on demand.
+   */
+  migrate?: boolean
 }
 
 /** Fully resolved provider parameters; defaulting happens here, never inline. */
@@ -90,6 +124,27 @@ export function resolveSpec(config: Config): ResolvedSpec {
     filename: resolve(config.path ?? join(resolveDshHome(config.dshHome), CREDENTIALS_FILENAME)),
     watch: config.watch ?? true,
     debounceMs: config.debounceMs ?? 100,
+  }
+}
+
+/** Fully resolved keychain parameters. */
+interface ResolvedKeychainSpec {
+  storage: 'file' | 'keychain'
+  service: string
+  migrate: boolean
+}
+
+/**
+ * Resolve the keychain parameters from plugin config.
+ * @param config - raw plugin config.
+ * @returns the requested storage, the keychain service name, and the migration opt-in.
+ * @throws TypeError when the service name needs quoting in a keychain command.
+ */
+export function resolveKeychainSpec(config: Config): ResolvedKeychainSpec {
+  return {
+    storage: config.storage ?? 'file',
+    service: assertKeychainService(config.keychainService ?? 'moonweaveai-dsh'),
+    migrate: config.migrate ?? false,
   }
 }
 
@@ -166,12 +221,26 @@ function describeYamlError(error: YAMLError): string {
 /** The document layout this build reads and writes. */
 export const DOCUMENT_VERSION = 1
 
+/**
+ * Names of the entries whose secrets live in the OS keychain. The document
+ * keeps these names (and each record's tag) so the store can enumerate them;
+ * the secret values are in the keychain only.
+ */
+export interface KeychainIndex {
+  /** References stored in the keychain. */
+  refs: Set<string>
+  /** Records stored in the keychain, with the tag of each. */
+  records: Map<string, CredentialRecord['kind']>
+}
+
 /** One parsed credentials document: the two key spaces it stores, keyed as written, plus the top-level keys it does not read. */
 export interface CredentialsDocument {
   /** Reference entries, keyed by {@link CredentialRef}. */
   refs: Map<string, string>
   /** Stored records, keyed by {@link CredentialKey}. */
   records: Map<string, CredentialRecord>
+  /** Entries whose secrets live in the OS keychain. */
+  keychain: KeychainIndex
   /** Top-level keys this build does not read; they stay on disk and resolve nothing. */
   ignoredKeys: string[]
 }
@@ -208,7 +277,7 @@ export function parseCredentialsDocument(text: string, filename: string): Creden
   const keys = Object.keys(fields)
   // An empty (or comment-only) document is the empty store and needs no
   // version: there is nothing in it a later layout could have meant.
-  if (keys.length === 0) return { refs: new Map(), records: new Map(), ignoredKeys: [] }
+  if (keys.length === 0) return { refs: new Map(), records: new Map(), keychain: emptyKeychainIndex(), ignoredKeys: [] }
   if (!('version' in fields)) {
     throw new Error(
       `credentials-local: ${filename} uses the pre-release flat layout. Add \`version: ${DOCUMENT_VERSION}\``
@@ -225,7 +294,8 @@ export function parseCredentialsDocument(text: string, filename: string): Creden
   return {
     refs: parseRefs(fields['refs'], filename),
     records: parseRecords(fields['records'], filename),
-    ignoredKeys: keys.filter(key => key !== 'version' && key !== 'refs' && key !== 'records'),
+    keychain: parseKeychainIndex(fields['keychain'], filename),
+    ignoredKeys: keys.filter(key => !['version', 'refs', 'records', 'keychain'].includes(key)),
   }
 }
 
@@ -287,6 +357,45 @@ function parseRefs(section: unknown, filename: string): Map<string, string> {
     entries.set(key, value)
   }
   return entries
+}
+
+/** An index with no keychain entries. */
+function emptyKeychainIndex(): KeychainIndex {
+  return { refs: new Set(), records: new Map() }
+}
+
+/**
+ * Admit the `keychain` section: a list of reference names and a mapping of
+ * record keys to their tags. It holds names only; a secret value here would
+ * be a stored credential in the wrong place, so any other shape is refused.
+ */
+function parseKeychainIndex(section: unknown, filename: string): KeychainIndex {
+  const fields = asSection(section, 'keychain', filename)
+  for (const field of Object.keys(fields)) {
+    if (field !== 'refs' && field !== 'records') {
+      throw new Error(`credentials-local: "keychain" in ${filename} has unknown field "${field}"`)
+    }
+  }
+  const index = emptyKeychainIndex()
+  const refs = fields['refs']
+  if (refs !== undefined && refs !== null) {
+    if (!Array.isArray(refs)) throw new TypeError(`credentials-local: "keychain.refs" in ${filename} must be a list`)
+    for (const name of refs) {
+      if (typeof name !== 'string') {
+        throw new TypeError(`credentials-local: "keychain.refs" in ${filename} must list reference names`)
+      }
+      credentialRef(name)
+      index.refs.add(name)
+    }
+  }
+  for (const [key, kind] of Object.entries(asSection(fields['records'], 'keychain.records', filename))) {
+    parseCredentialKey(key)
+    if (kind !== 'api-key' && kind !== 'grant') {
+      throw new Error(`credentials-local: keychain record "${key}" in ${filename} has unknown kind`)
+    }
+    index.records.set(key, kind)
+  }
+  return index
 }
 
 /** Admit a `records` section: `<scope>/<id>` keys over tagged record mappings. */
@@ -441,14 +550,62 @@ function mutableDocument(text: string | undefined): Document {
  * Render the next document text with one reference set or deleted.
  * @param text - the current document text, `undefined` while the file is absent.
  * @param ref - the reference to write.
- * @param value - the new value, or `undefined` to delete the key.
+ * @param value - the value to store in the file, or `undefined` to delete the file entry.
+ * @param inKeychain - whether the keychain now holds the secret, which the `keychain` index records.
  * @returns the text to persist.
  */
-function renderRef(text: string | undefined, ref: CredentialRef, value: string | undefined): string {
+function renderRef(
+  text: string | undefined,
+  ref: CredentialRef,
+  value: string | undefined,
+  inKeychain: boolean,
+): string {
   const document = mutableDocument(text)
   if (value === undefined) deleteSectionEntry(document, 'refs', ref)
   else document.setIn(['refs', ref], value)
+  indexKeychainRef(document, ref, inKeychain)
   return document.toString()
+}
+
+/** Drop the `keychain` section once it holds no field. */
+function pruneKeychainSection(document: Document): void {
+  const section: unknown = document.get('keychain', true)
+  if (isMap(section) && section.items.length === 0) document.delete('keychain')
+}
+
+/**
+ * Add or remove one reference name in the `keychain.refs` list.
+ * @param document - the mutable tree being edited.
+ * @param ref - the reference name.
+ * @param present - whether the keychain now holds the secret.
+ */
+function indexKeychainRef(document: Document, ref: string, present: boolean): void {
+  const listed = document.getIn(['keychain', 'refs']) as { toJSON(): string[] } | null | undefined
+  const current = new Set<string>(listed?.toJSON() ?? [])
+  if (present === current.has(ref)) return
+  if (present) current.add(ref)
+  else current.delete(ref)
+  if (current.size === 0) document.deleteIn(['keychain', 'refs'])
+  else document.setIn(['keychain', 'refs'], document.createNode([...current].sort()))
+  pruneKeychainSection(document)
+}
+
+/**
+ * Add or remove one record entry in the `keychain.records` mapping.
+ * @param document - the mutable tree being edited.
+ * @param key - the record key.
+ * @param kind - the record's tag while the keychain holds it, `undefined` when it does not.
+ */
+function indexKeychainRecord(document: Document, key: string, kind: CredentialRecord['kind'] | undefined): void {
+  if (kind === undefined) {
+    if (!document.hasIn(['keychain', 'records', key])) return
+    document.deleteIn(['keychain', 'records', key])
+    const records: unknown = document.getIn(['keychain', 'records'], true)
+    if (isMap(records) && records.items.length === 0) document.deleteIn(['keychain', 'records'])
+    pruneKeychainSection(document)
+    return
+  }
+  document.setIn(['keychain', 'records', key], kind)
 }
 
 /**
@@ -457,13 +614,20 @@ function renderRef(text: string | undefined, ref: CredentialRef, value: string |
  * machine-written, so there is no hand formatting inside one to preserve.
  * @param text - the current document text, `undefined` while the file is absent.
  * @param key - the record to write.
- * @param record - the new record, or `undefined` to delete it.
+ * @param record - the record to store in the file, or `undefined` to delete the file entry.
+ * @param keychainKind - the tag to index while the keychain holds the record, or `undefined` to drop the index entry.
  * @returns the text to persist.
  */
-function renderRecord(text: string | undefined, key: CredentialKey, record: CredentialRecord | undefined): string {
+function renderRecord(
+  text: string | undefined,
+  key: CredentialKey,
+  record: CredentialRecord | undefined,
+  keychainKind: CredentialRecord['kind'] | undefined,
+): string {
   const document = mutableDocument(text)
   if (record === undefined) deleteSectionEntry(document, 'records', key)
   else document.setIn(['records', key], record)
+  indexKeychainRecord(document, key, keychainKind)
   return document.toString()
 }
 
@@ -478,6 +642,8 @@ function renderRecord(text: string | undefined, key: CredentialKey, record: Cred
  * @param key - the entry to remove.
  */
 function deleteSectionEntry(document: Document, section: 'refs' | 'records', key: string): void {
+  // The entry may live only in the keychain, in which case the file has nothing to remove.
+  if (!document.hasIn([section, key])) return
   const map: unknown = document.get(section, true)
   /* v8 ignore next -- both callers render a delete only for an entry they just
      found in the parsed snapshot, so the section it lives in is always a map;
@@ -513,6 +679,36 @@ function sameJsonValue(left: unknown, right: unknown): boolean {
     && sameJsonValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]))
 }
 
+/** Where the provider stores new secrets; see {@link LocalCredentialProvider.storageStatus}. */
+export interface CredentialStorageStatus {
+  /** Storage the configuration asked for. */
+  requested: 'file' | 'keychain'
+  /** Storage new secrets go to now. */
+  active: 'file' | 'keychain'
+  /** Keychain backend name while a keychain is reachable. */
+  backend?: string
+  /** Why a requested keychain is not active; absent when the request was honored. */
+  fallback?: 'platform-unsupported' | 'keychain-unavailable'
+}
+
+/** Names of the entries {@link LocalCredentialProvider.migrateToKeychain} moved; never values. */
+export interface KeychainMigrationResult {
+  /** References now stored in the keychain. */
+  refs: string[]
+  /** Record keys now stored in the keychain. */
+  records: string[]
+}
+
+/** Keychain account of one reference. */
+function refAccount(ref: string): string {
+  return `ref:${ref}`
+}
+
+/** Keychain account of one record. */
+function recordAccount(key: string): string {
+  return `record:${key}`
+}
+
 /** File-backed credentials provider (`$DSH_HOME/.credentials.yaml`). */
 export class LocalCredentialProvider extends CredentialProvider {
   static Config: z<Config> = z.object({
@@ -520,9 +716,13 @@ export class LocalCredentialProvider extends CredentialProvider {
     dshHome: z.string(),
     watch: z.boolean().default(true),
     debounceMs: z.number().min(0).default(100),
+    storage: z.union(['file', 'keychain']).default('file'),
+    keychainService: z.string(),
+    migrate: z.boolean().default(false),
   })
 
   private readonly spec: ResolvedSpec
+  private readonly keychainSpec: ResolvedKeychainSpec
   /**
    * Raw text of the last read or persisted document; `undefined` while the
    * file is absent. Watcher events whose content equals this cache are no-ops,
@@ -533,6 +733,14 @@ export class LocalCredentialProvider extends CredentialProvider {
   private values = new Map<string, string>()
   /** Parsed record snapshot; replaced wholesale on every reload. */
   private records = new Map<string, CredentialRecord>()
+  /** References whose secrets live in the keychain; replaced wholesale on every reload. */
+  private keychainRefs = new Set<string>()
+  /** Records whose secrets live in the keychain, with their tags; replaced wholesale on every reload. */
+  private keychainRecords = new Map<string, CredentialRecord['kind']>()
+  /** The reachable keychain, or `undefined` while none is in use. */
+  private keychain: KeychainBackend | undefined
+  /** Where secrets are stored now, and why it differs from the request; see {@link storageStatus}. */
+  private status: CredentialStorageStatus
   /**
    * Single exclusive operation chain: watcher reloads and line edits run one
    * at a time in queue order (settled tail), so an edit can never render from
@@ -552,6 +760,33 @@ export class LocalCredentialProvider extends CredentialProvider {
     // Programmatic construction may bypass Schemastery normalization; resolve
     // the same defaults in one explicit step either way.
     this.spec = resolveSpec(config)
+    this.keychainSpec = resolveKeychainSpec(config)
+    this.status = { requested: this.keychainSpec.storage, active: 'file' }
+  }
+
+  /**
+   * The keychain backend this host would use; tests and embedders replace it
+   * to supply another process boundary.
+   * @returns the backend, or `undefined` when the platform has no supported keychain.
+   */
+  protected openKeychain(): KeychainBackend | undefined {
+    return createKeychainBackend(process.platform, this.keychainRunner(), this.keychainSpec.service)
+  }
+
+  /**
+   * The process boundary keychain commands go through.
+   * @returns the runner; defaults to a shell-free child process.
+   */
+  protected keychainRunner(): KeychainCommandRunner {
+    return runKeychainCommand
+  }
+
+  /**
+   * Report where new secrets go and why.
+   * @returns the requested and active storage, the backend name while the keychain is active, and the fallback reason otherwise.
+   */
+  storageStatus(): CredentialStorageStatus {
+    return { ...this.status }
   }
 
   /**
@@ -591,6 +826,15 @@ export class LocalCredentialProvider extends CredentialProvider {
       await this.operations
     }
     await this.loadInitial()
+    await this.prepareKeychain()
+    if (this.keychain !== undefined && this.keychainSpec.migrate) {
+      try {
+        await this.migrateToKeychain()
+      } catch (error) {
+        this.ctx.logger.warn('credentials-local: migration to the keychain stopped; remaining entries stay in %s', this.spec.filename)
+        this.ctx.logger.warn(error)
+      }
+    }
     if (!this.spec.watch) return
     const watcher = chokidarWatch(await canonicalizeWatchPath(this.spec.filename), {
       ignoreInitial: true,
@@ -634,25 +878,28 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
   }
 
-  protected override resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+  protected override async resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     const stored = this.values.get(ref)
-    if (stored !== undefined) return Promise.resolve({ value: stored, source: 'file' })
+    if (stored !== undefined) return { value: stored, source: 'file' }
+    const sealed = await this.readKeychainRef(ref)
+    if (sealed !== undefined) return { value: sealed, source: 'keychain' }
     const inherited = this.inherited(ref)
-    if (inherited !== undefined) return Promise.resolve({ value: inherited, source: 'env' })
+    if (inherited !== undefined) return { value: inherited, source: 'env' }
     const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return Promise.resolve({ value: fallback.value, source: fallback.source })
-    return Promise.resolve(undefined)
+    if (fallback !== undefined) return { value: fallback.value, source: fallback.source }
+    return undefined
   }
 
-  override describe(ref: CredentialRef): Promise<CredentialInfo> {
+  override async describe(ref: CredentialRef): Promise<CredentialInfo> {
     const stored = this.values.get(ref)
-    if (stored !== undefined) return Promise.resolve({ configured: true, source: 'file', writable: true })
+    if (stored !== undefined) return { configured: true, source: 'file', writable: true }
+    if (await this.readKeychainRef(ref) !== undefined) return { configured: true, source: 'keychain', writable: true }
     // Every reference is writable: a set writes the managed file, which
     // outranks every fallback, and an unset exposes the fallback again.
-    if (this.inherited(ref) !== undefined) return Promise.resolve({ configured: true, source: 'env', writable: true })
+    if (this.inherited(ref) !== undefined) return { configured: true, source: 'env', writable: true }
     const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return Promise.resolve({ configured: true, source: fallback.source, writable: true })
-    return Promise.resolve({ configured: false, writable: true })
+    if (fallback !== undefined) return { configured: true, source: fallback.source, writable: true }
+    return { configured: false, writable: true }
   }
 
   override async set(ref: CredentialRef, value: string): Promise<void> {
@@ -666,12 +913,16 @@ export class LocalCredentialProvider extends CredentialProvider {
     await this.write(ref, undefined)
   }
 
-  protected override readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
-    return Promise.resolve(this.records.get(key))
+  protected override async readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+    return this.records.get(key) ?? await this.readKeychainRecord(key)
   }
 
   override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
     const stored = this.records.get(key)
+    const sealedKind = this.keychainRecords.get(key)
+    if (stored === undefined && sealedKind !== undefined) {
+      return Promise.resolve({ configured: true, kind: sealedKind, writable: true })
+    }
     // Presence is the whole fact here: no layer ranks above this document for
     // a record, so nothing can shadow one, and an api-key record carrying
     // neither a key nor environment values is a deliberate statement rather
@@ -681,10 +932,12 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
-    return Promise.resolve([...this.records].map(([key, record]) => ({
+    const entries = new Map<string, CredentialRecord['kind']>(this.keychainRecords)
+    for (const [key, record] of this.records) entries.set(key, record.kind)
+    return Promise.resolve([...entries].map(([key, kind]) => ({
       // The parser has already proven every stored key addressable.
       key: parseCredentialKey(key),
-      kind: record.kind,
+      kind,
     })))
   }
 
@@ -703,7 +956,7 @@ export class LocalCredentialProvider extends CredentialProvider {
         // stands now, not as this process last saw it — another process may
         // have rotated it since.
         await this.reconcileFromDisk()
-        const current = this.records.get(key)
+        const current = this.records.get(key) ?? await this.readKeychainRecord(key)
         const next = await mutate(current)
         if (next === undefined) return current
         // Admitted before it is rendered: what the read path would refuse is
@@ -711,11 +964,21 @@ export class LocalCredentialProvider extends CredentialProvider {
         // next boot rejects, and a value refused here has not been stored.
         if (next.kind === 'grant') assertJsonValue(`record "${key}" payload`, next.payload, new Set())
         else assertStorableApiKey(key, next)
-        const nextText = renderRecord(this.text, key, next)
+        const keychain = this.activeKeychain()
+        // The secret reaches the keychain first: a failed keychain write leaves the document untouched.
+        if (keychain !== undefined) await keychain.write(recordAccount(key), JSON.stringify(next))
+        const inFile = keychain === undefined
+        const nextText = renderRecord(this.text, key, inFile ? next : undefined, inFile ? undefined : next.kind)
         // 0600: a document holding secrets is never world-readable.
         await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
         this.text = nextText
-        this.records.set(key, next)
+        if (keychain === undefined) {
+          this.records.set(key, next)
+          if (this.keychainRecords.delete(key)) await this.discardKeychainCopy(recordAccount(key))
+        } else {
+          this.records.delete(key)
+          this.keychainRecords.set(key, next.kind)
+        }
         // After the commit, on the same terms as a reference write.
         this.notifyRecordUpdated(key)
         return next
@@ -732,11 +995,15 @@ export class LocalCredentialProvider extends CredentialProvider {
       await mkdir(dirname(this.spec.filename), { recursive: true, mode: 0o700 })
       await withFileLock(this.spec.filename, async () => {
         await this.reconcileFromDisk()
-        if (!this.records.has(key)) return
-        const nextText = renderRecord(this.text, key, undefined)
+        const sealed = this.keychainRecords.has(key)
+        if (!this.records.has(key) && !sealed) return
+        // A secret the keychain cannot delete must not look deleted.
+        if (sealed) await this.requireKeychain('delete').delete(recordAccount(key))
+        const nextText = renderRecord(this.text, key, undefined, undefined)
         await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
         this.text = nextText
         this.records.delete(key)
+        this.keychainRecords.delete(key)
         this.notifyRecordUpdated(key)
       }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
     })
@@ -773,14 +1040,26 @@ export class LocalCredentialProvider extends CredentialProvider {
         // window, a change the watcher missed, or another process's write —
         // so the line edit below can never resurrect a stale document.
         await this.reconcileFromDisk()
-        const existing = this.values.get(ref)
-        if (value === undefined && existing === undefined) return
-        const nextText = renderRef(this.text, ref, value)
+        const sealed = this.keychainRefs.has(ref)
+        if (value === undefined && !this.values.has(ref) && !sealed) return
+        const keychain = value === undefined ? undefined : this.activeKeychain()
+        // The keychain changes first: a failed keychain write or delete leaves the
+        // document untouched, so a secret never looks removed while it still exists.
+        if (value === undefined) {
+          if (sealed) await this.requireKeychain('delete').delete(refAccount(ref))
+        } else if (keychain !== undefined) {
+          await keychain.write(refAccount(ref), value)
+        }
+        const fileValue = keychain === undefined ? value : undefined
+        const nextText = renderRef(this.text, ref, fileValue, keychain !== undefined)
         // 0600: a document holding secrets is never world-readable.
         await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
         this.text = nextText
-        if (value === undefined) this.values.delete(ref)
-        else this.values.set(ref, value)
+        if (fileValue === undefined) this.values.delete(ref)
+        else this.values.set(ref, fileValue)
+        if (keychain === undefined) this.keychainRefs.delete(ref)
+        else this.keychainRefs.add(ref)
+        if (sealed && keychain === undefined && value !== undefined) await this.discardKeychainCopy(refAccount(ref))
         // After the commit: a broken observer must never make the durable
         // write look failed.
         this.notifyUpdated(ref)
@@ -810,6 +1089,128 @@ export class LocalCredentialProvider extends CredentialProvider {
     this.warnIgnoredKeys(document)
     this.values = document.refs
     this.records = document.records
+    this.keychainRefs = document.keychain.refs
+    this.keychainRecords = document.keychain.records
+    this.text = text
+  }
+
+  /** The keychain, only while new secrets are stored there. */
+  private activeKeychain(): KeychainBackend | undefined {
+    return this.status.active === 'keychain' ? this.keychain : undefined
+  }
+
+  /**
+   * The reachable keychain, or a refusal naming the operation. Operations
+   * that must reach a stored secret (delete, migrate) fail loudly instead of
+   * pretending the secret is gone.
+   */
+  private requireKeychain(operation: 'write' | 'delete'): KeychainBackend {
+    if (this.keychain === undefined) throw new KeychainError('keychain', operation, 'unavailable')
+    return this.keychain
+  }
+
+  /** The keychain secret of an indexed reference, or `undefined` when none is indexed or no keychain is reachable. */
+  private async readKeychainRef(ref: CredentialRef): Promise<string | undefined> {
+    if (this.keychain === undefined || !this.keychainRefs.has(ref)) return undefined
+    return this.keychain.read(refAccount(ref))
+  }
+
+  /** The keychain record of an indexed key; the stored JSON is admitted by the same parser as the file's records. */
+  private async readKeychainRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+    if (this.keychain === undefined || !this.keychainRecords.has(key)) return undefined
+    const text = await this.keychain.read(recordAccount(key))
+    if (text === undefined) return undefined
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch (error) {
+      // The parser's message can quote the stored text, which is a secret.
+      throw new KeychainError(this.keychain.name, 'read', 'corrupt-entry', undefined, { cause: error })
+    }
+    return parseRecord(key, raw, `the ${this.keychain.name} keychain`)
+  }
+
+  /**
+   * Remove a secret's leftover keychain copy after the entry moved to the
+   * file. The move is committed, so a failure here only leaves an orphan item
+   * and is reported rather than thrown.
+   */
+  private async discardKeychainCopy(account: string): Promise<void> {
+    try {
+      await this.keychain?.delete(account)
+    } catch (error) {
+      this.ctx.logger.warn('credentials-local: the keychain item %s could not be removed after the entry moved to the file', account)
+      this.ctx.logger.warn(error)
+    }
+  }
+
+  /**
+   * Choose the storage for this boot. A host that cannot provide the
+   * requested keychain keeps the file, warns, and reports the reason through
+   * {@link storageStatus}. A keychain stays open for reading when the document
+   * already indexes entries there, whatever the request says.
+   */
+  private async prepareKeychain(): Promise<void> {
+    const requested = this.keychainSpec.storage
+    const indexed = this.keychainRefs.size + this.keychainRecords.size
+    this.status = { requested, active: 'file' }
+    if (requested === 'file' && indexed === 0) return
+    const backend = this.openKeychain()
+    const reachable = backend !== undefined && await backend.probe()
+    if (!reachable) {
+      this.status = { requested, active: 'file', fallback: backend === undefined ? 'platform-unsupported' : 'keychain-unavailable' }
+      this.ctx.logger.warn(
+        'credentials-local: the OS keychain is not available on this host (%s); secrets stay in %s and %d keychain entries cannot be read',
+        this.status.fallback,
+        this.spec.filename,
+        indexed,
+      )
+      return
+    }
+    this.keychain = backend
+    this.status = { requested, active: requested, backend: backend.name }
+  }
+
+  /**
+   * Move every secret still stored in the file into the OS keychain. Each
+   * entry is written to the keychain first and removed from the file only
+   * after that write succeeded, so a failure part-way leaves every entry in
+   * exactly one place and a retry continues where it stopped. The file keeps
+   * the entry names in its `keychain` index. No change events fire: the
+   * values do not change.
+   * @returns the names that moved, never their values.
+   * @throws KeychainError when no keychain is reachable or a keychain write fails.
+   */
+  async migrateToKeychain(): Promise<KeychainMigrationResult> {
+    if (this.isClosed()) throw new Error('credentials-local is disposed: cannot migrate to the keychain')
+    const keychain = this.requireKeychain('write')
+    return this.enqueue(async () => {
+      await mkdir(dirname(this.spec.filename), { recursive: true, mode: 0o700 })
+      return withFileLock(this.spec.filename, async () => {
+        await this.reconcileFromDisk()
+        const moved: KeychainMigrationResult = { refs: [], records: [] }
+        for (const [ref, value] of [...this.values]) {
+          await keychain.write(refAccount(ref), value)
+          await this.commitText(renderRef(this.text, credentialRef(ref), undefined, true))
+          this.values.delete(ref)
+          this.keychainRefs.add(ref)
+          moved.refs.push(ref)
+        }
+        for (const [key, record] of [...this.records]) {
+          await keychain.write(recordAccount(key), JSON.stringify(record))
+          await this.commitText(renderRecord(this.text, parseCredentialKey(key), undefined, record.kind))
+          this.records.delete(key)
+          this.keychainRecords.set(key, record.kind)
+          moved.records.push(key)
+        }
+        return moved
+      }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
+    })
+  }
+
+  /** Persist one rendered document at `0600` and remember it as the last known text. */
+  private async commitText(text: string): Promise<void> {
+    await writeFileAtomic(this.spec.filename, text, { mode: 0o600, dirMode: 0o700 })
     this.text = text
   }
 
@@ -880,14 +1281,21 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
     if (text === this.text || this.isClosed()) return
     const next = text === undefined
-      ? { refs: new Map<string, string>(), records: new Map<string, CredentialRecord>(), ignoredKeys: [] }
+      ? {
+        refs: new Map<string, string>(),
+        records: new Map<string, CredentialRecord>(),
+        keychain: emptyKeychainIndex(),
+        ignoredKeys: [],
+      }
       : parseCredentialsDocument(text, this.spec.filename)
     this.warnIgnoredKeys(next)
-    const changedRefs = this.changedRefs(this.values, next.refs)
-    const changedRecords = this.changedRecords(this.records, next.records)
+    const changedRefs = this.changedRefs(this.values, next.refs, this.keychainRefs, next.keychain.refs)
+    const changedRecords = this.changedRecords(this.records, next.records, this.keychainRecords, next.keychain.records)
     this.text = text
     this.values = next.refs
     this.records = next.records
+    this.keychainRefs = next.keychain.refs
+    this.keychainRecords = next.keychain.records
     for (const ref of changedRefs) this.notifyUpdated(ref)
     for (const key of changedRecords) this.notifyRecordUpdated(key)
   }
@@ -903,10 +1311,15 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   /** Entries whose stored value changed; the parser has already proven every key addressable. */
-  private changedRefs(prev: Map<string, string>, next: Map<string, string>): CredentialRef[] {
+  private changedRefs(
+    prev: Map<string, string>,
+    next: Map<string, string>,
+    prevSealed: Set<string>,
+    nextSealed: Set<string>,
+  ): CredentialRef[] {
     const changed: CredentialRef[] = []
-    for (const key of new Set([...prev.keys(), ...next.keys()])) {
-      if (prev.get(key) === next.get(key)) continue
+    for (const key of new Set([...prev.keys(), ...next.keys(), ...prevSealed, ...nextSealed])) {
+      if (prev.get(key) === next.get(key) && prevSealed.has(key) === nextSealed.has(key)) continue
       changed.push(credentialRef(key))
     }
     return changed
@@ -916,10 +1329,12 @@ export class LocalCredentialProvider extends CredentialProvider {
   private changedRecords(
     prev: Map<string, CredentialRecord>,
     next: Map<string, CredentialRecord>,
+    prevSealed: Map<string, CredentialRecord['kind']>,
+    nextSealed: Map<string, CredentialRecord['kind']>,
   ): CredentialKey[] {
     const changed: CredentialKey[] = []
-    for (const key of new Set([...prev.keys(), ...next.keys()])) {
-      if (sameJsonValue(prev.get(key), next.get(key))) continue
+    for (const key of new Set([...prev.keys(), ...next.keys(), ...prevSealed.keys(), ...nextSealed.keys()])) {
+      if (sameJsonValue(prev.get(key), next.get(key)) && prevSealed.get(key) === nextSealed.get(key)) continue
       changed.push(parseCredentialKey(key))
     }
     return changed

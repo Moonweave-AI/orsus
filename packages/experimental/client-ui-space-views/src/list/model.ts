@@ -1,5 +1,6 @@
 /** Pure list model: settings, cell text, filtering, sorting, grouping, and subtask flattening of a saved list view. */
 
+import { clauseHolds, parseClause, type FilterClause } from '../filter-clause.ts'
 import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
 import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
 
@@ -12,11 +13,8 @@ export interface ListMember {
   readonly id: string
   readonly name: string
 }
-/** One equality clause of the list filter. */
-export interface ListFilterClause {
-  readonly property: string
-  readonly equals: string
-}
+/** One clause of the list filter: equality, or membership in a list of values. */
+export type ListFilterClause = FilterClause
 /** Initial presentation settings of a list view. */
 export interface ListSettings {
   /** Property reference to group by, or null for one ungrouped list. */
@@ -109,14 +107,8 @@ export function listSettings(view: ListSourceView): ListSettings {
     groupBy: typeof groupBy === 'string' && groupBy !== '' ? groupBy : null,
     columns: Array.isArray(columns) && columns.every(column => typeof column === 'string') ? columns : null,
     expandSubtasks: expandSubtasks === true,
-    filter: Array.isArray(filter) ? filter.flatMap(clause => clauseOf(clause)) : [],
+    filter: Array.isArray(filter) ? filter.flatMap(clause => parseClause(clause)) : [],
   }
-}
-
-function clauseOf(clause: unknown): ListFilterClause[] {
-  if (typeof clause !== 'object' || clause === null) return []
-  const { property, equals } = clause as Record<string, unknown>
-  return typeof property === 'string' && typeof equals === 'string' ? [{ property, equals }] : []
 }
 
 /** One column the list can show: a system field or a database property. */
@@ -264,7 +256,7 @@ export function buildList(input: ListBuildInput): ListBuild {
   let top = rows.filter(row => row.parentId === view.databasePageId)
   for (const clause of filter) {
     if (isField(clause.property, context.properties)) {
-      top = top.filter(row => fieldValue(row, clause.property, context) === clause.equals)
+      top = top.filter(row => clauseHolds(clause, fieldValue(row, clause.property, context)))
     }
   }
   top = sortedRows(view, context, top)

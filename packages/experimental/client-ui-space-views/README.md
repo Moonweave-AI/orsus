@@ -37,7 +37,7 @@ A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<
 
 ### List view
 
-The `list` renderer registers under the key `list` with the `space-list` dictionary. Its lines are the database's rows, the same rows the table view shows, filtered by the view's `config.filter` (or the flat filter fields when the view has no `config`) and ordered by the flat sort field. Only lines near the viewport are rendered, in a fixed 40 px grid, so scrolling cost follows the viewport rather than the row count.
+The `list` renderer registers under the key `list` with the `space-list` dictionary. Its lines are the database's rows, the same rows the table view shows, filtered by the view's `config.filter` (or the flat filter fields when the view has no `config`) and ordered by the flat sort field. Only lines near the viewport are rendered, in a fixed 40 px grid, so scrolling cost follows the viewport rather than the row count. A filter clause is either `{ property, equals }` or `{ property, in: [values] }`; a row passes an `in` clause when its value is one of the entries, and a clause that is neither is ignored. The board applies the same clauses.
 
 | Part | Behavior |
 |---|---|

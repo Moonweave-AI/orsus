@@ -113,6 +113,106 @@ const pick = (name: string): void => { fireEvent.click(screen.getByRole('menuite
 /** Close the open entry sheet through its footer command. */
 const closeSheet = (): void => { fireEvent.click(screen.getAllByRole('button', { name: en.close }).at(-1)!) }
 
+
+const PERMISSIONS = { effect: 'write' as const, domains: ['api.example'], dataDestinations: ['model-provider'], secrets: true }
+
+const TRUST_LISTING: MarketSearchResult = {
+  ...LISTING,
+  total: 4,
+  entries: [
+    entry('dsh-v', {}, {}, { trust: 'verified', riskTags: ['writes', 'network'], permissions: PERMISSIONS }),
+    entry('dsh-u', {}, {}, { trust: 'unknown-publisher' }),
+    entry('dsh-i', {}, {}, { trust: 'invalid' }),
+    entry('dsh-s', {}, {}, { trust: 'unsigned' }),
+  ],
+}
+
+describe('DiscoverSection trust', () => {
+  it('badges each version by trust, shows risk tags, and says nothing for an unsigned version', () => {
+    renderTab({ listing: { ...READY.listing as ListingState, value: TRUST_LISTING } })
+    expect(card('dsh-v').getByText(en.trustVerified)).toBeTruthy()
+    expect(card('dsh-v').getByText(en.riskWrites)).toBeTruthy()
+    expect(card('dsh-v').getByText(en.riskNetwork)).toBeTruthy()
+    expect(card('dsh-u').getByText(en.trustUnknown)).toBeTruthy()
+    expect(card('dsh-i').getByText(en.trustInvalid)).toBeTruthy()
+    expect(card('dsh-s').queryByText(en.trustUnsigned)).toBeNull()
+  })
+
+  it('refuses to install a version whose signature is invalid', () => {
+    renderTab({ listing: { ...READY.listing as ListingState, value: TRUST_LISTING } })
+    const button = card('dsh-i').getByRole('button', { name: 'Install dsh-i' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('lists the declared permissions and the trust note in the confirmation and the detail page', () => {
+    const { install } = renderTab({ listing: { ...READY.listing as ListingState, value: TRUST_LISTING } })
+    fireEvent.click(card('dsh-v').getByRole('button', { name: 'Install dsh-v' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(en.trustVerifiedNote)).toBeTruthy()
+    expect(dialog.getByText('api.example')).toBeTruthy()
+    expect(dialog.getByText('model-provider')).toBeTruthy()
+    expect(dialog.getByText(en.permWrite)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: en.install }))
+    expect(install).toHaveBeenCalledOnce()
+    fireEvent.click(card('dsh-u').getByRole('button', { name: 'View dsh-u' }))
+    expect(document.querySelector('[data-market-trust-note="unknown-publisher"]')?.textContent).toBe(en.trustUnknownNote)
+    expect(screen.getAllByText(en.trustUnknown).length).toBeGreaterThan(0)
+    closeSheet()
+    fireEvent.click(card('dsh-s').getByRole('button', { name: 'View dsh-s' }))
+    expect(screen.getByText(en.trustUnsigned)).toBeTruthy()
+    expect(screen.getByText(en.trustUnsignedNote)).toBeTruthy()
+    expect(screen.queryByText(en.permEffect)).toBeNull()
+    closeSheet()
+    fireEvent.click(card('dsh-i').getByRole('button', { name: 'View dsh-i' }))
+    expect(screen.getAllByText(en.trustInvalidNote).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Install dsh-i' })?.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('disables the confirmation button for an invalid version and offers no install in its version list', () => {
+    const invalid = entry('dsh-i', {}, {}, { trust: 'invalid' })
+    const second = { ...invalid, versions: [{ ...invalid.versions[0] as MarketListingVersion, version: '2.0.0' }, ...invalid.versions], defaultVersion: '2.0.0' }
+    renderTab({ listing: { ...READY.listing as ListingState, value: { ...TRUST_LISTING, entries: [second] } } })
+    fireEvent.click(card('dsh-i').getByRole('button', { name: 'View dsh-i' }))
+    expect(screen.queryByRole('button', { name: 'Install dsh-i 1.0.0' })).toBeNull()
+  })
+
+  it('filters by trust and by risk tags from the safety menu', () => {
+    const { actions } = renderTab({ listing: { ...READY.listing as ListingState, value: TRUST_LISTING } })
+    openMenu(en.safety)
+    pick(en.onlyVerified)
+    expect(actions.search).toHaveBeenLastCalledWith({ ...INITIAL_QUERY, trust: ['verified'] })
+    pick(en.hideNetwork)
+    expect(actions.search).toHaveBeenLastCalledWith({ ...INITIAL_QUERY, hideRisks: ['network'] })
+  })
+
+  it('closes the safety menu on Escape', () => {
+    renderTab({ listing: { ...READY.listing as ListingState, value: TRUST_LISTING } })
+    openMenu(en.safety)
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0)
+    fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' })
+    expect(screen.queryByRole('menuitem')).toBeNull()
+  })
+
+  it('states a read-only declaration without domains, destinations or secrets', () => {
+    const readOnly = entry('dsh-r', {}, {}, { trust: 'verified', permissions: { effect: 'read', domains: [], dataDestinations: [], secrets: false } })
+    renderTab({ listing: { ...READY.listing as ListingState, value: { ...TRUST_LISTING, entries: [readOnly] } } })
+    fireEvent.click(card('dsh-r').getByRole('button', { name: 'Install dsh-r' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(en.permRead)).toBeTruthy()
+    expect(dialog.getAllByText(en.permNone)).toHaveLength(2)
+    expect(dialog.getByText(en.permNo)).toBeTruthy()
+  })
+
+  it('counts active safety filters and tells a filtered empty result from an empty index', () => {
+    const query = { ...INITIAL_QUERY, trust: ['verified'], hideRisks: ['secrets'] } as DiscoverQuery
+    renderTab({ listing: { url: A, query, status: 'ready', value: { ...LISTING, total: 0, entries: [] }, answered: query, failure: null } })
+    expect(screen.getByRole('button', { name: en.safetyCount.replace('{count}', '2') })).toBeTruthy()
+    expect(screen.getByText(en.noMatches)).toBeTruthy()
+  })
+})
+
 describe('DiscoverSection', () => {
   it('shows an enable switch on an installed entry when the host controls its bundle, and keeps Install for others', () => {
     const setEnabled = vi.fn()

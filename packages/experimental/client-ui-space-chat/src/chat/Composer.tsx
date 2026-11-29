@@ -28,6 +28,17 @@ export interface ComposerProps {
     readonly onRemove: (id: string) => void
     readonly problem?: Notice | undefined
   }
+  /** Per-message route override in a group: who answers this message instead of the group's reply rule. */
+  readonly route?: {
+    /** Agents that can be chosen. */
+    readonly options: readonly ChatMemberView[]
+    /** Chosen agent id, or `undefined` for the group's own rule. */
+    readonly value: string | undefined
+    /** Label of the group's own rule, such as the lead's name. */
+    readonly autoLabel: string
+    /** Choose an agent, or `undefined` to follow the group's rule. */
+    readonly onChange: (residentId: string | undefined) => void
+  }
   /** Send the text. Resolves to a notice when the post failed, so the draft is kept; otherwise resolves to nothing. */
   readonly onSend: (content: string) => Promise<Notice | undefined>
 }
@@ -38,7 +49,7 @@ export interface ComposerProps {
  * @param props - the mentionable residents, translator, and send callback.
  * @returns the composer.
  */
-export function Composer({ residents, mentions = true, placeholder, t, draft, onDraft, onSend, add }: ComposerProps): ReactNode {
+export function Composer({ residents, mentions = true, placeholder, t, draft, onDraft, onSend, add, route }: ComposerProps): ReactNode {
   const [menu, setMenu] = useState(false)
   const [query, setQuery] = useState<string>()
   const [highlighted, setHighlighted] = useState(0)
@@ -158,6 +169,14 @@ export function Composer({ residents, mentions = true, placeholder, t, draft, on
       <div className={css.composerBar}>
         <div className={css.composerActions}>
           {add !== undefined && <ComposerAdd t={t} busy={sending} onFiles={add.onFiles} onReference={add.onReference} />}
+          {route !== undefined && route.options.length > 0 && <label className={css.routePick}>
+            <span>{t('composer.route')}</span>
+            <select value={route.value ?? ''} disabled={sending} aria-label={t('composer.route')}
+              onChange={(event) => { route.onChange(event.target.value === '' ? undefined : event.target.value) }}>
+              <option value="">{t('composer.routeAuto', { name: route.autoLabel })}</option>
+              {route.options.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </select>
+          </label>}
           {mentions && <div
             ref={wrap}
             className={css.mentionWrap}

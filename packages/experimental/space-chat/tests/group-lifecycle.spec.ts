@@ -131,6 +131,32 @@ describe('removing and leaving', () => {
     expect(second.left?.map(item => item.member)).toEqual([bo])
   })
 
+  it('retires an archived agent into read-only membership and skips direct messages, deleted groups, and reruns', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const deleted = await group(h)
+    await h.chat.deleteGroup(deleted.id, h.human)
+    const dm = await h.chat.openDirect(h.human, h.agentB)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'before' })
+    await h.clock.advance(1000)
+    await h.archive(h.agentB.resident)
+    const retired = h.chat.channel(channel.id, h.agentB)
+    expect(retired?.members).not.toContainEqual(h.agentB)
+    expect(retired?.left?.map(item => item.member)).toEqual([h.agentB])
+    expect(h.chat.messages(channel.id, h.agentB).map(message => message.content)).toEqual(['before'])
+    await expect(h.chat.postMessage(h.agentB, { channelId: channel.id, content: 'x' })).rejects.toMatchObject({ code: 'not-member' })
+    expect(h.chat.channel(dm.id, h.human)?.members).toContainEqual(h.agentB)
+    expect(await h.chat.retireArchivedAgents()).toBe(0)
+    await h.archive(h.agentA.resident)
+    expect(h.chat.channel(channel.id, h.human)?.group?.lead).toBe(lead)
+    await h.chat.addMember(channel.id, h.agentB, h.human)
+    expect(h.chat.channel(channel.id, h.human)?.left?.map(item => item.member)).toEqual([h.agentA])
+    const reopened = await h.reopenChat()
+    // The start-up sweep already moved the re-added agent that is still archived.
+    expect(reopened.channel(channel.id, h.human)?.members).not.toContainEqual(h.agentB)
+    expect(await reopened.retireArchivedAgents()).toBe(0)
+  })
+
   it('keeps the last person and the minimum size, and requires a human', async () => {
     const h = await boot()
     const channel = await group(h, [h.agentA, h.agentB])

@@ -57,6 +57,7 @@ kind: "package-reference"
 | `escalate(messageId, actor)` | 在镜像线程上发送 `escalate`。 |
 | `removeMember(channelId, member, actor)` | 移除群组成员，冻结涉及该成员的未完成交接，并返回群组与已取消的交接。 |
 | `leaveGroup(channelId, actor)` | 成员退出；离开前的历史仍可阅读，之后的发言会被拒绝。 |
+| `retireArchivedAgents()` | 把已归档的智能体移出所在群组，成为只读成员（等同退出），并冻结其进行中的交接。启动时以及每次常驻智能体 `archived` 变更后运行。 |
 | `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | 仅创建者可软删除群组；`groupRetentionDays` 内可恢复，之后由 `purgeExpiredGroups` 在启动时清除。 |
 | `editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`setPinned` | 作者编辑或删除自己的消息（留有可恢复的墓碑），用表情回应，并为频道置顶。 |
 | `projectEnvelope(envelope)` | 把已存储的信封镜像到投影频道。插件把它注册在 `agentBus.onEnvelope` 上。 |

@@ -22,6 +22,7 @@ import type {} from '@moonweaveai/dsh-hmr'
 import type { ProfileContext, ProfileManifest } from '@moonweaveai/dsh-app-boot'
 import { bundleManifest, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
 import { classifyInstallFailure } from './install-failure.ts'
+import { hasInvalidSignature, importPublisherKeys, type PublisherKeys } from './signature.ts'
 import { officialBundleInstallTarget } from './official-install-target.ts'
 import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, type ParsedInstallSpec } from './install-spec.ts'
 import { attributeFailure, normalizeRegistry, NPMMIRROR_REGISTRY, registryPlan } from './registry.ts'
@@ -62,6 +63,8 @@ export interface Config {
    * unless that is npm's own registry or one of these.
    */
   fallbackRegistries?: string[]
+  /** Trusted publishers: id to the base64 SPKI DER ed25519 public key that verifies their permission signatures. */
+  publishers?: Record<string, string>
 }
 
 /** An http(s) URL, as pnpm's `--registry` takes it. */
@@ -231,6 +234,7 @@ export class PluginManager extends TypertRemoteService {
     idleTimeoutMs: z.number().step(1).min(1000).default(600000),
     registry: z.string().pattern(REGISTRY_URL),
     fallbackRegistries: z.array(z.string().pattern(REGISTRY_URL)).default([NPMMIRROR_REGISTRY]),
+    publishers: z.dict(z.string().pattern(/^[A-Za-z0-9+/]+={0,2}$/u)).default({}),
   })
   /** Management bundles remain protected if their files become unreadable. */
   private readonly managementBundles = new Set<string>()
@@ -250,6 +254,7 @@ export class PluginManager extends TypertRemoteService {
   private readonly pnpmCommand: string
   private readonly configuredRegistries: Omit<PluginRegistries, 'resolved'>
   private readonly ownerContext: Context
+  private readonly publishers: PublisherKeys
   private readonly abort = new AbortController()
   /** Installations by request id, from their call until it settles. */
   private readonly installs = new Map<PluginInstallRequestId, InstallControl>()
@@ -266,6 +271,7 @@ export class PluginManager extends TypertRemoteService {
     this.githubConnectionTimeoutMs = (config as Required<Config>).githubConnectionTimeoutMs
     this.idleTimeoutMs = (config as Required<Config>).idleTimeoutMs
     this.pnpmCommand = (config as Required<Config>).pnpmCommand
+    this.publishers = importPublisherKeys((config as Required<Config>).publishers)
     this.configuredRegistries = {
       registry: config.registry === undefined ? null : normalizeRegistry(config.registry),
       fallbackRegistries: (config as Required<Config>).fallbackRegistries.map(normalizeRegistry),
@@ -435,7 +441,7 @@ export class PluginManager extends TypertRemoteService {
   @Remote
   async reviewUpdate(spec: string, options?: InspectOptions, signal?: AbortSignal): Promise<PluginUpdateReview> {
     const target = await this.inspect(spec, { ...options, update: true }, signal)
-    if (target.status === 'refused') return { status: 'refused', reason: target.reason }
+    if (target.status === 'refused') return { status: 'refused', reason: target.reason, problem: target.problem }
     if (target.name === undefined) return { status: 'refused', reason: 'the spec names no package before it is fetched' }
     const info = (await this.listBundles()).find(bundle => bundle.name === target.name && bundle.installed)
     if (info === undefined) return { status: 'refused', reason: `${target.name} is not an installed bundle` }
@@ -508,6 +514,7 @@ export class PluginManager extends TypertRemoteService {
         } catch (error) {
           return refused('not-a-package', `no readable package.json at the path: ${messageOf(error)}`)
         }
+        if (hasInvalidSignature(read, this.publishers)) return refused('invalid-signature', 'the declared permissions do not match the publisher signature')
         const inspection = inspectionOf('path', read, registry)
         if (inspection.name === undefined) return refused('not-a-package', 'the package.json names no package')
         if (known.has(inspection.name) && options?.update !== true) return refused('already-installed', `${inspection.name} is already installed`)
@@ -546,6 +553,7 @@ export class PluginManager extends TypertRemoteService {
           // A range answers one object per matching version, oldest first.
           const latest: unknown = Array.isArray(answer) ? answer.at(-1) : answer
           if (typeof latest !== 'object' || latest === null) return refusedBy('unknown', 'pnpm view answered no package')
+          if (hasInvalidSignature(latest, this.publishers)) return refusedBy('invalid-signature', 'the declared permissions do not match the publisher signature')
           const inspection = inspectionOf('registry', latest, current)
           const named = inspection.name === undefined ? { ...inspection, name: parsed.name } : inspection
           if (!named.bundle) return refusedBy('not-a-bundle', `${named.name} declares no dsh.bundle`)
@@ -695,6 +703,7 @@ export class PluginManager extends TypertRemoteService {
         const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
         const manifest = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
         if (manifest?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
+        if (hasInvalidSignature(manifest, this.publishers)) throw new ManagementFailure('invalid-signature')
         const compatibility = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
         for (const file of bundlePatchPaths(dir, manifest.dsh.bundle)) loadOverlayPatches('dsh', file)

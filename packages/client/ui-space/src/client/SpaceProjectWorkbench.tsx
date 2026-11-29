@@ -15,6 +15,7 @@ import { SpaceSourceEditor } from './SpaceSourceEditor.tsx'
 import { ProjectFilePreview } from './ProjectFilePreview.tsx'
 import { ProjectFileDownload } from './ProjectFileDownload.tsx'
 import { ProjectFileOpen } from './ProjectFileOpen.tsx'
+import { ProjectCompare } from './ProjectCompare.tsx'
 import css from './SpaceProjectWorkbench.module.css'
 
 /** Authorized screen data, source actions and shared renderers for the open files. */
@@ -147,7 +148,7 @@ function FilePane({ pane, split, tabs, ...props }: SpaceProjectWorkbenchProps & 
         <p>{t(split ? 'files.paneEmpty' : 'project.openHint')}</p></div>
       : !isLinkedMount(screen, tab.mountId)
         ? <p className={css.hint} role="status" id={`${tabPrefix}:document`}>{t('files.unlinked')}</p>
-        : <ProjectDocument key={`${selected}:${tab.reset}`} {...props} spaceId={screen.spaceId} tab={tab} tabKey={selected}
+        : <ProjectDocument key={`${selected}:${tab.reset}`} {...props} spaceId={screen.spaceId} tab={tab} tabKey={selected} tabs={tabs}
           labelledBy={`${tabPrefix}:${selected}`} panelId={`${tabPrefix}:document`} />}
   </div>
 }
@@ -215,14 +216,17 @@ type ProjectDocumentProps = SpaceProjectWorkbenchProps & {
   readonly spaceId: string
   readonly tab: ProjectTab
   readonly tabKey: string
+  /** Every open file, for comparing against another one. */
+  readonly tabs: Readonly<Record<string, ProjectTab>>
   readonly labelledBy: string
   readonly panelId: string
 }
 
-function ProjectDocument({ tab, tabKey, labelledBy, panelId, actions, t, renderFactorySlot,
+function ProjectDocument({ tab, tabKey, tabs, labelledBy, panelId, actions, t, renderFactorySlot,
   spaceId, onOpenReference, loadContentReferences, onOpenSession }: ProjectDocumentProps) {
   const modeId = useId()
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [comparing, setComparing] = useState(false)
   const [referenceError, setReferenceError] = useState<string | null>(null)
   const reference = { type: 'project' as const, spaceId, mountId: tab.mountId, path: tab.relativePath, kind: 'file' as const }
   const kind = previewKind(tab)
@@ -240,6 +244,7 @@ function ProjectDocument({ tab, tabKey, labelledBy, panelId, actions, t, renderF
         disabled={tab.draft === null || tab.saving || !tab.writable} title={t('project.saveShortcut')}
         onClick={() => { void actions.saveProjectFile(tabKey) }}>
         {t(tab.saving ? 'editor.saving' : tab.draft === null ? 'files.saved' : 'files.save')}</Button>}
+      {body.kind !== 'text' ? null : <Button size="sm" variant="ghost" onClick={() => { setComparing(true) }}>{t('files.compare')}</Button>}
       {onOpenSession === undefined ? null : <Button size="sm" variant="ghost"
         title={tab.draft === null ? undefined : t('files.openSessionDraft')}
         onClick={() => { onOpenSession(tab.mountId, tab.relativePath) }}>{t('files.openSession')}</Button>}
@@ -250,6 +255,7 @@ function ProjectDocument({ tab, tabKey, labelledBy, panelId, actions, t, renderF
       {tab.dataObject === undefined ? null : <Button size="sm" variant="ghost" disabled={tab.dataHistoryLoading === true || tab.draft !== null}
         onClick={() => { setHistoryOpen(true); void actions.checkpointProjectFile(tabKey) }}>{t('project.checkpoint')}</Button>}
     </div>
+    {!comparing ? null : <ProjectCompare tab={tab} others={tabs} t={t} onClose={() => { setComparing(false) }} />}
     {tab.draft === null || onOpenSession === undefined ? null : <p className={css.note}>{t('files.openSessionDraft')}</p>}
     {tab.dataObject === undefined ? null : <details open={historyOpen} className={css.history} onToggle={(event) => {
       setHistoryOpen(event.currentTarget.open)
