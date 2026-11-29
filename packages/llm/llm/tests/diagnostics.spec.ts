@@ -1,0 +1,83 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import LlmRuntime, { LlmAdapter, LlmError } from '@moonweaveai/dsh-llm'
+import type { GenerateOptions, LlmModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
+
+class ScriptAdapter extends LlmAdapter {
+  constructor(private readonly chunks: StreamChunk[], private readonly models: LlmModelInfo[] = [], private readonly listing?: Error) {
+    super()
+  }
+
+  override listModels(): Promise<readonly LlmModelInfo[]> {
+    return this.listing === undefined ? Promise.resolve(this.models) : Promise.reject(this.listing)
+  }
+
+  async * stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+    yield * this.chunks
+  }
+}
+
+const failure = { message: 'bad key', code: 'AUTH' }
+const model = (id: string): LlmModelInfo => ({ provider: 'p', id, name: id })
+
+async function setup(adapter: LlmAdapter, providers = ['p']) {
+  const ctx = new Context()
+  await ctx.plugin(LlmRuntime)
+  ctx.llm.registerAdapter(providers, adapter)
+  return ctx
+}
+
+const signal = () => new AbortController().signal
+
+describe('removal impact', () => {
+  it('collects the consumers of every usage source and names another route as fallback', async () => {
+    const ctx = await setup(new ScriptAdapter([]), ['p', 'q'])
+    const dispose = ctx.llm.registerRouteUsage(provider => [{ kind: 'agent', id: 'a1', label: `Agent on ${provider}`, model: 'm' }])
+    ctx.llm.registerRouteUsage(() => [{ kind: 'default-model', id: 'x', label: 'Default' }])
+    expect(ctx.llm.removalImpact('p')).toEqual({
+      provider: 'p', fallbackProvider: 'q',
+      users: [{ kind: 'agent', id: 'a1', label: 'Agent on p', model: 'm' }, { kind: 'default-model', id: 'x', label: 'Default' }],
+    })
+    expect(ctx.llm.removalImpact('q').fallbackProvider).toBe('p')
+    dispose()
+    expect(ctx.llm.removalImpact('p').users).toHaveLength(1)
+  })
+
+  it('reports no fallback for the only route', async () => {
+    const ctx = await setup(new ScriptAdapter([]))
+    expect(ctx.llm.removalImpact('p')).toEqual({ provider: 'p', users: [], fallbackProvider: null })
+  })
+})
+
+describe('probes', () => {
+  it('probes a route by listing its models and reports a failure as a result', async () => {
+    const ctx = await setup(new ScriptAdapter([], [model('a'), model('b')]))
+    expect(await ctx.llm.probeProvider('p', signal())).toMatchObject({ ok: true, modelCount: 2 })
+    expect(await ctx.llm.probeProvider('absent', signal())).toMatchObject({ ok: false, code: 'NO_ADAPTER' })
+    const broken = await setup(new ScriptAdapter([], [], new LlmError('endpoint down', 'NETWORK')))
+    expect(await broken.llm.probeProvider('p', signal())).toMatchObject({ ok: false, error: 'endpoint down' })
+    const controller = new AbortController()
+    controller.abort()
+    expect(await ctx.llm.probeProvider('p', controller.signal)).toMatchObject({ ok: false })
+  })
+
+  it('tests a key through the namespace discovery, requiring a live answer and keeping nothing', async () => {
+    const ctx = await setup(new ScriptAdapter([]))
+    const discover = vi.fn(() => Promise.resolve([{ id: 'one' }, { id: 'two' }]))
+    ctx.llm.registerModelDiscovery('ns', discover)
+    expect(await ctx.llm.testKey('ns', { baseURL: 'https://x.example', apiKey: 'sk-test' }, signal()))
+      .toMatchObject({ ok: true, modelCount: 2 })
+    expect(discover).toHaveBeenCalledWith({ baseURL: 'https://x.example', apiKey: 'sk-test', networkOnly: true }, expect.anything())
+    expect(await ctx.llm.testKey('missing', { baseURL: 'https://x.example' }, signal())).toMatchObject({ ok: false, code: 'NO_DISCOVERY' })
+  })
+
+  it('runs one test call and reports how it finished', async () => {
+    const ok = await setup(new ScriptAdapter([{ type: 'finish', reason: { kind: 'stop' } }]))
+    expect(await ok.llm.testModelCall('p', 'm', signal())).toMatchObject({ ok: true, finish: 'stop' })
+    const rejected = await setup(new ScriptAdapter([{ type: 'finish', reason: { kind: 'error', failure } }]))
+    expect(await rejected.llm.testModelCall('p', 'm', signal())).toMatchObject({ ok: false, error: 'bad key', code: 'AUTH' })
+    const silent = await setup(new ScriptAdapter([{ type: 'text-delta', index: 0, text: 'x' }]))
+    expect(await silent.llm.testModelCall('p', 'm', signal())).toMatchObject({ ok: false, error: expect.stringContaining('without a finish') as string })
+    expect(await ok.llm.testModelCall('absent', 'm', signal())).toMatchObject({ ok: false })
+  })
+})

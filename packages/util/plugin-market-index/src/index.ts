@@ -5,6 +5,7 @@
  */
 
 import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
+import { parsePermissions, parsePermissionsSignature } from '@moonweaveai/dsh-package-manifest'
 import semver from 'semver'
 import type {
   MarketDeclaration, MarketEngines, MarketIndex, MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketPluginMetadata,
@@ -34,6 +35,7 @@ const PRERELEASE_PART = `(?:${NUMERIC}|\\d*[a-zA-Z-][0-9a-zA-Z-]*)`
 const SEMVER = new RegExp(
   `^${NUMERIC}\\.${NUMERIC}\\.${NUMERIC}(?:-${PRERELEASE_PART}(?:\\.${PRERELEASE_PART})*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$`, 'u',
 )
+const PLATFORM_ID = /^[a-z][a-z0-9]*$/u
 const COMMIT = /^[0-9a-f]{40}$/u
 const PATH_SEGMENT = /^[A-Za-z0-9._@+-]+$/u
 const DATA_ICON = /^data:(?:image\/svg\+xml|image\/png|image\/jpeg|image\/webp);base64,([A-Za-z0-9+/]*={0,2})$/u
@@ -213,7 +215,27 @@ function engines(value: unknown, path: string): MarketEngines {
     if (semver.validRange(range) === null) fail(at, 'must be a SemVer range')
     return range
   })
-  return dsh === undefined ? {} : { dsh }
+  const os = optional(object, 'os', path, (member, at) => {
+    if (!Array.isArray(member) || member.length === 0) fail(at, 'must be a non-empty array')
+    const ids = member.map((id, position) => {
+      if (typeof id !== 'string' || !PLATFORM_ID.test(id)) fail(`${at}[${String(position)}]`, 'must be a lowercase platform id')
+      return id
+    })
+    if (new Set(ids).size !== ids.length) fail(at, 'must not repeat a platform')
+    return ids
+  })
+  return { ...dsh === undefined ? {} : { dsh }, ...os === undefined ? {} : { os } }
+}
+
+/** Runs `read`, reporting a rejection as a violation of the member at `path`. */
+function checked<T>(path: string, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    if (error instanceof TypeError) return fail(path, error.message)
+    /* v8 ignore next -- the permission parsers throw only TypeError */
+    throw error
+  }
 }
 
 function icon(value: unknown, path: string, indexUrl: URL): string {
@@ -245,10 +267,19 @@ function marketVersion(value: unknown, path: string): MarketVersion {
   if (typeof publishTimestamp !== 'number' || !Number.isInteger(publishTimestamp) || publishTimestamp < 0 || publishTimestamp >= MAX_PUBLISH_TIMESTAMP) {
     fail(`${path}.publishTimestamp`, 'must be an integer number of Unix seconds in [0, 10^11)')
   }
+  const license = optional(object, 'license', path, stringAt)
+  const notes = optional(object, 'notes', path, localizedText)
+  const permissions = optional(object, 'permissions', path, (member, at) => checked(at, () => parsePermissions(member)))
+  const permissionsSignature = optional(object, 'permissionsSignature', path, (member, at) => checked(at, () => parsePermissionsSignature(member)))
+  if (permissionsSignature !== undefined && permissions === undefined) fail(`${path}.permissionsSignature`, 'requires permissions')
   return {
     version, publishTimestamp,
     source: source(object.source, `${path}.source`),
     engines: optional(object, 'engines', path, engines) ?? {},
+    ...license === undefined ? {} : { license },
+    ...notes === undefined ? {} : { notes },
+    ...permissions === undefined ? {} : { permissions },
+    ...permissionsSignature === undefined ? {} : { permissionsSignature },
   }
 }
 

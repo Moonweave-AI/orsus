@@ -15,9 +15,10 @@
  * @module
  */
 
-import { Client, type Transport } from '@modelcontextprotocol/client'
+import { Client, type OAuthClientProvider, type Transport } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
 import { assertNever, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type { McpServerState } from '@moonweaveai/dsh-mcp-resources'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { createTransport } from './transport.ts'
@@ -123,9 +124,12 @@ export interface ConnectionHandle extends ServerContext {
  * @param ctx - Cordis context providing the `tools` registry and logger.
  * @param config - Resolved plugin config selecting the transport and server identity.
  * @param policy - Resolved reconnect policy from {@link resolveReconnectPolicy}.
+ * @param authProvider - OAuth provider whose tokens a Streamable HTTP transport presents and refreshes.
  * @returns Handle with a `ready` promise for startup-await and a `dispose` for teardown.
  */
-export function startConnection(ctx: Context, config: Config, policy: ResolvedReconnectPolicy): ConnectionHandle {
+export function startConnection(
+  ctx: Context, config: Config, policy: ResolvedReconnectPolicy, authProvider?: OAuthClientProvider,
+): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const incompleteDisposalMessage = `${label}: transport closure could not be confirmed during disposal — server shutdown may be incomplete`
   const opts: ToolBridgeOptions = {
@@ -156,6 +160,10 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
   let connectedAt: number | undefined
   /** The real error from the first connection attempt, for startup-await diagnostics. */
   let firstAttemptError: unknown
+  /** The most recent attempt failure or lost-connection message; cleared by a successful connect. */
+  let lastError: string | undefined
+  /** The outage's attempt budget is spent or reconnect is disabled; only a manual reconnect or reload resumes. */
+  let givenUp = false
 
   /** A generation may act only while it is the current one on a live plugin. */
   const isCurrent = (generation: Client): boolean => !disposed && client === generation
@@ -180,6 +188,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
   /** One disconnect decision per generation: the isCurrent guard makes racing close/error signals idempotent. */
   function generationDown(generation: Client): void {
     if (!isCurrent(generation)) return
+    lastError ??= 'connection lost'
     client = undefined
     closeClient = undefined
     scheduleReconnect()
@@ -216,6 +225,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
         ? 'connection lost and reconnect is disabled — registered tools will fail until an HMR reload or Host restart'
         : 'connection failed and reconnect is disabled — no tools were registered; reload the plugin or restart the Host to connect'
       ctx.logger.error(`${label}: ${message}`)
+      givenUp = true
       return
     }
     // A connection that stayed up past the stability window (= maxDelayMs, the
@@ -224,6 +234,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     connectedAt = undefined
     failedAttempts += 1
     if (failedAttempts > policy.maxAttempts) {
+      givenUp = true
       // Enqueue the give-up disposal so it cannot race an in-flight sync's
       // phase-2 swap (which checks isCurrent inside the queue).
       syncChain = syncChain.then(() => {
@@ -307,7 +318,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     }
     let instructions: string
     try {
-      transport = createTransport(config)
+      transport = createTransport(config, authProvider)
       await generation.connect(transport)
       if (hasClosed()) {
         attemptSettled = true
@@ -333,6 +344,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       await enqueueSync(generation, startup ? startupOpts : opts)
     } catch (error) {
       if (firstAttemptError === undefined) firstAttemptError = error
+      lastError = String(error)
       // Disposal clears current ownership before it closes the generation, so
       // only a live supervisor reports an attempt failure.
       if (isCurrent(generation)) ctx.logger.warn(`${label}: connection attempt failed: ${String(error)}`)
@@ -349,11 +361,16 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     if (!isCurrent(generation)) return
     serverInstructions = instructions
     connectedAt = Date.now()
+    lastError = undefined
+    givenUp = false
     if (failedAttempts > 0) ctx.logger.info(`${label}: reconnected and re-synced tools (attempt ${failedAttempts}/${policy.maxAttempts})`)
   }
 
   /** The in-flight (or last settled) connection attempt; dispose awaits it for quiescence. */
   let settling = connectGeneration(true)
+  /** The first attempt has settled, so a connection that is not live is recovering rather than starting. */
+  let settled = false
+  void settling.then(() => { settled = true })
 
   // The ready promise settles when the first attempt finishes (regardless of
   // success). If the first attempt fails and reconnect is enabled, the
@@ -374,6 +391,37 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     ready,
     instructions: () => serverInstructions,
     resources: {
+      status(): McpServerState {
+        const connected = client !== undefined && connectedAt !== undefined
+        const status = connected ? 'connected' : givenUp ? 'failed' : settled ? 'reconnecting' : 'connecting'
+        return {
+          status, toolCount: connected ? disposers.size : 0, failedAttempts: connected ? 0 : failedAttempts,
+          maxAttempts: policy.maxAttempts,
+          ...lastError === undefined ? {} : { lastError },
+          ...connectedAt === undefined ? {} : { connectedAt },
+        }
+      },
+      async reconnect(): Promise<void> {
+        if (disposed) throw new Error(`${label}: disposed`)
+        // An attempt in flight is already a fresh one.
+        if (reconnectTimer === undefined && client !== undefined && connectedAt === undefined) return await settling
+        if (reconnectTimer !== undefined) {
+          clearTimeout(reconnectTimer)
+          reconnectTimer = undefined
+        }
+        const close = closeClient
+        client = undefined
+        closeClient = undefined
+        connectedAt = undefined
+        if (close !== undefined && !await close()) {
+          ctx.logger.error(incompleteDisposalMessage)
+          throw new Error(`${label}: transport closure could not be confirmed — reconnect refused to avoid overlapping server processes`)
+        }
+        failedAttempts = 0
+        givenUp = false
+        settling = connectGeneration(false)
+        await settling
+      },
       async request(request, exec): Promise<JsonValue> {
         const generation = client
         if (!generation || connectedAt === undefined) throw new Error(`${label}: server is disconnected`)

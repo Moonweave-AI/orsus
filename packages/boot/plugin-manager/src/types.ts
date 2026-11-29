@@ -1,6 +1,6 @@
 /** Public plugin management records shared with clients. */
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
+import type { DshPermissionsManifest, PermissionsDiff, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
 import type { PluginInventoryEntry } from '@moonweaveai/dsh-host-plugin-inventory/types'
 export type { PluginEntryId } from '@moonweaveai/dsh-host-plugin-inventory/types'
 import type { PluginEntryId } from '@moonweaveai/dsh-host-plugin-inventory/types'
@@ -90,7 +90,40 @@ export interface BundleInfo {
   rows: BundleRowInfo[]
   /** Ids of rows the bundle's patch changes without declaring them: the built-in rows it configures or disables. */
   overrides: string[]
+  /**
+   * Ids of the bundle's declared rows that the profile's own patch also configures. Removing the bundle leaves these
+   * overrides in the profile patch, so reinstalling restores the configuration.
+   */
+  profileOverrides: string[]
+  /** Declared permissions of the installed version, when it declares valid ones. */
+  permissions?: DshPermissionsManifest
 }
+
+/** One tool a plugin registers, as the tool registry lists it. */
+export interface PluginToolInfo {
+  /** Package name of the plugin that attested the tool, or the id a host selects it by; absent when no plugin attested it. */
+  plugin?: string
+  name: string
+  description: string
+  /** `varies` when the call arguments decide the effect; `unattested` when no plugin declared one. */
+  effect: 'read' | 'write' | 'varies' | 'unattested'
+}
+
+/** What an update asks for beyond the installed version, read before anything installs. */
+export type PluginUpdateReview =
+  | {
+    readonly status: 'reviewed'
+    readonly name: string
+    readonly installed: { readonly version?: string; readonly permissions?: DshPermissionsManifest }
+    readonly target: { readonly version?: string; readonly permissions?: DshPermissionsManifest }
+    readonly diff: PermissionsDiff
+    /** A permission declaration of either version that could not be read, which counts as no declaration. */
+    readonly problems: readonly string[]
+  }
+  | {
+    readonly status: 'refused'
+    readonly reason: string
+  }
 
 /** A registry to install from: an http(s) URL, or null for the one pnpm's own configuration names. */
 export type Registry = string | null
@@ -135,6 +168,8 @@ export interface ChangeResult {
   changed: boolean
   /** `cancelled` is an installation the caller stopped, its files restored. */
   application: 'applied' | 'restart-required' | 'overridden' | 'failed' | 'cancelled'
+  /** Present after a removal: ids of the removed bundle's rows whose profile-patch overrides were kept. */
+  keptPatchRows?: string[]
   /** Present with `restart-required`: why the change takes effect only at the next start. */
   restartReason?: RestartReason
   /** Last attempted step; successful installation can proceed to enablement. */
@@ -181,6 +216,8 @@ export interface InstallBundleOptions {
 export interface InspectOptions {
   /** The registry asked first; absent, the configured one. */
   readonly registry?: Registry
+  /** Inspect an installed package's update target instead of refusing it as `already-installed`. */
+  readonly update?: boolean
 }
 
 /** The form one install spec takes, in pnpm's vocabulary. */
@@ -211,6 +248,10 @@ export type PluginSpecInspection =
     readonly description?: string
     /** Whether the package declares a bundle patch; null when the spec's form does not say. */
     readonly bundle: boolean | null
+    /** Valid `dsh.permissions` of the package; absent when it declares none or an unreadable declaration. */
+    readonly permissions?: DshPermissionsManifest
+    /** Why a declared `dsh.permissions` could not be read. */
+    readonly permissionsProblem?: string
     /** The registry that answered for a name, and for the other forms the one an install of the spec asks first. */
     readonly registry: Registry
     /** The host a git spec or a tarball URL is fetched from, which no registry stands in for. */

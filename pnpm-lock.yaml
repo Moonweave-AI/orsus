@@ -14415,6 +14415,9 @@ importers:
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values

@@ -93,6 +93,8 @@ The server's tools appear before the harness starts its first turn. When the ser
 
 When a server connection drops — for example a local server process crashes — the plugin reconnects automatically with delays that double from 500 ms up to 30 s and then refreshes the tool set; reconnect progress is visible in the logs. During an outage the last known tools stay listed but calls to them fail until the server recovers. After ten consecutive failed attempts the server's tools are removed and reconnection stops until you reload the configuration or restart the harness; a server that stays connected for a while resets that counter. Set `reconnect.enabled: false` to disable automatic reconnection — tools then stay listed but fail until you reload. Editing the configuration entry reloads the server connection in place, and unchanged names stay unchanged.
 
+A streamable HTTP entry may set `oauth` (`redirectUrl`, optional `scope`, `clientName`) to sign in with OAuth 2.1 and PKCE; tokens live in the credentials service as a grant record, never in the configuration. The Host can read each server's state, reconnect it by hand, test a draft entry with `testMcpServer`, begin or complete sign-in, and revoke tokens under RFC 7009.
+
 -----
 
 <a id="understand-the-implementation"></a>

@@ -21,7 +21,7 @@ const CJK_START = new RegExp(String.raw`^${CJK}`, 'v')
  * @param text - indexed or queried text.
  * @returns the terms in text order, not yet lowercased.
  */
-function searchTerms(text: string): string[] {
+export function searchTerms(text: string): string[] {
   return [...text.normalize('NFKC').matchAll(RUN)].flatMap(([run]) => {
     if (!CJK_START.test(run)) return [run]
     // A CJK run holds letters only, so its code points are its characters.
@@ -31,7 +31,7 @@ function searchTerms(text: string): string[] {
 }
 
 /** Every language variant of a localized text. */
-function variants(text: LocalizedText | undefined): string[] {
+export function variants(text: LocalizedText | undefined): string[] {
   if (text === undefined) return []
   return typeof text === 'string' ? [text] : Object.values(text)
 }

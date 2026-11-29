@@ -16,16 +16,26 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { scopeOf } from '@moonweaveai/dsh-scope'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { DEFAULT_MAX_INSTRUCTION_BYTES, RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
 import { DEFAULT_TASK_POLL_INTERVAL_MS } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
+import { createOAuthProvider, credentialOAuthStore, type McpOAuthOptions } from './oauth.ts'
+import { testMcpServer } from './probe.ts'
+import type {} from '@moonweaveai/dsh-credentials'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@moonweaveai/dsh-tools'
 
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
 export type { McpResult, McpToolDefinitionOptions } from './tools.ts'
+export { testMcpServer } from './probe.ts'
+export type { McpProbeResult } from './probe.ts'
+export {
+  beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
+} from './oauth.ts'
+export type { McpOAuthOptions, McpOAuthRecord, McpOAuthRevocation, McpOAuthStatus, McpOAuthStore } from './oauth.ts'
 export type { ReconnectConfig, ResolvedReconnectPolicy } from './connection.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -93,6 +103,11 @@ export interface StreamableHttpConfig {
   url: string
   /** Additional headers attached to MCP requests. */
   headers: Record<string, string>
+  /**
+   * Sign in with OAuth 2.1 (PKCE) instead of static headers. Requires the credential store, which keeps the client
+   * registration and tokens; the connector page starts and completes the sign-in.
+   */
+  oauth?: OAuthConfig
   /** Timeout per tool call or resource request in milliseconds. */
   toolCallTimeoutMs: number
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
@@ -103,6 +118,16 @@ export interface StreamableHttpConfig {
   reconnect?: ReconnectConfig
   /** Minimum and fallback Tasks polling interval in milliseconds (default 1000). */
   taskPollIntervalMs?: number
+}
+
+/** OAuth sign-in settings of one Streamable HTTP server. */
+export interface OAuthConfig {
+  /** Callback URL the authorization server returns the person to; the host application serves it. */
+  redirectUrl: string
+  /** Space-separated scopes to request; omitted lets the server's challenge and metadata decide. */
+  scope?: string
+  /** Name shown on the consent screen. */
+  clientName?: string
 }
 
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -141,6 +166,11 @@ export const Config = z.union([
     serverName: z.string().required().pattern(SERVER_NAME_PATTERN),
     url: z.string().required(),
     headers: z.dict(String).default({}),
+    oauth: z.object({
+      redirectUrl: z.string().required(),
+      scope: z.string(),
+      clientName: z.string(),
+    }),
     toolCallTimeoutMs: z.number().default(DEFAULT_TOOL_CALL_TIMEOUT_MS),
     failOnStartupError: z.boolean().default(false),
     maxInstructionBytes: z.number().step(1).min(1).default(DEFAULT_MAX_INSTRUCTION_BYTES),
@@ -192,8 +222,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // The supervisor owns the client/transport generations, the reconnect
   // loop, and the live tool registrations; disposal stops reconnection,
   // quiesces in-flight work, and unregisters the current generation.
-  const connection = startConnection(ctx, config, reconnect)
-  registerServerContext(ctx, config.serverName, connection)
+  const oauth = oauthOptionsOf(ctx, config)
+  const connection = startConnection(ctx, config, reconnect, oauth === undefined ? undefined : createOAuthProvider(oauth))
+  registerServerContext(ctx, config.serverName, connection, oauth)
+  ctx.inject(['mcpResources'], (inner) => {
+    inner.mcpResources.registerProber(async probe =>
+      JSON.parse(JSON.stringify(await testMcpServer(Config(probe as ConfigInput)))) as JsonValue)
+  })
   let stopping: Promise<void> | undefined
   const dispose = (): Promise<void> => stopping ??= connection.dispose()
   // Cordis announces unload before awaiting an unfinished apply(). Closing
@@ -213,5 +248,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const outcome = await connection.ready
   if (outcome.error !== undefined && config.failOnStartupError) {
     throw new Error(`mcp-client(${config.serverName}): initial connection or tool synchronization failed`, { cause: outcome.error })
+  }
+}
+
+/**
+ * Resolve the OAuth sign-in options, failing at load when the configuration cannot work.
+ * @param ctx - plugin context carrying the credential store.
+ * @param config - resolved plugin configuration.
+ * @returns the options, or undefined for a server without OAuth.
+ */
+function oauthOptionsOf(ctx: Context, config: Config): McpOAuthOptions | undefined {
+  if (config.transport !== 'streamable-http' || config.oauth === undefined) return undefined
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) {
+    throw new Error(`mcp-client(${config.serverName}): oauth needs the credential store; mount a credentials provider before this server`)
+  }
+  return {
+    serverUrl: config.url, store: credentialOAuthStore(credentials, config.serverName), redirectUrl: config.oauth.redirectUrl,
+    ...config.oauth.scope === undefined ? {} : { scope: config.oauth.scope },
+    ...config.oauth.clientName === undefined ? {} : { clientName: config.oauth.clientName },
   }
 }

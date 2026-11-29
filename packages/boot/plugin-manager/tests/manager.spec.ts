@@ -304,12 +304,12 @@ it('lists bundle versions and current-profile plugin targets', async () => {
     {
       name: 'core', version: '1.0.0', enabled: true, installed: false, official: false, availability: 'profile', optional: false, removable: false, readOnlyReason: 'management-required',
       meta: { title: 'core' },
-      rows: [{ rowId: 'manager', moduleName: 'cordis:manager', entryId: 'include:manager' }], overrides: [],
+      rows: [{ rowId: 'manager', moduleName: 'cordis:manager', entryId: 'include:manager' }], overrides: [], profileOverrides: [],
     },
     {
       name: 'extra', version: '1.0.0', source: 'extra@1.0.0', enabled: true, installed: true, official: false, availability: 'profile', optional: false, removable: true,
       meta: { title: 'extra' },
-      rows: [{ rowId: 'managed', moduleName: pathToFileURL(join(dir, 'node_modules', 'extra', 'plugin.mjs')).href, entryId: 'include:managed' }], overrides: [],
+      rows: [{ rowId: 'managed', moduleName: pathToFileURL(join(dir, 'node_modules', 'extra', 'plugin.mjs')).href, entryId: 'include:managed' }], overrides: [], profileOverrides: [],
     },
   ])
 })
@@ -331,7 +331,7 @@ it('describes a bundle by its manifest and patch: one-liner, rows without a live
   expect((await manager.listBundles()).find(row => row.name === 'described')).toEqual({
     name: 'described', version: '2.0.0', description: 'Describes itself.', source: 'described@2.0.0', enabled: false, installed: true, official: false, availability: 'profile', optional: false, removable: true,
     meta: { title: 'described', description: 'Describes itself.' },
-    rows: [{ rowId: 'described-row', moduleName }], overrides: ['managed'],
+    rows: [{ rowId: 'described-row', moduleName }], overrides: ['managed'], profileOverrides: [],
   })
   await manager.setBundleEnabled('described', true)
   expect((await manager.listBundles()).find(row => row.name === 'described')?.rows).toEqual([
@@ -454,7 +454,7 @@ it.each([
 
   expect((await manager.listBundles()).find(row => row.name === 'unnamed')).toEqual({
     name: 'unnamed', version: '1.0.0', source: 'unnamed@1.0.0', enabled: false, installed: true, official: false, availability: 'profile', optional: false, removable: true,
-    rows: [], overrides: [], ...expected,
+    rows: [], overrides: [], profileOverrides: [], ...expected,
   })
 })
 
@@ -1148,7 +1148,7 @@ it.each(OPTIONAL_BUNDLES)('offers %s switched off and never removable', async (o
     name: offered, version: '3.0.0', description: 'Package one-liner.',
     meta: { title: offered, description: 'Package one-liner.' },
     enabled: false, installed: false, official: true, availability: 'installation', optional: true, removable: false,
-    rows: [{ rowId: 'offered-row', moduleName: pathToFileURL(join(supplied, 'plugin.mjs')).href }], overrides: [],
+    rows: [{ rowId: 'offered-row', moduleName: pathToFileURL(join(supplied, 'plugin.mjs')).href }], overrides: [], profileOverrides: [],
   })
   expect(await manager.setBundleEnabled(offered, true)).toMatchObject({ application: 'applied' })
   expect((await manager.listBundles()).find(row => row.name === offered)).toMatchObject({ enabled: true, optional: true, removable: false })
@@ -1525,7 +1525,7 @@ it('lists absent Official entries offline without resolving their packages or co
   for (const entry of OFFICIAL_ON_DEMAND_CATALOG) {
     expect(bundles.filter(bundle => bundle.name === entry.packageName)).toEqual([{
       name: entry.packageName, official: true, availability: 'missing', enabled: false, installed: false, optional: false,
-      removable: false, rows: [], overrides: [], meta: entry.meta,
+      removable: false, rows: [], overrides: [], profileOverrides: [], meta: entry.meta,
       installTarget: { spec: `${entry.packageName}@${getDshRuntimeVersion()}`, version: getDshRuntimeVersion() },
     }])
     expect(resolve.mock.calls.some(([name]) => name === entry.packageName)).toBe(false)
@@ -1684,4 +1684,78 @@ it.each(['absent', 'bundle', 'not-bundle', 'unreadable'])('keeps a missing sourc
   })
   expect((await manager.listBundles()).find(item => item.name === name)?.error?.diagnostic).toContain('restore the checkout')
   expect((await manager.listBundles()).find(item => item.name === name)?.installTarget).toBeUndefined()
+})
+
+const WRITE_PERMISSIONS = { effect: 'write', domains: ['api.example'], dataDestinations: [], secrets: false }
+
+function declarePermissions(dir: string, name: string, permissions: unknown, version = '1.0.0'): void {
+  const file = join(dir, 'node_modules', name, 'package.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as { dsh: object }
+  writeFileSync(file, JSON.stringify({ ...manifest, version, dsh: { ...manifest.dsh, permissions } }))
+}
+
+it('keeps the profile patch overrides of a removed bundle and reports them before and after removal', async () => {
+  const { manager, dir } = await fixture()
+  writeFileSync(join(dir, 'cordis.patch.yml'), '- id: managed\n  config:\n    service: custom\n- id: unrelated\n  disabled: true\n')
+  expect((await manager.listBundles()).find(row => row.name === 'extra')?.profileOverrides).toEqual(['managed'])
+  const remove = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async () => {
+    const manifest = readProfileManifest('test', dir)
+    delete manifest.dependencies?.extra
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
+    return { exitCode: 0, output: 'removed', truncated: false, logPath: join(dir, 'pnpm.log') }
+  })
+  onTestFinished(() => { remove.mockRestore() })
+  expect(await manager.removeBundle('extra')).toMatchObject({ application: 'applied', keptPatchRows: ['managed'] })
+  expect(readFileSync(join(dir, 'cordis.patch.yml'), 'utf8')).toContain('id: managed')
+})
+
+it('lists the declared permissions of an installed bundle and ignores an unreadable declaration', async () => {
+  const { manager, dir } = await fixture()
+  declarePermissions(dir, 'extra', WRITE_PERMISSIONS)
+  expect((await manager.listBundles()).find(row => row.name === 'extra')?.permissions).toEqual(WRITE_PERMISSIONS)
+  declarePermissions(dir, 'extra', { effect: 'root' })
+  expect((await manager.listBundles()).find(row => row.name === 'extra')).not.toHaveProperty('permissions')
+})
+
+it('reviews an update by the permissions it adds, and refuses what is not an update of an installed bundle', async () => {
+  const { manager, dir, profile } = await fixture()
+  const target = join(profile.home, 'target')
+  const write = (name: string, dsh: object, version = '2.0.0') => {
+    mkdirSync(target, { recursive: true })
+    writeFileSync(join(target, 'package.json'), JSON.stringify({ name, version, dsh }))
+  }
+  write('extra', { bundle: { patch: './cordis.patch.yml' }, permissions: WRITE_PERMISSIONS })
+  expect(await manager.reviewUpdate(target)).toMatchObject({
+    status: 'reviewed', name: 'extra', installed: { version: '1.0.0' }, target: { version: '2.0.0', permissions: WRITE_PERMISSIONS },
+    diff: { widened: true, effectRaised: true, domainsAdded: ['api.example'] }, problems: [],
+  })
+  declarePermissions(dir, 'extra', WRITE_PERMISSIONS)
+  expect(await manager.reviewUpdate(target)).toMatchObject({ diff: { unchanged: true } })
+  write('extra', { bundle: { patch: './cordis.patch.yml' }, permissions: { effect: 'x' } })
+  declarePermissions(dir, 'extra', { effect: 'x' })
+  expect(await manager.reviewUpdate(target)).toMatchObject({ status: 'reviewed', problems: [
+    expect.stringContaining('installed: effect must be') as string, expect.stringContaining('target: effect must be') as string,
+  ] })
+  write('stranger', { bundle: { patch: './cordis.patch.yml' } })
+  expect(await manager.reviewUpdate(target)).toEqual({ status: 'refused', reason: 'stranger is not an installed bundle' })
+  expect(await manager.reviewUpdate('https://example.com/pkg.tgz')).toMatchObject({ status: 'refused', reason: expect.stringContaining('names no package') as string })
+  expect(await manager.reviewUpdate(join(target, 'missing'))).toMatchObject({ status: 'refused', reason: 'the path does not exist' })
+})
+
+it('lists plugin tools with their attested effect, and nothing without the tool registry', async () => {
+  const without = await fixture()
+  expect(without.manager.listPluginTools()).toEqual([])
+  const definitions = new Map([['read_a', { name: 'read_a' }], ['plain', { name: 'plain' }]])
+  const { manager } = await fixture('live', false, (ctx) => {
+    ctx.provide('tools', {
+      schemas: () => [{ name: 'read_a', description: 'Reads' }, { name: 'plain', description: 'Unattested' }],
+      get: (name: string) => definitions.get(name),
+      attestedEffect: (definition: { name: string }) => definition.name === 'read_a'
+        ? { plugin: '@acme/dsh-a', effect: 'varies', intrinsic: false } : undefined,
+    })
+  })
+  expect(manager.listPluginTools()).toEqual([
+    { plugin: '@acme/dsh-a', name: 'read_a', description: 'Reads', effect: 'varies' },
+    { name: 'plain', description: 'Unattested', effect: 'unattested' },
+  ])
 })

@@ -25,14 +25,16 @@ import { classifyInstallFailure } from './install-failure.ts'
 import { officialBundleInstallTarget } from './official-install-target.ts'
 import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, type ParsedInstallSpec } from './install-spec.ts'
 import { attributeFailure, normalizeRegistry, NPMMIRROR_REGISTRY, registryPlan } from './registry.ts'
-import { flatten, writePluginEnabled } from './patch.ts'
+import { flatten, profilePatchRowIds, writePluginEnabled } from './patch.ts'
+import { diffPermissions, parsePermissions } from '@moonweaveai/dsh-package-manifest'
+import type { DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
 import { incompatiblePlugin, ManagementFailure } from './failure.ts'
 import { approveBuilds, recordPendingBuilds } from './build-approval.ts'
 import { checkGithubConnection } from './github-connection.ts'
 import type {
   BundleInfo, BundleRowInfo, ChangeResult, InspectOptions, InstallBundleOptions, ManagementError, PackageResult, PluginChange,
   PluginEntryId, PluginInfo, PluginInspectProblem, PluginInstallCancellation, PluginInstallProgress, PluginInstallRequestId,
-  PluginRegistries, PluginSpecInspection, Registry,
+  PluginRegistries, PluginSpecInspection, PluginToolInfo, PluginUpdateReview, Registry,
 } from './types.ts'
 export type * from './types.ts'
 export { classifyInstallFailure, type InstallFailureFacts } from './install-failure.ts'
@@ -128,11 +130,25 @@ function inspectionOf(kind: 'registry' | 'path', manifest: object, registry: Reg
   const name = stringField(manifest, 'name')
   const version = stringField(manifest, 'version')
   const description = stringField(manifest, 'description')
+  const declaredPermissions = (declared as { permissions?: unknown } | undefined)?.permissions
+  const permissions = permissionsOf(declaredPermissions)
   return {
     status: 'accepted', kind, bundle, registry,
+    ...permissions.permissions === undefined ? {} : { permissions: permissions.permissions },
+    ...permissions.problem === undefined ? {} : { permissionsProblem: permissions.problem },
     ...name === undefined ? {} : { name },
     ...version === undefined ? {} : { version },
     ...description === undefined || description === '' ? {} : { description },
+  }
+}
+
+/** The valid permissions a manifest declares, or why the declaration is unreadable; no declaration is neither. */
+function permissionsOf(value: unknown): { permissions?: DshPermissionsManifest; problem?: string } {
+  if (value === undefined) return {}
+  try {
+    return { permissions: parsePermissions(value) }
+  } catch (error) {
+    return { problem: messageOf(error) }
   }
 }
 
@@ -342,7 +358,7 @@ export class PluginManager extends TypertRemoteService {
       const catalogMeta = offered === undefined ? {} : { meta: offered.meta }
       if (offered !== undefined && !installed && !shipped) {
         bundles.push({ name, official, availability: 'missing', ...catalogMeta, ...target, enabled, installed, optional,
-          removable: enabled, rows: [], overrides: [],
+          removable: enabled, rows: [], overrides: [], profileOverrides: [],
           ...targetError !== undefined ? { error: targetError } : enabled ? { error: { code: 'not-bundle' } } : {} })
         continue
       }
@@ -360,7 +376,7 @@ export class PluginManager extends TypertRemoteService {
         if (info === undefined) {
           if (enabled || offered !== undefined) bundles.push({ name, official, availability, ...catalogMeta, ...target,
             ...sourceOf(), enabled, installed, optional, removable: removable && readOnlyReason === undefined,
-            ...(readOnlyReason === undefined ? {} : { readOnlyReason }), error: targetError ?? { code: 'not-bundle' }, rows: [], overrides: [] })
+            ...(readOnlyReason === undefined ? {} : { readOnlyReason }), error: targetError ?? { code: 'not-bundle' }, rows: [], overrides: [], profileOverrides: [] })
           continue
         }
         version = info.version
@@ -368,23 +384,79 @@ export class PluginManager extends TypertRemoteService {
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
         const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
         const meta = offered?.meta ?? readPluginMeta(info.name ?? name, pathToFileURL(join(dir, 'package.json')).href)
+        const declaredPermissions = permissionsOf(info.dsh?.permissions).permissions
         bundles.push({ name, official, availability, ...target, ...(version === undefined ? {} : { version }),
           ...(info.description === undefined || info.description === '' ? {} : { description: info.description }),
           ...meta === undefined ? {} : { meta },
           ...sourceOf(info.name), enabled, installed, optional, removable: removable && readOnlyReason === undefined,
           ...(readOnlyReason === undefined ? {} : { readOnlyReason }),
           ...this.declaredRows(name, info),
+          ...declaredPermissions === undefined ? {} : { permissions: declaredPermissions },
           ...targetError === undefined ? {} : { error: targetError } })
       } catch (error) {
         if (enabled || installed || optional || offered !== undefined) {
           bundles.push({ name, official, availability, ...catalogMeta, ...target, ...(version === undefined ? {} : { version }),
             ...sourceOf(), enabled, installed, optional, removable: removable && readOnlyReason === undefined,
             ...(readOnlyReason === undefined ? {} : { readOnlyReason }),
-            error: targetError ?? managementError(error), rows: [], overrides: [] })
+            error: targetError ?? managementError(error), rows: [], overrides: [], profileOverrides: [] })
         }
       }
     }
     return Promise.resolve(bundles)
+  }
+
+  /**
+   * List the tools plugins register, with the effect each plugin attested, so a plugin's capabilities can be shown
+   * beside its switch. Reads the tool registry; plugins whose tools are scoped to one agent are not listed.
+   * @returns one row per globally visible tool, in registration order; empty without the tool registry.
+   */
+  @Remote
+  listPluginTools(): PluginToolInfo[] {
+    const tools = this.ctx.get('tools')
+    if (tools === undefined) return []
+    return tools.schemas().flatMap(({ name, description }) => {
+      const definition = tools.get(name)
+      /* v8 ignore next -- schemas() lists only visible definitions */
+      if (definition === undefined) return []
+      const attested = tools.attestedEffect(definition)
+      return [attested === undefined
+        ? { name, description, effect: 'unattested' as const }
+        : { plugin: attested.plugin, name, description, effect: attested.effect }]
+    })
+  }
+
+  /**
+   * Compare an installed bundle's declared permissions with those of an update target, before anything installs.
+   * @param spec - the target spec, as `inspect` accepts it; it must name the installed package.
+   * @param options - the registry asked first.
+   * @param signal - ends a registry lookup early.
+   * @returns the permission differences, or why the target could not be read or is not an update of an installed bundle.
+   */
+  @Remote
+  async reviewUpdate(spec: string, options?: InspectOptions, signal?: AbortSignal): Promise<PluginUpdateReview> {
+    const target = await this.inspect(spec, { ...options, update: true }, signal)
+    if (target.status === 'refused') return { status: 'refused', reason: target.reason }
+    if (target.name === undefined) return { status: 'refused', reason: 'the spec names no package before it is fetched' }
+    const info = (await this.listBundles()).find(bundle => bundle.name === target.name && bundle.installed)
+    if (info === undefined) return { status: 'refused', reason: `${target.name} is not an installed bundle` }
+    const installedManifest = bundleManifest(info.name, this.profile.dir, this.profile.installAnchor)
+    const installed = permissionsOf(installedManifest?.dsh?.permissions)
+    const problems = [
+      ...installed.problem === undefined ? [] : [`installed: ${installed.problem}`],
+      ...target.permissionsProblem === undefined ? [] : [`target: ${target.permissionsProblem}`],
+    ]
+    return {
+      status: 'reviewed', name: target.name,
+      installed: {
+        ...info.version === undefined ? {} : { version: info.version },
+        ...installed.permissions === undefined ? {} : { permissions: installed.permissions },
+      },
+      target: {
+        ...target.version === undefined ? {} : { version: target.version },
+        ...target.permissions === undefined ? {} : { permissions: target.permissions },
+      },
+      diff: diffPermissions(installed.permissions, target.permissions), problems,
+    }
   }
 
   /** Read the registries this manager asks: the configured first one, its fallbacks in order, and what pnpm's own configuration names.
@@ -438,12 +510,12 @@ export class PluginManager extends TypertRemoteService {
         }
         const inspection = inspectionOf('path', read, registry)
         if (inspection.name === undefined) return refused('not-a-package', 'the package.json names no package')
-        if (known.has(inspection.name)) return refused('already-installed', `${inspection.name} is already installed`)
+        if (known.has(inspection.name) && options?.update !== true) return refused('already-installed', `${inspection.name} is already installed`)
         if (!inspection.bundle) return refused('not-a-bundle', `${inspection.name} declares no dsh.bundle`)
         return inspection
       }
       case 'registry': {
-        if (known.has(parsed.name)) return refused('already-installed', `${parsed.name} is already installed`)
+        if (known.has(parsed.name) && options?.update !== true) return refused('already-installed', `${parsed.name} is already installed`)
         const registries: Registry[] = []
         const refusedBy = (problem: PluginInspectProblem, reason: string): PluginSpecInspection =>
           ({ status: 'refused', problem, reason, registries })
@@ -696,6 +768,8 @@ export class PluginManager extends TypertRemoteService {
           throw new ManagementFailure('stop-profile')
         }
         const contributions = bundle.error === undefined ? this.bundleRows(name) : []
+        // Removal edits no patch file, so the profile's overrides of the bundle's rows outlive it.
+        result.keptPatchRows = profilePatchRowIds(this.profile, contributions.map(row => row.id))
         if (bundle.enabled) {
           await this.selectBundle(name, false)
           Object.assign(result, await this.reload())
@@ -720,10 +794,10 @@ export class PluginManager extends TypertRemoteService {
   }
 
   /** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */
-  private declaredRows(name: string, info: ProfileManifest): Pick<BundleInfo, 'rows' | 'overrides'> {
+  private declaredRows(name: string, info: ProfileManifest): Pick<BundleInfo, 'rows' | 'overrides' | 'profileOverrides'> {
     const bundle = info.dsh?.bundle
     /* v8 ignore next -- bundleManifest answers only manifests that declare a patch */
-    if (bundle === undefined) return { rows: [], overrides: [] }
+    if (bundle === undefined) return { rows: [], overrides: [], profileOverrides: [] }
     const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
     const patches: PatchOptions[] = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('dsh', file))
     // One entry per row id: the Loader keeps a single entry for an id, whichever layer declared it last.
@@ -749,7 +823,7 @@ export class PluginManager extends TypertRemoteService {
     const declared = new Set(rows.map(row => row.rowId))
     const overrides = [...new Set(patches.flatMap(item =>
       item.insert === undefined && typeof item.id === 'string' && !declared.has(item.id) ? [item.id] : []))]
-    return { rows, overrides }
+    return { rows, overrides, profileOverrides: profilePatchRowIds(this.profile, rows.map(row => row.rowId)) }
   }
 
   /** Run one pnpm command in the profile, streaming its output as install-log chunks. */

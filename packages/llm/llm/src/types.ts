@@ -573,3 +573,34 @@ export interface GenerateOptions {
    */
   purpose?: 'compaction' | 'session-title'
 }
+
+/** An agent, session or setting that currently routes model calls through a provider. */
+export interface LlmRouteUser {
+  /** What kind of consumer this is, such as `agent` or `default-model`; chosen by the reporting plugin. */
+  readonly kind: string
+  /** Stable id of the consumer within its kind. */
+  readonly id: string
+  /** Display name for the impact preview. */
+  readonly label: string
+  /** The model this consumer uses on the provider, when it names one. */
+  readonly model?: string
+}
+
+/** What removing or breaking a provider route affects. */
+export interface LlmRemovalImpact {
+  readonly provider: string
+  /** Consumers reported by every registered usage source, in registration order. */
+  readonly users: readonly LlmRouteUser[]
+  /** Another registered provider route calls can fall back to, or null when this is the only one. */
+  readonly fallbackProvider: string | null
+}
+
+/** Outcome of one reachability or key test; failures are results, not exceptions. */
+export type LlmProbeResult =
+  | { readonly ok: true; readonly modelCount: number; readonly durationMs: number }
+  | { readonly ok: false; readonly error: string; readonly code?: string; readonly durationMs: number }
+
+/** Outcome of one single-token test call through a registered route. */
+export type LlmTestCallResult =
+  | { readonly ok: true; readonly finish: string; readonly durationMs: number }
+  | { readonly ok: false; readonly error: string; readonly code?: string; readonly durationMs: number }

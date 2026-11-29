@@ -42,7 +42,8 @@
     "@modelcontextprotocol/client": "2.2.0",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
-    "zod": "4.4.3"
+    "zod": "4.4.3",
+    "@moonweaveai/dsh-credentials": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/dsh-attachment": "workspace:*",

@@ -36,6 +36,32 @@ export interface DshManifest {
   profile?: DshProfileManifest
   /** Client module loading and build metadata. */
   client?: DshClientManifest
+  /** Author-declared permissions for review before installation; honored as risk information only when its signature verifies. */
+  permissions?: DshPermissionsManifest
+  /** Detached publisher signature over `name`, `version` and `permissions`; see `permissionsSigningPayload`. */
+  permissionsSignature?: DshPermissionsSignature
+}
+
+/** What a package may do, as its author declares it; a reader compares versions with `diffPermissions`. */
+export interface DshPermissionsManifest {
+  /** `write` when any registered tool can change state outside the session; `read` otherwise. */
+  effect: 'read' | 'write'
+  /** Network host names the package contacts, lowercase; a leading `*.` matches subdomains. Sorted, without repeats. */
+  domains: string[]
+  /** Destinations that receive user data, such as `model-provider` or a host name. Sorted, without repeats. */
+  dataDestinations: string[]
+  /** Whether the package reads secrets from the credential store. */
+  secrets: boolean
+}
+
+/** Publisher signature of one package version's permissions. */
+export interface DshPermissionsSignature {
+  /** Publisher id looked up in the reader's trusted publisher list. */
+  publisher: string
+  /** Signature algorithm; ed25519 is the only one defined. */
+  algorithm: 'ed25519'
+  /** Base64 signature over the UTF-8 bytes of `permissionsSigningPayload`. */
+  value: string
 }
 
 /** Literal text or translations indexed by lowercase language id, with a required English fallback. */

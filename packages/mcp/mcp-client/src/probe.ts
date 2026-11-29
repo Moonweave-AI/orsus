@@ -1,0 +1,58 @@
+/**
+ * One-shot MCP connection test: connects with a configuration, lists tools, and disconnects, registering nothing.
+ *
+ * @module
+ */
+
+import { Client } from '@modelcontextprotocol/client'
+import { createTransport } from './transport.ts'
+import type { Config } from './index.ts'
+
+/** What a test connection found. */
+export type McpProbeResult =
+  | {
+    readonly ok: true
+    /** Tools the server lists; none are registered. */
+    readonly tools: readonly { readonly name: string; readonly description?: string }[]
+    /** `modern` for the 2026-07-28 protocol era, `legacy` for session-initialized servers. */
+    readonly protocolEra: string
+    readonly durationMs: number
+  }
+  | {
+    readonly ok: false
+    /** The connection or listing failure, exactly as the MCP SDK reported it. */
+    readonly error: string
+    readonly durationMs: number
+  }
+
+/**
+ * Connect once to a configured server and list its tools without registering them, so a configuration can be checked
+ * before it is saved. A stdio configuration starts its command, so callers decide who may test one. The attempt ends
+ * at `toolCallTimeoutMs`, and the transport is closed before this resolves.
+ * @param config - transport and server settings; `serverName` only labels the client.
+ * @returns the tools and protocol era, or the failure message; never rejects for a connection failure.
+ */
+export async function testMcpServer(config: Config): Promise<McpProbeResult> {
+  const started = Date.now()
+  const client = new Client({ name: 'dsh-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: 'auto' } })
+  const transport = createTransport(config)
+  const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
+  try {
+    await client.connect(transport, { signal })
+    const listed = client.getServerCapabilities()?.tools === undefined
+      ? { tools: [] }
+      : await client.listTools(undefined, { cacheMode: 'refresh', signal })
+    return {
+      ok: true, protocolEra: client.getProtocolEra() ?? 'unknown', durationMs: Date.now() - started,
+      tools: listed.tools.map(tool => ({ name: tool.name, ...tool.description === undefined ? {} : { description: tool.description } })),
+    }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started }
+  } finally {
+    // A transport the client never attached has no client-owned close.
+    try { await (client.transport === undefined ? transport.close() : client.close()) } catch (closeError) {
+      // The result already says what the probe learned; a close failure only means the child was already gone.
+      void closeError
+    }
+  }
+}

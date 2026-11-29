@@ -20,14 +20,18 @@ import type {
   LlmModelDiscoveryRequest,
   LlmModelInfo,
   LlmResolvedModelInfo,
+  LlmProbeResult,
   LlmProviderInfo,
+  LlmRemovalImpact,
+  LlmRouteUser,
+  LlmTestCallResult,
   ModelModality,
   StreamChunk,
   SystemPromptUpdate,
   ToolSchema,
   ToolUpdate,
 } from './types.ts'
-import { freezeMessage } from './message.ts'
+import { createUserMessage, freezeMessage } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
 import type { ProviderRequestId } from './brand.ts'
@@ -353,6 +357,7 @@ export interface DirectoryRegistrationHandle {
  */
 export class LlmRuntime extends TypertRemoteService {
   private adapters = new Map<string, AdapterRegistration>()
+  private routeUsage = new Set<(provider: string) => readonly LlmRouteUser[]>()
   private directory = new Map<string, LlmConfigurableProvider>()
   private discoveries = new Map<
     string,
@@ -657,6 +662,99 @@ export class LlmRuntime extends TypertRemoteService {
         },
         { cause: error },
       )
+    }
+  }
+
+  /**
+   * Offer a source of the consumers that route calls through a provider, so removal can preview its effect.
+   * Disposed with the fiber.
+   * @param source - lists the consumers the plugin knows that use `provider`.
+   * @returns the disposer that withdraws the source.
+   */
+  registerRouteUsage(source: (provider: string) => readonly LlmRouteUser[]): () => void {
+    const dispose = this.ctx.effect(function* (this: LlmRuntime) {
+      this.routeUsage.add(source)
+      yield () => { this.routeUsage.delete(source) }
+    }.bind(this), 'llm.registerRouteUsage()')
+    return () => void dispose()
+  }
+
+  /**
+   * Preview what removing a provider route would affect.
+   * @param provider - the route that would be removed or lose its key.
+   * @returns the consumers every usage source reports and another registered route calls can fall back to.
+   */
+  @Remote
+  removalImpact(provider: string): LlmRemovalImpact {
+    const users = [...this.routeUsage].flatMap(source => [...source(provider)])
+    const fallback = [...this.adapters.keys()].find(route => route !== provider)
+    return { provider, users, fallbackProvider: fallback ?? null }
+  }
+
+  /**
+   * Check that a registered route can list its models, as a reachability probe. Nothing is stored and no model is run.
+   * @param provider - registered provider route.
+   * @param signal - caller cancellation supplied by the Remote carrier.
+   * @returns the model count, or the failure the route reported.
+   */
+  @Remote
+  async probeProvider(provider: string, signal: AbortSignal): Promise<LlmProbeResult> {
+    const started = Date.now()
+    try {
+      const models = await this.listModels(provider)
+      signal.throwIfAborted()
+      return { ok: true, modelCount: models.length, durationMs: Date.now() - started }
+    } catch (error) {
+      return { ok: false, durationMs: Date.now() - started, ...probeFailure(error) }
+    }
+  }
+
+  /**
+   * Test an API key or endpoint draft without storing it: the one-shot credential goes to the registered discovery
+   * for the settings namespace and is not kept.
+   * @param settingsNs - namespace whose registered discovery serves this draft.
+   * @param request - endpoint and one-shot credential to test.
+   * @param signal - caller cancellation supplied by the Remote carrier.
+   * @returns the advertised model count, or the failure the endpoint reported.
+   */
+  @Remote
+  async testKey(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmProbeResult> {
+    const started = Date.now()
+    try {
+      const models = await this.discoverModels(settingsNs, { ...request, networkOnly: true }, signal)
+      return { ok: true, modelCount: models.length, durationMs: Date.now() - started }
+    } catch (error) {
+      return { ok: false, durationMs: Date.now() - started, ...probeFailure(error) }
+    }
+  }
+
+  /**
+   * Run one minimal model call through a registered route to prove the stored credential and model work end to end.
+   * The call is not part of any session and its output is discarded.
+   * @param provider - registered provider route.
+   * @param model - model id to call.
+   * @param signal - caller cancellation supplied by the Remote carrier.
+   * @returns how the call finished, or the failure it reported.
+   */
+  @Remote
+  async testModelCall(provider: string, model: string, signal: AbortSignal): Promise<LlmTestCallResult> {
+    const started = Date.now()
+    try {
+      for await (const chunk of this.stream({
+        provider, model, signal, maxTokens: 8,
+        messages: [createUserMessage({ content: [{ type: 'text', text: 'Reply with one word.' }], source: { kind: 'user' } })],
+      })) {
+        if (chunk.type !== 'finish') continue
+        const { reason } = chunk
+        const durationMs = Date.now() - started
+        if (reason.kind === 'error' || reason.kind === 'aborted') {
+          return { ok: false, error: reason.failure.message, code: reason.failure.code, durationMs }
+        }
+        return { ok: true, finish: reason.kind, durationMs }
+      }
+      return { ok: false, error: 'the stream ended without a finish chunk', durationMs: Date.now() - started }
+    } catch (error) {
+      return { ok: false, durationMs: Date.now() - started, ...probeFailure(error) }
     }
   }
 
@@ -1178,6 +1276,12 @@ export class LlmRuntime extends TypertRemoteService {
       () => this.adapterStream(options, prepared),
     )
   }
+}
+
+/** The message, and the machine code when the failure carries one, of a rejected probe. */
+function probeFailure(error: unknown): { error: string; code?: string } {
+  const failure = normalizeLlmFailure(error)
+  return { error: failure.message, code: failure.code }
 }
 
 /** Convert one adapter throw into the stream protocol's terminal outcome. */

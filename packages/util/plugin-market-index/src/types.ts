@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-plugin-market-index/types
  */
 
-import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
+import type { DshPermissionsManifest, DshPermissionsSignature, LocalizedText } from '@moonweaveai/dsh-package-manifest'
 
 /** A market-declared category or label: an opaque id's display title. */
 export interface MarketDeclaration {
@@ -61,6 +61,8 @@ export type MarketSource =
 export interface MarketEngines {
   /** SemVer range of DSH versions the version runs on; absent means any DSH version. */
   readonly dsh?: string
+  /** Node.js platform ids the version runs on, such as `darwin`, `linux` and `win32`; absent means every platform. */
+  readonly os?: readonly string[]
 }
 
 /** One installable version of a plugin. */
@@ -71,6 +73,14 @@ export interface MarketVersion {
   readonly publishTimestamp: number
   readonly source: MarketSource
   readonly engines: MarketEngines
+  /** SPDX license expression or license name of this version. */
+  readonly license?: string
+  /** Release notes of this version, in the languages the publisher provides. */
+  readonly notes?: LocalizedText
+  /** Declared permissions, trusted only after `permissionsSignature` verifies against a trusted publisher. */
+  readonly permissions?: DshPermissionsManifest
+  /** Publisher signature over `name`, `version` and `permissions`. */
+  readonly permissionsSignature?: DshPermissionsSignature
 }
 
 /** One installable bundle and its listed versions. */
