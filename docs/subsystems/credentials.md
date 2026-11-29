@@ -50,6 +50,91 @@ interface CredentialInfo {
 }
 ```
 
+## Dependents and cascade
+
+Plugins that know what depends on a credential register a `CredentialUsageReporter` with `registerUsageReporter`. The seam aggregates their reports through `listUsage` and `usageOf`; `rotate` and `remove` commit first, then tell each reporter about its own dependents and return a receipt. `remove` refuses with `CredentialInUse` while dependents exist unless the caller passes `cascade: true`. The receipt and the `credentials/cascade` event carry references only.
+
+```ts type-equiv
+/**
+ * One thing that depends on a credential, as a reporter names it. `kind` is
+ * the reporter's own vocabulary (`llm-route`, `connector`, `agent`); the pair
+ * `kind` and `id` is stable across calls so a surface can diff two reports.
+ */
+interface CredentialConsumer {
+  /** What sort of dependent this is, chosen by the reporting plugin. */
+  readonly kind: string
+  /** Stable id of the dependent within its kind. */
+  readonly id: string
+  /** Display name for impact lists. */
+  readonly label: string
+}
+```
+
+```ts type-equiv
+/** One credential and one dependent of it; a reference or a record key, never a value. */
+interface CredentialUsage {
+  /** The reference name or `<scope>/<id>` record key the consumer depends on. */
+  readonly credential: string
+  /** The dependent. */
+  readonly consumer: CredentialConsumer
+}
+```
+
+```ts type-equiv
+/** A change to a credential that has dependents; see {@link CredentialUsageReporter.onCredentialChange}. */
+interface CredentialChange {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** `rotate` replaced the value; `delete` removed the credential. */
+  readonly operation: 'rotate' | 'delete'
+  /** The dependents this reporter listed for the credential at the moment of the change. */
+  readonly consumers: readonly CredentialConsumer[]
+}
+```
+
+```ts type-equiv
+/**
+ * Outcome of one rotate or delete that touched dependents. It names
+ * credentials and dependents by reference only, which is what an activity log
+ * may record: the value never appears on it.
+ */
+interface CredentialCascadeReceipt {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** The operation that committed. */
+  readonly operation: 'rotate' | 'delete'
+  /** Every dependent the reporters listed, as `kind` and `id` pairs. */
+  readonly consumers: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+  /** Dependents whose reporter failed while handling the change; the change itself stays committed. */
+  readonly failed: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+}
+```
+
+```ts type-equiv
+/**
+ * A plugin that knows what depends on credentials. Registered through
+ * {@link CredentialProvider.registerUsageReporter}; the seam never stores a
+ * dependency itself, so a report is always read from the plugin that owns the
+ * dependent.
+ */
+interface CredentialUsageReporter {
+  /**
+   * List every dependency this reporter knows, across all credentials.
+   * @returns one entry per credential and dependent pair; references only, never values.
+   */
+  report(): readonly CredentialUsage[] | Promise<readonly CredentialUsage[]>
+
+  /**
+   * React to a committed rotate or delete of a credential this reporter listed
+   * dependents for: re-resolve, fall back to another route, or mark the
+   * dependent as needing attention. A failure is contained and recorded on
+   * the receipt; it does not undo the change.
+   * @param change - the credential, the operation, and this reporter's dependents of it.
+   */
+  onCredentialChange?(change: CredentialChange): void | Promise<void>
+}
+```
+
 ## Change commits
 
 `credentials/reference-updated (ref)` fires after a committed change to a provider-managed source — a `set`, an `unset`, or an external edit observed in storage. Ambient process-environment changes are not observable and never emit. Consumers do not need the event (they re-resolve per operation); it exists for configuration surfaces refreshing a "configured" badge.

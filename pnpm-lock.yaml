@@ -14014,6 +14014,9 @@ importers:
       '@moonweaveai/dsh-attachment':
         specifier: workspace:*
         version: link:../../attachment/attachment
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
 
   packages/llm/llm-cantilune:
     dependencies:

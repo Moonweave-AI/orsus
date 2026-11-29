@@ -10,10 +10,28 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { CredentialInfo, CredentialKey, CredentialRecord, CredentialRef } from './types.ts'
+import type {
+  CredentialCascadeReceipt,
+  CredentialChange,
+  CredentialConsumer,
+  CredentialInfo,
+  CredentialKey,
+  CredentialRecord,
+  CredentialRef,
+  CredentialUsage,
+} from './types.ts'
 
 export type {
-  ApiKeyRecord, CredentialInfo, CredentialKey, CredentialRecord, CredentialRef, GrantRecord,
+  ApiKeyRecord,
+  CredentialCascadeReceipt,
+  CredentialChange,
+  CredentialConsumer,
+  CredentialInfo,
+  CredentialKey,
+  CredentialRecord,
+  CredentialRef,
+  CredentialUsage,
+  GrantRecord,
 } from './types.ts'
 
 const REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -179,6 +197,44 @@ export class CredentialAccessDenied extends Error {
 }
 
 /**
+ * A plugin that knows what depends on credentials. Registered through
+ * {@link CredentialProvider.registerUsageReporter}; the seam never stores a
+ * dependency itself, so a report is always read from the plugin that owns the
+ * dependent.
+ */
+export interface CredentialUsageReporter {
+  /**
+   * List every dependency this reporter knows, across all credentials.
+   * @returns one entry per credential and dependent pair; references only, never values.
+   */
+  report(): readonly CredentialUsage[] | Promise<readonly CredentialUsage[]>
+
+  /**
+   * React to a committed rotate or delete of a credential this reporter listed
+   * dependents for: re-resolve, fall back to another route, or mark the
+   * dependent as needing attention. A failure is contained and recorded on
+   * the receipt; it does not undo the change.
+   * @param change - the credential, the operation, and this reporter's dependents of it.
+   */
+  onCredentialChange?(change: CredentialChange): void | Promise<void>
+}
+
+/** A delete was refused because dependents exist and the caller did not ask to cascade. Nothing changed. */
+export class CredentialInUse extends Error {
+  /** Stable discriminant; switch on it instead of parsing `message`. */
+  readonly code = 'credential-in-use'
+
+  /**
+   * @param credential - reference name or record key that is in use.
+   * @param consumers - the dependents that block the delete.
+   */
+  constructor(readonly credential: string, readonly consumers: readonly CredentialConsumer[]) {
+    super(`Credential '${credential}' is used by ${String(consumers.length)} dependent(s); delete it with cascade to proceed.`)
+    this.name = 'CredentialInUse'
+  }
+}
+
+/**
  * Abstract credential service over two key spaces that answer two questions.
  *
  * A {@link CredentialRef} answers "what is behind this environment-variable
@@ -216,6 +272,7 @@ export abstract class CredentialProvider extends Service {
   }
 
   private readonly accessGrants: CredentialAccessGrant[] = []
+  private readonly usageReporters = new Set<CredentialUsageReporter>()
 
   constructor(ctx: Context) {
     super(ctx, 'credentials')
@@ -235,6 +292,112 @@ export abstract class CredentialProvider extends Service {
       const index = this.accessGrants.indexOf(grant)
       if (index !== -1) this.accessGrants.splice(index, 1)
     }
+  }
+
+  /**
+   * Register a source of credential dependencies. The registration is an effect
+   * of the calling plugin and ends with it.
+   * @param reporter - lists dependents and reacts to rotate and delete.
+   * @returns a disposer that withdraws the reporter.
+   */
+  registerUsageReporter(reporter: CredentialUsageReporter): () => void {
+    const dispose = this.ctx.effect(function* (this: CredentialProvider) {
+      this.usageReporters.add(reporter)
+      yield () => { this.usageReporters.delete(reporter) }
+    }.bind(this), 'credentials.registerUsageReporter()')
+    return () => void dispose()
+  }
+
+  /**
+   * List which dependents use which credentials, as every registered reporter
+   * reports them. A reporter that fails rejects the call: a partial list would
+   * understate what a delete affects.
+   * @returns every credential and dependent pair, in reporter registration order.
+   */
+  async listUsage(): Promise<CredentialUsage[]> {
+    return (await Promise.all([...this.usageReporters].map(reporter => Promise.resolve(reporter.report())))).flat()
+  }
+
+  /**
+   * List the dependents of one credential.
+   * @param credential - reference name or `<scope>/<id>` record key.
+   * @returns its dependents; empty when nothing depends on it.
+   */
+  async usageOf(credential: string): Promise<CredentialConsumer[]> {
+    return (await this.dependentsByReporter(credential)).flatMap(entry => entry.consumers)
+  }
+
+  /**
+   * Replace a reference's value and tell its dependents. A dependent that
+   * resolves per operation needs nothing; one that cached the value or holds a
+   * connection re-establishes it in {@link CredentialUsageReporter.onCredentialChange}.
+   * @param ref - the reference to rotate.
+   * @param value - the new non-empty value.
+   * @returns the receipt naming the dependents by reference.
+   */
+  async rotate(ref: CredentialRef, value: string): Promise<CredentialCascadeReceipt> {
+    const dependents = await this.dependentsByReporter(ref)
+    await this.set(ref, value)
+    return this.cascade('rotate', ref, dependents)
+  }
+
+  /**
+   * Delete a credential, refusing while dependents exist unless the caller
+   * accepts the cascade. With `cascade`, the credential is removed first and
+   * each reporter is then told, so no dependent runs against a half-deleted state.
+   * @param credential - a reference name or a `<scope>/<id>` record key.
+   * @param options - `cascade` accepts deleting a credential that has dependents.
+   * @returns the receipt naming the dependents by reference.
+   * @throws CredentialInUse when dependents exist and `cascade` is false; nothing changed.
+   */
+  async remove(
+    credential: CredentialRef | CredentialKey,
+    options: { cascade: boolean },
+  ): Promise<CredentialCascadeReceipt> {
+    const dependents = await this.dependentsByReporter(credential)
+    const consumers = dependents.flatMap(entry => entry.consumers)
+    if (consumers.length > 0 && !options.cascade) throw new CredentialInUse(credential, consumers)
+    if (credential.includes('/')) await this.deleteRecord(credential as CredentialKey)
+    else await this.unset(credential as CredentialRef)
+    return this.cascade('delete', credential, dependents)
+  }
+
+  /** Each reporter's dependents of one credential, kept per reporter so each is told only about its own. */
+  private async dependentsByReporter(
+    credential: string,
+  ): Promise<Array<{ reporter: CredentialUsageReporter; consumers: CredentialConsumer[] }>> {
+    return Promise.all([...this.usageReporters].map(async reporter => ({
+      reporter,
+      consumers: (await reporter.report()).filter(usage => usage.credential === credential).map(usage => usage.consumer),
+    })))
+  }
+
+  /** Tell every reporter with dependents, contain their failures, and emit the reference-only receipt. */
+  private async cascade(
+    operation: 'rotate' | 'delete',
+    credential: string,
+    dependents: ReadonlyArray<{ reporter: CredentialUsageReporter; consumers: CredentialConsumer[] }>,
+  ): Promise<CredentialCascadeReceipt> {
+    const failed: CredentialConsumer[] = []
+    const notified = dependents.filter(entry => entry.consumers.length > 0)
+    for (const { reporter, consumers } of notified) {
+      try {
+        await reporter.onCredentialChange?.({ credential, operation, consumers })
+      } catch (error) {
+        failed.push(...consumers)
+        this.ctx.logger.warn('credentials: a usage reporter failed while handling %s of "%s"', operation, credential)
+        this.ctx.logger.warn(error)
+      }
+    }
+    const ref = ({ kind, id }: CredentialConsumer): Pick<CredentialConsumer, 'kind' | 'id'> => ({ kind, id })
+    const receipt: CredentialCascadeReceipt = {
+      credential,
+      operation,
+      consumers: notified.flatMap(entry => entry.consumers).map(ref),
+      failed: failed.map(ref),
+    }
+    if (receipt.consumers.length > 0) this.fanOut('credentials/cascade', receipt, credential)
+    return receipt
   }
 
   /**
@@ -375,7 +538,7 @@ export abstract class CredentialProvider extends Service {
    * @param ref - the reference whose stored value changed.
    */
   protected notifyUpdated(ref: CredentialRef): void {
-    this.fanOut('credentials/reference-updated', ref)
+    this.fanOut('credentials/reference-updated', ref, ref)
   }
 
   /**
@@ -384,25 +547,29 @@ export abstract class CredentialProvider extends Service {
    * @param key - the record whose stored value changed.
    */
   protected notifyRecordUpdated(key: CredentialKey): void {
-    this.fanOut('credentials/record-updated', key)
+    this.fanOut('credentials/record-updated', key, key)
   }
 
   /* jscpd:ignore-start -- deliberate symmetry with the settings seam's commit
      fan-out: the contained-dispatch shape is the reviewed listener-lifecycle
      contract, and extracting it would couple the two seams' event semantics. */
   /** The contained dispatch both notifications run through; see {@link notifyUpdated}. */
-  private fanOut(event: 'credentials/reference-updated' | 'credentials/record-updated', subject: string): void {
+  private fanOut(
+    event: 'credentials/reference-updated' | 'credentials/record-updated' | 'credentials/cascade',
+    subject: string | CredentialCascadeReceipt,
+    label: string,
+  ): void {
     const args = [event, subject]
     for (const listener of this.ctx.events.dispatch('emit', args) as Array<(...listenerArgs: unknown[]) => unknown>) {
       try {
         const returned = listener(subject)
         if (returned != null && typeof (returned as PromiseLike<unknown>).then === 'function') {
           void Promise.resolve(returned as PromiseLike<unknown>).then(undefined, (error: unknown) => {
-            this.warnListenerFailure(event, subject, error)
+            this.warnListenerFailure(event, label, error)
           })
         }
       } catch (error) {
-        this.warnListenerFailure(event, subject, error)
+        this.warnListenerFailure(event, label, error)
       }
     }
   }
