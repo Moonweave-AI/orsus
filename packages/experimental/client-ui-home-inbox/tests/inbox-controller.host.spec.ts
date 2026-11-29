@@ -48,6 +48,7 @@ interface ItemPatch {
   readonly state?: HumanInboxItem['state']
   readonly createdAt?: number
   readonly expiresAt?: number
+  readonly review?: HumanInboxItem['review']
   readonly toolCall?: {
     readonly sessionId: string
     readonly callId?: string
@@ -819,12 +820,27 @@ describe('task review', () => {
         { id: 'r1', taskPageId: 't1', phase: 'submitted', attempt: 1, revision: 4 },
         { id: 'r2', taskPageId: 't1', phase: 'submitted', attempt: 2, revision: 7 },
         { id: 'r3', taskPageId: 't1', phase: 'running', attempt: 3, revision: 1 },
+        { id: 'r4', taskPageId: 'other-task', phase: 'submitted', attempt: 9, revision: 2 },
       ],
     })
     await expect(f.controller.decide({ ids: ['space-review:t1'], decision: 'approved', note: 'Good' }, signal()))
       .resolves.toEqual({ settled: ['space-review:t1'], failed: [] })
     expect(f.acceptRun.mock.calls[0]?.slice(0, 4)).toEqual(['r2', ME, 'Good', null])
     expect(f.decide).not.toHaveBeenCalled()
+  })
+
+  it('accepts a submitted run with the default note when the approval carries none', async () => {
+    const f = fixture({ tasks: [{ id: 't1' }], runs: [{ id: 'r1', taskPageId: 't1', phase: 'submitted', attempt: 1, revision: 4 }] })
+    await f.controller.decide({ ids: ['space-review:t1'], decision: 'approved' }, signal())
+    expect(f.acceptRun.mock.calls[0]?.[2]).toBe('Accepted from the Inbox')
+  })
+
+  it('lists a stored item that names a task review and settles it through the task', async () => {
+    const f = fixture({ tasks: [{ id: 't1' }], items: [item('stored-review', { review })] })
+    const rows = (await f.controller.list(signal())).items
+    expect(rows.find(row => row.id === 'stored-review')?.review).toEqual(review)
+    await f.controller.decide({ ids: ['stored-review'], decision: 'rejected' }, signal())
+    expect(f.transitionTask.mock.calls[0]?.slice(0, 3)).toEqual(['t1', 'rework', ME])
   })
 
   it('moves a task without a submitted run to done, or sends any task back to rework', async () => {

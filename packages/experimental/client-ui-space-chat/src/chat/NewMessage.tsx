@@ -48,13 +48,19 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
     return list.candidates.filter(member => !chosen.some(row => row.kind === member.kind && row.id === member.id)
       && (kind === 'all' || member.kind === 'agent') && (needle === '' || member.name.toLowerCase().includes(needle)))
   }, [list.candidates, chosen, query, kind])
-  const ready = chosen.length === 1 || (group && !tooMany && lead !== undefined && groupName.trim() !== '' && outcome.trim() !== '')
+  const groupRequest = group && !tooMany && lead !== undefined && groupName.trim() !== '' && outcome.trim() !== ''
+    ? {
+      name: groupName.trim(), outcome: outcome.trim(), leadId: lead.id,
+      members: chosen.map(member => ({ kind: member.kind, id: member.id })),
+    }
+    : undefined
+  const ready = chosen.length === 1 || groupRequest !== undefined
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     const first = chosen[0]
     if (operation.current !== undefined || !ready || first === undefined) return
-    if (!group) {
+    if (groupRequest === undefined) {
       onOpenDirect(first)
       return
     }
@@ -63,10 +69,7 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
     setBusy(true)
     setNotice(undefined)
     try {
-      const result = await port.createGroup({
-        name: groupName.trim(), outcome: outcome.trim(), leadId: lead?.id ?? '',
-        members: chosen.map(member => ({ kind: member.kind, id: member.id })),
-      }, controller.signal)
+      const result = await port.createGroup(groupRequest, controller.signal)
       if (controller.signal.aborted) return
       if (result.ok) onCreated(result.value)
       else setNotice(failureNotice(result.error))
@@ -142,8 +145,8 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
         </div>
         <div className={css.channelField}>
           <label htmlFor={`${formId}-lead`}>{t('new.lead')}</label>
-          {agents.length === 0 ? <p>{t('new.leadNone')}</p> : <>
-            <select id={`${formId}-lead`} className={css.leadSelect} value={lead?.id ?? ''} disabled={busy}
+          {lead === undefined ? <p>{t('new.leadNone')}</p> : <>
+            <select id={`${formId}-lead`} className={css.leadSelect} value={lead.id} disabled={busy}
               onChange={(event) => { setLeadId(event.target.value) }}>
               {agents.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
             </select>

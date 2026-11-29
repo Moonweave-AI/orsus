@@ -532,7 +532,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
         footer={<><Button size="sm" variant="ghost" disabled={removeBusy} onClick={() => { setRemoving(undefined) }}>{t('confirm.cancel')}</Button>
           <Button size="sm" variant="outline" disabled={removeBusy} onClick={() => {
             const remove = props.onDeleteView
-            if (remove === undefined || removeBusy) return
+            if (remove === undefined) return
             setRemoveBusy(true)
             void remove(removing.id).then((saved) => { if (saved) setRemoving(undefined); else setRemoveFailed(true) },
               () => { setRemoveFailed(true) }).finally(() => { setRemoveBusy(false) })

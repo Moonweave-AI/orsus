@@ -208,6 +208,7 @@ describe('schedule triggers and overlap', () => {
     expect(at({ mode: 'cron', cron: '' })).toBeUndefined()
     expect(at({ mode: 'daily' })).toBeUndefined()
     expect(at({ mode: 'weekly', days: '1' })).toBeUndefined()
+    expect(at({ mode: 'weekly', time: '09:00' })).toBeUndefined()
   })
 
   it('accepts only the four overlap policies and round-trips through parseDraft', () => {

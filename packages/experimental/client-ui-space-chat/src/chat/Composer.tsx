@@ -71,7 +71,7 @@ export function Composer({ residents, mentions = true, placeholder, t, draft, on
     const end = target.selectionStart
     const match = target.selectionStart === target.selectionEnd && /(?:^|\s)@([^@\s:]*)$/u.exec(target.value.slice(0, end))
     if (!mentions || !match) { closeMenu(); return }
-    const fragment = match[1] ?? ''
+    const fragment = match[0].slice(match[0].lastIndexOf('@') + 1)
     selection.current = { start: end - fragment.length - 1, end }
     setQuery(fragment)
     setHighlighted(0)

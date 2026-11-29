@@ -115,6 +115,7 @@ describe('WorkMetricsService', () => {
       task('yesterday', '2026-11-08T00:00:00.000Z'),
       task('soon', '2026-11-10T08:00:00.000Z'),
       task('later', '2026-11-12T08:00:00.000Z'),
+      task('edge', '2026-11-11T00:00:00.000Z'),
       task('undated', null),
       task('finished', '2026-11-08T10:00:00.000Z', { status: 'done' }),
       task('stopped', '2026-11-08T10:00:00.000Z', { status: 'cancelled' }),

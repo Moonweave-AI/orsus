@@ -163,7 +163,7 @@ function CloseProjectFile({ tab, actions, t }: {
   readonly t: SpaceTranslate
 }) {
   const [attempted, setAttempted] = useState(false)
-  return <Modal open title={t('project.closeTitle', { name: tab.relativePath.split('/').at(-1) ?? tab.relativePath })}
+  return <Modal open title={t('project.closeTitle', { name: tab.relativePath.slice(tab.relativePath.lastIndexOf('/') + 1) })}
     closeLabel={t('confirm.cancel')} onClose={actions.cancelProjectClose} className={css.closeModal ?? ''}
     description={t('project.closeDescription')} footer={<>
       <Button size="sm" variant="ghost" onClick={actions.cancelProjectClose}>{t('confirm.cancel')}</Button>
@@ -231,7 +231,7 @@ function ProjectDocument({ tab, tabKey, tabs, labelledBy, panelId, actions, t, r
   const reference = { type: 'project' as const, spaceId, mountId: tab.mountId, path: tab.relativePath, kind: 'file' as const }
   const kind = previewKind(tab)
   const mode = projectViewMode(tab)
-  const name = tab.relativePath.split('/').at(-1) ?? tab.relativePath
+  const name = tab.relativePath.slice(tab.relativePath.lastIndexOf('/') + 1)
   const body = tab.body
   const text = body.kind === 'text' ? tab.draft ?? body.text : ''
   return <div className={css.document} role="tabpanel" id={panelId} aria-labelledby={labelledBy}>
@@ -285,7 +285,8 @@ function ProjectDocument({ tab, tabKey, tabs, labelledBy, panelId, actions, t, r
           onRetry={() => { void actions.saveProjectFile(tabKey) }} onDiscard={() => actions.discardProjectFile(tabKey)} />
       </div>
       {mode === 'edit' ? null : kind === 'markdown' ? <div className={css.markdown} onClickCapture={(event) => {
-        const anchor = event.target instanceof Element ? event.target.closest('a') : null
+        // React reports a text node's parent element as the target, so the target is always an element.
+        const anchor = (event.target as Element).closest('a')
         const url = anchor?.getAttribute('href') ?? ''
         if (parseContentReferenceLink(url) === null) return
         event.preventDefault(); event.stopPropagation()

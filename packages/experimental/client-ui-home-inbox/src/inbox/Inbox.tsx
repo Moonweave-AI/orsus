@@ -282,7 +282,7 @@ export function Inbox({
     const request: InboxDecisionRequest = {
       ids, decision, ...(trimmed === '' ? {} : { note: trimmed }), ...(scope === undefined || scope === 'once' ? {} : { scope }),
     }
-    for (const id of ids) titles.current.set(id, load.view.items.find(item => item.id === id)?.title ?? '')
+    for (const item of load.view.items) if (ids.includes(item.id)) titles.current.set(item.id, item.title)
     if (decision === 'approved') {
       if (deciding || load.refreshing || accessSignal?.aborted === true) return
       setFeedback(undefined)
@@ -334,27 +334,23 @@ export function Inbox({
     })
   }
 
-  function answerQuestion(id: string, answers: readonly InboxQuestionAnswerItem[]): void {
-    if (port.answer === undefined) return
-    const answer = port.answer.bind(port)
+  const answer = port.answer?.bind(port)
+  const answerQuestion = answer === undefined ? undefined : (id: string, answers: readonly InboxQuestionAnswerItem[]): void => {
     mutate(signal => answer({ id, answers }, signal), (settled) => { fold(settled, 'done') })
   }
 
-  function runAction(id: string, index: number): void {
-    if (port.act === undefined) return
-    const act = port.act.bind(port)
+  const act = port.act?.bind(port)
+  const runAction = act === undefined ? undefined : (id: string, index: number): void => {
     mutate(signal => act({ id, index }, signal))
   }
 
-  function setRead(ids: readonly string[], read: boolean): void {
-    if (port.setRead === undefined) return
-    const change = port.setRead.bind(port)
+  const change = port.setRead?.bind(port)
+  const setRead = change === undefined ? undefined : (ids: readonly string[], read: boolean): void => {
     mutate(signal => change({ ids, read }, signal))
   }
 
-  function markAllRead(): void {
-    if (port.markAllRead === undefined) return
-    const markAll = port.markAllRead.bind(port)
+  const markAll = port.markAllRead?.bind(port)
+  const markAllRead = markAll === undefined ? undefined : (): void => {
     mutate(signal => markAll(signal).then(result => result.ok ? { ok: true as const, value: { settled: [], failed: [] } } : result))
   }
 
@@ -439,10 +435,10 @@ export function Inbox({
       onFocus={setFocusId}
       onNote={(author, id, text) => { writeDraft(author, id, { note: text }) }}
       onDecide={submit}
-      onAnswer={port.answer ? answerQuestion : undefined}
-      onAct={port.act ? runAction : undefined}
-      onRead={port.setRead ? setRead : undefined}
-      onReadAll={port.markAllRead ? markAllRead : undefined}
+      onAnswer={answerQuestion}
+      onAct={runAction}
+      onRead={setRead}
+      onReadAll={markAllRead}
       onSearch={searchRemote === undefined ? undefined : (query, signal) => searchRemote({ query }, signal)}
     />
   )
@@ -619,7 +615,7 @@ function Loaded({
     if (id !== undefined) setShowDetail(true)
   }
   /** The reading pane is on screen: always in the two-pane layout, after opening an item in the single-pane one. */
-  const detailVisible = (): boolean => showDetail || (columnRef.current?.clientWidth ?? 0) > NARROW_PX
+  const detailVisible = (): boolean => showDetail || Number(columnRef.current?.clientWidth) > NARROW_PX
   const commands = [
     { keys: ['J', 'K'], label: t('keys.move') },
     { keys: ['1', '2', '3'], label: t('keys.answer') },
@@ -838,7 +834,8 @@ function Loaded({
               onSelectVisible([])
               setShowDetail(false)
               if (id === 'unread') { setUnreadOnly(on => !on); return }
-              if (id.startsWith('sort:')) { setSort(INBOX_SORTS.find(order => `sort:${order}` === id) ?? 'newest'); return }
+              const order = INBOX_SORTS.find(candidate => `sort:${candidate}` === id)
+              if (order !== undefined) { setSort(order); return }
               setKindFilter(GROUP_KEYS.find(kind => `type:${kind}` === id))
             }} />
           <Menu open={moreOpen} portal align="end" autoFocus onClose={() => { setMoreOpen(false) }}
@@ -1158,6 +1155,7 @@ function Detail({
   readonly onRead: (() => void) | undefined
 }): ReactNode {
   const actions = actionsFor(item)
+  const rowActions = item.actions ?? []
   const limit = actions.length === 0 ? undefined : authorityKey(item.authority)
   const facts = item.basis.facts ?? []
   const state = settledLabel(item.state)
@@ -1268,8 +1266,8 @@ function Detail({
           {item.question !== undefined && <QuestionCard question={item.question} open={item.state === 'open'} t={t}
             disabled={disabled || onAnswer === undefined} onAnswer={onAnswer} />}
           {item.mirrored === true && item.state === 'open' && <p className={css.field}>{t('mirrored.note')}</p>}
-          {(item.actions ?? []).length > 0 && <div className={css.reviewLink}>
-            {(item.actions ?? []).map(action => action.kind === 'retry'
+          {rowActions.length > 0 && <div className={css.reviewLink}>
+            {rowActions.map(action => action.kind === 'retry'
               ? onAct !== undefined && <Button key={action.index} variant="outline" size="sm" disabled={disabled}
                 onClick={() => { onAct(action.index) }}>{t('action.retry')}</Button>
               : links.openReauth !== undefined && <Button key={action.index} variant="outline" size="sm" disabled={disabled}

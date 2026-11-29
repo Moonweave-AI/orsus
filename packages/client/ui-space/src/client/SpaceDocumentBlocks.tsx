@@ -122,7 +122,7 @@ export function SpaceDocumentBlock({
               id: page.id, label: page.title, icon: <IconDatabaseOutlineRegular /> }))}
             onSelect={(databasePageId) => { onChange({ ...block, databasePageId, viewId: null }) }} />
           <Button size="sm" variant="ghost" disabled={database === undefined}
-            onClick={() => { if (database !== undefined) onOpen(database.id) }}>{t('block.openDatabase')}</Button>
+            onClick={() => { onOpen(block.databasePageId) }}>{t('block.openDatabase')}</Button>
         </div>
       )
     }
@@ -208,6 +208,7 @@ export function SpaceDocumentBlock({
         t={t} onChange={onChange} onOpen={onOpen} onRun={onRun} ancestors={ancestors} />
     case 'agentEmbed': {
       const agent = agents.find(item => item.id === block.agentId)
+      const openAgent = agent === undefined ? undefined : () => { onOpen(agent.pageId) }
       return (
         <div className={css.reference}>
           <IconNewChatOutlineRegular />
@@ -217,25 +218,23 @@ export function SpaceDocumentBlock({
           <Button
             size="sm"
             variant="ghost"
-            disabled={agent === undefined}
-            onClick={() => {
-              if (agent !== undefined) onOpen(agent.pageId)
-            }}
+            disabled={openAgent === undefined}
+            onClick={openAgent}
           >
             {t('agent.chat')}
           </Button>
         </div>
       )
     }
-    case 'button':
+    case 'button': {
+      const action = block.action
+      const perform = action === null ? undefined
+        : action.kind === 'open-page' ? () => { onOpen(action.pageId) } : () => { onRun(action.taskPageId) }
       return (
         <div className={css.reference}>
           <Button
-            disabled={block.action === null}
-            onClick={() => {
-              if (block.action?.kind === 'open-page') onOpen(block.action.pageId)
-              else if (block.action?.kind === 'start-task') onRun(block.action.taskPageId)
-            }}
+            disabled={perform === undefined}
+            onClick={perform}
           >
             {block.label || t('editor.block.button')}
           </Button>
@@ -283,12 +282,9 @@ export function SpaceDocumentBlock({
                   (id) => {
                     onChange({
                       ...block,
-                      action:
-                        id === ''
-                          ? null
-                          : actionKind === 'open-page'
-                            ? { kind: actionKind, pageId: id }
-                            : { kind: actionKind, taskPageId: id },
+                      action: actionKind === 'open-page'
+                        ? { kind: actionKind, pageId: id }
+                        : { kind: actionKind, taskPageId: id },
                     })
                   },
                   actionKind === 'start-task',
@@ -299,6 +295,7 @@ export function SpaceDocumentBlock({
           ) : null}
         </div>
       )
+    }
     case 'table':
       return (
         <div className={css.tableWrap}>
@@ -380,7 +377,7 @@ function MediaBlock({ block, locked, t, onChange, resources, onUpload }: Pick<Pr
         onChange={(event) =>{  onChange({ ...block, uri: event.target.value }) }} />
       {'title' in block ? <Input aria-label={t('editor.caption')} placeholder={t('editor.caption')} value={block.title}
         onChange={(event) =>{  onChange({ ...block, title: event.target.value }) }} /> : null}
-      {block.type === 'bookmark' ? <SpaceValuePicker t={t} locked={locked} value={display ?? 'bookmark'} label={t('editor.link')}
+      {block.type === 'bookmark' ? <SpaceValuePicker t={t} locked={locked} value={block.display ?? 'bookmark'} label={t('editor.link')}
         options={(['link', 'mention', 'bookmark', 'embed'] as const).map(mode => ({ id: mode, label: t(`editor.linkMode.${mode}`), icon: <IconLinkOutlineRegular /> }))}
         onSelect={(value) => { onChange({ ...block, display: value }) }} /> : null}
       {onUpload === undefined || block.type === 'bookmark' ? null : <>
@@ -525,14 +522,14 @@ export function SpaceValuePicker<Id extends string = string>({ value, label, opt
     onClose={() => { setOpen(false) }} anchor={anchor}>{choices}</Menu>
 }
 
-function SyncedBlock(props: Props & { block: Extract<SpaceBlock, { type: 'synced' }> }) {
+function SyncedBlock(props: Props & { block: Extract<SpaceBlock, { type: 'synced' }>; readonly ancestors: readonly string[] }) {
   const { block, pages, revisions, locked, t, onChange, onOpen } = props
   const [sourceDraft, setSourceDraft] = useState<string | null>(null)
   const sourcePageId = sourceDraft ?? block.sourcePageId
   const source = revisions.find(revision => revision.id === pages.find(page => page.id === sourcePageId)?.headRevisionId)
   const selected = sourceDraft === null ? source?.blocks.find(item => item.id === block.blockId) : undefined
   const key = `${block.sourcePageId}#${block.blockId}`
-  const ancestors = props.ancestors ?? []
+  const { ancestors } = props
   return <section className={css.synced}>
     {locked ? null : <div className={css.reference}>
       <IconLinkOutlineRegular />

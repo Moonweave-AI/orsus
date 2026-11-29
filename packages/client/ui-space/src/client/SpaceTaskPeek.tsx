@@ -86,6 +86,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const outputs = snapshot?.taskOutputs?.filter(output => output.taskId === taskId) ?? []
   const plans = snapshot?.planItems.filter(item => item.taskPageId === taskId && item.planRevision === agreement?.planRevision) ?? []
   const linked = snapshot?.references.filter(reference => reference.fromPageId === taskId && reference.kind !== 'output') ?? []
+  const acceptances = snapshot?.acceptances ?? []
   const comments = snapshot?.comments.filter(comment => comment.pageId === taskId) ?? []
   const projects = snapshot?.projects.filter(project => project.taskIds.includes(taskId)) ?? []
   const activeRun = runs.find(run => run.endedAt === null)
@@ -101,7 +102,8 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const canStart = page?.status === 'draft' || page?.status === 'queued' || page?.status === 'rework'
   const humanAction = task?.humanActions.includes('submit') === true ? 'submit'
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
-  const showHumanActions = task?.human === true && resource.status === 'live' && humanAction !== null
+  const humanStep = task?.human === true && resource.status === 'live' ? humanAction : null
+  const showHumanActions = humanStep !== null
   const canManageRun = task?.human === false && resource.status === 'live' && canWrite
   const runRefusal = listed === undefined ? undefined : directoryRunRefusal(listed)
   const showRunUnavailable = runRefusal !== undefined && canManageRun && activeRun === undefined && (canStart || page?.status === 'failed')
@@ -109,19 +111,17 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const showRetryPreparation = runRefusal === undefined && workLayout && tab === 'execution' && canManageRun && activeRun === undefined
     && page?.status === 'failed'
   const showManualReview = canManageRun && submittedRun !== null && (!workLayout || tab === 'execution')
-  const advanceHuman = (): void => {
-    if (humanAction === null) return
+  const advanceHuman = (step: NonNullable<typeof humanAction>): void => {
     setPending(true); setActionError(null)
-    void humanTask(taskId, humanAction, basis).then(() => {
-      if (humanAction !== 'start') setBasis('')
+    void humanTask(taskId, step, basis).then(() => {
+      if (step !== 'start') setBasis('')
       peekFocus.current?.focus()
     }, (error: unknown) => {
       setActionError(error instanceof Error ? error.message : String(error))
     }).finally(() => { setPending(false) })
   }
-  const startComment = async (): Promise<void> => {
-    if (page === undefined) return
-    const prepared = await actions.prepareComment(page.id, page.headRevisionId)
+  const startComment = async (target: NonNullable<typeof page>): Promise<void> => {
+    const prepared = await actions.prepareComment(target.id, target.headRevisionId)
     if (prepared === null) return
     setCommentContext({ ...prepared, anchor: 'page', unit: 'page' })
     setActiveComment(null)
@@ -156,13 +156,13 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     </div>
   </form>
   const lifecycleActions = <>
-    {showHumanActions ? <form className={css.peekActions} onSubmit={(event) => {
-      event.preventDefault(); advanceHuman()
-    }}>{humanAction === 'start' ? null : <label><span>{t(humanAction === 'submit' ? 'teams.submission' : 'run.basis')}</span>
-        <Input className={css.basisField ?? ''} aria-label={t(humanAction === 'submit' ? 'teams.submission' : 'run.basis')} value={basis} disabled={pending}
+    {humanStep === null ? null : <form className={css.peekActions} onSubmit={(event) => {
+      event.preventDefault(); advanceHuman(humanStep)
+    }}>{humanStep === 'start' ? null : <label><span>{t(humanStep === 'submit' ? 'teams.submission' : 'run.basis')}</span>
+        <Input className={css.basisField ?? ''} aria-label={t(humanStep === 'submit' ? 'teams.submission' : 'run.basis')} value={basis} disabled={pending}
           onChange={(event) => { setBasis(event.target.value) }} /></label>}
-      <Button size="sm" type="submit" variant="primary" disabled={pending || (humanAction !== 'start' && basis.trim() === '')}>
-        {t(humanAction === 'start' ? 'teams.startHuman' : humanAction === 'submit' ? 'teams.submitHuman' : 'run.accept')}</Button></form> : null}
+      <Button size="sm" type="submit" variant="primary" disabled={pending || (humanStep !== 'start' && basis.trim() === '')}>
+        {t(humanStep === 'start' ? 'teams.startHuman' : humanStep === 'submit' ? 'teams.submitHuman' : 'run.accept')}</Button></form>}
     {reviewForm === null || workLayout ? null : <details className={css.manualAcceptance} key={submittedRun?.id}>
       <summary><IconChevronDownOutlineRegular size={14} />{t('native.manualAcceptance')}</summary>
       {reviewForm}
@@ -235,7 +235,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     </dl>}
     {activeRun === undefined || resource.status !== 'live' ? null : <div className={css.liveRun}>
       <span className={css.runState} role="status"><StateDot state={activeRun.phase === 'submitted' || activeRun.phase === 'waiting'
-        ? 'warning' : activeRun.phase === 'paused' ? 'idle' : 'ongoing'} />{spaceRunLabel(activeRun, snapshot?.acceptances ?? [], t)}</span>
+        ? 'warning' : activeRun.phase === 'paused' ? 'idle' : 'ongoing'} />{spaceRunLabel(activeRun, acceptances, t)}</span>
       {activeSessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => { openSession(activeSessionId) }}>
         {t('teams.peek.openRun')}<IconChevronRightOutlineRegular size={14} /></Button>}
     </div>}
@@ -373,7 +373,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             && (member.role === 'owner' || member.role === 'admin'))}
           activeId={activeComment} actions={actions} pages={snapshot.pages} t={t}
           onSelect={setActiveComment} onOpenPage={openPage} onClose={() => { setTab('overview') }}
-          onNew={() => { void startComment() }} /> : null}
+          onNew={() => { void startComment(page) }} /> : null}
         {tab === 'execution' ? <>{planExtra}
           {workLayout && plans.length > 0 ? <TaskPlanItems items={plans} editable={canWrite && resource.status === 'live'} actions={actions} t={t} /> : null}
           {workLayout ? <h3 className={css.cardTitle}>{t('work.task.runHeading')}</h3> : <p className={css.hint}>{t('teams.acceptanceHint')}</p>}
@@ -382,11 +382,12 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
           </section> : null}
           {runs.length === 0 ? <p className={css.secondary}>{t(task?.human === true ? 'teams.humanExecution' : 'teams.noRuns')}</p>
             : runs.slice(0, runLimit).map((run, index) => {
-              const acceptance = snapshot?.acceptances.find(item => item.runId === run.id)
+              const acceptance = acceptances.find(item => item.runId === run.id)
               const accepted = acceptance !== undefined
-              const label = spaceRunLabel(run, snapshot?.acceptances ?? [], t)
+              const label = spaceRunLabel(run, acceptances, t)
               const executing = run.endedAt === null && (run.phase === 'running' || run.phase === 'starting')
               const failureKey = runFailureKey(run)
+              const sessionId = run.sessionId
               return <article key={run.id} className={css.execution}>
                 <div className={css.executionHeader}><strong className={css.runState}>
                   <StateDot state={accepted ? 'done' : executing ? 'ongoing' : run.phase === 'failed' ? 'error' : run.phase === 'submitted' ? 'warning' : 'idle'} />{label}</strong>
@@ -411,8 +412,8 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                     </div>}
                 {!showRetryPreparation || index !== 0 ? null : <Button size="sm" variant="outline" disabled={pending}
                   onClick={requestRework}>{t('work.task.prepareRetry')}</Button>}
-                {run.sessionId === null ? null : <Button size="sm" variant="ghost"
-                  onClick={() => { if (run.sessionId !== null) openSession(run.sessionId) }}>{t('session.open')}<IconChevronRightOutlineRegular size={14} /></Button>}
+                {sessionId === null ? null : <Button size="sm" variant="ghost"
+                  onClick={() => { openSession(sessionId) }}>{t('session.open')}<IconChevronRightOutlineRegular size={14} /></Button>}
               </article>
             })}
           {runLimit < runs.length ? <Button size="sm" variant="ghost" onClick={() => { setRunLimit(value => value + 5) }}>{t('teams.more')}</Button> : null}

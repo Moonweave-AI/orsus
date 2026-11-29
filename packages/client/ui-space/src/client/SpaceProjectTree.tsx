@@ -97,7 +97,7 @@ function ProjectNode({ mountId, path, name, kind, state, actions, t, active, onO
       else item.parentElement?.closest<HTMLElement>('[role="treeitem"]')?.focus()
       return
     }
-    const items = [...(item.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])') ?? [])]
+    const items = [...(item.closest('[role="tree"]') as Element).querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])')]
     const index = items.indexOf(item)
     const target = event.key === 'ArrowDown' ? items[index + 1] : event.key === 'ArrowUp' ? items[index - 1]
       : event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1) : undefined

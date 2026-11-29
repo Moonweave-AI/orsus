@@ -279,6 +279,7 @@ function Loaded({
   const [awayDismissed, setAwayDismissed] = useState(false)
   const firstVisit = useRef(view.lastVisitAt === undefined)
   const away = awayDismissed ? undefined : sinceLeft(view)
+  const brief = away?.brief
   const [customizing, setCustomizing] = useState(false)
   const [menuFor, setMenuFor] = useState<string>()
   const [rowBusy, setRowBusy] = useState(false)
@@ -379,11 +380,16 @@ function Loaded({
     }
   }
 
-  async function undoCapture(done: HomeCaptureResult & { title: string }): Promise<void> {
-    if (undo === undefined || done.revision === undefined || undoState === 'busy') return
+  function undoActions({ id, revision }: HomeCaptureResult): readonly { label: string; prefix: string; onClick: () => void }[] {
+    const undoRun = undo
+    if (undoRun === undefined || revision === undefined || undoState !== 'idle') return []
+    return [{ label: t('capture.undo'), prefix: ' ', onClick: () => { void undoCapture(undoRun, id, revision) } }]
+  }
+
+  async function undoCapture(undoRun: NonNullable<typeof undo>, id: string, revision: string): Promise<void> {
     setUndoState('busy')
     try {
-      const result = await undo({ id: done.id, revision: done.revision })
+      const result = await undoRun({ id, revision })
       setUndoState(result === undefined ? 'failed' : result.outcome)
       if (result?.outcome === 'undone') reload()
     } catch {
@@ -449,7 +455,7 @@ function Loaded({
     } else if (id === 'assign:none') void changeTask(task, { kind: 'assign', assignee: null }, t('row.assigned', { title }))
     else if (id.startsWith('assign:person:')) {
       void changeTask(task, { kind: 'assign', assignee: { kind: 'person', id: id.slice('assign:person:'.length) } }, t('row.assigned', { title }))
-    } else if (id.startsWith('assign:agent:')) {
+    } else {
       void changeTask(task, { kind: 'assign', assignee: { kind: 'agent', id: id.slice('assign:agent:'.length) } }, t('row.assigned', { title }))
     }
   }
@@ -486,9 +492,9 @@ function Loaded({
           {away.decisions > 0 && <span>{t(away.decisions === 1 ? 'away.decisions.one' : 'away.decisions', { count: away.decisions })}</span>}
           {away.finished > 0 && <span>{t(away.finished === 1 ? 'away.runs.finished.one' : 'away.runs.finished', { count: away.finished })}</span>}
           {away.failed > 0 && <span>{t(away.failed === 1 ? 'away.runs.failed.one' : 'away.runs.failed', { count: away.failed })}</span>}
-          {away.brief !== undefined && (openInboxItem === undefined
-            ? <span>{t('away.brief', { title: away.brief.title })}</span>
-            : <button type="button" className={css.link} onClick={() => { if (away.brief) openInboxItem(away.brief.id) }}>{t('away.brief', { title: away.brief.title })}</button>)}
+          {brief !== undefined && (openInboxItem === undefined
+            ? <span>{t('away.brief', { title: brief.title })}</span>
+            : <button type="button" className={css.link} onClick={() => { openInboxItem(brief.id) }}>{t('away.brief', { title: brief.title })}</button>)}
         </p>
         {away.runs.length > 0 && <ul className={css.awayRuns} aria-label={t('section.away')}>
           {away.runs.map(run => <li key={run.id}>
@@ -603,7 +609,7 @@ function Loaded({
           text={t(undoState === 'undone' ? 'capture.undone' : undoState === 'changed' ? 'capture.undoChanged' : 'capture.confirmation', { title: captured.title })}
           actions={[
             ...(openTaskPeek === undefined || undoState === 'undone' ? [] : [{ label: t('capture.open'), prefix: ' ', onClick: () => { openTaskPeek(captured.id); setCaptured(undefined) } }]),
-            ...(undo === undefined || captured.revision === undefined || undoState !== 'idle' ? [] : [{ label: t('capture.undo'), prefix: ' ', onClick: () => { void undoCapture(captured) } }]),
+            ...undoActions(captured),
           ]} onDone={() => { setCaptured(undefined) }} />}
         {undoState === 'failed' && <p className={css.failure} role="alert">{t('capture.undoFailed')}</p>}
         {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}

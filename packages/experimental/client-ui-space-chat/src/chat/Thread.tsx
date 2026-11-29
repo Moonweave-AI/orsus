@@ -310,6 +310,7 @@ export function Thread({
     return () => { observer.disconnect(); controller.abort() }
   }, [port, channel.id, hasUnread, throughMessageId, onChannelRead, attempt, refresh, accessSignal])
   const displayed = new Map(timeline.map(message => [message.id, message]))
+  const repliesRoot = repliesOf === undefined ? undefined : displayed.get(repliesOf)
   const channelLabel = channel.kind === 'dm' ? channel.name : `#${channel.name}`
   const activeRuns: ChatRunTarget[] = timeline.toReversed().flatMap(message =>
     (message.runs ?? []).filter(run => run.canApprove).map(run => ({ channelId: channel.id, messageId: message.id, run })))
@@ -495,13 +496,13 @@ export function Thread({
           </div>
           {pickingReference && <ReferencePicker channelId={channel.id} port={port} t={t} accessSignal={accessSignal}
             onClose={() => { setPickingReference(false) }} onPick={selectReference} />}
-          {repliesOf !== undefined && displayed.get(repliesOf) !== undefined && <Sheet open
-            title={t('replies.title', { name: displayed.get(repliesOf)?.author.name ?? '' })} closeLabel={t('replies.close')}
+          {load.status === 'ready' && repliesRoot !== undefined && <Sheet open
+            title={t('replies.title', { name: repliesRoot.author.name })} closeLabel={t('replies.close')}
             onClose={() => { setRepliesOf(undefined) }}>
-            <RepliesPanel root={displayed.get(repliesOf) as ChatMessageView} replies={repliesTo(timeline, repliesOf)}
-              members={channel.members} generatedAt={load.status === 'ready' ? load.timeline.generatedAt : 0} t={t}
+            <RepliesPanel root={repliesRoot} replies={repliesTo(timeline, repliesRoot.id)}
+              members={channel.members} generatedAt={load.timeline.generatedAt} t={t}
               onReply={channel.readOnly ? undefined : () => {
-                onReply(() => displayed.get(repliesOf))
+                onReply(() => repliesRoot)
                 setRepliesOf(undefined)
                 composer.current?.querySelector('textarea')?.focus()
               }} />

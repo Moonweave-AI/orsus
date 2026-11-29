@@ -28,7 +28,6 @@ export function ChatBadge({ port, memberAccess, changes, t }: Props) {
     let request: AbortController | undefined
     /* jscpd:ignore-end */
     const refresh = (): void => {
-      if (signal.aborted) return
       request?.abort()
       request = new AbortController()
       const pending = AbortSignal.any([request.signal, signal])

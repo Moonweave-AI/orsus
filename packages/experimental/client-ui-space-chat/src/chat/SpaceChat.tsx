@@ -73,6 +73,11 @@ interface KeptDeliveries {
   readonly deliveries: readonly ChatDeliveryView[]
 }
 
+/** The list with one conversation's unread count replaced. */
+function withUnread(list: ChatChannelList, channelId: string, unreadCount: number): ChatChannelList {
+  return { ...list, channels: list.channels.map(channel => channel.id === channelId ? { ...channel, unreadCount } : channel) }
+}
+
 type Load =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly notice: Notice; readonly refreshing: boolean }
@@ -156,13 +161,8 @@ function ChatPanel({
     setKept(current => ({ ...current, [messageId]: { channelId, deliveries } }))
   }, [])
   const recordRead = useCallback((channelId: string, unreadCount: number) => {
-    setLoad(current => current.status === 'ready' ? {
-      ...current,
-      list: {
-        ...current.list,
-        channels: current.list.channels.map(channel => channel.id === channelId ? { ...channel, unreadCount } : channel),
-      },
-    } : current)
+    /* v8 ignore next -- A thread is open only while the list is loaded. */
+    setLoad(current => current.status === 'ready' ? { ...current, list: withUnread(current.list, channelId, unreadCount) } : current)
     onRead?.()
   }, [onRead])
   const dismiss = useCallback((messageId: string) => {
@@ -259,12 +259,10 @@ function ChatPanel({
     }).finally(() => { openingDirect.current = false })
   }
   const setPreference = (
-    channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
+    before: ChatChannelView, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
   ): void => {
-    const before = list.channels.find(channel => channel.id === channelId)
-    if (before === undefined) return
     replaceChannel({ ...before, ...patch })
-    void port.setPreference({ channelId, ...patch }, accessSignal).then((result) => {
+    void port.setPreference({ channelId: before.id, ...patch }, accessSignal).then((result) => {
       if (!mounted.current || accessSignal?.aborted === true || result.ok) return
       replaceChannel(before)
       setOpenProblem(failureNotice(result.error))

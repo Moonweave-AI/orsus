@@ -121,6 +121,7 @@ Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage' | 'openOrigin'> & {
     const previous = items[index - 1]
     const previousDay = previous === undefined ? precedingDay : new Date(previous.at).toLocaleDateString(appLocale())
     const marker = activityMarker(item)
+    const target = item.target
     const Icon = marker.icon
     return <li key={item.id}>
       {day === previousDay ? null : <h3 className={css.date}><time dateTime={item.at}>
@@ -132,11 +133,11 @@ Pick<ActivityProps, 'members' | 'avatars' | 't' | 'openPage' | 'openOrigin'> & {
         <div className={css.content}><div className={css.header}><strong>{display.actor}</strong><span>{display.action}</span>
           <time dateTime={item.at}>{new Date(item.at).toLocaleTimeString(appLocale(), { hour: 'numeric', minute: '2-digit' })}</time></div>
         {display.detail === '' || display.detail === display.action ? null : <p className={css.detail}>{display.detail}</p>}
-        {item.target === null ? null : <button type="button" className={css.resource}
-          onClick={() => { if (item.target !== null) openPage(item.target.pageId) }}>
-          {item.target.kind === 'project-file' ? <IconCodeOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
-          <span>{item.target.title}{item.target.relativePath === null ? null
-            : <span className={css.path}>{item.target.relativePath}</span>}</span></button>}
+        {target === null ? null : <button type="button" className={css.resource}
+          onClick={() => { openPage(target.pageId) }}>
+          {target.kind === 'project-file' ? <IconCodeOutlineRegular size={14} /> : <IconDeliverDocRegular size={14} />}
+          <span>{target.title}{target.relativePath === null ? null
+            : <span className={css.path}>{target.relativePath}</span>}</span></button>}
         <OriginLine origin={item.origin} t={t} openOrigin={openOrigin} />
         </div>
       </article>

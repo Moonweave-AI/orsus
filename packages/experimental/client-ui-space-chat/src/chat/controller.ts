@@ -627,9 +627,8 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const messageId = requireText(request, 'messageId', undefined)
     const { sessionId, run: admitted } = this.runTarget(request, messageId, member)
-    if (admitted.scopedReply !== true) return { status: 'unavailable' }
     const persistence = this.ctx.get('sessionPersistence')
-    if (persistence === undefined) return { status: 'unavailable' }
+    if (admitted.scopedReply !== true || persistence === undefined) return { status: 'unavailable' }
     await using handle = await persistence.open(sessionId, 'read', { signal })
     const { events } = await handle.read(0, undefined, { signal })
     signal.throwIfAborted()
@@ -823,9 +822,7 @@ export class SpaceChatController extends TypertRemoteService {
     const messageId = requireText(request, 'messageId', undefined)
     const reason = requireText(request, 'reason', this.config.spaceChat.contentMaxChars)
     if (request.run !== undefined) {
-      const { run, sessionId } = this.operableRun(request.run, messageId, member)
-      const controls = this.ctx.get('residentControls')
-      if (controls === undefined) throw invalidRequest('run')
+      const { run, sessionId, controls } = this.operableRun(request.run, messageId, member)
       await controls.freezeThread({ sessionId, residentId: ResidentId(run.resident.id), reason })
       return { threadId: sessionId, threadState: 'frozen' }
     }
@@ -845,10 +842,9 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const messageId = requireText(request, 'messageId', undefined)
     if (request.run !== undefined) {
-      const { channel, run, sessionId, message } = this.operableRun(request.run, messageId, member)
-      const controls = this.ctx.get('residentControls')
+      const { channel, run, sessionId, message, controls } = this.operableRun(request.run, messageId, member)
       const inbox = this.ctx.get('humanInbox')
-      if (controls === undefined || inbox === undefined || run.frozenReason !== undefined) throw invalidRequest('run')
+      if (inbox === undefined || run.frozenReason !== undefined) throw invalidRequest('run')
       const approved = await controls.escalationRecipients(ResidentId(run.resident.id))
       signal.throwIfAborted()
       this.assertCurrentMember(member)
@@ -1120,10 +1116,11 @@ export class SpaceChatController extends TypertRemoteService {
 
   private operableRun(identity: ChatRunIdentity, messageId: string, viewer: VerifiedSpaceMember) {
     const target = this.runTarget(identity, messageId, viewer)
-    if (target.run.canManage !== true) {
+    const controls = this.ctx.get('residentControls')
+    if (target.run.canManage !== true || controls === undefined) {
       throw new RemoteError('space-chat/rejected', 'The channel Session cannot be managed by this member.', { source: 'chat', code: 'run-unavailable' })
     }
-    return target
+    return { ...target, controls }
   }
 
   private runTarget(identity: ChatRunIdentity, messageId: string, viewer: VerifiedSpaceMember) {

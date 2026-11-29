@@ -34,7 +34,7 @@ export function ProjectCompare({ tab, others, t, onClose }: {
   const right = textOf(tab) ?? ''
   const lines = useMemo(() => diffLines(left, right), [left, right])
   const changed = lines?.some(line => line.kind !== 'same') === true
-  return <Modal open title={t('files.compare.title', { name: tab.relativePath.split('/').at(-1) ?? tab.relativePath })}
+  return <Modal open title={t('files.compare.title', { name: tab.relativePath.slice(tab.relativePath.lastIndexOf('/') + 1) })}
     closeLabel={t('confirm.cancel')} onClose={onClose} className={css.compareModal ?? ''}
     footer={<Button size="sm" variant="ghost" onClick={onClose}>{t('files.compare.close')}</Button>}>
     <label htmlFor={id}>{t('files.compare.against')}</label>

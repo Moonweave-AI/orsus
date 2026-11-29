@@ -45,6 +45,7 @@ interface TaskInput {
   readonly recheck?: boolean
   readonly omitMeta?: boolean
   readonly owner?: string
+  readonly lifecycle?: string
 }
 
 function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds' | 'setupState' | 'agents' | 'directoryAgents' | 'updated'> = {}) {
@@ -52,7 +53,7 @@ function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | '
   return {
     space: { title: 'Space One' },
     pages: tasks.map(task => ({
-      id: task.id, kind: 'task', lifecycle: 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
+      id: task.id, kind: 'task', lifecycle: task.lifecycle ?? 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
       assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: extra.updated?.[task.id] ?? '2026-11-01T00:00:00.000Z',
     })),
     taskMeta: tasks.filter(task => task.omitMeta !== true).map(task => ({
@@ -530,7 +531,7 @@ describe('what needs the member', () => {
       tasks: [
         task('old-review', 'review'), task('new-failed', 'failed'), task('blocked', 'waiting'),
         task('someone-else', 'review', { owner: OTHER }), task('running', 'running'), task('check', 'review', { verificationFor: 'x' }),
-        task('no-meta', 'review', { omitMeta: true }),
+        task('no-meta', 'review', { omitMeta: true }), task('trashed', 'review', { lifecycle: 'trashed' }),
       ],
       updated: { 'new-failed': '2026-11-10T00:00:00.000Z', blocked: '2026-11-05T00:00:00.000Z' },
     })
