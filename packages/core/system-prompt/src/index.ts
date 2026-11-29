@@ -174,6 +174,7 @@ const CONTEXT_ORDERS = {
   SUBAGENT_DELEGATION: 120,
   TEAM_IDENTITY: 125,
   RESIDENT_IDENTITY: 126,
+  REPLY_LANGUAGE: 130,
   // Process-specific paths and endpoints stay out of the cached system prompt.
   HARNESS_SOURCE: 200,
   WEB_SURFACE: 210,

@@ -1,0 +1,238 @@
+/**
+ * Settings Appearance page: color mode with light and dark theme slots, the
+ * theme gallery with the member's own themes, the theme builder and sharing,
+ * typography, density, shape, motion, and reset. Every change applies at once
+ * and syncs through the member's preferences.
+ */
+import { useId, useState, useSyncExternalStore, type JSX } from 'react'
+import { Button, Switch, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import {
+  APPEARANCE_DENSITIES, APPEARANCE_MODES, BASE_SIZE_MAX, BASE_SIZE_MIN, LINE_SPACINGS, MESSAGE_DISPLAYS, MOTIONS, SHAPES, UI_FONTS,
+  type AppearancePrefs,
+} from '../member-appearance.ts'
+import { DEFAULT_THEME_SPEC, encodeThemeString, generateTheme, THEME_PRESETS, type ThemeSpec } from '../theme-spec.ts'
+import type { MemberAppearanceService, StoredTheme } from './member-service.ts'
+import { ImportTheme } from './ImportTheme.tsx'
+import { ThemeBuilder } from './ThemeBuilder.tsx'
+import { ThemePreview } from './ThemePreview.tsx'
+import css from './AppearanceSection.module.css'
+
+type T = TranslateNS<'settings.theme'>
+
+/** Host-side effects the section triggers, replaceable in tests. */
+export interface AppearanceEffects {
+  /** Copy text to the clipboard; resolves whether it succeeded. */
+  copyText: (text: string) => Promise<boolean>
+  /** Offer a file for download. */
+  downloadText: (fileName: string, text: string) => void
+  /** Whether this runtime can render a translucent sidebar. */
+  translucentSidebar: boolean
+}
+
+/** Props of {@link AppearanceSection}. */
+export interface AppearanceSectionProps {
+  /** Localized text. */
+  t: T
+  /** The member preference mirror. */
+  service: MemberAppearanceService
+  /** Host-side effects. */
+  effects: AppearanceEffects
+}
+
+/** Stylesheet palettes have no spec; their previews use these approximations. */
+const PALETTE_PREVIEW: Record<string, ThemeSpec> = {
+  light: { v: 1, base: '#f8f7f4', accent: '#4f46e5', contrast: 50, saturation: 100 },
+  dark: { v: 1, base: '#121110', accent: '#8b9cff', contrast: 50, saturation: 100 },
+}
+
+/** One gallery entry: a built-in preset or a member theme. */
+interface Entry {
+  id: string
+  name: string
+  scheme: 'light' | 'dark'
+  spec: ThemeSpec
+  custom: StoredTheme | undefined
+}
+
+/**
+ * Render the Appearance page.
+ * @param props - copy, mirror, and effects.
+ * @returns the page, or a status line while preferences load or are unavailable.
+ */
+export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
+  const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
+  const id = useId()
+  const [builder, setBuilder] = useState<{ id?: string; name: string; spec: ThemeSpec } | undefined>()
+  const [importing, setImporting] = useState(false)
+  const [removing, setRemoving] = useState<StoredTheme>()
+  const [resetting, setResetting] = useState(false)
+  const [notice, setNotice] = useState<string>()
+  if (state.status === 'loading') return <p className={css.status} role="status">{t('member.loading')}</p>
+  if (state.view === undefined) return <p className={css.status} role="status">{t('member.unavailable')}</p>
+  const { appearance: a, themes } = state.view
+  const entries: Entry[] = [
+    ...THEME_PRESETS.map(preset => ({
+      id: preset.id, name: t(`member.preset.${preset.id}` as never), scheme: preset.colorScheme,
+      spec: preset.spec ?? PALETTE_PREVIEW[preset.id] as ThemeSpec, custom: undefined,
+    })),
+    ...themes.map(theme => ({
+      id: theme.id, name: theme.name, scheme: generateTheme(theme.spec).colorScheme, spec: theme.spec, custom: theme,
+    })),
+  ]
+  const takenNames = (except?: string): string[] => themes.filter(theme => theme.id !== except).map(theme => theme.name.toLowerCase())
+  const change = (patch: Parameters<MemberAppearanceService['update']>[0]): void => { void service.update(patch) }
+  const choose = (entry: Entry): void => {
+    change(entry.scheme === 'dark'
+      ? { darkThemeId: entry.id, ...a.mode === 'light' ? { mode: 'dark' as const } : {} }
+      : { lightThemeId: entry.id, ...a.mode === 'dark' ? { mode: 'light' as const } : {} })
+  }
+  const isActive = (entry: Entry): boolean => entry.id === (entry.scheme === 'dark' ? a.darkThemeId : a.lightThemeId)
+    && (a.mode === 'system' || a.mode === entry.scheme)
+  const save = async (existing: string | undefined, name: string, spec: ThemeSpec): Promise<string | undefined> => {
+    const result = await service.saveTheme({ ...existing === undefined ? {} : { id: existing }, name, spec })
+    return 'error' in result ? result.error : undefined
+  }
+  const copy = async (theme: Entry): Promise<void> => {
+    setNotice((await effects.copyText(encodeThemeString(theme.spec, theme.name))) ? t('member.theme.copied') : undefined)
+  }
+  const slot = (scheme: 'light' | 'dark'): JSX.Element => (
+    <label className={css.slot}>
+      <span>{t(`member.slot.${scheme}`)}</span>
+      <select value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
+        onChange={(event) => { change(scheme === 'dark' ? { darkThemeId: event.target.value } : { lightThemeId: event.target.value }) }}>
+        {entries.filter(entry => entry.scheme === scheme).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+      </select>
+    </label>
+  )
+  const choice = <V extends string>(
+    key: string, value: V, options: readonly V[], label: (v: V) => string, onChange: (v: V) => void,
+  ): JSX.Element => (
+    <SegmentedControl id={`${id}-${key}`} label={t(`member.${key}` as never)} value={value}
+      options={options.map(option => ({ value: option, label: label(option) }))} onChange={onChange} />
+  )
+  const usedSlots = (theme: StoredTheme): string => [
+    ...a.lightThemeId === theme.id ? [t('member.delete.slot.light')] : [],
+    ...a.darkThemeId === theme.id ? [t('member.delete.slot.dark')] : [],
+  ].join(' / ')
+  return (
+    <div className={css.page}>
+      <p className={css.scope}>{t('member.scope')}</p>
+      {state.error !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: state.error })}</p>}
+      <section className={css.group} aria-label={t('member.mode')}>
+        <div className={css.row}>
+          <div><h3>{t('member.mode')}</h3><p>{t('member.mode.description')}</p></div>
+          {choice('mode', a.mode, APPEARANCE_MODES, m => t(`member.mode.${m}`), (mode) => { change({ mode }) })}
+        </div>
+        {a.mode === 'system' && <div className={css.slots}>{slot('light')}{slot('dark')}</div>}
+      </section>
+      <section className={css.group} aria-label={t('member.gallery')}>
+        <div className={css.row}>
+          <h3>{t('member.gallery')}<small>{t('member.gallery.count', { n: String(entries.length) })}</small></h3>
+          <span className={css.actions}>
+            <Button size="sm" onClick={() => { setImporting(true) }}>{t('member.theme.import')}</Button>
+            <Button size="sm" variant="primary" onClick={() => { setBuilder({ name: '', spec: DEFAULT_THEME_SPEC }) }}>{t('member.theme.new')}</Button>
+          </span>
+        </div>
+        {notice !== undefined && <p role="status" className={css.notice}>{notice}</p>}
+        <ul className={css.grid}>
+          {entries.map(entry => (
+            <li key={entry.id} className={css.card} data-active={isActive(entry) || undefined}>
+              <button type="button" className={css.pick} aria-pressed={isActive(entry)} aria-label={entry.name} onClick={() => { choose(entry) }}>
+                <ThemePreview tokens={generateTheme(entry.spec).tokens} />
+                <span className={css.name}>{entry.name}{isActive(entry) && <em>{t('member.theme.active')}</em>}</span>
+              </button>
+              <span className={css.cardActions}>
+                <Button size="sm" aria-label={`${t('member.theme.duplicate')} ${entry.name}`} onClick={() => {
+                  setBuilder({ name: t('member.theme.copyName', { name: entry.name }), spec: entry.spec })
+                }}>{t('member.theme.duplicate')}</Button>
+                <Button size="sm" aria-label={`${t('member.theme.copy')} ${entry.name}`} onClick={() => { void copy(entry) }}>{t('member.theme.copy')}</Button>
+                {entry.custom !== undefined && <>
+                  <Button size="sm" aria-label={`${t('member.theme.edit')} ${entry.name}`} onClick={() => { setBuilder({ id: entry.id, name: entry.name, spec: entry.spec }) }}>{t('member.theme.edit')}</Button>
+                  <Button size="sm" aria-label={`${t('member.theme.export')} ${entry.name}`} onClick={() => {
+                    effects.downloadText(`${entry.name}.theme.json`, JSON.stringify({ name: entry.name, spec: entry.spec }, null, 2))
+                  }}>{t('member.theme.export')}</Button>
+                  <Button size="sm" aria-label={`${t('member.theme.delete')} ${entry.name}`} onClick={() => { setRemoving(entry.custom) }}>{t('member.theme.delete')}</Button>
+                </>}
+              </span>
+            </li>))}
+        </ul>
+      </section>
+      <section className={css.group} aria-label={t('member.typography')}>
+        <h3>{t('member.typography')}</h3>
+        <div className={css.row}><span>{t('member.typography.uiFont')}</span>
+          {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => { change({ typography: { uiFont } }) })}</div>
+        <label className={css.row}><span>{t('member.typography.codeFont')}</span>
+          <input className={css.text} type="text" defaultValue={a.typography.codeFont} key={a.typography.codeFont} spellCheck={false}
+            placeholder={t('member.typography.codeFont.placeholder')} aria-label={t('member.typography.codeFont')}
+            onBlur={(event) => {
+              if (event.target.value !== a.typography.codeFont) change({ typography: { codeFont: event.target.value } })
+            }} /></label>
+        <label className={css.row}><span>{t('member.typography.baseSize')}</span>
+          <span className={css.range}>
+            <input type="range" min={BASE_SIZE_MIN} max={BASE_SIZE_MAX} step={1} value={a.typography.baseSize} aria-label={t('member.typography.baseSize')}
+              onChange={(event) => { change({ typography: { baseSize: Number(event.target.value) } }) }} />
+            <output>{a.typography.baseSize} px</output>
+          </span></label>
+        <div className={css.row}><span>{t('member.typography.lineSpacing')}</span>
+          {choice('typography.lineSpacing', a.typography.lineSpacing, LINE_SPACINGS, l => t(`member.typography.line.${l}`), (lineSpacing) => { change({ typography: { lineSpacing } }) })}</div>
+      </section>
+      <section className={css.group}>
+        <div className={css.row}><span>{t('member.density')}</span>
+          {choice('density', a.density, APPEARANCE_DENSITIES, d => t(`member.density.${d}`), (density) => { change({ density }) })}</div>
+        <div className={css.row}><span>{t('member.message')}</span>
+          {choice('message', a.messageDisplay, MESSAGE_DISPLAYS, m => t(`member.message.${m}`), (messageDisplay) => { change({ messageDisplay }) })}</div>
+      </section>
+      <section className={css.group}>
+        <div className={css.row}><span>{t('member.shape')}</span>
+          {choice('shape', a.shape, SHAPES, s => t(`member.shape.${s}`), (shape) => { change({ shape }) })}</div>
+        <div className={css.row}><span>{t('member.motion')}</span>
+          {choice('motion', a.motion, MOTIONS, m => t(`member.motion.${m}`), (motion) => { change({ motion }) })}</div>
+        {effects.translucentSidebar && <div className={css.row}>
+          <div><span>{t('member.translucent')}</span><p>{t('member.translucent.description')}</p></div>
+          <Switch checked={a.translucentSidebar} label={t('member.translucent')} onChange={(translucentSidebar) => { change({ translucentSidebar }) }} />
+        </div>}
+      </section>
+      <div className={css.footer}>
+        <Button onClick={() => { setResetting(true) }}>{t('member.reset')}</Button>
+      </div>
+      {builder !== undefined && <ThemeBuilder t={t}
+        editing={builder.id === undefined ? undefined : { id: builder.id }} initialName={builder.name}
+        initialSpec={builder.spec} takenNames={takenNames(builder.id)}
+        onSave={(name, spec) => save(builder.id, name, spec)} onClose={() => { setBuilder(undefined) }} />}
+      {importing && <ImportTheme t={t} takenNames={takenNames()} onSave={(name, spec) => save(undefined, name, spec)}
+        onClose={() => { setImporting(false) }} />}
+      {removing !== undefined && <Confirm t={t} title={t('member.delete.title', { name: removing.name })}
+        body={usedSlots(removing) === '' ? t('member.delete.plain') : t('member.delete.inUse', { slots: usedSlots(removing) })}
+        action={t('member.delete.confirm')} onClose={() => { setRemoving(undefined) }}
+        onConfirm={() => { void service.deleteTheme(removing.id) }} />}
+      {resetting && <Confirm t={t} title={t('member.reset.confirmTitle')} body={t('member.reset.confirmBody')} action={t('member.reset.confirm')}
+        onClose={() => { setResetting(false) }} onConfirm={() => { void service.reset() }} />}
+    </div>
+  )
+}
+
+/** Props of {@link Confirm}. */
+interface ConfirmProps {
+  t: T
+  title: string
+  body: string
+  action: string
+  onClose: () => void
+  onConfirm: () => void
+}
+
+/** Two-button confirmation dialog. */
+function Confirm({ t, title, body, action, onClose, onConfirm }: ConfirmProps) {
+  return (
+    <Modal open onClose={onClose} title={title} closeLabel={t('member.builder.cancel')}
+      footer={<>
+        <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
+        <Button variant="primary" onClick={() => { onConfirm(); onClose() }}>{action}</Button>
+      </>}>
+      <p className={css.body}>{body}</p>
+    </Modal>
+  )
+}
+
+export type { AppearancePrefs }

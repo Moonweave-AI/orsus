@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { appearancePresentation, DEFAULT_APPEARANCE, normalizeAppearance } from '../src/member-appearance.ts'
+import { memberPreferencesDomain } from '@moonweaveai/dsh-member-preferences'
+import { DEFAULT_PROFILE } from '@moonweaveai/dsh-member-preferences'
+
+describe('normalizeAppearance', () => {
+  it('fills defaults for missing, invalid, and out-of-range values', () => {
+    expect(normalizeAppearance(undefined)).toEqual(DEFAULT_APPEARANCE)
+    expect(normalizeAppearance({ mode: 'sepia', typography: { baseSize: 99, uiFont: 'x' }, density: 3, lightThemeId: '' })).toEqual(DEFAULT_APPEARANCE)
+    expect(normalizeAppearance({ mode: 'dark', lightThemeId: 'paper', darkThemeId: 'onyx', typography: { uiFont: 'serif', codeFont: 'Fira Code', baseSize: 16, lineSpacing: 'compact' },
+      density: 'compact', messageDisplay: 'compact', shape: 'round', motion: 'on', translucentSidebar: true }))
+      .toMatchObject({ mode: 'dark', darkThemeId: 'onyx', typography: { baseSize: 16, codeFont: 'Fira Code' }, shape: 'round', translucentSidebar: true })
+    expect(normalizeAppearance({ typography: 'x' }).typography.baseSize).toBe(14)
+  })
+
+  it('agrees with the Host defaults and domain schema on the shared fields', () => {
+    for (const key of Object.keys(DEFAULT_APPEARANCE) as (keyof typeof DEFAULT_APPEARANCE)[]) {
+      expect(DEFAULT_PROFILE.appearance[key]).toEqual(DEFAULT_APPEARANCE[key])
+    }
+    expect(memberPreferencesDomain.tables.profiles.valueSchema.safeParse({ ...DEFAULT_PROFILE, appearance: { ...DEFAULT_PROFILE.appearance, ...normalizeAppearance({ shape: 'sharp' }) }, revision: 1 }).success).toBe(true)
+  })
+})
+
+describe('appearancePresentation', () => {
+  it('leaves defaults to the stylesheets', () => {
+    const { tokens, attributes } = appearancePresentation(DEFAULT_APPEARANCE, false)
+    expect(Object.keys(tokens)).toEqual(['--dsh-content-font-size'])
+    expect(attributes).toEqual({ 'data-density': 'default', 'data-message-display': 'cozy', 'data-reduce-motion': 'false', 'data-translucent-sidebar': 'false' })
+  })
+
+  it('maps shape, typography, and motion to tokens', () => {
+    const prefs = normalizeAppearance({ shape: 'sharp', motion: 'system', typography: { uiFont: 'serif', codeFont: ' Fira Code ', baseSize: 17, lineSpacing: 'compact' } })
+    const { tokens, attributes } = appearancePresentation(prefs, true)
+    expect(tokens).toMatchObject({ '--dsw-radius-8': '4px', '--dsh-content-font-size': '17px', '--dsw-leading-14': '20px', '--dsw-dur-move': '1ms', '--dsw-press-scale': '1', '--dsh-font-family-code': ' Fira Code '.trim() })
+    expect(tokens['--dsh-font-family-text']).toContain('serif')
+    expect(attributes['data-reduce-motion']).toBe('true')
+    expect(appearancePresentation(normalizeAppearance({ shape: 'round', motion: 'off' }), true).tokens['--dsw-radius-12']).toBe('18px')
+    expect(appearancePresentation(normalizeAppearance({ typography: { uiFont: 'system' } }), false).tokens['--dsh-font-family-text']).toContain('system-ui')
+  })
+})

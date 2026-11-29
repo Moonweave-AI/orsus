@@ -78,6 +78,7 @@
     "@moonweaveai/dsh-goal": "workspace:*",
     "@moonweaveai/dsh-host-plugin-inventory": "workspace:*",
     "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/dsh-member-preferences": "workspace:*",
     "@moonweaveai/dsh-message-feedback": "workspace:*",
     "@moonweaveai/dsh-permission-presets": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
