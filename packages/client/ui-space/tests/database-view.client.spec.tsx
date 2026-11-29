@@ -11,7 +11,7 @@ import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
-import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
+import { databaseSystemFields, STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/dsh-space/types'
 import DataTree from '@moonweaveai/dsh-data-tree'
 import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
@@ -1682,7 +1682,7 @@ it('orders unassigned rows first by assignee, clears a control to none and toggl
     sortPropertyId: null, groupPropertyId: reading })
   await act(async () => { host.refresh() })
   expect(screen.getAllByRole('cell', { name: en['database.emptyValue'] }).find(cell => cell.hasAttribute('colspan'))?.getAttribute('colspan'))
-    .toBe(String(2 + 4))
+    .toBe(String(2 + 4 + Object.keys(STANDARD_TASK_PROPERTY_IDS).length))
 })
 
 it('applies a control change to the saved view even when the page lists no views', async () => {
