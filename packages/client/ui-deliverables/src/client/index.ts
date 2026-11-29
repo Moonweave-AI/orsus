@@ -18,6 +18,9 @@ import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/dsh-client-ui-commands/client'
+import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { changesReviewAddress } from '../changes.ts'
 import { ChangesDiffStore } from './changes-diff.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
@@ -25,6 +28,8 @@ import { PresentedOpenController } from './present-open.ts'
 import { PresentRow } from './PresentRow.tsx'
 import { DeliverablesTail, type DeliverablesInjected } from './Deliverables.tsx'
 import { ReviewTab, type ReviewInjected } from './ReviewTab.tsx'
+import { SessionToolsTab, type SessionToolsApi, type SessionToolsInjected } from './SessionToolsTab.tsx'
+import { SESSION_TOOLS_ID, sessionToolsAddress, sessionToolsDefinition } from './session-tools.ts'
 import { CHANGES_REVIEW_ID, changesReviewDefinition } from './review-definition.ts'
 import { createReviewStore } from './review-store.ts'
 import { en, NS, zh, type DeliverablesKey } from './locales.ts'
@@ -40,7 +45,9 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /** Required services for the tail-slot and tab-type registrations and their dictionaries. */
-export const inject = ['slots', 'locale', 'uiConversation', 'remote', 'remote.session', 'sidebarRightTabs', 'sidebarRight', 'configForms']
+export const inject = [
+  'slots', 'locale', 'uiConversation', 'remote', 'remote.session', 'sidebarRightTabs', 'sidebarRight', 'configForms', 'sessions', 'uiWorkspace',
+]
 
 /**
  * Client plugin body: register the dictionaries, the turn-tail entry, and the comparison tab type.
@@ -98,6 +105,48 @@ export function apply(ctx: ClientContext): void {
     },
     ReviewTab,
   )), 'ui-deliverables: changes-review body')
+  ctx.effect(() => ctx.sidebarRightTabs.register(sessionToolsDefinition(t)), 'ui-deliverables: session-tools type')
+  const api: SessionToolsApi = {
+    restorePoints: sessionId => ctx.remote.session.restorePoints({ sessionId }),
+    restore: (sessionId, point) => ctx.remote.session.restore({ sessionId, point }),
+    artifacts: sessionId => ctx.remote.session.artifacts({ sessionId }),
+    sideChat: (sessionId, sideChatId, text) => ctx.remote.session.sideChat({
+      sessionId, text, ...sideChatId === undefined ? {} : { sideChatId },
+    }),
+    closeSideChat: sideChatId => ctx.remote.session.closeSideChat({ sideChatId }),
+    branch: async (sessionId, atSeq) => {
+      // A failed fork leaves the source view unchanged, as the footer branch action does.
+      try {
+        const child = await ctx.sessions.fork({ sessionId, ...atSeq === undefined ? {} : { atSeq }, increaseTitle: true })
+        ctx.uiWorkspace.openSession(child)
+      } catch (error: unknown) {
+        ctx.logger.warn('Branch from a restore point failed', error)
+      }
+    },
+  }
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+    {
+      name: 'sidebar.right.pane.tab', key: SESSION_TOOLS_ID, locale: NS,
+      inject: (): SessionToolsInjected => ({ api }),
+    },
+    SessionToolsTab,
+  )), 'ui-deliverables: session-tools body')
+  const commands = [
+    { name: 'restore-points', view: 'restore', copy: 'restore' },
+    { name: 'artifacts', view: 'artifacts', copy: 'artifacts' },
+    { name: 'side-chat', view: 'chat', copy: 'side' },
+  ] as const
+  ctx.inject(['commandUi'], (scope: ClientContext) => {
+    for (const { name, view, copy } of commands) {
+      scope.effect(() => scope.commandUi.register({
+        name,
+        label: () => t(`command.${copy}.label`),
+        description: () => t(`command.${copy}.description`),
+        available: () => true,
+        ui: { kind: 'action', run: (session) => { ctx.sidebarRight.openResource(sessionToolsAddress(session.sessionId, view)) } },
+      }), `ui-deliverables: /${name} command`)
+    }
+  })
   // The prose side of the same vocabulary: the chat view reaches this face
   // via ctx.get, so its absence — this plugin composed out — is the off state.
   const mentions: ChatFileMentions = {

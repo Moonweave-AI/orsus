@@ -265,6 +265,8 @@ export class DiscoverController {
       ...query.text.trim() === '' ? {} : { text: query.text },
       ...query.category === null ? {} : { category: query.category },
       ...query.labels.length === 0 ? {} : { labels: query.labels },
+      ...query.trust === undefined || query.trust.length === 0 ? {} : { trust: query.trust },
+      ...query.hideRisks === undefined || query.hideRisks.length === 0 ? {} : { hideRisks: query.hideRisks },
       sort: query.sort, offset, limit, ...fetchedAt === undefined ? {} : { fetchedAt }, ...refresh ? { refresh: true } : {},
     })
   }

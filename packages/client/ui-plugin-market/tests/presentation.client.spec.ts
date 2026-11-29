@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MarketListingEntry, MarketListingVersion } from '@moonweaveai/dsh-api-remotes/client'
 import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
-import { declaredQuery, displayDeclarations, indexLabel, INITIAL_QUERY, presentedVersion, sourceFacts, withText } from '../src/client/presentation.ts'
+import { declaredQuery, displayDeclarations, flipped, indexLabel, INITIAL_QUERY, presentedVersion, sourceFacts, withText } from '../src/client/presentation.ts'
 
 const resolveText = (text: LocalizedText): string => typeof text === 'string' ? text : text.zh ?? text.en
 
@@ -78,5 +78,13 @@ describe('indexLabel', () => {
     expect(indexLabel({ url: 'https://a.example/i.json', title: { en: 'A', zh: '甲' } }, resolveText)).toBe('甲')
     expect(indexLabel({ url: 'https://a.example/i.json' }, resolveText)).toBe('a.example')
     expect(indexLabel({ url: 'https://[' }, resolveText)).toBe('https://[')
+  })
+})
+
+describe('flipped', () => {
+  it('adds a missing choice, removes a present one, and treats no list as empty', () => {
+    expect(flipped(undefined, 'a')).toEqual(['a'])
+    expect(flipped(['a'], 'b')).toEqual(['a', 'b'])
+    expect(flipped(['a', 'b'], 'a')).toEqual(['b'])
   })
 })

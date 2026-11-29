@@ -9,7 +9,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-cli
 import type { MarketCompatibility, MarketListingEntry, MarketListingVersion, MarketSearchResult, MarketSort } from '@moonweaveai/dsh-api-remotes/client'
 import type { DiscoverFace, DiscoverState, ListingFailure, ListingState, SourceFailure } from './market-store.ts'
 import {
-  displayDeclarations, indexLabel, presentedVersion, sourceFacts, withText, type DiscoverQuery, type SourceFact,
+  displayDeclarations, flipped, indexLabel, presentedVersion, RISK_TAGS, sourceFacts, withText, type DiscoverQuery, type SourceFact,
 } from './presentation.ts'
 import css from './DiscoverSection.module.css'
 
@@ -39,6 +39,45 @@ const FACT_KEYS = {
   commit: 'factCommit',
   directory: 'factDirectory',
 } as const satisfies Record<SourceFact['kind'], string>
+
+const TRUST_TONES = { verified: 'success', unsigned: 'neutral', 'unknown-publisher': 'warning', invalid: 'danger' } as const satisfies
+  Record<MarketListingVersion['trust'], string>
+
+const TRUST_KEYS = {
+  verified: 'trustVerified', unsigned: 'trustUnsigned', 'unknown-publisher': 'trustUnknown', invalid: 'trustInvalid',
+} as const satisfies Record<MarketListingVersion['trust'], string>
+
+const TRUST_NOTE_KEYS = {
+  verified: 'trustVerifiedNote', unsigned: 'trustUnsignedNote', 'unknown-publisher': 'trustUnknownNote', invalid: 'trustInvalidNote',
+} as const satisfies Record<MarketListingVersion['trust'], string>
+
+const RISK_KEYS = {
+  writes: 'riskWrites', network: 'riskNetwork', secrets: 'riskSecrets', 'external-data': 'riskExternalData',
+} as const satisfies Record<MarketListingVersion['riskTags'][number], string>
+
+const HIDE_KEYS = {
+  writes: 'hideWrites', network: 'hideNetwork', secrets: 'hideSecrets', 'external-data': 'hideExternalData',
+} as const satisfies Record<MarketListingVersion['riskTags'][number], string>
+
+/** The trust result of a version as a badge; an unsigned version shows none in a list, where silence is the common case. */
+function TrustBadge({ version, t, always = false }: {
+  readonly version: MarketListingVersion
+  readonly t: Translate
+  readonly always?: boolean
+}): ReactNode {
+  if (version.trust === 'unsigned' && !always) return null
+  return <span data-market-trust={version.trust}><Tag tone={TRUST_TONES[version.trust]}>{t(TRUST_KEYS[version.trust])}</Tag></span>
+}
+
+/** The risk tags of a verified version. */
+function RiskTags({ version, t }: { readonly version: MarketListingVersion; readonly t: Translate }): ReactNode {
+  return <>{version.riskTags.map(tag => <span key={tag} data-market-risk={tag}><Tag tone="warning">{t(RISK_KEYS[tag])}</Tag></span>)}</>
+}
+
+/** Whether installation is refused outright: the declared permissions carry a signature that does not verify. */
+function refusedBySignature(version: MarketListingVersion): boolean {
+  return version.trust === 'invalid'
+}
 
 function MarketIcon({ src, size }: { readonly src: string | undefined; readonly size: number }): ReactNode {
   const [failed, setFailed] = useState<string>()
@@ -74,6 +113,24 @@ function installable(compatibility: MarketCompatibility): boolean {
   return compatibility.compatible || compatibility.exempted
 }
 
+/** The permissions one version declares, with what to make of them. */
+function PermissionFacts({ version, t }: { readonly version: MarketListingVersion; readonly t: Translate }): ReactNode {
+  const { permissions } = version
+  return (
+    <>
+      <p className={css.detailDescription} data-market-trust-note={version.trust}>{t(TRUST_NOTE_KEYS[version.trust])}</p>
+      {permissions === undefined ? null : (
+        <dl className={css.facts}>
+          <div><dt>{t('permEffect')}</dt><dd>{t(permissions.effect === 'write' ? 'permWrite' : 'permRead')}</dd></div>
+          <div><dt>{t('permDomains')}</dt><dd>{permissions.domains.length === 0 ? t('permNone') : permissions.domains.join(', ')}</dd></div>
+          <div><dt>{t('permDestinations')}</dt><dd>{permissions.dataDestinations.length === 0 ? t('permNone') : permissions.dataDestinations.join(', ')}</dd></div>
+          <div><dt>{t('permSecrets')}</dt><dd>{t(permissions.secrets ? 'permYes' : 'permNo')}</dd></div>
+        </dl>
+      )}
+    </>
+  )
+}
+
 function formatDate(timestamp: number, language: string, style: 'medium' | 'long'): string {
   return new Intl.DateTimeFormat(language, { dateStyle: style }).format(new Date(timestamp * 1000))
 }
@@ -96,6 +153,15 @@ function EntryAction({ entry, title, t, onInstall, onOpenInstalled, prominent = 
     )
   }
   const version = presentedVersion(entry)
+  if (refusedBySignature(version)) {
+    return (
+      <Tooltip label={t('trustInvalidNote')} side="bottom" portal delayMs={300}>
+        <Button variant="outline" size="sm" className={css.blocked} aria-disabled="true" aria-label={t('installTitle', { name: title })}>
+          {t('install')}
+        </Button>
+      </Tooltip>
+    )
+  }
   if (!version.compatibility.compatible && !version.compatibility.exempted) {
     return (
       <Tooltip label={t('noCompatibleVersion', { runtime: version.compatibility.runtimeVersion })} side="bottom" portal delayMs={300}>
@@ -129,6 +195,8 @@ function EntryCard({ entry, t, face, category, onOpen, onInstall, onOpenInstalle
           <button type="button" className={css.cardOpen} aria-label={t('openEntry', { name: title })} onClick={onOpen}>{title}</button>
           <Tag tone="neutral">{version.version}</Tag>
           {category === undefined ? null : <Tag tone="neutral">{category}</Tag>}
+          <TrustBadge version={version} t={t} />
+          <RiskTags version={version} t={t} />
         </div>
         {entry.description === undefined ? null : <span className={css.description}>{face.resolveText(entry.description)}</span>}
       </div>
@@ -151,7 +219,7 @@ function VersionRow({ entry, version, title, t, language, onInstall }: {
 }): ReactNode {
   const current = entry.installation.installedVersion === version.version
   // DSH ships a provided bundle; the market cannot replace it.
-  const offered = !current && entry.installation.status !== 'provided' && installable(version.compatibility)
+  const offered = !current && entry.installation.status !== 'provided' && installable(version.compatibility) && !refusedBySignature(version)
   const { compatibility } = version
   return (
     <li className={css.versionRow} data-market-version={version.version}>
@@ -161,6 +229,7 @@ function VersionRow({ entry, version, title, t, language, onInstall }: {
           {version.version === entry.defaultVersion ? <Tag tone="info">{t('versionDefault')}</Tag> : null}
           {version.version.split('+')[0]?.includes('-') === true ? <Tag tone="neutral">{t('versionPrerelease')}</Tag> : null}
           {current ? <Tag tone="success">{t('versionInstalled')}</Tag> : null}
+          <TrustBadge version={version} t={t} />
           {compatibility.compatible ? null : <Tag tone="warning">{t(compatibility.exempted ? 'versionExempted' : 'versionIncompatible')}</Tag>}
         </div>
         <span className={css.meta}>
@@ -230,6 +299,8 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
         )}
         <section className={css.detailSection}>
           <h4 className={css.sectionTitle}>{t('detailPermissions')}</h4>
+          <div className={css.tags}><TrustBadge version={version} t={t} always /><RiskTags version={version} t={t} /></div>
+          <PermissionFacts version={version} t={t} />
           <p className={css.detailDescription}>{t('detailPermissionScope')}</p>
         </section>
         <section className={css.detailSection}>
@@ -335,7 +406,7 @@ function ConfirmDialog({ choice, t, face, onCancel, onConfirm }: {
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>
-          <Button variant="primary" autoFocus onClick={() => { onConfirm(choice) }}>{t('install')}</Button>
+          <Button variant="primary" autoFocus disabled={refusedBySignature(version)} onClick={() => { onConfirm(choice) }}>{t('install')}</Button>
         </>
       )}>
       <div className={css.dialogBody}>
@@ -352,6 +423,8 @@ function ConfirmDialog({ choice, t, face, onCancel, onConfirm }: {
             <div key={fact.kind}><dt>{t(FACT_KEYS[fact.kind])}</dt><dd><code>{fact.value}</code></dd></div>
           ))}
         </dl>
+        <div className={css.tags}><TrustBadge version={version} t={t} always /><RiskTags version={version} t={t} /></div>
+        <PermissionFacts version={version} t={t} />
         {version.compatibility.compatible ? null : (
           <p className={css.notice} role="note"><IconWarningOutlineRegular size={14} aria-hidden="true" /><span>{t('exempted')}</span></p>
         )}
@@ -370,7 +443,7 @@ function ListSkeleton({ label }: { readonly label: string }): ReactNode {
 }
 
 /** The toolbar menu that is open; at most one is. */
-type OpenMenu = 'market' | 'sort' | 'filter' | null
+type OpenMenu = 'market' | 'sort' | 'filter' | 'safety' | null
 
 /** The sort menu id of a sort. */
 function sortMenuId(sort: MarketSort): string {
@@ -380,6 +453,7 @@ function sortMenuId(sort: MarketSort): string {
 /** Whether a query selects every plugin of the index. */
 function unfiltered(query: DiscoverQuery): boolean {
   return query.text.trim() === '' && query.category === null && query.labels.length === 0
+    && (query.trust ?? []).length === 0 && (query.hideRisks ?? []).length === 0
 }
 
 function Browser({ state, listing, t, face, language, onInstall, openPackage, installedBundle, choosing }: {
@@ -447,6 +521,8 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage, in
   }
   const toggleMenu = (name: Exclude<OpenMenu, null>): void => { setMenu(menu === name ? null : name) }
   const busy = listing.status === 'loading' && value !== null
+  const trustChoices = query.trust ?? []
+  const riskChoices = query.hideRisks ?? []
   return (
     <>
       <div className={css.browserContent} aria-hidden={openEntry !== undefined || choosing || undefined}>
@@ -482,6 +558,23 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage, in
                 </Button>
               )} />
           )}
+          <Menu open={menu === 'safety'} onClose={() => { setMenu(null) }} portal autoFocus align="end"
+            selectedIds={[...trustChoices.map(id => `trust:${id}`), ...riskChoices.map(id => `hide:${id}`)]}
+            items={[
+              { id: 'trust:verified', label: t('onlyVerified') },
+              ...RISK_TAGS.map(tag => ({ id: `hide:${tag}`, label: t(HIDE_KEYS[tag]) })),
+            ]}
+            onSelect={(id) => {
+              if (id === 'trust:verified') face.search({ ...query, trust: flipped(query.trust, 'verified') })
+              else face.search({ ...query, hideRisks: flipped(query.hideRisks, id.slice('hide:'.length) as (typeof RISK_TAGS)[number]) })
+            }}
+            anchor={(
+              <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={menu === 'safety'}
+                icon={<IconWarningOutlineRegular size={13} />} onClick={() => { toggleMenu('safety') }}>
+                {trustChoices.length + riskChoices.length === 0
+                  ? t('safety') : t('safetyCount', { count: String(trustChoices.length + riskChoices.length) })}
+              </Button>
+            )} />
           <Menu open={menu === 'sort'} onClose={() => { setMenu(null) }} portal autoFocus align="end" selectedId={sortMenuId(sort)}
             items={sortOptions}
             {...directed

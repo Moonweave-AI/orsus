@@ -77,6 +77,13 @@ const NO_CONFIG: HostObservable<ConfigLedger> = {
 
 const NO_TABS: HostObservable<readonly PluginTab[]> = { getSnapshot: () => [], subscribe: () => () => {} }
 
+/** What the Host answers for an update that asks for nothing more than the installed version. */
+const UNCHANGED_REVIEW = {
+  status: 'reviewed', name: 'dsh-catalog', installed: {}, target: {}, problems: [],
+  diff: { widened: false, unchanged: true, effectRaised: false, effectLowered: false, domainsAdded: [], domainsRemoved: [],
+    dataDestinationsAdded: [], dataDestinationsRemoved: [], secretsAdded: false, secretsRemoved: false },
+} as const
+
 function bench(overrides: Partial<Record<string, ReturnType<typeof vi.fn>>> = {}, enabled = true) {
   const inventory = { list: overrides.inventory ?? vi.fn(() => Promise.resolve(ok({ entries: [], managementAvailable: true }))) }
   const plugins = {
@@ -92,6 +99,8 @@ function bench(overrides: Partial<Record<string, ReturnType<typeof vi.fn>>> = {}
     removeBundle: vi.fn(() => Promise.resolve(ok(APPLIED))),
     setBundleEnabled: vi.fn(() => Promise.resolve(ok(APPLIED))),
     setPluginEnabled: vi.fn(() => Promise.resolve(ok(APPLIED))),
+    listPluginTools: vi.fn(() => Promise.resolve(ok([]))),
+    reviewUpdate: vi.fn(() => Promise.resolve(ok(UNCHANGED_REVIEW))),
     ...overrides,
   }
   const probe = { fastest: overrides.fastest ?? vi.fn(() => Promise.resolve(ok(null))) }
@@ -2081,4 +2090,97 @@ it('deselects a source bundle whose target is unavailable without starting insta
   face.setEnabled(entry.name, false)
   await vi.waitFor(() => { expect(plugins.setBundleEnabled).toHaveBeenCalledWith(entry.name, false) })
   expect(plugins.installBundle).not.toHaveBeenCalled()
+})
+
+describe('update permission review', () => {
+  const installed: BundleInfo = { ...CATALOG, availability: 'profile', installed: true, version: '1.0.0', enabled: true, removable: true }
+  const WIDENED = { ...UNCHANGED_REVIEW, diff: { ...UNCHANGED_REVIEW.diff, widened: true, unchanged: false, domainsAdded: ['api.example'] },
+    target: { version: '2.0.0', permissions: { effect: 'write', domains: ['api.example'], dataDestinations: [], secrets: false } } } as const
+
+  it('reviews the target before removing anything and starts at once when it asks for nothing more', async () => {
+    const { controller, plugins, face, state } = bench({ listBundles: vi.fn().mockResolvedValue(ok([installed])) })
+    await controller.load()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(plugins.removeBundle).toHaveBeenCalledWith(CATALOG.name) })
+    expect(plugins.reviewUpdate).toHaveBeenCalledWith(CATALOG.installTarget!.spec)
+    expect(plugins.reviewUpdate.mock.invocationCallOrder[0]).toBeLessThan(plugins.removeBundle.mock.invocationCallOrder[0]!)
+    expect(state().updateReview).toBeNull()
+  })
+
+  it('waits for a decision when the update adds permissions, and removes nothing until it is confirmed', async () => {
+    const { controller, plugins, face, state } = bench({
+      listBundles: vi.fn().mockResolvedValue(ok([installed])), reviewUpdate: vi.fn().mockResolvedValue(ok(WIDENED)),
+    })
+    await controller.load()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(state().updateReview).toMatchObject({ phase: 'ready', packageName: CATALOG.name }) })
+    face.update(CATALOG.name)
+    expect(plugins.reviewUpdate).toHaveBeenCalledOnce()
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+    face.cancelUpdate()
+    expect(state().updateReview).toBeNull()
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(state().updateReview).toMatchObject({ phase: 'ready' }) })
+    face.confirmUpdate()
+    expect(state().updateReview).toBeNull()
+    await vi.waitFor(() => { expect(plugins.removeBundle).toHaveBeenCalledWith(CATALOG.name) })
+  })
+
+  it('waits for a decision on a declaration it could not read and on a target it could not review', async () => {
+    const problem = { ...UNCHANGED_REVIEW, problems: ['target: effect must be "read" or "write"'] }
+    const { controller, face, state } = bench({
+      listBundles: vi.fn().mockResolvedValue(ok([installed])),
+      reviewUpdate: vi.fn().mockResolvedValueOnce(ok(problem)).mockResolvedValueOnce(ok({ status: 'refused', reason: 'offline', problem: 'network' })),
+    })
+    await controller.load()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(state().updateReview).toMatchObject({ phase: 'ready', review: { problems: problem.problems } }) })
+    face.cancelUpdate()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(state().updateReview).toMatchObject({ phase: 'ready', review: { status: 'refused' } }) })
+  })
+
+  it('reports a review the Host could not answer and drops one cancelled while it was read', async () => {
+    const pending = deferred<ReturnType<typeof ok>>()
+    const { controller, plugins, face, state } = bench({
+      listBundles: vi.fn().mockResolvedValue(ok([installed])),
+      reviewUpdate: vi.fn().mockResolvedValueOnce(refused('ERR_REMOTE', 'connection lost')).mockReturnValueOnce(pending.promise),
+    })
+    await controller.load()
+    face.update(CATALOG.name)
+    await vi.waitFor(() => { expect(state().updateReview).toEqual({ packageName: CATALOG.name, phase: 'failed' }) })
+    face.cancelUpdate()
+    face.update(CATALOG.name)
+    expect(state().updateReview).toEqual({ packageName: CATALOG.name, phase: 'reading' })
+    face.cancelUpdate()
+    pending.resolve(ok(WIDENED))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(state().updateReview).toBeNull()
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+  })
+
+  it('ignores a confirmation whose package is gone', async () => {
+    const { controller, plugins, face } = bench({ listBundles: vi.fn().mockResolvedValue(ok([installed])) })
+    await controller.load()
+    face.confirmUpdate()
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+  })
+})
+
+it('reads the registered tools with the packages and shows none when the tool read fails', async () => {
+  const tools = [{ name: 'fetch', description: 'Fetch', effect: 'read', plugin: 'extra' }]
+  const first = bench({ listPluginTools: vi.fn().mockResolvedValue(ok(tools)) })
+  await first.controller.load()
+  expect(first.state().tools).toEqual(tools)
+  const second = bench({ listPluginTools: vi.fn().mockResolvedValue(refused('ERR_REMOTE', 'offline')) })
+  await second.controller.load()
+  expect(second.state()).toMatchObject({ status: 'ready', tools: [] })
+})
+
+it('carries the declared permissions of an installed bundle into its view', () => {
+  const permissions = { effect: 'read' as const, domains: [], dataDestinations: [], secrets: false }
+  expect(packageView({ ...BUNDLE, permissions }, []).permissions).toEqual(permissions)
+  expect(packageView(BUNDLE, [])).not.toHaveProperty('permissions')
 })

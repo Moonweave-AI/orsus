@@ -11,7 +11,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { PluginInstallFailureKind, Registry } from '@moonweaveai/dsh-api-remotes/client'
+import type { PluginInstallFailureKind, PluginToolInfo, Registry } from '@moonweaveai/dsh-api-remotes/client'
 import {
   Button, IconCheckCircleFillRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineMedium,
   IconChevronRightOutlineRegular, IconCloseOutlineMedium,
@@ -24,6 +24,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
 import { PluginDetailSheet } from './PluginDetailSheet.tsx'
+import { InsightSections, UpdateReviewDialog } from './PackageInsights.tsx'
 import { INSTALLED_TAB, type createNavigationStore } from './navigation-store.ts'
 import { rowConfigKey, type OfficialItem } from './config-ledger.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, type PluginManagerLocaleKey } from './locales.ts'
@@ -710,9 +711,10 @@ function RowDetail({ pkg, row, t, resolveText, onBack, renderSlot, form }: {
  * the sheet footer ({@link PackageActions}).
  */
 function PackageDetail({
-  pkg, t, resolveText, busy, rowBusy, configured, configure, renderSlot, inventoryFailure, onSetEnabled, onSetRowEnabled,
+  pkg, t, resolveText, busy, rowBusy, configured, configure, renderSlot, inventoryFailure, tools, onSetEnabled, onSetRowEnabled,
 }: {
   readonly pkg: PackageView
+  readonly tools: readonly PluginToolInfo[]
   readonly t: Translate
   readonly resolveText: ResolveText
   readonly busy: boolean
@@ -776,6 +778,7 @@ function PackageDetail({
           toggle={pkg.enabled ? { busy: row => busy || rowBusy(row), onSetEnabled: onSetRowEnabled } : undefined}
           configure={configure}
         />)}
+        <InsightSections pkg={pkg} tools={tools} t={t} />
         <SourceSection pkg={pkg} t={t} />
         {renderSlot('plugins.detail.section', { subject })}
       </div>
@@ -847,6 +850,7 @@ function terminalLabels(t: Translate): TerminalBlockLabels {
 /** The sentence under the field for a spec the check refused. */
 const INPUT_PROBLEM_KEYS = {
   'invalid-spec': 'installProblemInvalid',
+  'invalid-signature': 'installProblemInvalidSignature',
   'already-installed': 'installProblemInstalled',
   'shipped': 'installProblemShipped',
   'not-found': 'installProblemNotFound',
@@ -1745,6 +1749,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
               resolveText={resolveText}
               busy={packageBusy(openPkg)}
               inventoryFailure={inventoryFailure}
+              tools={state.tools}
               rowBusy={row => row.entryId !== undefined && state.busy.includes(rowKey(row.entryId))}
               configured={ledger.bundles.has(openPkg.name)}
               configure={configure(openPkg)}
@@ -1884,6 +1889,23 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
         onChangeRegistry={props.changeRegistry}
         onUseGithubMirror={props.useGithubMirror}
       />
+      {state.updateReview === null
+        ? null
+        : (
+          <UpdateReviewDialog
+            review={state.updateReview}
+            name={packageText(
+              state.packages.find(pkg => pkg.name === state.updateReview?.packageName) ?? { name: state.updateReview.packageName },
+              resolveText,
+            ).title}
+            t={t}
+            onConfirm={() => {
+              props.confirmUpdate()
+              closeDetail()
+            }}
+            onCancel={props.cancelUpdate}
+          />
+        )}
       {state.confirm === null
         ? null
         : (
