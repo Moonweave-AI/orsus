@@ -11,7 +11,9 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 // Type-only: pulls the Session root standard-props merge.
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type { SidebarPanelMetadata, SidebarRootInjected } from './contract/slots.ts'
+import type { SidebarPanelMetadata, SidebarPlacesInjected, SidebarRootInjected } from './contract/slots.ts'
+import { createPlaces } from './places.ts'
+import { FavoritesSection, RecentSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
@@ -20,7 +22,7 @@ import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
   SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps, SidebarFooterActionOwnerProps,
-  SidebarPanelIconOwnerProps, SidebarPanelMetadata,
+  SidebarPanelIconOwnerProps, SidebarPanelMetadata, SidebarPlacesInjected,
   SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from './contract/slots.ts'
 export type { SidebarKey } from './locales.ts'
@@ -115,6 +117,29 @@ export function apply(ctx: ClientContext): void {
     },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog },
   })
+  const placesController = createPlaces(typeof window === 'undefined' ? undefined : window.localStorage)
+  const activePlace: SidebarPlacesInjected['activePlace'] = (panel) => {
+    const metadata = panel === null ? undefined : panels.getSnapshot().find(entry => entry.id === panel)
+    return metadata === undefined ? undefined : { panel: metadata.id, label: metadata.label }
+  }
+  ctx.effect(() => ctx.layout.panelInfo.subscribe(() => {
+    const place = activePlace(ctx.layout.panelInfo.getSnapshot().activePanelId)
+    if (place !== undefined && place.panel !== 'home') placesController.record(place)
+  }), 'ui-sidebar: recent places')
+  const placesProps = (): SidebarPlacesInjected => ({
+    openPlace: selectPanel,
+    activePlace,
+    togglePin: placesController.togglePin,
+    unpin: placesController.unpin,
+    clearRecent: placesController.clearRecent,
+    hooks: { places: placesController.places, panels, panelInfo: ctx.layout.panelInfo },
+  })
+  ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
+    name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
+  }, FavoritesSection))
+  ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
+    name: 'sidebar.navigation', id: 'recent', order: 1000, locale: NS, inject: placesProps,
+  }, RecentSection))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',
