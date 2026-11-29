@@ -866,6 +866,22 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('usageReport') async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport>
 
 /**
+ * Total the stored Session logs the caller can see.
+ * @param _request - reserved empty request.
+ * @param signal - cancellation for the persistence listing.
+ * @returns Session, event, and byte counts and the oldest creation time.
+ */
+@Remote('storageUsage') storageUsage(_request: Record<string, never>, signal: AbortSignal): Promise<SessionStorageUsageValue>
+
+/**
+ * Preview or remove stored Sessions idle for a number of days. A removal is permanent and owner-only.
+ * @param request - idle days, preview flag, and for a removal the previewed Session count.
+ * @param signal - cancellation for the selection and between removals.
+ * @returns the selection and how many Sessions were removed.
+ */
+@Remote('prune') prune(request: SessionPruneRequest, signal: AbortSignal): Promise<SessionPruneValue>
+
+/**
  * Read all visible Session rows without resuming an Agent.
  * @param _request - reserved empty list request.
  * @param signal - cancellation for persistence reads and summary generation.
@@ -971,6 +987,55 @@ async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, sig
  * @returns the new Session identity.
  */
 @Remote('fork') fork(request: SessionForkRequest): Promise<SessionForkValue>
+
+/**
+ * List the restore points a Session's log announces and whether this Host can still restore each one.
+ * @param request - Session identity.
+ * @returns the points in log order.
+ */
+@Remote('restorePoints') restorePoints(request: SessionRestorePointsRequest): Promise<SessionRestorePointsValue>
+
+/**
+ * Return a live Session's workspace to a restore point ("revert all"). The call is sensitive: only the owner's
+ * own call, or one carrying an allowed approval request for exactly this point, proceeds. The current state is
+ * saved first as a point of its own, and branching from a point is `fork` at its `cutSeq`.
+ * @param request - Session, restore point, and the approval request id for a non-owner caller.
+ * @param signal - cancels the restore between files.
+ * @returns the saved point, the audit event, and the file counts.
+ */
+@Remote('restore') restore(request: SessionRestoreRequest, signal: AbortSignal): Promise<SessionRestoreValue>
+
+/**
+ * Index the files a Session's turns handed to the user: presented files and each turn's observed changes.
+ * @param request - Session identity.
+ * @returns the artifacts in turn order and the turns whose changes this Host can no longer list.
+ */
+@Remote('artifacts') artifacts(request: SessionArtifactsRequest): Promise<SessionArtifactsValue>
+
+/**
+ * Read the newest visible messages of a Session without activating its Agent: user and assistant text only,
+ * each cut to a fixed length, with no tool traffic, reasoning, system text, or attachments.
+ * @param request - Session and message budget.
+ * @param signal - cancellation for the persistence read.
+ * @returns the messages, oldest first.
+ */
+@Remote('excerpt') excerpt(request: SessionExcerptRequest, signal: AbortSignal): Promise<SessionExcerptValue>
+
+/**
+ * Ask a side question about a Session's conversation. The first call forks the Session's latest completed turn
+ * into an in-memory Agent that has no tools and writes nothing to the Session or to storage; later calls with
+ * the returned id continue that side chat.
+ * @param request - Session, optional open side chat, and the question.
+ * @param signal - cancellation before the question is admitted.
+ * @returns the side chat id and the answer.
+ */
+@Remote('sideChat') sideChat(request: SessionSideChatRequest, signal: AbortSignal): Promise<SessionSideChatValue>
+
+/**
+ * Discard one side chat and its in-memory conversation.
+ * @param request - side chat to close; an id that is not open is already closed.
+ */
+@Remote('closeSideChat') async closeSideChat(request: SessionCloseSideChatRequest): Promise<void>
 
 /**
  * Admit one prompt after explicitly resuming its Session.

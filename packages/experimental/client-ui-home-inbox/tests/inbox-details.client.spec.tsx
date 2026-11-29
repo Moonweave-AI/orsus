@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Inbox details: the More menu, server-side search past the loaded rows, and wake and expiry times on rows. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { en } from '../src/inbox/locales.ts'
@@ -37,8 +37,12 @@ function scripted(items: readonly InboxRow[], truncated = false, search?: InboxP
 }
 
 describe('More menu', () => {
+  let createObjectUrl: Mock<(blob: Blob) => string>
+  let revokeObjectUrl: Mock<(url: string) => void>
   beforeEach(() => {
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:csv'), revokeObjectURL: vi.fn() }))
+    createObjectUrl = vi.fn((_blob: Blob) => 'blob:csv')
+    revokeObjectUrl = vi.fn((_url: string) => {})
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl }))
   })
 
   it('exports the loaded rows as a CSV file named by day', async () => {
@@ -47,10 +51,10 @@ describe('More menu', () => {
     fireEvent.click(await screen.findByRole('button', { name: en['more.label'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: en['more.export'] }))
     expect(click).toHaveBeenCalledTimes(1)
-    const blob = vi.mocked(URL.createObjectURL).mock.calls[0]?.[0] as Blob
+    const blob = createObjectUrl.mock.calls[0]![0]
     expect(blob.type).toBe('text/csv;charset=utf-8')
     expect(await blob.text()).toContain('a1,approval,Approve the purchase,Analyst,open')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:csv')
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:csv')
   })
 
   it('opens Customize from the menu when the shell provides it', async () => {

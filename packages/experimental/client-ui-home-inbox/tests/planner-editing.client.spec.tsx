@@ -326,6 +326,15 @@ describe('grid pointer commands', () => {
     expect(scripted.place).not.toHaveBeenCalled()
   })
 
+  it('shows a task Estimate in the tray beside the title', async () => {
+    await open(port([], [
+      { id: 'sized', title: 'Sized task', startText: null, endText: null, estimate: 5 },
+      { id: 'plain', title: 'Plain task', startText: null, endText: null },
+    ]))
+    expect(screen.getByText('5 pts')).toBeTruthy()
+    expect(screen.getAllByText(/ pts$/)).toHaveLength(1)
+  })
+
   it('opens a day from its column header', async () => {
     await open(port())
     const headers = screen.getByRole('group', { name: en['schedule.grid'] }).querySelectorAll<HTMLButtonElement>('button[aria-label]')

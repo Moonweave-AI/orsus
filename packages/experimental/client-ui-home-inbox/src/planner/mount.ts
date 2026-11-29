@@ -39,7 +39,7 @@ declare module '@moonweaveai/cordis' {
      * It has no page chrome, keeps its own data load under the current Space access, opens task and milestone
      * previews in the side peek, and follows the product locale and first-weekday setting.
      */
-    uiPlannerCalendar: PlannerCalendar
+    uiPlannerCalendar: (props: PlannerCalendarProps) => ReactElement
   }
 }
 

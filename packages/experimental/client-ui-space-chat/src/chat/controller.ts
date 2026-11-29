@@ -47,6 +47,8 @@ export interface SpaceChatClientConfig {
   workContextMessages: number
   /** Most quoted message text in one work Session draft, in UTF-16 code units. */
   workContextMaxChars: number
+  /** Milliseconds between reads of the agent activity projection while an agent works in the open conversation. */
+  agentStepPollMs: number
 }
 
 /** Plugin configuration after defaults are applied. */
@@ -62,6 +64,7 @@ export interface SpaceChatControllerConfigInput {
     readonly contentMaxChars?: number | null
     readonly workContextMessages?: number | null
     readonly workContextMaxChars?: number | null
+    readonly agentStepPollMs?: number | null
   } | null
 }
 
@@ -73,6 +76,8 @@ export const Config = z.object({
     workContextMessages: z.number().step(1).min(1).max(200).default(20),
     // The ceiling keeps one draft below what a single message to a model can reasonably carry.
     workContextMaxChars: z.number().step(1).min(1).max(64_000).default(16_000),
+    // The projection has no change feed, so the page polls; the floor keeps one open page from flooding the Host.
+    agentStepPollMs: z.number().step(1).min(1000).default(4000),
   }).default({}),
 })
 
@@ -125,6 +130,7 @@ export class SpaceChatController extends TypertRemoteService {
       viewerId: member.principalId,
       maxGroupRecipients: limits.maxGroupRecipients,
       maxHandoffHops: limits.maxHandoffHops,
+      agentStepPollMs: this.config.spaceChat.agentStepPollMs,
       groupRetentionDays: limits.groupRetentionDays,
       deleted: deleted.map((row): ChatDeletedGroupView => ({
         id: row.channel.id, name: row.name,

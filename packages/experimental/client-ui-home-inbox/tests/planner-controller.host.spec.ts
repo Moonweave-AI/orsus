@@ -262,6 +262,25 @@ describe('the view', () => {
     expect((await same.controller.getView(signal())).tasks[0]).toMatchObject({ startText: null, endText: null })
   })
 
+  it('draws a task from its standard Start to its due date and shows the Estimate without reading it as a time', async () => {
+    const { controller } = await fixture({
+      config: { blockStartPropertyId: '', blockEndPropertyId: '' },
+      tasks: [
+        { id: 'ranged', title: 'Ranged', dueAt: END, values: [
+          { propertyId: 'std:task-start', text: START }, { propertyId: 'std:task-estimate', text: '3' }] },
+        { id: 'backwards', title: 'Backwards', dueAt: START, values: [{ propertyId: 'std:task-start', text: END }] },
+        { id: 'no-start', title: 'No start', dueAt: END, values: [{ propertyId: 'std:task-estimate', text: '0' }] },
+        { id: 'bad-estimate', title: 'Bad estimate', values: [{ propertyId: 'std:task-estimate', text: 'many' }] },
+      ],
+    })
+    const tasks = new Map((await controller.getView(signal())).tasks.map(task => [task.id, task]))
+    expect(tasks.get('ranged')).toMatchObject({ start: Date.parse(START), end: Date.parse(END), estimate: 3, startText: null, endText: null })
+    expect(tasks.get('backwards')?.start).toBeUndefined()
+    expect(tasks.get('no-start')?.start).toBeUndefined()
+    expect(tasks.get('no-start')?.estimate).toBeUndefined()
+    expect(tasks.get('bad-estimate')?.estimate).toBeUndefined()
+  })
+
   it('shows an empty role for a resident whose charter names none', async () => {
     const base = resident('roleless')
     const { role: _role, ...charter } = base.charter

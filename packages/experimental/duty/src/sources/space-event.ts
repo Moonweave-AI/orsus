@@ -10,18 +10,19 @@ import { TriggerEventId, type TriggerSource } from '../types.ts'
  * Configuring a reason outside this list fails at construction.
  */
 export const SPACE_CHANGE_REASONS = [
-  'acceptance-association-restored', 'acceptance-baseline', 'agent-deleted', 'agent-directory', 'agent-saved', 'agent-session',
+  'acceptance-association-restored', 'acceptance-baseline', 'access-decided', 'access-requested', 'access-withdrawn',
+  'agent-deleted', 'agent-directory', 'agent-saved', 'agent-session',
   'agent-status-changed', 'audience', 'comment-added', 'comment-answered', 'comment-deleted',
   'comment-edited', 'comment-reply-state', 'comment-resolved', 'cursor', 'formal-plan', 'grant',
   'grant-revoked', 'member', 'member-responsibility', 'member-role', 'mount-attached', 'mount-changed',
   'mount-detached', 'navigation-exclusion', 'notice-resolved', 'page-created', 'page-deleted', 'page-purged', 'page-restored', 'page-trashed',
   'page-updated', 'page-visited', 'preview-rejected', 'project', 'property', 'property-button',
-  'property-copy', 'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added',
+  'property-copy', 'property-definition', 'property-option', 'property-trigger', 'record-execution-prepared', 'reference-added',
   'reference-removed', 'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session',
   'run-stage', 'run-submitted', 'run-work-set-created', 'settings', 'space-archived', 'space-created',
   'space-deleted', 'space-home', 'space-renamed',
-  'space-restored', 'task-agreement', 'task-evidence-adopted', 'task-evidence-selected', 'task-reopened',
-  'task-rework', 'task-transition', 'task-relations', 'team-activity', 'team-dispatch', 'verification-case',
+  'space-restored', 'task-agreement', 'task-attempt-stopped', 'task-bulk', 'task-evidence-adopted', 'task-evidence-selected', 'task-reopened',
+  'task-rework', 'task-transition', 'task-key-prefix', 'task-keys-backfilled', 'task-relations', 'team-activity', 'team-dispatch', 'verification-case',
   'verification-classified', 'view-deleted', 'work-set',
 ] as const
 

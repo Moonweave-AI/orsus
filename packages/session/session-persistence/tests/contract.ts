@@ -577,6 +577,37 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
       }
     })
 
+    it('discard removes a stored session, refuses a live writer, and reports an absent id as false', async () => {
+      const { persistence, dispose, reopen } = await make()
+      try {
+        const m = meta('discarded', '/work')
+        const writer = await persistence.create(m)
+        await writer.append(oneTurnLog())
+        // A live writer is never truncated: the session stays intact.
+        await expect(persistence.discard(m.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+        expect((await persistence.stat(m.id))?.header.id).toBe(m.id)
+        await writer.close()
+
+        expect(await persistence.discard(m.id)).toBe(true)
+        expect(await persistence.stat(m.id)).toBeUndefined()
+        expect((await persistence.list()).some(s => s.header.id === m.id)).toBe(false)
+        await expect(persistence.open(m.id, 'read')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
+        expect(await persistence.discard(m.id)).toBe(false)
+        if (reopen !== undefined) {
+          const other = await reopen()
+          try {
+            expect(await other.persistence.stat(m.id)).toBeUndefined()
+          } finally {
+            await other.dispose()
+          }
+        }
+        // The id is free again.
+        await (await persistence.create(m)).close()
+      } finally {
+        await dispose()
+      }
+    })
+
     it('stat and list agree on stable revisions that change after an append', async () => {
       const { persistence, dispose } = await make()
       try {

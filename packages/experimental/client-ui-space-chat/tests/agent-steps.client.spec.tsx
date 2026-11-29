@@ -2,12 +2,14 @@
 /** The working line follows the activity projection and shows task titles only. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { AgentSteps, STEP_POLL_MS, type ChatActivityPort, type ChatAgentActivity } from '../src/chat/AgentSteps.tsx'
+import { AgentSteps, type ChatActivityPort, type ChatAgentActivity } from '../src/chat/AgentSteps.tsx'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
+const STEP_POLL_MS = 4000
+
 function show(activity: ChatActivityPort | undefined, ids = ['a1']) {
-  render(<AgentSteps activity={activity} residentIds={ids}>
+  render(<AgentSteps activity={activity} intervalMs={STEP_POLL_MS} residentIds={ids}>
     {steps => <p data-testid="out">{[...steps].map(([id, title]) => `${id}:${title}`).join('|')}</p>}
   </AgentSteps>)
 }

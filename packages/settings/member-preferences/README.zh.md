@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 `dsh-member-preferences` 在 `member_preferences` 存储域中为每个成员键保存一条偏好记录。每次写入都带上调用方读取时的版本号；版本过期时以 `conflict` 失败，页面重新读取而不是覆盖。变更会发出 `member-preferences/changed`。
 
@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [源码地图](#source-map)
+- [开发备注](#dev-note)
 
 -----
 
@@ -35,5 +36,15 @@ kind: "package-reference"
 | [`src/schema.ts`](src/schema.ts) | 存储域与 zod 模式。 |
 | [`src/types.ts`](src/types.ts) | 公开的值类型与补丁类型。 |
 | [`src/quiet-hours.ts`](src/quiet-hours.ts) | 免打扰时段判断。 |
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+无。
+
+</details>
 
 同组包见 [Settings group](../README.zh.md)。

@@ -5848,6 +5848,9 @@ importers:
       '@moonweaveai/dsh-api-remotes':
         specifier: workspace:*
         version: link:../../api/remotes
+      '@moonweaveai/dsh-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../locale

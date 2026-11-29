@@ -23,6 +23,7 @@
     "src/activity-projection.ts",
     "src/checkpoints.ts",
     "src/excerpt.ts",
+    "src/storage.ts",
     "src/side-chat.ts",
     "src/skill-catalog.ts",
     "src/usage-report.ts"

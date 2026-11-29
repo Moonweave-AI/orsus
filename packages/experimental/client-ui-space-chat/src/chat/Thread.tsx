@@ -85,6 +85,8 @@ export interface ThreadProps {
   readonly onOpenChannel?: ((channelId: string) => void) | undefined
   /** Source of the current step shown beside each working agent. Absent where agent activity is not mounted. */
   readonly activity?: ChatActivityPort | undefined
+  /** Milliseconds between reads of `activity` while an agent works. */
+  readonly agentStepPollMs: number
   /** Elect the channel’s native approval while preserving the draft in the channel composer. */
   readonly renderApproval?: ((runs: readonly ChatRunTarget[], composerFallback: ReactNode) => ReactNode) | undefined
 }
@@ -118,7 +120,7 @@ export function Thread({
   draft, draftItems,
   onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
-  startWorkSession, openSession, onOpenChannel, activity,
+  agentStepPollMs, startWorkSession, openSession, onOpenChannel, activity,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -465,7 +467,8 @@ export function Thread({
                     })}
                   </ol>
                 )}
-                {working.length > 0 && <AgentSteps activity={activity} residentIds={working.map(member => member.id)}>
+                {working.length > 0 && <AgentSteps activity={activity} intervalMs={agentStepPollMs}
+                  residentIds={working.map(member => member.id)}>
                   {steps => <ul className={css.typing} role="status">
                     {working.map((member) => {
                       const state = states[member.id] === 'thinking' ? 'thinking' : 'working'

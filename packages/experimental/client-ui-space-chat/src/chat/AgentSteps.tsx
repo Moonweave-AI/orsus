@@ -25,17 +25,16 @@ export interface ChatActivityPort {
   agentActivity(signal?: AbortSignal): Promise<RemoteResult<readonly ChatAgentActivity[]>>
 }
 
-/** Milliseconds between reads while an agent works. */
-export const STEP_POLL_MS = 4_000
-
 /**
  * Keep the current step of working agents fresh and hand it to a renderer. It reads once when mounted and then every
  * {@link STEP_POLL_MS} while mounted, so a caller mounts it only while an agent works. A failed read keeps the last steps.
- * @param props - the activity port, the resident ids to show, and the renderer.
+ * @param props - the activity port, the milliseconds between reads, the resident ids to show, and the renderer.
  * @returns the rendered children, called with the task title of each working agent by resident id.
  */
-export function AgentSteps({ activity, residentIds, children }: {
+export function AgentSteps({ activity, intervalMs, residentIds, children }: {
   readonly activity: ChatActivityPort | undefined
+  /** Milliseconds between reads, from the chat page configuration. */
+  readonly intervalMs: number
   readonly residentIds: readonly string[]
   readonly children: (steps: ReadonlyMap<string, string>) => ReactNode
 }): ReactNode {
@@ -57,10 +56,10 @@ export function AgentSteps({ activity, residentIds, children }: {
       } catch {
         // A failed read keeps the previous steps; the next interval tries again.
       }
-      if (!abort.signal.aborted) timer = setTimeout(() => { void read() }, STEP_POLL_MS)
+      if (!abort.signal.aborted) timer = setTimeout(() => { void read() }, intervalMs)
     }
     void read()
     return () => { abort.abort(); clearTimeout(timer) }
-  }, [activity])
+  }, [activity, intervalMs])
   return children(steps)
 }

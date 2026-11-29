@@ -104,6 +104,11 @@ export interface Config {
    * omission defaults to {@link DEFAULT_MAX_PARALLEL_TOOL_CALLS}.
    */
   maxParallelToolCalls: Volatile<number>
+  /**
+   * Maximum model steps per turn. When a turn would take a step after this many, it ends with a `step-cap`
+   * `turn/end` reason. Omission leaves turns unbounded.
+   */
+  maxStepsPerTurn: Volatile<number | undefined>
   /** Agents created or resumed at plugin startup. */
   agents: (AgentOptions & {
     /** Stable config label used in logs and as the fresh combined-id prefix. */
@@ -243,7 +248,7 @@ export interface Config {
 ## `@moonweaveai/dsh-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:96`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:115`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -252,6 +257,8 @@ export interface Config {
   readonly nativeOpen?: boolean
   /** Positive integral milliseconds of list work before yielding between complete rows. */
   readonly listWorkSliceMs?: number
+  /** Most side chats open at once across all Sessions. */
+  readonly maxSideChats?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-api-session-controller -->
@@ -261,7 +268,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-api-settings-controller`
 
-- `source`: [`packages/api/settings-controller/src/index.ts:35`](../packages/api/settings-controller/src/index.ts)
+- `source`: [`packages/api/settings-controller/src/index.ts:43`](../packages/api/settings-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host integrations replaceable by direct unit tests. */
@@ -278,7 +285,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:155`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:168`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -330,6 +337,12 @@ export interface Config {
   /** Interval between retention sweeps
  zero disables automatic sweeps. */
   trashSweepIntervalMs?: number
+  /** Days a trashed page stays recoverable before a sweep purges it. */
+  trashRetentionDays?: number
+  /** Maximum decoded bytes of one uploaded project file. */
+  maxUploadBytes?: number
+  /** Directory that receives deleted project entries; an empty string selects the user's trash on macOS and Linux. */
+  projectTrashDirectory?: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-api-space-controller -->
@@ -386,7 +399,7 @@ export interface Config {
 ## `@moonweaveai/dsh-api-workspace-controller`
 
 - `inject`: `remoteAccess` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/workspace-controller/src/index.ts:39`](../packages/api/workspace-controller/src/index.ts)
+- `source`: [`packages/api/workspace-controller/src/index.ts:42`](../packages/api/workspace-controller/src/index.ts)
 
 ```ts config-catalog
 /** First-use directory policy for the Host account. */
@@ -395,6 +408,8 @@ export interface Config {
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
   documentsLookupTimeoutMs?: number
+  /** Maximum duration of one `gitStatus` command. */
+  gitStatusTimeoutMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-api-workspace-controller -->
@@ -585,7 +600,7 @@ export interface Config {
 ## `@moonweaveai/dsh-client-connection`
 
 - `inject`: `credentials`
-- `source`: [`packages/client/connection/src/index.ts:102`](../packages/client/connection/src/index.ts)
+- `source`: [`packages/client/connection/src/index.ts:103`](../packages/client/connection/src/index.ts)
 
 ```ts config-catalog
 /** Browser authentication, request limits, and connection recovery configuration. */
@@ -1147,7 +1162,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:59`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:62`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1508,6 +1523,10 @@ export interface HomeConfig {
   budgetNearPercent: number
   /** Minutes before an open decision expires within which a new agent request raises a toast. */
   urgentWithinMinutes: number
+  /** Most ended runs listed in the "While you were away" summary; the counts still include all of them. */
+  awayRunLimit: number
+  /** Most inbox items Inbox search reads across all states, newest first. */
+  inboxSearchLimit: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
@@ -1543,7 +1562,7 @@ export interface KnowledgeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-org`
 
-- `source`: [`packages/experimental/client-ui-org/src/chart/controller.ts:31`](../packages/experimental/client-ui-org/src/chart/controller.ts)
+- `source`: [`packages/experimental/client-ui-org/src/chart/controller.ts:38`](../packages/experimental/client-ui-org/src/chart/controller.ts)
 
 ```ts config-catalog
 /** Configuration accepted by the organization chart controller. */
@@ -1584,6 +1603,8 @@ export interface SpaceChatClientConfig {
   workContextMessages: number
   /** Most quoted message text in one work Session draft, in UTF-16 code units. */
   workContextMaxChars: number
+  /** Milliseconds between reads of the agent activity projection while an agent works in the open conversation. */
+  agentStepPollMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
@@ -1698,7 +1719,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-human-inbox`
 
 - `inject`: `storageDomain` · `residents` · `residentBindings`
-- `source`: [`packages/experimental/human-inbox/src/index.ts:43`](../packages/experimental/human-inbox/src/index.ts)
+- `source`: [`packages/experimental/human-inbox/src/index.ts:50`](../packages/experimental/human-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the human inbox plugin. */
@@ -2066,6 +2087,8 @@ export interface Config {
   maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   maxHistory: number
+  /** Most check-ins one objective may hold, drafts included. */
+  maxCheckInsPerObjective: number
   /** Most participants one objective may list. */
   maxParticipantsPerObjective: number
   /** Most linked projects one objective may list. */
@@ -2166,7 +2189,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:72`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:74`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2213,14 +2236,14 @@ export interface EpisodeExtractionConfig {
 ## `@moonweaveai/dsh-experimental-resident-profile-controller`
 
 - `inject`: `spaceRegistry` · `residents` · `memory` · `storageDomain`
-- `refs`: [`ActionClass`](subsystems/resident.zh.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts)
-- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:43`](../packages/experimental/resident-profile-controller/src/config.ts)
+- `refs`: [`ActionClass`](subsystems/resident.zh.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts) · [`AutonomyVectorName`](../packages/experimental/resident/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:36`](../packages/experimental/resident-profile-controller/src/config.ts)
 
 ```ts config-catalog
-/** Configuration input; every field has a default. */
-export interface ConfigInput {
-  /** Deployment values of new agents; omitted fields take their documented defaults. */
-  readonly agentDefaults?: Partial<AgentDefaults>
+/** Plugin configuration. */
+export interface Config {
+  /** Limits, autonomy, and support plugins a new agent takes until its charter overrides them. */
+  readonly agentDefaults: AgentDefaults
 }
 
 /** Charter values a direct creation takes from the deployment; no Remote request can set them. */
@@ -2228,10 +2251,11 @@ export interface AgentDefaults {
   /** Agent preset of every directly created agent, and of the plugin catalog. */
   readonly presetId: string
   /**
-   * Autonomy limits of a new agent. A `write` plugin permission runs without a prompt only where the limit of the
-   * tool's action class allows it.
+   * Autonomy limits of a new agent: a vector name or a complete matrix. A `write` plugin permission runs without a
+   * prompt only where the limit of the tool's action class allows it. Settings edits it without a restart; read it
+   * with {@link currentAutonomy} at each use.
    */
-  readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>
+  readonly autonomy: Volatile<AutonomySetting>
   /** Daily model cost limit of a new agent in US dollars. */
   readonly dailyCostLimitUsd: number
   /** Monthly ledger limit as a multiple of the daily limit. */
@@ -2241,6 +2265,9 @@ export interface AgentDefaults {
   /** Preset modules every plugin selection mounts without offering them as plugins. */
   readonly supportPlugins: string[]
 }
+
+/** A complete autonomy matrix, or the name of a vector over every action class. */
+export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, AutonomyLevel>>
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-resident-profile-controller -->
 
@@ -2933,7 +2960,7 @@ export interface TlsConfig {
 
 ## `@moonweaveai/dsh-jobs-local`
 
-- `source`: [`packages/jobs/jobs-local/src/index.ts:46`](../packages/jobs/jobs-local/src/index.ts)
+- `source`: [`packages/jobs/jobs-local/src/index.ts:48`](../packages/jobs/jobs-local/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the process-local job registry. */
@@ -3424,7 +3451,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/dsh-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:109`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:134`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -3474,6 +3501,11 @@ export interface StreamableHttpConfig {
   url: string
   /** Additional headers attached to MCP requests. */
   headers: Record<string, string>
+  /**
+   * Sign in with OAuth 2.1 (PKCE) instead of static headers. Requires the credential store, which keeps the client
+   * registration and tokens; the connector page starts and completes the sign-in.
+   */
+  oauth?: OAuthConfig
   /** Timeout per tool call or resource request in milliseconds. */
   toolCallTimeoutMs: number
   /** Fail plugin activation when the initial connection or tool synchronization fails. */
@@ -3496,6 +3528,16 @@ export interface ReconnectConfig {
   maxDelayMs?: number
   /** Consecutive failed attempts per outage before giving up for good (default 10). */
   maxAttempts?: number
+}
+
+/** OAuth sign-in settings of one Streamable HTTP server. */
+export interface OAuthConfig {
+  /** Callback URL the authorization server returns the person to; the host application serves it. */
+  redirectUrl: string
+  /** Space-separated scopes to request; omitted lets the server's challenge and metadata decide. */
+  scope?: string
+  /** Name shown on the consent screen. */
+  clientName?: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-mcp-client -->
@@ -3662,7 +3704,7 @@ export interface PlanModeConfig {
 ## `@moonweaveai/dsh-plugin-manager`
 
 - `inject`: `loader` · `profileContext`
-- `source`: [`packages/boot/plugin-manager/src/index.ts:42`](../packages/boot/plugin-manager/src/index.ts)
+- `source`: [`packages/boot/plugin-manager/src/index.ts:45`](../packages/boot/plugin-manager/src/index.ts)
 
 ```ts config-catalog
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
@@ -3687,6 +3729,8 @@ export interface Config {
    * unless that is npm's own registry or one of these.
    */
   fallbackRegistries?: string[]
+  /** Trusted publishers: id to the base64 SPKI DER ed25519 public key that verifies their permission signatures. */
+  publishers?: Record<string, string>
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-plugin-manager -->
@@ -3698,7 +3742,7 @@ export interface Config {
 
 - `inject`: `pluginManager`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/boot/plugin-market/src/index.ts:32`](../packages/boot/plugin-market/src/index.ts)
+- `source`: [`packages/boot/plugin-market/src/index.ts:36`](../packages/boot/plugin-market/src/index.ts)
 
 ```ts config-catalog
 /** Index sources and fetch limits. */
@@ -3711,6 +3755,8 @@ export interface Config {
   maxBytes: number
   /** Lifetime of a successfully read index document. */
   cacheTtlMs: number
+  /** Trusted publishers: id to the base64 SPKI DER ed25519 public key that verifies their permission signatures. */
+  publishers: Record<string, string>
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-plugin-market -->
@@ -3900,6 +3946,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-repeat-tool-reminder -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-reply-language -->
+<a id="moonweaveaidsh-reply-language"></a>
+
+## `@moonweaveai/dsh-reply-language`
+
+- `inject`: `systemPrompt` · `memberPreferences`
+- `source`: [`packages/context/reply-language/src/index.ts:22`](../packages/context/reply-language/src/index.ts)
+
+```ts config-catalog
+/** Which member's preference the Host's agents follow. */
+export interface Config {
+  /** Member whose reply-language preference applies; the single-owner Host uses `owner`. */
+  member: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-reply-language -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-sandbox-local -->
 <a id="moonweaveaidsh-sandbox-local"></a>
 
@@ -3969,7 +4032,7 @@ export interface Config {
 ## `@moonweaveai/dsh-schedule`
 
 - `inject`: `agents` · `sessions` · `storageDomain` · `sessionController` · `sessionPersistence`
-- `source`: [`packages/schedule/schedule/src/index.ts:78`](../packages/schedule/schedule/src/index.ts)
+- `source`: [`packages/schedule/schedule/src/index.ts:79`](../packages/schedule/schedule/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host Schedule domain. */
@@ -4059,7 +4122,7 @@ export interface Config {
 ## `@moonweaveai/dsh-session-log-export`
 
 - `inject`: `commands` · `connection`
-- `source`: [`packages/session-query/session-log-export/src/index.ts:46`](../packages/session-query/session-log-export/src/index.ts)
+- `source`: [`packages/session-query/session-log-export/src/index.ts:51`](../packages/session-query/session-log-export/src/index.ts)
 
 ```ts config-catalog
 /** Session-log archive policy. */
@@ -4807,7 +4870,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-system-prompt`
 
-- `source`: [`packages/core/system-prompt/src/index.ts:259`](../packages/core/system-prompt/src/index.ts)
+- `source`: [`packages/core/system-prompt/src/index.ts:260`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
@@ -5556,7 +5619,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:135`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:141`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -5862,7 +5925,7 @@ export interface Config {
 ## `@moonweaveai/dsh-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:34`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:37`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
@@ -5986,6 +6049,7 @@ export interface Config {
 | `@moonweaveai/dsh-llm` | — | [`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts) |
 | `@moonweaveai/dsh-lsp` | — | [`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts) |
 | `@moonweaveai/dsh-mcp-resources` | `tools` | [`packages/mcp/mcp-resources/src/index.ts`](../packages/mcp/mcp-resources/src/index.ts) |
+| `@moonweaveai/dsh-member-preferences` | `storageDomain` | [`packages/settings/member-preferences/src/index.ts`](../packages/settings/member-preferences/src/index.ts) |
 | `@moonweaveai/dsh-otel` | — | [`packages/telemetry/otel/src/index.ts`](../packages/telemetry/otel/src/index.ts) |
 | `@moonweaveai/dsh-sandbox-ssh` | `ssh` | [`packages/ssh/sandbox-ssh/src/index.ts`](../packages/ssh/sandbox-ssh/src/index.ts) |
 | `@moonweaveai/dsh-session` | — | [`packages/core/session/src/index.ts`](../packages/core/session/src/index.ts) |

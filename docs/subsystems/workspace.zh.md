@@ -307,9 +307,10 @@ groups(): readonly CantiluneToolGroup[]
  * @param agent - Exact Agent owning all tool registrations and cleanup.
  * @param execution - Trusted application operations retaining current authorization.
  * @param groups - Explicit selected groups; omission selects all four providers.
+ * @param audit - ledger that receives exactly one row per executed catalog operation; omitted, operations are not recorded.
  * @returns Agent-owned disposer removing this installation and its registrations.
  */
-install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS): () => Promise<void>
+install(agent: Agent, execution: CantiluneExecution, groups: readonly CantiluneToolGroup[] = GROUPS, audit?: CantiluneOperationAudit): () => Promise<void>
 ```
 
 Types: [Agent](core.zh.md)
@@ -1483,7 +1484,7 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 /**
  * List spaces visible to the requested actor.
  * @param request - actor whose memberships determine visibility.
- * @returns stored spaces.
+ * @returns stored spaces and their active member counts.
  */
 @Remote('listSpaces') listSpaces(request: { readonly actorId: string | null; readonly includeArchived?: boolean }): SpaceListValue
 
@@ -1598,19 +1599,19 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @param request - project operation, stable request identity, and displayed revision.
  * @returns the committed authorized project overview.
  */
-@Remote('applyProject') async applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<{ project: ProjectOverview }>
+@Remote('applyProject') async applyProject(request: Omit<ProjectApplyRequest, 'actorId'> & { readonly actorId?: string }): Promise<{ project: ProjectOverview }>
 
 /** Open the bound planner's native Session and admit a retry-safe kickoff turn.
  * @param request - Project, selected agent and creation request identity.
  * @returns Native Session identity.
  */
-@Remote('startProjectPlanning') async startProjectPlanning(request: { projectId: string; agentId: string; requestId: string }): Promise<{ sessionId: string }>
+@Remote('startProjectPlanning') async startProjectPlanning( request: { projectId: string; agentId: string; requestId: string; actorId?: string }, ): Promise<{ sessionId: string }>
 
 /** Find the retained planning conversation after reloading the project.
  * @param request - Project page to inspect.
  * @returns Authorized planning Session identity if one exists.
  */
-@Remote('getProjectPlanningSession') async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }>
+@Remote('getProjectPlanningSession') async getProjectPlanningSession(request: { projectId: string; actorId?: string }): Promise<{ sessionId: string | null }>
 
 /**
  * Ask the assigned Agent to save a task draft for the local owner to review.
@@ -1618,27 +1619,27 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @param signal - cancellation before prompt admission.
  * @returns the native task planning Session, without starting a task run.
  */
-@Remote('startTaskPlanning') async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string }, signal: AbortSignal): Promise<{ sessionId: string }>
+@Remote('startTaskPlanning') async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string; actorId?: string }, signal: AbortSignal): Promise<{ sessionId: string }>
 
 /** Publish the selected draft milestones and create their approved task pages.
  * @param request - Immutable draft, selection, displayed revision and retry identity.
  * @returns Current plan after adoption.
  */
-@Remote('adoptProjectPlan') async adoptProjectPlan(request: { projectId: string expectedRevision: number draftVersion: number milestoneIds: readonly string[] taskBlueprintIds: readonly string[] requestId: string }): Promise<{ plan: StructuredPlanState }>
+@Remote('adoptProjectPlan') async adoptProjectPlan(request: { projectId: string expectedRevision: number draftVersion: number milestoneIds: readonly string[] taskBlueprintIds: readonly string[] requestId: string actorId?: string }): Promise<{ plan: StructuredPlanState }>
 
 /**
  * Apply a formal plan lifecycle operation as the authenticated local space owner.
  * @param request - plan owner page, operation, and displayed plan revision.
  * @returns immutable plan versions and their activation and acceptance facts.
  */
-@Remote('applyStructuredPlan') async applyStructuredPlan(request: Omit<PlanApplyRequest, 'actorId'>): Promise<{ plan: StructuredPlanState }>
+@Remote('applyStructuredPlan') async applyStructuredPlan(request: Omit<PlanApplyRequest, 'actorId'> & { readonly actorId?: string }): Promise<{ plan: StructuredPlanState }>
 
 /**
  * Replace task project links or predecessor tasks as the authenticated local space owner.
  * @param request - task, explicit association sets, and displayed relation revision.
  * @returns the committed authorized task relations.
  */
-@Remote('relateTask') async relateTask(request: Omit<TaskRelationsRequest, 'actorId'>): Promise<{ relations: TaskRelations }>
+@Remote('relateTask') async relateTask(request: Omit<TaskRelationsRequest, 'actorId'> & { readonly actorId?: string }): Promise<{ relations: TaskRelations }>
 
 /**
  * Queue an explicit product location for the next ordinary conversation request.
@@ -1898,6 +1899,32 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote('createProjectFile') async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue>
 
 /**
+ * Upload one file into a linked project without replacing any existing entry. Authorization, path admission and
+ * publication match `createProjectFile`; the bytes are not interpreted, so binary files are accepted up to the
+ * configured upload limit.
+ * @param request - authorized mount, new relative file path, and base64 of the complete bytes.
+ * @returns the committed bytes' digest and size; no page is created.
+ */
+@Remote('uploadProjectFile') async uploadProjectFile(request: SpaceProjectUploadRequest): Promise<SpaceProjectSavedValue>
+
+/**
+ * Rename a file or directory in a linked project, or move it to another directory of the same project, without replacing
+ * anything. Mounted-file pages at or below the old path follow it, and `space/changed` with reason `project-file-renamed`
+ * names the old and new paths so open editor tabs rewrite their identity.
+ * @param request - authorized mount, current path in `relativePath`, and the new path in `to`.
+ * @returns the moved paths and how many pages were re-pointed.
+ */
+@Remote('renameProjectPath') async renameProjectPath(request: SpaceProjectRenameRequest): Promise<SpaceProjectRenamedValue>
+
+/**
+ * Delete a file or directory of a linked project by moving it to the host user's trash, where the person can restore it.
+ * Mounted-file pages keep their history and stop resolving to a file. A directory leaves with everything inside it.
+ * @param request - authorized mount and the entry's relative path.
+ * @returns the name the entry has inside the trash.
+ */
+@Remote('deleteProjectPath') async deleteProjectPath(request: SpaceProjectPathRequest): Promise<SpaceProjectTrashedValue>
+
+/**
  * Resolve an authorized page, source file, or conversation without materializing a copied page.
  * @param request - caller and durable target, with a revision or digest for selected content.
  * @returns exact target bytes and validated selection for display or an explicit quote.
@@ -2091,7 +2118,7 @@ async continueExecution(sessionId: string, message: import('@moonweaveai/dsh-llm
  * @param existingSessionId - idle authorized conversation, or null for a new session.
  * @returns the admitted native run; throws after recording execution failure.
  */
-async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }, execution: { title: string objective: string acceptanceCriteria: string owner: Pick<AgentRecord, 'instructions' | 'instructionsRevision' | 'modelId'> | undefined unmountedCwd?: string initiatorSessionId?: string | null mode?: 'spawn' | 'fork' }, existingSessionId: string | null): Promise<{ run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }>
+async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }, execution: { title: string objective: string acceptanceCriteria: string /** Member note from the last rework request; named in the attempt's first message. */ reworkNote?: string owner: Pick<AgentRecord, 'instructions' | 'instructionsRevision' | 'modelId'> | undefined unmountedCwd?: string initiatorSessionId?: string | null mode?: 'spawn' | 'fork' }, existingSessionId: string | null): Promise<{ run: RunRecord & { id: string }; workSet: WorkSetRecord & { id: string } }>
 
 /**
  * Submit the current attempt for independent acceptance.
@@ -2102,10 +2129,52 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 
 /**
  * Purge retained pages whose trash period has expired.
- * @param request - space and the instant used to expire trash older than 30 days.
+ * @param request - space and the instant used to expire trash older than the configured retention.
  * @returns how many pages were purged.
  */
 @Remote('sweepTrash') async sweepTrash(request: { readonly spaceId: string; readonly now: string; readonly all?: boolean }): Promise<{ purged: number }>
+
+/**
+ * Ask the people who manage a page for access the caller lacks. The request and its notice carry no page title.
+ * @param request - Space, page, requester, wanted level and an optional note.
+ * @returns the open request.
+ */
+@Remote('requestPageAccess') async requestPageAccess(request: SpaceAccessRequestRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }>
+
+/**
+ * List the open access requests the actor can decide, each with the page title that only deciders see.
+ * @param request - Space and deciding human.
+ * @returns open requests, oldest first.
+ */
+@Remote('listAccessRequests') listAccessRequests( request: SpaceAccessRequestListRequest, ): { requests: readonly (AccessRequestRecord & { readonly id: string; readonly pageTitle: string })[] }
+
+/**
+ * Approve or deny an open access request. Only a human who manages the page decides, never an agent and never the requester.
+ * @param request - request, deciding human, outcome and the granted level.
+ * @returns the closed request.
+ */
+@Remote('decideAccessRequest') async decideAccessRequest(request: SpaceAccessDecisionRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }>
+
+/**
+ * Withdraw the caller's own open access request.
+ * @param request - request and its requester.
+ * @returns the withdrawn request.
+ */
+@Remote('withdrawAccessRequest') async withdrawAccessRequest(request: SpaceAccessWithdrawRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }>
+
+/**
+ * List the template pages the actor can read.
+ * @param request - Space and reader.
+ * @returns template pages, newest first.
+ */
+@Remote('listTemplates') listTemplates( request: { readonly spaceId: string; readonly actorId: string }, ): { pages: readonly (PageRecord & { readonly id: string })[] }
+
+/**
+ * Attribute each block of a prose page to the principal whose revision last changed it.
+ * @param request - readable page and reader.
+ * @returns one entry per block of the head revision.
+ */
+@Remote('pageBlockAuthors') pageBlockAuthors(request: { readonly pageId: string; readonly actorId: string }): { authors: readonly BlockAuthor[] }
 
 /**
  * Store a page property with value comparison and execute configured database triggers.
@@ -2369,6 +2438,85 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @returns the new definition revision or pending edit preview.
  */
 @Remote('removePropertyDefinition') async removePropertyDefinition(request: RemovePropertyDefinitionRequest): Promise<RemovePropertyDefinitionResult>
+
+/**
+ * Add or update one option of a select column, such as a task label with its color.
+ * @param request - database, displayed schema revision, column, option and its name and color.
+ * @returns the option id and the new schema revision.
+ */
+@Remote('savePropertyOption') async savePropertyOption(request: PropertyOptionSaveRequest): Promise<PropertyOptionResult>
+
+/**
+ * Merge one option into another in one transaction with its row values and saved views.
+ * @param request - database, displayed schema revision, column, and the two options.
+ * @returns the new schema revision and how many values and views changed.
+ */
+@Remote('mergePropertyOption') async mergePropertyOption(request: PropertyOptionMergeRequest): Promise<PropertyOptionResult>
+
+/**
+ * Delete one option in one transaction with its row values and saved view clauses.
+ * @param request - database, displayed schema revision, column, and option.
+ * @returns the new schema revision and how many values and views changed.
+ */
+@Remote('removePropertyOption') async removePropertyOption(request: PropertyOptionRemoveRequest): Promise<PropertyOptionResult>
+
+/**
+ * Choose the options of one row for a select column.
+ * @param request - row, column, chosen option ids, actor, and displayed stored value.
+ * @returns the stored outcome.
+ */
+@Remote('setPropertyOptions') async setPropertyOptions(request: { readonly pageId: string readonly propertyId: string readonly optionIds: readonly string[] readonly actorId: string readonly expectedText: string | null }): Promise<PropertyValueResult>
+
+/**
+ * Set the prefix of the task keys issued from now on.
+ * @param request - Space, 2 to 8 uppercase letters or digits, and the owner or admin acting.
+ * @returns the Space's prefix.
+ */
+@Remote('setTaskKeyPrefix') async setTaskKeyPrefix( request: { readonly spaceId: string; readonly prefix: string; readonly actorId: string }, ): Promise<{ prefix: string }>
+
+/**
+ * Issue keys to tasks created before keys existed.
+ * @param request - Space and the owner or admin acting.
+ * @returns how many tasks received a key.
+ */
+@Remote('assignMissingTaskKeys') async assignMissingTaskKeys(request: { readonly spaceId: string; readonly actorId: string }): Promise<{ assigned: number }>
+
+/**
+ * Find a task by its key.
+ * @param request - Space, key such as `CAN-142`, and the reader.
+ * @returns the readable task id, or null.
+ */
+@Remote('findTaskByKey') findTaskByKey(request: { readonly spaceId: string; readonly key: string; readonly actorId: string }): { taskId: string | null }
+
+/**
+ * Read a task's activity: audit rows, attempts, and comments, newest first.
+ * @param request - task, reader, page size, and the last id of the previous page.
+ * @returns one page of the merged activity.
+ */
+@Remote('taskActivity') taskActivity( request: { readonly taskId: string; readonly actorId: string; readonly limit: number; readonly cursor: string | null }, ): TaskActivityPage
+
+/**
+ * Read the changed-line counts per output page and the check summary of a task's latest attempt.
+ * @param request - task and reader.
+ * @returns the outcome facts.
+ */
+@Remote('taskOutcomeFacts') taskOutcomeFacts(request: { readonly taskId: string; readonly actorId: string }): TaskOutcomeFacts
+
+/**
+ * Stop a task's open attempt and its Session without cancelling the task.
+ * With `rework`, the task moves to rework and the note is carried to the next attempt.
+ * @param request - task, actor, and the optional rework note.
+ * @returns the task page after the change.
+ */
+@Remote('stopTaskAttempt') async stopTaskAttempt(request: StopAttemptRequest): Promise<SpacePageOnlyValue>
+
+/**
+ * Assign, queue, or cancel several tasks, with one result per task.
+ * A task with an open attempt is not cancelled; stop its attempt first.
+ * @param request - Space, actor, retry identity, operation, and task ids.
+ * @returns per-task results; one refusal never stops the others.
+ */
+@Remote('bulkTasks') async bulkTasks(request: BulkTaskRequest): Promise<BulkTaskResult>
 
 /**
  * Observe every locally owned mount and reconcile adopted files.
@@ -2821,6 +2969,25 @@ async setMemberResponsibility(spaceId: string, principalId: string, responsibili
 teamActivity(request: { spaceId: string; actorId: string; memberId?: string; limit: number; cursor: string | null }): TeamActivityPage
 
 /**
+ * Add the handler of an inverse operation that an activity row can store.
+ * @param operation - stable inverse operation name.
+ * @param handler - runs the inverse under the undoing member's permissions.
+ * @returns a disposer that removes the handler. A producer registers inside `ctx.effect()`.
+ */
+registerUndoOperation(operation: string, handler: UndoHandler): () => void
+
+/**
+ * Reverse one recorded operation by running its stored inverse as an ordinary operation. A target that changed
+ * after the operation refuses with `activity/changed-since`; nothing is written then. The row is marked `undone`
+ * and one new row records the undo, so the activity log keeps both. Repeating a request id returns the first result.
+ * @param input - Space, undoing member, activity row, request identity, issuing surface, and producing origin.
+ * @returns the reversed row, the row that records the undo, and the inverse operation that ran.
+ * @throws SpaceStateError `activity/not-undoable` for a row without an inverse or already undone, and
+ *   `activity/changed-since` when the target changed.
+ */
+undoActivity(input: { readonly spaceId: string readonly actorId: string readonly activityId: string readonly requestId: string readonly source: 'ui' | 'agent' readonly origin?: AuditRecord['origin'] }): Promise<{ readonly activityId: string; readonly undoActivityId: string; readonly operation: string }>
+
+/**
  * Deliver an in-product message to a human who can read its linked page.
  * @param spaceId - shared space.
  * @param senderId - AI collaborator.
@@ -2841,6 +3008,14 @@ async notifyTeamMember(spaceId: string, senderId: string, recipientId: string, p
  *   readers see it only through a registered {@link ActivityOriginAccess}.
  */
 async recordTeamActivity( spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin, ): Promise<void>
+
+/**
+ * Record one operation with its outcome, authority, source, producing origin, and undo command.
+ * Callers write exactly one row per operation, after the owning implementation established the resulting state.
+ * @param entry - the operation. `origin` is a resident ledger entry, or the Session tool call that made an Agent change.
+ * @returns the id of the stored row.
+ */
+async recordActivity(entry: ActivityEntry): Promise<string>
 
 /**
  * Reserve one committed Send and reject reuse of its id with different message contents.
@@ -3200,9 +3375,10 @@ async activateRun(runId: string, seqFrom: number | null = null): Promise<Stored<
  * @param pageId - task whose current attempt needs rework.
  * @param actorId - person authorized to edit the task.
  * @param authorize - optional current delegation checked after serialization.
+ * @param note - member explanation carried to the next attempt; omitted clears any earlier note.
  * @returns the task in rework.
  */
-async reworkTask(pageId: string, actorId: string, authorize?: () => void): Promise<Stored<PageRecord>>
+async reworkTask(pageId: string, actorId: string, authorize?: () => void, note?: string): Promise<Stored<PageRecord>>
 
 /**
  * Cancel a task. The reason is required and does not undo earlier writes.
@@ -3437,9 +3613,10 @@ uploadWorkSetFile(workSetId: string, parentId: string, file: { fileName: string;
  * connected runtime, and its authorizer can still edit the Space and read and write the task page. Everything is read
  * from stored records and the registered directory, so the answer is the same after a Host restart.
  * @param runId - run of a directory agent.
+ * @returns the person whose access the run uses.
  * @throws SpaceStateError naming the condition that closed access.
  */
-assertDirectoryRunOpen(runId: string): void
+assertDirectoryRunOpen(runId: string): string
 
 /**
  * Find the runtime that executes a directory agent's runs.
@@ -3811,6 +3988,21 @@ registerNavigationExclusion(excluded: NavigationExclusion): () => void
  * @returns disposer that removes the directory; stored assignments remain. A producer registers inside `ctx.effect()`.
  */
 registerAgentDirectory(directory: SpaceAgentDirectory): () => void
+
+/**
+ * Create an agent through the registered directory that creates agents.
+ * @param spaceId - Space the agent belongs to.
+ * @param request - validated agent profile.
+ * @returns the created agent's id, anchor page, and revision.
+ * @throws SpaceStateError `forbidden` when no registered directory creates agents.
+ */
+createDirectoryAgent(spaceId: string, request: SpaceDirectoryAgentRequest): Promise<SpaceDirectoryAgentCreated>
+
+/**
+ * Refuse before any command is reserved when no registered directory creates agents.
+ * @throws SpaceStateError `forbidden` when none does.
+ */
+assertDirectoryAgentCreator(): void
 
 /**
  * Tell readers of one Space that a registered directory's agents changed. An unknown Space is ignored.
@@ -4323,7 +4515,7 @@ async ensureDefaultSpace(language: 'zh' | 'en'): Promise<Stored<SpaceRecord>>
  * @param patch - fields that can change. Agent and guest default read stay `none`.
  * @returns the stored space.
  */
-async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'], 'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>>
+async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'], 'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'projectMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>>
 
 /**
  * Mount another directory into a space. An active directory mounts into at most one space.
@@ -4576,13 +4768,87 @@ readFor(pageId: string, actorId: string | null, range: { start: number; end: num
 async observeDigest(pageId: string, digest: string, byteSize: number, dirty: boolean): Promise<'appended' | 'unchanged' | 'conflict'>
 
 /**
- * Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.
+ * Purge trash older than the retention period, preserving retained task-candidate, acceptance, and delivery evidence.
  * @param spaceId - space id.
  * @param now - comparison instant.
- * @param selection - optional subset of trashed items to permanently remove.
+ * @param selection - optional subset of trashed items to permanently remove; a selection ignores the retention period.
+ * @param retentionDays - days a page stays in the trash; the Host supplies its configured value.
  * @returns how many pages were purged.
  */
-async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }): Promise<number>
+async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }, retentionDays: number = DEFAULT_TRASH_RETENTION_DAYS): Promise<number>
+
+/**
+ * Whether a Space title is already used by a Space that has not been deleted. Archived Spaces keep their names.
+ * @param title - candidate display title; case and outer whitespace are ignored.
+ * @param exceptSpaceId - Space whose own title is not a conflict, for a rename.
+ * @returns true when another Space uses the title.
+ */
+spaceNameTaken(title: string, exceptSpaceId?: string): boolean
+
+/**
+ * Count the people and agents who currently belong to a Space.
+ * @param spaceId - containing Space.
+ * @returns the number of active members.
+ */
+memberCount(spaceId: string): number
+
+/**
+ * List the active template pages the actor can read, so a client offers them when creating a page.
+ * @param spaceId - containing Space.
+ * @param actorId - reader whose page access applies.
+ * @returns template pages, newest first.
+ */
+listTemplates(spaceId: string, actorId: string): readonly Stored<PageRecord>[]
+
+/**
+ * Re-point mount-file pages after a file or directory in a linked project was renamed or moved on disk.
+ * @param spaceId - containing Space.
+ * @param mountId - linked project the entry belongs to, or null for the Space's legacy mount.
+ * @param from - old project-relative path of the entry.
+ * @param to - new project-relative path of the entry.
+ * @returns the number of pages whose path changed; a renamed directory also moves every page below it.
+ */
+async renameMountedPaths(spaceId: string, mountId: string | null, from: string, to: string): Promise<number>
+
+/**
+ * Attribute each block of a page to the principal whose revision last changed it, so a client can mark text an agent wrote.
+ * @param pageId - prose page.
+ * @param actorId - reader; the page must be readable by this principal.
+ * @returns one entry per block of the head revision; empty for a page without blocks.
+ */
+pageBlockAuthors(pageId: string, actorId: string): readonly BlockAuthor[]
+
+/**
+ * Ask the people who manage a page for access. The request names the page by id and carries no title, and a requester who
+ * already has the access, or asks about a page outside the Space, learns only the refusal.
+ * @param input - page, requester, wanted level and an optional note.
+ * @returns the open request; asking again returns the same request.
+ */
+async requestPageAccess(input: { readonly spaceId: string readonly pageId: string readonly requesterId: string readonly level: AccessRequestRecord['level'] readonly note?: string }): Promise<Stored<AccessRequestRecord>>
+
+/**
+ * List open access requests the actor may decide, with the page title that only deciders see.
+ * @param spaceId - containing Space.
+ * @param actorId - human who owns the Space or administers the requested page.
+ * @returns open requests, oldest first.
+ */
+listAccessRequests(spaceId: string, actorId: string): readonly (Stored<AccessRequestRecord> & { readonly pageTitle: string })[]
+
+/**
+ * Approve or deny an open access request. Approval stores a page grant for the requester; no agent decides, and nobody
+ * decides their own request.
+ * @param input - request, deciding human, outcome and the level granted on approval (at most the requested one).
+ * @returns the closed request.
+ */
+async decideAccessRequest(input: { readonly requestId: string readonly actorId: string readonly decision: 'approved' | 'denied' readonly level?: AccessRequestRecord['level'] }): Promise<Stored<AccessRequestRecord>>
+
+/**
+ * Withdraw the requester's own open request.
+ * @param requestId - request to withdraw.
+ * @param actorId - the requester.
+ * @returns the withdrawn request.
+ */
+async withdrawAccessRequest(requestId: string, actorId: string): Promise<Stored<AccessRequestRecord>>
 
 /**
  * Transfer a task from its exact owner and revision with an atomic replay receipt.
@@ -4635,6 +4901,124 @@ async assignTask(pageId: string, expectedRevision: number, assigneePrincipalId: 
  * @param pageId - changed task.
  */
 async recordTaskChange(spaceId: string, actorId: string, action: 'task-assigned' | 'task-agreement', pageId: string): Promise<void>
+
+/**
+ * Set the prefix of the task keys issued from now on. Issued keys keep their prefix.
+ * @param spaceId - Space to configure.
+ * @param prefix - 2 to 8 uppercase letters or digits, starting with a letter.
+ * @param actorId - Space owner or admin.
+ * @returns the stored Space.
+ */
+async setTaskKeyPrefix(spaceId: string, prefix: string, actorId: string): Promise<Stored<SpaceRecord>>
+
+/**
+ * Migrate databases that hold tasks created before the standard properties existed: each gets the Estimate and
+ * Start columns. Running it again changes nothing.
+ * @param spaceId - Space to migrate, or every Space when omitted.
+ * @returns how many databases received columns.
+ */
+async backfillStandardTaskProperties(spaceId?: string): Promise<number>
+
+/**
+ * Convert legacy Space agent records to residents through the registered directory that creates agents. A record
+ * converts once: the creation request id derives from the record id, so a retry after a crash returns the same
+ * resident, and a `legacy-agent:<id>` receipt marks the conversion. The record and its page remain stored, archived
+ * so the Space lists the resident only.
+ * @param spaceId - Space to convert, or every Space when omitted.
+ * @returns the ids of the records converted by this call.
+ * @throws SpaceStateError `forbidden` when no registered directory creates agents.
+ */
+async migrateLegacyAgents(spaceId?: string): Promise<string[]>
+
+/**
+ * Issue keys to tasks created before keys existed, oldest first.
+ * @param spaceId - Space to backfill.
+ * @param actorId - Space owner or admin.
+ * @returns how many tasks received a key.
+ */
+async assignMissingTaskKeys(spaceId: string, actorId: string): Promise<number>
+
+/**
+ * Find a task by its key.
+ * @param spaceId - Space to search.
+ * @param key - task key such as `CAN-142`.
+ * @param actorId - reader; a task the reader cannot read is not found.
+ * @returns the task id, or undefined.
+ */
+findTaskByKey(spaceId: string, key: string, actorId: string): string | undefined
+
+/**
+ * Refuse members below the Space's project role (`member` unless the Space raised it) and guests.
+ * @param spaceId - Space the project belongs to.
+ * @param actorId - principal creating or changing a project.
+ */
+assertMayAuthorProjects(spaceId: string, actorId: string): void
+
+/**
+ * Add or update one option of a select column, such as a task label with its color.
+ * @param input - database, displayed schema revision, column, option and its name and color.
+ * @returns the option id and the new schema revision.
+ */
+savePropertyOption(input: PropertyOptionSaveRequest): Promise<PropertyOptionResult>
+
+/**
+ * Merge one option into another: rows and saved views that name the first now name the second, and the first is removed.
+ * @param input - database, displayed schema revision, column, and the two options.
+ * @returns the new schema revision and how many values and views changed.
+ */
+mergePropertyOption(input: PropertyOptionMergeRequest): Promise<PropertyOptionResult>
+
+/**
+ * Delete one option: rows lose it and saved view clauses naming it are dropped.
+ * @param input - database, displayed schema revision, column, and option.
+ * @returns the new schema revision and how many values and views changed.
+ */
+removePropertyOption(input: PropertyOptionRemoveRequest): Promise<PropertyOptionResult>
+
+/**
+ * Set the option ids of one row for a select column in the canonical stored form.
+ * @param pageId - row page.
+ * @param propertyId - select or multi-select column.
+ * @param optionIds - chosen option ids; every id must exist on the column.
+ * @param actorId - principal writing the value.
+ * @param expectedText - displayed stored value, or null when none was stored.
+ * @returns the stored outcome.
+ */
+async setPropertyOptions(pageId: string, propertyId: string, optionIds: readonly string[], actorId: string, expectedText: string | null): Promise<PropertyValueResult>
+
+/**
+ * Read a task's activity: audit rows, attempts, and comments, newest first.
+ * @param request - task, reader, page size, and the last id of the previous page.
+ * @returns one page of the merged activity.
+ */
+taskActivity( request: { readonly taskId: string; readonly actorId: string; readonly limit: number; readonly cursor: string | null }, ): TaskActivityPage
+
+/**
+ * Read the outcome facts of a task's latest attempt: changed lines per output page and a check-report summary.
+ * Each output is compared with the revision its attempt pinned as input, or with the revision before it.
+ * @param taskId - task.
+ * @param actorId - reader; outputs the reader cannot read at the exact revision are omitted.
+ * @returns the facts; a task without an attempt has no outputs and an empty summary.
+ */
+taskOutcomeFacts(taskId: string, actorId: string): TaskOutcomeFacts
+
+/**
+ * Stop a task's open attempt without cancelling the task. The attempt ends as failed with code `stopped`.
+ * With `rework`, the task also moves to rework and the note is carried to the next attempt.
+ * The caller stops the attempt's Session; this method changes only the ledger.
+ * @param request - task, actor, and the optional rework note.
+ * @param authorize - optional current delegation check.
+ * @returns the ended attempt and the task after the change.
+ */
+async stopAttempt(request: StopAttemptRequest, authorize?: () => void): Promise<{ run: Stored<RunRecord>; page: Stored<PageRecord> }>
+
+/**
+ * Apply one operation to several tasks. Every task has its own receipt (`requestId:taskId`), so a retry replays
+ * finished tasks and one refusal never stops the others.
+ * @param request - Space, actor, retry identity, operation, and task ids.
+ * @returns one result per distinct task id, in request order.
+ */
+async bulkTasks(request: BulkTaskRequest): Promise<BulkTaskResult>
 
 /**
  * Reserve one control against the displayed attempt revision before an external runtime side effect.
@@ -4844,6 +5228,14 @@ Owns member projections and committed message dispatch; reads never start execut
 @Remote('activity') activity(request: { readonly spaceId: string readonly actorId: string readonly memberId?: string readonly cursor?: string | null }): TeamActivityPage
 
 /**
+ * Undo one recorded operation by running its stored inverse. A target that changed since refuses with
+ * `activity/changed-since`; reusing `requestId` after a lost response returns the first result.
+ * @param request - current space, undoing person, activity row, and caller-minted request identity.
+ * @returns the reversed row and the row that records the undo.
+ */
+@Remote('undoActivity') async undoActivity(request: { readonly spaceId: string readonly actorId: string readonly activityId: string readonly requestId: string }): Promise<{ readonly activityId: string; readonly undoActivityId: string }>
+
+/**
  * Save fields on an existing person, retaining their people-directory identity.
  * @param request - existing member, fields to update, and the optional loaded role description.
  * @returns the member id after a durable save.
@@ -5041,6 +5433,14 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @returns the durable Workspace, or undefined when first-use initialization is ineligible; creates no Session or message.
  */
 @Remote('initializeDefault') async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined>
+
+/**
+ * Read the git status of one Workspace directory for the Session workspace line.
+ * @param request - Workspace to read.
+ * @param signal - caller lifetime; aborting terminates the git command.
+ * @returns branch, upstream distance, and change counts, or `repository: false` outside a git work tree.
+ */
+@Remote('gitStatus') gitStatus(request: WorkspaceGitStatusRequest, signal: AbortSignal): Promise<WorkspaceGitStatusValue>
 
 /**
  * Rename one Workspace to a unique non-blank title.
@@ -5329,7 +5729,7 @@ A space record changed after a durable write.
  * @param payload - the space and why it changed.
  * @mode emit
  */
-'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: SpaceProjectRenamed }): void
 ```
 
 Source: [`packages/api/space-controller/src/types.ts`](../../packages/api/space-controller/src/types.ts)
@@ -5346,7 +5746,7 @@ A space record changed after a durable write.
  * @param payload - the space and why it changed.
  * @mode emit
  */
-'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: ProjectRename }): void
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)

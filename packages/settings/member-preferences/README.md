@@ -15,6 +15,7 @@ English | [中文](README.zh.md)
 
 - [Use this package](#use-this-package)
 - [Source map](#source-map)
+- [Dev Note](#dev-note)
 
 -----
 
@@ -35,5 +36,15 @@ Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with
 | [`src/schema.ts`](src/schema.ts) | Storage domain and zod schemas. |
 | [`src/types.ts`](src/types.ts) | Public value and patch types. |
 | [`src/quiet-hours.ts`](src/quiet-hours.ts) | Quiet-hours window evaluation. |
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>
 
 Sibling packages: [Settings group](../README.md).

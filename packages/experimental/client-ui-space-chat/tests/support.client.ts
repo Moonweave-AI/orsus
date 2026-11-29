@@ -55,7 +55,7 @@ export function message(patch: Patch<ChatMessageView> = {}): ChatMessageView {
 
 export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
   return {
-    generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], maxGroupRecipients: 6, maxHandoffHops: 8,
+    generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], maxGroupRecipients: 6, maxHandoffHops: 8, agentStepPollMs: 4000,
     groupRetentionDays: 30, deleted: [], contacts: [], channels: [channel()], ...patch,
   }
 }

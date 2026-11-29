@@ -509,6 +509,10 @@ describe('SessionObservationReader cold path', () => {
         })
       }
 
+      discard(): Promise<boolean> {
+        return Promise.reject(new Error('not used'))
+      }
+
       list(): Promise<readonly SessionPersistenceSnapshot[]> {
         return Promise.resolve([])
       }

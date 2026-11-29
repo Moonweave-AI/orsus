@@ -259,6 +259,28 @@ summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
  * @throws when a snapshot read fails for a live Session.
  */
 diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+
+/**
+ * The restore points of one live Session.
+ * @param sessionId - the Session whose points are listed.
+ * @returns the points in log order, or undefined once the Session was disposed or when this Host never recorded it.
+ */
+restorePoints(sessionId: SessionId): readonly WorkspaceRestorePoint[] | undefined
+
+/**
+ * Return the workspace to a restore point: every file the Session's turns changed since then is rewritten to
+ * its earlier content or deleted. The current state is saved first as a `before-restore` point. Only changes
+ * the recorder can see are reverted, so files changed by shell commands outside the snapshot coverage stay.
+ * Tool effects are never re-run.
+ * @param sessionId - the Session whose workspace is restored.
+ * @param point - sequence of the `workspace/restore-point` event to return to.
+ * @param authority - who authorizes the restore.
+ * @param signal - cancels the restore between files; files already rewritten stay rewritten.
+ * @returns the restore, or the reason it was refused.
+ * @throws when git or a file write fails; the log then holds no `workspace/restored` event, and the saved
+ *   `before-restore` point can restore the earlier state.
+ */
+restore(sessionId: SessionId, point: number, authority: WorkspaceRestoreAuthority, signal: AbortSignal): Promise<WorkspaceRestoreResult>
 ```
 
 Types: [SessionId](core.md)

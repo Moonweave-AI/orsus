@@ -37,6 +37,7 @@ import { installSessionActivityProjection } from './activity-projection.ts'
 import { SessionExcerpts } from './excerpt.ts'
 import { SessionSideChats } from './side-chat.ts'
 import { collectUsage } from './usage-report.ts'
+import { SessionStorage } from './storage.ts'
 import type {
   ModelCatalog,
   SessionWorkspacePathApplication,
@@ -65,6 +66,8 @@ import type {
   SessionPageRequest,
   SessionPromptRequest,
   SessionPromptValue,
+  SessionPruneRequest,
+  SessionPruneValue,
   SessionRenameRequest,
   SessionRenameValue,
   SessionRestorePointsRequest,
@@ -72,6 +75,7 @@ import type {
   SessionRestoreRequest,
   SessionRestoreValue,
   SessionSearchRequest,
+  SessionStorageUsageValue,
   SessionSearchValue,
   SessionSelectModelRequest,
   SessionSelectModelValue,
@@ -165,6 +169,7 @@ export class SessionController extends TypertRemoteService {
   private readonly listState: ApiSessionList
   private readonly excerpts: SessionExcerpts
   private readonly sideChats: SessionSideChats
+  private readonly storage: SessionStorage
   private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
   private readonly fileApplications: typeof nativeFileApplications
   private readonly openFileApplication: typeof openNativeFileApplication
@@ -201,6 +206,7 @@ export class SessionController extends TypertRemoteService {
     }, 'session-controller.promotions')
     this.history = new SessionHistoryController(ctx, (observation) => { this.promote(observation) })
     this.listState = new ApiSessionList(ctx, resolved.listWorkSliceMs)
+    this.storage = new SessionStorage(ctx, signal => this.listState.list(signal), ids => visibleSessionIds(ctx, ids))
     this.fileApplications = internals.fileApplications ?? nativeFileApplications
     this.openFileApplication = internals.openFileApplication ?? openNativeFileApplication
     this.openPath = internals.openPath ?? openNativeAssociatedPath
@@ -308,6 +314,28 @@ export class SessionController extends TypertRemoteService {
     const listed = await this.ctx.sessionQuery.listSessions(signal)
     const visible = await visibleSessionIds(this.ctx, listed.map(record => record.header.id))
     return collectUsage(this.ctx.sessionQuery, _request.now, signal, id => Promise.resolve(visible.has(id)))
+  }
+
+  /**
+   * Total the stored Session logs the caller can see.
+   * @param _request - reserved empty request.
+   * @param signal - cancellation for the persistence listing.
+   * @returns Session, event, and byte counts and the oldest creation time.
+   */
+  @Remote('storageUsage')
+  storageUsage(_request: Record<string, never>, signal: AbortSignal): Promise<SessionStorageUsageValue> {
+    return this.storage.usage(signal)
+  }
+
+  /**
+   * Preview or remove stored Sessions idle for a number of days. A removal is permanent and owner-only.
+   * @param request - idle days, preview flag, and for a removal the previewed Session count.
+   * @param signal - cancellation for the selection and between removals.
+   * @returns the selection and how many Sessions were removed.
+   */
+  @Remote('prune')
+  prune(request: SessionPruneRequest, signal: AbortSignal): Promise<SessionPruneValue> {
+    return this.storage.prune(request, this.calledByOwner('prune'), signal)
   }
 
   /**
@@ -650,7 +678,7 @@ export class SessionController extends TypertRemoteService {
    * A Peer limited to listed endpoints (a Space sign-in or the watchdog) carries the owner principal and does
    * not qualify.
    */
-  private calledByOwner(method: 'prompt' | 'updateQueue' | 'restore'): boolean {
+  private calledByOwner(method: 'prompt' | 'updateQueue' | 'restore' | 'prune'): boolean {
     const invocation = this.ctx.invocation
     if (invocation === undefined || invocation.service !== 'sessionController' || invocation.request.method !== method) return false
     // Widened so a Principal kind added later is excluded by this comparison.

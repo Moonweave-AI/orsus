@@ -82,6 +82,31 @@ entries(): Entry[]
  */
 configuration(): Array<{ entry: Entry; inherited: Record<string, unknown>; override: Record<string, unknown> }>
 
+/**
+ * Describe one active entry for a configuration form.
+ * @param entry - an entry from {@link entries}.
+ * @returns the schema, the layers and the keys a higher layer overrides.
+ */
+describe(entry: Entry): EntryDescription
+
+/**
+ * Add a row to the profile and start it, such as one more MCP server entry. The row is inserted at the end of the
+ * top-level composition; a failed start removes it again.
+ * @param row - the new row; its id must not exist anywhere in the composition.
+ * @returns fulfillment after Loader reconciliation completes.
+ * @throws {Error} when the id is already taken or the plugin fails to start with the config.
+ */
+async addEntry(row: ProfileRow): Promise<void>
+
+/**
+ * Remove a row the profile added with {@link addEntry} and stop it. Rows from bundles are not removable here; turn
+ * them off through plugin management.
+ * @param id - the profile-inserted row's id.
+ * @returns fulfillment after Loader reconciliation completes.
+ * @throws {Error} when the profile patch inserted no such row.
+ */
+async removeEntry(id: string): Promise<void>
+
 /** Validate, persist, and reconcile a plugin's next config; ordinary fields keep normal lifecycle rules.
  * @param entry Current Loader entry, also used to detect replacement during the write.
  * @param change Derive a raw config from the current entry and its inherited layer.
@@ -169,6 +194,22 @@ Manage profile files and apply their declared reload lifecycle.
  * display metadata, activation selections, whether the installation offers the bundle, and removal availability.
  */
 @Remote listBundles(): Promise<BundleInfo[]>
+
+/**
+ * List the tools plugins register, with the effect each plugin attested, so a plugin's capabilities can be shown
+ * beside its switch. Reads the tool registry; plugins whose tools are scoped to one agent are not listed.
+ * @returns one row per globally visible tool, in registration order; empty without the tool registry.
+ */
+@Remote listPluginTools(): PluginToolInfo[]
+
+/**
+ * Compare an installed bundle's declared permissions with those of an update target, before anything installs.
+ * @param spec - the target spec, as `inspect` accepts it; it must name the installed package.
+ * @param options - the registry asked first.
+ * @param signal - ends a registry lookup early.
+ * @returns the permission differences, or why the target could not be read or is not an update of an installed bundle.
+ */
+@Remote async reviewUpdate(spec: string, options?: InspectOptions, signal?: AbortSignal): Promise<PluginUpdateReview>
 
 /** Read the registries this manager asks: the configured first one, its fallbacks in order, and what pnpm's own configuration names.
  * @returns The registries in pnpm's comparison form; null is the one pnpm's own configuration names, `resolved` as pnpm reads it now.
@@ -280,6 +321,17 @@ Fetches, validates, and caches configured market indexes; annotates entries with
  *   or `plugin-market/invalid-index`.
  */
 async entry(url: string, name: string): Promise<MarketListingEntry | undefined>
+
+/**
+ * Rank an index's plugins by how much the given agent charters mention what each plugin offers. The ranking is
+ * computed locally from the cached index and the charter text; nothing leaves the process.
+ * @param url - a configured index URL.
+ * @param charters - one entry per agent whose charter should inform the ranking.
+ * @param limit - largest number of plugins returned, from 1 to 100.
+ * @returns plugins with at least one matching term, best first.
+ * @throws {RemoteError} `plugin-market/invalid-query` for an out-of-range limit, plus the index errors of `search`.
+ */
+@Remote async rank(url: string, charters: MarketCharter[], limit: number): Promise<MarketRanking[]>
 ```
 
 Source: [`packages/boot/plugin-market/src/index.ts`](../../packages/boot/plugin-market/src/index.ts)

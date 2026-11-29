@@ -27,6 +27,8 @@ kind: "package-reference"
 
 Web bundle 挂载本配套插件。开关通过共享配置表单修改 Host 插件的 `enabled` 字段。保存失败时保留已接受的值，并显示关闭设置后仍可见的提示。请求生效时机、恢复上传和独立的 OpenTelemetry 设置见[会话日志上传](../../session/session-log-cantilune/README.zh.md#configuration)。
 
+下方的 **Session 存储** 行显示已存储的 Session 数量及其占用的磁盘空间。**清理** 会打开对话框：输入无活动天数，**预览** 列出将被删除的 Session 数和字节数但不删除任何内容，**删除** 在二次确认后才会执行。仅所有者可以删除；若预览之后选择发生变化，需要重新预览。
+
 -----
 
 <a id="understand-the-implementation"></a>

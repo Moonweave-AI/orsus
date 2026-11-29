@@ -163,6 +163,108 @@ Types: [ActionClass](resident.zh.md) · [Agent](core.zh.md) · [Charter](residen
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
+<a id="ctxautonomyallowancecontroller--allowancecontroller"></a>
+
+### `ctx.autonomyAllowanceController` — `AllowanceController`
+
+Controller of the `autonomyAllowance` namespace.
+
+```ts cordis-catalog
+/**
+ * List the allowances of the caller's Space, newest first.
+ * @param request - optional agent and ended-allowance selection.
+ * @param signal - cancels the call.
+ * @returns the allowances of agents whose persona page is in the caller's Space.
+ */
+@Remote('list') async list(request: ListAllowancesRequest, signal: AbortSignal): Promise<readonly AllowanceView[]>
+
+/**
+ * Revoke one allowance of the caller's Space. Revoking an already revoked allowance returns it unchanged.
+ * @param request - the allowance id.
+ * @param signal - cancels the call before the revocation starts.
+ * @returns the revoked allowance.
+ * @throws RemoteError `autonomy-allowance/not-found` when no allowance of the caller's Space has that id.
+ */
+@Remote('revoke') async revoke(request: RevokeAllowanceRequest, signal: AbortSignal): Promise<AllowanceView>
+```
+
+Source: [`packages/experimental/autonomy/src/allowance-controller.ts`](../../packages/experimental/autonomy/src/allowance-controller.ts)
+
+<a id="ctxautonomyallowances--autonomyallowanceservice"></a>
+
+### `ctx.autonomyAllowances` — `AutonomyAllowanceService`
+
+Stored approvals that cover later calls. An allowance never exceeds the resident's autonomy: it replaces only the human approval of a call that reached the approval step, so levels 0 and 1, scope violations, plugin permissions that refuse the call, and persistent caps still apply.
+
+```ts cordis-catalog
+/**
+ * Store an allowance.
+ * @param request - lifetime, resident, tool, and the human decision that authorizes it.
+ * @returns the stored record.
+ * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, or the
+ *   session is not bound to that resident.
+ * @throws AllowanceClosed when the autonomy plugin unloads.
+ */
+grant(request: GrantAllowanceRequest): Promise<AllowanceRecord>
+
+/**
+ * Cover one call with the earliest matching active allowance, and record the use.
+ * @param call - resident, Session, tool, and arguments of the call.
+ * @returns the allowance that covered the call; undefined when none matches.
+ * @throws AllowanceClosed when the autonomy plugin unloads.
+ */
+use(call: AllowanceCall): Promise<AllowanceRecord | undefined>
+
+/**
+ * Revoke one allowance. Repeating the call for a revoked allowance returns it unchanged.
+ * @param id - allowance to revoke.
+ * @param by - member who revokes.
+ * @returns the revoked record.
+ * @throws AllowanceNotFound when no allowance has that id.
+ * @throws AllowanceClosed when the autonomy plugin unloads.
+ */
+revoke(id: AllowanceId, by: PrincipalId): Promise<AllowanceRecord>
+
+/**
+ * Revoke every active allowance of a resident, for example when the agent is retired.
+ * @param residentId - resident whose allowances end.
+ * @returns the allowances this call revoked; empty when none was active.
+ * @throws AllowanceClosed when the autonomy plugin unloads.
+ */
+revokeResident(residentId: ResidentId): Promise<readonly AllowanceRecord[]>
+
+/**
+ * Read allowances, newest first.
+ * @param filter - resident and ended-allowance selection.
+ * @returns the matching records.
+ */
+list(filter?: AllowanceFilter): readonly AllowanceRecord[]
+
+/**
+ * Read one allowance.
+ * @param id - allowance id.
+ * @returns the record, or undefined when none has that id.
+ */
+get(id: AllowanceId): AllowanceRecord | undefined
+
+/**
+ * Derive the current status of a record by the store clock.
+ * @param record - a stored record.
+ * @returns why the allowance does or does not cover calls now.
+ */
+statusOf(record: AllowanceRecord): AllowanceStatus
+
+/**
+ * Record expiries that the clock has passed and delete ended records older than the retention period.
+ * @returns the allowances this sweep newly marked expired.
+ */
+sweep(): Promise<readonly AllowanceRecord[]>
+```
+
+Types: [PrincipalId](resident.zh.md) · [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/autonomy/src/allowance-types.ts`](../../packages/experimental/autonomy/src/allowance-types.ts)
+
 <a id="ctxautonomycaps--autonomycapservice"></a>
 
 ### `ctx.autonomyCaps` — `AutonomyCapService`
@@ -207,6 +309,23 @@ Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/expe
 <a id="autonomy-events"></a>
 
 ### `autonomy/*` events
+
+<a id="autonomyallowance-changed--emit"></a>
+
+#### `autonomy/allowance-changed` — emit
+
+An allowance was granted, used, revoked, or expired. Observers must not block the store.
+
+```ts cordis-catalog
+/**
+ * An allowance was granted, used, revoked, or expired. Observers must not block the store.
+ * @param change - the change and the record after it.
+ * @mode emit
+ */
+'autonomy/allowance-changed'(change: AllowanceChange): void
+```
+
+Source: [`packages/experimental/autonomy/src/allowance-types.ts`](../../packages/experimental/autonomy/src/allowance-types.ts)
 
 <a id="autonomyuntrusted-send-drafted--emit"></a>
 

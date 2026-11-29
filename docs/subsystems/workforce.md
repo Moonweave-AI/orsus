@@ -20,6 +20,60 @@ The workforce subsystem enforces what stored resident lifecycle records allow. `
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxagentlifecycle--agentlifecycleservice"></a>
+
+### `ctx.agentLifecycle` — `AgentLifecycleService`
+
+Lifecycle of agents on behalf of an agent. The caller's workforce autonomy decides whether a member approves the call first; the service itself keeps every result inside the caller's own permissions and authorizes the charter change with a brief to the accountable owner. Failures are the same typed refusals the human Remotes raise.
+
+```ts cordis-catalog
+/**
+ * Create an agent whose plugin permissions are within the creator's own. The request carries no role, autonomy, or
+ * budget: the new agent takes deployment defaults.
+ * @param creator - agent making the call, resolved from its Session binding.
+ * @param request - creation request; repeat a failed call with the same `requestId` and fields.
+ * @returns the created agent.
+ */
+create(creator: ResidentId, request: Omit<CreateAgentRequest, 'roleId'>): Promise<CreateAgentResult>
+
+/**
+ * Change an agent's name, model, system prompt, or plugin permissions at the revision the caller read.
+ * @param creator - agent making the call.
+ * @param request - changed fields; new permissions stay within the creator's own.
+ * @returns the committed revision.
+ */
+configure(creator: ResidentId, request: UpdateAgentRequest): Promise<UpdateAgentResult>
+
+/**
+ * Archive another agent and list what was revoked.
+ * @param creator - agent making the call; it cannot archive itself.
+ * @param residentId - agent to archive, whose permissions are within the creator's own.
+ * @returns the archived agent and its revoked items.
+ */
+retire(creator: ResidentId, residentId: string): Promise<ArchiveAgentResult>
+
+/**
+ * Restore an archived agent and list what must be granted again.
+ * @param creator - agent making the call.
+ * @param residentId - agent to restore, whose permissions are within the creator's own.
+ * @returns the restored agent and its re-grant list.
+ */
+restore(creator: ResidentId, residentId: string): Promise<RestoreAgentResult>
+
+/**
+ * Create an agent for the accountable owner of a Space, from a conversation the owner is holding. The owner's own
+ * management authority applies, exactly as for the `createAgent` Remote; the call needs no peer.
+ * @param spaceId - Space whose accountable owner creates the agent.
+ * @param request - creation request; repeat a failed call with the same `requestId` and fields.
+ * @returns the created agent.
+ */
+createForOwner(spaceId: string, request: OwnerCreateAgentRequest): Promise<CreateAgentResult>
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts`](../../packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts)
+
 <a id="ctxresidentrevocation--residentrevocationservice"></a>
 
 ### `ctx.residentRevocation` — `ResidentRevocationService`

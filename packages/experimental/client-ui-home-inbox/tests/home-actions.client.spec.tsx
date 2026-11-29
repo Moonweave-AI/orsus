@@ -239,7 +239,7 @@ describe('capture', () => {
     submit()
     await waitFor(() => { expect(capture).toHaveBeenCalledOnce() })
     expect(capture.mock.calls[0]?.[0]).toMatchObject({ due: '2026-12-01T00:00:00.000Z' })
-    expect((screen.getByLabelText(en['capture.dueLabel']) as HTMLInputElement).value).toBe('')
+    expect(screen.getByLabelText<HTMLInputElement>(en['capture.dueLabel']).value).toBe('')
   })
 
   it('undoes a capture while the task is unchanged and says so when it changed or the call failed', async () => {

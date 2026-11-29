@@ -92,6 +92,7 @@ describe('bus tools under resident plugin permissions', () => {
     expect(catalog.plugins).toEqual([{
       id: PLUGIN, kind: 'host', label: PLUGIN, readTools: ['bus_list_threads', 'bus_thread_read'],
       writeTools: ['bus_send'], permissions: ['read', 'ask', 'write'],
+      risky: true, dataDestinations: [],
     }])
     expect(catalog.unavailable.map(entry => entry.id)).not.toContain('bus_send')
   })

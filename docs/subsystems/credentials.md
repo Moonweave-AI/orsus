@@ -427,6 +427,50 @@ replacedSecretPaths(): readonly string[]
 registerAccessGrant(grant: CredentialAccessGrant): () => void
 
 /**
+ * Register a source of credential dependencies. The registration is an effect
+ * of the calling plugin and ends with it.
+ * @param reporter - lists dependents and reacts to rotate and delete.
+ * @returns a disposer that withdraws the reporter.
+ */
+registerUsageReporter(reporter: CredentialUsageReporter): () => void
+
+/**
+ * List which dependents use which credentials, as every registered reporter
+ * reports them. A reporter that fails rejects the call: a partial list would
+ * understate what a delete affects.
+ * @returns every credential and dependent pair, in reporter registration order.
+ */
+async listUsage(): Promise<CredentialUsage[]>
+
+/**
+ * List the dependents of one credential.
+ * @param credential - reference name or `<scope>/<id>` record key.
+ * @returns its dependents; empty when nothing depends on it.
+ */
+async usageOf(credential: string): Promise<CredentialConsumer[]>
+
+/**
+ * Replace a reference's value and tell its dependents. A dependent that
+ * resolves per operation needs nothing; one that cached the value or holds a
+ * connection re-establishes it in {@link CredentialUsageReporter.onCredentialChange}.
+ * @param ref - the reference to rotate.
+ * @param value - the new non-empty value.
+ * @returns the receipt naming the dependents by reference.
+ */
+async rotate(ref: CredentialRef, value: string): Promise<CredentialCascadeReceipt>
+
+/**
+ * Delete a credential, refusing while dependents exist unless the caller
+ * accepts the cascade. With `cascade`, the credential is removed first and
+ * each reporter is then told, so no dependent runs against a half-deleted state.
+ * @param credential - a reference name or a `<scope>/<id>` record key.
+ * @param options - `cascade` accepts deleting a credential that has dependents.
+ * @returns the receipt naming the dependents by reference.
+ * @throws CredentialInUse when dependents exist and `cascade` is false; nothing changed.
+ */
+async remove( credential: CredentialRef | CredentialKey, options: { cascade: boolean }, ): Promise<CredentialCascadeReceipt>
+
+/**
  * Resolve one reference to its current value. Resolution is per call:
  * consumers re-resolve at each operation and must not cache across
  * operations — that per-operation read is what makes a changed credential
@@ -625,6 +669,25 @@ Source: [`packages/credentials/cantilune-account/src/index.ts`](../../packages/c
 <a id="credentials-events"></a>
 
 ### `credentials/*` events
+
+<a id="credentialscascade--emit"></a>
+
+#### `credentials/cascade` — emit
+
+A rotate or delete that had dependents committed and its reporters were told. The receipt carries references only, so an activity log can record it verbatim. Listener failures are contained like the update events.
+
+```ts cordis-catalog
+/**
+ * A rotate or delete that had dependents committed and its reporters were
+ * told. The receipt carries references only, so an activity log can record
+ * it verbatim. Listener failures are contained like the update events.
+ * @param receipt - the credential, the operation, and the dependents by reference.
+ * @mode emit
+ */
+'credentials/cascade'(receipt: CredentialCascadeReceipt): void
+```
+
+Source: [`packages/credentials/credentials/src/types.ts`](../../packages/credentials/credentials/src/types.ts)
 
 <a id="credentialsrecord-updated--emit"></a>
 

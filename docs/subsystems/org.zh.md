@@ -67,6 +67,49 @@ updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWri
 removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>
 
 /**
+ * Read one check-in.
+ * @param id - check-in id.
+ * @returns the check-in, or `undefined`.
+ */
+checkIn(id: CheckInId): ObjectiveCheckIn | undefined
+
+/**
+ * List the check-ins of an objective, newest first.
+ * @param objectiveId - objective id.
+ * @returns published and draft check-ins.
+ * @throws ObjectiveNotFound.
+ */
+checkIns(objectiveId: ObjectiveId): readonly ObjectiveCheckIn[]
+
+/**
+ * Post a check-in. A published check-in sets the objective's confidence to the one it assessed, in the same transaction.
+ * @param input - objective, text, confidence, and whether it is a draft.
+ * @param author - who writes it.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @returns the stored check-in.
+ * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesClosed.
+ */
+postCheckIn(input: NewObjectiveCheckIn, author: MemberRef, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn>
+
+/**
+ * Publish a draft check-in and apply its confidence to the objective.
+ * @param id - check-in id.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @returns the published check-in.
+ * @throws CheckInNotFound, ObjectivesInvalid when it is not a draft, ObjectivesClosed.
+ */
+publishCheckIn(id: CheckInId, authorize?: ObjectiveWriteCheck): Promise<ObjectiveCheckIn>
+
+/**
+ * Delete a published check-in or discard a draft. The objective's confidence stays as it is.
+ * @param id - check-in id.
+ * @param actor - who deletes it. An agent cannot delete a check-in a human wrote.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @throws CheckInNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.
+ */
+removeCheckIn(id: CheckInId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void>
+
+/**
  * Read one key result.
  * @param id - key result id.
  * @returns the key result with its progress, or `undefined`.
@@ -76,7 +119,7 @@ keyResult(id: KeyResultId): KeyResultView | undefined
 /**
  * List the key results of an objective.
  * @param objectiveId - objective id.
- * @returns its key results in creation order.
+ * @returns its key results in the order `moveKeyResult` left them, otherwise in creation order.
  * @throws ObjectiveNotFound.
  */
 keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]
@@ -111,6 +154,16 @@ updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promi
  * @throws KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.
  */
 recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView>
+
+/**
+ * Move a key result one place among the key results of its objective. A move past either end changes nothing.
+ * @param id - key result id.
+ * @param direction - `up` toward the first place, `down` toward the last.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @returns the key results of the objective in their new order.
+ * @throws KeyResultNotFound, ObjectiveNotFound, ObjectivesClosed.
+ */
+moveKeyResult(id: KeyResultId, direction: 'up' | 'down', authorize?: ObjectiveWriteCheck): Promise<readonly KeyResultView[]>
 
 /**
  * Delete a key result.

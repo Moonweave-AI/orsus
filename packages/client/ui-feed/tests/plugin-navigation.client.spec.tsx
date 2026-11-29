@@ -40,8 +40,15 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
   runtime.remote.provideNamespaces({
     settings: { describe: async () => ({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } }) },
     pluginInventory: { list: async () => ({ ok: true, value: { entries: [], managementAvailable: true } }) },
+    mcp: { list: async () => ({ ok: true, value: [] }), oauthStatus: async () => ({ ok: true, value: [] }) },
+    pluginConfig: { describe: async () => ({ ok: true, value: { entries: [] } }) },
     pluginRegistryProbe: { fastest: async () => ({ ok: true, value: null }) },
-    pluginManager: { listBundles: async () => ({ ok: true, value: [] }), listPlugins: async () => ({ ok: true, value: [] }) },
+    pluginManager: {
+      listBundles: async () => ({ ok: true, value: [] }),
+      listPluginTools: async () => ({ ok: true, value: [] }),
+      listPlugins: async () => ({ ok: true, value: [] }),
+      registries: async () => ({ ok: true, value: { registry: null, fallbackRegistries: [], resolved: null } }),
+    },
     feeds: {
       catalog: async () => ({ ok: true, value: [{ id: source, name: 'Private source', category: 'News', flows: ['F2'], accountFlows: ['F2'], available: [] }] }),
       mastodonConnection: async () => ({ ok: true, value: null }),
@@ -54,8 +61,8 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
   await runtime.mount(settings)
   await runtime.mount(plugins)
   let feed = await runtime.mount({ apply, inject })
-  expect(runtime.slots.entries('sidebar.panellist').map(entry => entry.options.id)).toEqual(['plugins'])
-  const main = runtime.renderSlot('main', {}, { entryKey: 'plugins' })
+  expect(runtime.slots.entries('sidebar.panellist').map(entry => entry.options.id)).toEqual(['customize'])
+  const main = runtime.renderSlot('main', {}, { entryKey: 'customize' })
   const card = await main.view.findByRole('button', { name: 'View Feed' })
   expect(main.container.textContent).toMatchSnapshot('Feed card in Plugins')
   fireEvent.click(card)
@@ -74,7 +81,7 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
   main.update({}, { entryKey: 'feed' })
   expect(await main.view.findByText('Private source')).toBeTruthy()
   expect(runtime.slots.entries('main').map(entry => entry.options.key)).toContain('feed')
-  main.update({}, { entryKey: 'plugins' })
+  main.update({}, { entryKey: 'customize' })
   await feed.dispose()
   expect(runtime.slots.entries('main').map(entry => entry.options.key)).not.toContain('feed')
   expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
