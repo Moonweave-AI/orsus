@@ -109,13 +109,33 @@ export function isPlaced(task: PlannerTask): task is PlannerTask & { readonly st
   return task.start !== undefined && task.end !== undefined
 }
 
+/** The task tray: what still needs a time, split by whether a due date already places it in the visible range. */
+export interface TrayTasks {
+  /** Undated tasks with no block, title order. */
+  readonly loose: readonly PlannerTask[]
+  /** Tasks with no block whose due date falls in the visible range, earliest due date first. */
+  readonly due: readonly PlannerTask[]
+}
+
 /**
- * Tasks with no block to draw.
- * @param tasks - the view's tasks.
- * @returns tasks missing a start or an end.
+ * Tasks that still need a time. A task leaves the tray once it has a block or a due date: a block puts it on the
+ * grid, and a due date puts it on the day's due strip. A dated task stays listed under `due` only while its date is
+ * in the visible range, so the tray can offer it a block for the days on screen.
+ * @param tasks - the view's tasks and calendar items.
+ * @param dueTasks - the dated tasks the member may read.
+ * @param range - the visible range, or undefined to list no due group (the month view).
+ * @returns the undated and the due-in-range tasks without a block.
  */
-export function unscheduled(tasks: readonly PlannerTask[]): readonly PlannerTask[] {
-  return tasks.filter(task => !isPlaced(task))
+export function trayTasks(
+  tasks: readonly PlannerTask[], dueTasks: readonly PlannerDueTask[], range: { readonly start: Date; readonly end: Date } | undefined,
+): TrayTasks {
+  const dueAt = new Map(dueTasks.map(task => [task.id, Date.parse(task.due)]))
+  const open = tasks.filter(task => !isPlaced(task))
+  const due = range === undefined ? [] : open.flatMap((task) => {
+    const at = dueAt.get(task.id)
+    return at !== undefined && at >= range.start.getTime() && at < range.end.getTime() ? [{ task, at }] : []
+  }).sort((a, b) => a.at - b.at).map(({ task }) => task)
+  return { loose: open.filter(task => !dueAt.has(task.id)), due }
 }
 
 /**

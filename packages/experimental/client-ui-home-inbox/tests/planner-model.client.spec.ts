@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import {
   dayBlocks, failureMessage, formatClock, formatDayTitle, formatHour, formatWeekday, formatWeekTitle, hasBlock, isPlaced,
-  shiftAnchor, tasksInHour, unscheduled, visibleRange,
+  shiftAnchor, tasksInHour, trayTasks, visibleRange,
 } from '../src/planner/model.ts'
 import { addDays, blockOf, canonicalInstant, HOURS, sameHour, slotRange, startOfDay, startOfWeek, weekDays } from '../src/planner/schedule.ts'
 import type { PlannerTask } from '../src/planner/types.ts'
@@ -11,6 +11,22 @@ import type { PlannerTask } from '../src/planner/types.ts'
 const thursday = new Date(2026, 10, 12, 15, 30, 0)
 const task = (patch: Partial<PlannerTask> = {}): PlannerTask => ({
   id: 'task-1', title: 'Write', startText: null, endText: null, ...patch,
+})
+
+describe('the task tray', () => {
+  const dueOn = (id: string, due: string) => ({ id, spaceId: 's', title: id, status: 'queued', due })
+  it('drops a task once it has a due date or a block, and lists dated tasks only inside the range', () => {
+    const range = visibleRange(thursday, 'week')
+    const inside = new Date(2026, 10, 13, 12).toISOString()
+    const later = new Date(2026, 10, 13, 9).toISOString()
+    const outside = new Date(2026, 11, 30, 12).toISOString()
+    const tasks = [task({ id: 'plain' }), task({ id: 'later' }), task({ id: 'inside' }), task({ id: 'outside' }),
+      task({ id: 'placed', start: 1, end: 2 })]
+    const dated = [dueOn('inside', inside), dueOn('later', later), dueOn('outside', outside), dueOn('placed', inside)]
+    expect(trayTasks(tasks, dated, range).loose.map(item => item.id)).toEqual(['plain'])
+    expect(trayTasks(tasks, dated, range).due.map(item => item.id)).toEqual(['later', 'inside'])
+    expect(trayTasks(tasks, dated, undefined).due).toEqual([])
+  })
 })
 
 describe('instants', () => {
@@ -64,7 +80,7 @@ describe('the page model', () => {
     expect(formatClock(start)).toBe(new Date(start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))
     expect(isPlaced(placed)).toBe(true)
     expect(isPlaced(task({ start }))).toBe(false)
-    expect(unscheduled([placed, task({ id: 'open', end: 1 })])).toEqual([task({ id: 'open', end: 1 })])
+    expect(trayTasks([placed, task({ id: 'open', end: 1 })], [], undefined)).toEqual({ loose: [task({ id: 'open', end: 1 })], due: [] })
     expect(tasksInHour([placed, task()], day, 9)).toEqual([placed])
     expect(tasksInHour([placed], day, 10)).toEqual([])
     const range = visibleRange(thursday, 'day')

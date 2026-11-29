@@ -72,6 +72,29 @@ it('keeps the page idle when member access already ended before its first load',
   expect(scripted.getView).not.toHaveBeenCalled()
 })
 
+describe('the task tray', () => {
+  it('keeps a dated task out of the unscheduled list and offers it under its due group', async () => {
+    const due = new Date(2026, 10, 13, 12).toISOString()
+    await open(port({
+      getView: () => Promise.resolve(ok(view({
+        tasks: [task({ id: 'dated', title: 'Dated work' }), task({ id: 'plain', title: 'Plain work' })],
+        dueTasks: [{ id: 'dated', spaceId: 's', title: 'Dated work', status: 'queued', due }],
+      }))),
+    }))
+    const unscheduledHeading = screen.getByRole('heading', { name: new RegExp(en['unscheduled.title']) })
+    const unscheduled = unscheduledHeading.closest('section') as HTMLElement
+    expect(unscheduled.textContent).toContain('Plain work')
+    expect(unscheduled.textContent).not.toContain('Dated work')
+    const dueSection = screen.getByRole('heading', { name: new RegExp(en['tray.dueWeek']) }).closest('section') as HTMLElement
+    expect(dueSection.textContent).toContain('Dated work')
+    fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
+    expect(screen.getByRole('heading', { name: new RegExp(en['tray.dueDay']) })).toBeTruthy()
+    expect(screen.getByText(en['tray.dueEmpty'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['mode.month'] }))
+    expect(screen.queryByText(en['tray.dueEmpty'])).toBeNull()
+  })
+})
+
 describe('the grid', () => {
   it('opens on the full week with an unscheduled task, and an empty schedule', async () => {
     const scripted = port()

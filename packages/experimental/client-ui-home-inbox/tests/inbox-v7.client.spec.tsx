@@ -203,6 +203,25 @@ describe('alert actions and read flags', () => {
     await waitFor(() => { expect(port.act).toHaveBeenCalledWith({ id: 'x', index: 1 }, expect.anything()) })
   })
 
+  it('offers a sign-in prompt only where a sign-in surface exists, and sends nothing to the Host', async () => {
+    const actions = [{ index: 0, kind: 'reauth' as const, provider: 'github' }]
+    const without = scripted([row({ id: 'x', kind: 'alert', storedSection: 'alert', actions })])
+    await open(without, 'x')
+    await screen.findByRole('heading', { name: 'Title x' })
+    expect(screen.queryByRole('button', { name: /Sign in to github again/ })).toBeNull()
+    cleanup()
+    disposeInboxOwners()
+    const openReauth = vi.fn()
+    const port = scripted([row({ id: 'x', kind: 'alert', storedSection: 'alert', actions: [...actions, { index: 1, kind: 'retry' }] })])
+    render(<InboxUnderTest port={port} t={t} openReauth={openReauth} />)
+    await screen.findByRole('tab', { name: new RegExp(en['section.priority']) })
+    fireEvent.click(within(await screen.findByRole('group', { name: en['list.label'] })).getByRole('button', { name: /Title x\b/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to github again' }))
+    expect(openReauth).toHaveBeenCalledOnce()
+    expect(port.act).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: en['action.retry'] })).toBeTruthy()
+  })
+
   it('marks one item read or unread, and every item read', async () => {
     const port = scripted([row({ id: 'u' }), row({ id: 'k', read: true, createdAt: GENERATED_AT - 5000 })])
     await open(port, 'u')
@@ -231,5 +250,55 @@ describe('alert actions and read flags', () => {
 
   it('reads the failure keys of the wire errors', () => {
     expect(failureMessage(new RemoteError('inbox/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
+  })
+})
+
+describe('filter and sort', () => {
+  const rows = [
+    row({ id: 'new', createdAt: GENERATED_AT - 1000, risk: 'medium' }),
+    row({ id: 'hot', createdAt: GENERATED_AT - 5000, risk: 'high' }),
+    row({ id: 'old', createdAt: GENERATED_AT - 9000, read: true, risk: 'low' }),
+    row({ id: 'draft', kind: 'draft', storedSection: 'draft', createdAt: GENERATED_AT - 3000 }),
+  ]
+  const titles = () => within(screen.getByRole('group', { name: en['list.label'] })).getAllByRole('button', { name: /^Open|Title/ })
+    .map(button => /Title (\w+)/.exec(button.getAttribute('aria-label') ?? '')?.[1])
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: en['filter.label'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
+
+  it('orders each group by age or risk and filters by type and unread', async () => {
+    render(<InboxUnderTest port={scripted(rows)} t={t} />)
+    await screen.findByRole('tab', { name: new RegExp(en['section.priority']) })
+    expect(titles()).toEqual(['new', 'hot', 'old', 'draft'])
+    await pick(en['filter.oldest'])
+    expect(titles()).toEqual(['old', 'hot', 'new', 'draft'])
+    await pick(en['filter.risk'])
+    expect(titles()).toEqual(['hot', 'new', 'old', 'draft'])
+    await pick(en['filter.newest'])
+    await pick(en['filter.unread'])
+    expect(titles()).toEqual(['new', 'hot', 'draft'])
+    await pick(en['kind.draft'])
+    expect(titles()).toEqual(['draft'])
+    await pick(en['filter.all'])
+    expect(titles()).toEqual(['new', 'hot', 'draft'])
+  })
+
+  it('closes the menu with Escape without changing the order', async () => {
+    render(<InboxUnderTest port={scripted(rows)} t={t} />)
+    await screen.findByRole('tab', { name: new RegExp(en['section.priority']) })
+    fireEvent.click(screen.getByRole('button', { name: en['filter.label'] }))
+    fireEvent.keyDown(await screen.findByRole('menuitem', { name: en['filter.oldest'] }), { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('menuitem', { name: en['filter.oldest'] })).toBeNull() })
+    expect(titles()).toEqual(['new', 'hot', 'old', 'draft'])
+  })
+
+  it('says nothing matches and clears the filters from the empty state', async () => {
+    render(<InboxUnderTest port={scripted([row({ id: 'seen', read: true })])} t={t} />)
+    await screen.findByRole('tab', { name: new RegExp(en['section.priority']) })
+    await pick(en['filter.unread'])
+    expect(screen.getByText(en['section.noResults'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['filter.clear'] }))
+    expect(titles()).toEqual(['seen'])
   })
 })

@@ -1,7 +1,7 @@
 /** Pure Inbox section placement, keyboard mapping, and labels. */
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { avatarLetter, failureMessage, kindKey, settledLabel } from '../src/inbox/model.ts'
+import { avatarLetter, failureMessage, kindKey, settledLabel, sortRows } from '../src/inbox/model.ts'
 import {
   accepts, actionsFor, applicableIds, INBOX_TABS, isDecisionKind, moveFocus, readingKey, sectionOf, tabOf,
 } from '../src/inbox/sections.ts'
@@ -127,5 +127,15 @@ describe('risk and plain-language preview', () => {
     [{ toolName: 'read_file' }, { kind: 'generic' }],
   ])('describes %j', (call, plain) => {
     expect(plainCall(call)).toEqual(plain)
+  })
+})
+
+describe('queue order', () => {
+  const rows = [{ id: 'a', createdAt: 3 }, { id: 'b', createdAt: 2, risk: 'high' as const }, { id: 'c', createdAt: 1, risk: 'low' as const }, { id: 'd', createdAt: 0 }]
+  it('keeps the Host order, reverses by age, or ranks by risk with unrated rows as low', () => {
+    const ids = (sort: 'newest' | 'oldest' | 'risk') => sortRows([...rows], sort).map(row => row.id)
+    expect(ids('newest')).toEqual(['a', 'b', 'c', 'd'])
+    expect(ids('oldest')).toEqual(['d', 'c', 'b', 'a'])
+    expect(ids('risk')).toEqual(['b', 'a', 'c', 'd'])
   })
 })
