@@ -1,0 +1,18 @@
+/** Session tool tab: lists, bars, and the side chat form. */
+.root { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 10px; overflow: auto; font-size: 12px; color: var(--dsw-alias-label-primary); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-secondary); }
+.note { margin: 0; color: var(--dsw-alias-label-tertiary); line-height: 18px; }
+.failure { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dsw-alias-state-error-primary); }
+.list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: var(--dsw-radius-sm); }
+.row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.grow { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
+.meta { overflow: hidden; color: var(--dsw-alias-label-tertiary); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; }
+.open { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.exchange { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
+.question { margin: 0; font-weight: 500; line-height: 18px; }
+.reply { margin: 0; white-space: pre-wrap; line-height: 18px; }
+.compose { display: flex; gap: 6px; margin-top: auto; }
+.input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; }
+.input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }

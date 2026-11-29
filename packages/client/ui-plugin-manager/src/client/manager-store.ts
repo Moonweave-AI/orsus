@@ -23,6 +23,8 @@ import type {
   PluginInstallRequestId,
   PluginRegistries,
   PluginSpecInspection,
+  PluginToolInfo,
+  PluginUpdateReview,
   ReadOnlyReason,
   Registry,
   RestartReason,
@@ -30,7 +32,7 @@ import type {
 import { normalizeRegistry, NPMMIRROR_REGISTRY, OFFICIAL_NPM_REGISTRY, REGISTRY_URL } from '@moonweaveai/dsh-plugin-manager/registry'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { LocalizedText, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
+import type { DshPermissionsManifest, LocalizedText, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
 import type { SettingsDescribeFace, ConfigForms } from '@moonweaveai/dsh-client-ui-settings/client'
 import type { ConfigLedger } from './config-ledger.ts'
 import type { PluginTabInstall } from './slot-contract.ts'
@@ -112,6 +114,8 @@ export interface PackageView {
   readonly readOnlyReason?: ReadOnlyReason
   /** Why the Host cannot read the bundle, when it cannot. */
   readonly error?: ManagementError
+  /** Permissions the installed version declares, when it declares valid ones. */
+  readonly permissions?: DshPermissionsManifest
   readonly rows: readonly PackageRow[]
 }
 
@@ -306,6 +310,12 @@ export interface ConfirmState {
   readonly packageName: string
 }
 
+/** The permission review an update of an installed bundle waits on before anything is removed. */
+export type UpdateReviewState =
+  | { readonly packageName: string; readonly phase: 'reading' }
+  | { readonly packageName: string; readonly phase: 'failed' }
+  | { readonly packageName: string; readonly phase: 'ready'; readonly review: PluginUpdateReview }
+
 /** What the tab renders. */
 export interface PluginManagerState {
   /** `unavailable` when the Host runs without a managed profile; `error` keeps the last packages. */
@@ -324,6 +334,10 @@ export interface PluginManagerState {
   readonly notice: ManagerNotice | null
   readonly install: InstallState
   readonly confirm: ConfirmState | null
+  /** The permission review of the update in progress, when one waits for a decision. */
+  readonly updateReview: UpdateReviewState | null
+  /** The tools plugins register, as the tool registry lists them; empty until the first read answers. */
+  readonly tools: readonly PluginToolInfo[]
   /** The removal waiting for its undo window to expire. */
   readonly pendingUninstall?: string | null
   /** The package the list scrolls to and marks, once an install enabled it. */
@@ -384,8 +398,12 @@ export interface PluginManagerFace {
   clearHighlight: () => void
   /** Put a bundle into, or take it out of, the profile's layer list. */
   setEnabled: (packageName: string, enabled: boolean) => void
-  /** Remove an installed package and install the host's catalog version, selected as the package was. */
+  /** Review what the catalog version asks for, then remove an installed package and install it, selected as the package was. */
   update: (packageName: string) => void
+  /** Start the update the open permission review waits on. */
+  confirmUpdate: () => void
+  /** Close the permission review without updating. */
+  cancelUpdate: () => void
   /** Ask before removing a package from the profile. */
   uninstall: (packageName: string) => void
   confirm: () => void
@@ -487,6 +505,7 @@ export function packageView(bundle: BundleInfo, plugins: readonly PluginInfo[]):
     ...bundle.meta === undefined ? {} : { meta: bundle.meta },
     ...bundle.readOnlyReason === undefined ? {} : { readOnlyReason: bundle.readOnlyReason },
     ...bundle.error === undefined ? {} : { error: bundle.error },
+    ...bundle.permissions === undefined ? {} : { permissions: bundle.permissions },
   }
 }
 
@@ -591,7 +610,7 @@ export class PluginManagerController {
   ) {
     this.store = createSnapshotStore<PluginManagerState>({
       status: 'idle', refreshStatus: 'idle', packages: [], moduleIcons: {}, busy: [], notice: null,
-      install: IDLE_INSTALL, confirm: null, pendingUninstall: null, highlight: null,
+      install: IDLE_INSTALL, confirm: null, updateReview: null, tools: [], pendingUninstall: null, highlight: null,
     })
   }
 
@@ -711,19 +730,16 @@ export class PluginManagerController {
           this.openCatalogInstall(pkg, target, pkg.enabled)
           return
         }
-        // An installed package is removed before another version is installed. Without HMR a running bundle stays
-        // installed, and the installation over it waits for the restart.
-        void this.run(packageName, { packageName, action: 'uninstall' }, async () => {
-          const removed = await this.ctx.remote.pluginManager.removeBundle(packageName)
-          if (removed.ok && removed.value.error?.code === 'stop-profile') {
-            this.openCatalogInstall(pkg, target, pkg.enabled)
-            return
-          }
-          // A failed removal throws; without HMR a removal waits for the restart, and the installation follows it.
-          this.applied(removed, packageName)
-          this.openCatalogInstall(pkg, target, pkg.enabled)
-        })
+        void this.reviewUpdate(pkg, target)
       },
+      confirmUpdate: () => {
+        const review = this.getSnapshot().updateReview
+        const pkg = this.getSnapshot().packages.find(pkg => pkg.name === review?.packageName)
+        const target = pkg?.installTarget
+        this.patch({ updateReview: null })
+        if (pkg !== undefined && target !== undefined) this.startUpdate(pkg, target)
+      },
+      cancelUpdate: () => { this.patch({ updateReview: null }) },
       uninstall: (packageName) => {
         if (this.uninstallTimer !== undefined) return
         this.pendingConfirm = () => this.run(packageName, { packageName, action: 'uninstall' }, async () => {
@@ -912,9 +928,10 @@ export class PluginManagerController {
           this.patch({ status: 'unavailable', packages: [] })
           continue
         }
-        const [bundles, plugins] = await Promise.all([
+        const [bundles, plugins, tools] = await Promise.all([
           this.ctx.remote.pluginManager.listBundles(),
           this.ctx.remote.pluginManager.listPlugins(),
+          this.ctx.remote.pluginManager.listPluginTools(),
         ])
         if (generation !== this.generation) return
         if (!bundles.ok || !plugins.ok) {
@@ -926,6 +943,8 @@ export class PluginManagerController {
           status: 'ready',
           refreshStatus: this.getSnapshot().refreshStatus === 'refreshing' ? 'refreshing' : 'idle',
           packages: sortPackages(bundles.value.map(bundle => packageView(bundle, plugins.value))),
+          // A failed tool read only hides the tools list; the packages stay manageable.
+          tools: tools.ok ? tools.value : [],
         })
       } while (this.shouldRerun())
     } finally {
@@ -959,6 +978,45 @@ export class PluginManagerController {
   /** Whether a settlement arrives too late to matter: the store is disposed, or the dialog moved on. */
   private gone(signal: AbortSignal): boolean {
     return this.disposed || signal.aborted
+  }
+
+  /**
+   * Read what the update asks for beyond the installed version. An update that adds no permission and has nothing
+   * unreadable starts at once; anything else waits for the person's decision.
+   */
+  private async reviewUpdate(pkg: PackageView, target: NonNullable<BundleInfo['installTarget']>): Promise<void> {
+    if (this.getSnapshot().updateReview !== null) return
+    this.patch({ updateReview: { packageName: pkg.name, phase: 'reading' } })
+    const answer = await this.ctx.remote.pluginManager.reviewUpdate(target.spec)
+    // A cancelled review, or one replaced after the dialog closed, leaves no state to settle.
+    if (this.getSnapshot().updateReview?.packageName !== pkg.name) return
+    if (!answer.ok) {
+      this.patch({ updateReview: { packageName: pkg.name, phase: 'failed' } })
+      return
+    }
+    const review = answer.value
+    if (review.status === 'reviewed' && !review.diff.widened && review.problems.length === 0) {
+      this.patch({ updateReview: null })
+      this.startUpdate(pkg, target)
+      return
+    }
+    this.patch({ updateReview: { packageName: pkg.name, phase: 'ready', review } })
+  }
+
+  /** Remove the installed package, then install the catalog target with the selection it had. */
+  private startUpdate(pkg: PackageView, target: NonNullable<BundleInfo['installTarget']>): void {
+    // An installed package is removed before another version is installed. Without HMR a running bundle stays
+    // installed, and the installation over it waits for the restart.
+    void this.run(pkg.name, { packageName: pkg.name, action: 'uninstall' }, async () => {
+      const removed = await this.ctx.remote.pluginManager.removeBundle(pkg.name)
+      if (removed.ok && removed.value.error?.code === 'stop-profile') {
+        this.openCatalogInstall(pkg, target, pkg.enabled)
+        return
+      }
+      // A failed removal throws; without HMR a removal waits for the restart, and the installation follows it.
+      this.applied(removed, pkg.name)
+      this.openCatalogInstall(pkg, target, pkg.enabled)
+    })
   }
 
   /** Reuse the install dialog with an exact catalog target and an explicit selection outcome. */

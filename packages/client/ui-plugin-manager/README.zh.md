@@ -65,6 +65,8 @@ Host 将网络失败或超时归因于 GitHub 地址，且提供 npmmirror 时�
 
 组合包详情在侧边面板中打开。权限区列出每个已加载模块声明的宿主服务依赖。宿主组件以运行 Host 的系统账户权限执行。长按卸载按钮确认。在 Host 收到移除请求前，可在八秒内撤销。
 
+详情面板还列出包声明的内容和提供的工具。**声明的权限**给出效果（读或写）、包可访问的域名和数据去向，以及是否使用密钥；**工具**列出组合包及其插件的工具和声明的效果（读、写、可变或未声明），经 `pluginManager.listPluginTools` 读取。已安装包的**更新**先调用 `pluginManager.reviewUpdate`。不扩大任何权限且无问题的更新立即开始；否则审阅对话框显示新增的效果、密钥、域名和数据去向，或更新被拒绝的原因，点击**继续**后才执行更新。
+
 ### 切换组合包里的一行
 
 组合包页面上行的开关调用 `pluginManager.setPluginEnabled`，按[开关规则](../../boot/plugin-manager/README.zh.md#use-this-package)在 profile 的 `cordis.patch.yml` 中记录该行的启用状态。启用了 HMR 的 profile 的树随即重组，该行的宿主半区卸下或挂上，组合包其余部分照常运行，页面无需重载即跟随客户端模块图。行使用共享状态标记表示 Host fiber 阶段：pending 与 disabled 为 idle，loading 与 unloading 为 ongoing，active 为 done，failed 为 error。开关只出现在已打开的组合包上；没有存活条目的行，以及 Host 不通过 profile patch 寻址的行，带着 Host 的原因锁定。超过十行的列表带一个按本地化标题、描述、行 id 和模块名筛选的输入框。

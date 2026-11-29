@@ -54,6 +54,10 @@ The selected-file title uses the shared `ui-primitives` [`PathLabel`](../ui-prim
 
 Without wrapping, the two columns synchronize vertical scrolling and horizontal offsets up to each side’s available range. Line backgrounds, including empty alignment rows, cover each column’s full scrollable width. Both columns suppress elastic edge feedback and scroll chaining on both axes; the browser retains control of native momentum within each column’s scrollable range. Both horizontal scrollbars remain at the bottom of the visible comparison; scrolling vertically preserves a long line’s horizontal offset when the other side fits without horizontal scrolling.
 
+### Session tools
+
+Three commands open `session-tools` tabs for the viewed Session, one per view, addressed `dsh-resource://session-tools/session/<id>/<view>`. `/restore-points` lists the Session's restore points newest first, with **Restore** and **Branch from here** per point and **Revert all** to the first restorable turn start; a restore asks for confirmation and calls the owner-approved `session.restore`, then reports the files restored and those left because their snapshot was too large. `/artifacts` lists the files presented and changed, and names turns whose changes expired. `/side-chat` asks questions in a side chat that closes with the tab. A turn that ended at the step cap shows a notice with the limit under the turn.
+
 ### Inline-code links
 
 The closing prose links produced or delivered paths: an inline-code token resolves by exact target, by an exact argument recorded for that target, or by a unique basename. Every matching fact must identify the same file; ambiguous arguments and basenames stay inert. No suffix or current-directory guess is used. A resolved mention keeps its code chip and takes the markdown sheet's link language, with the full path as its title.
