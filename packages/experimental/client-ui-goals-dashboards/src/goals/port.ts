@@ -1,8 +1,8 @@
 /** Browser view of the authenticated Goals Remote namespace. */
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
-  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCheckInTarget, GoalsCreateRequest, GoalsMutationReceipt,
-  GoalsPostCheckInRequest, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCheckInTarget, GoalsCreateRequest, GoalsMoveResultRequest,
+  GoalsMutationReceipt, GoalsPostCheckInRequest, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
 /** Browser port for the configured Space's objectives. */
@@ -55,6 +55,13 @@ export interface GoalsPort {
    * @returns the removed key result identifier or a failure.
    */
   removeKeyResult?(request: { readonly resultId: string }, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
+  /**
+   * Move a key result one place within an objective the caller owns.
+   * @param request - the result and the direction.
+   * @param signal - cancels before admission.
+   * @returns the moved key result identifier or a failure.
+   */
+  moveKeyResult?(request: GoalsMoveResultRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
   /**
    * Store a manual measurement of an owned key result.
    * @param request - Key result ID and measured value.

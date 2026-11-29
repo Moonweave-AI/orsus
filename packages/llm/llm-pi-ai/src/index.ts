@@ -130,7 +130,7 @@ function directoryEntries(
   settingsNs: string,
 ): LlmConfigurableProvider[] {
   const entries = new Map<string, LlmConfigurableProvider>()
-  const declare = (provider: string, displayName: string, error?: string): void => {
+  const declare = (provider: string, displayName: string, error?: string, credentialRef?: string): void => {
     const installed = catalogProvider(provider)
     entries.set(provider, {
       provider,
@@ -142,11 +142,12 @@ function directoryEntries(
       // route is still one pi-ai knows.
       declared: installed === undefined,
       ...installed === undefined ? {} : providerDefaultsOf(installed),
+      ...credentialRef === undefined ? {} : { credentialRefs: [credentialRef] },
       ...error === undefined ? {} : { error },
     })
   }
   for (const provider of catalogProviderIds()) declare(provider, provider)
-  for (const [provider, profile] of profiles) declare(provider, profile.displayName, profile.catalogError)
+  for (const [provider, profile] of profiles) declare(provider, profile.displayName, profile.catalogError, profile.apiKeyEnv)
   return [...entries.values()]
 }
 

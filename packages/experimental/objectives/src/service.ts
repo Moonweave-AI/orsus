@@ -151,6 +151,11 @@ function byCreation<T extends { readonly createdAt: number; readonly id: string 
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 }
 
+/** Order of the key results of one objective: positioned rows first by position, then the rest by creation. */
+function byPosition(a: KeyResult, b: KeyResult): number {
+  return (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || byCreation(a, b)
+}
+
 /** Blank text is not stored; longer text is rejected. */
 function description_(value: string | null | undefined): string | undefined {
   if (value == null || value.trim() === '') return undefined
@@ -504,6 +509,25 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
+  async moveKeyResult(id: KeyResultId, direction: 'up' | 'down', authorize?: ObjectiveWriteCheck): Promise<readonly KeyResultView[]> {
+    this.assertOpen()
+    const stored = await this.domain.transaction((tx) => {
+      const table = tx.table('key_results')
+      const moved = this.writableKeyResult(tx, id, authorize)
+      const siblings = [...table.entries()].map(([, row]) => row).filter(row => row.objectiveId === moved.objectiveId).sort(byPosition)
+      const from = siblings.findIndex(row => row.id === id)
+      const to = direction === 'up' ? from - 1 : from + 1
+      if (to < 0 || to >= siblings.length) return siblings
+      const before = new Map(siblings.map(row => [row.id, row.position]))
+      siblings.splice(to, 0, ...siblings.splice(from, 1))
+      const placed = siblings.map((row, position) => ({ ...row, position }))
+      for (const row of placed) if (before.get(row.id) !== row.position) table.put(row.id, row)
+      return placed
+    })
+    return stored.map(row => this.view(row))
+  }
+
+  /** @inheritDoc */
   async removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void> {
     this.assertOpen()
     await this.domain.transaction((tx) => {
@@ -548,7 +572,7 @@ export class ObjectivesEngine implements ObjectivesService {
       childrenOf.set(objective.parent, [...childrenOf.get(objective.parent) ?? [], objective])
     }
     const keyResults = new Map<ObjectiveId, KeyResultView[]>()
-    for (const row of [...this.domain.table('key_results').entries()].map(([, value]) => value).sort(byCreation)) {
+    for (const row of [...this.domain.table('key_results').entries()].map(([, value]) => value).sort(byPosition)) {
       keyResults.set(row.objectiveId, [...keyResults.get(row.objectiveId) ?? [], this.view(row)])
     }
     const result: MutableNode[] = []
@@ -643,7 +667,7 @@ export class ObjectivesEngine implements ObjectivesService {
     return [...this.domain.table('key_results').entries()]
       .map(([, row]) => row)
       .filter(row => row.objectiveId === objectiveId)
-      .sort(byCreation)
+      .sort(byPosition)
       .map(row => this.view(row))
   }
 

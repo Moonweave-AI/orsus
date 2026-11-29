@@ -529,7 +529,7 @@ describe('Space peer authentication', () => {
     const proof = await exchange(fetch, login.token)
     expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
       'goalsPage/getTree', 'goalsPage/updateObjective', 'goalsPage/removeObjective', 'goalsPage/setArchived',
-      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/checkIn',
+      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/moveKeyResult', 'goalsPage/checkIn',
       'goalsPage/postCheckIn', 'goalsPage/publishCheckIn', 'goalsPage/removeCheckIn',
     ])
     const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)

@@ -15,7 +15,8 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import z from '@moonweaveai/schemastery'
 import type {
   GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckIn, GoalsCheckInRequest, GoalsCheckInTarget, GoalsCreateRequest,
-  GoalsFirstKeyResult, GoalsKeyResult, GoalsMutationReceipt, GoalsNode, GoalsMember, GoalsMemberRef, GoalsParticipant,
+  GoalsFirstKeyResult, GoalsKeyResult, GoalsMoveResultRequest, GoalsMutationReceipt, GoalsNode, GoalsMember, GoalsMemberRef,
+  GoalsParticipant,
   GoalsPostCheckInRequest, GoalsProject, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
@@ -364,6 +365,31 @@ export class GoalsController extends TypertRemoteService {
     this.requireOwned(result.objectiveId, member)
     try {
       await this.ctx.objectives.removeKeyResult(result.id, this.actor(member), this.ownedWrite(member, signal))
+      return { id: result.id }
+    } catch (error) {
+      if (error instanceof KeyResultNotFound) throw forbidden()
+      throw error
+    }
+  }
+
+  /**
+   * Move a key result one place within an objective the current human owns.
+   * @param request - key result identifier and the direction to move it.
+   * @param signal - cancels before the write is admitted.
+   * @returns the moved result identifier; a move past either end changes nothing.
+   */
+  @Remote
+  async moveKeyResult(request: GoalsMoveResultRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
+    signal.throwIfAborted()
+    const member = this.editor()
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
+    const { resultId, direction } = request ?? {}
+    if (!validId(resultId) || (direction !== 'up' && direction !== 'down')) throw invalid()
+    const result = this.ctx.objectives.keyResult(KeyResultId(resultId))
+    if (result === undefined) throw forbidden()
+    this.requireOwned(result.objectiveId, member)
+    try {
+      await this.ctx.objectives.moveKeyResult(result.id, direction, this.ownedWrite(member, signal))
       return { id: result.id }
     } catch (error) {
       if (error instanceof KeyResultNotFound) throw forbidden()
@@ -739,6 +765,7 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
       updatedBy: { at: row.lastChange.at, by: row.lastChange.by === 'binding' ? 'binding' : names.participant(row.lastChange.by) },
       measurementSource: row.binding.kind === 'manual' ? 'manual' : 'resolver',
       ...(owned && row.binding.kind === 'manual' ? { checkIn: true } : {}),
+      ...(owned ? { movable: true } : {}),
       ...(owned && row.setBy.kind === 'human' && row.setBy.principal === viewer ? { removable: true } : {}),
       history: row.history.map(({ at, value, state, note }) => ({ at, value, state, ...(note === undefined ? {} : { note }) })),
     })),

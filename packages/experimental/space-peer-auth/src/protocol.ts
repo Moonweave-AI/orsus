@@ -83,6 +83,7 @@ export const spacePeerUnaryEndpoints = [
   'goalsPage/createObjective',
   'goalsPage/addKeyResult',
   'goalsPage/removeKeyResult',
+  'goalsPage/moveKeyResult',
   'goalsPage/checkIn',
   'goalsPage/postCheckIn',
   'goalsPage/publishCheckIn',

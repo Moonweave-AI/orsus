@@ -19,6 +19,18 @@ it.each([undefined, ''])('hides models without an API key: %j', async (key) => {
   }
 })
 
+it('lists its credential reference as a dependent of the stored key', async () => {
+  const ctx = new Context()
+  try {
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(ApiKey, { apiKeyEnv: 'DEEPSEEK_KEY' })
+    expect(ctx.llm.listConfigurableProviders().find(entry => entry.provider === 'cantilune-official')?.credentialRefs)
+      .toEqual(['DEEPSEEK_KEY'])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 it('advertises configured models with an API key', async () => {
   vi.stubEnv('CANTILUNE_API_KEY', 'fixture-api-key')
   const ctx = new Context()

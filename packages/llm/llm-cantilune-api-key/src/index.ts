@@ -35,7 +35,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   const settingsNs = ctx.fiber.entry?.options.id ?? name
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs, settingsPath: [], credentialRefs: [options().apiKeyEnv] },
   ])
   ctx.llm.registerModelDiscovery(settingsNs, async (request, signal) => {
     if (request.provider !== undefined && request.provider !== PROVIDER) {

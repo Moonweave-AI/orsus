@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { KeyResultView, Objective, ObjectiveBindingResolver, ObjectiveCheckIn, ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
+import { KeyResultNotFound } from '@moonweaveai/dsh-experimental-objectives'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { Config, GoalsController } from '../src/goals/controller.ts'
 import { hostNode } from './support.host.ts'
@@ -138,6 +139,30 @@ describe('Goals Host adapter', () => {
       .resolves.toEqual({ id: 'result-1' })
     expect(createKeyResult).toHaveBeenCalledWith({ objectiveId: root.objective.id, title: 'Value', target: { kind: 'number', start: 0, goal: 5 } },
       { kind: 'human', principal: 'ada' }, expect.any(Function))
+  })
+
+  it('moves a key result of an owned objective and refuses another owner, bad input and a vanished result', async () => {
+    const { ctx, controller, objective, keyResult } = fixture()
+    const root = hostNode()
+    const result = root.keyResults[0]!
+    const moveKeyResult = vi.fn(async () => [])
+    Object.assign(ctx.objectives, { moveKeyResult })
+    keyResult.mockReturnValue(result)
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'other' } })
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'up' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'sideways' as never }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    await expect(controller.moveKeyResult({ resultId: '', direction: 'up' }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    expect(moveKeyResult).not.toHaveBeenCalled()
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'down' }, signal())).resolves.toEqual({ id: result.id })
+    expect(moveKeyResult).toHaveBeenCalledWith(result.id, 'down', expect.any(Function))
+    keyResult.mockReturnValue(undefined)
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'up' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    keyResult.mockReturnValue(result)
+    moveKeyResult.mockRejectedValueOnce(new KeyResultNotFound(result.id))
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'up' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    moveKeyResult.mockRejectedValueOnce(new Error('disk'))
+    await expect(controller.moveKeyResult({ resultId: result.id, direction: 'up' }, signal())).rejects.toThrow('disk')
   })
 
   it('binds a result to the current rate while excluding private and role-restricted tasks', async () => {

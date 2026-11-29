@@ -141,6 +141,7 @@ describe('hand-declared providers', () => {
       // Nothing in the installed catalog answers for this route, which is what
       // configuration surfaces mark as a route this deployment declared.
       declared: true,
+      credentialRefs: [KEY_ENV],
     })
     // Membership of the catalog, not of the settings document: a shipped
     // provider carries a stored profile the moment anyone corrects it.
@@ -1270,6 +1271,26 @@ describe('configurable-provider directory', () => {
     expect(ctx.llm.listConfigurableProviders()).toHaveLength(catalogOnly)
   })
 
+  it('reports the credential reference a stored profile names, and none for a route without one', async () => {
+    const ctx = await bootWithSettings({})
+    await configurations.get(ctx)!.update({
+      providers: {
+        'acme-gateway': {
+          displayName: 'Acme Gateway', api: 'openai-completions', baseURL: 'https://acme.test/v1', apiKeyEnv: 'ACME_KEY',
+          models: [{ id: 'm', contextWindow: 1, maxTokens: 1 }],
+        },
+        'acme-open': {
+          displayName: 'Acme Open', api: 'openai-completions', baseURL: 'https://open.test/v1',
+          models: [{ id: 'm', contextWindow: 1, maxTokens: 1 }],
+        },
+      },
+    })
+    const directory = ctx.llm.listConfigurableProviders()
+    expect(directory.find(entry => entry.provider === 'acme-gateway')?.credentialRefs).toEqual(['ACME_KEY'])
+    expect(directory.find(entry => entry.provider === 'acme-open')).not.toHaveProperty('credentialRefs')
+    expect(directory.find(entry => entry.provider === 'openai')).not.toHaveProperty('credentialRefs')
+  })
+
   it('offers every installed catalog route, including one that only signs in', async () => {
     const ctx = await harness({})
     const offered = ctx.llm.listConfigurableProviders().map(entry => entry.provider)
@@ -1314,6 +1335,7 @@ describe('configurable-provider directory', () => {
       declared: false,
       defaultBaseURL: 'https://chatgpt.com/backend-api',
       nativeAuth: { env: [], oauth: true },
+      credentialRefs: [KEY_ENV],
     })
   })
 })

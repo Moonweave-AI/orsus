@@ -107,7 +107,10 @@ interface Options {
   readonly ledger?: Record<string, readonly LedgerInput[]>
   readonly budget?: Readonly<Record<string, readonly { readonly at: number; readonly costMicros: number; readonly reason: string }[]>>
   readonly runs?: readonly {
-    readonly id?: string; readonly taskPageId: string; readonly phase?: string; readonly endedAt?: string | null
+    readonly id?: string
+    readonly taskPageId: string
+    readonly phase?: string
+    readonly endedAt?: string | null
   }[]
   /** Manual steps the Space offers the viewer, by task id. */
   readonly humanActions?: Readonly<Record<string, readonly string[]>>
@@ -733,12 +736,12 @@ describe('duplicate check', () => {
 })
 
 describe('task changes from a row menu', () => {
-  const page = (patch: object = {}) => ({ id: 't1', spaceId: SPACE, kind: 'task', title: 'Task t1', updatedAt: 'x', ...patch })
+  const page = (patch: object = {}) => ({ id: 't1', spaceId: SPACE, kind: 'task', title: 'Task t1', updatedAt: 'x', assigneeAgentId: null, ...patch })
   function registry() {
     return {
       getPage: vi.fn(() => page()),
       updatePage: vi.fn((..._args: unknown[]) => Promise.resolve(page())),
-      assignTask: vi.fn(() => Promise.resolve({})),
+      assignTask: vi.fn((..._args: unknown[]) => Promise.resolve({ revision: 2 })),
       advanceHumanTask: vi.fn(() => Promise.resolve(page())),
       trashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
       untrashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
@@ -780,6 +783,29 @@ describe('task changes from a row menu', () => {
     const { controller, assertPageAction } = await fixture({ registry: mine })
     await controller.updateTask({ id: 't1', change: { kind: 'due', due: null } }, signal())
     expect(assertPageAction).toHaveBeenLastCalledWith('t1', ME, 'write')
+  })
+
+  it('returns the reassignment inverse and refuses it once the task changed', async () => {
+    const mine = registry()
+    mine.getPage.mockReturnValue(page({ assigneeAgentId: 'agent-1' }))
+    const { controller, snapshot } = await fixture({ tasks: [{ id: 't1', dueAt: null }], registry: mine })
+    snapshot.mockReturnValue({ ...snapshotOf([{ id: 't1', dueAt: null }]), taskMeta: [{ pageId: 't1', revision: 4, ownerPrincipalId: 'agent-1' }] } as never)
+    const result = await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: { kind: 'person', id: OTHER } } }, signal())
+    expect(result).toEqual({
+      outcome: 'updated',
+      undo: { kind: 'assign', expectedRevision: 2, assignee: { kind: 'agent', id: 'agent-1' } },
+    })
+    await controller.updateTask({ id: 't1', change: result.undo as never }, signal())
+    expect(mine.assignTask).toHaveBeenLastCalledWith('t1', 2, 'agent-1', ME, expect.any(Function))
+    mine.assignTask.mockRejectedValueOnce(new SpaceStateError('page/revision-conflict', 'task revision is stale'))
+    expect(await controller.updateTask({ id: 't1', change: result.undo as never }, signal())).toEqual({ outcome: 'changed' })
+    mine.getPage.mockReturnValue(page())
+    snapshot.mockReturnValue({ ...snapshotOf([{ id: 't1', dueAt: null }]), taskMeta: [{ pageId: 't1', revision: 3, ownerPrincipalId: ME }] } as never)
+    expect(await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: null } }, signal()))
+      .toEqual({ outcome: 'updated', undo: { kind: 'assign', expectedRevision: 2, assignee: { kind: 'person', id: ME } } })
+    snapshot.mockReturnValue({ ...snapshotOf([{ id: 't1', dueAt: null }]), taskMeta: [] } as never)
+    expect(await controller.updateTask({ id: 't1', change: { kind: 'assign', assignee: null } }, signal()))
+      .toEqual({ outcome: 'updated', undo: { kind: 'assign', expectedRevision: 2, assignee: null } })
   })
 
   it('assigns against the task revision the snapshot shows', async () => {

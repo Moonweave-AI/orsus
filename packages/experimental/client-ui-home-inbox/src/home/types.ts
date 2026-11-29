@@ -273,6 +273,8 @@ export type HomeTaskChange =
     /** New owner, or `null` to clear it. */
     readonly kind: 'assign'
     readonly assignee: { readonly kind: 'person' | 'agent'; readonly id: string } | null
+    /** Task agreement revision the change expects; a changed task refuses with `changed`. Absent uses the current one. */
+    readonly expectedRevision?: number
   }
   | {
     /** A manual step the Space offered the viewer. `submit` and `accept` need a note. */
@@ -297,6 +299,11 @@ export interface HomeTaskUpdateRequest {
 export interface HomeTaskUpdateResult {
   /** `updated`: the Space stored the change. `changed`: the task changed first. */
   readonly outcome: 'updated' | 'changed'
+  /**
+   * The inverse of a reassignment: the same change back to the previous owner, expecting the revision the
+   * reassignment stored. Running it after anyone else touched the task answers `changed`.
+   */
+  readonly undo?: HomeTaskChange
 }
 
 /** Look for an open task with the same title. */

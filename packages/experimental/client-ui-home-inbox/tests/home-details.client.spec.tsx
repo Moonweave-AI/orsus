@@ -188,6 +188,18 @@ describe('task row menus', () => {
     }
   })
 
+  it('undoes a reassignment with the inverse the Host returned', async () => {
+    const inverse = { kind: 'assign' as const, expectedRevision: 5, assignee: { kind: 'person' as const, id: 'me' } }
+    const { updateTask } = mount(() => ok({ outcome: 'updated' as const, undo: inverse }))
+    await openMenu('Send the report')
+    choose(en['row.reassign'])
+    choose('Ada')
+    await screen.findByText(fill('row.assigned', { title: 'Send the report' }))
+    fireEvent.click(screen.getByRole('button', { name: en['capture.undo'] }))
+    await waitFor(() => { expect(updateTask).toHaveBeenLastCalledWith({ id: 't1', change: inverse }, undefined) })
+    await screen.findByText(fill('row.assignUndone', { title: 'Send the report' }))
+  })
+
   it('opens the task from the menu', async () => {
     const { openTaskPeek } = mount(() => ok({ outcome: 'updated' as const }))
     await openMenu('Send the report')
