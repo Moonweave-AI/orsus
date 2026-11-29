@@ -1,0 +1,220 @@
+/** Group reply mode, hop cap, leave, delete and restore, mute, routing, and handoff cancellation. */
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ChatChannel } from '../src/index.ts'
+import { setup, view, type ChatHarness } from './harness.ts'
+
+const hosts: ChatHarness[] = []
+afterEach(async () => { await Promise.all(hosts.splice(0).map(host => host.ctx.fiber.dispose())) })
+
+async function boot(): Promise<ChatHarness> {
+  const host = await setup({ duties: true })
+  hosts.push(host)
+  host.admitDirect.current = message => Promise.resolve({
+    decision: 'activated', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+    sessionId: `sess-${message.residentId}`, topicKey: 'chat', mode: 'steer',
+  } as never)
+  return host
+}
+
+const bo = { kind: 'human', principal: 'bo' } as const
+const cy = { kind: 'human', principal: 'cy' } as const
+const lead = ResidentId('resident-a')
+
+async function group(h: ChatHarness, members = [h.agentA, h.agentB, bo]): Promise<ChatChannel> {
+  return h.chat.createGroup(h.human, { name: 'Launch', outcome: 'Ship the beta', lead, members })
+}
+
+describe('reply mode', () => {
+  it('stores lead mode and the creator, and mention mode sends an unaddressed message to nobody', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(channel.group).toEqual({ name: 'Launch', outcome: 'Ship the beta', lead, replyMode: 'lead', createdBy: h.human })
+    const quiet = await h.chat.updateGroup(channel.id, { replyMode: 'mention' }, h.human)
+    expect(quiet.group?.replyMode).toBe('mention')
+    const none = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'anyone?' })
+    expect(none.deliveries).toEqual([])
+    const named = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${h.agentB.resident} hi` })
+    expect(named.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    const back = await h.chat.updateGroup(channel.id, { replyMode: 'lead' }, h.human)
+    expect(back.group?.replyMode).toBe('lead')
+    expect((await h.chat.postMessage(h.human, { channelId: channel.id, content: 'status' })).deliveries.map(delivery => delivery.resident)).toEqual([lead])
+  })
+
+  it('treats a stored group without a mode as lead mode', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const { replyMode: _mode, createdBy: _by, ...older } = channel.group!
+    await h.ctx.storageDomain.get('chat_channel')?.table('channel').put(channel.id, { ...channel, group: older } as never)
+    expect((await h.chat.postMessage(h.human, { channelId: channel.id, content: 'x' })).deliveries.map(delivery => delivery.resident)).toEqual([lead])
+    expect((await h.chat.updateGroup(channel.id, { name: 'Renamed' }, h.human)).group?.replyMode).toBe('lead')
+    await h.chat.deleteGroup(channel.id, h.human)
+  })
+})
+
+describe('per-message route', () => {
+  it('overrides mentions and the reply mode, is framed as a mention, and rejects non-members', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const routed = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${lead} and more`, route: [h.agentB.resident, h.agentB.resident] })
+    expect(routed.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    expect(routed.message.route).toEqual([h.agentB.resident])
+    expect(JSON.stringify(h.directMessages.at(-1)!.message.content)).toMatch(/addressed\\":\\"mention/)
+    await expect(h.chat.postMessage(h.human, { channelId: channel.id, content: 'x', route: [ResidentId('resident-z')] })).rejects.toThrow()
+    h.residents.set(h.agentB.resident, { ...view(h.agentB.resident, 'Bea', []), state: 'archived' })
+    await expect(h.chat.postMessage(h.human, { channelId: channel.id, content: 'x', route: [h.agentB.resident] })).rejects.toMatchObject({ code: 'members-invalid' })
+    h.residents.set(h.agentB.resident, view(h.agentB.resident, 'Bea', []))
+    const dm = await h.chat.openDirect(h.human, h.agentA)
+    const direct = await h.chat.postMessage(h.human, { channelId: dm.id, content: 'hi', route: [] })
+    expect(direct.message.route).toBeUndefined()
+    const outsider = await h.chat.createChannel({ scope: { kind: 'space', ref: 's' }, members: [h.human, h.agentA] })
+    await expect(h.chat.postMessage(h.human, { channelId: outsider.id, content: 'x', route: [h.agentB.resident] })).rejects.toMatchObject({ code: 'members-invalid' })
+    const space = await h.chat.postMessage(h.human, { channelId: outsider.id, content: 'x', route: [h.agentA.resident] })
+    expect(space.deliveries.map(delivery => delivery.resident)).toEqual([h.agentA.resident])
+  })
+})
+
+describe('hop cap', () => {
+  it('lowers the cap for one group, bounded by the configured cap', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await expect(h.chat.updateGroup(channel.id, { maxHops: 5 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.updateGroup(channel.id, { maxHops: 0 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.updateGroup(channel.id, { maxHops: 1.5 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    expect((await h.chat.updateGroup(channel.id, { maxHops: 1 }, h.human)).group?.maxHops).toBe(1)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'one', threadId: thread.id })
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('asking')
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'accept', content: 'two', threadId: thread.id })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('capped')
+  })
+})
+
+describe('removing and leaving', () => {
+  it('freezes the open handoffs of a removed agent and reports them', async () => {
+    const h = await boot()
+    const channel = await h.chat.createGroup(h.human, { name: 'Launch', outcome: 'x', lead, members: [h.agentA, h.agentB, bo, cy] })
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'review', threadId: thread.id })
+    const removed = await h.chat.removeMember(channel.id, h.agentB, h.human)
+    expect(removed.cancelled.map(handoff => handoff.to)).toEqual([h.agentB.resident])
+    expect(removed.channel.members).toHaveLength(4)
+    expect(h.bus.thread(thread.id)?.state).toBe('frozen')
+    const person = await h.chat.removeMember(channel.id, cy, h.human)
+    expect(person.cancelled).toEqual([])
+    expect(person.channel.left).toBeUndefined()
+  })
+
+  it('lets a person leave, keep read-only history up to leaving, and rejoin', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.chat.postMessage(bo, { channelId: channel.id, content: 'before' })
+    await h.clock.advance(1000)
+    const left = await h.chat.leaveGroup(channel.id, bo)
+    expect(left.channel.members).not.toContainEqual(bo)
+    expect(left.channel.left?.[0]?.member).toEqual(bo)
+    await h.clock.advance(1000)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'after' })
+    expect(h.chat.channels(bo).map(item => item.id)).toEqual([channel.id])
+    expect(h.chat.channel(channel.id, bo)?.id).toBe(channel.id)
+    expect(h.chat.messages(channel.id, bo).map(message => message.content)).toEqual(['before'])
+    expect(h.chat.latestMessages(bo).get(channel.id)?.content).toBe('before')
+    expect(h.chat.unreadCounts(bo).get(channel.id)).toBe(0)
+    await expect(h.chat.postMessage(bo, { channelId: channel.id, content: 'x' })).rejects.toMatchObject({ code: 'not-member' })
+    expect(() => h.chat.messages(channel.id, cy)).toThrowError(/not in this channel/)
+    const again = await h.chat.addMember(channel.id, bo, h.human)
+    expect(again.left).toBeUndefined()
+    await h.chat.leaveGroup(channel.id, bo)
+    const second = await h.chat.addMember(channel.id, cy, h.human)
+    expect(second.left?.map(item => item.member)).toEqual([bo])
+  })
+
+  it('keeps the last person and the minimum size, and requires a human', async () => {
+    const h = await boot()
+    const channel = await group(h, [h.agentA, h.agentB])
+    await expect(h.chat.leaveGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    const wide = await group(h, [h.agentA, h.agentB, bo])
+    await h.chat.leaveGroup(wide.id, bo)
+    await expect(h.chat.leaveGroup(wide.id, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    await expect(h.chat.leaveGroup(wide.id, h.agentA)).rejects.toMatchObject({ code: 'actor-not-human' })
+    const small = await h.chat.createGroup(h.human, { name: 'Pair', outcome: 'x', lead, members: [h.agentA, bo] })
+    await expect(h.chat.leaveGroup(small.id, bo)).rejects.toMatchObject({ code: 'members-invalid' })
+  })
+})
+
+describe('delete and restore', () => {
+  it('hides a deleted group, refuses its traffic, restores it for its creator, and purges it after retention', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'hello' })
+    await h.chat.markRead(channel.id, h.chat.messages(channel.id, h.human)[0]!.id, h.human)
+    await h.chat.setPreference(channel.id, { pinned: true }, h.human)
+    await h.chat.linkSession(channel.id, 'sess-1', h.human)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'review', threadId: thread.id })
+    await expect(h.chat.deleteGroup(channel.id, bo)).rejects.toMatchObject({ code: 'not-creator' })
+    await expect(h.chat.deleteGroup((await h.chat.openDirect(h.human, h.agentA)).id, h.human)).rejects.toMatchObject({ code: 'not-group' })
+    const deleted = await h.chat.deleteGroup(channel.id, h.human)
+    expect(deleted).toMatchObject({ deletedAt: h.clock.now().getTime(), name: 'Launch' })
+    expect(h.bus.thread(thread.id)?.state).toBe('frozen')
+    expect(h.chat.channels(h.human).filter(item => item.group !== undefined)).toEqual([])
+    expect(h.chat.channel(channel.id, h.human)).toBeUndefined()
+    await expect(h.chat.postMessage(h.human, { channelId: channel.id, content: 'x' })).rejects.toMatchObject({ code: 'group-deleted' })
+    await expect(h.chat.deleteGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'group-deleted' })
+    expect(h.chat.deletedGroups(h.human)).toEqual([{ channel: expect.objectContaining({ id: channel.id }), name: 'Launch', deletedAt: deleted.deletedAt, restorableUntil: deleted.restorableUntil }])
+    expect(h.chat.deletedGroups(bo)).toEqual([])
+    await expect(h.chat.restoreGroup(channel.id, bo)).rejects.toMatchObject({ code: 'not-creator' })
+    const restored = await h.chat.restoreGroup(channel.id, h.human)
+    expect(restored.deletedAt).toBeUndefined()
+    expect(h.chat.channels(h.human).filter(item => item.group !== undefined).map(item => item.id)).toEqual([channel.id])
+    await expect(h.chat.restoreGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'channel-not-found' })
+    expect(await h.chat.purgeExpiredGroups()).toBe(0)
+    await h.chat.deleteGroup(channel.id, h.human)
+    await h.clock.advance(31 * 86_400_000)
+    expect(h.chat.deletedGroups(h.human)).toEqual([])
+    await expect(h.chat.restoreGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'channel-not-found' })
+    expect(await h.chat.purgeExpiredGroups()).toBe(1)
+    await expect(h.chat.restoreGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'channel-not-found' })
+    expect([...h.ctx.storageDomain.get('chat_message')!.table('message').entries()]).toEqual([])
+    expect([...h.ctx.storageDomain.get('chat_read')!.table('cursor').entries()]).toEqual([])
+    expect([...h.ctx.storageDomain.get('chat_link')!.table('link').entries()]).toEqual([])
+    expect([...h.ctx.storageDomain.get('chat_preference')!.table('preference').entries()]).toEqual([])
+  })
+
+  it('purges at plugin start, keeps other channels and their rows, and lists newest deletions first', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const second = await group(h)
+    const other = await group(h)
+    for (const item of [channel, other]) {
+      const message = (await h.chat.postMessage(h.human, { channelId: item.id, content: 'hi' })).message
+      await h.chat.markRead(item.id, message.id, h.human)
+      await h.chat.setPreference(item.id, { pinned: true }, h.human)
+      await h.chat.linkSession(item.id, 'sess-1', h.human)
+    }
+    await h.chat.deleteGroup(channel.id, h.human)
+    await h.clock.advance(1000)
+    await h.chat.deleteGroup(second.id, h.human)
+    expect(h.chat.deletedGroups(h.human).map(item => item.channel.id)).toEqual([second.id, channel.id])
+    await h.clock.advance(31 * 86_400_000)
+    const reopened = await h.reopenChat()
+    expect(reopened.deletedGroups(h.human)).toEqual([])
+    expect(reopened.channels(h.human).map(item => item.id)).toEqual([other.id])
+    expect(reopened.messages(other.id, h.human)).toHaveLength(1)
+    expect(reopened.sessionLinks(other.id, h.human)).toHaveLength(1)
+    expect(reopened.preferences(h.human).get(other.id)?.pinned).toBe(true)
+    expect(reopened.unreadCounts(h.human).get(other.id)).toBe(0)
+  })
+})
+
+describe('mute preference', () => {
+  it('stores muted per member next to pinned and hidden', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    expect(await h.chat.setPreference(channel.id, { muted: true }, h.human)).toEqual({ pinned: false, hidden: false, muted: true })
+    expect(h.chat.preferences(h.human).get(channel.id)?.muted).toBe(true)
+    expect(h.chat.preferences(bo).get(channel.id)).toBeUndefined()
+  })
+})

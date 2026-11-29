@@ -24,6 +24,11 @@ export const SPACE_CHAT_ERROR_CODES = [
   'group-invalid',
   'session-invalid',
   'not-group',
+  'not-creator',
+  'group-deleted',
+  'message-forbidden',
+  'message-deleted',
+  'reaction-invalid',
 ] as const
 
 /** Stable discriminant of {@link SpaceChatError}. */

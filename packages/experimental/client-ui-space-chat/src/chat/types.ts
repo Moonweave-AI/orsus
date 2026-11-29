@@ -54,12 +54,21 @@ export type ChatScopeKind = 'space' | 'list' | 'project' | 'dm' | 'group'
 /** `dm` is a two-member direct message, `group` has a lead agent and a stated outcome; the rest are `channel`s. */
 export type ChatConversationKind = 'channel' | 'dm' | 'group'
 
+/** Who answers a group message that names no agent: the lead, or nobody. */
+export type ChatReplyMode = 'lead' | 'mention'
+
 /** Reply rules of a group. */
 export interface ChatGroupView {
   /** Stated outcome of the group. */
   readonly outcome: string
   /** Resident id of the lead agent, who answers a message that names nobody. */
   readonly leadId: string
+  /** Who answers a message that names nobody. */
+  readonly replyMode: ChatReplyMode
+  /** Handoffs one message may start before the thread freezes; at most `maxHandoffHops` of the list. */
+  readonly maxHops: number
+  /** Principal id of the person who created the group, the only one who may delete it. */
+  readonly createdById: string
 }
 
 /** One channel the signed-in member belongs to. */
@@ -91,12 +100,26 @@ export interface ChatChannelView {
   readonly pinned: boolean
   /** The viewer hid this conversation. */
   readonly hidden: boolean
+  /** The viewer muted this conversation: its unread count stays out of the sidebar total; Needs-you items still count. */
+  readonly muted: boolean
+  /** The viewer left this group: history up to leaving stays readable and nothing can be posted. */
+  readonly readOnly: boolean
   /** Epoch milliseconds of the newest message, when there is one. */
   readonly lastAt?: number
   /** Start of the newest message text, at most 120 characters, with mentions resolved to names. */
   readonly lastPreview?: string
   /** A handoff of this group waits for the viewer, or one of its agents is frozen. */
   readonly needsYou: boolean
+}
+
+/** A deleted group its creator can restore. */
+export interface ChatDeletedGroupView {
+  readonly id: string
+  readonly name: string
+  /** Epoch milliseconds of the deletion. */
+  readonly deletedAt: number
+  /** Epoch milliseconds after which the group is removed for good. */
+  readonly restorableUntil: number
 }
 
 /** Someone the signed-in member can message directly. */
@@ -116,6 +139,12 @@ export interface ChatChannelList {
   readonly candidates: readonly ChatMemberView[]
   /** Most recipients besides the member in one group. */
   readonly maxGroupRecipients: number
+  /** Most handoffs one group message may start; a group's own cap never exceeds it. */
+  readonly maxHandoffHops: number
+  /** Days a deleted group stays restorable. */
+  readonly groupRetentionDays: number
+  /** Groups the member deleted that can still be restored, newest deletion first. */
+  readonly deleted: readonly ChatDeletedGroupView[]
   /** Everyone the member can message directly, agents first. */
   readonly contacts: readonly ChatContactView[]
   /** Channels in channel id order. */
@@ -148,8 +177,8 @@ export interface ChatCardView {
 
 /** A task, page, signal, or message a chat message points at. */
 export interface ChatRefView {
-  /** Reference kind. */
-  readonly kind: 'task' | 'page' | 'signal' | 'message' | 'reference'
+  /** Reference kind. `agent` names a resident by id. */
+  readonly kind: 'task' | 'page' | 'signal' | 'message' | 'reference' | 'agent'
   /** Reference id. */
   readonly id: string
   /** Visible title resolved under the current member's access. */
@@ -197,6 +226,8 @@ export interface ChatReferencesResult {
     readonly label: string
     readonly kind: 'file' | 'session'
   }[]
+  /** Active agents of the member's Space that match the query, referenced by resident id. */
+  readonly agents: readonly ChatMemberView[]
 }
 
 /** One message in a channel. */
@@ -221,6 +252,33 @@ export interface ChatMessageView {
   readonly card?: ChatCardView
   /** Successful channel-bound resident deliveries the current caller may open. */
   readonly runs?: readonly ChatRunView[]
+  /** Reactions grouped by emoji, in the order each emoji was first used. */
+  readonly reactions?: readonly ChatReactionView[]
+  /** Set when a member or agent pinned the message for the channel. */
+  readonly pinned?: { readonly by: ChatMemberView; readonly at: number }
+  /** Set for a deleted message. Its content, files, and references are not sent. */
+  readonly deleted?: { readonly by: ChatMemberView; readonly at: number }
+  /** The viewer may edit this message. */
+  readonly canEdit?: true
+  /** The viewer may delete this message. */
+  readonly canDelete?: true
+}
+
+/** One emoji and who used it on a message. */
+export interface ChatReactionView {
+  readonly emoji: string
+  readonly by: readonly ChatMemberView[]
+}
+
+/** An agent of a group is blocked on a decision, and where the viewer makes it. */
+export interface ChatAttentionView {
+  readonly agent: ChatMemberView
+  /** Open decision, shown by title. Approval details stay in the agent's direct message and the Inbox. */
+  readonly title: string
+  /** Inbox item that holds the decision. */
+  readonly inboxItemId: string
+  /** The viewer's direct message with the agent, when one exists. */
+  readonly directChannelId?: string
 }
 
 /** A channel with its most recent messages. */
@@ -237,6 +295,8 @@ export interface ChatTimeline {
   readonly handoffs: readonly ChatHandoffView[]
   /** Work Sessions started from this conversation, oldest first. */
   readonly sessions: readonly ChatLinkedSessionView[]
+  /** Group agents that wait on a decision of the viewer; always empty outside a group. */
+  readonly attention: readonly ChatAttentionView[]
 }
 
 /** A work Session started from a conversation. */
@@ -297,6 +357,10 @@ export interface ChatPostRequest {
   readonly content: string
   /** Optional message in this same channel that the post replies to. */
   readonly replyTo?: string
+  /** Resident ids that answer this message, overriding mentions and the group's reply mode. */
+  readonly route?: readonly string[]
+  /** Resident ids of agents the message references, shown as agent chips. */
+  readonly agentRefs?: readonly string[]
   /** Selected files to store with the message. */
   readonly attachments?: readonly ChatFileInput[]
   /** Canonical links for currently readable content. */
@@ -364,12 +428,23 @@ export interface ChatCreateChannelRequest {
 export interface ChatPreference {
   readonly pinned: boolean
   readonly hidden: boolean
+  readonly muted: boolean
 }
 
 /** Text to find in the messages of every conversation of the signed-in member. */
 export interface ChatSearchRequest {
   /** 2 to 200 characters. */
   readonly query: string
+  /** Search only this conversation. Omit it to search every conversation of the member. */
+  readonly channelId?: string
+  /** Continue after the last message of an earlier page: only older messages are searched. */
+  readonly before?: ChatSearchCursor
+}
+
+/** Position of the oldest message of a search page. */
+export interface ChatSearchCursor {
+  readonly createdAt: number
+  readonly messageId: string
 }
 
 /** The newest matching messages, at most the Host's fixed bound. */
@@ -384,6 +459,8 @@ export interface ChatSearchResult {
   }[]
   /** More messages matched than are listed. */
   readonly hasMore: boolean
+  /** Pass as `before` to read the next older page. Present when `hasMore` is true. */
+  readonly next?: ChatSearchCursor
 }
 
 /** Request to create a group of 2 to the configured cap of recipients. */
@@ -395,12 +472,52 @@ export interface ChatCreateGroupRequest {
   readonly members: readonly { readonly kind: ChatMemberView['kind']; readonly id: string }[]
 }
 
-/** Request to change a group's name, outcome, or lead. */
+/** Request to change a group's name, outcome, lead, reply mode, or handoff cap. */
 export interface ChatUpdateGroupRequest {
   readonly channelId: string
   readonly name?: string
   readonly outcome?: string
   readonly leadId?: string
+  readonly replyMode?: ChatReplyMode
+  /** Whole number from 1 to the list's `maxHandoffHops`. */
+  readonly maxHops?: number
+}
+
+/** Result of removing a member or leaving: the group and the handoffs that were frozen. */
+export interface ChatDetachResult {
+  /** The group after the change; for a person who left, the read-only view. */
+  readonly channel: ChatChannelView
+  /** Open handoffs that involved the member and were frozen. */
+  readonly cancelledHandoffs: number
+}
+
+/** Request naming one group for leave, delete, or restore. */
+export interface ChatGroupRequest {
+  readonly channelId: string
+}
+
+/** Request to replace the text of one of the member's own messages. */
+export interface ChatEditMessageRequest {
+  readonly messageId: string
+  readonly content: string
+}
+
+/** Request to act on one message. */
+export interface ChatMessageRequest {
+  readonly messageId: string
+}
+
+/** Request to add or remove the member's reaction. */
+export interface ChatReactRequest {
+  readonly messageId: string
+  /** One emoji of at most 16 characters. */
+  readonly emoji: string
+}
+
+/** Request to pin or unpin a message for the channel. */
+export interface ChatPinRequest {
+  readonly messageId: string
+  readonly pinned: boolean
 }
 
 /** Request to add or remove one member of a group. */
@@ -414,6 +531,7 @@ export interface ChatPreferenceRequest {
   readonly channelId: string
   readonly pinned?: boolean
   readonly hidden?: boolean
+  readonly muted?: boolean
 }
 
 /** Cancel running agent turns of a conversation. Omit `residentId` to stop every agent. */

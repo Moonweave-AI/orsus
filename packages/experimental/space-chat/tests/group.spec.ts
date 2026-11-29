@@ -29,13 +29,13 @@ async function group(h: ChatHarness): Promise<ChatChannel> {
 
 describe('createGroup', () => {
   it('reports the configured limits', async () => {
-    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4 })
+    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 })
   })
 
   it('stores trimmed rules with the creator first and a durable group scope', async () => {
     const h = await boot()
     const channel = await group(h)
-    expect(channel.group).toEqual({ name: 'Launch', outcome: 'Ship the beta', lead })
+    expect(channel.group).toEqual({ name: 'Launch', outcome: 'Ship the beta', lead, replyMode: 'lead', createdBy: h.human })
     expect(channel.members[0]).toEqual(h.human)
     expect(channel.scope.kind).toBe('group')
     expect(chatChannelSchema.parse(JSON.parse(JSON.stringify(channel)))).toEqual(channel)
@@ -59,14 +59,14 @@ describe('membership', () => {
     const h = await boot()
     const channel = await group(h)
     const renamed = await h.chat.updateGroup(channel.id, { name: 'Beta', lead: h.agentB.resident }, h.human)
-    expect(renamed.group).toEqual({ name: 'Beta', outcome: 'Ship the beta', lead: h.agentB.resident })
+    expect(renamed.group).toEqual({ name: 'Beta', outcome: 'Ship the beta', lead: h.agentB.resident, replyMode: 'lead', createdBy: h.human })
     await expect(h.chat.updateGroup(channel.id, { lead: ResidentId('nobody') }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     await expect(h.chat.removeMember(channel.id, h.agentB, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
     await expect(h.chat.removeMember(channel.id, h.agentA, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
     const added = await h.chat.addMember(channel.id, bo, h.human)
     expect(added.members).toHaveLength(4)
     await expect(h.chat.addMember(channel.id, bo, h.human)).resolves.toEqual(added)
-    const removed = await h.chat.removeMember(channel.id, h.agentA, h.human)
+    const removed = (await h.chat.removeMember(channel.id, h.agentA, h.human)).channel
     expect(removed.members).toHaveLength(3)
     await expect(h.chat.removeMember(channel.id, bo, bo)).rejects.toMatchObject({ code: 'members-invalid' })
     await expect(h.chat.removeMember(channel.id, h.agentA, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
@@ -239,7 +239,9 @@ describe('handoff edge cases', () => {
 
 describe('config', () => {
   it('rejects limits outside their range', () => {
-    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 1, maxHandoffHops: 4 }) }).toThrow(/maxGroupRecipients/)
-    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 0 }) }).toThrow(/maxHandoffHops/)
+    const valid = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
+    expect(() => { assertSpaceChatConfig({ ...valid, groupRetentionDays: 0 }) }).toThrow(/groupRetentionDays/)
+    expect(() => { assertSpaceChatConfig({ ...valid, maxGroupRecipients: 1 }) }).toThrow(/maxGroupRecipients/)
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 0, groupRetentionDays: 30 }) }).toThrow(/maxHandoffHops/)
   })
 })

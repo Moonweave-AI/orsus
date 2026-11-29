@@ -20,7 +20,7 @@ import {
   ChannelId, ChatAttachmentId, ChatMessageId,
   type ChatAddressing, type ChatChannel, type ChatDelivery, type ChatDirect, type ChatHandoff, type ChatHandoffState,
   type ChatMessage, type ChatPreference, type ChatRef, type ChatSessionLink,
-  type ChatTaskStore, type CreateGroupRequest, type UpdateGroupRequest,
+  type ChatTaskStore, type CreateGroupRequest, type DeletedGroup, type LeaveGroupResult, type RemoveMemberResult, type UpdateGroupRequest,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
@@ -37,11 +37,16 @@ type LinkDomain = Domain<typeof chatLinkDomainSpec>
 export interface SpaceChatLimits {
   /** Most recipients besides the creator in one group. */
   readonly maxGroupRecipients: number
-  /** Agent envelopes in one handoff thread before it is frozen and shown as capped. */
+  /** Agent envelopes in one handoff thread before it is frozen and shown as capped. A group may lower this. */
   readonly maxHandoffHops: number
+  /** Days a deleted group stays restorable before it is permanently removed. */
+  readonly groupRetentionDays: number
 }
 
-const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4 }
+const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
+const DAY_MS = 86_400_000
+const MAX_REACTION_EMOJI = 16
+const MAX_REACTIONS_PER_MESSAGE = 8
 const MAX_GROUP_NAME = 80
 const MAX_GROUP_OUTCOME = 280
 
@@ -122,7 +127,10 @@ export class SpaceChat implements SpaceChatService {
     if (recipients.length < 2 || recipients.length > this.limits.maxGroupRecipients) {
       throw new SpaceChatError('members-invalid', `A group needs 2 to ${this.limits.maxGroupRecipients} recipients besides you.`)
     }
-    const group = this.groupFields(request.name, request.outcome, request.lead, [creator, ...recipients])
+    const group = this.groupFields(
+      { name: request.name, outcome: request.outcome, lead: request.lead, replyMode: 'lead', createdBy: creator },
+      [creator, ...recipients],
+    )
     const channel: ChatChannel = {
       id: ChannelId(`channel-${this.createId()}`),
       scope: { kind: 'group', ref: `group-${this.createId()}` },
@@ -136,9 +144,14 @@ export class SpaceChat implements SpaceChatService {
   async updateGroup(channelId: ChannelId, patch: UpdateGroupRequest, actor: MemberRef): Promise<ChatChannel> {
     this.assertRunning()
     const channel = this.requireGroup(channelId, actor)
-    const group = this.groupFields(
-      patch.name ?? channel.group.name, patch.outcome ?? channel.group.outcome, patch.lead ?? channel.group.lead, channel.members,
-    )
+    const group = this.groupFields({
+      ...channel.group,
+      name: patch.name ?? channel.group.name,
+      outcome: patch.outcome ?? channel.group.outcome,
+      lead: patch.lead ?? channel.group.lead,
+      replyMode: patch.replyMode ?? channel.group.replyMode ?? 'lead',
+      ...(patch.maxHops === undefined ? {} : { maxHops: patch.maxHops }),
+    }, channel.members)
     const next: ChatChannel = { ...channel, group }
     await this.channelDomain.table('channel').put(next.id, next)
     return next
@@ -151,12 +164,16 @@ export class SpaceChat implements SpaceChatService {
     if (channel.members.length > this.limits.maxGroupRecipients) {
       throw new SpaceChatError('members-invalid', `A group holds at most ${this.limits.maxGroupRecipients} recipients besides its creator.`)
     }
-    const next: ChatChannel = { ...channel, members: [...channel.members, member] }
+    const left = channel.left?.filter(item => memberKey(item.member) !== memberKey(member))
+    const { left: _previous, ...rest } = channel
+    const next: ChatChannel = {
+      ...rest, members: [...channel.members, member], ...(left === undefined || left.length === 0 ? {} : { left }),
+    }
     await this.channelDomain.table('channel').put(next.id, next)
     return next
   }
 
-  async removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel> {
+  async removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<RemoveMemberResult> {
     this.assertRunning()
     const channel = this.requireGroup(channelId, actor)
     if (!isMember(channel, member)) throw new SpaceChatError('members-invalid', 'The member is not in this group.')
@@ -164,9 +181,70 @@ export class SpaceChat implements SpaceChatService {
       throw new SpaceChatError('members-invalid', 'Choose another lead agent before removing the lead.')
     }
     if (channel.members.length <= 3) throw new SpaceChatError('members-invalid', 'A group keeps at least three members.')
-    const next: ChatChannel = { ...channel, members: channel.members.filter(item => memberKey(item) !== memberKey(member)) }
+    return this.detach(channel, member, actor, false)
+  }
+
+  async leaveGroup(channelId: ChannelId, actor: MemberRef): Promise<LeaveGroupResult> {
+    this.assertRunning()
+    this.assertHuman(actor)
+    const channel = this.requireGroup(channelId, actor)
+    if (!channel.members.some(item => item.kind === 'human' && memberKey(item) !== memberKey(actor))) {
+      throw new SpaceChatError('members-invalid', 'The last person in a group cannot leave it; delete it instead.')
+    }
+    if (channel.members.length <= 3) throw new SpaceChatError('members-invalid', 'A group keeps at least three members.')
+    return this.detach(channel, actor, actor, true)
+  }
+
+  async deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup> {
+    this.assertRunning()
+    const channel = this.requireStoredGroup(channelId)
+    this.assertCreator(channel, actor)
+    if (channel.deletedAt !== undefined) throw new SpaceChatError('group-deleted', 'This group is already deleted.')
+    await this.freezeHandoffs(this.handoffsOf(channel), actor, 'The group was deleted')
+    const deletedAt = this.clock.now().getTime()
+    const next: ChatChannel = { ...channel, deletedAt }
+    await this.channelDomain.table('channel').put(next.id, next)
+    return { channel: next, name: channel.group.name, deletedAt, restorableUntil: deletedAt + this.limits.groupRetentionDays * DAY_MS }
+  }
+
+  async restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel> {
+    this.assertRunning()
+    const channel = this.requireStoredGroup(channelId)
+    this.assertCreator(channel, actor)
+    if (channel.deletedAt === undefined || this.retentionEnded(channel.deletedAt)) {
+      throw new SpaceChatError('channel-not-found', 'This group is not deleted or can no longer be restored.')
+    }
+    const { deletedAt: _deleted, ...next } = channel
     await this.channelDomain.table('channel').put(next.id, next)
     return next
+  }
+
+  deletedGroups(actor: MemberRef): readonly DeletedGroup[] {
+    this.assertRunning()
+    return [...this.channelDomain.table('channel').entries()].flatMap(([, channel]) =>
+      channel.deletedAt !== undefined && !this.retentionEnded(channel.deletedAt) && isCreator(channel, actor)
+        ? [{
+          channel, name: channel.group.name, deletedAt: channel.deletedAt,
+          restorableUntil: channel.deletedAt + this.limits.groupRetentionDays * DAY_MS,
+        }] : [])
+      .sort((left, right) => right.deletedAt - left.deletedAt)
+  }
+
+  async purgeExpiredGroups(): Promise<number> {
+    this.assertRunning()
+    const expired = [...this.channelDomain.table('channel').entries()].map(([, channel]) => channel)
+      .filter(channel => channel.deletedAt !== undefined && this.retentionEnded(channel.deletedAt))
+    for (const channel of expired) {
+      // Rows keyed by the channel go first: a crash leaves the deleted channel, and the next sweep finishes.
+      for (const [id, message] of [...this.messageDomain.table('message').entries()]) {
+        if (message.channelId === channel.id) await this.messageDomain.table('message').delete(id)
+      }
+      await deleteChannelRows(this.readDomain.table('cursor'), channel.id)
+      await deleteChannelRows(this.requirePreferences().table('preference'), channel.id)
+      await deleteChannelRows(this.requireLinks().table('link'), channel.id)
+      await this.channelDomain.table('channel').delete(channel.id)
+    }
+    return expired.length
   }
 
   async linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatSessionLink> {
@@ -215,6 +293,10 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     const channel = this.requireChannel(channelId)
     this.assertMember(channel, actor)
+    return this.handoffsOf(channel)
+  }
+
+  private handoffsOf(channel: ChatChannel): readonly ChatHandoff[] {
     if (channel.group === undefined) return []
     const out: ChatHandoff[] = []
     const seen = new Set<string>()
@@ -222,11 +304,41 @@ export class SpaceChat implements SpaceChatService {
       for (const thread of this.bus.threads(member)) {
         if (seen.has(thread.id) || !allBelong(thread.participants, channel.members)) continue
         seen.add(thread.id)
-        const handoff = this.handoffOf(thread, member)
+        const handoff = this.handoffOf(thread, member, this.hopCap(channel))
         if (handoff !== undefined) out.push(handoff)
       }
     }
     return out
+  }
+
+  /** Agent envelopes one handoff thread of the channel may hold: the group's own cap, never above the configured one. */
+  private hopCap(channel: ChatChannel): number {
+    return Math.min(channel.group?.maxHops ?? this.limits.maxHandoffHops, this.limits.maxHandoffHops)
+  }
+
+  /** Freeze the open handoffs `involving` selects, before the change that makes them unreachable is stored. */
+  private async freezeHandoffs(handoffs: readonly ChatHandoff[], actor: MemberRef, reason: string): Promise<readonly ChatHandoff[]> {
+    const open = handoffs.filter(handoff => handoff.state === 'asking' || handoff.state === 'needs-you' || handoff.state === 'working')
+    for (const handoff of open) await this.bus.freeze(handoff.threadId as BusThread['id'], reason, actor)
+    return open
+  }
+
+  private async detach(channel: ChatChannel, member: MemberRef, actor: MemberRef, keepHistory: boolean): Promise<RemoveMemberResult> {
+    const involved = this.handoffsOf(channel).filter(handoff => member.kind === 'agent'
+      && (handoff.from === member.resident || handoff.to === member.resident))
+    const cancelled = await this.freezeHandoffs(involved, actor, 'A member left the group')
+    const left = [...(channel.left ?? []).filter(item => memberKey(item.member) !== memberKey(member)),
+      ...(keepHistory ? [{ member, at: this.clock.now().getTime() }] : [])]
+    const { left: _previous, ...rest } = channel
+    const next: ChatChannel = {
+      ...rest, members: channel.members.filter(item => memberKey(item) !== memberKey(member)), ...(left.length === 0 ? {} : { left }),
+    }
+    await this.channelDomain.table('channel').put(next.id, next)
+    return { channel: next, cancelled }
+  }
+
+  private retentionEnded(deletedAt: number): boolean {
+    return this.clock.now().getTime() - deletedAt > this.limits.groupRetentionDays * DAY_MS
   }
 
   async stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread> {
@@ -303,11 +415,11 @@ export class SpaceChat implements SpaceChatService {
   channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined {
     this.assertRunning()
     const channel = this.channelDomain.table('channel').get(channelId)
-    return channel !== undefined && isMember(channel, actor) ? channel : undefined
+    return channel !== undefined && channel.deletedAt === undefined && isReader(channel, actor) ? channel : undefined
   }
 
   channels(actor: MemberRef): readonly ChatChannel[] {
-    return this.allChannels().filter(channel => isMember(channel, actor))
+    return this.allChannels().filter(channel => isReader(channel, actor))
   }
 
   async postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat> {
@@ -318,6 +430,7 @@ export class SpaceChat implements SpaceChatService {
     const referenceUrls = request.referenceUrls
     const content = attachments?.length || referenceUrls?.length ? request.content : requireText(request.content, 'content-invalid', 'content must not be empty.')
     const refs = this.refsOf(request.refs)
+    const route = this.routeOf(channel, request.route)
     const message: ChatMessage = {
       id: ChatMessageId(`msg-${this.createId()}`),
       channelId: channel.id,
@@ -326,6 +439,7 @@ export class SpaceChat implements SpaceChatService {
       refs,
       ...(referenceUrls?.length ? { referenceUrls } : {}),
       ...(attachments?.length ? { attachments } : {}),
+      ...(route.length === 0 ? {} : { route }),
       createdAt: this.clock.now().getTime(),
     }
     const known = new Set(channel.members.flatMap((member) => {
@@ -338,9 +452,9 @@ export class SpaceChat implements SpaceChatService {
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
     const direct = directRecipient(channel, author)
     const routed = channel.group === undefined || author.kind !== 'human' ? undefined
-      : this.groupTargets(channel.group.lead, mentioned, request.refs, known)
+      : this.groupTargets(channel.group, mentioned, request.refs, known, route)
     const addressed = routed !== undefined ? routed.residents
-      : direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
+      : direct !== undefined && known.has(direct) ? [direct, ...mentioned, ...route] : [...mentioned, ...route]
     // A group's reply rules replace duty coverage: the lead, owner, or reply target answers, never every duty.
     const targets = uniqueResidents([...addressed, ...(routed === undefined ? covered : [])].filter(notAuthor))
     const mentionedSet = new Set<ResidentId>(addressed)
@@ -363,20 +477,25 @@ export class SpaceChat implements SpaceChatService {
 
   messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[] {
     this.assertRunning()
-    this.assertMember(this.requireChannel(channelId), actor)
+    const channel = this.requireChannel(channelId)
+    if (!isReader(channel, actor)) throw new SpaceChatError('not-member', 'The member is not in this channel.')
+    const until = departedAt(channel, actor)
     return [...this.messageDomain.table('message').entries()]
       .map(([, message]) => message)
-      .filter(message => message.channelId === channelId)
+      .filter(message => message.channelId === channelId && (until === undefined || message.createdAt <= until))
       .sort(compareMessages)
+      .map(redactDeleted)
   }
 
   latestMessages(actor: MemberRef): ReadonlyMap<ChannelId, ChatMessage> {
     this.assertRunning()
-    const mine = new Set(this.channels(actor).map(channel => channel.id))
+    const mine = new Map(this.channels(actor).map(channel => [channel.id, departedAt(channel, actor)]))
     const latest = new Map<ChannelId, ChatMessage>()
     for (const [, message] of this.messageDomain.table('message').entries()) {
       const held = latest.get(message.channelId)
-      if (mine.has(message.channelId) && (held === undefined || compareMessages(message, held) > 0)) latest.set(message.channelId, message)
+      const until = mine.get(message.channelId)
+      if (mine.has(message.channelId) && (until === undefined || message.createdAt <= until)
+        && (held === undefined || compareMessages(message, held) > 0)) latest.set(message.channelId, redactDeleted(message))
     }
     return latest
   }
@@ -388,12 +507,13 @@ export class SpaceChat implements SpaceChatService {
     const messages = this.messageDomain.table('message')
     for (const channel of this.channels(actor)) {
       counts.set(channel.id, 0)
+      if (!isMember(channel, actor)) continue
       const cursor = reads.get(readPositionKey(channel.id, actor.principal))
       positions.set(channel.id, cursor === undefined ? undefined : messages.get(cursor))
     }
     for (const [, message] of messages.entries()) {
       const count = counts.get(message.channelId)
-      if (count === undefined || memberKey(message.author) === memberKey(actor)) continue
+      if (count === undefined || !positions.has(message.channelId) || memberKey(message.author) === memberKey(actor)) continue
       const position = positions.get(message.channelId)
       if (position === undefined || compareMessages(message, position) > 0) counts.set(message.channelId, count + 1)
     }
@@ -534,6 +654,70 @@ export class SpaceChat implements SpaceChatService {
     })
   }
 
+  async editMessage(messageId: ChatMessageId, content: string, actor: MemberRef): Promise<ChatMessage> {
+    this.assertRunning()
+    const message = this.requireOperable(messageId, actor)
+    if (!isSame(message.author, actor) || message.envelopeId !== undefined) {
+      throw new SpaceChatError('message-forbidden', 'Only the author can edit a message, and a bus card cannot be edited.')
+    }
+    if (content.trim().length === 0 && (message.attachments?.length ?? 0) === 0 && (message.referenceUrls?.length ?? 0) === 0) {
+      throw new SpaceChatError('content-invalid', 'content must not be empty.')
+    }
+    const at = this.clock.now().getTime()
+    return this.messageDomain.table('message').update(messageId, current => current.content === content ? current : {
+      ...current, content, editedAt: at, edits: [...(current.edits ?? []), { content: current.content, at }],
+    })
+  }
+
+  async deleteMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage> {
+    this.assertRunning()
+    const { message, channel } = this.requireOperableIn(messageId, actor)
+    if (message.envelopeId !== undefined || !(isSame(message.author, actor) || isCreator(channel, actor))) {
+      throw new SpaceChatError('message-forbidden', 'Only the author or the group creator can delete a message, and a bus card cannot be deleted.')
+    }
+    const at = this.clock.now().getTime()
+    return redactDeleted(await this.messageDomain.table('message').update(messageId, current => ({ ...current, deleted: { by: actor, at } })))
+  }
+
+  async restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage> {
+    this.assertRunning()
+    const message = this.requireMessage(messageId)
+    const channel = this.requireChannel(message.channelId)
+    this.assertMember(channel, actor)
+    if (message.deleted === undefined) return message
+    if (!(isSame(message.deleted.by, actor) || isCreator(channel, actor))) {
+      throw new SpaceChatError('message-forbidden', 'Only who deleted the message or the group creator can restore it.')
+    }
+    return this.messageDomain.table('message').update(messageId, ({ deleted: _deleted, ...current }) => current)
+  }
+
+  async toggleReaction(messageId: ChatMessageId, emoji: string, actor: MemberRef): Promise<ChatMessage> {
+    this.assertRunning()
+    this.requireOperable(messageId, actor)
+    const symbol = emoji.trim()
+    if (symbol === '' || [...symbol].length > MAX_REACTION_EMOJI) {
+      throw new SpaceChatError('reaction-invalid', `A reaction is 1 to ${MAX_REACTION_EMOJI} characters.`)
+    }
+    return this.messageDomain.table('message').update(messageId, (current) => {
+      const held = current.reactions ?? []
+      if (held.some(item => item.emoji === symbol && isSame(item.by, actor))) {
+        return { ...current, reactions: held.filter(item => !(item.emoji === symbol && isSame(item.by, actor))) }
+      }
+      if (!held.some(item => item.emoji === symbol) && new Set(held.map(item => item.emoji)).size >= MAX_REACTIONS_PER_MESSAGE) {
+        throw new SpaceChatError('reaction-invalid', `A message holds at most ${MAX_REACTIONS_PER_MESSAGE} different reactions.`)
+      }
+      return { ...current, reactions: [...held, { emoji: symbol, by: actor }] }
+    })
+  }
+
+  async setPinned(messageId: ChatMessageId, pinned: boolean, actor: MemberRef): Promise<ChatMessage> {
+    this.assertRunning()
+    this.requireOperable(messageId, actor)
+    const at = this.clock.now().getTime()
+    return this.messageDomain.table('message').update(messageId, ({ pinned: held, ...current }) =>
+      pinned ? { ...current, pinned: held ?? { by: actor, at } } : current)
+  }
+
   async projectEnvelope(envelope: BusEnvelope): Promise<void> {
     if (this.stopped) return
     const thread = this.bus.thread(envelope.threadId)
@@ -558,12 +742,26 @@ export class SpaceChat implements SpaceChatService {
 
   /** Agents that receive a human's group message: named owners, else the reply target's author, else the lead. */
   private groupTargets(
-    lead: ResidentId, mentioned: readonly ResidentId[], refs: readonly ChatRef[] | undefined, known: ReadonlySet<string>,
+    group: NonNullable<ChatChannel['group']>, mentioned: readonly ResidentId[], refs: readonly ChatRef[] | undefined,
+    known: ReadonlySet<string>, route: readonly ResidentId[],
   ): { readonly residents: readonly ResidentId[] } {
+    if (route.length > 0) return { residents: route }
     if (mentioned.length > 0) return { residents: mentioned }
     const replied = this.replyTargetOf(refs)
     if (replied !== undefined && known.has(replied)) return { residents: [replied] }
-    return { residents: known.has(lead) ? [lead] : [] }
+    return { residents: group.replyMode !== 'mention' && known.has(group.lead) ? [group.lead] : [] }
+  }
+
+  /** The per-message route: each named agent must be an active member of the channel. */
+  private routeOf(channel: ChatChannel, route: readonly ResidentId[] | undefined): readonly ResidentId[] {
+    const named = uniqueResidents(route ?? [])
+    for (const resident of named) {
+      const active = this.residents.get(resident)
+      if (active === undefined || active.state === 'archived' || !isMember(channel, { kind: 'agent', resident })) {
+        throw new SpaceChatError('members-invalid', 'A message can be routed only to active agent members of the channel.')
+      }
+    }
+    return named
   }
 
   private replyTargetOf(refs: readonly ChatRef[] | undefined): ResidentId | undefined {
@@ -574,7 +772,7 @@ export class SpaceChat implements SpaceChatService {
 
   /** How a stored group message reached `resident`, for the frame the agent reads. */
   private addressingOf(message: ChatMessage, resident: ResidentId): ChatAddressing {
-    if (mentionedResidents(message.content, new Set([resident])).length > 0) return 'mention'
+    if (message.route?.includes(resident) || mentionedResidents(message.content, new Set([resident])).length > 0) return 'mention'
     return this.replyTargetOf(message.refs) === resident ? 'reply' : 'lead'
   }
 
@@ -594,16 +792,28 @@ export class SpaceChat implements SpaceChatService {
     return { ...channel, group: channel.group }
   }
 
-  private groupFields(name: string, outcome: string, lead: ResidentId, members: readonly MemberRef[]) {
-    const title = name.trim()
-    const goal = outcome.trim()
-    if (title === '' || title.length > MAX_GROUP_NAME || goal === '' || goal.length > MAX_GROUP_OUTCOME) {
+  private groupFields(
+    fields: Required<Pick<NonNullable<ChatChannel['group']>, 'name' | 'outcome' | 'lead' | 'replyMode'>>
+      & Pick<NonNullable<ChatChannel['group']>, 'maxHops' | 'createdBy'>,
+    members: readonly MemberRef[],
+  ): NonNullable<ChatChannel['group']> {
+    const name = fields.name.trim()
+    const outcome = fields.outcome.trim()
+    if (name === '' || name.length > MAX_GROUP_NAME || outcome === '' || outcome.length > MAX_GROUP_OUTCOME) {
       throw new SpaceChatError('group-invalid', `A group needs a name of up to ${MAX_GROUP_NAME} and an outcome of up to ${MAX_GROUP_OUTCOME} characters.`)
     }
-    if (!members.some(member => member.kind === 'agent' && member.resident === lead)) {
+    if (!members.some(member => member.kind === 'agent' && member.resident === fields.lead)) {
       throw new SpaceChatError('group-invalid', 'The lead must be an agent member of the group.')
     }
-    return { name: title, outcome: goal, lead }
+    const { maxHops } = fields
+    if (maxHops !== undefined && (!Number.isInteger(maxHops) || maxHops < 1 || maxHops > this.limits.maxHandoffHops)) {
+      throw new SpaceChatError('group-invalid', `Handoffs per message must be a whole number from 1 to ${this.limits.maxHandoffHops}.`)
+    }
+    return {
+      name, outcome, lead: fields.lead, replyMode: fields.replyMode,
+      ...(maxHops === undefined ? {} : { maxHops }),
+      ...(fields.createdBy === undefined ? {} : { createdBy: fields.createdBy }),
+    }
   }
 
   private requireLinks(): LinkDomain {
@@ -616,7 +826,7 @@ export class SpaceChat implements SpaceChatService {
     return this.preferenceDomain
   }
 
-  private handoffOf(thread: BusThread, viewer: MemberRef): ChatHandoff | undefined {
+  private handoffOf(thread: BusThread, viewer: MemberRef, cap: number): ChatHandoff | undefined {
     const envelopes = this.bus.read(thread.id, viewer).envelopes
     const agentEnvelopes = envelopes.filter(envelope => envelope.from.kind === 'agent')
     const first = envelopes[0]
@@ -626,9 +836,9 @@ export class SpaceChat implements SpaceChatService {
     if (recipient?.kind !== 'agent') return undefined
     const hops = agentEnvelopes.length
     let state: ChatHandoffState
-    if (thread.state === 'frozen') state = hops > this.limits.maxHandoffHops ? 'capped' : 'stopped'
+    if (thread.state === 'frozen') state = hops > cap ? 'capped' : 'stopped'
     else if (thread.state === 'closed') state = 'done'
-    else if (hops > this.limits.maxHandoffHops) state = 'capped'
+    else if (hops > cap) state = 'capped'
     else if (last.act === 'escalate') state = 'needs-you'
     else if (last.act === 'request' || last.act === 'handoff') state = 'asking'
     else if (last.act === 'accept' || last.act === 'bid' || last.act === 'award') state = 'working'
@@ -643,7 +853,7 @@ export class SpaceChat implements SpaceChatService {
     const human = group?.members.find(member => member.kind === 'human')
     if (group === undefined || human === undefined) return
     const hops = this.bus.read(thread.id, envelope.from).envelopes.filter(item => item.from.kind === 'agent').length
-    if (hops <= this.limits.maxHandoffHops) return
+    if (hops <= this.hopCap(group)) return
     try {
       await this.bus.freeze(thread.id, 'Hop limit reached in the group', human)
     } catch (error: unknown) {
@@ -655,6 +865,7 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     return [...this.channelDomain.table('channel').entries()]
       .map(([, channel]) => channel)
+      .filter(channel => channel.deletedAt === undefined)
       .sort((left, right) => left.id.localeCompare(right.id))
   }
 
@@ -700,15 +911,44 @@ export class SpaceChat implements SpaceChatService {
   }
 
   private requireChannel(channelId: ChannelId): ChatChannel {
+    const channel = this.requireStoredChannel(channelId)
+    if (channel.deletedAt !== undefined) throw new SpaceChatError('group-deleted', 'This group was deleted.')
+    return channel
+  }
+
+  private requireStoredChannel(channelId: ChannelId): ChatChannel {
     const channel = this.channelDomain.table('channel').get(channelId)
     if (channel === undefined) throw new SpaceChatError('channel-not-found', `No chat channel has id ${channelId}.`)
     return channel
+  }
+
+  private requireStoredGroup(channelId: ChannelId): ChatChannel & { readonly group: NonNullable<ChatChannel['group']> } {
+    const channel = this.requireStoredChannel(channelId)
+    if (channel.group === undefined) throw new SpaceChatError('not-group', 'This channel has no group settings.')
+    return { ...channel, group: channel.group }
+  }
+
+  private assertCreator(channel: ChatChannel, actor: MemberRef): void {
+    if (!isCreator(channel, actor)) throw new SpaceChatError('not-creator', 'Only the person who created the group can do this.')
   }
 
   private requireMessage(messageId: ChatMessageId): ChatMessage {
     const message = this.messageDomain.table('message').get(messageId)
     if (message === undefined) throw new SpaceChatError('message-not-found', `No chat message has id ${messageId}.`)
     return message
+  }
+
+  /** A stored, undeleted message in a live channel the actor belongs to. */
+  private requireOperable(messageId: ChatMessageId, actor: MemberRef): ChatMessage {
+    return this.requireOperableIn(messageId, actor).message
+  }
+
+  private requireOperableIn(messageId: ChatMessageId, actor: MemberRef): { message: ChatMessage; channel: ChatChannel } {
+    const message = this.requireMessage(messageId)
+    const channel = this.requireChannel(message.channelId)
+    this.assertMember(channel, actor)
+    if (message.deleted !== undefined) throw new SpaceChatError('message-deleted', 'This message was deleted.')
+    return { message, channel }
   }
 
   private requireProjected(messageId: ChatMessageId, actor: MemberRef): { message: ChatMessage; envelope: BusEnvelope } {
@@ -882,6 +1122,49 @@ export class SpaceChat implements SpaceChatService {
     return [...this.messageDomain.table('message').entries()]
       .some(([, message]) => message.channelId === channelId && message.envelopeId === envelopeId)
   }
+}
+
+/** Rows keyed by `JSON.stringify([channelId, ...])`. */
+async function deleteChannelRows(
+  table: { entries(): IterableIterator<[string, unknown]>; delete(key: string): Promise<boolean> }, channelId: ChannelId,
+): Promise<void> {
+  for (const [key] of [...table.entries()]) {
+    if ((JSON.parse(key) as unknown[])[0] === channelId) await table.delete(key)
+  }
+}
+
+function isSame(left: MemberRef, right: MemberRef): boolean {
+  return memberKey(left) === memberKey(right)
+}
+
+/**
+ * The member who created a group; rows stored before `createdBy` existed name their first member.
+ * @param channel - any stored channel.
+ * @returns the creator, or `undefined` for a channel without group rules.
+ */
+export function groupCreator(channel: ChatChannel): MemberRef | undefined {
+  return channel.group === undefined ? undefined : channel.group.createdBy ?? channel.members[0]
+}
+
+function isCreator(channel: ChatChannel, member: MemberRef): channel is ChatChannel & { readonly group: NonNullable<ChatChannel['group']> } {
+  const creator = groupCreator(channel)
+  return creator !== undefined && isSame(creator, member)
+}
+
+/** A member, or a person who left a group and keeps its history. */
+function isReader(channel: ChatChannel, member: MemberRef): boolean {
+  return isMember(channel, member) || departedAt(channel, member) !== undefined
+}
+
+function departedAt(channel: ChatChannel, member: MemberRef): number | undefined {
+  return isMember(channel, member) ? undefined : channel.left?.find(item => isSame(item.member, member))?.at
+}
+
+/** A deleted message is read without its content, files, references, or reactions. */
+function redactDeleted(message: ChatMessage): ChatMessage {
+  if (message.deleted === undefined) return message
+  const { attachments: _files, referenceUrls: _urls, reactions: _reactions, pinned: _pinned, edits: _edits, ...rest } = message
+  return { ...rest, content: '', refs: [] }
 }
 
 function compareMessages(left: ChatMessage, right: ChatMessage): number {

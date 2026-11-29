@@ -55,16 +55,26 @@ export interface ChannelScope {
 }
 
 /** Every chat reference kind. */
-export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message'] as const
+export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message', 'agent'] as const
 
 /**
- * A task, page, signal, or message a chat message points at. Nothing creates `signal` references; stored
- * messages and bus threads that hold one stay readable, and the reference opens nothing.
+ * A task, page, signal, message, or agent a chat message points at. An `agent` reference names a resident id.
+ * Nothing creates `signal` references; stored messages and bus threads that hold one stay readable, and the
+ * reference opens nothing.
  */
 export interface ChatRef {
   readonly kind: (typeof CHAT_REF_KINDS)[number]
   readonly id: string
 }
+
+/**
+ * Who answers a group message that names no agent. `lead`: the lead agent. `mention`: nobody; only a mention,
+ * a reply target, or a per-message route reaches an agent. There is no mode in which every agent answers.
+ */
+export type ChatReplyMode = 'lead' | 'mention'
+
+/** Every {@link ChatReplyMode}. */
+export const CHAT_REPLY_MODES = ['lead', 'mention'] as const
 
 /**
  * Reply rules of a group: the stated outcome the members work toward and the lead agent that decides who
@@ -77,6 +87,22 @@ export interface ChatGroup {
   readonly outcome: string
   /** Agent member that answers a message with no mention and no reply target. */
   readonly lead: ResidentId
+  /** Who answers a message that names no agent. Absent on rows stored before the field existed: `lead`. */
+  readonly replyMode?: ChatReplyMode | undefined
+  /**
+   * Agent envelopes one handoff thread of this group may hold before it is frozen. At most the configured
+   * `maxHandoffHops`; absent means that configured value.
+   */
+  readonly maxHops?: number | undefined
+  /** Human who created the group and the only member who may delete or restore it. Absent on older rows: the first member. */
+  readonly createdBy?: MemberRef | undefined
+}
+
+/** A member who left a group and keeps read-only access to its history. */
+export interface ChatDeparture {
+  readonly member: MemberRef
+  /** Epoch milliseconds. */
+  readonly at: number
 }
 
 /** One stored chat channel. */
@@ -90,6 +116,10 @@ export interface ChatChannel {
   readonly members: readonly MemberRef[]
   /** Circle this channel projects, when it mirrors that circle's bus traffic. */
   readonly projectionOf?: CircleId | undefined
+  /** Members who left. They read the history and receive nothing new. Groups only. */
+  readonly left?: readonly ChatDeparture[] | undefined
+  /** Epoch milliseconds when a group was deleted. A deleted group is hidden and is restorable until its retention ends. */
+  readonly deletedAt?: number | undefined
 }
 
 /** A work Session started from a conversation. Readable only by members of that conversation. */
@@ -109,6 +139,8 @@ export interface ChatPreference {
   readonly pinned: boolean
   /** Moved under the Hidden toggle. */
   readonly hidden: boolean
+  /** The member's unread count of this channel stays out of notification totals. Needs-you items still notify. Absent: `false`. */
+  readonly muted?: boolean | undefined
 }
 
 /** Who a group message was addressed to, which decides the agents that receive it. */
@@ -143,6 +175,50 @@ export interface UpdateGroupRequest {
   readonly name?: string
   readonly outcome?: string
   readonly lead?: ResidentId
+  readonly replyMode?: ChatReplyMode
+  /** Per-group handoff cap, 1 to the configured `maxHandoffHops`. */
+  readonly maxHops?: number
+}
+
+/** Result of removing a member from a group. */
+export interface RemoveMemberResult {
+  readonly channel: ChatChannel
+  /** Open handoff threads that involved the member; each was frozen. */
+  readonly cancelled: readonly ChatHandoff[]
+}
+
+/** A deleted group that its creator can still restore. */
+export interface DeletedGroup {
+  readonly channel: ChatChannel
+  /** The group name. */
+  readonly name: string
+  /** Epoch milliseconds of the deletion. */
+  readonly deletedAt: number
+  /** Epoch milliseconds after which the group is removed for good. */
+  readonly restorableUntil: number
+}
+
+/** Result of leaving a group. */
+export interface LeaveGroupResult extends RemoveMemberResult {}
+
+/** One emoji reaction of one member. */
+export interface ChatReaction {
+  readonly emoji: string
+  readonly by: MemberRef
+}
+
+/** Who deleted a message and when. */
+export interface ChatTombstone {
+  readonly by: MemberRef
+  /** Epoch milliseconds. */
+  readonly at: number
+}
+
+/** A previous text of an edited message. */
+export interface ChatEdit {
+  readonly content: string
+  /** Epoch milliseconds of the edit that replaced it. */
+  readonly at: number
 }
 
 /** The current direct message between a member and one peer. */
@@ -192,6 +268,16 @@ export interface ChatMessage {
   readonly createdAt: number
   /** Epoch milliseconds of the last edit, when the row was edited. */
   readonly editedAt?: number | undefined
+  /** Earlier texts of an edited message, oldest first. Agents that received an earlier text keep it in their Session. */
+  readonly edits?: readonly ChatEdit[] | undefined
+  /** Agents the author routed this message to, overriding mentions and the group's reply mode. */
+  readonly route?: readonly ResidentId[] | undefined
+  /** Emoji reactions, one entry per member and emoji. */
+  readonly reactions?: readonly ChatReaction[] | undefined
+  /** Set when a member or agent pinned the message. */
+  readonly pinned?: ChatTombstone | undefined
+  /** Set when the message was deleted. Reads return it without content, files, or references until it is restored. */
+  readonly deleted?: ChatTombstone | undefined
 }
 
 /** Fields a caller supplies to post a message. */
@@ -203,6 +289,8 @@ export interface PostMessageRequest {
   readonly referenceUrls?: readonly string[]
   /** Host-validated selected file bytes. */
   readonly attachments?: readonly ChatFile[]
+  /** Agent members that answer this message, overriding mentions and the group's reply mode. */
+  readonly route?: readonly ResidentId[]
 }
 
 /**
@@ -344,9 +432,9 @@ export interface SpaceChatService {
 
   /**
    * Read the configured group limits.
-   * @returns the recipient cap and handoff hop cap.
+   * @returns the recipient cap, the handoff hop cap, and the days a deleted group stays restorable.
    */
-  groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number }
+  groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number; readonly groupRetentionDays: number }
 
   /**
    * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
@@ -382,15 +470,109 @@ export interface SpaceChatService {
   addMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
 
   /**
-   * Remove a member from a group.
+   * Remove a member from a group and freeze the open handoff threads that involve them.
    * @param channelId - group channel.
    * @param member - member to remove.
    * @param actor - verified channel member.
-   * @returns the stored channel.
+   * @returns the stored channel and the handoffs that were cancelled.
    * @throws SpaceChatError `members-invalid` when the member leads the group, is absent, or removal leaves fewer
    *   than three members.
    */
-  removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
+  removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<RemoveMemberResult>
+
+  /**
+   * Leave a group. The actor keeps read-only access to its history, is not a recipient of anything new, and
+   * their open handoffs are frozen. The creator may leave; deleting stays with the creator.
+   * @param channelId - group channel.
+   * @param actor - verified human member.
+   * @returns the stored channel and the handoffs that were cancelled.
+   * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
+   * @throws SpaceChatError `members-invalid` when the actor is the last human member or leaving leaves fewer than three members.
+   */
+  leaveGroup(channelId: ChannelId, actor: MemberRef): Promise<LeaveGroupResult>
+
+  /**
+   * Delete a group. It leaves every list and refuses new messages, and stays restorable until `retentionDays` pass.
+   * @param channelId - group channel.
+   * @param actor - the creator.
+   * @returns the deleted group with its deletion time and the end of its retention.
+   * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+   * @throws SpaceChatError `group-deleted` when it is already deleted.
+   */
+  deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>
+
+  /**
+   * Restore a deleted group inside its retention.
+   * @param channelId - deleted group.
+   * @param actor - the creator.
+   * @returns the restored channel.
+   * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+   * @throws SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.
+   */
+  restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel>
+
+  /**
+   * List the groups the actor created that were deleted and can still be restored.
+   * @param actor - verified caller.
+   * @returns deleted groups, newest deletion first.
+   */
+  deletedGroups(actor: MemberRef): readonly DeletedGroup[]
+
+  /**
+   * Permanently remove groups whose retention ended, with their messages, read positions, preferences, and links.
+   * @returns the number of groups removed.
+   */
+  purgeExpiredGroups(): Promise<number>
+
+  /**
+   * Replace the text of the actor's own message. The previous text stays in `edits`.
+   * @param messageId - message to edit.
+   * @param content - new text; blank only when the message has files or content references.
+   * @param actor - verified author.
+   * @returns the edited message.
+   * @throws SpaceChatError `message-forbidden` when `actor` is not the author or the message mirrors a bus envelope.
+   * @throws SpaceChatError `message-deleted` when the message is deleted.
+   * @throws SpaceChatError `content-invalid` when the new text is blank and nothing else remains.
+   */
+  editMessage(messageId: ChatMessageId, content: string, actor: MemberRef): Promise<ChatMessage>
+
+  /**
+   * Delete a message. Reads return a tombstone without content until {@link restoreMessage}. Agents that already
+   * received the text keep it in their Session; the message is not retracted from them.
+   * @param messageId - message to delete.
+   * @param actor - the author, or the creator of the group.
+   * @returns the stored message.
+   * @throws SpaceChatError `message-forbidden` when `actor` may not delete it or it mirrors a bus envelope.
+   */
+  deleteMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
+
+  /**
+   * Undo {@link deleteMessage}.
+   * @param messageId - deleted message.
+   * @param actor - the member who deleted it, or the creator of the group.
+   * @returns the restored message.
+   * @throws SpaceChatError `message-forbidden` when `actor` may not restore it.
+   */
+  restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
+
+  /**
+   * Add the actor's reaction, or remove it when it exists. A message holds at most eight distinct emoji.
+   * @param messageId - message in a channel the actor belongs to.
+   * @param emoji - one emoji of at most 16 characters.
+   * @param actor - member or agent reacting.
+   * @returns the stored message.
+   * @throws SpaceChatError `reaction-invalid` when `emoji` is blank, longer than 16 characters, or the ninth distinct one.
+   */
+  toggleReaction(messageId: ChatMessageId, emoji: string, actor: MemberRef): Promise<ChatMessage>
+
+  /**
+   * Pin or unpin a message for the whole channel.
+   * @param messageId - message in a channel the actor belongs to.
+   * @param pinned - target state; pinning a pinned message keeps the first pin.
+   * @param actor - member or agent.
+   * @returns the stored message.
+   */
+  setPinned(messageId: ChatMessageId, pinned: boolean, actor: MemberRef): Promise<ChatMessage>
 
   /**
    * Record that the actor started a work Session from a conversation.
@@ -512,6 +694,8 @@ export interface SpaceChatService {
    * @throws SpaceChatError `channel-not-found` when the channel is unknown.
    * @throws SpaceChatError `not-member` when the author is not in the channel.
    * @throws SpaceChatError `content-invalid` when text, files, and content references are all absent.
+   * @throws SpaceChatError `members-invalid` when `request.route` names an agent that is not an active channel member.
+   * @throws SpaceChatError `group-deleted` when the channel is a deleted group.
    * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
    */
   postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
