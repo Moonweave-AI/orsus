@@ -12,7 +12,8 @@
     "src/default-workspace.ts",
     "src/directory-picker.ts",
     "src/feed.ts",
-    "src/default-directory.ts"
+    "src/default-directory.ts",
+    "src/git-status.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
@@ -22,6 +23,7 @@
     { "path": "../../storage/storage-domain" },
     { "path": "../../typert/protocol" },
     { "path": "../remote-access/tsconfig.host.json" },
+    { "path": "../../subprocess/subprocess" },
     { "path": "../../util/deque" },
     { "path": "../../util/native-command" },
     { "path": "../../workspace/workspace" }

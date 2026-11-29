@@ -50,6 +50,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
       readonly sessionId: SessionId
       readonly beforeSessionId?: SessionId
     }
+    /** Git status cannot run: no subprocess runtime is composed, or the command timed out. */
+    'workspace/git-unavailable': Record<string, never>
     /** The verb needs an interaction the composed backend does not serve. */
     'directory-picker/unavailable': { readonly capability: string }
     /** The target is not fully qualified, or the backend cannot list it. */
@@ -161,6 +163,37 @@ export interface WorkspaceUnpinSessionRequest {
 export interface WorkspacePinValue {
   readonly pinnedSessionIds: readonly SessionId[]
 }
+
+/** Workspace whose git status is requested. */
+export interface WorkspaceGitStatusRequest {
+  readonly workspaceId: WorkspaceId
+}
+
+/**
+ * Git status of a Workspace directory. `repository: false` means the directory is outside a git work tree or
+ * the host has no git; the counts are file entries from `git status` and never include ignored files.
+ */
+export type WorkspaceGitStatusValue =
+  | { readonly repository: false }
+  | {
+    readonly repository: true
+    /** Current branch; absent when HEAD is detached or the repository has no commit yet and reports none. */
+    readonly branch?: string
+    /** Whether HEAD is detached. */
+    readonly detached: boolean
+    /** Commits ahead of the upstream branch; 0 without an upstream. */
+    readonly ahead: number
+    /** Commits behind the upstream branch; 0 without an upstream. */
+    readonly behind: number
+    /** Entries with a change in the index. */
+    readonly staged: number
+    /** Entries with a change in the work tree. */
+    readonly unstaged: number
+    /** Untracked entries. */
+    readonly untracked: number
+    /** Entries with an unresolved merge conflict. */
+    readonly conflicted: number
+  }
 
 /** Complete reconnect baseline for Workspace browser state. */
 export interface WorkspaceBaseline {

@@ -28,6 +28,8 @@ import { PlanChip } from './PlanModeControl.tsx'
 import { en, zh, type PlanKey } from './locales.ts'
 
 export type { PlanKey } from './locales.ts'
+export { planProgress } from './plan-steps.ts'
+export type { PlanProgress, PlanStep, PlanStepStatus, PlanTodoEntry } from './plan-steps.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

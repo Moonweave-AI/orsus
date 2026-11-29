@@ -8,6 +8,7 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
+import { WorkspaceGitStatus } from './git-status.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
 import type {
   WorkspaceArchiveSessionRequest,
@@ -18,6 +19,8 @@ import type {
   WorkspaceDeleteRequest,
   WorkspaceDeleteValue,
   WorkspaceFollowFrame,
+  WorkspaceGitStatusRequest,
+  WorkspaceGitStatusValue,
   WorkspaceId,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
@@ -41,10 +44,12 @@ export interface Config {
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
   documentsLookupTimeoutMs?: number
+  /** Maximum duration of one `gitStatus` command. */
+  gitStatusTimeoutMs?: number
 }
 
 /** Directory policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { documentsLookupTimeoutMs: number }
+type ResolvedConfig = Config & { documentsLookupTimeoutMs: number; gitStatusTimeoutMs: number }
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -60,11 +65,13 @@ export class WorkspaceController extends TypertRemoteService {
   static Config: z<Config, ResolvedConfig> = z.object({
     documentsDirectory: z.string(),
     documentsLookupTimeoutMs: z.natural().min(1).default(10_000),
+    gitStatusTimeoutMs: z.natural().min(1).default(5_000),
   })
 
   private readonly config: ResolvedConfig
   private readonly commands: WorkspaceCommands
   private readonly feed: WorkspaceFeed
+  private readonly gitStatuses: WorkspaceGitStatus
 
   /**
    * @param ctx - Host context containing the Workspace registry.
@@ -77,6 +84,7 @@ export class WorkspaceController extends TypertRemoteService {
     if (this.config.documentsDirectory !== undefined) validateDocumentsDirectory(this.config.documentsDirectory)
     this.commands = new WorkspaceCommands(ctx)
     this.feed = new WorkspaceFeed(ctx)
+    this.gitStatuses = new WorkspaceGitStatus(ctx, this.config.gitStatusTimeoutMs)
     // This package is the Loader entry for both Remote owners it hosts: the
     // directory-picking seam is abstract and never an entry itself. The child
     // stays pending until a picking backend is composed, so a host without one
@@ -111,6 +119,17 @@ export class WorkspaceController extends TypertRemoteService {
       )
     })
     return workspace === undefined ? undefined : { workspace: workspaceView(workspace) }
+  }
+
+  /**
+   * Read the git status of one Workspace directory for the Session workspace line.
+   * @param request - Workspace to read.
+   * @param signal - caller lifetime; aborting terminates the git command.
+   * @returns branch, upstream distance, and change counts, or `repository: false` outside a git work tree.
+   */
+  @Remote('gitStatus')
+  gitStatus(request: WorkspaceGitStatusRequest, signal: AbortSignal): Promise<WorkspaceGitStatusValue> {
+    return this.gitStatuses.read(request, signal)
   }
 
   /**

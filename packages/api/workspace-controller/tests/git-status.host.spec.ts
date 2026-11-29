@@ -1,0 +1,150 @@
+/** Workspace git status: porcelain parsing and the subprocess-backed Remote. */
+
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import SessionStore from '@moonweaveai/dsh-session'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
+import WorkspaceController from '../src/index.ts'
+import { parseGitStatus } from '../src/git-status.ts'
+import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+
+const roots: Context[] = []
+const dirs: string[] = []
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+/** One scripted git outcome: its exit code and stdout text, or a resolution failure. */
+type Script = { readonly exitCode: number; readonly stdout: string } | 'no-git' | 'hang'
+
+async function harness(script: Script | undefined, timeoutMs = 5_000) {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-git-status-')))
+  dirs.push(root)
+  const ctx = new Context()
+  roots.push(ctx)
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend())
+  const storageDomain = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', storageDomain)
+  ctx.provide('storageDomain', storageDomain)
+  ctx.provide('sessionPersistence', { list: () => Promise.resolve([]) } as never)
+  await ctx.plugin(WorkspaceRegistry)
+  const dispose = (): void => {}
+  ctx.provide('typert', {
+    lookups: { configure: () => dispose },
+    contexts: { configureHost: () => dispose },
+    resources: { register: vi.fn(() => dispose) },
+  } as never)
+  new RemoteAccessService(ctx)
+  const specs: SubprocessSpawnSpec[] = []
+  if (script !== undefined) {
+    ctx.provide('subprocess', {
+      resolveExecutable: () => script === 'no-git' ? Promise.reject(new Error('git not found')) : Promise.resolve('/usr/bin/git'),
+      spawn: (spec: SubprocessSpawnSpec): SubprocessHandle => {
+        specs.push(spec)
+        const settled = script === 'no-git' || script === 'hang'
+          ? undefined
+          : script
+        const done = settled === undefined
+          ? new Promise<never>((_resolve, reject) => { spec.signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
+          : Promise.resolve({ exitCode: settled.exitCode })
+        return {
+          collected: { stdout: { readFrom: () => ({ text: settled?.stdout ?? '', lossy: false }) } },
+          done: script === 'hang' ? done.catch(() => ({ exitCode: null })) : done,
+        } as unknown as SubprocessHandle
+      },
+    } as never)
+  }
+  const controller = new WorkspaceController(ctx, { documentsDirectory: root, gitStatusTimeoutMs: timeoutMs })
+  const path = join(root, 'repo')
+  mkdirSync(path)
+  const { workspace } = await controller.create({ path })
+  return { controller, workspaceId: workspace.workspaceId, specs, path }
+}
+
+const PORCELAIN = [
+  '# branch.oid abc',
+  '# branch.head main',
+  '# branch.upstream origin/main',
+  '# branch.ab +2 -1',
+  '1 M. N... 100644 100644 100644 a b staged.ts',
+  '1 .M N... 100644 100644 100644 a b edited.ts',
+  '1 MM N... 100644 100644 100644 a b both.ts',
+  '2 R. N... 100644 100644 100644 a b R100 new.ts',
+  'old.ts',
+  'u UU N... 100644 100644 100644 100644 a b c conflict.ts',
+  '? untracked.ts',
+  '',
+].join('\0')
+
+describe('parseGitStatus', () => {
+  it('counts staged, unstaged, untracked and conflicted entries with branch distance', () => {
+    expect(parseGitStatus(PORCELAIN)).toEqual({
+      repository: true,
+      branch: 'main',
+      detached: false,
+      ahead: 2,
+      behind: 1,
+      staged: 3,
+      unstaged: 2,
+      untracked: 1,
+      conflicted: 1,
+    })
+  })
+
+  it('reports a detached HEAD without a branch and zero distance without an upstream', () => {
+    expect(parseGitStatus(['# branch.oid abc', '# branch.head (detached)', ''].join('\0'))).toEqual({
+      repository: true, detached: true, ahead: 0, behind: 0, staged: 0, unstaged: 0, untracked: 0, conflicted: 0,
+    })
+  })
+
+  it('ignores an unreadable distance line', () => {
+    expect(parseGitStatus('# branch.head main\0# branch.ab nonsense\0')).toMatchObject({ branch: 'main', ahead: 0, behind: 0 })
+  })
+})
+
+describe('Workspace gitStatus Remote', () => {
+  it('runs a sandboxed porcelain status in the Workspace directory', async () => {
+    const { controller, workspaceId, specs, path } = await harness({ exitCode: 0, stdout: PORCELAIN })
+    const status = await controller.gitStatus({ workspaceId }, new AbortController().signal)
+    expect(status).toMatchObject({ repository: true, branch: 'main', staged: 3 })
+    expect(specs[0]?.cwd).toBe(path)
+    expect(specs[0]?.argv).toEqual(expect.arrayContaining(['status', '--porcelain=v2', '--branch', '-z', 'core.hooksPath=/dev/null']))
+  })
+
+  it('answers repository false outside a work tree and without git', async () => {
+    const outside = await harness({ exitCode: 128, stdout: '' })
+    await expect(outside.controller.gitStatus({ workspaceId: outside.workspaceId }, new AbortController().signal))
+      .resolves.toEqual({ repository: false })
+    const bare = await harness('no-git')
+    await expect(bare.controller.gitStatus({ workspaceId: bare.workspaceId }, new AbortController().signal))
+      .resolves.toEqual({ repository: false })
+  })
+
+  it('rejects an unknown Workspace, a missing subprocess runtime, a timeout and an aborted call', async () => {
+    const withGit = await harness({ exitCode: 0, stdout: '' })
+    await expect(withGit.controller.gitStatus({ workspaceId: 'missing' as never }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'workspace/not-found' })
+    const without = await harness(undefined)
+    await expect(without.controller.gitStatus({ workspaceId: without.workspaceId }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'workspace/git-unavailable' })
+    const slow = await harness('hang', 1)
+    await expect(slow.controller.gitStatus({ workspaceId: slow.workspaceId }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'workspace/git-unavailable' })
+    const abort = new AbortController()
+    abort.abort()
+    await expect(withGit.controller.gitStatus({ workspaceId: withGit.workspaceId }, abort.signal)).rejects.toThrow()
+    const aborted = await harness('no-git')
+    await expect(aborted.controller.gitStatus({ workspaceId: aborted.workspaceId }, abort.signal)).rejects.toThrow()
+  })
+})

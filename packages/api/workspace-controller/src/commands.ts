@@ -255,7 +255,12 @@ export class WorkspaceCommands {
   }
 }
 
-function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not-found'> {
+/**
+ * Build the stable failure for an unregistered Workspace id.
+ * @param workspaceId - the id no Workspace answers to.
+ * @returns the `workspace/not-found` failure.
+ */
+export function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not-found'> {
   return new RemoteError(
     'workspace/not-found',
     `Workspace "${workspaceId}" not found`,
