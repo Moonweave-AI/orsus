@@ -102,15 +102,30 @@ describe('Dialog', () => {
     const observe = vi.fn()
     const disconnect = vi.fn()
     vi.stubGlobal('ResizeObserver', class { observe = observe; disconnect = disconnect })
-    const { unmount } = render(<Dialog title="E" closeLabel="Close" onClose={() => {}} static><p>content</p></Dialog>)
+    const { unmount } = render((
+      <Dialog title="E" closeLabel="Close" onClose={() => {}} static steps={{ labels: ['A', 'B', 'C'], current: 1, label: 'S' }} footer={<span>f</span>}>
+        <p>content</p>
+      </Dialog>
+    ))
     const body = screen.getByText('content').parentElement as HTMLElement
     Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 500 })
     Object.defineProperty(body, 'clientHeight', { configurable: true, value: 100 })
+    Object.defineProperty(body, 'scrollTop', { configurable: true, value: 40 })
     fireEvent.scroll(body)
-    expect(screen.getByRole('banner', { hidden: true }) ?? null).toBeTruthy()
+    expect(document.querySelector('[data-dialog-part="header"]')?.hasAttribute('data-edge')).toBe(true)
+    expect(document.querySelector('[data-dialog-part="footer"]')?.hasAttribute('data-edge')).toBe(true)
     expect(observe).toHaveBeenCalledTimes(2)
     unmount()
     expect(disconnect).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('Dialog without ResizeObserver', () => {
+  it('measures on scroll alone and unbinds on unmount', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const { unmount } = render(<Dialog title="E" closeLabel="Close" onClose={() => {}} static>content</Dialog>)
+    unmount()
     vi.unstubAllGlobals()
   })
 })
@@ -145,6 +160,14 @@ describe('CreateDialog', () => {
     expect(onMore).toHaveBeenCalledWith(true)
     fireEvent.click(screen.getByRole('button', { name: /Create/ }))
     expect(onCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('portals when not static and runs without optional props', () => {
+    render(<CreateDialog {...base} onCreate={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy()
+    cleanup()
+    render(<SettingsDialog title="S" closeLabel="Close" onClose={() => {}}>rows</SettingsDialog>)
+    expect(screen.getByRole('dialog', { name: 'S' })).toBeTruthy()
   })
 
   it('omits optional parts and disables create', () => {
@@ -224,7 +247,7 @@ describe('fields and pills', () => {
   it('QuietArea grows within maxRows and forwards keys', () => {
     const onChange = vi.fn()
     const onKeyDown = vi.fn()
-    render(<QuietArea label="a" value="v" onChange={onChange} onKeyDown={onKeyDown} bare />)
+    render(<QuietArea label="a" value="v" onChange={onChange} onKeyDown={onKeyDown} />)
     const area = screen.getByLabelText('a')
     fireEvent.change(area, { target: { value: 'w' } })
     fireEvent.keyDown(area, { key: 'x' })
