@@ -199,9 +199,9 @@ export class HumanInboxProvider implements HumanInboxService {
     })
   }
 
-  /** The item with every routed recipient appended; the same object when there is none to add. */
+  /** The item with every routed recipient appended; the same object when there is none to add. A mirror stays private to its recipient. */
   private routed(item: HumanInboxItem): HumanInboxItem {
-    if (item.state !== 'open' || !DECISION_KINDS.includes(item.kind)) return item
+    if (item.state !== 'open' || !DECISION_KINDS.includes(item.kind) || item.mirrored === true) return item
     const to = new Set(item.to)
     for (const router of this.routers) for (const principal of router(structuredClone(item))) to.add(principal)
     const added = [...to].filter(principal => !item.to.includes(principal))
@@ -462,17 +462,16 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /**
-   * Settle the mirror of an ordinary Session's question when its live wait ended.
+   * Settle the mirror of an ordinary Session's question when its live wait ended. The answer text stays in the Session: the
+   * item records only that it was answered.
    * @param id - the mirror item.
-   * @param answer - the batch the Session's answer UI returned; `undefined` expires the item because the wait was aborted.
+   * @param answered - whether the Session's answer UI returned an answer; false expires the item because the wait was aborted.
    * @returns after the settlement is stored. A question that outlived its wait must not be passed here.
    */
-  settleMirroredQuestion(id: InboxItemId, answer: AskUserQuestionAnswer | undefined): Promise<void> {
-    return this.settleMirror(id, 'question', item => answer === undefined || item.question === undefined
-      ? { ...item, state: 'expired' }
-      : { ...item, state: 'done', question: { ...item.question, answer: structuredClone(answer) } },
-    answer === undefined ? 'the question wait ended without an answer' : 'answered in the Session',
-    answer === undefined ? 'expired' : 'answered')
+  settleMirroredQuestion(id: InboxItemId, answered: boolean): Promise<void> {
+    return this.settleMirror(id, 'question', item => ({ ...item, state: answered ? 'done' : 'expired' }),
+      answered ? 'answered in the Session' : 'the question wait ended without an answer',
+      answered ? 'answered' : 'expired')
   }
 
   private settleMirror(

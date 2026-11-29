@@ -12,6 +12,7 @@
     "src/home/types.ts",
     "src/inbox/authority.ts",
     "src/inbox/controller.ts",
+    "src/inbox/reminder-policy.ts",
     "src/inbox/risk.ts",
     "src/inbox/sections.ts",
     "src/inbox/types.ts",

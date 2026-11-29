@@ -89,6 +89,8 @@ interface Options {
   readonly answerReturns?: boolean
   readonly withoutQuestions?: boolean
   readonly schedule?: unknown
+  readonly catalog?: { bindings: { sessionId: string; spaceId: string }[]; managedSessionIds: string[] }
+  readonly members?: { principalId: string; status: string; role: string }[]
 }
 
 interface ReviewTask {
@@ -159,7 +161,8 @@ function fixture(options: Options = {}) {
     listAddressedNotices: (_space: string, principal: string) => [...notices.values()]
       .filter(row => row.recipientPrincipalId === principal),
     resolveNotice,
-    listMembers: () => [{ principalId: ME, status: 'active', role: 'owner' }],
+    listMembers: () => options.members ?? [{ principalId: ME, status: 'active', role: 'owner' }],
+    sessionCatalog: () => options.catalog ?? { bindings: [], managedSessionIds: [] },
     getPrincipal: (id: string) => {
       if (options.principalError !== undefined) throw options.principalError
       return principals[id]
@@ -940,6 +943,23 @@ describe('answers, actions and read flags', () => {
     await expect(run([{ kind: 'retry', target: { kind: 'automation', automationId: 'a' } }])).resolves.toEqual(failed)
     await expect(fixture().controller.act({ id: 'x', index: -1 }, signal()))
       .rejects.toMatchObject({ code: 'inbox/invalid-request', details: { reason: 'index' } })
+  })
+
+  it('runs a retry only for a schedule in the member Space or an ordinary Session of an owner', async () => {
+    const run = async (options: Pick<Options, 'catalog' | 'members'>) => {
+      const schedule = catalog({ id: 's1', sessionId: 'ses-1' })
+      const f = fixture({ items: [alert([retry])], schedule, ...options })
+      const report = await f.controller.act({ id: 'alert', index: 0 }, signal())
+      return { report, ran: schedule.runNow.mock.calls.length }
+    }
+    const refused = { settled: [], failed: [{ id: 'alert', code: 'action-failed' }] }
+    const bound = (spaceId: string) => ({ bindings: [{ sessionId: 'ses-1', spaceId }], managedSessionIds: ['ses-1'] })
+    expect(await run({ catalog: bound(SPACE) })).toMatchObject({ ran: 1, report: { settled: ['alert'] } })
+    expect(await run({ catalog: bound('space-2') })).toEqual({ report: refused, ran: 0 })
+    expect(await run({ catalog: { bindings: [], managedSessionIds: ['ses-1'] } })).toEqual({ report: refused, ran: 0 })
+    expect(await run({ members: [{ principalId: ME, status: 'active', role: 'member' }] })).toEqual({ report: refused, ran: 0 })
+    expect(await run({ members: [{ principalId: ME, status: 'removed', role: 'owner' }] })).toEqual({ report: refused, ran: 0 })
+    expect(await run({ members: [{ principalId: OTHER, status: 'active', role: 'owner' }] })).toEqual({ report: refused, ran: 0 })
   })
 
   it('sets and clears the read flag and marks everything read', async () => {

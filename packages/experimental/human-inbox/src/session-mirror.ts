@@ -11,7 +11,7 @@ import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import type {} from '@moonweaveai/dsh-user-questions/types'
-import { organizationApprovers } from './decision-routing.ts'
+import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
 import type { InboxItemId, MemberRef } from './types.ts'
@@ -27,7 +27,7 @@ export const SESSION_QUESTION_TRIGGER = 'session-question:'
 
 /** Options of {@link registerSessionMirrors}. */
 export interface SessionMirrorOptions {
-  /** Recipients added to every mirrored item besides the organization approvers. */
+  /** Recipients of a resident Session's mirrored question besides its charter humans and the organization approvers. */
   readonly fallbackApprovers: readonly PrincipalId[]
 }
 
@@ -35,7 +35,10 @@ export interface SessionMirrorOptions {
  * Mirror `approval/request` and `user-questions/request` calls of ordinary Sessions as inbox items. The listeners always
  * delegate with `next()` and return its answer unchanged, so the Session's own card stays the only answerer: one
  * request has two renderings, and a human decides it in the Session, never through `decide`. Resident Sessions are skipped
- * for approvals, because the resident approval answerer already posts them.
+ * for approvals, because the resident approval answerer already posts them. An ordinary Session's text is private to its
+ * principal, the organization's sole active owner (see `sessionOwner`): the mirror goes only to that principal, and nobody
+ * else sees or answers it. The Session is not mirrored when no sole owner exists. A resident Session's question goes to its
+ * charter escalation, the fallback approvers and the organization approvers.
  * The mirror settles when the Session's answerer returns: a grant approves the item, a rejection rejects it, and an aborted
  * or unavailable request expires it. A timed question that outlives its wait stays open until the Host bridge answers it.
  * @param ctx - context owning the listeners.
@@ -61,7 +64,11 @@ export function registerSessionMirrors(
     }
   }
   const recipients = (resident: ResidentId | undefined): PrincipalId[] => {
-    const charter = resident === undefined ? [] : residents.get(resident)?.charter.escalation ?? []
+    if (resident === undefined) {
+      const principal = sessionOwner(ctx)
+      return principal === undefined ? [] : [principal]
+    }
+    const charter = residents.get(resident)?.charter.escalation ?? []
     const humans = charter.flatMap(member => member.kind === 'human' ? [member.principal] : [])
     return [...new Set([...humans, ...options.fallbackApprovers, ...organizationApprovers(ctx)])]
   }
@@ -136,11 +143,11 @@ export function registerSessionMirrors(
       }
       try {
         const answer = await next()
-        settle('question', inbox.settleMirroredQuestion(itemId, answer))
+        settle('question', inbox.settleMirroredQuestion(itemId, true))
         return answer
       } catch (error) {
         const timedOut = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ASK_TIMED_OUT'
-        if (!timedOut) settle('question', inbox.settleMirroredQuestion(itemId, undefined))
+        if (!timedOut) settle('question', inbox.settleMirroredQuestion(itemId, false))
         throw error
       }
     }, { prepend: true })

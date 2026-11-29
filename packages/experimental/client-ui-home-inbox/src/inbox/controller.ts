@@ -378,24 +378,38 @@ export class InboxController extends TypertRemoteService {
   async act(request: InboxActRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
     validateIds([request.id])
     if (!Number.isSafeInteger(request.index) || request.index < 0) throw invalidRequest('index')
-    return this.applyToItems([request.id], signal, (id, actor, authorize) => this.ctx.humanInbox.performAction(
-      id, request.index, actor, action => this.perform(action), authorize,
+    return this.applyToItems([request.id], signal, (id, actor, authorize, member) => this.ctx.humanInbox.performAction(
+      id, request.index, actor, action => this.perform(action, member), authorize,
     ))
   }
 
-  /** Run one alert action. Only a schedule retry has a Host seam today; anything else is refused. */
-  private async perform(action: InboxAction): Promise<void> {
+  /**
+   * Run one alert action. Only a schedule retry has a Host seam today; anything else is refused. A retry runs only a
+   * schedule whose Session the member's Space holds, or an ordinary Session when the member owns the Space.
+   */
+  private async perform(action: InboxAction, member: VerifiedSpaceMember): Promise<void> {
     const target = action.kind === 'retry' ? action.target : undefined
     if (target?.kind !== 'schedule') throw new InboxActionFailed('this Host cannot run that action')
     const schedule = this.ctx.get('schedule')
     if (schedule === undefined) throw new InboxActionFailed('schedules are not mounted')
     const entry = (await schedule.catalog()).find(candidate => candidate.id === target.scheduleId)
     if (entry === undefined) throw new InboxActionFailed('the schedule no longer exists')
+    if (!this.mayRunSchedule(entry.sessionId, member)) throw new InboxActionFailed('the schedule is outside your Space')
     const result = await schedule.runNow({
       id: entry.id, sessionId: entry.sessionId, requestId: randomUUID(),
       ...(entry.manualRun === undefined ? {} : { expectedRunId: entry.manualRun.requestId }),
     })
     if (result.state === 'refused') throw new InboxActionFailed(`the schedule refused the run: ${result.code}`)
+  }
+
+  private mayRunSchedule(sessionId: string, member: VerifiedSpaceMember): boolean {
+    const registry = this.ctx.spaceRegistry
+    const { bindings, managedSessionIds } = registry.sessionCatalog(member.principalId)
+    const bound = bindings.find(binding => binding.sessionId === sessionId)
+    if (bound !== undefined) return bound.spaceId === member.spaceId
+    if (managedSessionIds.includes(sessionId)) return false
+    return registry.listMembers(member.spaceId)
+      .some(row => row.principalId === member.principalId && row.status === 'active' && row.role === 'owner')
   }
 
   /**

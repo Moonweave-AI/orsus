@@ -92,3 +92,17 @@ export function organizationApprovers(ctx: Context): PrincipalId[] {
     .filter(member => member.status === 'active' && (member.role === 'owner' || member.role === 'admin'))
     .map(member => member.principalId)
 }
+
+/**
+ * Read the principal an ordinary Session belongs to: the single active owner of the organization Space.
+ * @param ctx - context that may provide `spaceRegistry` and `organizationPagesSpace`.
+ * @returns the principal, or undefined when the organization Space is absent or has no or several active owners.
+ */
+export function sessionOwner(ctx: Context): PrincipalId | undefined {
+  const spaceId = ctx.get('organizationPagesSpace')
+  const registry = ctx.get('spaceRegistry')
+  if (spaceId === undefined || registry === undefined) return undefined
+  const owners = registry.listMembers(spaceId).filter(member => member.status === 'active' && member.role === 'owner')
+  const [only, ...rest] = owners
+  return only !== undefined && rest.length === 0 ? only.principalId : undefined
+}

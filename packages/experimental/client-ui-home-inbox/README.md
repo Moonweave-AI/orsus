@@ -193,7 +193,7 @@ None.
 - **Milestone dates and notices** — milestone dates are derived as described above. Space notices record no author. Assignment writes that identify no actor also notify a member who assigned the task to themselves.
 - **Planner time zone and refresh** — calendar days use the browser’s time zone. Refresh reloads the task schedule and resident capacity.
 - **Properties and capacity** — configured scheduling requires existing date properties. The duty concurrency limit is absent when the duty plugin is not mounted. The token limit is shown as text. Rituals are not on this page.
-- **Deferred v7 rows** — automation-run retry, a server search beyond the scan limit, derived agent-run items on the calendar, scheduled runs on Home, the away summary from server data, and server-derived onboarding steps are not built yet. Alerts list the schedule retry this Host can run and the sign-in prompt.
+- **Deferred v7 rows** — automation-run retry, a server search beyond the scan limit, derived agent-run items on the calendar, scheduled runs on Home, the away summary from server data, and server-derived onboarding steps are not built yet. Alerts list the schedule retry this Host can run and the sign-in prompt. A retry runs only a schedule whose Session the member's Space holds, or an ordinary Session when the member owns the Space. Reminders set over RPC must name the signed-in member as `from` and Space members as recipients.
 
 <a id="dev-note"></a>
 ### Dev Note
