@@ -6165,6 +6165,11 @@ export default class SpaceRegistry extends Service {
     }
     this.agentDirectories.add(directory)
     refresh()
+    if (directory.create !== undefined) {
+      this.migrateLegacyAgents().catch((error: unknown) => {
+        this.ctx.logger.error('Legacy Space agents could not be converted to residents; the conversion retries when the directory registers again.', error)
+      })
+    }
     return () => {
       this.agentDirectories.delete(directory)
       refresh()
@@ -9087,6 +9092,39 @@ export default class SpaceRegistry extends Service {
       for (const touchedSpace of touched) this.changed(touchedSpace, 'property-definition')
       return added
     })
+  }
+
+  /**
+   * Convert legacy Space agent records to residents through the registered directory that creates agents. A record
+   * converts once: the creation request id derives from the record id, so a retry after a crash returns the same
+   * resident, and a `legacy-agent:<id>` receipt marks the conversion. The record and its page remain stored, archived
+   * so the Space lists the resident only.
+   * @param spaceId - Space to convert, or every Space when omitted.
+   * @returns the ids of the records converted by this call.
+   * @throws SpaceStateError `forbidden` when no registered directory creates agents.
+   */
+  async migrateLegacyAgents(spaceId?: string): Promise<string[]> {
+    const { create } = this.directoryCreator()
+    const converted: string[] = []
+    for (const [id, agent] of this.requireAgents().entries()) {
+      if ((spaceId !== undefined && agent.spaceId !== spaceId) || agent.status === 'archived') continue
+      const key = `legacy-agent:${id}`
+      if (this.requireReceipts().get(key) !== undefined) continue
+      try {
+        const created = await create(agent.spaceId, { requestId: key, name: agent.name, model: agent.modelId,
+          systemPrompt: agent.instructions, permissionPreset: agent.toolPreset === 'read-only' ? 'careful' : 'balanced' })
+        await this.requireReceipts().put(key, { spaceId: agent.spaceId, operation: 'legacy-agent-converted', actorId: id,
+          status: 'succeeded', previewId: null, writtenRevisionIds: [],
+          items: [{ targetId: created.pageId, result: 'written', message: created.id, status: 'succeeded', errorCode: null }],
+          createdAt: new Date().toISOString() })
+        await this.requireAgents().put(id, { ...agent, status: 'archived', updatedAt: new Date().toISOString() })
+        converted.push(id)
+        this.changed(agent.spaceId, 'agent-saved')
+      } catch (error) {
+        this.ctx.logger.warn(`space '${agent.spaceId}' could not convert legacy agent '${id}' to a resident; it stays a record`, error)
+      }
+    }
+    return converted
   }
 
   /**

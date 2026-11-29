@@ -59,6 +59,17 @@ it('files captures in one reserved project across concurrent members, request re
   })
 })
 
+it('returns one task for concurrent and repeated captures with the same request id', async () => {
+  const { registry } = await boot()
+  const space = await registry.createSpace('Capture retry')
+  const request = { spaceId: space.id, actorId: 'owner', requestId: 'retry-1', title: 'Only once', inboxProjectTitle: 'Inbox' }
+  const results = await Promise.all([registry.captureTask(request), registry.captureTask(request), registry.captureTask(request)])
+  const again = await registry.captureTask(request)
+  expect(new Set([...results, again].map(item => item.id)).size).toBe(1)
+  const tasks = registry.snapshot(space.id, 'owner').pages.filter(page => page.kind === 'task' && page.title === 'Only once')
+  expect(tasks).toHaveLength(1)
+})
+
 it('retains distinct versions and anchors of one read-only input across restoration without exposing unpinned revisions', async () => {
   const { ctx, registry, pool } = await boot()
   const space = await registry.createSpace('Version comparison')

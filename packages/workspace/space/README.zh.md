@@ -198,6 +198,10 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 此功能面由 Host 以这些原因发出 `space/changed`：`task-key-prefix`、`task-keys-backfilled`、`property-option`、`task-bulk`、`task-attempt-stopped`、`team-activity`，以及已有的 `task-relations` 和 `task-rework`。
 
+任务数据库带有两个标准列：Estimate（`number`，id 为 `STANDARD_TASK_PROPERTY_IDS.estimate`）和 Start（`date`，id 为 `STANDARD_TASK_PROPERTY_IDS.start`）。创建任务时会在其父数据库补上缺失的列，`backfillStandardTaskProperties` 在注册表启动时为已有任务的数据库补列；两者都是幂等的，不会替换相同 id 的列。计划器设置 `blockStartPropertyId` 和 `blockEndPropertyId` 取这些 id。
+
+`registerAgentDirectory` 通过目录的 `create` 把旧版 Space 智能体记录转换为常驻智能体，`migrateLegacyAgents(spaceId?)` 可重复执行转换。每条记录只转换一次：请求 id `legacy-agent:<记录 id>` 使重试返回同一个常驻智能体，同 id 的回执标记转换完成，记录及其页面继续保留，状态为 `archived`。创建失败时记录保持活动，留待下次调用。
+
 <a id="model-experience"></a>
 ## 模型体验
 
