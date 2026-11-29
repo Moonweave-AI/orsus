@@ -73,6 +73,54 @@ export interface CredentialInfo {
   writable: boolean
 }
 
+/**
+ * One thing that depends on a credential, as a reporter names it. `kind` is
+ * the reporter's own vocabulary (`llm-route`, `connector`, `agent`); the pair
+ * `kind` and `id` is stable across calls so a surface can diff two reports.
+ */
+export interface CredentialConsumer {
+  /** What sort of dependent this is, chosen by the reporting plugin. */
+  readonly kind: string
+  /** Stable id of the dependent within its kind. */
+  readonly id: string
+  /** Display name for impact lists. */
+  readonly label: string
+}
+
+/** One credential and one dependent of it; a reference or a record key, never a value. */
+export interface CredentialUsage {
+  /** The reference name or `<scope>/<id>` record key the consumer depends on. */
+  readonly credential: string
+  /** The dependent. */
+  readonly consumer: CredentialConsumer
+}
+
+/** A change to a credential that has dependents; see {@link CredentialUsageReporter.onCredentialChange}. */
+export interface CredentialChange {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** `rotate` replaced the value; `delete` removed the credential. */
+  readonly operation: 'rotate' | 'delete'
+  /** The dependents this reporter listed for the credential at the moment of the change. */
+  readonly consumers: readonly CredentialConsumer[]
+}
+
+/**
+ * Outcome of one rotate or delete that touched dependents. It names
+ * credentials and dependents by reference only, which is what an activity log
+ * may record: the value never appears on it.
+ */
+export interface CredentialCascadeReceipt {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** The operation that committed. */
+  readonly operation: 'rotate' | 'delete'
+  /** Every dependent the reporters listed, as `kind` and `id` pairs. */
+  readonly consumers: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+  /** Dependents whose reporter failed while handling the change; the change itself stays committed. */
+  readonly failed: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+}
+
 declare module '@moonweaveai/cordis' {
   interface Events {
     /**
@@ -97,5 +145,14 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'credentials/record-updated'(key: CredentialKey): void
+
+    /**
+     * A rotate or delete that had dependents committed and its reporters were
+     * told. The receipt carries references only, so an activity log can record
+     * it verbatim. Listener failures are contained like the update events.
+     * @param receipt - the credential, the operation, and the dependents by reference.
+     * @mode emit
+     */
+    'credentials/cascade'(receipt: CredentialCascadeReceipt): void
   }
 }

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. You can save credentials through the configuration UI or edit the file directly; changes reload automatically and saved values survive restarts. Credential lookup follows a fixed precedence: the stored file wins, followed by the launch environment, the project's `.env`, and the harness-home `.env`; a newly saved value immediately overrides older environment values. Only your OS user can read the file, but agent tool processes run as that same user, so this store cannot isolate secrets from the agent.
+`dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. You can save credentials through the configuration UI or edit the file directly; changes reload automatically and saved values survive restarts. Credential lookup follows a fixed precedence: the stored file wins, followed by the launch environment, the project's `.env`, and the harness-home `.env`; a newly saved value immediately overrides older environment values. Only your OS user can read the file, but agent tool processes run as that same user, so this store cannot isolate secrets from the agent. With `storage: keychain` new secrets go to the operating system keychain instead, and the file keeps only their names.
 
 ## Table of Contents
 
@@ -45,8 +45,19 @@ Use it as the default local store: the product's base composition loads it, and 
 | `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness home used when `path` is omitted |
 | `watch` | `true` | Reload the file automatically when it changes on disk |
 | `debounceMs` | `100` | Wait this long after a change before reloading, in milliseconds |
+| `storage` | `file` | `file` keeps new secrets in the private file; `keychain` keeps them in the OS keychain (falls back to the file with a warning when none is usable) |
+| `keychainService` | `moonweaveai-dsh` | Service name that groups this store's keychain entries |
+| `migrate` | `false` | Move the secrets still in the file into the keychain at startup, once the keychain is active |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-credentials-local) is the exhaustive source for every accepted field and its JSDoc.
+
+### Keeping secrets in the OS keychain
+
+Set `storage: keychain` to keep new secrets in the operating system keychain instead of the file: macOS Keychain through `security`, Windows Credential Manager through PowerShell, and Linux Secret Service through `secret-tool`. Secrets reach those tools on standard input, never in an argument list, and a failure names the backend, the operation and the exit code but never copies tool output. The file keeps only the names, in a `keychain` section (`refs` as a list, `records` mapping each key to its tag), so enumeration and `describe` need no value; resolution is otherwise unchanged and `describe` reports `source: keychain`. A host with no usable keychain (unsupported platform, no `secret-tool`, no Secret Service session) keeps the file and logs a warning, and `storageStatus()` reports the requested storage, the active storage, and the fallback reason.
+
+Existing file entries move only on opt-in: set `migrate: true` to move them at startup, or call `migrateToKeychain()`. Each entry is written to the keychain before it leaves the file, so a failure part-way leaves every entry in exactly one place and a retry continues; the call returns names, never values. Writing an entry while storage is `file` moves it back to the file and removes its keychain copy. Windows Credential Manager holds at most 2560 bytes per entry, so a larger record such as an OAuth grant is refused with a `too-large` failure instead of being truncated.
+
+The macOS, Windows and Linux paths are tested through an injected command runner; native verification belongs to each platform. A keychain keeps secrets out of the file and out of backups of it, but it does not hide them from the agent: tool processes run as your OS user and can call the same keychain tool.
 
 ### Storing and removing keys
 
@@ -196,7 +207,7 @@ No direct invalidation; stored values never enter a request prefix.
 These limits define when the provider is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Same-reference concurrent writes are last-write-wins** — the writer lock and the read-modify-write keep concurrent writers from dropping each other's entries, but two writers editing one reference still resolve to the later write; there is no revision check.
-- **A same-UID process can read the document** — the file-effect sandbox modes do not deny reads, and an OS-keychain provider is deferred.
+- **A same-UID process can read the secrets** — the file-effect sandbox modes do not deny reads, and the OS keychain narrows disk exposure without isolating the agent, because a same-user process can call the keychain tool too.
 - **Environment changes are invisible** — the snapshot is frozen at launch, so a variable exported after startup reaches neither resolution nor `describe`; changing an environment-sourced credential takes a restart.
 - **Atomic, not crash-durable** — inherited from `dsh-atomic-write`; the store re-reads on boot.
 
@@ -208,6 +219,6 @@ These limits define when the provider is a poor fit or needs special operational
 
 This Dev Note is working context for maintainers: open questions and undecided directions. It is explicitly non-authoritative — shipped behavior and limits live in the sections above and in the package code.
 
-An OS-keychain provider — a store the model's processes cannot read — is the deferred answer to the same-UID limitation and belongs beside this provider as a sibling package. The seam shape also leaves room for helper-command- and KMS-backed providers; none is shipped.
+A store the model's processes cannot read at all is still deferred: it needs a separate OS user, a helper that keeps secrets out of the agent's reach, or a KMS-backed sibling package. The seam leaves room for helper-command and KMS providers; none ships.
 
 </details>

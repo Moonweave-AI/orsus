@@ -50,6 +50,91 @@ interface CredentialInfo {
 }
 ```
 
+## 依赖方与级联
+
+了解某个凭据有哪些依赖方的插件，通过 `registerUsageReporter` 注册 `CredentialUsageReporter`。seam 通过 `listUsage` 与 `usageOf` 汇总它们的报告；`rotate` 与 `remove` 先提交，再把各自的依赖方告知对应的报告器，并返回回执。存在依赖方时，除非调用方传入 `cascade: true`，`remove` 会以 `CredentialInUse` 拒绝。回执与 `credentials/cascade` 事件只含引用。
+
+```ts type-equiv
+/**
+ * One thing that depends on a credential, as a reporter names it. `kind` is
+ * the reporter's own vocabulary (`llm-route`, `connector`, `agent`); the pair
+ * `kind` and `id` is stable across calls so a surface can diff two reports.
+ */
+interface CredentialConsumer {
+  /** What sort of dependent this is, chosen by the reporting plugin. */
+  readonly kind: string
+  /** Stable id of the dependent within its kind. */
+  readonly id: string
+  /** Display name for impact lists. */
+  readonly label: string
+}
+```
+
+```ts type-equiv
+/** One credential and one dependent of it; a reference or a record key, never a value. */
+interface CredentialUsage {
+  /** The reference name or `<scope>/<id>` record key the consumer depends on. */
+  readonly credential: string
+  /** The dependent. */
+  readonly consumer: CredentialConsumer
+}
+```
+
+```ts type-equiv
+/** A change to a credential that has dependents; see {@link CredentialUsageReporter.onCredentialChange}. */
+interface CredentialChange {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** `rotate` replaced the value; `delete` removed the credential. */
+  readonly operation: 'rotate' | 'delete'
+  /** The dependents this reporter listed for the credential at the moment of the change. */
+  readonly consumers: readonly CredentialConsumer[]
+}
+```
+
+```ts type-equiv
+/**
+ * Outcome of one rotate or delete that touched dependents. It names
+ * credentials and dependents by reference only, which is what an activity log
+ * may record: the value never appears on it.
+ */
+interface CredentialCascadeReceipt {
+  /** The reference name or record key that changed. */
+  readonly credential: string
+  /** The operation that committed. */
+  readonly operation: 'rotate' | 'delete'
+  /** Every dependent the reporters listed, as `kind` and `id` pairs. */
+  readonly consumers: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+  /** Dependents whose reporter failed while handling the change; the change itself stays committed. */
+  readonly failed: ReadonlyArray<Pick<CredentialConsumer, 'kind' | 'id'>>
+}
+```
+
+```ts type-equiv
+/**
+ * A plugin that knows what depends on credentials. Registered through
+ * {@link CredentialProvider.registerUsageReporter}; the seam never stores a
+ * dependency itself, so a report is always read from the plugin that owns the
+ * dependent.
+ */
+interface CredentialUsageReporter {
+  /**
+   * List every dependency this reporter knows, across all credentials.
+   * @returns one entry per credential and dependent pair; references only, never values.
+   */
+  report(): readonly CredentialUsage[] | Promise<readonly CredentialUsage[]>
+
+  /**
+   * React to a committed rotate or delete of a credential this reporter listed
+   * dependents for: re-resolve, fall back to another route, or mark the
+   * dependent as needing attention. A failure is contained and recorded on
+   * the receipt; it does not undo the change.
+   * @param change - the credential, the operation, and this reporter's dependents of it.
+   */
+  onCredentialChange?(change: CredentialChange): void | Promise<void>
+}
+```
+
 ## 已提交的变更
 
 `credentials/reference-updated (ref)` 在提供方管理的来源发生已提交变更后发出——`set`、`unset` 或在存储中观察到的外部编辑。进程环境自身的变化不可观测，永不发出事件。消费方不需要该事件（它们按操作重新解析）；它服务于配置界面刷新「已配置」徽标。

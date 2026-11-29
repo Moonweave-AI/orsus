@@ -35,7 +35,7 @@ describe('removal impact', () => {
     const dispose = ctx.llm.registerRouteUsage(provider => [{ kind: 'agent', id: 'a1', label: `Agent on ${provider}`, model: 'm' }])
     ctx.llm.registerRouteUsage(() => [{ kind: 'default-model', id: 'x', label: 'Default' }])
     expect(ctx.llm.removalImpact('p')).toEqual({
-      provider: 'p', fallbackProvider: 'q',
+      provider: 'p', fallbackProvider: 'q', credentialRefs: [],
       users: [{ kind: 'agent', id: 'a1', label: 'Agent on p', model: 'm' }, { kind: 'default-model', id: 'x', label: 'Default' }],
     })
     expect(ctx.llm.removalImpact('q').fallbackProvider).toBe('p')
@@ -45,7 +45,7 @@ describe('removal impact', () => {
 
   it('reports no fallback for the only route', async () => {
     const ctx = await setup(new ScriptAdapter([]))
-    expect(ctx.llm.removalImpact('p')).toEqual({ provider: 'p', users: [], fallbackProvider: null })
+    expect(ctx.llm.removalImpact('p')).toEqual({ provider: 'p', users: [], fallbackProvider: null, credentialRefs: [] })
   })
 })
 

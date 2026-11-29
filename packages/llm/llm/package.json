@@ -58,7 +58,8 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-credentials": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/dsh-util-crypto": "workspace:*",
@@ -71,6 +72,7 @@
   },
   "devDependencies": {
     "@moonweaveai/dsh-attachment": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

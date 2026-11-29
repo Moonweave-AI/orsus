@@ -275,6 +275,11 @@ export interface LlmConfigurableProvider {
   baseURLEnv?: readonly string[]
   /** Authentication the adapter performs when the profile names no credential reference; absent when it reports none. */
   nativeAuth?: LlmNativeAuth
+  /**
+   * Credential references the route's stored profile names, so credential usage and removal impact can list this
+   * route as a dependent of each. Absent when the profile names none or the adapter does not report them.
+   */
+  credentialRefs?: readonly string[]
   /** Configuration diagnostic for repair; unaffected models may remain serviceable. */
   error?: string
 }
@@ -589,10 +594,12 @@ export interface LlmRouteUser {
 /** What removing or breaking a provider route affects. */
 export interface LlmRemovalImpact {
   readonly provider: string
-  /** Consumers reported by every registered usage source, in registration order. */
+  /** Consumers reported by every registered usage source in registration order, then other routes sharing a credential. */
   readonly users: readonly LlmRouteUser[]
   /** Another registered provider route calls can fall back to, or null when this is the only one. */
   readonly fallbackProvider: string | null
+  /** Credential references this route names; deleting one of them also affects the sibling routes listed in `users`. */
+  readonly credentialRefs: readonly string[]
 }
 
 /** Outcome of one reachability or key test; failures are results, not exceptions. */
