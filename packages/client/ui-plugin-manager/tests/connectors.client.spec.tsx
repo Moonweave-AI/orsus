@@ -343,6 +343,22 @@ describe('ConnectorsSection', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
+  it('keeps the add dialog open while a connection test is running', async () => {
+    let finish: (outcome: { kind: 'refused'; message: string }) => void = () => {}
+    const test = vi.fn(() => new Promise<{ kind: 'refused'; message: string }>((resolve) => { finish = resolve }))
+    const { face } = connectors()
+    render(<ConnectorsSection {...sectionProps({ ...face, test }, READY)} />)
+    fireEvent.click(screen.getByRole('button', { name: en.add }))
+    fireEvent.change(screen.getByLabelText(en.fieldName), { target: { value: 'local' } })
+    fireEvent.change(screen.getByLabelText(en.fieldCommand), { target: { value: 'node' } })
+    fireEvent.click(screen.getByRole('button', { name: en.testConnection }))
+    fireEvent.click(screen.getByRole('button', { name: en.close }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    await act(async () => { finish({ kind: 'refused', message: 'late' }) })
+    fireEvent.click(screen.getByRole('button', { name: en.close }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('closes the add dialog and the confirmation from their close controls', () => {
     const { face } = connectors()
     render(<ConnectorsSection {...sectionProps(face, READY)} />)

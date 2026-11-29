@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The agent's revocable allowance list. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { en } from '../src/client/locales.ts'
@@ -56,6 +56,15 @@ describe('allowance list', () => {
     fireEvent.click(first)
     finish()
     await waitFor(() => { expect(port.revoke).toHaveBeenCalledTimes(1) })
+  })
+
+  it('ignores a second click that lands before the row re-renders as busy', async () => {
+    const port = allowancePort()
+    port.revoke.mockImplementation(() => new Promise(() => {}))
+    show(port)
+    const button = await screen.findByRole('button', { name: revokeLabel('bash') })
+    act(() => { button.click(); button.click() })
+    expect(port.revoke).toHaveBeenCalledTimes(1)
   })
 
   it('reports a refused revoke and keeps the row until the reread', async () => {

@@ -484,6 +484,13 @@ describe('agent profile states', () => {
     expect(screen.getByText(en['config.lockedByStatus'])).toBeTruthy()
   })
 
+  it('lets a manager open the permissions of an agent without a stored configuration', async () => {
+    openProfile({ port: viewingWithoutConfig({}) })
+    fireEvent.click(await screen.findByRole('button', { name: en['config.configure'] }))
+    fireEvent.click(await screen.findByRole('tab', { name: en['config.section.permissions'] }))
+    expect(await screen.findByRole('checkbox', { name: 'search' })).toBeTruthy()
+  })
+
   it('discards a conflicted or an unsaved draft and shows a refused save', async () => {
     const scripted = port({ updateAgent: () => Promise.resolve(conflict()) })
     openProfile({ port: scripted })

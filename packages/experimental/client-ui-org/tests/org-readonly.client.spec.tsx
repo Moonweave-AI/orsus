@@ -129,6 +129,18 @@ describe('team coordinator', () => {
     expect(shell.orgChart.setCoordinator).toHaveBeenLastCalledWith({ circleId: 'product' }, signalArg)
   })
 
+  it('drops a coordinator result that arrives after the member session changed', async () => {
+    const { shell, view } = await drawer({ type: 'team', id: 'research' }, true)
+    shell.orgChart.setCoordinator.mockImplementationOnce(() => {
+      shell.setAccess(new AbortController().signal)
+      return Promise.resolve(ok({ id: 'research-coordinator' }))
+    })
+    fireEvent.change(view.getByLabelText(en['team.coordinator']), { target: { value: 'agent:res-2' } })
+    await press(view, en['role.assign'])
+    expect(view.queryByRole('alert')).toBeNull()
+    expect(view.getByLabelText(en['team.coordinator'])).toHaveProperty('value', 'agent:res-2')
+  })
+
   it('reports a refused change', async () => {
     const { shell, view } = await drawer({ type: 'team', id: 'research' }, true)
     shell.orgChart.setCoordinator.mockResolvedValueOnce(refuse(new RemoteError('org-chart/invalid-assignment', 'no', {})))

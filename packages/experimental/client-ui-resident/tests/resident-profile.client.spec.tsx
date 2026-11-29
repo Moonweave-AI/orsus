@@ -60,6 +60,18 @@ describe('agent profile', () => {
     expect(scripted.updateAgent.mock.calls[0]?.[0].pluginPermissions).toEqual({ files: 'read', search: 'read' })
   })
 
+  it('closes the configure dialog and locks the permission fields while a save runs', async () => {
+    const scripted = port({ updateAgent: () => new Promise(() => {}) })
+    open({ port: scripted })
+    await configure('permissions')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'search' }))
+    fireEvent.click(screen.getByRole('button', { name: en['config.save'] }))
+    await waitFor(() => { expect(scripted.updateAgent).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(screen.getByRole('checkbox', { name: 'search' })).toHaveProperty('disabled', true) })
+    fireEvent.click(screen.getByRole('button', { name: en['config.close'] }))
+    expect(screen.queryByRole('tab', { name: en['config.section.permissions'] })).toBeNull()
+  })
+
   it('keeps the draft through a revision conflict and an unmount', async () => {
     const scripted = port({ updateAgent: () => Promise.resolve(conflict()) })
     const first = open({ port: scripted })

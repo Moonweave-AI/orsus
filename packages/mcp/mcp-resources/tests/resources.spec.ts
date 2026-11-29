@@ -391,6 +391,12 @@ describe('sign-in operations and connection tests', () => {
     status: vi.fn(async () => ({ signedIn: false, refreshable: false })), revoke: vi.fn(async () => ({ revoked: true })),
   }
 
+  it('lists servers in name order whatever order they registered in', async () => {
+    const ctx = await setup()
+    for (const name of ['mid', 'zeta', 'alpha', 'beta']) ctx.mcpResources.register(name, { request: async () => ({}) })
+    expect(ctx.mcpResources.list().map(row => row.name)).toEqual(['alpha', 'beta', 'mid', 'zeta'])
+  })
+
   it('lists an OAuth server and hands out its sign-in operations', async () => {
     const ctx = await setup()
     ctx.mcpResources.register('signed', { request: async () => ({}), oauth })
