@@ -26,6 +26,7 @@ import { AutonomyServiceImpl } from './service.ts'
 import type { AutonomyService } from './types.ts'
 
 export * from './allowance-controller.ts'
+export * from './allowance-scope.ts'
 export * from './allowance-schema.ts'
 export * from './allowance-types.ts'
 export * from './allowances.ts'

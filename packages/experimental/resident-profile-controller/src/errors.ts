@@ -133,3 +133,25 @@ export function lifecycleConflict(
 export function agentLimit(limit: number): RemoteError<'resident-profile/agent-limit'> {
   return new RemoteError('resident-profile/agent-limit', `The deployment already has ${limit} unarchived agents`, { limit })
 }
+
+/**
+ * Build a refusal for an agent that already created its configured number of agents.
+ * @param creator - the creating agent.
+ * @param limit - configured maximum of unarchived agents one agent may have created.
+ * @returns a typed remote error with stable code.
+ */
+export function creatorLimit(creator: ResidentId, limit: number): RemoteError<'resident-profile/creator-limit'> {
+  return new RemoteError('resident-profile/creator-limit',
+    `Agent '${creator}' already created ${limit} unarchived agents; retire one before creating another`, { creator, limit })
+}
+
+/**
+ * Build a refusal for a model-tool call that needs a member's decision first.
+ * @param itemId - Inbox item the accountable owner decides.
+ * @returns a typed remote error with stable code.
+ */
+export function approvalRequired(itemId: string): RemoteError<'resident-profile/approval-required'> {
+  return new RemoteError('resident-profile/approval-required',
+    `The accountable owner must approve this agent in the Inbox (item '${itemId}'); repeat the call with the same request id after the decision`,
+    { itemId })
+}

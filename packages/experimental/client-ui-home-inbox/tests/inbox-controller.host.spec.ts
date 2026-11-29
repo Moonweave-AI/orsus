@@ -89,6 +89,10 @@ interface Options {
   readonly answerReturns?: boolean
   readonly withoutQuestions?: boolean
   readonly schedule?: unknown
+  /** Resident each Session is bound to; Sessions not listed belong to no resident. */
+  readonly bound?: Record<string, string>
+  /** Allowance lifetimes the autonomy service offers; absent mounts no autonomy service. */
+  readonly scopes?: (resident: string, tool: string, input: unknown) => readonly string[]
 }
 
 interface ReviewTask {
@@ -166,6 +170,8 @@ function fixture(options: Options = {}) {
     },
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
+  ctx.provide('residentBindings', { boundResidentId: (session: string) => options.bound?.[session] } as never)
+  if (options.scopes !== undefined) ctx.provide('autonomy', { approvalScopes: options.scopes } as never)
   ctx.provide('residents', {
     get: (id: string) => {
       if (options.residentError !== undefined) throw options.residentError
@@ -403,6 +409,32 @@ describe('list', () => {
       ['mine', { toolName: 'shell', pluginId: 'p', arguments: args }],
       ['bare', { toolName: 'shell' }],
     ])
+  })
+
+  it('lists the allowance lifetimes the resident autonomy offers for each approval call', async () => {
+    const scopes = vi.fn((_resident: string, tool: string, _input: unknown) => tool === 'mail' ? ['once', 'always'] : ['once', 'session', 'hour', 'always'])
+    const { controller } = fixture({
+      bound: { sa: 'res-1', sb: 'res-1', sc: 'res-1' }, scopes,
+      items: [
+        item('send', { toolCall: { sessionId: 'sa', toolName: 'mail', arguments: '{"to":"x"}' } }),
+        item('save', { createdAt: NOW.getTime() - 1500, toolCall: { sessionId: 'sb', toolName: 'save' } }),
+        item('cut', { createdAt: NOW.getTime() - 1600, toolCall: { sessionId: 'sc', toolName: 'save', arguments: '{"to' } }),
+        item('mirrored', { createdAt: NOW.getTime() - 1700, toolCall: { sessionId: 'other', toolName: 'mail' } }),
+      ],
+    })
+    const view = await controller.list(new AbortController().signal)
+    expect(Object.fromEntries(view.items.map(entry => [entry.id, entry.toolCall?.allowanceScopes]))).toEqual({
+      send: ['once', 'always'], save: ['once', 'session', 'hour', 'always'], cut: ['once', 'session', 'hour', 'always'],
+      mirrored: undefined,
+    })
+    expect(scopes).toHaveBeenCalledWith('res-1', 'mail', { to: 'x' })
+    expect(scopes).toHaveBeenCalledWith('res-1', 'save', undefined)
+  })
+
+  it('lists no lifetimes for a resident call when the Host has no autonomy service', async () => {
+    const { controller } = fixture({ bound: { sa: 'res-1' }, items: [item('send', { toolCall: { sessionId: 'sa', toolName: 'mail' } })] })
+    const view = await controller.list(new AbortController().signal)
+    expect(view.items[0]?.toolCall).toEqual({ toolName: 'mail' })
   })
 
   it('places open items into Important, Other, Later, and Cleared', async () => {

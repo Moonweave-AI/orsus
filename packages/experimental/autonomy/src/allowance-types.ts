@@ -6,7 +6,7 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session'
-import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ActionClass, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
 /** Lifetimes of a stored allowance: one call, the rest of one Session, or one hour. */
 export const ALLOWANCE_SCOPES = ['once', 'session', 'hour'] as const
@@ -90,8 +90,13 @@ export interface GrantAllowanceRequest {
   readonly sessionId?: SessionId | undefined
   /** Tool to cover. */
   readonly toolName: string
-  /** Calls to cover; every call of the tool when absent. */
+  /** Calls to cover; every call of the tool when absent. A caller that records an approval passes the operation or arguments approved. */
   readonly matcher?: AllowanceMatcher | undefined
+  /**
+   * Class of the approved call. A `session` or `hour` allowance for a sensitive call is refused; see
+   * {@link isSensitiveCall}. Absent only for a grant that no approval of a tool call stands behind.
+   */
+  readonly actionClass?: ActionClass | undefined
   /** Human who decided. An agent can never be the grantor. */
   readonly grantedBy: PrincipalId
   /** Id of the decision that authorizes the grant. */
@@ -136,8 +141,8 @@ export interface AutonomyAllowanceService {
    * Store an allowance.
    * @param request - lifetime, resident, tool, and the human decision that authorizes it.
    * @returns the stored record.
-   * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, or the
-   *   session is not bound to that resident.
+   * @throws AllowanceInvalid when the scope and session binding disagree, the resident is missing or archived, the
+   *   session is not bound to that resident, or a `session` or `hour` allowance is asked for a sensitive call.
    * @throws AllowanceClosed when the autonomy plugin unloads.
    */
   grant(request: GrantAllowanceRequest): Promise<AllowanceRecord>

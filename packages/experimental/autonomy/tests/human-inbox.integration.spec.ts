@@ -113,6 +113,7 @@ describe('a decision scope chosen in the real inbox', () => {
     }
     host.ctx.tools.register(save)
     host.ctx.tools.attestEffect(save, { plugin: FS, effect: 'write' })
+    host.service.declare('save', 'write-domain')
     const agent = agentOf('s1', host.ctx)
     const granted: Charter = {
       ...charter({ 'external-send': 4 }),

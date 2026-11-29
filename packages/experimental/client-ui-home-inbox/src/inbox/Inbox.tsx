@@ -1282,7 +1282,8 @@ function Detail({
       </div>
       {(actions.length > 0 || onLater || onSnooze || onReopen || onRead) && <div className={css.decisionBar}>
         {actions.map(decision => decision === 'approved' && item.toolCall !== undefined
-          ? <ApproveMenu key={decision} t={t} disabled={disabled || !permits(item, decision)}
+          ? <ApproveMenu key={decision} t={t} scopes={item.toolCall.allowanceScopes ?? INBOX_ALLOWANCE_SCOPES}
+            disabled={disabled || !permits(item, decision)}
             describedBy={permits(item, decision) ? undefined : 'inbox-authority'} onApprove={(scope) => { onDecide(decision, scope) }} />
           : <Button key={decision} type="button" size="sm"
             variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled || !permits(item, decision)}
@@ -1449,8 +1450,9 @@ const SCOPE_KEYS = {
 } as const satisfies Record<InboxAllowanceScope, InboxKey>
 
 /** Approve a tool call this time, with a menu of longer allowances that the Host stores and logs with every use. */
-function ApproveMenu({ t, disabled, describedBy, onApprove }: {
+function ApproveMenu({ t, scopes, disabled, describedBy, onApprove }: {
   readonly t: InboxTranslate
+  readonly scopes: readonly InboxAllowanceScope[]
   readonly disabled: boolean
   readonly describedBy: string | undefined
   readonly onApprove: (scope: InboxAllowanceScope) => void
@@ -1467,10 +1469,10 @@ function ApproveMenu({ t, disabled, describedBy, onApprove }: {
           aria-expanded={open && !disabled} disabled={disabled} onClick={() => { setOpen(!open) }}>
           <IconChevronDownOutlineRegular size={14} />
         </Button>}
-        items={INBOX_ALLOWANCE_SCOPES.map(scope => ({ id: scope, label: t(SCOPE_KEYS[scope]) }))}
+        items={scopes.map(scope => ({ id: scope, label: t(SCOPE_KEYS[scope]) }))}
         onSelect={(id) => {
           setOpen(false)
-          const scope = INBOX_ALLOWANCE_SCOPES.find(value => value === id)
+          const scope = scopes.find(value => value === id)
           /* v8 ignore next -- The menu reports only the ids it was given. */
           if (scope !== undefined) onApprove(scope)
         }} />

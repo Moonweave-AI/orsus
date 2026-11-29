@@ -13,10 +13,11 @@ import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
   type ToolExecution,
 } from '@moonweaveai/dsh-tools'
+import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyServiceImpl } from './service.ts'
-import type { AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
+import type { ActionClass, AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
@@ -189,6 +190,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Store what the human's decision scope asks for, after the call itself was approved. */
   async function applyDecisionScope(
     decision: AutonomyApprovalDecision, exec: ToolExecution, agent: Agent, resident: ResidentId, access: Access, grant: Grant,
+    actionClass: ActionClass,
   ): Promise<void> {
     const { scope } = decision
     if (scope === undefined || scope === 'once') return
@@ -196,7 +198,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (scope !== 'always') {
         await config.allowances?.grant({
           scope, residentId: resident, ...scope === 'session' ? { sessionId: agent.id } : {},
-          toolName: exec.name, grantedBy: decision.by, approvalRef: decision.itemId,
+          toolName: exec.name, matcher: matcherOf(exec.arguments), actionClass, grantedBy: decision.by, approvalRef: decision.itemId,
         })
         return
       }
@@ -223,7 +225,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Request one approval; with an inbox the request carries the whole call and reports who answered. */
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
-    resident: ResidentId, grant: Grant,
+    resident: ResidentId, grant: Grant, actionClass: ActionClass,
   ): Promise<PreToolDecision | undefined> {
     const covered = await coverByAllowance(exec, agent, resident, where)
     if (covered === 'covered') return undefined
@@ -258,7 +260,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         // `ask` means a human decided this call's inbox item; another answerer's grant does not count.
         if (!required || claim?.approved() === true) {
           const decision = claim?.approved() === true ? claim.decision?.() : undefined
-          if (decision !== undefined) await applyDecisionScope(decision, exec, agent, resident, access, grant)
+          if (decision !== undefined) await applyDecisionScope(decision, exec, agent, resident, access, grant, actionClass)
           return undefined
         }
         return { kind: 'deny', reason: `tool "${exec.name}" requires a human approval of this call in the inbox` }
@@ -332,7 +334,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const reason = needsHumanApproval(access)
         ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
         : `Autonomy requires approval for ${where}.`
-      const refused = await requestApproval(exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant)
+      const refused = await requestApproval(
+        exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant, classification.actionClass)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }

@@ -14,7 +14,7 @@ import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import {
-  MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, resolvePluginPermissions, type ResidentView,
+  MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, residentBindingForSession, resolvePluginPermissions, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -81,7 +81,7 @@ declare module '@moonweaveai/cordis' {
 }
 
 /** The services required by {@link ResidentProfileController}. */
-export const inject = ['spaceRegistry', 'residents', 'memory', 'storageDomain']
+export const inject = ['spaceRegistry', 'residents', 'residentBindings', 'memory', 'storageDomain']
 
 /**
  * Controller exposing Typert Remote RPC endpoints for agent management, the member roster, resident profiles, and
@@ -388,8 +388,11 @@ export class ResidentProfileController extends TypertRemoteService {
     return { principal: this.accountableOwner(spaceId), spaceId, origin: { kind: 'agent', resident: creator }, standing, recheck: standing }
   }
 
-  /** Authorize the accountable owner of a Space from a conversation the owner holds; every recheck repeats the checks. */
-  private ownerActor(spaceId: string): AgentActor {
+  /**
+   * Authorize a model tool call in the member's own Session for the accountable owner of a Space; every recheck repeats
+   * the checks. The call acts with the owner's authority but never decides its own approval.
+   */
+  private memberToolActor(spaceId: string): AgentActor {
     const principal = this.accountableOwner(spaceId)
     const standing = (): void => {
       const member = this.accountableOwner(spaceId)
@@ -398,7 +401,22 @@ export class ResidentProfileController extends TypertRemoteService {
         principalId: brandString<VerifiedSpaceMember['principalId']>(principal) })
     }
     standing()
-    return { principal, spaceId, origin: { kind: 'human' }, standing, recheck: standing }
+    return { principal, spaceId, origin: { kind: 'member-tool' }, standing, recheck: standing }
+  }
+
+  /**
+   * The actor of a model tool call: the resident whose Session makes the call, so its own grants, autonomy, and cost
+   * limit bound the result, or the accountable owner when the Session is a member's own.
+   * @throws RemoteError `resident-profile/forbidden` when no Session is making the call or the agent belongs to another Space.
+   */
+  private toolCallActor(spaceId: string): AgentActor {
+    const caller = this.ctx.get('agents')?.currentInitiator()
+    if (caller === undefined) throw forbidden('agents are created by a Session; no calling Session is active')
+    const binding = residentBindingForSession(this.ctx.residentBindings, caller.session, id => this.ctx.get('sessions')?.get(id))
+    if (binding === undefined) return this.memberToolActor(spaceId)
+    const actor = this.agentActor(binding.residentId)
+    if (actor.spaceId !== spaceId) throw forbidden('the acting agent belongs to another Space')
+    return actor
   }
 
   /** Lifecycle operations for agent callers, validated like the Remote requests. */
@@ -412,7 +430,7 @@ export class ResidentProfileController extends TypertRemoteService {
       },
       createForOwner: async (spaceId, request) => {
         assertKeys(request, ['requestId', 'name', 'model', 'systemPrompt', 'permissionPreset'])
-        const actor = this.ownerActor(spaceId)
+        const actor = this.toolCallActor(spaceId)
         const { presetId, supportPlugins } = this.config.agentDefaults
         const preset = (await readPluginCatalog(this.ctx, presetId, supportPlugins)).presets
           .find(item => item.id === request.permissionPreset)

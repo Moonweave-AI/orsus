@@ -23,6 +23,8 @@ export interface AgentCreationRecord {
   readonly residentId: ResidentId
   /** Persona page, absent until it was created. */
   readonly personaPage?: { readonly spaceId: string; readonly pageId: string } | undefined
+  /** Agent that created this one; absent for a creation by a human. Counts toward that agent's creation limit. */
+  readonly creator?: ResidentId | undefined
   /** `pending` keeps the resident fenced; `abandoned` creations were archived instead of completed. */
   readonly state: 'pending' | 'complete' | 'abandoned'
 }
@@ -46,6 +48,7 @@ const creation: z.ZodType<AgentCreationRecord> = z.object({
   fingerprint: text,
   residentId,
   personaPage: z.object({ spaceId: text, pageId: text }).optional(),
+  creator: residentId.optional(),
   state: z.enum(['pending', 'complete', 'abandoned']),
 })
 

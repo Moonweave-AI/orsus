@@ -12,7 +12,11 @@ import {
 /** A complete autonomy matrix, or the name of a vector over every action class. */
 export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, AutonomyLevel>>
 
-/** Charter values a direct creation takes from the deployment; no Remote request can set them. */
+/**
+ * Charter values a direct creation takes from the deployment; no Remote request can set them. An agent creator never
+ * hands out more than it holds: the new agent's autonomy is capped per class at the creator's, and its daily cost
+ * limit at what remains of the creator's after the agents it already created.
+ */
 export interface AgentDefaults {
   /** Agent preset of every directly created agent, and of the plugin catalog. */
   readonly presetId: string
@@ -30,6 +34,8 @@ export interface AgentDefaults {
   readonly breakerDailyFraction: number
   /** Preset modules every plugin selection mounts without offering them as plugins. */
   readonly supportPlugins: string[]
+  /** Most unarchived agents one agent may have created; an agent creator beyond it is refused. */
+  readonly maxAgentsPerCreator: number
 }
 
 /** Plugin configuration. */
@@ -80,5 +86,6 @@ export const Config: z<ConfigInput, Config> = z.object({
     monthlyDays: z.natural().min(1).max(366).default(30),
     breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),
     supportPlugins: z.array(z.string()).default(['@moonweaveai/dsh-skill-filesystem']),
+    maxAgentsPerCreator: z.natural().min(1).default(5),
   }),
 })

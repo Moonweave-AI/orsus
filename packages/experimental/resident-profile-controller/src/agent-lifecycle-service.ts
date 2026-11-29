@@ -56,11 +56,16 @@ export interface AgentLifecycleService {
   restore(creator: ResidentId, residentId: string): Promise<RestoreAgentResult>
 
   /**
-   * Create an agent for the accountable owner of a Space, from a conversation the owner is holding. The owner's own
-   * management authority applies, exactly as for the `createAgent` Remote; the call needs no peer.
-   * @param spaceId - Space whose accountable owner creates the agent.
-   * @param request - creation request; repeat a failed call with the same `requestId` and fields.
+   * Create an agent from a model tool call such as `canti_team_apply create`. The calling Session decides whose
+   * authority applies. A resident's Session creates as that agent: its own plugin permissions, autonomy, and
+   * remaining cost limit bound the new agent and its creation count is limited, exactly as for `create`. A member's
+   * own Session creates for the Space's accountable owner but never decides its own approval: the call posts an Inbox
+   * request and refuses with `resident-profile/approval-required` until the owner decides it; repeating the call with
+   * the same `requestId` then completes the creation.
+   * @param spaceId - Space the agent belongs to.
+   * @param request - creation request; repeat a failed or awaiting call with the same `requestId` and fields.
    * @returns the created agent.
+   * @throws RemoteError `resident-profile/forbidden` when no Session is making the call.
    */
   createForOwner(spaceId: string, request: OwnerCreateAgentRequest): Promise<CreateAgentResult>
 }

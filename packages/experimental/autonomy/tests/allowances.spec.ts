@@ -57,6 +57,8 @@ describe('grant', () => {
     ['a Session of another resident', () => request(SessionId('other')), /not bound/u],
     ['an unknown resident', (session: SessionId) => request(session, { residentId: ResidentId('nobody') }), /missing or archived/u],
     ['an empty tool name', (session: SessionId) => request(session, { toolName: '' }), /tool name is empty/u],
+    ['a session allowance for a sensitive call', (session: SessionId) => request(session, { toolName: 'mail', actionClass: 'external-send' }), /one call at a time/u],
+    ['an hour allowance for a command tool', (session: SessionId) => request(session, { scope: 'hour', sessionId: undefined, actionClass: 'write-domain' }), /one call at a time/u],
   ])('refuses %s', async (_name, build, message) => {
     const { host, session } = await setup()
     const failure = await host.ctx.autonomyAllowances.grant(build(session)).catch((error: unknown) => error)

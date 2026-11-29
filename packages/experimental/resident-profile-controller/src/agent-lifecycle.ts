@@ -11,13 +11,13 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { RoleId } from '@moonweaveai/dsh-experimental-org'
 import {
-  CharterInvalid, CharterRevisionConflict, CharterVerificationFailed, MCP_PLUGIN_PREFIX, PLUGIN_PERMISSIONS,
+  ACTION_CLASSES, CharterInvalid, CharterRevisionConflict, CharterVerificationFailed, MCP_PLUGIN_PREFIX, PLUGIN_PERMISSIONS,
   ResidentId, ResidentInputInvalid, ResidentLimitReached, ResidentOffboardingFenceConflict, resolvePluginPermissions,
-  type AgentCapabilityConfig, type ApprovalRef, type CharterDraft, type OffboardingFenceOwner, type PageRef,
-  type ResidentView,
+  type ActionClass, type AgentCapabilityConfig, type ApprovalRef, type AutonomyLevel, type CharterDraft,
+  type OffboardingFenceOwner, type PageRef, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident'
 import type { ApprovalRecord } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
@@ -30,8 +30,8 @@ import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } fro
 import type { agentJournalDomainSpec, AgentLifecycleRecord } from './agent-journal.ts'
 import { currentAutonomy, type AgentDefaults } from './config.ts'
 import {
-  agentLimit, agentUnavailable, forbidden, invalidAgent, lifecycleConflict, requestConflict, revisionConflict,
-  roleUnavailable,
+  agentLimit, agentUnavailable, approvalRequired, creatorLimit, forbidden, invalidAgent, lifecycleConflict, requestConflict,
+  revisionConflict, roleUnavailable,
 } from './errors.ts'
 import { readPluginCatalog } from './plugin-catalog.ts'
 import type {
@@ -39,8 +39,15 @@ import type {
   RegrantItem, RestoreAgentResult, RevokedItem, UpdateAgentRequest, UpdateAgentResult,
 } from './types.ts'
 
-/** Who decides an operation: a human acting as themselves, or an agent acting inside its own grants. */
-export type AgentOrigin = { readonly kind: 'human' } | { readonly kind: 'agent'; readonly resident: ResidentId }
+/**
+ * Who decides an operation: a human acting as themselves, an agent acting inside its own grants, or a model tool call
+ * in a member's own Session. A model tool call acts for that member's authority but never decides its own approval:
+ * the member decides it in the Inbox.
+ */
+export type AgentOrigin =
+  | { readonly kind: 'human' }
+  | { readonly kind: 'agent'; readonly resident: ResidentId }
+  | { readonly kind: 'member-tool' }
 
 /**
  * The authorized caller an operation runs for. An agent actor carries the accountable human in `principal`: the
@@ -50,13 +57,16 @@ export interface AgentActor {
   /** The human who decided the operation, or for an agent origin the accountable owner. */
   readonly principal: string
   readonly spaceId: string
-  /** Who the operation is for; an agent origin cannot exceed that agent's own permissions. */
+  /** Who the operation is for; an agent origin cannot exceed that agent's own permissions, autonomy, or cost limit. */
   readonly origin: AgentOrigin
   /** Authenticate the calling peer again and require its management authority; throws the Remote refusal. */
   recheck(): void
   /** Require the actor's current management authority from inside a storage transaction; throws the Remote refusal. */
   standing(): void
 }
+
+/** Items read per page while looking for an earlier approval request of the same operation. */
+const APPROVAL_SCAN_PAGE = 100
 
 /** Creation request prefix of the Space page that anchors a created agent's access grants. */
 const PERSONA_REQUEST_PREFIX = 'agent-persona:'
@@ -129,18 +139,23 @@ export class AgentLifecycle {
    * @returns the created agent.
    */
   create(actor: AgentActor, request: CreateAgentRequest): Promise<CreateAgentResult> {
+    const creator = actor.origin.kind === 'agent' ? actor.origin.resident : undefined
     const fingerprint = createHash('sha256').update(JSON.stringify([
       actor.spaceId, actor.principal, request.name, request.roleId ?? null, request.model, request.systemPrompt,
       Object.entries(request.pluginPermissions).sort(([left], [right]) => left.localeCompare(right)),
+      ...creator === undefined ? [] : [creator],
     ])).digest('hex')
     this.queue.assertOpen()
-    return this.queue.run(`request:${request.requestId}`, async () => {
+    // One agent's creations run in order, so its limit check and its journal row cannot interleave.
+    const ordered = <T>(work: () => Promise<T>): Promise<T> =>
+      creator === undefined ? work() : this.queue.run(`creator:${creator}`, work)
+    return ordered(() => this.queue.run(`request:${request.requestId}`, async () => {
       const stored = this.journal.table('creations').get(request.requestId)
       if (stored !== undefined && stored.fingerprint !== fingerprint) throw requestConflict(request.requestId)
       const id = stored?.residentId ?? ResidentId(randomUUID())
       return await this.queue.run(`resident:${id}`, async () => {
         const row = this.journal.table('creations').get(request.requestId)
-          ?? { fingerprint, residentId: id, state: 'pending' as const }
+          ?? { fingerprint, residentId: id, ...creator === undefined ? {} : { creator }, state: 'pending' as const }
         const existing = this.ctx.residents.get(id)
         if (row.state === 'abandoned') throw lifecycleConflict(id, 'archived')
         if (row.state === 'complete' && existing !== undefined && row.personaPage !== undefined) {
@@ -153,6 +168,7 @@ export class AgentLifecycle {
         if (existing === undefined) {
           await this.requireGrantable(request.pluginPermissions, undefined)
           this.requireWithinCeiling(actor, request.pluginPermissions)
+          this.requireCreatorCapacity(actor, request.requestId)
           this.requireModel(request.model)
           draft = this.newCharter(actor, request)
           await this.translate(id, () => this.ctx.residents.validateCharter(draft as Omit<CharterDraft, 'personaPage'>))
@@ -180,7 +196,7 @@ export class AgentLifecycle {
         await this.journal.table('creations').put(request.requestId, { ...prepared, state: 'complete' })
         return { residentId: id, personaPageId: personaPage.pageId, revision: resident.charterRevision }
       })
-    })
+    }))
   }
 
   /**
@@ -451,6 +467,7 @@ export class AgentLifecycle {
     const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
     const human = { kind: 'human' as const, principal: actor.principal }
     actor.recheck()
+    if (actor.origin.kind === 'member-tool') return await this.memberDecision(actor, trigger, title)
     if (actor.origin.kind === 'agent') {
       const item = await inbox.post({
         kind: 'brief', from: { kind: 'agent', resident: actor.origin.resident }, to: [actor.principal], title,
@@ -471,9 +488,35 @@ export class AgentLifecycle {
     return { ...human, at: new Date(decision.at), requestId: item.id }
   }
 
-  /** The permissions an agent origin may hand out: its own. A human origin has no ceiling. */
+  /**
+   * The approval of a model tool call in a member's Session. The call posts the request to the accountable owner and
+   * never decides it: it stops with `approval-required` until the owner decides in the Inbox, and a repeat of the call
+   * with the same request id continues with that decision.
+   */
+  private async memberDecision(actor: AgentActor, trigger: string, title: string): Promise<ApprovalRef> {
+    const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
+    const human = { kind: 'human' as const, principal: actor.principal }
+    let item: HumanInboxItem | undefined
+    for (let offset = 0; item === undefined; offset += APPROVAL_SCAN_PAGE) {
+      const page = inbox.list(actor.principal, AGENT_APPROVAL_SECTION, { offset, limit: APPROVAL_SCAN_PAGE })
+      item = page.items.find(entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+        && entry.from.kind === 'human' && entry.from.principal === actor.principal)
+      if (offset + APPROVAL_SCAN_PAGE >= page.total) break
+    }
+    item ??= await inbox.post({
+      kind: 'draft', from: human, to: [actor.principal], title, body: trigger,
+      section: AGENT_APPROVAL_SECTION, basis: { trigger },
+    })
+    if (item.state === 'open') throw approvalRequired(item.id)
+    const decision = inbox.audit(item.id).find(entry => entry.action === 'approved')
+    if (decision === undefined) throw forbidden('the accountable owner did not approve this operation')
+    actor.recheck()
+    return { ...human, at: new Date(decision.at), requestId: item.id }
+  }
+
+  /** The permissions an agent origin may hand out: its own. Human and member-tool origins have no ceiling. */
   private ceilingOf(actor: AgentActor): Readonly<Record<string, AgentPluginPermission>> | undefined {
-    if (actor.origin.kind === 'human') return undefined
+    if (actor.origin.kind !== 'agent') return undefined
     const capabilities = this.requireResident(actor.origin.resident).charter.capabilities
     return capabilities === undefined ? {} : resolvePluginPermissions(capabilities)
   }
@@ -599,16 +642,54 @@ export class AgentLifecycle {
     }
   }
 
-  /** A new agent gets deployment limits only: no scope, duty, credential, or role comes from the request. */
+  /** The unarchived agents an agent created, not counting the creation a request id already stands for. */
+  private createdBy(creator: ResidentId, requestId: string): ResidentView[] {
+    return [...this.journal.table('creations').entries()]
+      .filter(([key, row]) => key !== requestId && row.creator === creator && row.state !== 'abandoned')
+      .flatMap(([, row]) => this.ctx.residents.get(row.residentId) ?? [])
+      .filter(resident => resident.state !== 'archived')
+  }
+
+  /** Refuse a creation by an agent that already created its configured number of agents. */
+  private requireCreatorCapacity(actor: AgentActor, requestId: string): void {
+    if (actor.origin.kind !== 'agent') return
+    const { maxAgentsPerCreator } = this.defaults
+    if (this.createdBy(actor.origin.resident, requestId).length >= maxAgentsPerCreator) {
+      throw creatorLimit(actor.origin.resident, maxAgentsPerCreator)
+    }
+  }
+
+  /**
+   * What a new agent may hold, so nobody grants more than they hold. A human origin hands out the deployment
+   * defaults. An agent origin caps each autonomy class at its own level and the daily cost limit at what remains of
+   * its own after the agents it already created.
+   */
+  private grantsOf(actor: AgentActor, requestId: string): Pick<CharterDraft, 'autonomy' | 'budget'> {
+    const autonomy = currentAutonomy(this.defaults)
+    const budget = { dailyCostLimitUsd: this.defaults.dailyCostLimitUsd }
+    if (actor.origin.kind !== 'agent') return { autonomy, budget }
+    const creator = this.requireResident(actor.origin.resident)
+    const lower = (action: ActionClass): AutonomyLevel => Math.min(autonomy[action], creator.charter.autonomy[action]) as AutonomyLevel
+    const delegated = this.createdBy(creator.id, requestId)
+      .reduce((sum, resident) => sum + (resident.charter.budget.dailyCostLimitUsd ?? this.defaults.dailyCostLimitUsd), 0)
+    const held = creator.charter.budget.dailyCostLimitUsd ?? this.defaults.dailyCostLimitUsd
+    return {
+      autonomy: Object.fromEntries(ACTION_CLASSES.map(action => [action, lower(action)])) as Record<ActionClass, AutonomyLevel>,
+      budget: { dailyCostLimitUsd: Math.min(budget.dailyCostLimitUsd, Math.max(0, Math.round((held - delegated) * 1e6) / 1e6)) },
+    }
+  }
+
+  /** A new agent gets deployment limits capped by its creator: no scope, duty, credential, or role comes from the request. */
   private newCharter(actor: AgentActor, request: CreateAgentRequest): Omit<CharterDraft, 'personaPage'> {
+    const { autonomy, budget } = this.grantsOf(actor, request.requestId)
     return {
       capabilities: this.capabilities(request.model, request.systemPrompt, request.pluginPermissions),
       purpose: '',
       domains: [],
       accountabilities: [],
       duties: [],
-      autonomy: currentAutonomy(this.defaults),
-      budget: { dailyCostLimitUsd: this.defaults.dailyCostLimitUsd },
+      autonomy,
+      budget,
       scopes: [],
       escalation: [{ kind: 'human', principal: actor.principal }],
       quietHours: [],
