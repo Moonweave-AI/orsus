@@ -287,7 +287,7 @@ function ChatPanel({
       <h1 id="space-chat-title" className={css.accessibleTitle}>{t('panel')}</h1>
       {creating && <NewMessage list={list} port={port} t={t} onClose={() => { setCreating(false) }}
         onOpenDirect={openDirect} onCreated={(channel) => { addChannel(channel); setCreating(false) }} />}
-      {searching && <SearchDialog channels={list.channels} port={port} t={t} accessSignal={accessSignal}
+      {searching && <SearchDialog channels={list.channels} current={selected} port={port} t={t} accessSignal={accessSignal}
         onOpen={openForSearch} onClose={() => { setSearching(false) }} />}
       {openProblem === undefined ? null : (
         <div className={css.notice}>
@@ -353,6 +353,7 @@ function ChatPanel({
             openReference={openReference}
             startWorkSession={startWorkSession}
             openSession={openSession}
+            onOpenChannel={openForSearch}
             replyTo={replies[selected.id]}
             onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}
             onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}

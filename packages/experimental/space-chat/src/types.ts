@@ -519,6 +519,13 @@ export interface SpaceChatService {
   deletedGroups(actor: MemberRef): readonly DeletedGroup[]
 
   /**
+   * Move every archived agent out of the groups it belongs to. The agent keeps read-only access to the history
+   * like a member who left, receives nothing new, and its open handoffs freeze. A group's lead record stays.
+   * @returns the number of group memberships moved.
+   */
+  retireArchivedAgents(): Promise<number>
+
+  /**
    * Permanently remove groups whose retention ended, with their messages, read positions, preferences, and links.
    * @returns the number of groups removed.
    */

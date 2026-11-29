@@ -1,14 +1,18 @@
-/** Collapsible right panel: outcome, lead agent, members, linked sessions. */
+/** Collapsible right panel: outcome, lead agent, members, recent files, linked sessions. */
 import { useState, type ReactNode } from 'react'
 import { Button, IconCloseOutlineRegular, Tag, Tooltip, type AgentAvatarState } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { ChatAvatar } from './ChatPlaceholders.tsx'
 import { GroupSettings } from './GroupSettings.tsx'
 import { SessionChip, sessionStateKey } from './SessionChip.tsx'
-import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
+import { MessageAttachments } from './MessageAttachments.tsx'
+import { failureNotice, recentFiles, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
-import type { ChatChannelList, ChatChannelView, ChatDetachResult, ChatLinkedSessionView, ChatMemberView, ChatRunView } from './types.ts'
+import type { ChatChannelList, ChatChannelView, ChatDetachResult, ChatLinkedSessionView, ChatMemberView, ChatMessageView, ChatRunView } from './types.ts'
 import css from './SpaceChat.module.css'
+
+/** Most files the Files section lists. */
+const RECENT_FILES = 6
 
 /** One work Session reachable from this conversation. */
 export interface LinkedSession {
@@ -23,10 +27,12 @@ export interface LinkedSession {
  * @returns the aside landmark.
  */
 export function Details({
-  channel, list, viewerId, states, sessions, links, onOpenLink, port, t, accessSignal, onClose, onChanged, onListChanged,
+  channel, messages, list, viewerId, states, sessions, links, onOpenLink, port, t, accessSignal, onClose, onChanged, onListChanged,
   onOpenSession, onStop,
 }: {
   readonly channel: ChatChannelView
+  /** Loaded timeline, for the recent files list. */
+  readonly messages: readonly ChatMessageView[]
   readonly list: ChatChannelList
   readonly viewerId: string
   readonly states: Readonly<Record<string, AgentAvatarState>>
@@ -43,6 +49,7 @@ export function Details({
   readonly onStop: (member: ChatMemberView) => void
 }): ReactNode {
   const group = channel.group
+  const files = recentFiles(messages, RECENT_FILES)
   const [editing, setEditing] = useState(false)
   const [outcome, setOutcome] = useState(group?.outcome ?? '')
   const [notice, setNotice] = useState<Notice>()
@@ -131,6 +138,16 @@ export function Details({
           <option value="">{t('details.addPick')}</option>
           {addable.map(member => <option key={`${member.kind}:${member.id}`} value={`${member.kind}:${member.id}`}>{member.name}</option>)}
         </select>}
+      </section>
+      <section className={css.detailBlock}>
+        <h3>{t('details.files')}</h3>
+        {files.length === 0 ? <p className={css.hint}>{t('details.noFiles')}</p> : <ul>
+          {files.map(({ message, file }) => <li key={`${message.id}:${file.id}`}>
+            <MessageAttachments channelId={channel.id} messageId={message.id} files={[file]} port={port}
+              accessSignal={accessSignal} t={t} />
+            <span className={css.memberRole}>{message.author.name}</span>
+          </li>)}
+        </ul>}
       </section>
       <section className={css.detailBlock}>
         <h3>{t('details.sessions')}</h3>

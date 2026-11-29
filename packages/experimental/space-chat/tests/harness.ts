@@ -7,7 +7,7 @@ import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-expe
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentChangeListener, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentThreadRecord, type ResidentView,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -45,6 +45,8 @@ export interface ChatHarness {
   /** Errors the resident stub throws on the next open or delivery. */
   failures: { openThread?: Error; deliver?: unknown; assign?: Error }
   residents: Map<string, ResidentView>
+  /** Archive a resident in the stub and notify the change listeners the way the registry does. */
+  archive(id: ResidentId): Promise<void>
 }
 
 /**
@@ -70,6 +72,7 @@ export async function setup(options: {
   const running = new Set<string>()
   const failures: ChatHarness['failures'] = {}
   const residents = new Map<string, ResidentView>()
+  const changeListeners = new Set<ResidentChangeListener>()
   residents.set(agentA.resident, view(agentA.resident, 'Ada', []))
   residents.set(agentB.resident, view(agentB.resident, 'Bea', []))
   const residentService = {
@@ -94,6 +97,10 @@ export async function setup(options: {
       residentId: id, topicKey: TopicKey(`chat:${channel}`), sessionId: SessionId(`sess-${id}`), kind: 'work', state: 'open', lastActivityAt: 0,
     })),
     list: () => [...residents.values()],
+    onChange: (listener: ResidentChangeListener) => {
+      changeListeners.add(listener)
+      return () => { changeListeners.delete(listener) }
+    },
     get: (id: ResidentId) => {
       const found = residents.get(id)
       if (found === undefined) throw new Error(`missing resident ${id}`)
@@ -172,6 +179,13 @@ export async function setup(options: {
     },
     agentA, agentB, human, steered, cancelled, threaded, followups, running, tasks, dutyEvents, directMessages,
     residents, admit, admitDirect, paused, failures,
+    archive: async (id) => {
+      const current = residents.get(id)
+      if (current === undefined) throw new Error(`missing resident ${id}`)
+      const archived = { ...current, state: 'archived' as const }
+      residents.set(id, archived)
+      for (const listener of changeListeners) await listener({ kind: 'archived', resident: archived })
+    },
   }
 }
 
