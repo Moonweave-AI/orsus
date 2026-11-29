@@ -76,7 +76,7 @@ it('logs a conversion that fails outright and skips registration of a directory 
   const registry = ctx.spaceRegistry
   const log = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
   const migrate = vi.spyOn(registry, 'migrateLegacyAgents')
-  registry.registerAgentDirectory({ list: () => [], runs: directory(vi.fn()).runs })
+  registry.registerAgentDirectory({ list: () => [] })
   expect(migrate).not.toHaveBeenCalled()
   migrate.mockRejectedValueOnce(new Error('storage down'))
   registry.registerAgentDirectory(directory(vi.fn()))
