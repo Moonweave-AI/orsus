@@ -28,6 +28,11 @@ describe('appearancePresentation', () => {
     expect(attributes).toEqual({ 'data-density': 'default', 'data-message-display': 'cozy', 'data-reduce-motion': 'false', 'data-translucent-sidebar': 'false' })
   })
 
+  it('flags a translucent sidebar on the body', () => {
+    const { attributes } = appearancePresentation(normalizeAppearance({ translucentSidebar: true }), false)
+    expect(attributes['data-translucent-sidebar']).toBe('true')
+  })
+
   it('maps shape, typography, and motion to tokens', () => {
     const prefs = normalizeAppearance({ shape: 'sharp', motion: 'system', typography: { uiFont: 'serif', codeFont: ' Fira Code ', baseSize: 17, lineSpacing: 'compact' } })
     const { tokens, attributes } = appearancePresentation(prefs, true)

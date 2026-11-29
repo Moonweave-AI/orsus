@@ -26,15 +26,15 @@ export interface ImportThemeProps {
 export function parseImport(text: string): { ok: true; spec: ThemeSpec; name?: string } | { ok: false; error: string } {
   const trimmed = text.trim()
   if (!trimmed.startsWith('{')) return decodeThemeString(trimmed)
-  let json: unknown
+  let json: object
   try {
-    json = JSON.parse(trimmed)
+    // Text that starts with `{` parses to an object or throws.
+    json = JSON.parse(trimmed) as object
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'invalid JSON' }
   }
-  const object = typeof json === 'object' && json !== null ? json : undefined
-  const spec = parseThemeSpec(object !== undefined && 'spec' in object ? object.spec : json)
-  const name = object !== undefined && 'name' in object && typeof object.name === 'string' ? object.name.trim().slice(0, 60) : ''
+  const spec = parseThemeSpec('spec' in json ? json.spec : json)
+  const name = 'name' in json && typeof json.name === 'string' ? json.name.trim().slice(0, 60) : ''
   return spec.ok && name !== '' ? { ...spec, name } : spec
 }
 
@@ -56,9 +56,8 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
     for (let n = 2; takenNames.includes(candidate.toLowerCase()); n++) candidate = `${base} ${n}`
     return candidate
   }
-  const save = async (): Promise<void> => {
-    if (ready === undefined) return
-    const message = await onSave(unique(chosen), ready.spec)
+  const save = async (accepted: { spec: ThemeSpec }): Promise<void> => {
+    const message = await onSave(unique(chosen), accepted.spec)
     if (message === undefined) onClose()
     else setFailure(message)
   }
@@ -66,7 +65,7 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
     <Dialog onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
       footer={<>
         <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
-        <Button variant="primary" disabled={ready === undefined} onClick={() => { void save() }}>{t('member.import.save')}</Button>
+        <Button variant="primary" disabled={ready === undefined} onClick={ready === undefined ? undefined : () => { void save(ready) }}>{t('member.import.save')}</Button>
       </>}>
       <div className={css.controls}>
         <p className={css.caption}>{t('member.import.hint')}</p>

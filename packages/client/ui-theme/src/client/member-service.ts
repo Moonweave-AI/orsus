@@ -140,14 +140,17 @@ export class MemberAppearanceService {
    * @returns the stored theme, or the refusal message.
    */
   async saveTheme(theme: { id?: string; name: string; spec: ThemeSpec }): Promise<{ theme: StoredTheme } | { error: string }> {
-    let saved: StoredTheme | undefined
-    const error = await this.write(async (revision) => {
+    let outcome: { theme: StoredTheme } | { error: string } = { error: 'unknown' }
+    await this.write(async (revision) => {
       const result = await this.port.saveTheme(theme, revision)
-      if (!result.ok) return result
-      saved = result.value.theme
+      if (!result.ok) {
+        outcome = { error: result.message }
+        return result
+      }
+      outcome = { theme: result.value.theme }
       return { ok: true, value: result.value.view }
     })
-    return saved === undefined ? { error: error ?? 'unknown' } : { theme: saved }
+    return outcome
   }
 
   /**
@@ -161,7 +164,7 @@ export class MemberAppearanceService {
 
   private write(send: (revision: number) => Promise<Outcome<MemberView>>): Promise<string | undefined> {
     const run = this.queue.then(async () => {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; ; attempt++) {
         const result = await send(this.state.view?.revision ?? 0)
         if (result.ok) {
           this.set({ status: 'ready', view: result.value })
@@ -174,7 +177,6 @@ export class MemberAppearanceService {
         }
         await this.load()
       }
-      return undefined
     })
     this.queue = run
     return run

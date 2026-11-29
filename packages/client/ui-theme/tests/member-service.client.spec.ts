@@ -67,6 +67,8 @@ describe('MemberAppearanceService', () => {
     const early = new MemberAppearanceService(p)
     await early.update({ density: 'compact' })
     expect(p.update).toHaveBeenLastCalledWith({ appearance: { density: 'compact' } }, 0)
+    await new MemberAppearanceService(p).reset()
+    expect(p.reset).toHaveBeenLastCalledWith(0)
   })
 
   it('re-reads and retries once after a stale revision, then reports a second refusal', async () => {

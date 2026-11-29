@@ -54,7 +54,6 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
     setSpec(Object.keys(next).length === 0 ? rest : { ...rest, overrides: next })
   }
   const save = async (): Promise<void> => {
-    if (nameError !== undefined || busy) return
     setBusy(true)
     const message = await onSave(trimmed, spec)
     setBusy(false)

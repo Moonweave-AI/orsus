@@ -24,7 +24,7 @@ export function ColorField({ label, value, onChange }: ColorFieldProps) {
   useEffect(() => { setText(value) }, [value])
   return (
     <span className={css.colorField}>
-      <input id={id} type="color" aria-label={label} value={value} onChange={(event) => { if (isHexColor(event.target.value)) onChange(event.target.value) }} />
+      <input id={id} type="color" aria-label={label} value={value} onChange={(event) => { onChange(event.target.value as HexColor) }} />
       <input type="text" className={css.hex} aria-label={`${label} hex`} value={text} spellCheck={false} maxLength={7}
         aria-invalid={!isHexColor(text) || undefined}
         onChange={(event) => {

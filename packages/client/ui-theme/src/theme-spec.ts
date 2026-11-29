@@ -268,11 +268,9 @@ export function generateTheme(spec: ThemeSpec): GeneratedTheme {
   const accentC = ac * sat
   const accentText = fitLightness(ah, accentC, baseL, dir, lerp(4.6, 6.5, contrast), all)
   const fillL = rgbToLch(hexToRgb(spec.accent))[0]
-  let accent = toHex(lchToRgb([fillL, accentC, ah]))
+  const accent = toHex(lchToRgb([fillL, accentC, ah]))
+  // White and black contrast ratios multiply to 21, so the better one is at least 4.58 and always passes 4.5.
   const onAccent: HexColor = contrastRatio(accent, WHITE) >= contrastRatio(accent, BLACK) ? WHITE : BLACK
-  if (contrastRatio(accent, onAccent) < 4.5) {
-    accent = fitLightness(ah, accentC, fillL, onAccent === WHITE ? -1 : 1, 4.5, [onAccent])
-  }
   const link = spec.overrides?.link ?? accentText
   const status = (key: keyof typeof STATUS_DEFAULTS): { fg: HexColor; bg: string; border: string } => {
     const [h, c] = STATUS_DEFAULTS[key]
