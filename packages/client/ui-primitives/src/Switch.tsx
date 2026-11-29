@@ -12,15 +12,17 @@ import css from './Switch.module.css'
  * @param props.disabled - whether the control refuses input; owners also set it
  * while a write is in flight, not only when a deployment locks the toggle.
  * @param props.title - localized hover text, typically why the toggle is locked.
+ * @param props.size - `sm` is the 28x16 control for dense dialog rows.
  * @param props.className - extra class for layout placement.
  * @returns the switch element.
  */
-export function Switch({ checked, onChange, label, disabled = false, title, className }: {
+export function Switch({ checked, onChange, label, disabled = false, title, size, className }: {
   checked: boolean
   onChange: (next: boolean) => void
   label: string
   disabled?: boolean
   title?: string | undefined
+  size?: 'sm' | undefined
   // `| undefined` so a caller can forward an optional class straight through
   // under exactOptionalPropertyTypes (a CSS-module lookup is string|undefined).
   className?: string | undefined
@@ -32,6 +34,7 @@ export function Switch({ checked, onChange, label, disabled = false, title, clas
       aria-checked={checked}
       aria-label={label}
       title={title}
+      data-size={size}
       disabled={disabled}
       className={clsx(css.switch, className)}
       onClick={() => { onChange(!checked) }}

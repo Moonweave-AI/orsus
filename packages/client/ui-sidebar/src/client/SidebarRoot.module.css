@@ -404,8 +404,12 @@
 }
 
 .panelList {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
+  background: var(--dsw-specific-sidebar-fill);
 }
 
 /* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
