@@ -26,6 +26,7 @@ import { referenceRecord, referenceRelationRecord, referenceClaimRecord, referen
 export { referenceRecord } from './reference-spec.ts'
 import { proseBlock, databasePropertyTypes } from './public-types.ts'
 import type { ViewConfig } from './view-config.ts'
+import { accessRequestRecord } from './access-requests.ts'
 
 export { proseBlock } from './public-types.ts'
 
@@ -179,6 +180,8 @@ export const pageRecord = z.object({
   locked: z.boolean().default(false),
   fullWidth: z.boolean().default(false),
   smallText: z.boolean().default(false),
+  /** Content pages marked as templates are listed for creating new pages and are otherwise ordinary pages. */
+  template: z.boolean().default(false),
   trashedAt: z.string().nullable().default(null),
   purgedAt: z.string().nullable().default(null),
   createdAt: z.string(),
@@ -881,6 +884,7 @@ export const spaceDomainSpec = defineDomain({
     triggers: domainTable(triggerRecord),
     check_reports: domainTable(checkReportRecord),
     notices: domainTable(noticeRecord),
+    access_requests: domainTable(accessRequestRecord),
     search_index: domainTable(searchIndexRecord),
     audits: domainTable(auditRecord),
     leases: domainTable(leaseRecord),

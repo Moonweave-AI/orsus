@@ -419,7 +419,9 @@ export function apply(ctx: ClientContext): void {
     const refresh = (): void => {
       void store.refresh()
     }
-    const disposers = [ctx.remote.$on('space/changed', ({ reason }) => {
+    const disposers = [ctx.remote.$on('space/changed', ({ spaceId, reason, rename }) => {
+      // Open tabs follow a rename made from any device before the refreshed listing replaces their paths.
+      if (rename !== undefined) store.projects.followProjectMove(spaceId, rename)
       store.invalidateReferenceAccess(reason)
       refresh()
     }), ctx.on('connection/reset', () => {

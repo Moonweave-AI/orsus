@@ -192,6 +192,10 @@ External page refresh performs a real HTTP request with conditional cache valida
 
 Resolved references include readable location labels. Agent identity and task agreements describe current metadata independently of a selected revision. Authorized image avatars include inline image URLs. Project titles name the entry or mounted root. Conversation titles come from the title projection; associated agent identity is separate. A whole conversation returns its latest turn's projected response or prompt preview, or empty text when unavailable. Message references retain the exact original text.
 
+### Project file operations
+
+Rename or move, delete, and upload act on files under an authorized mount root. Rename and delete share the root's write lock; a destination that exists or lies inside the source is refused. Delete moves the entry to the OS trash (macOS `~/.Trash`, the Linux freedesktop trash, or `projectTrashDirectory`) and never unlinks it. A rename emits `space/changed` with reason `project-file-renamed` and the old and new paths. `trashRetentionDays` (default 30) sets how long trashed pages stay before the periodic sweep purges them.
+
 ### Configuration and limits
 
 `replyTimeoutMs`, `projectListLimit`, `referenceListLimit`, `previewTimeoutMs`, `leaseDurationMs`, `externalRefreshTimeoutMs`, `projectDownloadMemoryBytes`, and `maxInlineBytes` configure host deadlines and limits. `trashSweepIntervalMs` controls automatic retention sweeps; zero disables the timer. Sweeps run once at startup and never overlap. Failed sweeps retain expired pages and report the error before the next scheduled attempt.

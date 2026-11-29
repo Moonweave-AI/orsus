@@ -10,7 +10,7 @@ import type { DataObject, DataResult } from '@moonweaveai/dsh-data-tree/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { projectPanes, projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectPaneId,
+import { followProjectMove, projectPanes, projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectPaneId,
   type ProjectSaveFailure, type ProjectTab, type ProjectViewMode, type ProjectWorkbenchState } from './project.ts'
 import type { SpaceApi, SpaceScreen } from './store-types.ts'
 
@@ -26,6 +26,15 @@ const CREATE_REFUSALS = ['forbidden', 'invalid-path', 'exists', 'missing-parent'
 export type ProjectCreateOutcome =
   | { readonly status: 'created' }
   | { readonly status: typeof CREATE_REFUSALS[number] | 'repository-metadata' | 'absent' | 'unknown' }
+
+/** Refusals after which the Host has changed nothing for a rename, move, deletion or upload. */
+const ENTRY_REFUSALS = ['forbidden', 'invalid-path', 'exists', 'missing', 'missing-parent', 'into-itself', 'cross-device',
+  'trash-unavailable'] as const
+
+/** Result of a rename, move, deletion or upload. `unknown` means the project must be inspected before retrying. */
+export type ProjectEntryOutcome =
+  | { readonly status: 'done' }
+  | { readonly status: typeof ENTRY_REFUSALS[number] | 'repository-metadata' | 'too-large' | 'not-base64' | 'failed' | 'unknown' }
 
 /** One field of a refusal's details, which arrive over the wire. */
 function detail(error: { readonly details?: unknown }, name: string): unknown {
@@ -589,6 +598,115 @@ export class ProjectStore {
         await this.loadProjectDirectory(spaceId, actorId, mountId, parent)
       }
       if (status === 'created' && this.currentScope() === scope) await this.openProjectFile(mountId, relativePath)
+    }
+    return outcome
+  }
+
+  private entryOutcome(result: RemoteResult<unknown>): ProjectEntryOutcome {
+    if (result.ok) return { status: 'done' }
+    const { error } = result
+    if (namesRepositoryMetadata(error)) return { status: 'repository-metadata' }
+    if (error.code === 'space-project/upload-refused') return { status: detail(error, 'reason') === 'not-base64' ? 'not-base64' : 'too-large' }
+    if (error.code === 'space-project/move-failed') return { status: 'failed' }
+    // Any other error, such as a lost connection, says nothing about what the Host did.
+    return { status: ENTRY_REFUSALS.find(reason => error.code === `space-project/${reason}`) ?? 'unknown' }
+  }
+
+  private async reloadListedParents(scope: string, mountId: string | null, paths: readonly string[]): Promise<void> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return
+    for (const parent of new Set(paths.map(path => path.split('/').slice(0, -1).join('/')))) {
+      if (this.currentScope() === scope && this.projectState(scope).directories[projectTabKey(mountId, parent)] !== undefined) {
+        await this.loadProjectDirectory(spaceId, actorId, mountId, parent)
+      }
+    }
+  }
+
+  /**
+   * Rename a file or directory, or move it within its linked project, without replacing anything. Open buffers under it
+   * follow the new path with their drafts.
+   * @param mountId - linked project.
+   * @param from - current relative path.
+   * @param to - new relative path.
+   * @returns `done`, or the reason the Host changed nothing; `unknown` means the entry may have moved.
+   */
+  async renameProjectEntry(mountId: string | null, from: string, to: string): Promise<ProjectEntryOutcome> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return { status: 'forbidden' }
+    const scope = projectScope(spaceId, actorId)
+    let outcome: ProjectEntryOutcome
+    try { outcome = this.entryOutcome(await this.host.api.renameProjectPath({ spaceId, actorId, mountId, relativePath: from, to })) }
+    catch (error) {
+      void error
+      return { status: 'unknown' }
+    }
+    if (outcome.status === 'done') {
+      this.followProjectMove(spaceId, { mountId, from, to })
+      await this.reloadListedParents(scope, mountId, [from, to])
+    }
+    return outcome
+  }
+
+  /**
+   * Rewrite the open buffers of every reader of a Space after an entry moved on disk, whoever moved it.
+   * @param spaceId - Space that owns the linked project.
+   * @param move - the moved entry.
+   */
+  followProjectMove(spaceId: string, move: { readonly mountId: string | null; readonly from: string; readonly to: string }): void {
+    const workspaces = this.host.screen().projectWorkspaces ?? {}
+    for (const [scope, state] of Object.entries(workspaces)) {
+      if ((JSON.parse(scope) as [string | null, string])[0] !== spaceId) continue
+      const next = followProjectMove(state, move)
+      if (next !== state) this.publishProject(scope, next)
+    }
+  }
+
+  /**
+   * Delete a file or directory by moving it to the host's trash. Clean tabs under it close; a tab with a draft stays open
+   * so its text is not lost, and its save is then refused because the file is gone.
+   * @param mountId - linked project.
+   * @param relativePath - entry to delete.
+   * @returns `done`, or the reason the Host deleted nothing.
+   */
+  async deleteProjectEntry(mountId: string | null, relativePath: string): Promise<ProjectEntryOutcome> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return { status: 'forbidden' }
+    const scope = projectScope(spaceId, actorId)
+    let outcome: ProjectEntryOutcome
+    try { outcome = this.entryOutcome(await this.host.api.deleteProjectPath({ spaceId, actorId, mountId, relativePath })) }
+    catch (error) {
+      void error
+      return { status: 'unknown' }
+    }
+    if (outcome.status === 'done') {
+      for (const [key, tab] of Object.entries(this.projectState(scope).tabs)) {
+        if (tab.mountId === mountId && (tab.relativePath === relativePath || tab.relativePath.startsWith(`${relativePath}/`))
+          && tab.draft === null && !tab.saving) this.removeProjectTab(scope, key)
+      }
+      await this.reloadListedParents(scope, mountId, [relativePath])
+    }
+    return outcome
+  }
+
+  /**
+   * Upload one file into a linked project without replacing an existing entry.
+   * @param mountId - linked project.
+   * @param relativePath - new relative path of the file.
+   * @param data - base64 of the complete bytes.
+   * @returns `done`, or the reason the Host stored nothing.
+   */
+  async uploadProjectFile(mountId: string | null, relativePath: string, data: string): Promise<ProjectEntryOutcome> {
+    const spaceId = this.host.screen().spaceId, actorId = this.host.screen().actorId ?? 'owner'
+    if (spaceId === null) return { status: 'forbidden' }
+    const scope = projectScope(spaceId, actorId)
+    let outcome: ProjectEntryOutcome
+    try { outcome = this.entryOutcome(await this.host.api.uploadProjectFile({ spaceId, actorId, mountId, relativePath, data })) }
+    catch (error) {
+      void error
+      return { status: 'unknown' }
+    }
+    if (outcome.status === 'done' || outcome.status === 'unknown' || outcome.status === 'exists') {
+      await this.reloadListedParents(scope, mountId, [relativePath])
     }
     return outcome
   }

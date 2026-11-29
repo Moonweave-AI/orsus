@@ -147,3 +147,55 @@ export function parseProjectLink(value: string): { spaceId: string; mountId: str
   if (kind !== null && kind !== 'file' && kind !== 'directory') return null
   return !spaceId ? null : { spaceId, mountId: params.get('mount') || null, path: params.get('path') ?? '', ...(kind === null ? {} : { kind }) }
 }
+
+/** A linked-project file or directory that moved; every open buffer under it follows. */
+export interface ProjectMove {
+  readonly mountId: string | null
+  readonly from: string
+  readonly to: string
+}
+
+/** Path after a move, or null when the path is outside the moved entry. */
+function movedPath(path: string, move: ProjectMove): string | null {
+  if (path === move.from) return move.to
+  return path.startsWith(`${move.from}/`) ? `${move.to}${path.slice(move.from.length)}` : null
+}
+
+/**
+ * Rewrite open files, panes, selection and loaded listings of one workbench after a rename or move. Tab order, drafts and
+ * pane membership are kept; listings of the moved directory are dropped because their entries carry the old paths.
+ * @param state - retained workbench state of one Space and reader.
+ * @param move - the entry that moved, in one linked project.
+ * @returns the rewritten state, or the same object when nothing in it referred to the entry.
+ */
+export function followProjectMove(state: ProjectWorkbenchState, move: ProjectMove): ProjectWorkbenchState {
+  const rekey = (key: string): string => {
+    const [mountId, path] = JSON.parse(key) as [string | null, string]
+    const next = mountId === move.mountId ? movedPath(path, move) : null
+    return next === null ? key : projectTabKey(mountId, next)
+  }
+  const tabs = Object.fromEntries(Object.entries(state.tabs).map(([key, tab]) => {
+    const next = tab.mountId === move.mountId ? movedPath(tab.relativePath, move) : null
+    return [rekey(key), next === null ? tab : { ...tab, relativePath: next }]
+  }))
+  const directories = Object.fromEntries(Object.entries(state.directories).filter(([key]) => rekey(key) === key))
+  const split = state.split == null ? state.split
+    : { ...state.split, endKeys: state.split.endKeys.map(rekey), other: state.split.other === null ? null : rekey(state.split.other) }
+  const selected = state.selected === null ? null : rekey(state.selected)
+  const closeRequest = state.closeRequest === null ? null : { key: rekey(state.closeRequest.key) }
+  const changed = Object.keys(tabs).some(key => state.tabs[key] === undefined)
+    || Object.keys(directories).length !== Object.keys(state.directories).length || selected !== state.selected
+  return changed ? { ...state, tabs, directories, selected, closeRequest, ...(split === undefined ? {} : { split }) } : state
+}
+
+/**
+ * Encode bytes for an upload request.
+ * @param bytes - complete file content.
+ * @returns standard base64 text.
+ */
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  // Chunks keep each call within the engine's argument limit.
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  return btoa(binary)
+}

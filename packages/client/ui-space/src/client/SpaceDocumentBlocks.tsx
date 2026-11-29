@@ -15,6 +15,7 @@ import {
   IconDeliverDocRegular,
   IconChecklistOutlineRegular,
   IconCheckOutlineRegular,
+  IconDatabaseOutlineRegular,
   IconChevronDownOutlineRegular,
   IconPlusOutlineRegular,
   IconLinkOutlineRegular,
@@ -106,10 +107,25 @@ export function SpaceDocumentBlock({
       return <hr className={css.divider} />
     case 'paragraph':
     case 'heading':
+    case 'quote':
     case 'list':
     case 'todo':
     case 'code':
       return null
+    case 'databaseView': {
+      const database = pages.find(page => page.id === block.databasePageId)
+      return (
+        <div className={css.reference}>
+          <IconDatabaseOutlineRegular />
+          <SpaceValuePicker value={block.databasePageId} label={t('block.databasePage')} locked={locked} t={t}
+            options={pages.filter(page => page.organizationRole === 'database').map(page => ({
+              id: page.id, label: page.title, icon: <IconDatabaseOutlineRegular /> }))}
+            onSelect={(databasePageId) => { onChange({ ...block, databasePageId, viewId: null }) }} />
+          <Button size="sm" variant="ghost" disabled={database === undefined}
+            onClick={() => { if (database !== undefined) onOpen(database.id) }}>{t('block.openDatabase')}</Button>
+        </div>
+      )
+    }
     case 'callout':
       return (
         <aside className={css.callout} data-tone={block.tone}>
