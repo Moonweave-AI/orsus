@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Inbox v7 items: allowance menu on Allow, task-review labels, questions, alert actions, read flags, and settled records. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { en } from '../src/inbox/locales.ts'
@@ -48,46 +48,40 @@ async function open(port: InboxPort, id: string) {
   fireEvent.click(within(queue).getByRole('button', { name: new RegExp(`Title ${id}\\b`) }))
 }
 
-async function advanceApproval(): Promise<void> {
-  await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
-  vi.useRealTimers()
+/** Waits out the approval undo window, then asserts the single decide call. */
+async function decided(port: { decide: ReturnType<typeof vi.fn> }): Promise<void> {
+  await waitFor(() => { expect(port.decide).toHaveBeenCalledOnce() }, { timeout: 15000 })
 }
 
 describe('allowance menu', () => {
   const call = { toolName: 'bash', arguments: '{"command":"ls"}' }
 
   it('approves this time with the main button, which sends no scope', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: GENERATED_AT })
     const port = scripted([row({ id: 'a', toolCall: call })])
     await open(port, 'a')
     fireEvent.click(await screen.findByRole('button', { name: en['action.approve'] }))
-    await advanceApproval()
-    await waitFor(() => { expect(port.decide).toHaveBeenCalledOnce() })
+    await decided(port)
     expect(port.decide.mock.calls[0]?.[0]).not.toHaveProperty('scope')
-  })
+  }, 30000)
 
   it.each([['allow.session', 'session'], ['allow.hour', 'hour'], ['allow.always', 'always']] as const)(
     'sends the %s choice as the approval scope', async (label, scope) => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: GENERATED_AT })
       const port = scripted([row({ id: 'a', toolCall: call })])
       await open(port, 'a')
       fireEvent.click(await screen.findByRole('button', { name: en['allow.menu'] }))
       fireEvent.click(screen.getByRole('menuitem', { name: en[label] }))
-      await advanceApproval()
-      await waitFor(() => { expect(port.decide).toHaveBeenCalledOnce() })
+      await decided(port)
       expect(port.decide.mock.calls[0]?.[0]).toMatchObject({ ids: ['a'], decision: 'approved', scope })
-    })
+    }, 30000)
 
   it('treats the this-time menu choice as the plain approval', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: GENERATED_AT })
     const port = scripted([row({ id: 'a', toolCall: call })])
     await open(port, 'a')
     fireEvent.click(await screen.findByRole('button', { name: en['allow.menu'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: en['allow.once'] }))
-    await advanceApproval()
-    await waitFor(() => { expect(port.decide).toHaveBeenCalledOnce() })
+    await decided(port)
     expect(port.decide.mock.calls[0]?.[0]).not.toHaveProperty('scope')
-  })
+  }, 30000)
 
   it('offers no menu on an item without a tool call and disables it when the viewer may not approve', async () => {
     const plain = scripted([row({ id: 'p' })])
