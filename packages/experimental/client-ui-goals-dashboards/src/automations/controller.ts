@@ -32,7 +32,7 @@ import type {
   AutomationCard, AutomationList, BindingDraft, AutomationRevisionView,
   CompiledDraft, EditorDraft, EditorLimits, HistoryRequest, HistoryView,
   RemoveRequest, RestoreRevisionRequest, RevisionsRequest, RuleProposalDecisionRequest, RuleProposalRequest, RuleProposalView,
-  SaveRequest, TestRequest, TestView,
+  RunCard, RunNowRequest, RunNowView, SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
 /** Required Host services. Residents, organization teams, and chat channels are read when composed. */
@@ -253,6 +253,49 @@ export class AutomationsController extends TypertRemoteService {
   }
 
   /**
+   * Describe what Run now would do for a native rule the caller authorizes.
+   * @param request - the rule id.
+   * @param signal - cancels the read.
+   * @returns the revision, the action kinds that would run, and whether approval would be needed.
+   */
+  @Remote
+  async previewRunNow(request: RunNowRequest, signal: AbortSignal): Promise<RunNowView> {
+    return this.guard(signal, () => {
+      const member = requireMember(this.ctx, this.spaceId)
+      const id = readId(request.id)
+      if (id === undefined) throw invalid('request')
+      const rule = this.visible(member, id)
+      if (rule.origin.kind !== 'native') throw forbidden('legacy')
+      if (rule.authorizer !== member.principalId) throw forbidden('authorizer')
+      if (!canWrite(this.ctx, rule.scopePage, rule.authorizer)) throw forbidden('authorizer-write')
+      return this.ctx.automations.previewRunNow(asRuleId(id))
+    })
+  }
+
+  /**
+   * Start one run of a native rule now, after the member confirmed the previewed revision.
+   * @param request - the rule id and the confirmed revision.
+   * @param signal - cancels the call before the run starts.
+   * @returns the stored run.
+   */
+  @Remote
+  async runNow(request: RunNowRequest, signal: AbortSignal): Promise<RunCard> {
+    return this.guard(signal, async () => {
+      const member = requireMember(this.ctx, this.spaceId)
+      const id = readId(request.id)
+      const confirmed = readRevision(request.confirmedRevision)
+      if (id === undefined || confirmed === undefined) throw invalid('request')
+      const rule = this.owned(member, id, confirmed)
+      try {
+        return toRun(await this.ctx.automations.runNow(asRuleId(rule.id), { principal: member.principalId }, confirmed))
+      } catch (error) {
+        if (error instanceof AutomationRevisionConflict) throw conflict('revision')
+        throw error
+      }
+    })
+  }
+
+  /**
    * Read run history for a rule the caller can read.
    * The authorizer's current write access is reported and is not required.
    * @param request - the rule id.
@@ -335,6 +378,7 @@ export class AutomationsController extends TypertRemoteService {
       scopePage: compiled.scopePage, authorizer: member.principalId, name: compiled.name, trigger,
       conditions: engineCondition(compiled.conditions), actions, enabled: compiled.enabled,
       ...(compiled.binding === undefined ? {} : { binding: compiled.binding }),
+      ...(compiled.overlap === undefined ? {} : { overlap: compiled.overlap }),
     }
     if (compiled.binding !== undefined) this.assertBindable(member, compiled.binding)
     const rule = proposalId === undefined ? await this.ctx.automations.create(input, editor)
@@ -399,6 +443,7 @@ export class AutomationsController extends TypertRemoteService {
     }
     return this.storeRevision(member, current, asRuleId(id), {
       name: compiled.name, trigger, actions, enabled: compiled.enabled, ...bindingPatch(binding, current),
+      ...(compiled.overlap === undefined ? {} : { overlap: compiled.overlap }),
       ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
     }, editor, expected)
   }

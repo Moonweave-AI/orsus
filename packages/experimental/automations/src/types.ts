@@ -211,7 +211,7 @@ export interface AutomationRule {
   readonly externalApproval?: ExternalApproval | undefined
   /** Team or channel the rule is bound to. */
   readonly binding?: AutomationBinding | undefined
-  /** Overlap policy. Absent means `allow`. */
+  /** Overlap policy. Absent means `queue`. */
   readonly overlap?: OverlapPolicy | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number

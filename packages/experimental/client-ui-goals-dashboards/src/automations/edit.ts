@@ -94,7 +94,18 @@ export function editApproval(draft: EditorDraft, approveExternal: boolean): Edit
  */
 export function editTriggerKind(draft: EditorDraft, kind: string): EditorDraft {
   if (!knownKind(TRIGGER_KINDS, kind)) return draft
-  return { ...draft, triggerKind: kind, triggerFields: {} }
+  return { ...draft, triggerKind: kind, triggerFields: kind === 'schedule' ? { mode: 'interval' } : {} }
+}
+
+/**
+ * Set the overlap policy.
+ * @param draft - current form.
+ * @param overlap - policy id, or an empty string for the engine default.
+ * @returns the next form.
+ */
+export function editOverlap(draft: EditorDraft, overlap: string): EditorDraft {
+  const { overlap: _previous, ...rest } = draft
+  return overlap === '' ? rest : { ...rest, overlap }
 }
 
 /**

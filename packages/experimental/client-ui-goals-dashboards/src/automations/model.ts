@@ -15,6 +15,7 @@ const OUTCOMES: Readonly<Record<string, AutomationsKey>> = {
   partial: 'outcome.partial',
   failed: 'outcome.failed',
   skipped: 'outcome.skipped',
+  cancelled: 'outcome.cancelled',
   denied: 'outcome.denied',
   'pending-approval': 'outcome.pending-approval',
 }

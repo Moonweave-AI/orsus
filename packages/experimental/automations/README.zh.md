@@ -137,11 +137,13 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 运行记录
 
-每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护）和 `pending-approval`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
+每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护或 `skip` 重叠策略）、`cancelled`（`cancel` 重叠策略）和 `pending-approval`。每条回执记录 `durationMs`，`ask-resident` 回执还记录其启动的 `sessionId`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
 
 ### 定时器
 
-`schedule` 规则按自纪元起每 `everyMinutes` 一个时段触发一次，每 `scheduleTickSeconds` 检查一次；Host 停机期间错过的时段不会补发。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
+`schedule` 规则采用一种计时：`everyMinutes`（按纪元对齐）、`weekly`（星期集合加当天的分钟数，按 `utcOffsetMinutes`）或五段式 `cron` 表达式（按 `utcOffsetMinutes`）。纯函数 `nextFire`、`nextFires` 和 `firesBetween` 计算触发时间，并从 `/types` 导出，因此编辑器预览的时间与引擎使用的相同。引擎每 `scheduleTickSeconds` 检查一次，每个时段只触发一次；Host 停机期间错过的时段不会补发。
+
+`overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行，`queue`（默认）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`provenance(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/dsh-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
 
 ### 存储
 

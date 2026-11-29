@@ -25,6 +25,7 @@ export function draftFromRule(rule: AutomationRuleView): EditorDraft {
     conditions: flat === undefined ? [] : flat.rows,
     actions: rule.actions.map(actionRow),
     conditionsLocked: flat === undefined,
+    ...(rule.overlap === undefined ? {} : { overlap: rule.overlap }),
   }
 }
 
@@ -93,8 +94,17 @@ function triggerFields(trigger: AutomationTrigger): Readonly<Record<string, stri
     case 'webhook':
       return { hook: trigger.hook }
     case 'schedule':
-      return { everyMinutes: String(trigger.everyMinutes) }
+      return scheduleFields(trigger)
   }
+}
+
+function scheduleFields(trigger: Extract<AutomationTrigger, { readonly kind: 'schedule' }>): Record<string, string> {
+  if ('everyMinutes' in trigger) return { mode: 'interval', everyMinutes: String(trigger.everyMinutes) }
+  const utcOffsetMinutes = String(trigger.utcOffsetMinutes)
+  if ('cron' in trigger) return { mode: 'cron', cron: trigger.cron, utcOffsetMinutes }
+  const { days, minute } = trigger.weekly
+  const clock = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+  return { mode: 'weekly', days: days.join(','), time: clock, utcOffsetMinutes }
 }
 
 function actionRow(action: AutomationAction): RowDraft {

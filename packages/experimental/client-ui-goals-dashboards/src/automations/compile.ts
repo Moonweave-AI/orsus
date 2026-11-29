@@ -1,5 +1,6 @@
 /** Compile a flat editor draft into engine values, or reject it. Nothing here calls the engine. */
 
+import { cronProblem } from '@moonweaveai/dsh-experimental-automations/types'
 import { NUMBER_VALUE, RECORD_KINDS, knownKind } from './vocabulary.ts'
 import type {
   CompiledAction, CompiledDraft, CompiledGroup, CompiledLeaf, CompiledTrigger, DraftJson, EditorDraft,
@@ -33,6 +34,7 @@ export function parseDraft(value: unknown): EditorDraft | undefined {
     name, scopePage, ...(binding === undefined ? {} : { binding }),
     enabled: value.enabled, approveExternal: value.approveExternal, triggerKind, triggerFields,
     combiner, conditions, actions, conditionsLocked: value.conditionsLocked,
+    ...(typeof value.overlap === 'string' ? { overlap: value.overlap } : {}),
   }
 }
 
@@ -54,9 +56,11 @@ export function compileDraft(draft: EditorDraft, limits: EditorLimits): Compiled
   const trigger = compileTrigger(draft.triggerKind, draft.triggerFields, limits.maxFieldChars)
   const conditions = compileGroup(draft.combiner, draft.conditions, limits)
   const actions = compileActions(draft.actions, limits)
+  const overlap = overlapOf(draft.overlap)
   if (name === undefined || scopePage === undefined || trigger === undefined || conditions === undefined
-    || actions === undefined) return undefined
+    || actions === undefined || overlap === null) return undefined
   return {
+    ...(overlap === undefined ? {} : { overlap }),
     name, scopePage, enabled: draft.enabled, approveExternal: draft.approveExternal,
     ...(draft.binding === undefined ? {} : { binding: draft.binding }),
     conditionsLocked: draft.conditionsLocked, trigger, conditions, actions,
@@ -88,13 +92,42 @@ function compileTrigger(kind: string, fields: Readonly<Record<string, string>>, 
       const hook = requiredName(fields.hook, max)
       return hook === undefined ? undefined : { kind, hook }
     }
-    case 'schedule': {
-      const everyMinutes = integer(fields.everyMinutes, 1, MINUTE_MAX)
-      return everyMinutes === undefined ? undefined : { kind, everyMinutes }
-    }
+    case 'schedule':
+      return compileSchedule(fields, max)
     default:
       return undefined
   }
+}
+
+function compileSchedule(fields: Readonly<Record<string, string>>, max: number): CompiledTrigger | undefined {
+  const kind = 'schedule'
+  const mode = fields.mode ?? 'interval'
+  if (mode === 'interval') {
+    const everyMinutes = integer(fields.everyMinutes, 1, MINUTE_MAX)
+    return everyMinutes === undefined ? undefined : { kind, everyMinutes }
+  }
+  const utcOffsetMinutes = integer(fields.utcOffsetMinutes ?? '0', -840, 840)
+  if (utcOffsetMinutes === undefined) return undefined
+  if (mode === 'cron') {
+    const cron = requiredName(fields.cron, max)
+    return cron === undefined || cronProblem(cron) !== undefined ? undefined : { kind, cron, utcOffsetMinutes }
+  }
+  if (mode !== 'weekly') return undefined
+  const days = dayList(fields.days ?? '')
+  const minute = clockMinute(fields.time)
+  return days === undefined || minute === undefined ? undefined : { kind, weekly: { days, minute }, utcOffsetMinutes }
+}
+
+function clockMinute(text: string | undefined): number | undefined {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec((text ?? '').trim())
+  return match === null ? undefined : Number(match[1]) * 60 + Number(match[2])
+}
+
+const OVERLAPS = ['allow', 'skip', 'queue', 'cancel'] as const
+
+function overlapOf(value: string | undefined): CompiledDraft['overlap'] | null {
+  if (value === undefined || value === '') return undefined
+  return OVERLAPS.find(policy => policy === value) ?? null
 }
 
 function optionalPair(
