@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { AppearanceSection, type AppearanceEffects } from '../src/client/AppearanceSection.tsx'
 import { MemberAppearanceService, mergeAppearance, type MemberPort, type MemberView, type Outcome, type StoredTheme } from '../src/client/member-service.ts'
 import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
-import { DEFAULT_THEME_SPEC, encodeThemeString } from '../src/theme-spec.ts'
+import { DEFAULT_THEME_SPEC, encodeThemeString, type ThemeSpec } from '../src/theme-spec.ts'
 
 afterEach(cleanup)
 
@@ -14,7 +14,7 @@ const t = ((key: string, params?: Record<string, string>) =>
   params === undefined ? key : `${key} ${JSON.stringify(params)}`) as TranslateNS<'settings.theme'>
 
 const ok = <V,>(value: V): Outcome<V> => ({ ok: true, value })
-const darkSpec = { ...DEFAULT_THEME_SPEC, base: '#101216' }
+const darkSpec: ThemeSpec = { ...DEFAULT_THEME_SPEC, base: '#101216' }
 const lightTheme: StoredTheme = { id: 'custom:day', name: 'Day', spec: DEFAULT_THEME_SPEC }
 const darkTheme: StoredTheme = { id: 'custom:night', name: 'Night', spec: darkSpec }
 
@@ -24,7 +24,7 @@ function view(over: Partial<MemberView> = {}): MemberView {
 
 function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial<AppearanceEffects> = {}) {
   let current = initial === 'unavailable' ? view() : initial
-  const port: MemberPort = {
+  const port = {
     get: vi.fn<MemberPort['get']>(async () => initial === 'unavailable'
       ? { ok: false, code: 'gateway/internal', message: 'down' } : ok(current)),
     update: vi.fn<MemberPort['update']>(async (patch) => {
@@ -44,7 +44,7 @@ function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial
       current = { ...current, revision: current.revision + 1, themes: current.themes.filter(x => x.id !== id) }
       return ok(current)
     }),
-  }
+  } satisfies MemberPort
   const service = new MemberAppearanceService(port)
   const effects: AppearanceEffects = {
     copyText: vi.fn(async () => true), downloadText: vi.fn(), translucentSidebar: true, ...effectOver,
@@ -54,7 +54,7 @@ function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name })
-const card = (name: string) => screen.getByRole('button', { name, pressed: undefined }).closest('li')!
+const card = (name: string) => screen.getByRole('button', { name }).closest('li')!
 const action = (verb: string, name: string) => screen.getByRole('button', { name: `member.theme.${verb} ${name}` })
 
 describe('AppearanceSection', () => {
@@ -128,7 +128,7 @@ describe('AppearanceSection', () => {
     const { load } = setup()
     await load()
     fireEvent.click(action('duplicate', 'member.preset.paper'))
-    expect((screen.getByPlaceholderText('member.builder.namePlaceholder') as HTMLInputElement).value)
+    expect(screen.getByPlaceholderText<HTMLInputElement>('member.builder.namePlaceholder').value)
       .toBe('member.theme.copyName {"name":"member.preset.paper"}')
   })
 

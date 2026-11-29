@@ -64,7 +64,7 @@ describe('owner creation', () => {
       .mockReturnValue({ spaceId, principalId: 'someone-else' })
     host.ctx.provide('localOrganizationSpace', { readOwner } as never)
     await expect(host.ctx.agentLifecycle.createForOwner(spaceId, request({ requestId: 'owner-5' })))
-      .rejects.toMatchObject({ code: 'resident-profile/forbidden', message: expect.stringContaining('accountable owner') })
+      .rejects.toMatchObject({ code: 'resident-profile/forbidden', message: expect.stringContaining('accountable owner') as string })
     expect(host.ctx.residents.list()).toHaveLength(0)
   })
 })

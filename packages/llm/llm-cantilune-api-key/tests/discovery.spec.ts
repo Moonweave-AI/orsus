@@ -6,7 +6,6 @@ import LlmRuntime from '@moonweaveai/dsh-llm'
 import { expect, it, vi } from 'vitest'
 import * as ApiKey from '../src/index.ts'
 
-type ApiKeyConfig = Partial<ApiKey.Config>
 
 it.each([undefined, ''])('hides models without an API key: %j', async (key) => {
   vi.stubEnv('CANTILUNE_API_KEY', key)
@@ -96,11 +95,11 @@ it('checks a draft key against DeepSeek’s model listing using the configured e
   }
 })
 
-async function withApiKeyRoute<T>(run: (ctx: Context) => Promise<T>, config: ApiKeyConfig = {}): Promise<T> {
+async function withApiKeyRoute<T>(run: (ctx: Context) => Promise<T>, route: { readonly baseURL?: string } = {}): Promise<T> {
   const ctx = new Context()
   try {
     await ctx.plugin(LlmRuntime)
-    await ctx.plugin(ApiKey, config)
+    await ctx.plugin(ApiKey, route.baseURL === undefined ? {} : { baseURL: route.baseURL })
     return await run(ctx)
   } finally {
     await ctx.fiber.dispose()

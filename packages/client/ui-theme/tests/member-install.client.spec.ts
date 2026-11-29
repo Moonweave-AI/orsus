@@ -30,7 +30,9 @@ const SECTION: ThemeSettings = {
   textFontFamily: '', codeFontFamily: '', terminalFontFamily: '',
 }
 
-async function mount(options: { desktop?: boolean; get?: () => Promise<Answer>; host?: ReturnType<typeof stubConfigForm<ThemeSettings>> } = {}) {
+type MountOptions = { desktop?: boolean; get?: () => Promise<Answer>; host?: ReturnType<typeof stubConfigForm<ThemeSettings>> }
+
+async function mount(options: MountOptions = {}) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
