@@ -2610,15 +2610,14 @@ export class SpaceController extends TypertRemoteService {
     const preset = intersectPreset(presets, request.toolPreset,
       owner?.toolPreset ?? (directory ? presets.defaultPreset : request.toolPreset))
     const meta = this.registry.snapshot(task.spaceId).taskMeta.find(item => item.pageId === task.id)
-    const objective = meta?.objective.trim()
-    if (!objective) throw new Error('write explicit task instructions before execution')
+    if (meta === undefined || !meta.objective.trim()) throw new Error('write explicit task instructions before execution')
     const started = await this.refuseDirectoryRun(() => this.registry.startRun({ ...request, toolPreset: preset,
       // A directory run refuses an existing conversation, so Space must see the requested one.
       sessionId: directory ? request.sessionId ?? null : null, hold: true,
       spaceReadable: owner?.readableScope === 'space', spaceWritable: owner?.writableScope === 'space' },
     undefined, { personStartsDirectoryRun: true }))
-    return this.executeHeldRun(started, { title: task.title, objective,
-      acceptanceCriteria: meta?.acceptanceCriteria ?? '', ...meta?.reworkNote === undefined ? {} : { reworkNote: meta.reworkNote }, owner },
+    return this.executeHeldRun(started, { title: task.title, objective: meta.objective.trim(),
+      acceptanceCriteria: meta.acceptanceCriteria, ...meta.reworkNote === undefined ? {} : { reworkNote: meta.reworkNote }, owner },
     request.sessionId ?? null)
   }
 
@@ -4333,6 +4332,7 @@ export class SpaceController extends TypertRemoteService {
       return
     }
     if (this.executionTools.has(sessionId)) return
+    const refuseTeamCreation = (): never => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot create team members') }
     const requireWork = () => {
       const work = this.sessionWorkSet(sessionId)
       if (work === undefined || work.set.authorizedBy === null) throw new Error('this session has no authorized space work set')
@@ -4515,9 +4515,9 @@ export class SpaceController extends TypertRemoteService {
         ...createNativeTeamExecution({ registry: this.registry, spaceId: scope.set.spaceId, actorId: scope.authorizedBy,
           assertSpace: (id) => { if (id !== requireWork().set.spaceId) throw new SpaceStateError('page/forbidden', 'the roster belongs to another space') },
           assertRead: authority.assertRead,
-          assertManageTeam: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot create team members') },
+          assertManageTeam: refuseTeamCreation,
           assertProfile: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot change Agent permissions') },
-          createAgent: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot create team members') },
+          createAgent: refuseTeamCreation,
           undoActivity: request => this.registry.undoActivity({ spaceId: scope.set.spaceId, actorId: scope.authorizedBy,
             source: 'agent', ...request }),
         }), ...createNativeAgencyExecution({

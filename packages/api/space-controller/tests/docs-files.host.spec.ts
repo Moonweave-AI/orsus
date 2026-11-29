@@ -147,6 +147,9 @@ it('purges trash after the configured retention', async () => {
   const day = 24 * 60 * 60 * 1000
   expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 2 * day).toISOString() })).toEqual({ purged: 0 })
   expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 4 * day).toISOString() })).toEqual({ purged: 1 })
+  const second = await space.createPage({ spaceId: created.id, title: 'Newer', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+  await space.trashPage(second.page.id)
+  expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at).toISOString(), all: true })).toEqual({ purged: 1 })
 })
 
 it('runs access requests, templates and block authors through the Remotes', async () => {
