@@ -9,9 +9,9 @@ import type { SpaceScreen } from '../src/client/store-types.ts'
 afterEach(cleanup)
 
 const snapshot: Pick<NonNullable<SpaceScreen['snapshot']>, 'propertyValues'> = { propertyValues: [
-  { pageId: 'task', propertyId: STANDARD_TASK_PROPERTY_IDS.estimate, text: '5' },
-  { pageId: 'task', propertyId: STANDARD_TASK_PROPERTY_IDS.start, text: '2026-12-01T00:00:00.000Z' },
-  { pageId: 'other', propertyId: STANDARD_TASK_PROPERTY_IDS.estimate, text: '9' },
+  { id: 'v1', pageId: 'task', propertyId: STANDARD_TASK_PROPERTY_IDS.estimate, text: '5' },
+  { id: 'v2', pageId: 'task', propertyId: STANDARD_TASK_PROPERTY_IDS.start, text: '2026-12-01T00:00:00.000Z' },
+  { id: 'v3', pageId: 'other', propertyId: STANDARD_TASK_PROPERTY_IDS.estimate, text: '9' },
 ] }
 
 function field(kind: 'number' | 'date', propertyId: string, editable: boolean, setCell = vi.fn(() => Promise.resolve(true))) {

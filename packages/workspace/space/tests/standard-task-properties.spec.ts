@@ -60,7 +60,8 @@ describe('standard task properties', () => {
     expect(registry.snapshot(space.id).pageMeta.find(meta => meta.pageId === task.id)?.properties ?? []).toEqual([])
     await expect(registry.setProperty(task.id, STANDARD_TASK_PROPERTY_IDS.estimate, '5', 'owner', null)).resolves.toMatchObject({ stored: true })
     await registry.setProperty(task.id, STANDARD_TASK_PROPERTY_IDS.start, '2026-12-01T09:00:00.000Z', 'owner', null)
-    expect(registry.snapshot(space.id).propertyValues.filter(value => value.pageId === task.id).map(value => [value.propertyId, value.text]).sort())
+    expect(registry.snapshot(space.id).propertyValues.filter(value => value.pageId === task.id)
+      .map(value => [value.propertyId, value.text]).sort())
       .toEqual([['std:task-estimate', '5'], ['std:task-start', '2026-12-01T09:00:00.000Z']])
     const note = (await registry.createPage({ spaceId: space.id, title: 'Doc', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })).page
     await expect(registry.setProperty(note.id, STANDARD_TASK_PROPERTY_IDS.estimate, '5', 'owner', null)).rejects.toMatchObject({ code: 'page/not-found' })

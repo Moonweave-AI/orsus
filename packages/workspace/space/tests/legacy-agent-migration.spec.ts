@@ -38,11 +38,11 @@ it('converts each active record once, keeps the record archived, and skips conve
   await expect(registry.migrateLegacyAgents()).rejects.toMatchObject({ code: 'forbidden' })
 
   const dispose = registry.registerAgentDirectory(directory(create))
-  await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => { expect(create).toHaveBeenCalledTimes(2) })
   expect(create).toHaveBeenCalledWith(space.id, { requestId: `legacy-agent:${reader.id}`, name: 'Reader', model: 'provider/model',
     systemPrompt: 'Reader works.', permissionPreset: 'careful' })
   expect(create).toHaveBeenCalledWith(space.id, expect.objectContaining({ requestId: `legacy-agent:${builder.id}`, permissionPreset: 'balanced' }))
-  await vi.waitFor(() => expect(registry.getAgent(builder.id)?.status).toBe('archived'))
+  await vi.waitFor(() => { expect(registry.getAgent(builder.id)?.status).toBe('archived') })
   expect(registry.getAgent(reader.id)).toMatchObject({ name: 'Reader', status: 'archived' })
 
   expect(await registry.migrateLegacyAgents()).toEqual([])
@@ -58,7 +58,7 @@ it('leaves a record in place when its resident cannot be created and retries it 
   const create = vi.fn<NonNullable<SpaceAgentDirectory['create']>>().mockRejectedValueOnce(new Error('model unavailable'))
     .mockResolvedValue({ id: 'resident', pageId: 'page', revision: 1 })
   registry.registerAgentDirectory(directory(create))
-  await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => { expect(create).toHaveBeenCalledTimes(1) })
   expect(registry.getAgent(agent.id)?.status).toBe('active')
   expect(await registry.migrateLegacyAgents(space.id)).toEqual([agent.id])
   expect(registry.getAgent(agent.id)?.status).toBe('archived')

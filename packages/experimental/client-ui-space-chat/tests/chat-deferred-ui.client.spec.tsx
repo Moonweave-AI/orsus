@@ -59,7 +59,7 @@ describe('group composer route override', () => {
     fireEvent.change(screen.getByRole('textbox', { name: en['composer.label'] }), { target: { value: 'hello' } })
     fireEvent.click(screen.getByRole('button', { name: en['composer.send'] }))
     await waitFor(() => { expect(scripted.post).toHaveBeenCalledWith(expect.objectContaining({ route: [BUILDER.id] })) })
-    await waitFor(() => { expect((screen.getByRole('combobox', { name: en['composer.route'] }) as HTMLSelectElement).value).toBe('') })
+    await waitFor(() => { expect(screen.getByRole<HTMLSelectElement>('combobox', { name: en['composer.route'] }).value).toBe('') })
   })
 
   it('offers no route in a direct message', async () => {

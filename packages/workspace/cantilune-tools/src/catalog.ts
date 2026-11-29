@@ -135,7 +135,10 @@ export function classifyCantiluneCall(call: { readonly toolName: string; readonl
 /** One executed catalog operation, handed to the Host that owns the audit ledger. */
 export interface OperationAuditEntry extends CatalogOperation {
   readonly tool: string
-  /** `applied` when the owning service committed the operation; `failed` when it threw; `refused` when a `never` operation was stopped before the service ran. */
+  /**
+   * `applied` when the owning service committed the operation; `failed` when it threw; `refused` when a `never`
+   * operation was stopped before the service ran.
+   */
   readonly outcome: 'applied' | 'failed' | 'refused'
   /** Session tool call that issued the operation; the Session event log holds its arguments. */
   readonly origin: { readonly kind: 'session-tool-call'; readonly sessionId: string; readonly toolCallId: string }
