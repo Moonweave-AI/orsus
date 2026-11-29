@@ -2,6 +2,7 @@
 /** Goal and key-result authoring, removal with undo, filtering, and card details through the Goals port. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { KeyResultId } from '@moonweaveai/dsh-experimental-objectives'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { Goals, type GoalsProps } from '../src/goals/Goals.tsx'
@@ -278,7 +279,7 @@ describe('measurements', () => {
 
   it('moves a key result up or down without a prompt and disables the ends', async () => {
     const scripted = goalsPort(board([mine({ keyResults: [
-      result({ id: 'first', title: 'First', movable: true }), result({ id: 'second', title: 'Second', movable: true }),
+      result({ id: KeyResultId('first'), title: 'First', movable: true }), result({ id: KeyResultId('second'), title: 'Second', movable: true }),
     ] })]))
     await open(scripted)
     const rows = screen.getAllByRole('heading', { level: 3 }).map(heading => heading.closest('li') as HTMLElement)
@@ -291,7 +292,8 @@ describe('measurements', () => {
   })
 
   it('offers no move control without the command or for a result the member cannot move', async () => {
-    await open({ ...goalsPort(board([mine({ keyResults: [result({ movable: true })] })])), moveKeyResult: undefined })
+    const { moveKeyResult: _omitted, ...withoutMove } = goalsPort(board([mine({ keyResults: [result({ movable: true })] })]))
+    await open(withoutMove)
     expect(screen.queryByRole('button', { name: en.moveResultUp })).toBeNull()
     cleanup()
     await open(goalsPort(board([mine({ keyResults: [result({})] })])))
