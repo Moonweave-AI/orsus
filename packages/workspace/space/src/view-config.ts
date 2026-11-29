@@ -16,8 +16,26 @@ export interface SortSpec {
   readonly direction: 'asc' | 'desc'
 }
 
-/** Conjunction of equality clauses; an empty list keeps every row. */
-export type FilterSpec = readonly { readonly property: PropertyRef; readonly equals: string }[]
+/** One filter clause: the property equals one value, or equals any value of a non-empty list. */
+export type FilterClause =
+  | { readonly property: PropertyRef; readonly equals: string }
+  | { readonly property: PropertyRef; readonly in: readonly string[] }
+
+/** Conjunction of clauses; an empty list keeps every row. */
+export type FilterSpec = readonly FilterClause[]
+
+/**
+ * Test one row against a filter.
+ * @param filter - clauses; every clause must hold.
+ * @param valueOf - text of the row for a property reference, or an empty string when the row has none.
+ * @returns true when the row satisfies every clause. An `in` clause holds when the value is one of its entries.
+ */
+export function matchesFilter(filter: FilterSpec, valueOf: (property: PropertyRef) => string): boolean {
+  return filter.every((clause) => {
+    const value = valueOf(clause.property)
+    return 'in' in clause ? clause.in.includes(value) : value === clause.equals
+  })
+}
 
 /** Where a workload view reads each member's capacity. */
 export type CapacitySource =
@@ -125,7 +143,20 @@ export type ViewConfig = { [key: string]: ViewJson }
 const propertyRef = z.string().min(1)
 const propertyRefs = z.array(propertyRef)
 const memberId = z.string().min(1)
-const filterSpec: z.ZodType<FilterSpec> = z.array(z.strictObject({ property: propertyRef, equals: z.string() }))
+const filterSpec: z.ZodType<FilterSpec> = z.array(z.union([
+  z.strictObject({ property: propertyRef, equals: z.string() }),
+  z.strictObject({ property: propertyRef, in: z.array(z.string()).min(1).max(100) }),
+]))
+/**
+ * Read a filter from stored view configuration.
+ * @param value - JSON value stored under a configuration's `filter` key.
+ * @returns the filter, or null when the value is not a valid filter.
+ */
+export function parseFilterSpec(value: unknown): FilterSpec | null {
+  const parsed = filterSpec.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
 const sortSpec: z.ZodType<SortSpec> = z.strictObject({ property: propertyRef, direction: z.enum(['asc', 'desc']) })
 const memberFilter: z.ZodType<MemberFilter> = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('all') }),

@@ -45,6 +45,8 @@ import type { CommentMentioned } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
 import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/dsh-space/references'
 import { teamMembers } from '@moonweaveai/dsh-space/types'
+import type { BulkTaskRequest, BulkTaskResult, PropertyOptionMergeRequest, PropertyOptionRemoveRequest, PropertyOptionResult,
+  PropertyOptionSaveRequest, StopAttemptRequest, TaskActivityPage, TaskOutcomeFacts } from '@moonweaveai/dsh-space/types'
 import type { TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/dsh-space/types'
 import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult, PropertyDefinitionRequest,
   RemovePropertyDefinitionRequest, AcceptanceRecord, CitationRecord, CredentialRecord,
@@ -780,11 +782,12 @@ export class SpaceController extends TypertRemoteService {
    * @returns the committed authorized project overview.
    */
   @Remote('applyProject')
-  async applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<{ project: ProjectOverview }> {
+  async applyProject(request: Omit<ProjectApplyRequest, 'actorId'> & { readonly actorId?: string }): Promise<{ project: ProjectOverview }> {
     this.assertProjectHost()
-    const actorId = this.localProjectOwner(request.spaceId)
+    const actorId = this.projectActor(request.spaceId, request.actorId)
     try {
-      return { project: await this.registry.applyProject({ ...request, actorId }) }
+      return { project: await this.registry.applyProject({ ...request, actorId },
+        () => this.registry.assertMayAuthorProjects(request.spaceId, actorId)) }
     } catch (error) {
       if (!(error instanceof SpaceProjectLinkError)) throw error
       const code = error.code === 'project/link-unknown' ? 'space-project-link/unknown' : 'space-project-link/unverifiable'
@@ -809,9 +812,11 @@ export class SpaceController extends TypertRemoteService {
    * @returns Native Session identity.
    */
   @Remote('startProjectPlanning')
-  async startProjectPlanning(request: { projectId: string; agentId: string; requestId: string }): Promise<{ sessionId: string }> {
+  async startProjectPlanning(
+    request: { projectId: string; agentId: string; requestId: string; actorId?: string },
+  ): Promise<{ sessionId: string }> {
     this.assertProjectHost()
-    const actorId = this.localProjectOwner(this.requirePage(request.projectId).spaceId)
+    const actorId = this.projectActor(this.requirePage(request.projectId).spaceId, request.actorId)
     const { project, member } = this.projectPlanner(request.projectId, actorId, request.agentId)
     const agent = await this.executionSessions.planner(project.projectId, actorId, member.id)
     this.projectPlanner(project.projectId, actorId, member.id)
@@ -825,9 +830,9 @@ export class SpaceController extends TypertRemoteService {
    * @returns Authorized planning Session identity if one exists.
    */
   @Remote('getProjectPlanningSession')
-  async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }> {
+  async getProjectPlanningSession(request: { projectId: string; actorId?: string }): Promise<{ sessionId: string | null }> {
     this.assertProjectHost()
-    const actorId = this.localProjectOwner(this.requirePage(request.projectId).spaceId)
+    const actorId = this.projectActor(this.requirePage(request.projectId).spaceId, request.actorId)
     this.registry.assertPageAction(request.projectId, actorId, 'read')
     const assignment = await this.executionSessions.planningAssignment({ projectId: request.projectId, actorId })
     return { sessionId: assignment?.sessionId ?? null }
@@ -840,10 +845,10 @@ export class SpaceController extends TypertRemoteService {
    * @returns the native task planning Session, without starting a task run.
    */
   @Remote('startTaskPlanning')
-  async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string },
+  async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string; actorId?: string },
     signal: AbortSignal): Promise<{ sessionId: string }> {
     this.assertProjectHost()
-    return this.taskPlanning.start(request, this.localProjectOwner(this.requirePage(request.taskId).spaceId), signal)
+    return this.taskPlanning.start(request, this.projectActor(this.requirePage(request.taskId).spaceId, request.actorId), signal)
   }
 
   /** Publish the selected draft milestones and create their approved task pages.
@@ -858,8 +863,10 @@ export class SpaceController extends TypertRemoteService {
     milestoneIds: readonly string[]
     taskBlueprintIds: readonly string[]
     requestId: string
+    actorId?: string
   }): Promise<{ plan: StructuredPlanState }> {
     return this.applyStructuredPlan({
+      ...request.actorId === undefined ? {} : { actorId: request.actorId },
       ownerPageId: request.projectId, expectedRevision: request.expectedRevision, requestId: request.requestId,
       action: 'adopt_draft', selection: { draftVersion: request.draftVersion, milestoneIds: request.milestoneIds, taskBlueprintIds: request.taskBlueprintIds } })
   }
@@ -870,10 +877,11 @@ export class SpaceController extends TypertRemoteService {
    * @returns immutable plan versions and their activation and acceptance facts.
    */
   @Remote('applyStructuredPlan')
-  async applyStructuredPlan(request: Omit<PlanApplyRequest, 'actorId'>): Promise<{ plan: StructuredPlanState }> {
+  async applyStructuredPlan(request: Omit<PlanApplyRequest,
+    'actorId'> & { readonly actorId?: string }): Promise<{ plan: StructuredPlanState }> {
     this.assertProjectHost()
     const page = this.requirePage(request.ownerPageId)
-    const actorId = this.localProjectOwner(page.spaceId)
+    const actorId = this.projectActor(page.spaceId, request.actorId)
     return { plan: await this.registry.applyPlan({ ...request, actorId }) }
   }
 
@@ -883,10 +891,10 @@ export class SpaceController extends TypertRemoteService {
    * @returns the committed authorized task relations.
    */
   @Remote('relateTask')
-  async relateTask(request: Omit<TaskRelationsRequest, 'actorId'>): Promise<{ relations: TaskRelations }> {
+  async relateTask(request: Omit<TaskRelationsRequest, 'actorId'> & { readonly actorId?: string }): Promise<{ relations: TaskRelations }> {
     this.assertProjectHost()
     const page = this.requirePage(request.taskPageId)
-    const actorId = this.localProjectOwner(page.spaceId)
+    const actorId = this.projectActor(page.spaceId, request.actorId)
     return { relations: await this.registry.relateTask({ ...request, actorId }) }
   }
 
@@ -928,6 +936,16 @@ export class SpaceController extends TypertRemoteService {
     if (principalOf(this.ctx.invocation) !== undefined) {
       throw new RemoteError('space/forbidden', 'Project changes require the authenticated local product session.', {})
     }
+  }
+
+  /**
+   * Resolve who a project, plan, or task-relation request acts as.
+   * A named member needs the Space's project role (`member` unless the Space raised it); no name acts as the local owner.
+   */
+  private projectActor(spaceId: string, requested: string | undefined): string {
+    if (requested === undefined) return this.localProjectOwner(spaceId)
+    this.registry.assertMayAuthorProjects(spaceId, requested)
+    return requested
   }
 
   private localProjectOwner(spaceId: string): string {
@@ -2594,7 +2612,8 @@ export class SpaceController extends TypertRemoteService {
       spaceReadable: owner?.readableScope === 'space', spaceWritable: owner?.writableScope === 'space' },
     undefined, { personStartsDirectoryRun: true }))
     return this.executeHeldRun(started, { title: task.title, objective,
-      acceptanceCriteria: meta?.acceptanceCriteria ?? '', owner }, request.sessionId ?? null)
+      acceptanceCriteria: meta?.acceptanceCriteria ?? '', ...meta?.reworkNote === undefined ? {} : { reworkNote: meta.reworkNote }, owner },
+    request.sessionId ?? null)
   }
 
   /**
@@ -2759,6 +2778,8 @@ export class SpaceController extends TypertRemoteService {
       title: string
       objective: string
       acceptanceCriteria: string
+      /** Member note from the last rework request; named in the attempt's first message. */
+      reworkNote?: string
       owner: Pick<AgentRecord, 'instructions' | 'instructionsRevision' | 'modelId'> | undefined
       unmountedCwd?: string
       initiatorSessionId?: string | null
@@ -2770,7 +2791,7 @@ export class SpaceController extends TypertRemoteService {
     const presets = this.ctx.get('permissionPresets')
     const task = this.requirePage(started.run.taskPageId)
     const preset = started.workSet.toolPreset
-    const { owner, objective, acceptanceCriteria, title } = execution
+    const { owner, objective, acceptanceCriteria, reworkNote, title } = execution
     try {
       if (agents === undefined || presets === undefined || this.ctx.get('sessionController') === undefined) {
         throw new Error('task execution requires the session and permission services')
@@ -2799,6 +2820,7 @@ export class SpaceController extends TypertRemoteService {
           `Execution context: ${JSON.stringify({ spaceId: run.spaceId, projectId: run.executionResource?.projectId ?? null,
             taskId: run.taskPageId, attemptId: run.id, resource: run.executionResource, cwd: agent.session.header.cwd })}`,
           `Task: ${title}`, `Objective: ${objective}`, `Acceptance criteria: ${acceptanceCriteria}`,
+          reworkNote === undefined ? '' : `Rework note from the member: ${reworkNote}`,
           acceptedPlan === undefined ? '' : `Adopted task plan (version ${acceptedPlan.version}): ${JSON.stringify(acceptedPlan.plan)}`,
           `Readable page ids: ${started.workSet.readablePageIds.join(', ')}`,
           `Writable page ids: ${started.workSet.writablePageIds.join(', ')}`,
@@ -3816,6 +3838,135 @@ export class SpaceController extends TypertRemoteService {
   @Remote('removePropertyDefinition')
   async removePropertyDefinition(request: RemovePropertyDefinitionRequest): Promise<RemovePropertyDefinitionResult> {
     return this.registry.removePropertyDefinition(request)
+  }
+
+  /**
+   * Add or update one option of a select column, such as a task label with its color.
+   * @param request - database, displayed schema revision, column, option and its name and color.
+   * @returns the option id and the new schema revision.
+   */
+  @Remote('savePropertyOption')
+  async savePropertyOption(request: PropertyOptionSaveRequest): Promise<PropertyOptionResult> {
+    return this.registry.savePropertyOption(request)
+  }
+
+  /**
+   * Merge one option into another in one transaction with its row values and saved views.
+   * @param request - database, displayed schema revision, column, and the two options.
+   * @returns the new schema revision and how many values and views changed.
+   */
+  @Remote('mergePropertyOption')
+  async mergePropertyOption(request: PropertyOptionMergeRequest): Promise<PropertyOptionResult> {
+    return this.registry.mergePropertyOption(request)
+  }
+
+  /**
+   * Delete one option in one transaction with its row values and saved view clauses.
+   * @param request - database, displayed schema revision, column, and option.
+   * @returns the new schema revision and how many values and views changed.
+   */
+  @Remote('removePropertyOption')
+  async removePropertyOption(request: PropertyOptionRemoveRequest): Promise<PropertyOptionResult> {
+    return this.registry.removePropertyOption(request)
+  }
+
+  /**
+   * Choose the options of one row for a select column.
+   * @param request - row, column, chosen option ids, actor, and displayed stored value.
+   * @returns the stored outcome.
+   */
+  @Remote('setPropertyOptions')
+  async setPropertyOptions(request: { readonly pageId: string
+    readonly propertyId: string
+    readonly optionIds: readonly string[]
+    readonly actorId: string
+    readonly expectedText: string | null }): Promise<PropertyValueResult> {
+    return this.registry.setPropertyOptions(request.pageId, request.propertyId, request.optionIds, request.actorId, request.expectedText)
+  }
+
+  /**
+   * Set the prefix of the task keys issued from now on.
+   * @param request - Space, 2 to 8 uppercase letters or digits, and the owner or admin acting.
+   * @returns the Space's prefix.
+   */
+  @Remote('setTaskKeyPrefix')
+  async setTaskKeyPrefix(
+    request: { readonly spaceId: string; readonly prefix: string; readonly actorId: string },
+  ): Promise<{ prefix: string }> {
+    await this.registry.setTaskKeyPrefix(request.spaceId, request.prefix, request.actorId)
+    return { prefix: request.prefix }
+  }
+
+  /**
+   * Issue keys to tasks created before keys existed.
+   * @param request - Space and the owner or admin acting.
+   * @returns how many tasks received a key.
+   */
+  @Remote('assignMissingTaskKeys')
+  async assignMissingTaskKeys(request: { readonly spaceId: string; readonly actorId: string }): Promise<{ assigned: number }> {
+    return { assigned: await this.registry.assignMissingTaskKeys(request.spaceId, request.actorId) }
+  }
+
+  /**
+   * Find a task by its key.
+   * @param request - Space, key such as `CAN-142`, and the reader.
+   * @returns the readable task id, or null.
+   */
+  @Remote('findTaskByKey')
+  findTaskByKey(request: { readonly spaceId: string; readonly key: string; readonly actorId: string }): { taskId: string | null } {
+    return { taskId: this.registry.findTaskByKey(request.spaceId, request.key, request.actorId) ?? null }
+  }
+
+  /**
+   * Read a task's activity: audit rows, attempts, and comments, newest first.
+   * @param request - task, reader, page size, and the last id of the previous page.
+   * @returns one page of the merged activity.
+   */
+  @Remote('taskActivity')
+  taskActivity(
+    request: { readonly taskId: string; readonly actorId: string; readonly limit: number; readonly cursor: string | null },
+  ): TaskActivityPage {
+    return this.registry.taskActivity(request)
+  }
+
+  /**
+   * Read the changed-line counts per output page and the check summary of a task's latest attempt.
+   * @param request - task and reader.
+   * @returns the outcome facts.
+   */
+  @Remote('taskOutcomeFacts')
+  taskOutcomeFacts(request: { readonly taskId: string; readonly actorId: string }): TaskOutcomeFacts {
+    return this.registry.taskOutcomeFacts(request.taskId, request.actorId)
+  }
+
+  /**
+   * Stop a task's open attempt and its Session without cancelling the task.
+   * With `rework`, the task moves to rework and the note is carried to the next attempt.
+   * @param request - task, actor, and the optional rework note.
+   * @returns the task page after the change.
+   */
+  @Remote('stopTaskAttempt')
+  async stopTaskAttempt(request: StopAttemptRequest): Promise<SpacePageOnlyValue> {
+    const { run, page } = await this.registry.stopAttempt(request)
+    if (run.sessionId !== null) {
+      const agent = this.ctx.get('agents')?.get(SessionId(run.sessionId))
+      if (agent !== undefined) {
+        this.ctx.get('goals')?.disarm(agent)
+        agent.cancel({ kind: 'user' })
+      }
+    }
+    return { page: this.requirePage(page.id) }
+  }
+
+  /**
+   * Assign, queue, or cancel several tasks, with one result per task.
+   * A task with an open attempt is not cancelled; stop its attempt first.
+   * @param request - Space, actor, retry identity, operation, and task ids.
+   * @returns per-task results; one refusal never stops the others.
+   */
+  @Remote('bulkTasks')
+  async bulkTasks(request: BulkTaskRequest): Promise<BulkTaskResult> {
+    return this.registry.bulkTasks(request)
   }
 
   /**

@@ -70,6 +70,8 @@ export const spaceSettings = z.object({
   memberCanReadInherited: z.boolean(),
   memberCanWriteOwn: z.boolean(),
   orgStructureMinRole: z.enum(['admin', 'owner']),
+  /** Lowest role that creates and changes projects. Absent reads as `member`; guests never qualify. */
+  projectMinRole: z.exactOptional(z.enum(['member', 'admin', 'owner'])),
   agentDefaultRead: z.literal('none'),
   guestDefaultRead: z.literal('none'),
   agentMayStartRuns: z.boolean(),
@@ -134,6 +136,10 @@ export const spaceRecord = z.object({
   archivedAt: z.string().nullable().default(null),
   archivedBy: z.string().nullable().default(null),
   createdBy: z.string().nullable().default(null),
+  /** Uppercase task key prefix such as `CAN`; absent derives the prefix from the title when the first task is keyed. */
+  taskKeyPrefix: z.exactOptional(z.string().regex(/^[A-Z][A-Z0-9]{1,7}$/)),
+  /** Last task number issued in this Space. Never decreases, so a key is not reissued after its task is trashed or purged. */
+  lastTaskNumber: z.exactOptional(z.number().int().nonnegative()),
   settings: spaceSettings.default(defaultSettings),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -153,6 +159,8 @@ export const pageRecord = z.object({
   mountRelativePath: z.string().nullable(),
   /** Task status. Null when `kind` is not `task`. */
   status: z.enum(TASK_STATUSES).nullable(),
+  /** Per-Space task key such as `CAN-142`, issued when the task page is created; absent on tasks created earlier. */
+  taskKey: z.exactOptional(z.string().regex(/^[A-Z][A-Z0-9]{1,7}-[1-9][0-9]*$/)),
   assigneeAgentId: id.nullable(),
   /** Session that is carrying this task or agent page. */
   sessionId: id.nullable(),
@@ -489,6 +497,14 @@ export const citationRecord = z.object({
   createdAt: z.string(),
 })
 
+/** One choice of a select property, such as a task label. */
+export const propertyOption = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
+  /** Color token or hex value chosen by the member; the Host does not interpret it. */
+  color: z.string().min(1).max(32),
+})
+
 /** Typed database column definition. */
 export const databaseProperty = z.object({
   icon: z.string().nullable().optional(),
@@ -497,6 +513,8 @@ export const databaseProperty = z.object({
   type: z.enum(databasePropertyTypes),
   /** Only meaningful for `member`; absent reads as single-member. */
   multiple: z.boolean().optional(),
+  /** Choices of a `select` or `multi-select` property. A stored value is an option id (a JSON list of ids for `multi-select`). */
+  options: z.exactOptional(z.array(propertyOption)),
 })
 
 /** Database organization page and its column definitions. */
@@ -596,6 +614,8 @@ export const taskMetaRecord = z.object({
   acceptedBy: id.nullable().default(null),
   cancelReason: z.string().nullable().default(null),
   reopenReason: z.string().nullable().default(null),
+  /** Member note from the last rework request; the next attempt's instructions carry it. Absent when none was given. */
+  reworkNote: z.exactOptional(z.string().min(1).max(4000)),
 })
 
 /** Content-addressed file bytes and reference count. */
@@ -755,7 +775,28 @@ export const activityOrigin = z.object({
   eventId: z.string().min(1).nullable(),
 })
 
-/** Actor, action, target, timestamp, and optional producing ledger entry of a recorded operation. */
+/** Session tool call that caused a recorded operation; the Session event log holds the call's arguments. */
+export const sessionToolOrigin = z.object({
+  kind: z.literal('session-tool-call'),
+  sessionId: z.string().min(1),
+  toolCallId: z.string().min(1),
+})
+
+/** What produced an operation: a resident duty-ledger entry or a Session tool call. */
+export const auditOrigin = z.discriminatedUnion('kind', [activityOrigin, sessionToolOrigin])
+
+/** Authority class of a recorded operation. */
+export const auditKind = z.enum(['routine', 'sensitive', 'never'])
+
+/** Command that reverses a recorded operation, executed as an ordinary operation under the same Space permissions. */
+export const auditInverse = z.object({
+  operation: z.string().min(1),
+  input: z.json(),
+  /** Revision the inverse expects; a changed revision refuses with "changed since". */
+  expectedRevision: z.exactOptional(z.number().int().nonnegative()),
+})
+
+/** Actor, action, target, timestamp, producing ledger entry or tool call, outcome, authority, and undo command of a recorded operation. */
 export const auditRecord = z.object({
   spaceId: id,
   actorId: z.string(),
@@ -763,7 +804,16 @@ export const auditRecord = z.object({
   pageId: z.string().nullable(),
   detail: z.string(),
   at: z.string(),
-  origin: activityOrigin.optional(),
+  origin: z.exactOptional(auditOrigin),
+  /** Outcome of the operation; absent reads as `applied`. */
+  result: z.exactOptional(z.enum(['applied', 'pending', 'denied', 'refused', 'undone'])),
+  kind: z.exactOptional(auditKind),
+  /** Member, approval reference, or allowance that permitted a sensitive operation. */
+  allowedBy: z.exactOptional(z.string().min(1)),
+  /** Surface that issued the operation. */
+  source: z.exactOptional(z.enum(['ui', 'agent', 'system'])),
+  /** Stored undo command; absent when the operation cannot be undone. */
+  inverse: z.exactOptional(auditInverse),
 })
 
 /** Host write lease and its expiry. */
@@ -985,6 +1035,10 @@ export type NoticeRecord = z.infer<typeof noticeRecord>
 export type SearchIndexRecord = z.infer<typeof searchIndexRecord>
 /** Validated value of {@link activityOrigin}. */
 export type ActivityOrigin = z.infer<typeof activityOrigin>
+/** Validated value of {@link auditOrigin}. */
+export type AuditOrigin = z.infer<typeof auditOrigin>
+/** Validated value of {@link propertyOption}. */
+export type PropertyOption = z.infer<typeof propertyOption>
 /** Validated value of {@link auditRecord}. */
 export type AuditRecord = z.infer<typeof auditRecord>
 /** Validated value of {@link leaseRecord}. */

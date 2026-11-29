@@ -99,6 +99,8 @@ export const taskRelationsRecord = z.object({
   spaceId: id, taskPageId: id, revision: z.number().int().nonnegative(),
   projectIds: z.array(id), primaryProjectId: id.nullable(), dependencyTaskIds: z.array(id),
   dependencies: z.array(taskDependency).optional(),
+  /** Non-blocking links to other tasks. They never feed run admission, readiness, or the dependency graph. */
+  relatedTaskIds: z.exactOptional(z.array(id)),
   requests: z.array(mutationRequest),
 }).superRefine((record, ctx) => {
   if (record.dependencies === undefined) return
@@ -228,6 +230,12 @@ export interface TaskRelationsRequest {
   readonly dependencyTaskIds?: readonly string[]
   /** Explicit replacement requirements. Cannot accompany dependencyTaskIds. */
   readonly dependencies?: readonly TaskDependency[]
+  /** Replaces the non-blocking related tasks. Related tasks never block or admit a run and may form cycles. */
+  readonly relatedTaskIds?: readonly string[]
 }
 /** Task associations filtered against current page access. */
-export type TaskRelations = Omit<TaskRelationsRecord, 'requests' | 'dependencies'> & { readonly dependencies: readonly TaskDependency[] }
+export type TaskRelations = Omit<TaskRelationsRecord, 'requests' | 'dependencies' | 'relatedTaskIds'> & {
+  readonly dependencies: readonly TaskDependency[]
+  /** Readable non-blocking related tasks. */
+  readonly relatedTaskIds: readonly string[]
+}

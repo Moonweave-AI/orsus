@@ -20,6 +20,7 @@ kind: "package-reference"
 - [活动来源](#activity-origin)
 - [已保存视图类型](#saved-view-kinds)
 - [成员属性](#member-properties)
+- [工作功能面](#work-surface)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -179,6 +180,23 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 `member` 类型的属性定义指向人类或常驻 agent。可选的 `multiple` 标志允许多个成员，缺省按 false 读取；`savePropertyDefinition` 仅为 `member` 保存它。值以 `SpaceMemberRef`（`{ kind: 'human', principal }` 或 `{ kind: 'agent', resident }`）的 JSON 列表文本保存，空字符串表示空值。`SpaceMemberRef` 与 resident 包的 `MemberRef` 字段相同，本包不能导入后者。`setProperty` 与表单提交会拒绝不是合法 JSON、成员类型未知、成员重复，或在单成员属性中列出多个成员的文本，错误码为 `property/invalid-value`。
 
 `/types` 导出提供 `SpaceMemberRef`、`parseMemberValue`、`formatMemberValue`、`memberRefKey`、`memberGroupKeys`、`matchesMemberFilter` 和 `legacyAssigneeMembers`。筛选、分组和负载代码基于 `SpaceMemberRef` 与这些函数工作，没有针对 agent 的特例。页面字段 `$assigneeAgentId` 仍被保存且可读；`legacyAssigneeMembers` 把它呈现为 agent 成员，已存储的记录不会迁移。新的负责人写入使用成员属性。
+
+<a id="work-surface"></a>
+## 工作功能面
+
+每个任务页在创建时获得形如 `CAN-142` 的键：Space 的 `taskKeyPrefix`（首次使用时由标题派生，所有者或管理员可用 `setTaskKeyPrefix` 修改）加上 Space 的 `lastTaskNumber` 所给的编号；该编号从不减小，因此任务被移入回收站或清除后键不会被重新发放。键出现之前创建的任务在所有者或管理员运行 `assignMissingTaskKeys` 之前没有键，该方法按创建时间从旧到新发放。`findTaskByKey` 返回读取方可读的任务。键是可选的 `taskKey` 页面字段，计数器是可选的 Space 字段，所以 `space` 存储域版本不变。
+
+`displayStatus` 把已存储状态映射为选择器或看板展示的六种状态（backlog、todo、progress、review、done、canceled），`statusTargets(from)` 列出合法的下一状态以及到达每个状态的命令：状态写入、验收已提交的运行（`done`）、带原因的取消命令（`cancelled`）或运行控制（`review`、`failed`、`rework`）。选择器或看板拖放只提供这些目标。
+
+标签是 `select` 或 `multi-select` 数据库列的选项。列定义保存 `{ id, name, color }` 形式的 `options`；`select` 的值是选项 id，`multi-select` 的值是 id 的 JSON 列表，所以重命名或改色不会重写行。`savePropertyOption`、`mergePropertyOption` 和 `removePropertyOption` 检查所显示的结构修订，并在一次域事务中修改列、每个行值以及该数据库的每个已保存视图（平铺筛选和配置的 `filter`），然后以原因 `property-option` 发出 `space/changed`。合并把行和视图改写为目标选项；删除清除行值并移除引用该选项的视图子句。`setPropertyOptions` 在检查每个 id 后以规范形式保存行值。类型仍是选择类型时，`savePropertyDefinition` 保留 `options`。
+
+视图配置的 `filter` 子句是 `{ property, equals }` 或 `{ property, in: [...] }`，`in` 匹配列出的任一值；`matchesFilter` 对两者求值。`$projectId`（任务的主项目）和 `$priority` 与 `$status`、`$assigneeAgentId` 一起作为筛选和分组的系统字段。`relateTask` 接受 `relatedTaskIds`，即同一 Space 内任务之间的非阻塞链接；它们从不参与依赖检查、运行准入或依赖图，并且可以成环。保存任务的数据库把预估和开始定义为普通的 `number` 和 `date` 列。
+
+`taskActivity` 按从新到旧合并任务的审计行、尝试和评论，`nextCursor` 指向下一页第一条记录。`taskOutcomeFacts` 针对最近一次尝试报告每个已登记产出相对于该尝试固定为输入的修订（或产出之前的修订）新增和删除的行数、无存储文本产出的 `binary` 标志，以及检查报告摘要。`stopAttempt` 把当前打开的尝试以代码 `stopped` 结束为失败，任务保持有效；带 `rework` 时还把任务移到返工，并把成员的备注存为 `reworkNote`，下一次尝试的第一条消息会带上它。`bulkTasks` 对多个任务执行指派、排队（`draft` 到 `queued`）或取消，并为每个任务返回一个结果。每个任务作为独立的原生命令运行，回执键为 `requestId:taskId`，所以重试会重放已完成的任务，一个任务被拒绝不会阻止其他任务。有打开尝试的任务既不会被取消，也不会被重新指派。
+
+`recordActivity` 为每个操作存储一条审计行，可选字段包括 `result`（`applied`、`pending`、`denied`、`refused`、`undone`）、`kind`（`routine`、`sensitive`、`never`）、`allowedBy`、`source`（`ui`、`agent`、`system`）以及 `inverse`，即撤销该操作的命令及其期望的修订。`origin` 是常驻账本条目或 `{ kind: 'session-tool-call', sessionId, toolCallId }`；调用参数保存在 Session 事件日志中，`teamActivity` 只向做出变更的成员以及 Space 所有者和管理员返回该工具调用。`recordTeamActivity` 写入不含这些可选字段的同一种行。`assertMayAuthorProjects` 拒绝访客以及低于 Space 的 `projectMinRole`（缺省为 `member`）的成员。
+
+此功能面由 Host 以这些原因发出 `space/changed`：`task-key-prefix`、`task-keys-backfilled`、`property-option`、`task-bulk`、`task-attempt-stopped`、`team-activity`，以及已有的 `task-relations` 和 `task-rework`。
 
 <a id="model-experience"></a>
 ## 模型体验
