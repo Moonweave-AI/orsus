@@ -136,6 +136,34 @@ setPolicy(agent: Agent, policy: ApprovalPolicy): void
 async request(req: ApprovalRequest): Promise<ApprovalOutcome>
 
 /**
+ * Report who or what decided a pending request. An answerer calls this with the request it received, before it
+ * returns the outcome; `request` then logs the origin on `approval/decided`. A request that no answerer annotated
+ * logs no origin, except that the `never` policy logs `source: 'policy'`.
+ * @param req - the request object the answerer received.
+ * @param origin - the deciding principal, when known, and the source of the decision.
+ */
+noteDecision(req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin): void
+
+/**
+ * Log an approval that a trusted caller resolved without asking an answerer, such as a stored allowance.
+ * Appends the `approval/asked` and `approval/decided` pair with outcome `allowed-once`. The caller itself
+ * applies the grant to the action.
+ * @param agent - the agent whose session logs the pair.
+ * @param decision - the tool, optional call id and reason, and the origin of the decision.
+ * @throws when no turn is open or either audit event fails before the session append commit point.
+ */
+record( agent: Agent, decision: { readonly toolName: string readonly callId?: ToolCallId | undefined readonly reason?: string | undefined readonly origin: ApprovalDecisionOrigin }, ): void
+
+/**
+ * The session's effective policy: its own `approval/policy` fold, else the
+ * configured default (the schema already defaulted an omitted policy to
+ * `'ask'`; the `??` only narrows the optional-input TYPE).
+ * @param session - the exact accepted session whose policy applies.
+ * @returns the policy every ask for this session resolves under right now.
+ */
+effectivePolicy(session: Session): ApprovalPolicy
+
+/**
  * Read the session override without applying the configured default.
  * @param session - session whose log supplies the override.
  * @returns the last logged policy, or `undefined` without one.
@@ -143,7 +171,7 @@ async request(req: ApprovalRequest): Promise<ApprovalOutcome>
 overrideOf(session: Session): ApprovalPolicy | undefined
 ```
 
-Types: [Agent](core.md) · [Session](session.md)
+Types: [Agent](core.md) · [Session](session.md) · [ToolCallId](core.md)
 
 Source: [`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
 
@@ -218,13 +246,73 @@ postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>
  * @param actor - the deciding member.
  * @param note - optional explanation recorded in the audit entry.
  * @param authorize - optional synchronous check of the actor's current authority at transaction admission.
+ * @param scope - reach of an approval; `once` when absent. Only an `approved` verdict on an `approval` item takes one.
+ * The verdict and scope are stored as {@link HumanInboxItem.decision}. A non-empty note on an agent-authored item is also
+ * delivered to that agent through a logged `agent.inject()`; a delivery failure is logged and does not undo the decision.
  * @returns the settled item.
  * @throws InboxItemNotFound when no item has that id.
- * @throws InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.
- * @throws InboxDecisionInvalid when the decision does not apply to the item kind.
- * @throws InboxItemNotOpen when the item is already final, including by expiry.
+ * @throws InboxDecisionForbidden when the authority check fails, the actor is not a human recipient, or the actor is
+ * not an approver of an `approval` item (the org owner or an admin, the deciding Space's owners, or a human the charter names).
+ * @throws InboxDecisionInvalid when the decision does not apply to the item kind, the item mirrors a Session request or
+ * is a `question`, or the scope does not apply to the verdict.
+ * @throws InboxItemNotOpen when the item is already final, including by expiry. A decided approval is final: it has no undo.
  */
-decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>
+decide( id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean, scope?: InboxDecisionScope, ): Promise<HumanInboxItem>
+
+/**
+ * Answer an open `question` item through the Host's bridge to `userQuestions.answer`, then settle it as `done`.
+ * The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given
+ * by the Session's own answer UI, and the mirror settles the item when that wait ends.
+ * @param id - the question item.
+ * @param answer - one answer per question of the item.
+ * @param actor - human recipient.
+ * @param bridge - delivers the answer to the asking Session; returns false when no continued question matches.
+ * @param authorize - current recipient authority check at transaction admission.
+ * @returns the answered item.
+ * @throws InboxDecisionInvalid when the item is not an open question.
+ * @throws InboxItemInvalid when the answer does not name each question of the item exactly once.
+ * @throws InboxQuestionClosed when the bridge reports no continued question.
+ */
+answerQuestion( id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef, bridge: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean, authorize?: () => boolean, ): Promise<HumanInboxItem>
+
+/**
+ * Run one action of an open `alert` item (a retry or a re-authentication) and audit it. The item stays open.
+ * @param id - the alert.
+ * @param index - position of the action in the item's `actions`.
+ * @param actor - human recipient.
+ * @param perform - the Host's execution of the action, for example `schedule.runNow`; a rejection is recorded and rethrown.
+ * @param authorize - current recipient authority check at transaction admission.
+ * @returns the item after the audit entry.
+ * @throws InboxDecisionInvalid when the item is not an open alert.
+ * @throws InboxItemInvalid when the item has no such action.
+ */
+performAction( id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean, ): Promise<HumanInboxItem>
+
+/**
+ * Set or clear the actor's read flag of an item. It touches no other recipient's flag and writes no audit entry.
+ * @param id - existing inbox item.
+ * @param read - whether the actor has read it.
+ * @param actor - human recipient.
+ * @param authorize - current recipient authority check at transaction admission.
+ * @returns the item after the change.
+ */
+setRead(id: InboxItemId, read: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+/**
+ * Mark every unread item of one human's listing as read in one transaction.
+ * @param principal - verified recipient identity.
+ * @param section - section to mark, or `undefined` for all.
+ * @returns the number of items newly marked.
+ */
+markAllRead(principal: PrincipalId, section?: string): Promise<number>
+
+/**
+ * Add a check that every `approval` decision must pass. A decider who is not an approver is refused with
+ * `InboxDecisionForbidden`. Without a policy any recipient may decide.
+ * @param policy - returns whether the principal may decide the item.
+ * @returns disposer that removes the policy.
+ */
+registerApproverPolicy(policy: InboxApproverPolicy): () => void
 
 /**
  * Move an open item into or out of one human recipient's Later queue.
@@ -303,7 +391,7 @@ audit(id: InboxItemId): readonly InboxAuditEntry[]
 onChange(listener: InboxChangeListener): () => void
 ```
 
-Types: [MemberRef](resident.md) · [PrincipalId](resident.md) · [ResidentId](resident.md)
+Types: [AskUserQuestionAnswer](user-questions.md) · [MemberRef](resident.md) · [PrincipalId](resident.md) · [ResidentId](resident.md) · [SessionId](core.md) · [ToolCallId](core.md)
 
 Source: [`packages/experimental/human-inbox/src/types.ts`](../../packages/experimental/human-inbox/src/types.ts)
 

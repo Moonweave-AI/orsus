@@ -137,6 +137,35 @@ list(scopePage?: string): readonly AutomationRuleView[]
 ingest( event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean, ): Promise<readonly AutomationRun[]>
 
 /**
+ * Describe what {@link AutomationsService.runNow} would do, for the confirmation a member sees first.
+ * @param id - stored rule id.
+ * @returns the preview.
+ * @throws AutomationNotFound when no stored rule has the id.
+ */
+previewRunNow(id: AutomationId): RunNowPreview
+
+/**
+ * Start one run of a stored rule now, with no trigger match and no conditions. The run goes through the same
+ * authorization, overlap policy, receipts, and approvals as an event run, and records the editor as `manualBy`.
+ * @param id - stored rule id.
+ * @param editor - the starting principal; it must be the authorizer.
+ * @param confirmedRevision - revision the member confirmed in the preview.
+ * @param pageId - record the run is about, for rules whose actions read one.
+ * @returns the stored run.
+ * @throws AutomationNotFound when no stored rule has the id.
+ * @throws AutomationRevisionConflict when the rule changed since the preview.
+ * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+ */
+runNow(id: AutomationId, editor: AutomationEditor, confirmedRevision: number, pageId?: string): Promise<AutomationRun>
+
+/**
+ * Find the rule run that created a record.
+ * @param pageId - record page id.
+ * @returns the newest creating run, or undefined when no run created the record.
+ */
+provenance(pageId: string): AutomationProvenance | undefined
+
+/**
  * Check what a rule would do for a sample event without writing, delivering, or sending anything.
  * @param id - rule id, stored or legacy.
  * @param event - sample occurrence.
@@ -200,6 +229,218 @@ handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Pr
 createChannel(request: CreateChannelRequest): Promise<ChatChannel>
 
 /**
+ * Read the configured group limits.
+ * @returns the recipient cap, the handoff hop cap, and the days a deleted group stays restorable.
+ */
+groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number; readonly groupRetentionDays: number }
+
+/**
+ * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
+ * @param creator - verified human who becomes the first member.
+ * @param request - name, outcome, lead agent, and the other members.
+ * @returns the stored group channel.
+ * @throws SpaceChatError `members-invalid` when the recipients are fewer than 2, more than the configured cap,
+ *   include the creator, or the lead is not an agent among them.
+ * @throws SpaceChatError `group-invalid` when the name or outcome is blank or too long.
+ * @throws SpaceChatError `actor-not-human` when `creator` is not a human.
+ */
+createGroup(creator: MemberRef, request: CreateGroupRequest): Promise<ChatChannel>
+
+/**
+ * Change a group's name, outcome, or lead.
+ * @param channelId - group channel.
+ * @param patch - fields to replace.
+ * @param actor - verified channel member.
+ * @returns the stored channel.
+ * @throws SpaceChatError `not-group` when the channel has no group rules.
+ * @throws SpaceChatError `group-invalid` for a blank or long field or a lead that is not an agent member.
+ */
+updateGroup(channelId: ChannelId, patch: UpdateGroupRequest, actor: MemberRef): Promise<ChatChannel>
+
+/**
+ * Add a member to a group. Earlier messages stay readable to the new member.
+ * @param channelId - group channel.
+ * @param member - member to add.
+ * @param actor - verified channel member.
+ * @returns the stored channel.
+ * @throws SpaceChatError `members-invalid` when the group is at the configured recipient cap.
+ */
+addMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<ChatChannel>
+
+/**
+ * Remove a member from a group and freeze the open handoff threads that involve them.
+ * @param channelId - group channel.
+ * @param member - member to remove.
+ * @param actor - verified channel member.
+ * @returns the stored channel and the handoffs that were cancelled.
+ * @throws SpaceChatError `members-invalid` when the member leads the group, is absent, or removal leaves fewer
+ *   than three members.
+ */
+removeMember(channelId: ChannelId, member: MemberRef, actor: MemberRef): Promise<RemoveMemberResult>
+
+/**
+ * Leave a group. The actor keeps read-only access to its history, is not a recipient of anything new, and
+ * their open handoffs are frozen. The creator may leave; deleting stays with the creator.
+ * @param channelId - group channel.
+ * @param actor - verified human member.
+ * @returns the stored channel and the handoffs that were cancelled.
+ * @throws SpaceChatError `actor-not-human` when `actor` is not a human.
+ * @throws SpaceChatError `members-invalid` when the actor is the last human member or leaving leaves fewer than three members.
+ */
+leaveGroup(channelId: ChannelId, actor: MemberRef): Promise<LeaveGroupResult>
+
+/**
+ * Delete a group. It leaves every list and refuses new messages, and stays restorable until `retentionDays` pass.
+ * @param channelId - group channel.
+ * @param actor - the creator.
+ * @returns the deleted group with its deletion time and the end of its retention.
+ * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+ * @throws SpaceChatError `group-deleted` when it is already deleted.
+ */
+deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>
+
+/**
+ * Restore a deleted group inside its retention.
+ * @param channelId - deleted group.
+ * @param actor - the creator.
+ * @returns the restored channel.
+ * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+ * @throws SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.
+ */
+restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel>
+
+/**
+ * List the groups the actor created that were deleted and can still be restored.
+ * @param actor - verified caller.
+ * @returns deleted groups, newest deletion first.
+ */
+deletedGroups(actor: MemberRef): readonly DeletedGroup[]
+
+/**
+ * Move every archived agent out of the groups it belongs to. The agent keeps read-only access to the history
+ * like a member who left, receives nothing new, and its open handoffs freeze. A group's lead record stays.
+ * @returns the number of group memberships moved.
+ */
+retireArchivedAgents(): Promise<number>
+
+/**
+ * Permanently remove groups whose retention ended, with their messages, read positions, preferences, and links.
+ * @returns the number of groups removed.
+ */
+purgeExpiredGroups(): Promise<number>
+
+/**
+ * Replace the text of the actor's own message. The previous text stays in `edits`.
+ * @param messageId - message to edit.
+ * @param content - new text; blank only when the message has files or content references.
+ * @param actor - verified author.
+ * @returns the edited message.
+ * @throws SpaceChatError `message-forbidden` when `actor` is not the author or the message mirrors a bus envelope.
+ * @throws SpaceChatError `message-deleted` when the message is deleted.
+ * @throws SpaceChatError `content-invalid` when the new text is blank and nothing else remains.
+ */
+editMessage(messageId: ChatMessageId, content: string, actor: MemberRef): Promise<ChatMessage>
+
+/**
+ * Delete a message. Reads return a tombstone without content until {@link restoreMessage}. Agents that already
+ * received the text keep it in their Session; the message is not retracted from them.
+ * @param messageId - message to delete.
+ * @param actor - the author, or the creator of the group.
+ * @returns the stored message.
+ * @throws SpaceChatError `message-forbidden` when `actor` may not delete it or it mirrors a bus envelope.
+ */
+deleteMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
+
+/**
+ * Undo {@link deleteMessage}.
+ * @param messageId - deleted message.
+ * @param actor - the member who deleted it, or the creator of the group.
+ * @returns the restored message.
+ * @throws SpaceChatError `message-forbidden` when `actor` may not restore it.
+ */
+restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
+
+/**
+ * Add the actor's reaction, or remove it when it exists. A message holds at most eight distinct emoji.
+ * @param messageId - message in a channel the actor belongs to.
+ * @param emoji - one emoji of at most 16 characters.
+ * @param actor - member or agent reacting.
+ * @returns the stored message.
+ * @throws SpaceChatError `reaction-invalid` when `emoji` is blank, longer than 16 characters, or the ninth distinct one.
+ */
+toggleReaction(messageId: ChatMessageId, emoji: string, actor: MemberRef): Promise<ChatMessage>
+
+/**
+ * Pin or unpin a message for the whole channel.
+ * @param messageId - message in a channel the actor belongs to.
+ * @param pinned - target state; pinning a pinned message keeps the first pin.
+ * @param actor - member or agent.
+ * @returns the stored message.
+ */
+setPinned(messageId: ChatMessageId, pinned: boolean, actor: MemberRef): Promise<ChatMessage>
+
+/**
+ * Record that the actor started a work Session from a conversation.
+ * @param channelId - conversation the actor belongs to.
+ * @param sessionId - the new Session; linking the same id again keeps the first record.
+ * @param actor - verified human.
+ * @returns the stored link.
+ * @throws SpaceChatError `not-member` when the actor is not in the conversation.
+ */
+linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatSessionLink>
+
+/**
+ * List the work Sessions linked to a conversation.
+ * @param channelId - conversation the actor belongs to.
+ * @param actor - a member of the conversation.
+ * @returns links oldest first.
+ * @throws SpaceChatError `not-member` when the actor is not in the conversation.
+ */
+sessionLinks(channelId: ChannelId, actor: MemberRef): readonly ChatSessionLink[]
+
+/**
+ * Read the actor's list preferences for every channel they changed.
+ * @param actor - verified human.
+ * @returns preferences by channel; channels without an entry are unpinned and visible.
+ */
+preferences(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, ChatPreference>
+
+/**
+ * Pin, unpin, hide, or unhide a channel for the actor only.
+ * @param channelId - channel the actor belongs to.
+ * @param patch - fields to change.
+ * @param actor - verified human.
+ * @returns the stored preference.
+ */
+setPreference(channelId: ChannelId, patch: Partial<ChatPreference>, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatPreference>
+
+/**
+ * List the visible agent-to-agent handoffs between members of a group.
+ * @param channelId - group channel.
+ * @param actor - verified channel member.
+ * @returns handoffs derived from bus threads whose participants all belong to the group.
+ */
+handoffs(channelId: ChannelId, actor: MemberRef): readonly ChatHandoff[]
+
+/**
+ * Freeze one handoff thread.
+ * @param channelId - group channel.
+ * @param threadId - thread listed by {@link handoffs}.
+ * @param actor - verified human channel member.
+ * @returns the frozen thread.
+ */
+stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread>
+
+/**
+ * Cancel the running turns of group agents in this channel. Queued work of those turns is cleared.
+ * @param channelId - group or direct channel.
+ * @param actor - verified human channel member.
+ * @param resident - stop only this agent; omit to stop every agent member.
+ * @returns the agents whose turn was running and is now cancelled.
+ */
+stopAgents(channelId: ChannelId, actor: MemberRef, resident?: ResidentId): Promise<readonly ResidentId[]>
+
+/**
  * Find or create the direct message between two members. The pair is unordered, and concurrent calls
  * for one pair share one result. When several direct messages already exist for the pair, the one
  * with the newest message is returned (then the greatest channel id); none is deleted. A new
@@ -258,6 +499,8 @@ channels(actor: MemberRef): readonly ChatChannel[]
  * @throws SpaceChatError `channel-not-found` when the channel is unknown.
  * @throws SpaceChatError `not-member` when the author is not in the channel.
  * @throws SpaceChatError `content-invalid` when text, files, and content references are all absent.
+ * @throws SpaceChatError `members-invalid` when `request.route` names an agent that is not an active channel member.
+ * @throws SpaceChatError `group-deleted` when the channel is a deleted group.
  * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
  */
 postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
@@ -278,6 +521,13 @@ messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]
  * @returns current unread counts by accessible channel.
  */
 unreadCounts(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, number>
+
+/**
+ * Read the newest message of every channel the caller belongs to, for list previews.
+ * @param actor - verified caller.
+ * @returns the newest message by channel; channels with no message are absent.
+ */
+latestMessages(actor: MemberRef): ReadonlyMap<ChannelId, ChatMessage>
 
 /**
  * Advance the caller's position through a message in their channel, including that message.

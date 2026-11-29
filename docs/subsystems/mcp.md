@@ -133,7 +133,48 @@ Scoped resource access plus three tools shared by configured MCP servers.
  * @returns the effect disposer for this exact registration.
  */
 register(server: string, provider: McpResourceProvider): () => void
+
+/**
+ * List the servers a scope can see, with each connection's state.
+ * @param scope - the viewing scope (the agent); omitted lists the global view.
+ * @returns servers in name order.
+ */
+list(scope?: ScopeKey): McpServerListing[]
+
+/**
+ * Read the sign-in operations of one server as the viewing scope sees it.
+ * @param server - configured server name.
+ * @param scope - the viewing scope (the agent); omitted uses the global view.
+ * @returns the server's OAuth operations.
+ * @throws {Error} when the server is unavailable in the scope or is not configured with OAuth.
+ */
+oauth(server: string, scope?: ScopeKey): McpServerOAuth
+
+/**
+ * Offer a one-shot connection test, used by connector pages before a server is added. The first live offer answers.
+ * @param prober - connects with a draft configuration and reports what it found.
+ * @returns the disposer that withdraws the offer.
+ */
+registerProber(prober: McpProber): () => void
+
+/**
+ * Test a draft server configuration with the first live prober.
+ * @param config - the MCP client plugin configuration to try; the prober validates it.
+ * @returns the prober's result.
+ * @throws {Error} when no MCP client plugin is loaded to answer.
+ */
+async test(config: unknown): Promise<JsonValue>
+
+/**
+ * Reconnect one server as the viewing scope sees it.
+ * @param server - configured server name.
+ * @param scope - the viewing scope (the agent); omitted uses the global view.
+ * @throws {Error} when the server is unavailable in the scope or its provider cannot reconnect.
+ */
+async reconnect(server: string, scope?: ScopeKey): Promise<void>
 ```
+
+Types: [ScopeKey](scope.md)
 
 Source: [`packages/mcp/mcp-resources/src/index.ts`](../../packages/mcp/mcp-resources/src/index.ts)
 <!-- END GENERATED cordis-surface -->

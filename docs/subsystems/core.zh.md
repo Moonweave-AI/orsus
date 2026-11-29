@@ -474,10 +474,10 @@ Concrete agent factory and driver service.
  * the session's durable identity and any seed are stored before publication.
  * @param id - shared agent/session identity.
  * @param options - concrete loop options.
- * @param meta - optional fresh-session workspace metadata.
+ * @param meta - optional fresh-session workspace and subagent lineage metadata.
  * @returns the published running agent.
  */
-async create(id: SessionId, options: AgentOptions = {}, meta: Pick<SessionHeader, 'cwd'> = {}): Promise<Agent>
+async create( id: SessionId, options: AgentOptions = {}, meta: Pick<SessionHeader, 'cwd' | 'parentSession' | 'origin' | 'delegationDepth'> = {}, ): Promise<Agent>
 
 /**
  * Create an owned agent on a caller-supplied session id.

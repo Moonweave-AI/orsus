@@ -571,6 +571,14 @@ attestedEffect(definition: Readonly<ToolDefinition>): { readonly plugin: string 
 effectLease(definition: Readonly<ToolDefinition>, args: unknown): ToolEffectLease | undefined
 
 /**
+ * Classify one call for the `effectKind` of its `tool/result` event.
+ * @param exec - call name, parsed arguments, and optional agent scope.
+ * @returns the attested kind, else the call's effect; `undefined` for a hidden tool, one without a live attestation,
+ * or arguments its effect function cannot classify.
+ */
+effectKind(exec: ToolExecutionInput): ToolEffectKind | undefined
+
+/**
  * Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal`
  * to apply the same restriction to registrations owned by the viewing Agent.
  * Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.

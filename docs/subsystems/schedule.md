@@ -628,4 +628,21 @@ Durable task set changed; clients refetch global task and Session-active catalog
 ```
 
 Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)
+
+<a id="schedulereminder-delivered--emit"></a>
+
+#### `schedule/reminder-delivered` — emit
+
+A task with Inbox recipients was durably delivered; a consumer posts the Inbox reminder.
+
+```ts cordis-catalog
+/**
+ * A task with Inbox recipients was durably delivered; a consumer posts the Inbox reminder.
+ * @mode emit
+ * @param delivery - the acknowledged delivery and its recipients.
+ */
+'schedule/reminder-delivered'(delivery: ScheduleReminderDelivery): void
+```
+
+Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)
 <!-- END GENERATED cordis-surface -->

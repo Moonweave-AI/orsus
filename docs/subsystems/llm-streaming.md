@@ -987,6 +987,14 @@ The abstract `llm` service: an adapter registry plus a streaming model-call API,
 
 ```ts cordis-catalog
 /**
+ * List the credential references each declared provider route names.
+ * A route is a dependent of every reference its stored profile names, whether
+ * or not an adapter is registered for it right now.
+ * @returns one entry per route and reference, with references only, never values.
+ */
+credentialUsage(): CredentialUsage[]
+
+/**
  * Register an adapter for the given provider routes. Throws `LlmError` with code
  * `DUPLICATE_ADAPTER` if any provider already has an adapter (all-or-nothing).
  * Disposed with the fiber.
@@ -1051,6 +1059,50 @@ async discoverModels( settingsNs: string, request: LlmModelDiscoveryRequest, sig
  * @throws RemoteError with `llm/model-discovery-rejected` when discovery refuses or fails.
  */
 @Remote('discoverModels') async remoteDiscoverModels( settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal, ): Promise<LlmDiscoveredModel[]>
+
+/**
+ * Offer a source of the consumers that route calls through a provider, so removal can preview its effect.
+ * Disposed with the fiber.
+ * @param source - lists the consumers the plugin knows that use `provider`.
+ * @returns the disposer that withdraws the source.
+ */
+registerRouteUsage(source: (provider: string) => readonly LlmRouteUser[]): () => void
+
+/**
+ * Preview what removing a provider route would affect.
+ * @param provider - the route that would be removed or lose its key.
+ * @returns the consumers every usage source reports, the routes sharing a credential reference, the references the
+ *   route names, and another registered route calls can fall back to.
+ */
+@Remote removalImpact(provider: string): LlmRemovalImpact
+
+/**
+ * Check that a registered route can list its models, as a reachability probe. Nothing is stored and no model is run.
+ * @param provider - registered provider route.
+ * @param signal - caller cancellation supplied by the Remote carrier.
+ * @returns the model count, or the failure the route reported.
+ */
+@Remote async probeProvider(provider: string, signal: AbortSignal): Promise<LlmProbeResult>
+
+/**
+ * Test an API key or endpoint draft without storing it: the one-shot credential goes to the registered discovery
+ * for the settings namespace and is not kept.
+ * @param settingsNs - namespace whose registered discovery serves this draft.
+ * @param request - endpoint and one-shot credential to test.
+ * @param signal - caller cancellation supplied by the Remote carrier.
+ * @returns the advertised model count, or the failure the endpoint reported.
+ */
+@Remote async testKey(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmProbeResult>
+
+/**
+ * Run one minimal model call through a registered route to prove the stored credential and model work end to end.
+ * The call is not part of any session and its output is discarded.
+ * @param provider - registered provider route.
+ * @param model - model id to call.
+ * @param signal - caller cancellation supplied by the Remote carrier.
+ * @returns how the call finished, or the failure it reported.
+ */
+@Remote async testModelCall(provider: string, model: string, signal: AbortSignal): Promise<LlmTestCallResult>
 
 /**
  * Resolve the retry policy captured when one provider route was registered.
@@ -1147,7 +1199,7 @@ async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: Conf
 stream(options: GenerateOptions): AsyncIterable<StreamChunk>
 ```
 
-Types: [FileAttachmentRef](attachment.md) · [ImageAttachmentRef](attachment.md) · [ImageRequestTarget](attachment.md)
+Types: [CredentialUsage](credentials.md) · [FileAttachmentRef](attachment.md) · [ImageAttachmentRef](attachment.md) · [ImageRequestTarget](attachment.md)
 
 Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 
