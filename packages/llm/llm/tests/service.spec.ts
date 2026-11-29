@@ -1586,6 +1586,37 @@ describe('LlmRuntime', () => {
     expect(() => new LlmError('busy', 'RATE_LIMIT', { requestId: 1 as never })).toThrow(/requestId/)
   })
 
+  it('carries a positive offloadImages count in the structured failure', () => {
+    expect(new LlmError('too many images', 'TOO_MANY_IMAGES', { offloadImages: 3 }).failure).toMatchObject({ offloadImages: 3 })
+  })
+
+  it('resolves the request text of one file reference with and without a readable path', async () => {
+    const attachment = { attachmentId: AttachmentId(`sha256:${'cd'.repeat(32)}`), name: 'notes.txt', bytes: 3 }
+    const ctx = new Context()
+    ctx.provide('attachments', { fileHostPath: () => '/host/notes.txt' } as never)
+    ctx.provide('fs', { processPathFromHostPath: () => '/sandbox/notes.txt' } as never)
+    await ctx.plugin(LlmRuntime)
+    expect(ctx.llm.fileRequestText(attachment)).toContain('"/sandbox/notes.txt"')
+    const bare = new Context()
+    await bare.plugin(LlmRuntime)
+    expect(bare.llm.fileRequestText(attachment)).toContain('current execution environment cannot access a readable path')
+  })
+
+  it('keeps an assistant message that carries no replay state when the target adapter differs', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['historical'], new RecordingAdapter(SCRIPT))
+    const target = new RecordingAdapter(SCRIPT)
+    ctx.llm.registerAdapter(['target'], target)
+    const message = createMessage({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'old response' }],
+      source: { kind: 'model', provider: 'historical', model: 'old-model' },
+    })
+    await collect(ctx.llm.stream({ provider: 'target', model: 'new-model', messages: [message] }))
+    expect(target.lastOptions?.messages[0]).toBe(message)
+  })
+
   it('LlmError extends the shared HarnessError base', async () => {
     const { HarnessError, isHarnessError } = await import('@moonweaveai/dsh-llm')
     const cause = new Error('root cause')

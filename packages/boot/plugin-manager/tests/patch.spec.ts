@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished } from 'vitest'
 import { applyEntryPatches } from '@moonweaveai/cordis-plugin-include'
 import { initProfile, loadOptionalPatches, type ProfileContext } from '@moonweaveai/dsh-app-boot'
-import { writePluginEnabled } from '../src/patch.ts'
+import { profilePatchRowIds, writePluginEnabled } from '../src/patch.ts'
 
 const TOOL = { id: 'tool', name: 'package' }
 
@@ -159,4 +159,10 @@ it('keeps a switch whose value is an alias', async () => {
   const profile = await fixture('- id: other\n  config: { flag: &flag true }\n- id: tool\n  disabled: *flag\n', [TOOL])
   expect(await writePluginEnabled(profile, 'tool', 'package', true)).toBe(true)
   expect(loadOptionalPatches('test', profile.patchPath)).toEqual([{ id: 'other', config: { flag: true } }, { id: 'tool', disabled: false }])
+})
+
+it('names only the declared rows the profile patch overrides, ignoring inserts and rows without an id', async () => {
+  expect(profilePatchRowIds(await fixture(), ['tool'])).toEqual([])
+  const profile = await fixture('- insert:\n    - id: added\n      name: package\n- disabled: true\n- id: kept\n  disabled: true\n- id: other\n  insert:\n    - id: nested\n      name: package\n')
+  expect(profilePatchRowIds(profile, ['added', 'other', 'kept', 'absent'])).toEqual(['kept'])
 })

@@ -1799,3 +1799,26 @@ it('refuses to keep an installed package whose permission signature does not ver
   expect(await manager.installBundle('forged')).toMatchObject({ changed: false, application: 'failed', stage: 'install', error: { code: 'invalid-signature' } })
   expect(readProfileManifest('test', dir).dependencies).toEqual({ extra: '1.0.0' })
 })
+
+it('refuses a registry answer whose permission signature does not verify', async () => {
+  const { manager } = await fixture('live', false, undefined, { ...TRUSTED, fallbackRegistries: [] })
+  const view = vi.spyOn(operations, 'viewProfilePackage')
+  onTestFinished(() => { view.mockRestore() })
+  view.mockResolvedValueOnce({ exitCode: 0, stdout: JSON.stringify(signedManifest('forged-view', true)), stderr: '', timedOut: false })
+  expect(await manager.inspect('forged-view')).toMatchObject({ status: 'refused', problem: 'invalid-signature' })
+})
+
+it('reviews an update when the installed bundle and the target declare no version', async () => {
+  const { manager, dir, profile } = await fixture()
+  const manifestFile = join(dir, 'node_modules', 'extra', 'package.json')
+  const installed = JSON.parse(readFileSync(manifestFile, 'utf8')) as { version?: string }
+  delete installed.version
+  writeFileSync(manifestFile, JSON.stringify(installed))
+  const target = join(profile.home, 'versionless-target')
+  mkdirSync(target, { recursive: true })
+  writeFileSync(join(target, 'package.json'), JSON.stringify({ name: 'extra', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+  const review = await manager.reviewUpdate(target)
+  expect(review).toMatchObject({ status: 'reviewed', name: 'extra', installed: {}, target: {} })
+  expect(review).not.toHaveProperty('installed.version')
+  expect(review).not.toHaveProperty('target.version')
+})

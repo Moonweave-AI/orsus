@@ -60,6 +60,14 @@ describe('startFileWatchJob', () => {
     expect(h.close).toHaveBeenCalledTimes(1)
   })
 
+  it('pluralizes the completion detail after several changes', async () => {
+    const h = harness()
+    startFileWatchJob(h.jobs, { path: '/work/a.md', stopAfter: 2 }, h.open)
+    h.change('change', 'a.md')
+    h.change('change', 'a.md')
+    await expect(h.hooks().done).resolves.toEqual({ status: 'completed', detail: '2 changes' })
+  })
+
   it('fails when the watcher errors and carries a tool call', async () => {
     const h = harness()
     const toolCall = { callId: 'c' as never, rootCallId: 'c' as never }

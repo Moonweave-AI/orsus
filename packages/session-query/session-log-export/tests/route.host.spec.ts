@@ -17,6 +17,16 @@ import {
 
 const sid = (value: string): SessionId => value as SessionId
 
+const FILE_DIGEST = 'a'.repeat(64)
+/** The one Session of the profile fixture that references an image and a generic file. */
+const MEDIA_EVENTS = [{
+  type: 'user/message', seq: 1, time: 1000,
+  data: { content: [
+    { type: 'image', attachment: { attachmentId: 'img-1', mediaType: 'image/png', bytes: 4, width: 2, height: 2 } },
+    { type: 'file', attachment: { attachmentId: `sha256:${FILE_DIGEST}`, name: 'notes.txt', bytes: 2 } },
+  ] },
+}]
+
 function readHandle(id: string): SessionHandle {
   const header: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
@@ -30,7 +40,7 @@ function readHandle(id: string): SessionHandle {
     id: header.id,
     header,
     access: 'read',
-    read: async () => ({ eventState: 'detached', events: [] }),
+    read: async () => ({ eventState: 'detached', events: id === 'session-a' ? structuredClone(MEDIA_EVENTS) : [] }),
     close: async () => {},
   } as unknown as SessionHandle
 }
@@ -54,7 +64,8 @@ async function mounted(withServices: boolean): Promise<{
       },
     } as never)
     ctx.provide('attachments', {
-      readImage: async () => { throw new Error('fixture has no images') },
+      readImage: async () => ({ ref: { attachmentId: 'img-1', mediaType: 'image/png', bytes: 4, width: 2, height: 2 }, data: new Uint8Array([1, 2, 3, 4]) }),
+      readFileStream: async function* () { yield Uint8Array.of(1, 2) },
     } as never)
   }
   const connection = new HostConnectionService(ctx, [], {} as BrowserAuth)
@@ -117,7 +128,11 @@ describe('Session log export Fetch route', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="cantilune-profile-\d{4}-\d{2}-\d{2}\.zip"$/)
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
-    expect(Object.keys(files)).toEqual([`sessions/session-a/${SESSION_LOG_FILENAME}`, `sessions/session-b/${SESSION_LOG_FILENAME}`])
+    expect(Object.keys(files)).toEqual([
+      `sessions/session-a/${SESSION_LOG_FILENAME}`, `sessions/session-b/${SESSION_LOG_FILENAME}`,
+      'media/img-1.png', `files/aa/${FILE_DIGEST}/notes.txt`,
+    ])
+    expect(files['media/img-1.png']).toEqual(new Uint8Array([1, 2, 3, 4]))
     const head = await shared.fetch(new Request(`http://host${PROFILE_EXPORT_PATH}`, { method: 'HEAD' }), connection.browserPeer)
     expect(head.status).toBe(200)
     expect(head.body).toBeNull()
