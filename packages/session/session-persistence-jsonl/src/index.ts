@@ -28,12 +28,12 @@ import {
   type SessionAccess, type SessionHandle,
   type SessionHandleReadResult,
   type SessionLocation, type SessionPersistenceCreateOptions,
-  type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
+  type SessionPersistenceDiscardOptions, type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@moonweaveai/dsh-session-persistence'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
-import { SessionWriteLease } from './lease.ts'
+import { LEASE_FILENAME, SessionWriteLease } from './lease.ts'
 import { SESSION_FORMAT_VERSION, SessionId as makeSessionId, SessionLogOffset, SessionStore, type SessionWriteOperation } from '@moonweaveai/dsh-session'
 import type { SessionEvent, SessionId, SessionHeader, SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/dsh-session'
 import {
@@ -567,6 +567,40 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
     signal?.throwIfAborted()
     return snapshots
+  }
+
+  /**
+   * Remove one stored session's directory: every format generation and the lock file. The in-process claim and the
+   * cross-process lock are held while files are removed, so a session with a live writer is refused, not truncated.
+   * @param id - the stored session to remove.
+   * @param options - optional cancellation, observed before anything is removed.
+   * @returns true when a stored session was removed, false when none existed.
+   */
+  async discard(id: SessionId, options?: SessionPersistenceDiscardOptions): Promise<boolean> {
+    options?.signal?.throwIfAborted()
+    await this.ensureRootEncoding()
+    this.tracker.claimWrite(id)
+    let lease: SessionWriteLease | undefined
+    try {
+      const resolved = await this.findLog(id, options?.signal)
+      if (resolved === undefined) return false
+      const dir = dirname(resolved.currentPath)
+      lease = await this.acquireLease(id, undefined, dir)
+      options?.signal?.throwIfAborted()
+      this.coldLogMemo.delete(id)
+      this.migrationPreparations.get(id)?.controller.abort()
+      this.migrationPreparations.delete(id)
+      for (const entry of await readdir(dir)) {
+        if (entry !== LEASE_FILENAME) await rm(join(dir, entry), { recursive: true, force: true })
+      }
+      await lease.release()
+      lease = undefined
+      await rm(dir, { recursive: true, force: true })
+      return true
+    } finally {
+      await lease?.release()
+      this.tracker.releaseClaim(id)
+    }
   }
 
   // --- handle-facing storage internals (package-private via the handle class below) ---

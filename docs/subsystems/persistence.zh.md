@@ -410,6 +410,20 @@ abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<S
  * @returns one snapshot per stored session.
  */
 abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+/**
+ * Permanently remove one stored session: its event log, every stored format generation, and its metadata. Child
+ * sessions that name it as parent are separate sessions and stay.
+ *
+ * The call takes write ownership for its duration, so it never removes a session a handle or another process
+ * writes, and it leaves no readable remainder: afterwards `stat` and `open` report the session as missing.
+ * Read handles opened earlier keep their own snapshot until closed.
+ * @param id - the stored session to remove.
+ * @param options - optional cancellation.
+ * @returns true when a stored session was removed, false when none existed.
+ * @throws {SessionAlreadyOwnedError} while a write handle in this or another process owns the session.
+ */
+abstract discard(id: SessionId, options?: SessionPersistenceDiscardOptions): Promise<boolean>
 ```
 
 Types: [SessionId](core.zh.md)

@@ -2572,6 +2572,30 @@ describe('JsonlSessionPersistence: edge cases', () => {
     expect((await readAll(ctx.sessionPersistence, valid.id)).meta.createdAt).toBe(valid.createdAt)
   })
 
+  it('discard removes the whole session directory and leaves sibling sessions', async () => {
+    await writeLog(ctx.sessionPersistence, meta('gone', '/projA'), oneTurnLog())
+    await writeLog(ctx.sessionPersistence, meta('kept', '/projA'), oneTurnLog())
+    const dir = dirname(rawLogPath(root, '/projA', SessionId('gone')))
+    expect(await readdir(dir)).toContain('session.lock')
+
+    expect(await ctx.sessionPersistence.discard(SessionId('gone'))).toBe(true)
+
+    await expect(stat(dir)).rejects.toThrow()
+    expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toEqual([SessionId('kept')])
+  })
+
+  it('discard observes cancellation before it removes anything', async () => {
+    await writeLog(ctx.sessionPersistence, meta('cancelled', '/projA'), oneTurnLog())
+    const controller = new AbortController()
+    controller.abort(new Error('stop'))
+
+    await expect(ctx.sessionPersistence.discard(SessionId('cancelled'), { signal: controller.signal })).rejects.toThrow('stop')
+
+    expect(await ctx.sessionPersistence.stat(SessionId('cancelled'))).toBeDefined()
+    // The claim was released, so a later discard succeeds.
+    expect(await ctx.sessionPersistence.discard(SessionId('cancelled'))).toBe(true)
+  })
+
   it('list discovers sessions across multiple project directories', async () => {
     await writeLog(ctx.sessionPersistence, meta('p1', '/projA'), oneTurnLog())
     await writeLog(ctx.sessionPersistence, meta('p2', '/projB'), oneTurnLog())
