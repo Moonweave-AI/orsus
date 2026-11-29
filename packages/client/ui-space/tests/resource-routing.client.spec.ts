@@ -27,7 +27,8 @@ async function first(remote: TeamRemote, address: string) {
   const item = await stream.next()
   abort.abort()
   await stream.return?.()
-  return item.value
+  const value: unknown = item.value
+  return value
 }
 
 it('sends each Teams address to its query with the named filters and passes a Host refusal through', async () => {
@@ -107,7 +108,8 @@ async function graphFirst(address: string, answer: () => Promise<RemoteResult<Pr
   const item = await stream.next()
   abort.abort()
   await stream.return?.()
-  return { value: item.value, remote }
+  const value: unknown = item.value
+  return { value, remote }
 }
 
 it('refuses unknown graph filters before querying and reports thrown graph failures', async () => {

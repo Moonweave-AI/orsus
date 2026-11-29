@@ -243,9 +243,9 @@ export class CommandPaletteService extends Service {
   }
 
   private recentIds(): readonly string[] {
-    const stored = this.recents.getSnapshot()
+    const stored: unknown = this.recents.getSnapshot()
     // The saved value comes from browser storage, so anything but a list reads as no history.
-    return Array.isArray(stored) ? stored : []
+    return Array.isArray(stored) ? stored.filter((entry): entry is string => typeof entry === 'string') : []
   }
 
   private remember(id: string): void {

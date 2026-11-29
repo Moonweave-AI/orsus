@@ -3,9 +3,19 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/dsh-app-boot'
 import ConfigEditor from '../src/index.ts'
+
+const hooks = vi.hoisted(() => ({ afterReconcile: undefined as (() => void) | undefined }))
+vi.mock('@moonweaveai/dsh-app-boot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/dsh-app-boot')>()
+  return { ...actual, reconcileProfilePatches: async (...args: Parameters<typeof actual.reconcileProfilePatches>) => {
+    const result = await actual.reconcileProfilePatches(...args)
+    hooks.afterReconcile?.()
+    return result
+  } }
+})
 
 const PROBE = fileURLToPath(new URL('./fixtures/probe.mjs', import.meta.url))
 
@@ -34,6 +44,44 @@ async function fixture(homePatch = '[]\n') {
   return { ctx, profile }
 }
 
+it('describes an entry without a plugin config as empty layers', async () => {
+  const { ctx } = await fixture()
+  const entry = ctx.configEditor.entries().find(row => row.options.id === 'editor')!
+  expect(ctx.configEditor.describe(entry)).toMatchObject({ inherited: {}, override: {}, effective: {}, overriddenByHigherLayer: [] })
+})
+
+it('adds a second row beside existing patch items and skips override items when removing', async () => {
+  const { ctx, profile } = await fixture('- id: base-probe\n  config:\n    label: !!js "\'mine\'"\n')
+  await ctx.configEditor.addEntry({ id: 'server-a', name: PROBE, config: { label: 'a' } })
+  await ctx.configEditor.addEntry({ id: 'server-b', name: PROBE, config: { label: 'b' } })
+  await ctx.configEditor.removeEntry('server-a')
+  const text = readFileSync(profile.patchPath, 'utf8')
+  expect(text).toContain('id: server-b')
+  expect(text).toContain('!!js')
+  expect(text).not.toContain('server-a')
+})
+
+it('creates the profile patch when it is missing and runs inside the hot-reload exclusion', async () => {
+  const { ctx, profile } = await fixture()
+  rmSync(profile.patchPath)
+  const exclusive = vi.fn(<T>(operation: () => Promise<T>) => operation())
+  ctx.provide('hmr', { runExclusive: exclusive } as never)
+  await ctx.configEditor.addEntry({ id: 'server-a', name: PROBE })
+  expect(exclusive).toHaveBeenCalledOnce()
+  expect(readFileSync(profile.patchPath, 'utf8')).toContain('id: server-a')
+})
+
+it('refuses a profile patch that changes to an unreadable, malformed, or non-sequence file after validation', async () => {
+  const swap = async (replace: (path: string) => void) => {
+    const { ctx, profile } = await fixture()
+    hooks.afterReconcile = () => { hooks.afterReconcile = undefined; replace(profile.patchPath) }
+    return ctx.configEditor.addEntry({ id: 'a', name: PROBE })
+  }
+  await expect(swap((path) => { rmSync(path); mkdirSync(path) })).rejects.toThrow('EISDIR')
+  await expect(swap((path) => { writeFileSync(path, 'key: value\n') })).rejects.toThrow('must be a YAML sequence')
+  await expect(swap((path) => { writeFileSync(path, '- [unclosed\n') })).rejects.toThrow(/flow sequence/i)
+})
+
 it('describes an entry by its schema, layers and keys a higher layer overrides', async () => {
   const { ctx, profile } = await fixture('- id: base-probe\n  config:\n    label: mine\n    limit: 7\n')
   const entry = ctx.configEditor.entries().find(row => row.options.id === 'base-probe')!
@@ -53,7 +101,7 @@ it('describes an entry by its schema, layers and keys a higher layer overrides',
 it('adds a profile row that starts, refuses a taken id, and removes only rows the profile inserted', async () => {
   const { ctx, profile } = await fixture()
   await ctx.configEditor.addEntry({ id: 'server-a', name: PROBE, config: { label: 'a' } })
-  expect(ctx.get('probe_a' as never)).toBe(true)
+  expect(Reflect.get(ctx, 'probe_a')).toBe(true)
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('id: server-a')
   const added = ctx.configEditor.entries().find(row => row.options.id === 'server-a')!
   expect(ctx.configEditor.describe(added).profileOwned).toBe(true)
@@ -61,7 +109,7 @@ it('adds a profile row that starts, refuses a taken id, and removes only rows th
   await expect(ctx.configEditor.addEntry({ id: 'base-probe', name: PROBE })).rejects.toThrow('already in the composition')
   await expect(ctx.configEditor.removeEntry('base-probe')).rejects.toThrow('inserted no entry')
   await ctx.configEditor.removeEntry('server-a')
-  expect(ctx.get('probe_a' as never)).toBeUndefined()
+  expect(Reflect.get(ctx, 'probe_a')).toBeUndefined()
   expect(ctx.configEditor.entries().some(row => row.options.id === 'server-a')).toBe(false)
   expect(readFileSync(profile.patchPath, 'utf8')).not.toContain('server-a')
 })

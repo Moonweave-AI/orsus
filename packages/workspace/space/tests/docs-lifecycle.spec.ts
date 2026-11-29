@@ -148,7 +148,7 @@ describe('access requests', () => {
     const decided = await space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'approved', level: 'read' })
     expect(decided).toMatchObject({ state: 'approved', decidedBy: 'alice', grantedLevel: 'read' })
     expect(space.resolveReadableRevision(pageId, 'bob')).toBeDefined()
-    expect(() => space.assertPageAction(pageId, 'bob', 'comment')).toThrow()
+    expect(() => { space.assertPageAction(pageId, 'bob', 'comment') }).toThrow()
     await expect(space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'denied' })).rejects.toMatchObject({ code: 'access-request/closed' })
     await expect(space.withdrawAccessRequest(request.id, 'bob')).rejects.toMatchObject({ code: 'access-request/closed' })
     await expect(space.requestPageAccess({ spaceId, pageId, requesterId: 'bob', level: 'read' })).rejects.toMatchObject({ code: 'access-request/already-readable' })

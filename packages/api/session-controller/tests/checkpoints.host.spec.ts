@@ -9,7 +9,7 @@ import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { RemoteError, type PeerId, type Principal, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import type { WorkspaceChanges, WorkspaceChangesSummary, WorkspaceRestoreResult } from '@moonweaveai/dsh-workspace-changes/types'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type SessionController from '../src/index.ts'
 import { createSessionTestController } from './test-remote.ts'
 
@@ -25,11 +25,14 @@ afterEach(async () => {
 
 /** A Workspace Changes double whose restore and listing results each test sets. */
 function changesDouble(): WorkspaceChanges & {
-  restore: ReturnType<typeof vi.fn>
-  restorePoints: ReturnType<typeof vi.fn>
-  summary: ReturnType<typeof vi.fn>
+  restore: Mock<WorkspaceChanges['restore']>
+  restorePoints: Mock<WorkspaceChanges['restorePoints']>
+  summary: Mock<WorkspaceChanges['summary']>
 } {
-  return { summary: vi.fn(), diff: vi.fn(), restorePoints: vi.fn(), restore: vi.fn() } as never
+  return {
+    summary: vi.fn<WorkspaceChanges['summary']>(), diff: vi.fn<WorkspaceChanges['diff']>(),
+    restorePoints: vi.fn<WorkspaceChanges['restorePoints']>(), restore: vi.fn<WorkspaceChanges['restore']>(),
+  }
 }
 
 async function harness(options: { workspaceChanges?: boolean } = { workspaceChanges: true }) {
@@ -142,7 +145,7 @@ describe('restore', () => {
     changes.restore.mockRejectedValueOnce(new Error('EACCES'))
     const failed = await controller.restore({ sessionId: SHARED, point: 4 }, signal).catch((error: unknown) => error)
     expect(failed).toBeInstanceOf(RemoteError)
-    expect(failed).toMatchObject({ code: 'gateway/internal', message: expect.stringContaining('EACCES') })
+    expect(failed).toMatchObject({ code: 'gateway/internal', message: expect.stringContaining('EACCES') as string })
     const cancelled = new AbortController()
     cancelled.abort()
     changes.restore.mockRejectedValueOnce(new Error('aborted'))

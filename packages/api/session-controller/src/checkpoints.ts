@@ -53,6 +53,7 @@ export class SessionCheckpointController {
       if (event.type !== 'workspace/restore-point') continue
       const { turn, kind, cutSeq } = event.data
       // The record is ignorable, so a newer build may have written another form; only this form is listed.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- The log may hold a form a newer build wrote.
       if (!isCount(turn, 1) || (kind !== 'turn-start' && kind !== 'before-restore')) continue
       points.push({
         seq: event.seq, turn, kind, ...isCount(cutSeq, 0) ? { cutSeq } : {}, restorable: live.has(event.seq),

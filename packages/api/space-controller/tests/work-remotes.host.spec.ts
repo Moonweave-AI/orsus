@@ -6,7 +6,7 @@ import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -27,7 +27,7 @@ import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
-import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
@@ -173,4 +173,58 @@ it('stops an attempt and its Session, then carries the rework note into the next
   const texts = agent.session.deriveMessages().flatMap(message => message.role === 'user'
     ? message.content.flatMap(part => part.type === 'text' ? [part.text] : []) : [])
   expect(texts.some(text => text.includes('Rework note from the member: Use the second sensor'))).toBe(true)
+  vi.spyOn(ctx.agents, 'get').mockReturnValueOnce(undefined)
+  const unattached = await controller.stopTaskAttempt({ taskId: task.page.id, actorId: owner })
+  expect(unattached.page.id).toBe(task.page.id)
+})
+
+it('refuses team creation, permission changes, and undo through a delegated member Session', async () => {
+  const { ctx, root, controller, space, workspace, owner } = await members()
+  const profile = { name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.', modelId: 'fixture/fixture',
+    toolPreset: 'workspace-write', mayOwnTasks: true }
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }([toolCallResponse('create', 'canti_team_apply', { spaceId: workspace.id, action: 'create', profile, requestId: 'delegated-create' }),
+    toolCallResponse('undo', 'canti_activity_undo', { spaceId: workspace.id, activityId: 'missing', requestId: 'delegated-undo' }),
+    textResponse('Done')])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+  const agent = ctx.agents.get(sessionId)!
+  const analyst = await space.upsertAgent({ spaceId: workspace.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: workspace.id, title: 'Measure', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Go.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, objective: 'Verify the reading', acceptanceCriteria: 'Include it' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: owner })
+  await controller.startRun({ taskPageId: task.page.id, ownerPrincipalId: analyst.id, actorId: owner, readablePageIds: [],
+    toolPreset: 'workspace-write', sessionId })
+  await expect.poll(() => adapter.requests.length).toBe(3)
+  await agent.whenIdle()
+  const errors = agent.session.snapshotEvents().flatMap(event => event.type === 'tool/result' && event.data.message.isError === true
+    ? [JSON.stringify(event.data.message.content)] : [])
+  expect(errors.join('\n')).toContain('delegated Sessions cannot create team members')
+  const note = await controller.createPage({ spaceId: workspace.id, title: 'Note', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Go.' })
+  await expect(controller.startRun({ taskPageId: note.page.id, ownerPrincipalId: analyst.id, actorId: owner, readablePageIds: [],
+    toolPreset: 'workspace-write' })).rejects.toThrow('write explicit task instructions')
+})
+
+it('stops an attempt that never opened a Session', async () => {
+  const { controller, space, workspace, owner } = await members()
+  const analyst = await space.upsertAgent({ spaceId: workspace.id, name: 'Analyst', duty: 'Measure', instructions: '',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: workspace.id, title: 'Measure', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Go.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, objective: 'Verify', acceptanceCriteria: 'Include it' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: owner })
+  await space.startRun({ taskPageId: task.page.id, ownerPrincipalId: analyst.id, actorId: owner, readablePageIds: [],
+    toolPreset: 'workspace-write', sessionId: null, hold: true })
+  const stopped = await controller.stopTaskAttempt({ taskId: task.page.id, actorId: owner })
+  expect(stopped.page.id).toBe(task.page.id)
 })

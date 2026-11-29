@@ -190,7 +190,7 @@ it('decides plan steps and pages older runs, each with its elapsed time and sess
       planItems: [item('b', 'accepted'), item('a', 'pending')],
       taskMeta: [...snapshot.taskMeta.filter(meta => meta.pageId !== value.taskId), { pageId: value.taskId, planRevision: 7, priority: null,
         revision: 1, objective: '', acceptanceCriteria: '', verificationFor: null }],
-    }) as object as Partial<Snapshot>,
+    }) as object,
     metrics: { startedSteps: 2, completedSteps: 1, tokens: 1, costUsd: 0.5,
       latestStep: { turn: 1, step: 2, startedAt: Date.parse('2026-11-27T09:59:00.000Z'), elapsedMs: 5_000 } } })
   const steps = screen.getByRole('region', { name: en['teams.milestones'] })
@@ -225,7 +225,7 @@ it('prepares a failed Work task for retry and reports a refused change', async (
     endedAt: '2026-11-27T09:01:00.000Z', phase: 'failed', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
   const { actions } = peek(value, { props: { workLayout: true, initialTab: 'execution' }, snapshot: snapshot => ({
     runs: [failed], pages: snapshot.pages.map(page => page.id === value.taskId ? { ...page, status: 'failed' } : page),
-  }) as object as Partial<Snapshot> })
+  }) as object })
   actions.transition.mockRejectedValueOnce(new Error('Another run started'))
   await click(screen.getByRole('button', { name: en['work.task.prepareRetry'] }))
   expect(actions.transition).toHaveBeenCalledWith(value.taskId, 'rework')
@@ -239,7 +239,7 @@ it('keeps the acceptance basis when manual acceptance is unavailable', async () 
   const value = await fixture()
   const submitted = { id: 'submitted-run', taskPageId: value.taskId, startedAt: '2026-11-27T09:00:00.000Z',
     endedAt: null, phase: 'submitted', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
-  const { actions } = peek(value, { snapshot: () => ({ runs: [submitted] }) as object as Partial<Snapshot> })
+  const { actions } = peek(value, { snapshot: () => ({ runs: [submitted] }) as object })
   await click(screen.getByText(en['native.manualAcceptance']))
   const basis = screen.getByRole('textbox', { name: en['run.basis'] })
   fireEvent.submit(basis.closest('form')!)
@@ -252,7 +252,7 @@ it('keeps the acceptance basis when manual acceptance is unavailable', async () 
   expect(screen.getByRole('alert').textContent).toBe(en['teams.peek.acceptanceUnavailable'])
   actions.accept.mockResolvedValueOnce(true)
   await act(async () => { fireEvent.submit(basis.closest('form')!) })
-  expect((screen.getByRole('textbox', { name: en['run.basis'] }) as HTMLInputElement).value).toBe('')
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: en['run.basis'] }).value).toBe('')
 })
 
 it('reports a refused human submission and clears the note once the Host accepts it', async () => {
@@ -277,7 +277,7 @@ it('offers member photos and an unlisted assignee, and reports store errors on e
       principals: [...snapshot.principals, { id: 'person-1', kind: 'human', displayName: 'Pat', avatar: { kind: 'image', blobId: 'photo' } }],
       members: [...snapshot.members, { principalId: 'person-1', status: 'active', role: 'editor', responsibility: '', roleDescription: '',
         collaboratorIds: [] }],
-    }) as object as Partial<Snapshot> })
+    }) as object })
   expect(screen.getByRole('alert').textContent).toBe('Feed broke')
   await click(screen.getByRole('button', { name: new RegExp(`^${en['task.assignee']}`) }))
   expect(screen.getAllByRole('menuitem').some(item => item.textContent === en['teams.none'])).toBe(true)
@@ -286,14 +286,14 @@ it('offers member photos and an unlisted assignee, and reports store errors on e
   const finished = { id: 'run-1', taskPageId: value.taskId, ownerPrincipalId: value.agent.id, startedAt: '2026-11-27T09:00:00.000Z',
     endedAt: '2026-11-27T09:01:00.000Z', phase: 'failed', sessionId: 'session-1', stageLabel: null, submissionNote: null, failure: null }
   peek(value, { props: { workLayout: true, initialTab: 'execution' }, screen: { error: 'Feed broke' },
-    snapshot: () => ({ runs: [finished] }) as object as Partial<Snapshot>,
+    snapshot: () => ({ runs: [finished] }) as object,
     metrics: { startedSteps: 1, completedSteps: 1, tokens: 2, costUsd: null, latestStep: null } })
   expect(screen.getByRole('alert').textContent).toBe('Feed broke')
   expect(screen.getByText(t('work.task.runSteps.one', { started: 1, completed: 1 }))).toBeTruthy()
   expect(screen.getByText(t('work.task.runTokens', { count: '2' }))).toBeTruthy()
   cleanup()
   peek(value, { props: { workLayout: true, initialTab: 'execution' }, screen: { error: 'Feed broke' },
-    snapshot: () => ({ runs: [finished] }) as object as Partial<Snapshot>,
+    snapshot: () => ({ runs: [finished] }) as object,
     metrics: { startedSteps: 0, completedSteps: 0, tokens: 2, costUsd: null, latestStep: null } })
   expect(screen.getByText(t('work.task.runTokens', { count: '2' }))).toBeTruthy()
   expect(screen.queryByText(t('work.task.runSteps', { started: 0, completed: 0 }))).toBeNull()
@@ -307,7 +307,7 @@ const withDirectoryAssignee = (taskId: string, status: string, runnable: boolean
   directoryAgents: [{ id: 'directory-runner', name: 'Directory runner', status, runnable }],
   pages: snapshot.pages.map(page => page.id === taskId
     ? { ...page, assigneeAgentId: 'directory-runner', ...(pageStatus === undefined ? {} : { status: pageStatus }) } : page),
-}) as object as Partial<Snapshot>
+}) as object
 
 it('starts a task held by a runnable directory agent without any refusal notice', async () => {
   const value = await fixture()
@@ -339,7 +339,7 @@ it('keeps the refusal notice away from tasks that no run can restart', async () 
   cleanup()
   const run = { id: 'run-open', taskPageId: value.taskId, ownerPrincipalId: 'directory-runner', startedAt: '2026-11-27T09:00:00.000Z',
     endedAt: null, phase: 'running', sessionId: null, stageLabel: null, submissionNote: null, failure: null }
-  peek(value, { task: directoryTask, snapshot: snapshot => ({ ...withDirectoryAssignee(value.taskId, 'paused', false, 'queued')(snapshot), runs: [run] }) as object as Partial<Snapshot> })
+  peek(value, { task: directoryTask, snapshot: snapshot => ({ ...withDirectoryAssignee(value.taskId, 'paused', false, 'queued')(snapshot), runs: [run] }) as object })
   expect(screen.queryByText(en['run.directoryAgent.paused'])).toBeNull()
 })
 
@@ -360,7 +360,7 @@ it.each([['en', en], ['zh', zh]] as const)('shows the stage of an open run and e
       assigneeSource: 'directory', failure: { code: 'OTHER', message: 'raw plain failure' } },
   ]
   peek(value, { task: directoryTask, props: { workLayout: true, initialTab: 'execution', t: text },
-    snapshot: () => ({ runs, acceptances: [{ runId: 'run-accepted', acceptedAt: '2026-11-27T09:03:30.000Z' }] }) as object as Partial<Snapshot> })
+    snapshot: () => ({ runs, acceptances: [{ runId: 'run-accepted', acceptedAt: '2026-11-27T09:03:30.000Z' }] }) as object })
   expect(screen.getByText('Drafting outline')).toBeTruthy()
   expect(screen.queryByText('Accepted stage')).toBeNull()
   expect(screen.getByText(table['run.failure.interrupted'])).toBeTruthy()

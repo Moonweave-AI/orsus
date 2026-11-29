@@ -457,7 +457,7 @@ describe('check-ins, descriptions, weights, and the first key result', () => {
     await open(scripted)
     await press(en['checkIns.post'])
     const form = dialog(en['checkIns.post'])
-    expect((form.getByLabelText(en['checkIn.confidence']) as HTMLSelectElement).value).toBe('at-risk')
+    expect(form.getByLabelText<HTMLSelectElement>(en['checkIn.confidence']).value).toBe('at-risk')
     type(form, en['checkIn.text'], '  Back on track  ')
     type(form, en['checkIn.confidence'], 'on-track')
     await save()
@@ -470,7 +470,7 @@ describe('check-ins, descriptions, weights, and the first key result', () => {
   it('defaults the confidence to on track for an unassessed goal', async () => {
     await open(checkInPort(board([withCheckIns()])))
     await press(en['checkIns.post'])
-    expect((dialog(en['checkIns.post']).getByLabelText(en['checkIn.confidence']) as HTMLSelectElement).value).toBe('on-track')
+    expect(dialog(en['checkIns.post']).getByLabelText<HTMLSelectElement>(en['checkIn.confidence']).value).toBe('on-track')
   })
 
   it('publishes a draft and deletes a check-in without a dialog', async () => {

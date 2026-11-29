@@ -185,7 +185,7 @@ test('returns the Work selection to its top level from the breadcrumb', async ({
   await expect.poll(screen, { timeout: 5000 }).toMatchObject({ status: 'ready', spaceId: f.space.id })
   await act(async () => { await ctx.uiSpaceNewProject() })
   const crumb = currentCrumbs(ctx.breadcrumbs).find(item => item.id === 'work')
-  act(() => { crumb?.select?.() })
+  act(() => { void crumb?.select?.() })
   expect(screen()).toMatchObject({ teamWorkbenches: { [JSON.stringify([f.space.id, 'owner'])]: { projectId: null, taskId: null, trash: false } } })
 }, 120_000)
 

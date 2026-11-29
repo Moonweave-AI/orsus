@@ -50,7 +50,7 @@ export function treeKeyAction(rows: readonly TreeRow[], current: number, key: st
       if (key.length !== 1 || key === ' ') return undefined
       const next = (prefix + key).toLocaleLowerCase()
       // A repeated single letter cycles through the rows that start with it.
-      const cycling = [...next].every(letter => letter === next[0])
+      const cycling = Array.from(next).every(letter => letter === next[0])
       const needle = cycling ? next.slice(0, 1) : next
       const ordered = [...rows.keys()].map(offset => (cycling ? current + 1 + offset : current + offset) % rows.length)
       const match = ordered.find(index => rows[index]?.name.toLocaleLowerCase().startsWith(needle) === true)

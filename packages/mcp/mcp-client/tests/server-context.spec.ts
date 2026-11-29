@@ -69,4 +69,22 @@ describe('MCP server context', () => {
     expect(await oauth.pending('in-flight')).toBe(true)
     expect(await oauth.pending('forged')).toBe(false)
   })
+
+  it('drives the sign-in operations of a connector page through the server store', async () => {
+    const ctx = await setup()
+    let record: { state?: string } | undefined = { state: 'in-flight' }
+    const store: McpOAuthStore = { read: async () => record, update: async () => {}, clear: async () => { record = undefined } }
+    await ctx.plugin({ apply(inner: Context) {
+      registerServerContext(inner, 'docs', {
+        resources: { request: async () => ({ resources: [] }) },
+        instructions: () => '',
+      }, { serverUrl: 'http://127.0.0.1:9/mcp', redirectUrl: 'http://127.0.0.1:9/callback', store })
+    } })
+    const oauth = ctx.mcpResources.oauth('docs')
+    expect(await oauth.status()).toEqual({ signedIn: false, refreshable: false })
+    await expect(oauth.complete({ code: 'c', state: 'forged' })).rejects.toThrow('does not match')
+    await expect(oauth.begin()).rejects.toThrow()
+    expect(await oauth.revoke()).toEqual({ revoked: false, reason: 'not signed in' })
+    expect(record).toBeUndefined()
+  })
 })

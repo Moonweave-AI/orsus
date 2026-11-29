@@ -53,7 +53,7 @@ async function fixture(extra: Partial<Props> = {}) {
     useSpace: selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())),
     renderSlot: () => null, renderFactorySlot: () => null, openPage: () => {}, openSession: () => {}, startChat: () => {},
     ...extra,
-  } as Props
+  }
   const mount = () => render(<SpacePage {...props} />)
   return { host, store, spaceId, mount, props, actions: props.actions, openFiles, release, docks }
 }
@@ -315,7 +315,7 @@ it('offers the public link controls for a prose page when the slot provides them
   const get = vi.fn(async () => ({ ok: true as const, value: { available: true, enabled: false } }))
   const { host, store, spaceId, mount } = await fixture({
     publicLinks: () => ({ get, publish: vi.fn(), scope: vi.fn() }),
-  } as Partial<Props>)
+  })
   const created = await host.space.createPage({ spaceId, title: 'Notes', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Hello' })
   await store.refresh()
   await act(async () => { await store.selectPage(created.page.id); store.show('page') })

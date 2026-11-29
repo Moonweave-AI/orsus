@@ -262,7 +262,7 @@ it('pins, relabels, and relayouts the graph from its toolbar and every roam key'
   fireEvent.click(labels)
   expect(labels.getAttribute('aria-pressed')).toBe('true')
   expect(chart.setOption.mock.lastCall?.[0]).toMatchObject({ series: [{ edgeLabel: { show: true } }] })
-  const formatter = Reflect.get(Reflect.get(chart.setOption.mock.lastCall![0], 'series')[0], 'edgeLabel').formatter as (params: { dataIndex: number }) => string
+  const formatter = (Reflect.get((Reflect.get(chart.setOption.mock.lastCall![0], 'series') as readonly object[])[0]!, 'edgeLabel') as { formatter: (params: { dataIndex: number }) => string }).formatter
   expect(formatter({ dataIndex: 9999 })).toBe('')
   fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.zoomOut'] }))
   expect(chart.dispatchAction).toHaveBeenLastCalledWith({ type: 'graphRoam', seriesId: 'project-force', zoom: 0.8, originX: 400, originY: 220 })

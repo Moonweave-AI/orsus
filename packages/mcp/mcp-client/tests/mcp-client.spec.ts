@@ -12,6 +12,7 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { PostToolDecision } from '@moonweaveai/dsh-tools'
 import { publicToolName, syncTools, type ToolBridgeOptions } from '@moonweaveai/dsh-mcp-client/src/tools.ts'
 import { createTransport } from '@moonweaveai/dsh-mcp-client/src/transport.ts'
+import { createOAuthProvider } from '@moonweaveai/dsh-mcp-client'
 import type { Config } from '@moonweaveai/dsh-mcp-client'
 
 const testToolSignal = new AbortController().signal
@@ -1134,6 +1135,16 @@ describe('createTransport', () => {
     expect(transport).toBeDefined()
     expect(transport).toHaveProperty('start')
     expect(transport).toHaveProperty('close')
+  })
+
+  it('hands an OAuth provider to the StreamableHTTPClientTransport', () => {
+    const config: Config = {
+      transport: 'streamable-http', serverName: 'srv', url: 'http://localhost:3000/mcp', headers: {},
+      toolCallTimeoutMs: 60_000, failOnStartupError: false,
+    }
+    const transport = createTransport(config, createOAuthProvider({ serverUrl: config.url, redirectUrl: 'http://localhost:3000/callback',
+      store: { read: () => Promise.resolve(undefined), update: () => Promise.resolve(), clear: () => Promise.resolve() } }))
+    expect(transport).toHaveProperty('start')
   })
 
   it('creates StreamableHTTPClientTransport for http config with headers', () => {

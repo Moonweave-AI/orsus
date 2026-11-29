@@ -215,9 +215,9 @@ describe('direct-message route', () => {
   it('charges a turn to the newest delivery of its thread, even when the host clock stepped back', async () => {
     const h = await boot()
     await h.ctx.duties.deliverDirectMessage(direct('m1'))
-    vi.spyOn(h.clock, 'now').mockReturnValue(new Date('2026-11-10T09:00:00.000Z'))
+    const stepped = vi.spyOn(h.clock, 'now').mockReturnValue(new Date('2026-11-10T09:00:00.000Z'))
     await h.ctx.duties.deliverDirectMessage(direct('m2'))
-    vi.mocked(h.clock.now).mockRestore()
+    stepped.mockRestore()
     const service = h.ctx.duties as DutyServiceImpl
     const thread = h.ctx.sessions.create(SessionId('session-chat:c1'))
     answer(thread, 1, 1, { inputTokens: 3, outputTokens: 4 })

@@ -10,7 +10,7 @@ import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
 import * as Domain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import SpaceRegistry, { pageMutationRevision } from '@moonweaveai/dsh-space'
 import { structuredPlan } from '@moonweaveai/dsh-space/types'
 import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
 import AgentRegistry from '@moonweaveai/dsh-agent'
@@ -421,6 +421,21 @@ it('creates actual task-owning profiles with a registered model and permissions 
   expect((await run('canti_team_apply', { ...input, profile: { ...profile, modelId: 'missing-provider/model' },
     requestId: 'unknown-model-profile' })).isError).toBe(true)
   expect(created).toHaveLength(1)
+})
+
+it('undoes a recorded routine operation through the owner conversation tool call', async () => {
+  const { ctx, prompt, run } = await fixture()
+  prompt()
+  const space = await ctx.spaceRegistry.createSpace('Undo scope')
+  const owner = (await ctx.spaceRegistry.inviteMember(space.id, null, 'Ada', 'owner', 'secret')).principalId
+  const captured = await ctx.spaceRegistry.createPage({ spaceId: space.id, actorId: owner, title: 'Call the dentist', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+  const activityId = await ctx.spaceRegistry.recordActivity({ spaceId: space.id, actorId: owner, action: 'capture-task',
+    pageId: captured.page.id, detail: 'Call the dentist', kind: 'routine', source: 'ui', inverse: { operation: 'page.trash',
+      input: { pageId: captured.page.id, expectedStateRevision: pageMutationRevision(ctx.spaceRegistry.getPage(captured.page.id)!) } } })
+  const undone = await run('canti_activity_undo', { spaceId: space.id, activityId, requestId: 'undo-from-conversation' })
+  expect(undone.isError).toBeFalsy()
+  expect(ctx.spaceRegistry.getPage(captured.page.id)?.lifecycle).toBe('trashed')
 })
 
 it('executes an agreed task with an empty prose body while preserving failures for explicitly selected unavailable inputs', async () => {

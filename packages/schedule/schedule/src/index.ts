@@ -663,11 +663,12 @@ export default ScheduleService
  */
 /** Validate reminder targets and copy them into the mutable form the task table stores. */
 function checkedReminder(reminder: ScheduleReminderTargets): { from: string; to: string[] } {
+  const recipients: readonly string[] = reminder.to
   const valid = typeof reminder.from === 'string' && reminder.from.trim() !== '' && Array.isArray(reminder.to)
     && reminder.to.length >= 1 && reminder.to.length <= 100 && new Set(reminder.to).size === reminder.to.length
     && reminder.to.every(member => typeof member === 'string' && member.trim() !== '')
   if (!valid) throw new ScheduleInputError('invalid_rule', 'Reminder recipients need a sender and one to one hundred distinct members.')
-  return { from: reminder.from, to: [...reminder.to] }
+  return { from: reminder.from, to: [...recipients] }
 }
 
 function formUnavailable(): RemoteError<'schedule/form-unavailable'> {

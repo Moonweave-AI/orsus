@@ -19,7 +19,7 @@ describe('sidebar places', () => {
     const places = createPlaces(storage)
     expect(places.togglePin(panel('a'))).toBe('pinned')
     expect(places.places.getSnapshot().favorites).toEqual([panel('a')])
-    expect(JSON.parse(storage.values.get(PLACES_STORAGE_KEY) ?? '{}').favorites).toHaveLength(1)
+    expect((JSON.parse(storage.values.get(PLACES_STORAGE_KEY) ?? '{}') as { favorites: unknown }).favorites).toHaveLength(1)
     expect(places.togglePin(panel('a'))).toBe('unpinned')
     for (let index = 0; index < MAX_FAVORITES; index += 1) places.togglePin(panel(`p${index}`))
     expect(places.togglePin(panel('extra'))).toBe('full')
@@ -78,7 +78,7 @@ describe('sidebar places', () => {
       const places = createPlaces(storage, host)
       await places.refresh()
       expect(places.places.getSnapshot()).toEqual({ favorites: [panel('a')], recent: [panel('b')] })
-      expect(JSON.parse(storage.values.get(PLACES_STORAGE_KEY) ?? '{}').favorites).toEqual([panel('a')])
+      expect((JSON.parse(storage.values.get(PLACES_STORAGE_KEY) ?? '{}') as { favorites: unknown }).favorites).toEqual([panel('a')])
       expect(host.save).not.toHaveBeenCalled()
     })
 

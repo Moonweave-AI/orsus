@@ -39,7 +39,7 @@ interface DockRegistration {
     id: string
     inject(): {
       hooks: { resolvedApprovals: { getSnapshot(): ReadonlyMap<SessionId, unknown> } }
-      dismiss(sessionId: SessionId): void
+      dismiss: (sessionId: SessionId) => void
     }
   }
   component: unknown

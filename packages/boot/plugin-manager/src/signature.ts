@@ -14,13 +14,15 @@ export type PublisherKeys = ReadonlyMap<string, KeyObject>
 export function importPublisherKeys(publishers: Readonly<Record<string, string>>): PublisherKeys {
   const keys = new Map<string, KeyObject>()
   for (const [id, text] of Object.entries(publishers)) {
+    let key: KeyObject
     try {
-      const key = createPublicKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'spki' })
-      if (key.asymmetricKeyType !== 'ed25519') throw new Error('not an ed25519 key')
-      keys.set(id, key)
+      key = createPublicKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'spki' })
     } catch (cause) {
-      throw new Error(`Publisher "${id}" has an unusable public key: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+      // createPublicKey fails only with an Error.
+      throw new Error(`Publisher "${id}" has an unusable public key: ${(cause as Error).message}`, { cause })
     }
+    if (key.asymmetricKeyType !== 'ed25519') throw new Error(`Publisher "${id}" has an unusable public key: not an ed25519 key`)
+    keys.set(id, key)
   }
   return keys
 }

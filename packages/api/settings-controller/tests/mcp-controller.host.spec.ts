@@ -115,7 +115,7 @@ describe('mcp Remote', () => {
   it('finishes the sign-in whose in-flight state matches a callback', async () => {
     const ctx = await boot()
     const complete = vi.fn(() => Promise.resolve())
-    ctx.mcpResources.register('plain', provider())
+    ctx.mcpResources.register('aplain', provider())
     ctx.mcpResources.register('other', provider({ oauth: oauth({ pending: () => Promise.resolve(false) }) }))
     ctx.mcpResources.register('beta', provider({ oauth: oauth({ complete }) }))
     expect(await ctx.mcpController.completeCallback('code', 'state', undefined)).toBe('beta')

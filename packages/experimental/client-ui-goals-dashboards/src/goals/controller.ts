@@ -384,6 +384,7 @@ export class GoalsController extends TypertRemoteService {
     const member = this.editor()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     const { resultId, direction } = request ?? {}
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
     if (!validId(resultId) || (direction !== 'up' && direction !== 'down')) throw invalid()
     const result = this.ctx.objectives.keyResult(KeyResultId(resultId))
     if (result === undefined) throw forbidden()

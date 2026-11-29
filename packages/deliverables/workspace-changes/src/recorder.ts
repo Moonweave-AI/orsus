@@ -146,6 +146,12 @@ export class TurnRecorder {
   private readonly points = new Map<number, RestorePointRecord>()
   /** Every turn's state in turn order, kept for the captures a restore replays. */
   private readonly turns: TurnState[] = []
+  /** Reasons of the `workspace/restore` approvals asked in this Session, by approval id. */
+  private readonly restoreAsks = new Map<string, string | undefined>()
+  /** Approvals decided `allowed-once`, by approval id. */
+  private readonly allowedOnce = new Set<string>()
+  /** Approvals that already authorized a restore, by approval id. */
+  private readonly usedApprovals = new Set<string>()
   /** Whether a top-level turn is running; a restore waits for it to end. */
   private running = false
   private readonly lifetime = new AbortController()
@@ -208,6 +214,24 @@ export class TurnRecorder {
     if (event.data.turn !== state.turn) return
     state.lastToolResultSeq = event.seq
     state.tests = testRunOf(event) ?? state.tests
+  }
+
+  /**
+   * Project the approval and restore events a restore authorization depends on.
+   * @param event - an appended `approval/asked`, `approval/decided` or `workspace/restored` event.
+   */
+  observeApproval(event: SessionEvent<'approval/asked'> | SessionEvent<'approval/decided'> | SessionEvent<'workspace/restored'>): void {
+    switch (event.type) {
+      case 'approval/asked':
+        if (event.data.toolName === 'workspace/restore') this.restoreAsks.set(event.data.id, event.data.reason)
+        break
+      case 'approval/decided':
+        if (event.data.outcome === 'allowed-once') this.allowedOnce.add(event.data.id)
+        break
+      case 'workspace/restored':
+        if (event.data.approval !== undefined) this.usedApprovals.add(event.data.approval)
+        break
+    }
   }
 
   /**
@@ -479,12 +503,9 @@ export class TurnRecorder {
    */
   private authorized(pointSeq: number, authority: WorkspaceRestoreAuthority): boolean {
     if (authority.kind === 'owner') return true
-    const events = this.session.ownEvents()
-    const asked = events.some(event => event.type === 'approval/asked' && event.data.id === authority.id
-      && event.data.toolName === 'workspace/restore' && event.data.reason === restoreApprovalReason(pointSeq))
-    const allowed = events.some(event => event.type === 'approval/decided' && event.data.id === authority.id
-      && event.data.outcome === 'allowed-once')
-    const used = events.some(event => event.type === 'workspace/restored' && event.data.approval === authority.id)
+    const asked = this.restoreAsks.get(authority.id) === restoreApprovalReason(pointSeq)
+    const allowed = this.allowedOnce.has(authority.id)
+    const used = this.usedApprovals.has(authority.id)
     return asked && allowed && !used
   }
 

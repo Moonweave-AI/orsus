@@ -346,7 +346,7 @@ describe('test runs', () => {
     const announced = session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)!
     // The last well-formed run wins; a nameless command is left out.
     expect(ctx.workspaceChanges.summary(session.id, announced.seq)!.tests)
-      .toEqual({ passed: 1, failed: 0, skipped: 0, seq: expect.any(Number) })
+      .toEqual({ passed: 1, failed: 0, skipped: 0, seq: expect.any(Number) as number })
     expect(published.seq).toBeLessThan(ctx.workspaceChanges.summary(session.id, announced.seq)!.tests!.seq)
   })
 

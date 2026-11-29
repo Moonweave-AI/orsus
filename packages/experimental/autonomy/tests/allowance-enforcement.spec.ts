@@ -91,7 +91,7 @@ function decidedEvents(agent: Agent): Record<string, unknown>[] {
   const events: Record<string, unknown>[] = []
   for (let seq = 0; seq < agent.session.seq; seq += 1) {
     const event = agent.session.eventAt(SessionSeq(seq))
-    if (event?.type === 'approval/decided') events.push(event.data as Record<string, unknown>)
+    if (event?.type === 'approval/decided') events.push(event.data)
   }
   return events
 }

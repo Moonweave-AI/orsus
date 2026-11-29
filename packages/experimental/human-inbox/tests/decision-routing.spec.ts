@@ -127,11 +127,11 @@ it('keeps stored recipients and logs when routing cannot store them', async () =
   const warnings: string[] = []
   vi.spyOn(Object.getPrototypeOf(h.ctx.logger) as typeof h.ctx.logger, 'warn')
     .mockImplementation((message: unknown) => { warnings.push(String(message)) })
-  vi.spyOn(h.ctx.humanInbox as HumanInboxProvider, 'reroute').mockRejectedValue(new Error('disk full'))
+  const failing = vi.spyOn(h.ctx.humanInbox as HumanInboxProvider, 'reroute').mockRejectedValue(new Error('disk full'))
   await h.space.setMember(h.work.id, bob, 'owner')
   await vi.waitFor(() => { expect(warnings.join(' ')).toContain('after an ownership change failed: Error: disk full') })
   // A failing router rejects the first pass over stored items, which registration reports.
-  vi.mocked((h.ctx.humanInbox as HumanInboxProvider).reroute).mockRestore()
+  failing.mockRestore()
   const release = h.ctx.humanInbox.registerRecipientRouter(() => { throw new Error('router broke') })
   await vi.waitFor(() => {
     expect(warnings.join(' ')).toContain('adding recipients to stored open decisions failed: Error: router broke')

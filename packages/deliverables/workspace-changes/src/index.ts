@@ -157,7 +157,9 @@ export function apply(ctx: Context, config: Config): void {
       return
     }
     if (event.type === 'tool/result') recorders.get(session)?.observe(event)
-    else if (event.type === 'turn/end') recorders.get(session)?.end(event.data.turn)
+    else if (event.type === 'approval/asked' || event.type === 'approval/decided' || event.type === 'workspace/restored') {
+      recorders.get(session)?.observeApproval(event)
+    } else if (event.type === 'turn/end') recorders.get(session)?.end(event.data.turn)
   })
   ctx.on('session/disposed', (session) => { void forget(session) })
   ctx.on('agent/turn-stopping', async ({ agent, turn }) => {

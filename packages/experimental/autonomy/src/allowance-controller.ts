@@ -30,6 +30,7 @@ export class AllowanceController extends TypertRemoteService {
     super(ctx, 'autonomyAllowanceController', { namespace: 'autonomyAllowance' })
   }
 
+  /* oxlint-disable typescript/require-await -- async turns synchronous authorization failures into rejections */
   /**
    * List the allowances of the caller's Space, newest first.
    * @param request - optional agent and ended-allowance selection.
@@ -44,6 +45,7 @@ export class AllowanceController extends TypertRemoteService {
     return this.ctx.autonomyAllowances.list({ residentId: resident, includeEnded: request.includeEnded })
       .flatMap(record => this.view(record, member))
   }
+  /* oxlint-enable typescript/require-await */
 
   /**
    * Revoke one allowance of the caller's Space. Revoking an already revoked allowance returns it unchanged.

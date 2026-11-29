@@ -256,7 +256,7 @@ it('lists saved versions on demand and reports history problems', () => {
 })
 
 it('previews Markdown and opens its content references inside the app', async () => {
-  const link = contentReferenceLink({ type: 'session', sessionId: 'session-1' as never })
+  const link = contentReferenceLink({ type: 'session', sessionId: 'session-1' })
   const body = `[Source](${link}) and [Web](https://example.test/x)`
   const f = mountView([tab('a.md', {}, body, 'text/markdown')])
   const source = await screen.findByRole('link', { name: 'Source' })

@@ -75,6 +75,7 @@ describe('MCP OAuth callback route', () => {
   })
 
   it('reports a non-Error failure', async () => {
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A non-Error rejection reason is the case under test.
     const { call } = await boot(() => Promise.reject('plain'))
     expect(await (await call('code=c&state=in-flight')).text()).toContain('plain')
   })

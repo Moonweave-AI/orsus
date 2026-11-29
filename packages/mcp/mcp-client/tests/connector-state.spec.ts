@@ -8,24 +8,25 @@ import SystemPrompt from '@moonweaveai/dsh-system-prompt'
 import ToolRuntime from '@moonweaveai/dsh-tools'
 import type { Config } from '@moonweaveai/dsh-mcp-client'
 
-const { mockConnect, mockClose, mockListTools, MockClient, instances, caps } = vi.hoisted(() => {
+const { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era } = vi.hoisted(() => {
   const mockConnect = vi.fn<(transport?: unknown, options?: unknown) => Promise<void>>()
   const mockClose = vi.fn<() => Promise<void>>()
   const mockListTools = vi.fn<(_params?: Record<string, unknown>) => Promise<unknown>>()
   const caps: { value: unknown } = { value: { tools: {} } }
+  const era: { value: string | undefined } = { value: 'legacy' }
   class MockClient {
     transport: object | undefined = {}
     onclose: (() => void) | undefined
     connect = mockConnect
     close = mockClose
     getServerCapabilities = () => caps.value
-    getProtocolEra = () => 'legacy'
+    getProtocolEra = (): string | undefined => era.value
     getInstructions(): string | undefined { return undefined }
     listTools = mockListTools
     constructor() { instances.push(this) }
   }
   const instances: MockClient[] = []
-  return { mockConnect, mockClose, mockListTools, MockClient, instances, caps }
+  return { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era }
 })
 
 vi.mock('@modelcontextprotocol/client', async importOriginal => ({
@@ -185,6 +186,12 @@ describe('testMcpServer', () => {
     caps.value = { tools: {} }
     mockListTools.mockResolvedValue({ tools: [{ name: 'bare', inputSchema: { type: 'object' } }] })
     expect(await testMcpServer(stdio())).toMatchObject({ tools: [{ name: 'bare' }] })
+  })
+
+  it('reports an unknown protocol era when the server has not settled one', async () => {
+    era.value = undefined
+    expect(await testMcpServer(stdio())).toMatchObject({ ok: true, protocolEra: 'unknown' })
+    era.value = 'legacy'
   })
 
   it('reports a connection failure and a non-Error rejection without rejecting', async () => {

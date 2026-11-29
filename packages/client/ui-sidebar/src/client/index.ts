@@ -153,9 +153,9 @@ export function apply(ctx: ClientContext): void {
   const placesProps = (): SidebarPlacesInjected => ({
     openPlace: selectPanel,
     activePlace,
-    togglePin: placesController.togglePin,
-    unpin: placesController.unpin,
-    clearRecent: placesController.clearRecent,
+    togglePin: place => placesController.togglePin(place),
+    unpin: (panel) => { placesController.unpin(panel) },
+    clearRecent: () => { placesController.clearRecent() },
     hooks: { places: placesController.places, panels, panelInfo: ctx.layout.panelInfo },
   })
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({

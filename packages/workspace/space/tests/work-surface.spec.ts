@@ -263,7 +263,7 @@ it('merges audit rows, attempts, and comments into one task activity and summari
     { pageId: output.page.id, revisionId: next.id, title: 'Report', added: 2, removed: 1, binary: false },
     { pageId: binary.page.id, revisionId: binary.revision.id, title: 'Data', added: 0, removed: 0, binary: true }])
   expect(registry.taskOutcomeFacts(work.id, owner).runId).toBe(run.id)
-  expect(registry.taskOutcomeFacts((await task('Idle')).id, owner)).toEqual({ taskId: expect.any(String), runId: null, outputs: [],
+  expect(registry.taskOutcomeFacts((await task('Idle')).id, owner)).toEqual({ taskId: expect.any(String) as string, runId: null, outputs: [],
     checks: { total: 0, byCode: [], latest: null } })
 
   await registry.addComment({ pageId: work.id, revisionId: registry.getPage(work.id)!.headRevisionId, authorId: owner,
@@ -400,9 +400,9 @@ it('requires the Space project role to author projects and keeps guests out', as
   const { registry, space, owner, member, guest } = await fixture()
   registry.assertMayAuthorProjects(space.id, member)
   registry.assertMayAuthorProjects(space.id, owner)
-  expect(() => registry.assertMayAuthorProjects(space.id, guest)).toThrow('member role')
-  expect(() => registry.assertMayAuthorProjects(space.id, 'stranger')).toThrow('not a member')
+  expect(() => { registry.assertMayAuthorProjects(space.id, guest) }).toThrow('member role')
+  expect(() => { registry.assertMayAuthorProjects(space.id, 'stranger') }).toThrow('not a member')
   await registry.updateSettings(space.id, registry.getSpace(space.id)!.settings.revision, { projectMinRole: 'admin' })
-  expect(() => registry.assertMayAuthorProjects(space.id, member)).toThrow('admin role')
+  expect(() => { registry.assertMayAuthorProjects(space.id, member) }).toThrow('admin role')
   registry.assertMayAuthorProjects(space.id, owner)
 })

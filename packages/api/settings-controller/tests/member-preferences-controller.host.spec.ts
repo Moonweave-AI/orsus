@@ -45,6 +45,7 @@ describe('memberPreferences Remote', () => {
   it('rethrows unexpected failures unchanged and reports an absent service', async () => {
     const absent = await boot(false)
     expect(() => absent.get()).toThrow('member-preferences service is absent')
+    await expect(absent.update({}, undefined)).rejects.toMatchObject({ code: 'gateway/internal' })
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(MemberPreferencesController)

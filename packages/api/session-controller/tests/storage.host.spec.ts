@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
 import { SessionAlreadyOwnedError, SessionPersistenceRevision } from '@moonweaveai/dsh-session-persistence'
 import type { SessionPersistenceSnapshot } from '@moonweaveai/dsh-session-persistence'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
@@ -13,7 +13,7 @@ const id = (value: string): SessionId => SessionId(value)
 const signal = (): AbortSignal => new AbortController().signal
 
 const snapshot = (name: string, extra: Partial<SessionPersistenceSnapshot> = {}, createdAt = 1000): SessionPersistenceSnapshot => ({
-  header: { version: 1, id: id(name), createdAt, isSeeded: false, delegationDepth: 0 } as SessionPersistenceSnapshot['header'],
+  header: { version: SESSION_FORMAT_VERSION, id: id(name), createdAt, isSeeded: false, delegationDepth: 0 },
   revision: SessionPersistenceRevision(`rev:${name}`),
   ...extra,
 })
@@ -102,6 +102,11 @@ describe('SessionStorage.prune selection', () => {
     expect(fx.discard).not.toHaveBeenCalled()
   })
 
+  it('counts a selected Session without a stored log as zero bytes', async () => {
+    const result = await fixture({ items, stored: stored.filter(row => row.header.id !== id('old')) }).storage.prune({ olderThanDays: 30, dryRun: true }, false, signal())
+    expect(result).toMatchObject({ sessions: 9, bytes: 50 })
+  })
+
   it('selects nothing inside the idle window', async () => {
     const result = await fixture({ items, stored }).storage.prune({ olderThanDays: 400, dryRun: true }, false, signal())
     expect(result).toMatchObject({ sessions: 0, bytes: 0 })
@@ -128,8 +133,8 @@ describe('SessionStorage.prune removal', () => {
     const fx = fixture({ items, stored })
     const result = await fx.storage.prune({ olderThanDays: 30, dryRun: false, expectedSessions: 2 }, true, signal())
     expect(result).toEqual({ dryRun: false, cutoff: NOW - 30 * DAY, sessions: 2, bytes: 10, removed: 2 })
-    expect(fx.discard.mock.calls.map(call => call[0])).toEqual([id('a'), id('b')])
-    expect(fx.unarchive.mock.calls.map(call => call[0])).toEqual([id('a'), id('b')])
+    expect(fx.discard.mock.calls.map((call: unknown[]) => call[0])).toEqual([id('a'), id('b')])
+    expect(fx.unarchive.mock.calls.map((call: unknown[]) => call[0])).toEqual([id('a'), id('b')])
   })
 
   it('refuses a removal that is not an owner call, lacks the preview count, or no longer matches it', async () => {
@@ -153,7 +158,7 @@ describe('SessionStorage.prune removal', () => {
     })
     const result = await fx.storage.prune({ olderThanDays: 30, dryRun: false, expectedSessions: 2 }, true, signal())
     expect(result.removed).toBe(0)
-    expect(fx.unarchive.mock.calls.map(call => call[0])).toEqual([id('b')])
+    expect(fx.unarchive.mock.calls.map((call: unknown[]) => call[0])).toEqual([id('b')])
   })
 
   it('stops on an unexpected failure and reports how many were removed first', async () => {

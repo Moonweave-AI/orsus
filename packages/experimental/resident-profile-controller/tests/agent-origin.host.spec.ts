@@ -86,7 +86,7 @@ describe('agent origin', () => {
     const { host, parent, lifecycle } = await creator()
     const created = await lifecycle.create(parent, child())
     const { roleId } = await host.vacantRole()
-    await host.ctx.org.assignVacant(roleId as never, { kind: 'agent', resident: ResidentId(created.residentId) })
+    await host.ctx.org.assignVacant(roleId, { kind: 'agent', resident: ResidentId(created.residentId) })
     await host.clock.advance(1_000)
     await expect(lifecycle.retire(parent, parent)).rejects.toMatchObject({ code: 'resident-profile/forbidden' })
     const retired = await lifecycle.retire(parent, created.residentId)

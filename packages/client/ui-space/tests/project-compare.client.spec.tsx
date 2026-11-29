@@ -61,7 +61,7 @@ describe('ProjectCompare', () => {
     const file = tab('a.txt', 'same')
     const { rerender } = render(<ProjectCompare tab={file} others={{ a: file }} t={t} onClose={() => {}} />)
     expect(screen.getByRole('status').textContent).toBe(t('files.compare.same'))
-    expect([...(screen.getByLabelText(t('files.compare.against')) as HTMLSelectElement).options].map(option => option.textContent))
+    expect([...screen.getByLabelText<HTMLSelectElement>(t('files.compare.against')).options].map(option => option.textContent))
       .toEqual([t('files.compare.saved')])
     const big = tab('big.txt', 'x\n'.repeat(DIFF_MAX_LINES))
     rerender(<ProjectCompare tab={big} others={{ big }} t={t} onClose={() => {}} />)

@@ -425,7 +425,7 @@ describe('Goals check-ins', () => {
   const scout = { kind: 'agent', resident: ResidentId('scout') } as const
   const open = (extra: Partial<Objective> = {}): Objective => ({
     ...hostNode().objective, owner: ada, state: 'active', participants: [scout, { kind: 'human', principal: 'bo' }], ...extra,
-  }) as Objective
+  })
   const row = (id: string, author: ObjectiveCheckIn['author'], draft = false): ObjectiveCheckIn => ({
     id: id as never, objectiveId: hostNode().objective.id, author, text: `text ${id}`, confidence: 'at-risk', at: 5,
     ...(draft ? { draft: true as const } : {}),
@@ -659,7 +659,7 @@ describe('Goals delete', () => {
     expect(removeKeyResult.mock.invocationCallOrder[0]).toBeLessThan(removeObjective.mock.invocationCallOrder[0]!)
     removeKeyResult.mockClear()
     removeObjective.mockClear()
-    objectives.mockReturnValue([{ ...root.objective, id: 'sub' as never, parent: root.objective.id } as Objective])
+    objectives.mockReturnValue([{ ...root.objective, id: 'sub' as never, parent: root.objective.id }])
     await expect(controller.removeObjective({ objectiveId: root.objective.id }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
     expect(removeKeyResult).not.toHaveBeenCalled()
     expect(removeObjective).not.toHaveBeenCalled()

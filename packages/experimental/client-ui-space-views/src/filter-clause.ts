@@ -15,7 +15,7 @@ export function parseClause(clause: unknown): FilterClause[] {
   const { property, equals, in: any } = clause as Record<string, unknown>
   if (typeof property !== 'string') return []
   if (typeof equals === 'string') return [{ property, equals }]
-  if (Array.isArray(any) && any.length > 0 && any.every(entry => typeof entry === 'string')) return [{ property, in: any as string[] }]
+  if (Array.isArray(any) && any.length > 0 && any.every(entry => typeof entry === 'string')) return [{ property, in: any }]
   return []
 }
 

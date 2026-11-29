@@ -75,7 +75,7 @@ export interface AllowanceRecord {
   /** Epoch milliseconds when a member revoked it. */
   readonly revokedAt?: number | undefined
   /** Member who revoked it, or `system` when an agent's retirement revoked it. */
-  readonly revokedBy?: PrincipalId | 'system' | undefined
+  readonly revokedBy?: PrincipalId | undefined
   /** Epoch milliseconds when the expiry sweep recorded the expiry. */
   readonly expiredAt?: number | undefined
 }

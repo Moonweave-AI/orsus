@@ -2,7 +2,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
@@ -18,8 +18,29 @@ import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import SpaceController, { type Config } from '../src/index.ts'
 
+const faults = vi.hoisted(() => ({ rename: undefined as Error | undefined, platform: undefined as NodeJS.Platform | undefined }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    rename: async (from: string, to: string) => {
+      if (faults.rename !== undefined) throw faults.rename
+      await actual.rename(from, to)
+    },
+  }
+})
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>()
+  return { ...actual, platform: () => faults.platform ?? actual.platform() }
+})
+
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
+  faults.rename = undefined
+  faults.platform = undefined
+  vi.restoreAllMocks()
   for (const { ctx, root } of resources.splice(0)) {
     await ctx.fiber.dispose()
     await rm(root, { recursive: true, force: true })
@@ -113,7 +134,7 @@ it('lists Spaces with member counts and refuses a duplicate Space name', async (
   const created = (await controller.createSpace({ title: 'Team' })).space
   await space.setMember(created.id, 'alice', 'owner')
   await space.setMember(created.id, 'bob', 'member')
-  expect((await controller.listSpaces({ actorId: null })).memberCounts).toEqual({ [created.id]: 2 })
+  expect((controller.listSpaces({ actorId: null })).memberCounts).toEqual({ [created.id]: 2 })
   await expect(controller.createSpace({ title: 'team' })).rejects.toMatchObject({ code: 'space/duplicate-name' })
 })
 
@@ -126,6 +147,9 @@ it('purges trash after the configured retention', async () => {
   const day = 24 * 60 * 60 * 1000
   expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 2 * day).toISOString() })).toEqual({ purged: 0 })
   expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 4 * day).toISOString() })).toEqual({ purged: 1 })
+  const second = await space.createPage({ spaceId: created.id, title: 'Newer', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+  await space.trashPage(second.page.id)
+  expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at).toISOString(), all: true })).toEqual({ purged: 1 })
 })
 
 it('runs access requests, templates and block authors through the Remotes', async () => {
@@ -135,11 +159,11 @@ it('runs access requests, templates and block authors through the Remotes', asyn
   const page = await space.createPage({ spaceId: created.id, title: 'Plan', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '', actorId: 'alice' })
   const updated = await controller.updatePage({ pageId: page.page.id, expectedHeadId: page.revision.id, actorId: 'alice', aclMode: 'restrict', template: true })
   expect(updated.page?.template).toBe(true)
-  expect((await controller.listTemplates({ spaceId: created.id, actorId: 'alice' })).pages.map(row => row.title)).toEqual(['Plan'])
-  expect((await controller.listTemplates({ spaceId: created.id, actorId: 'bob' })).pages).toEqual([])
+  expect((controller.listTemplates({ spaceId: created.id, actorId: 'alice' })).pages.map(row => row.title)).toEqual(['Plan'])
+  expect((controller.listTemplates({ spaceId: created.id, actorId: 'bob' })).pages).toEqual([])
   const asked = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'read', note: 'please' })
   expect(JSON.stringify(asked)).not.toContain('Plan')
-  expect((await controller.listAccessRequests({ spaceId: created.id, actorId: 'alice' })).requests[0]).toMatchObject({ pageTitle: 'Plan', note: 'please' })
+  expect((controller.listAccessRequests({ spaceId: created.id, actorId: 'alice' })).requests[0]).toMatchObject({ pageTitle: 'Plan', note: 'please' })
   const withdrawn = await controller.withdrawAccessRequest({ requestId: asked.request.id, actorId: 'bob' })
   expect(withdrawn.request.state).toBe('withdrawn')
   const again = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'comment' })
@@ -150,5 +174,47 @@ it('runs access requests, templates and block authors through the Remotes', asyn
   expect(decidedAt.request.state).toBe('denied')
   const edited = await space.editBlocks(page.page.id, space.getPage(page.page.id)!.headRevisionId, [{ id: 'p', type: 'paragraph', text: 'hello' }], 'alice')
   expect(edited.blocks).toHaveLength(1)
-  expect((await controller.pageBlockAuthors({ pageId: page.page.id, actorId: 'alice' })).authors).toEqual([{ blockId: 'p', authorId: 'alice', revisionId: edited.id }])
+  expect((controller.pageBlockAuthors({ pageId: page.page.id, actorId: 'alice' })).authors).toEqual([{ blockId: 'p', authorId: 'alice', revisionId: edited.id }])
+})
+
+it('refuses a base64 upload that decodes past the limit although its encoded length fits the bound', async () => {
+  const f = await linked({ maxUploadBytes: 4 })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/six.bin', data: Buffer.alloc(6).toString('base64') }))
+    .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large', limit: 4 } })
+})
+
+it('reports a rename across volumes, a failed trash move and a host without a trash', async () => {
+  const trash = await mkdtemp(join(tmpdir(), 'cantilune-trash-'))
+  const f = await linked({ projectTrashDirectory: trash })
+  faults.rename = Object.assign(new Error('EXDEV'), { code: 'EXDEV', syscall: 'rename' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs', to: 'moved' }))
+    .rejects.toMatchObject({ code: 'space-project/cross-device' })
+  faults.rename = Object.assign(new Error('EIO'), { code: 'EIO', syscall: 'rename' })
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' }))
+    .rejects.toMatchObject({ code: 'space-project/move-failed' })
+  await rm(trash, { recursive: true, force: true })
+
+  faults.rename = undefined
+  faults.platform = 'win32'
+  const bare = await linked()
+  await expect(bare.controller.deleteProjectPath({ ...bare.request, relativePath: 'docs' }))
+    .rejects.toMatchObject({ code: 'space-project/trash-unavailable' })
+})
+
+it('stops a rename or delete when the grant changes the linked folder before the move', async () => {
+  const f = await linked({ projectTrashDirectory: await mkdtemp(join(tmpdir(), 'cantilune-trash-')) })
+  const prototype = Object.getPrototypeOf(f.controller) as { authorizedProjectRoot: (request: object) => string }
+  const original = prototype.authorizedProjectRoot
+  let calls = 0
+  // Each remote resolves the root once up front and once more immediately before the move; the second answer differs.
+  vi.spyOn(prototype, 'authorizedProjectRoot').mockImplementation(function (this: unknown, request: object) {
+    const root = original.call(this, request)
+    calls += 1
+    return calls % 2 === 0 ? join(root, 'elsewhere') : root
+  })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'docs/b.md' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs/a.md' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  expect(await readFile(join(f.folder, 'docs', 'a.md'), 'utf8')).toBe('alpha')
 })

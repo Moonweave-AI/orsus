@@ -200,7 +200,7 @@ describe('list and sweep', () => {
     host.ctx.on('autonomy/allowance-changed', (change) => { changes.push(change) })
 
     await host.clock.advance(HOUR + 10_000)
-    expect(allowances.get(hour.id)).toMatchObject({ expiredAt: expect.any(Number) })
+    expect(allowances.get(hour.id)).toMatchObject({ expiredAt: expect.any(Number) as number })
     expect(allowances.statusOf(allowances.get(hour.id)!)).toBe('expired')
     expect(changes.filter(change => change.kind === 'expired')).toHaveLength(1)
     await host.clock.advance(60_000)
