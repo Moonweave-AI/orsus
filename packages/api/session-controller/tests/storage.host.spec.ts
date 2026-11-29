@@ -102,6 +102,11 @@ describe('SessionStorage.prune selection', () => {
     expect(fx.discard).not.toHaveBeenCalled()
   })
 
+  it('counts a selected Session without a stored log as zero bytes', async () => {
+    const result = await fixture({ items, stored: stored.filter(row => row.header.id !== id('old')) }).storage.prune({ olderThanDays: 30, dryRun: true }, false, signal())
+    expect(result).toMatchObject({ sessions: 9, bytes: 50 })
+  })
+
   it('selects nothing inside the idle window', async () => {
     const result = await fixture({ items, stored }).storage.prune({ olderThanDays: 400, dryRun: true }, false, signal())
     expect(result).toMatchObject({ sessions: 0, bytes: 0 })

@@ -184,11 +184,18 @@ describe('Session side chat', () => {
     const parent = await harness.create(sid('parent'), { provider: 'mock', model: 'mock' })
     parent.followup(prompt('main question'))
     await parent.whenIdle()
+    const removed: string[] = []
+    ctx.on('api-session/removed' as never, ((sessionId: string) => { removed.push(sessionId) }) as never)
+    // A teardown notice that arrives while the side chat is still being created must stay hidden too.
+    ctx.on('session/created', (session) => {
+      if (session.id.startsWith('side-chat-')) ctx.emit('session/disposed', session)
+    })
     const open = await controller.sideChat({ sessionId: sid('parent'), text: 'hi' }, signal())
     const { agents } = ctx
     expect(agents.get(sid(open.sideChatId))).toBeDefined()
     await ctx.fiber.dispose()
     expect(agents.get(sid(open.sideChatId))).toBeUndefined()
+    expect(removed).not.toContain(open.sideChatId)
   })
 })
 

@@ -300,4 +300,22 @@ describe('SessionController facade', () => {
     await disposal
     await expect(waiting).resolves.toMatchObject({ done: true })
   })
+
+  it('exposes stored Session usage and the prune preview through the persistence backend', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    const sessionId = SessionId('stored-session')
+    const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 7, cwd: '/workspace', isSeeded: false }
+    ctx.provide('sessionPersistence', testSessionPersistence(ctx, { list: () => Promise.resolve([header]) }) as never)
+    ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [], pinnedSessionIds: [] } as never)
+    const controller = createSessionTestController(ctx, defaults)
+    const signal = new AbortController().signal
+    try {
+      await expect(controller.storageUsage({}, signal)).resolves.toMatchObject({ sessions: 1, oldestCreatedAt: 7 })
+      await expect(controller.prune({ olderThanDays: 1, dryRun: true }, signal)).resolves.toMatchObject({ dryRun: true, removed: 0 })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })
