@@ -12,6 +12,7 @@ import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { WorkspaceId } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { PinResult, Place, Places } from '../places.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -131,6 +132,30 @@ export interface SidebarCommandOwnerProps extends SidebarSettingsOwnerProps {
 export interface SidebarFooterActionOwnerProps {
   /** Whether the sidebar renders wide content. */
   wide: boolean
+}
+
+/** Registrant-private injected share of the Favorites and Recent sections. */
+export type SidebarPlacesInjected = {
+  /** Open the global panel of a pinned or recent place. */
+  openPlace: (panel: MainPanelId) => void
+  /**
+   * Describe the active panel as a pinnable place.
+   * @param panel - active panel id, or null when the Conversation is shown.
+   * @returns the place, or undefined when nothing pinnable is active.
+   */
+  activePlace: (panel: MainPanelId | null) => Place | undefined
+  /** Pin the place, or unpin it when already pinned. */
+  togglePin: (place: Place) => PinResult
+  /** Remove a pinned place. */
+  unpin: (panel: MainPanelId) => void
+  /** Empty Recent. */
+  clearRecent: () => void
+  /** Private reactive sources bound to framework selector hooks. */
+  hooks: {
+    places: ObservableSnapshot<Places>
+    panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
+    panelInfo: ObservableSnapshot<{ readonly activePanelId: MainPanelId | null }>
+  }
 }
 
 /**

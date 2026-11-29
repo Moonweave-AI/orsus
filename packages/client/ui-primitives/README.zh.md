@@ -49,6 +49,11 @@ kind: "package-library"
 | 导出 | 是什么 |
 |---|---|
 | `Button` | 可点击操作；`variant` 选择 `primary`、`ghost`、`outline` 或 `toolbar`。ref 指向原生按钮，供焦点控制与浮层锚定使用。 |
+| `Dialog`、`ConfirmDialog` | 基于 `Modal` 的唯一模态表单对话框：固定页眉、可滚动正文和固定页脚，仅在内容被遮挡时才在对应边缘显示细线。`size` 为 `sm` 440、`md` 560 或 `lg` 680（也接受 `wide` 和像素 `width`）。对话框无改动时，Escape、遮罩和关闭按钮直接关闭；设置 `dirty` 后改为打开本地化的 `discard` 提示。Cmd/Ctrl+Enter 调用 `onSubmit`，焦点先落在 `data-autofocus`，否则落在正文第一个输入框。`steps` 显示步骤条，`tabs` 显示下划线标签，`head` 替换标题区，`onFiles` 接收拖入的文件，`static` 将卡片内联渲染。`ConfirmDialog` 是实心危险按钮的唯一位置，焦点从取消开始。 |
+| `CreateDialog` | Linear 风格的创建表单：上下文标签、无边框标题与描述、一行 `PropertyPill` 控件，以及带可选“连续创建”开关、取消和带 Cmd+Enter 提示的主操作的页脚。 |
+| `SettingsDialog`、`SettingRow` | 设置与配置对话框：可就地编辑的名称、`SettingRow`（左侧标签与说明，右侧控件，宽度低于 520px 时上下堆叠）、可选标签页与页脚，以及最后一个无边框的 `danger` 区，其操作使用 `danger-text` 按钮。设置就地保存。 |
+| `PropertyPill` | 创建对话框中 26px 的描边属性控件；值为空时显示占位文字，ref 可作为菜单锚点。 |
+| `QuietField`、`QuietArea` | 无边框填充文本框：静止时为字段底色，聚焦时显示强调色外环。`QuietArea` 最多增长到 `maxRows` 行；`bare` 去掉填充。 |
 | `Switch` | 36×20 的双态开关。关闭态滑块读取 `--dsw-alias-switch-thumb`，在两种主题下均保持亮色；开启态滑块与品牌色轨道形成对比。禁用控件使用半透明样式。`label` 必填，控件不可能在没有名称的情况下发布。 |
 | `SegmentedControl` | 两段或更多等宽分段加一个滑动指示块的 tablist，用于在几种模式间切换一张卡片或面板；选中项由调用方持有，`label` 为列表命名。`id` 派生每个 tab 的 id（`<id>-<value>`）及其控制的面板 id（`<id>-<value>-panel`），面板由调用方渲染并用 `aria-labelledby` 指回 tab；分段可 `disabled` 并带 `title`，控件级 `disabled` 在当前面板有进行中的操作时锁住全部分段。 |
 | `Checkbox` | 带标签的原生复选框，支持受控状态、键盘交互和禁用样式；调用方提供本地化的 `label` 文本。 |
