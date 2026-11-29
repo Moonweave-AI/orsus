@@ -1,0 +1,186 @@
+/* Dialog: raised r14 card, no inner border. The body scrolls between a fixed header and footer; a hairline
+ * shows on each only while content is hidden behind it (data-edge). Overrides Modal's card width and padding. */
+.dialog[role='dialog'] {
+  display: flex;
+  width: min(var(--dialog-width, 440px), calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  border-radius: 14px;
+}
+
+.dialog[data-static] {
+  position: relative;
+  flex-direction: column;
+  max-height: none;
+  overflow: hidden;
+  background: var(--dsx-raised);
+  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
+  animation: none;
+}
+
+.card {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 16px 12px 20px;
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.header[data-edge] {
+  box-shadow: 0 1px 0 var(--dsx-hairline);
+}
+
+.heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--dsw-alias-label-primary);
+}
+
+.description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.close:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 20px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  box-shadow: 0 -1px 0 transparent;
+  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.footer[data-edge] {
+  box-shadow: 0 -1px 0 var(--dsx-hairline);
+}
+
+.steps {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  margin: 0;
+  padding: 0 20px 8px;
+  list-style: none;
+  font: var(--dsx-type-meta);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.steps li[data-state='current'] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.stepNumber {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--dsw-field);
+  font-size: 11px;
+}
+
+.steps li[data-state='current'] .stepNumber {
+  background: var(--dsw-alias-state-business-primary);
+  color: #ffffff;
+}
+
+.tabs {
+  flex: none;
+  padding: 0 20px;
+}
+
+.confirm .header {
+  padding-bottom: 4px;
+}
+
+.confirm .body {
+  padding-bottom: 8px;
+}
+
+.consequence {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.drop {
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsx-raised));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+  color: var(--dsw-alias-accent-text);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
