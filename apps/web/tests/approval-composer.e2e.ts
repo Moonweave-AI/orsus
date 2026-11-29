@@ -70,9 +70,9 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
     await input.fill('')
 
     await page.locator('[aria-label^="Access mode"]').click()
-    await page.getByRole('menuitem', { name: 'Read Only' }).click()
+    await page.getByRole('menuitem', { name: 'Ask first' }).click()
     await expect.poll(
-      () => page.locator('[aria-label="Access mode, current: Read Only"]').count(),
+      () => page.locator('[aria-label="Access mode, current: Ask first"]').count(),
       { timeout: 15_000 },
     ).toBe(1)
 

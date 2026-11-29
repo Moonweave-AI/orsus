@@ -8,7 +8,7 @@
   - button "Open configuration file"
   - button "Close"
   - text: Permission Choose the default permission mode for new sessions
-  - button "Workspace Write"
+  - button "Auto-accept edits"
   - text: Language
   - button "English"
   - text: Appearance

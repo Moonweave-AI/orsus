@@ -27,8 +27,8 @@ const PRESET_LABEL_KEYS = new Map<string, PermissionPresetLabelKey>([
 
 /** Default English labels, also used to recognize previously formatted catalog names. */
 export const permissionPresetDefaultLabels: Readonly<Record<PermissionPresetLabelKey, string>> = {
-  'preset.readOnly': 'Read Only',
-  'preset.workspaceWrite': 'Workspace Write',
+  'preset.readOnly': 'Ask first',
+  'preset.workspaceWrite': 'Auto-accept edits',
   'preset.fullAccess': 'Full access',
 }
 

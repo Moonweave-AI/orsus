@@ -82,7 +82,7 @@ The system-prompt contribution `approval:policy` states the complete current mea
 
 ### Audit
 
-`request()` appends `approval/asked` with the request identity and tool, then `approval/decided` with the closed outcome; the exact appended fields live in [`src/index.ts`](src/index.ts). Both are log-only.
+`request()` appends `approval/asked` with the request identity and tool, then `approval/decided` with the closed outcome; the exact appended fields live in [`src/index.ts`](src/index.ts). `approval/decided` also carries optional ignorable `by` (the deciding principal) and `source` (`user`, `policy`, `allowance`, or `autonomy`) when the answerer reports them; readers treat their absence as unknown. Both events are log-only.
 
 </details>
 
