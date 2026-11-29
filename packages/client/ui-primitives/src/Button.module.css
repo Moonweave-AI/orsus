@@ -152,6 +152,31 @@ body[data-ds-dark-theme] .primary:active:not(:disabled) {
   background: var(--dsw-alias-button-tool-bar-hover);
 }
 
+.kbd {
+  margin-inline-start: 2px;
+  font: var(--dsx-type-meta);
+  opacity: 0.6;
+}
+
+/* Solid danger confirm: only ConfirmDialog places it. Danger text is the quiet danger-zone action. */
+.danger-solid {
+  --ds-sh: var(--dsx-hl), var(--dsx-sh-xs);
+  background: var(--dsw-alias-state-error-secondary);
+  color: #ffffff;
+}
+
+.danger-solid:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 88%, black);
+}
+
+.danger-text {
+  color: var(--dsx-danger);
+}
+
+.danger-text:hover:not(:disabled) {
+  background: var(--dsx-danger-soft);
+}
+
 .icon {
   display: inline-flex;
   flex: none;

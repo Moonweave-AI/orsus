@@ -73,6 +73,26 @@
   transform: translateX(12px);
 }
 
+.switch[data-size='sm'] {
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+}
+
+.switch[data-size='sm'] .thumb {
+  width: 12px;
+  height: 12px;
+}
+
+.switch[data-size='sm'][aria-checked='true'] .thumb,
+.switch[data-size='sm'][aria-checked='true']:active:not(:disabled) .thumb {
+  transform: translateX(12px);
+}
+
+.switch[data-size='sm']:active:not(:disabled) .thumb {
+  width: 12px;
+}
+
 @media (pointer: coarse) {
   .switch {
     width: 44px;
