@@ -4,6 +4,19 @@ import { memberPreferencesDomain } from '@moonweaveai/dsh-member-preferences'
 import { DEFAULT_PROFILE } from '@moonweaveai/dsh-member-preferences'
 
 describe('normalizeAppearance', () => {
+  it.each([
+    ['a font-family list', '"JetBrains Mono", \'Fira Code\', monospace', true],
+    ['a name with dots, hyphens, and underscores', 'Source_Code-Pro.v2', true],
+    ['a declaration terminator', 'monospace; --x: red', false],
+    ['a url function', 'url(https://example.test/f)', false],
+    ['a comment opener', 'mono/*', false],
+    ['a backslash escape', 'mono\\41', false],
+    ['a brace', 'mono}', false],
+  ])('keeps only a font-family list as the code font: %s', (_label, codeFont, kept) => {
+    const normalized = normalizeAppearance({ typography: { codeFont } }).typography.codeFont
+    expect(normalized).toBe(kept ? codeFont : DEFAULT_APPEARANCE.typography.codeFont)
+  })
+
   it('fills defaults for missing, invalid, and out-of-range values', () => {
     expect(normalizeAppearance(undefined)).toEqual(DEFAULT_APPEARANCE)
     expect(normalizeAppearance({ mode: 'sepia', typography: { baseSize: 99, uiFont: 'x' }, density: 3, lightThemeId: '' })).toEqual(DEFAULT_APPEARANCE)

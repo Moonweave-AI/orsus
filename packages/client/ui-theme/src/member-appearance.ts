@@ -82,6 +82,9 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = Object.freeze({
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.some(entry => entry === value)
 
+/** A CSS font-family list: letters, digits, spaces, commas, hyphens, underscores, dots, and straight quotes only. */
+const CODE_FONT_LIST = /^[\p{L}\p{N} ,\-_.'"]*$/u
+
 /**
  * Validate and complete an unknown value as appearance preferences; missing or invalid fields take defaults.
  * @param value - stored or received value.
@@ -98,7 +101,7 @@ export function normalizeAppearance(value: unknown): AppearancePrefs {
     darkThemeId: typeof input.darkThemeId === 'string' && input.darkThemeId !== '' ? input.darkThemeId : d.darkThemeId,
     typography: {
       uiFont: oneOf(UI_FONTS, typo.uiFont) ? typo.uiFont : d.typography.uiFont,
-      codeFont: typeof typo.codeFont === 'string' ? typo.codeFont.slice(0, 200) : d.typography.codeFont,
+      codeFont: typeof typo.codeFont === 'string' && CODE_FONT_LIST.test(typo.codeFont) ? typo.codeFont.slice(0, 200) : d.typography.codeFont,
       baseSize: typeof size === 'number' && Number.isInteger(size) && size >= BASE_SIZE_MIN && size <= BASE_SIZE_MAX ? size : d.typography.baseSize,
       lineSpacing: oneOf(LINE_SPACINGS, typo.lineSpacing) ? typo.lineSpacing : d.typography.lineSpacing,
     },

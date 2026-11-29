@@ -232,6 +232,16 @@ describe('handoff edge cases', () => {
     expect(reported.length).toBeGreaterThan(0)
   })
 
+  it('shows a closed exchange as done whatever its last act was', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'over', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
+    const threads = h.bus.threads.bind(h.bus)
+    h.bus.threads = member => threads(member).map(item => ({ ...item, state: 'closed' as const }))
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('done')
+  })
+
   it('shows an open exchange past the hop cap as capped when the freeze failed', async () => {
     const h = await boot()
     const channel = await group(h)

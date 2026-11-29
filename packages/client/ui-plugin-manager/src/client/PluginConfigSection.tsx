@@ -96,11 +96,14 @@ function ConfigForm({ view, state, face, t }: {
     const draft = drafts[field.key]
     return draft === undefined ? [] : [[field, parseField(field, draft)] as const]
   })
-  const invalid = parsedDrafts.some(([, parsed]) => !parsed.ok)
+  const set: Record<string, JsonValue> = {}
+  let invalid = false
+  for (const [field, parsed] of parsedDrafts) {
+    if (parsed.ok) set[field.key] = parsed.value
+    else invalid = true
+  }
   const changed = parsedDrafts.length > 0 || resets.size > 0
   const save = (): void => {
-    const set: Record<string, JsonValue> = {}
-    for (const [field, parsed] of parsedDrafts) if (parsed.ok) set[field.key] = parsed.value
     void face.save(view.id, set, [...resets]).then((saved) => {
       if (saved) { setDrafts({}); setResets(new Set()) }
     })

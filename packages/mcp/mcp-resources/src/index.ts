@@ -196,7 +196,7 @@ export class McpResourceRuntime extends Service {
    * @returns servers in name order.
    */
   list(scope?: ScopeKey): McpServerListing[] {
-    return [...this.layers.merge(scope, layer => layer.servers)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    return [...this.layers.merge(scope, layer => layer.servers)].sort(([a], [b]) => a < b ? -1 : 1)
       .map(([name, provider]) => ({
         name, oauth: provider.oauth !== undefined, ...provider.status === undefined ? {} : { state: provider.status() },
       }))
