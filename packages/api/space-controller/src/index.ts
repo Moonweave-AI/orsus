@@ -39,7 +39,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
 }
 import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
 import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
-import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, transitionTask } from '@moonweaveai/dsh-space'
+import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, pageMutationRevision, transitionTask } from '@moonweaveai/dsh-space'
 import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/dsh-space/types'
 import type { CommentMentioned } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
@@ -62,6 +62,7 @@ import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnap
 import { createNativeAgencyExecution, createNativeTeamExecution } from '@moonweaveai/dsh-cantilune-tools'
 import type { CantiluneExecution, CantiluneOperation, NativeAgencyContext, ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
 import { nativeSessionCapabilities } from './native.ts'
+import { createOperationAudit } from './operation-audit.ts'
 import { forwardedExecution, ordinaryConversationExecution, registerConversationAuthorization } from './conversation-native.ts'
 import { installNativeConversationContext, recordNativeDispatch, selectNativeConversationContext } from './native-conversation-context.ts'
 import { createNativeArtifactFile } from './native-artifact-file.ts'
@@ -1115,6 +1116,11 @@ export class SpaceController extends TypertRemoteService {
         ...(page.text === undefined ? {} : { text: page.text }),
         ...(page.assigneeAgentId === undefined ? {} : { assigneeAgentId: page.assigneeAgentId }),
       })
+      // The inverse trashes the captured task while it is unchanged; a later edit makes the undo refuse as changed since.
+      await this.registry.recordActivity({ spaceId: page.spaceId, actorId: page.actorId, action: 'capture-task',
+        pageId: created.page.id, detail: created.page.title, kind: 'routine', result: 'applied', source: 'ui',
+        inverse: { operation: 'page.trash', input: { pageId: created.page.id,
+          expectedStateRevision: pageMutationRevision(this.requirePage(created.page.id)) } } })
       return created
     }
     if (request.kind === 'task' && request.assigneeAgentId != null && request.taskAgreement === undefined) {
@@ -4511,6 +4517,9 @@ export class SpaceController extends TypertRemoteService {
           assertRead: authority.assertRead,
           assertManageTeam: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot create team members') },
           assertProfile: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot change Agent permissions') },
+          createAgent: () => { throw new SpaceStateError('page/forbidden', 'delegated Sessions cannot create team members') },
+          undoActivity: request => this.registry.undoActivity({ spaceId: scope.set.spaceId, actorId: scope.authorizedBy,
+            source: 'agent', ...request }),
         }), ...createNativeAgencyExecution({
           registry: this.registry, spaceId: scope.set.spaceId, actorId: scope.authorizedBy,
           workSetId: scope.set.id, executingAgentId: scope.principalId, verifyDataEvidence,
@@ -4649,7 +4658,11 @@ export class SpaceController extends TypertRemoteService {
       ((args, signal, call) =>
         (this.nativeExecutions.get(sessionId)?.() ?? ordinary)[operation](args, signal, call)) as CantiluneExecution[K]
     const disposeContext = installNativeConversationContext(this.ctx, this.registry, agent, this.config.referenceListLimit)
-    const disposeNative = this.ctx.cantiluneTools.install(agent, forwardedExecution(forward))
+    const audit = createOperationAudit(this.ctx, this.registry, () => {
+      const set = this.registry.getSessionWorkSet(sessionId)
+      return { actorId: set?.aiMemberId ?? 'owner', authorizedBy: set?.authorizedBy ?? 'owner' }
+    })
+    const disposeNative = this.ctx.cantiluneTools.install(agent, forwardedExecution(forward), undefined, audit)
     const dispose = async () => { await disposeNative(); await disposeContext() }
     this.nativeTools.set(sessionId, dispose)
     agent.ctx.effect(() => async () => { await dispose(); this.nativeTools.delete(sessionId) })

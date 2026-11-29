@@ -6,8 +6,15 @@
 
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import type {
-  ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult, UpdateAgentRequest, UpdateAgentResult,
+  ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult, UpdateAgentRequest,
+  UpdateAgentResult,
 } from './types.ts'
+
+/** Creation request of the Space's accountable owner; the preset selects the plugin permissions. */
+export interface OwnerCreateAgentRequest extends Omit<CreateAgentRequest, 'roleId' | 'pluginPermissions'> {
+  /** Id of a permission preset in the plugin catalog (`careful`, `balanced`, or `hands-off`) that the new agent starts with. */
+  readonly permissionPreset: string
+}
 
 /**
  * Lifecycle of agents on behalf of an agent. The caller's workforce autonomy decides whether a member approves the
@@ -47,4 +54,13 @@ export interface AgentLifecycleService {
    * @returns the restored agent and its re-grant list.
    */
   restore(creator: ResidentId, residentId: string): Promise<RestoreAgentResult>
+
+  /**
+   * Create an agent for the accountable owner of a Space, from a conversation the owner is holding. The owner's own
+   * management authority applies, exactly as for the `createAgent` Remote; the call needs no peer.
+   * @param spaceId - Space whose accountable owner creates the agent.
+   * @param request - creation request; repeat a failed call with the same `requestId` and fields.
+   * @returns the created agent.
+   */
+  createForOwner(spaceId: string, request: OwnerCreateAgentRequest): Promise<CreateAgentResult>
 }

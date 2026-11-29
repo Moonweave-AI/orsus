@@ -402,16 +402,25 @@ it('creates actual task-owning profiles with a registered model and permissions 
   const profile = { name: 'Literature researcher', duty: 'Review primary literature',
     instructions: 'Save cited findings as task outputs.', modelId: 'fixture/selected', toolPreset: 'workspace-write', mayOwnTasks: true }
   const input = { spaceId: space.id, action: 'create', profile, requestId: 'create-profile' }
+  expect((await run('canti_team_apply', input)).isError).toBe(true)
+  const created: unknown[] = []
+  const directory: { id: string; name: string; pageId: string; status: 'active' }[] = []
+  ctx.spaceRegistry.registerAgentDirectory({ list: () => directory, async create(spaceId, request) {
+    created.push(request)
+    const page = await ctx.spaceRegistry.createPage({ spaceId, title: request.name, kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain' })
+    directory.push({ id: 'resident-1', name: request.name, pageId: page.page.id, status: 'active' })
+    return { id: 'resident-1', pageId: page.page.id, revision: 1 }
+  } })
   expect((await run('canti_team_apply', input)).isError).toBeFalsy()
-  expect(ctx.spaceRegistry.snapshot(space.id).agents).toEqual([expect.objectContaining({ name: profile.name,
-    modelId: profile.modelId, toolPreset: profile.toolPreset, readableScope: 'selected', writableScope: 'selected',
-    collaboratorIds: [], mayOwnTasks: true })])
+  expect(created).toEqual([expect.objectContaining({ name: profile.name, model: profile.modelId, permissionPreset: 'balanced' })])
+  expect(ctx.spaceRegistry.snapshot(space.id).agents).toEqual([])
+  expect(ctx.spaceRegistry.snapshot(space.id).directoryAgents).toEqual([expect.objectContaining({ id: 'resident-1', name: profile.name })])
   expect((await run('canti_team_query', { spaceId: space.id, view: 'list' })).isError).toBeFalsy()
   expect((await run('canti_team_apply', { ...input, profile: { ...profile, toolPreset: 'danger-full-access' },
     requestId: 'stronger-profile' })).isError).toBe(true)
   expect((await run('canti_team_apply', { ...input, profile: { ...profile, modelId: 'missing-provider/model' },
     requestId: 'unknown-model-profile' })).isError).toBe(true)
-  expect(ctx.spaceRegistry.snapshot(space.id).agents).toHaveLength(1)
+  expect(created).toHaveLength(1)
 })
 
 it('executes an agreed task with an empty prose body while preserving failures for explicitly selected unavailable inputs', async () => {

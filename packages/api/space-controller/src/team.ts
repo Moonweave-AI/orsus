@@ -227,6 +227,24 @@ export class TeamController extends TypertRemoteService {
   }
 
   /**
+   * Undo one recorded operation by running its stored inverse. A target that changed since refuses with
+   * `activity/changed-since`; reusing `requestId` after a lost response returns the first result.
+   * @param request - current space, undoing person, activity row, and caller-minted request identity.
+   * @returns the reversed row and the row that records the undo.
+   */
+  @Remote('undoActivity')
+  async undoActivity(request: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly activityId: string
+    readonly requestId: string
+  }): Promise<{ readonly activityId: string; readonly undoActivityId: string }> {
+    this.assertLocalActor()
+    const { activityId, undoActivityId } = await this.ctx.spaceRegistry.undoActivity({ ...request, source: 'ui' })
+    return { activityId, undoActivityId }
+  }
+
+  /**
    * Save fields on an existing person, retaining their people-directory identity.
    * @param request - existing member, fields to update, and the optional loaded role description.
    * @returns the member id after a durable save.

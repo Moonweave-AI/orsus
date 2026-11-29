@@ -265,7 +265,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
         agentDispatch: unavailable, agentObserve: unavailable,
         agentControl: unavailable, artifactSubmit: unavailable, teamQuery: unavailable, teamApply: unavailable,
         dataTreeQuery: unavailable, dataObjectRead: unavailable, dataReferenceResolve: unavailable, dataChangeApply: unavailable,
-        dataHistoryQuery: unavailable, dataSnapshotCreate: unavailable, dataChangeObserve: unavailable,
+        dataHistoryQuery: unavailable, dataSnapshotCreate: unavailable, dataChangeObserve: unavailable, activityUndo: unavailable,
       }
       await ctx.plugin(Object.assign((inner: Context) => {
         const agent = { id: SessionId('cantilune-tool-catalog') } as Agent

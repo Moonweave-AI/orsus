@@ -4,6 +4,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller'
 import { defineTool, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import { classifyCantiluneCall } from '@moonweaveai/dsh-cantilune-tools'
 import { createLifecycleTools } from './lifecycle-tools.ts'
 import { READ_OUTPUT } from './schemas.ts'
 
@@ -22,7 +23,8 @@ function sessionOf(exec: ToolRunContext) {
 }
 
 /**
- * Register the charter read tool, and the agent lifecycle tools while the autonomy gate and the agent lifecycle
+ * Register the charter read tool, the autonomy classifier of the `canti_*` operation catalog, and the agent lifecycle
+ * tools while the autonomy gate and the agent lifecycle
  * service are both mounted, so a lifecycle tool never runs ungated.
  * @param ctx - tool and resident registries.
  */
@@ -43,6 +45,9 @@ export function apply(ctx: Context): void {
   })
   ctx.tools.register(readCharter)
   ctx.tools.attestEffect(readCharter, { plugin: PLUGIN, intrinsic: true, effect: 'read' })
+  ctx.inject(['autonomy'], (scope) => {
+    scope.effect(() => scope.autonomy.registerClassifier(classifyCantiluneCall), 'tool-resident.cantilune-classifier')
+  })
   ctx.inject(['autonomy', 'agentLifecycle'], (scope) => {
     for (const tool of createLifecycleTools(scope)) {
       scope.tools.register(tool)

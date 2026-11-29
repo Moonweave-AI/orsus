@@ -2421,3 +2421,26 @@ it('does not let a status report undo a pause queued ahead of it', async () => {
   await run.ctx.agents.get(SessionId(`scout-run-${started.run.id}`))!.whenIdle()
   expect(run.space.getRun(started.run.id)).toMatchObject({ phase: 'paused', stageLabel: null })
 })
+
+it('undoes a Home capture through the teams Remote and refuses once the task changed', async () => {
+  const { ctx, space } = await boot()
+  const workspace = await space.createSpace('Capture undo')
+  const owner = (await space.inviteMember(workspace.id, null, 'Ada', 'owner', 'secret')).principalId
+  const capture = (requestId: string, title: string) => ctx.spaceController.createPage({ spaceId: workspace.id, actorId: owner,
+    title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', inboxProjectTitle: 'Inbox',
+    taskAgreement: { requestId, objective: title, acceptanceCriteria: '', ownerPersonId: owner } })
+  const rows = () => ctx.teamController.activity({ spaceId: workspace.id, actorId: owner }).items
+  const first = await capture('capture-1', 'Call the dentist')
+  const row = rows().find(item => item.action === 'capture-task')!
+  expect(row).toMatchObject({ detail: 'Call the dentist', kind: 'routine', source: 'ui', undoable: true })
+  const request = { spaceId: workspace.id, actorId: owner, activityId: row.id, requestId: 'undo-capture-1' }
+  await expect(ctx.teamController.undoActivity(request)).resolves.toMatchObject({ activityId: row.id })
+  expect(space.getPage(first.page.id)?.lifecycle).toBe('trashed')
+  await expect(ctx.teamController.undoActivity(request)).resolves.toMatchObject({ activityId: row.id })
+  const second = await capture('capture-2', 'Book the flight')
+  const edited = rows().find(item => item.detail === 'Book the flight')!
+  await space.updatePage(second.page.id, { title: 'Book the other flight' })
+  await expect(ctx.teamController.undoActivity({ ...request, activityId: edited.id, requestId: 'undo-capture-2' }))
+    .rejects.toMatchObject({ code: 'activity/changed-since' })
+  expect(space.getPage(second.page.id)?.lifecycle).toBe('active')
+})

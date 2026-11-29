@@ -94,6 +94,7 @@ export const parameters = {
       toolPreset: { ...requiredText, description: 'Existing permission preset no broader than the current conversation permits.' },
       mayOwnTasks: { type: 'boolean', required: true },
     } }, requestId },
+  activityUndo: { spaceId: requiredText, activityId: requiredText, requestId },
   projectQuery: { view: { type: 'string', enum: ['list', 'get', 'overview', 'graph'], required: true }, spaceId: requiredText, projectId: text,
     focus: { ...text, description: 'Graph node id returned by graph; restrict to that node and its immediate neighbors. Omit for the project graph.' },
     ifRevision: { ...text, description: 'Previous graphRevision for the same focus. Unchanged graphs return no repeated nodes or edges. Omit while paginating.' },

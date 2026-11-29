@@ -50,6 +50,10 @@ List or read actual authorized human and AI members of one logical space. Return
 
 Create one missing AI member only when the user requests new personnel. Reuse existing members when suitable. Requires current team-management authority, an explicit available provider/model, and an allowed permission preset. New profiles can access selected pages only and receive no collaborators. Never updates an existing profile or creates a human identity; requestId makes retries durable.
 
+### canti_activity_undo
+
+Undo one recorded routine operation from the activity log by running its stored inverse. Refuses with "changed since" when the target changed after the operation; nothing is written then. Pass the activity row id; requestId makes a retry durable. Sensitive operations and operations without a stored inverse cannot be undone.
+
 ### canti_project_query
 
 Discover logical projects with list; use get or overview for the complete current agreement. Prefer project_graph_overview and targeted graph tools for navigation. Legacy view graph delegates to the same bounded service; edge kinds and direction follow Project Graph. graphRevision is not a mutation precondition. A logical project need not have a filesystem directory.
