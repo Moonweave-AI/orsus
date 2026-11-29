@@ -712,7 +712,7 @@ function awayRuns(snapshot: SpaceSnapshot, since: number, limit: number): HomeAw
 
 /** Tasks the viewer owns that wait for the viewer: a result to accept, a run waiting for input, or a failed run. */
 function attentionTasks(snapshot: SpaceSnapshot, member: VerifiedSpaceMember): HomeAttentionTask[] {
-  const found: HomeAttentionTask[] = []
+  const found: { readonly task: HomeAttentionTask; readonly updatedAt: number }[] = []
   for (const page of snapshot.pages) {
     if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null) continue
     const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
@@ -720,13 +720,9 @@ function attentionTasks(snapshot: SpaceSnapshot, member: VerifiedSpaceMember): H
     const reason = page.status === 'review' ? 'review' as const
       : page.status === 'waiting' ? 'blocked' as const
         : page.status === 'failed' ? 'failed' as const : undefined
-    if (reason !== undefined) found.push({ id: page.id, title: page.title, reason })
+    if (reason !== undefined) found.push({ task: { id: page.id, title: page.title, reason }, updatedAt: Date.parse(page.updatedAt) })
   }
-  return found.toSorted((left, right) => Date.parse(pageUpdatedAt(snapshot, right.id)) - Date.parse(pageUpdatedAt(snapshot, left.id)))
-}
-
-function pageUpdatedAt(snapshot: SpaceSnapshot, id: string): string {
-  return snapshot.pages.find(page => page.id === id)?.updatedAt ?? ''
+  return found.toSorted((left, right) => right.updatedAt - left.updatedAt).map(entry => entry.task)
 }
 
 /** Active projects, human members and agents that quick capture can name. */

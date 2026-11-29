@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
-import type { ChatChannelView, ChatSearchResult } from './types.ts'
+import type { ChatChannelView, ChatSearchCursor, ChatSearchResult } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** Wait after typing before the Host is asked, so one burst of keys is one search. */
@@ -48,9 +48,7 @@ export function SearchDialog({ channels, current, port, t, accessSignal, onOpen,
     }, SEARCH_DELAY_MS)
     return () => { clearTimeout(timer); controller.abort() }
   }, [needle, port, query, accessSignal, scope, current])
-  const loadOlder = (): void => {
-    const before = result?.next
-    if (before === undefined || older) return
+  const loadOlder = (before: ChatSearchCursor): void => {
     setOlder(true)
     void port.searchMessages({ query: query.trim(), before, ...(scope === 'channel' && current !== undefined ? { channelId: current.id } : {}) },
       accessSignal).then((response) => {
@@ -62,6 +60,7 @@ export function SearchDialog({ channels, current, port, t, accessSignal, onOpen,
       else setNotice(failureNotice(response.error))
     }, () => { setOlder(false); setNotice({ key: 'error.generic' }) })
   }
+  const next = result?.next
   const tag = t('locale.tag')
   return <Modal open title={t('search.title')} closeLabel={t('action.cancel')} onClose={onClose}>
     <div className={css.search}>
@@ -91,8 +90,8 @@ export function SearchDialog({ channels, current, port, t, accessSignal, onOpen,
             </button>
           </li>)}
         </ul>}
-        {result.hasMore && (result.next === undefined ? <p className={css.hint}>{t('search.more')}</p>
-          : <Button variant="outline" size="sm" disabled={older} onClick={loadOlder}>{t('search.older')}</Button>)}
+        {result.hasMore && (next === undefined ? <p className={css.hint}>{t('search.more')}</p>
+          : <Button variant="outline" size="sm" disabled={older} onClick={() => { loadOlder(next) }}>{t('search.older')}</Button>)}
       </section>}
       {notice !== undefined && <p className={css.problem} role="alert">{t(notice.key, notice.params)}</p>}
     </div>

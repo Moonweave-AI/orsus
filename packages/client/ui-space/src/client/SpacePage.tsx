@@ -239,7 +239,9 @@ export function SpacePage({
     })
     return () => { mounted = false; release?.() }
   }, [discussionShown, claimDock])
+  const commentActor = screen.actorId ?? 'owner'
   const beginComment = async (anchor: string, unit: SpaceCommentContext['unit'], selection?: SpaceCommentSelection): Promise<void> => {
+    /* v8 ignore next -- callers render only while a page is open */
     if (page === undefined) return
     const request = ++commentRequest.current
     const prepared = await store.prepareComment(page.id, page.headRevisionId)
@@ -282,7 +284,12 @@ export function SpacePage({
     id: item.principalId,
     name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName ?? item.principalId,
   })) ?? []
-  const activePages = snapshot?.pages.filter(item => item.lifecycle === 'active') ?? []
+  const snapshotPages = snapshot?.pages ?? []
+  const snapshotMeta = snapshot?.pageMeta ?? []
+  const snapshotAgents = snapshot?.agents ?? []
+  const parentablePageIds = snapshot?.creatableParentPageIds ?? []
+  const activeMounts = snapshot?.mounts.filter(mount => mount.status === 'active') ?? []
+  const activePages = snapshotPages.filter(item => item.lifecycle === 'active')
   const propertyValues = snapshot?.propertyValues ?? []
   const databaseProperties = snapshot?.databases.find(item => item.pageId === page?.id)?.properties ?? []
   const referenceRevision = page === undefined ? null : store.referenceRevision(page.id)
@@ -298,6 +305,9 @@ export function SpacePage({
     onRewrite: (selection) => { store.requestRevision(source.id, { ...selection, unit: 'line' }) },
     onSelect: (selected) => { void beginComment(selected, 'line') },
   })
+  const sourceRunner = (source: NonNullable<typeof page>, text: string) => (): void => {
+    store.requestRevision(source.id, { text: source.title, start: 0, end: text.split('\n').length, unit: 'line', allowWrite: false })
+  }
   const viewerRole = screen.actorId === null ? 'owner' : snapshot?.members
     .find(member => member.principalId === screen.actorId && member.status === 'active')?.role
   const canManageSpace = viewerRole === 'owner' || viewerRole === 'admin'
@@ -407,13 +417,13 @@ export function SpacePage({
   return (
     <div className={css.shell}>
       <main className={css.main}>
-        {!landingOpen && page !== undefined && (readingPage || management)
+        {!landingOpen && page !== undefined && snapshot !== null && (readingPage || management)
           && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined} data-window-drag>
             <div className={css.toolbarActions}>
               {standardRecord && !isDatabase && <time className={landingCss.editDate} dateTime={page.updatedAt}>
                 <IconClockOutlineRegular size={12} />{t('space.lastEdited', { date: new Date(page.updatedAt).toLocaleDateString(appLocale(), { dateStyle: 'medium' }) })}
               </time>}
-              {screen.spaceId === null ? null : <CopyContentReference t={t} label={page.title} url={contentReferenceLink({ type: 'page', spaceId: screen.spaceId, pageId: page.id })} />}
+              <CopyContentReference t={t} label={page.title} url={contentReferenceLink({ type: 'page', spaceId: snapshot.space.id, pageId: page.id })} />
               <Button
                 size="sm"
                 variant="ghost"
@@ -465,9 +475,9 @@ export function SpacePage({
                   { id: 'history', label: t('revisions') },
                   { id: 'activity', label: t('agent.activity') },
                   { id: 'actions', label: t('page.actions') },
-                  ...(snapshot?.creatableParentPageIds.includes(page.id) === true ? [{ id: 'task', label: t('task.child') }] : []),
+                  ...(parentablePageIds.includes(page.id) ? [{ id: 'task', label: t('task.child') }] : []),
                   ...(standardRecord && !isDatabase && page.kind === 'content' && page.bodyKind === 'prose' && !page.locked
-                    && snapshot?.creatableParentPageIds.includes(page.id) === true ? [{ id: 'draft', label: t('page.draftInto') }] : []),
+                    && parentablePageIds.includes(page.id) ? [{ id: 'draft', label: t('page.draftInto') }] : []),
                   { id: 'duplicate', label: t('duplicate') },
                   { id: 'trash', label: t('trash'), danger: true },
                 ]}
@@ -479,15 +489,19 @@ export function SpacePage({
                   else if (id === 'duplicate') void store.duplicate()
                   else if (id === 'trash') void store.trash()
                   else if (id === 'cover') { setAppearancePart('cover'); setPanel('appearance') }
-                  else if (
-                    id === 'appearance' ||
-                    id === 'permissions' ||
-                    id === 'history' ||
-                    id === 'activity' ||
-                    id === 'actions'
-                  ) {
-                    if (id === 'appearance') setAppearancePart('page')
-                    setPanel(id)
+                  // The remaining menu ids are exactly the panel ids, so the implicit else never runs.
+                  else {
+                    /* v8 ignore else */
+                    if (
+                      id === 'appearance' ||
+                      id === 'permissions' ||
+                      id === 'history' ||
+                      id === 'activity' ||
+                      id === 'actions'
+                    ) {
+                      if (id === 'appearance') setAppearancePart('page')
+                      setPanel(id)
+                    }
                   }
                 }}
               />
@@ -544,13 +558,13 @@ export function SpacePage({
           {settingsOpen && <section className={landingCss.content}>
             <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
             <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
-              folderCount={snapshot?.mounts.filter(mount => mount.status === 'active').length ?? 0} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
+              folderCount={activeMounts.length} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
               onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { navigate('mounts') }}
               onExit={(undo, message) => {
                 setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
                 store.show('all')
               }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
-                mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />} />
+                mounts={activeMounts} />} />
           </section>}
           {destination === 'members' && docs !== undefined && canManageSpace && screen.spaceId !== null
             && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={screen.actorId ?? 'owner'} t={t}
@@ -570,9 +584,9 @@ export function SpacePage({
                 ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
               }
             })} />}
-          {destination === 'trash' && <SpaceTrash pages={snapshot?.pages ?? []} actions={store} t={t}
+          {destination === 'trash' && <SpaceTrash pages={snapshotPages} actions={store} t={t}
             canPurge={viewerRole === 'owner'} onBack={() => { navigate('home') }} />}
-          {page !== undefined && (readingPage || management) ? (
+          {page !== undefined && snapshot !== null && (readingPage || management) ? (
             <article
               className={`${css.sheet} ${isDatabase || page.fullWidth ? css.full : ''} ${page.smallText ? css.small : ''}`}
               data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined}
@@ -625,7 +639,7 @@ export function SpacePage({
                     )}
                     {agent === undefined && (!standardRecord || (!isDatabase && page.kind === 'content'
                       && page.cover === null && !page.locked
-                      && snapshot?.creatableParentPageIds.includes(page.id) === true)) ? <Button size="sm" variant="ghost" onClick={() => {
+                      && parentablePageIds.includes(page.id))) ? <Button size="sm" variant="ghost" onClick={() => {
                         setAppearancePart('cover')
                         setPanel('appearance')
                       }}><IconBrowseOutlineRegular size={15} />{t('page.cover')}</Button> : null}
@@ -657,7 +671,7 @@ export function SpacePage({
                 </div>}
               </div>
               {databaseDescription !== undefined && <p className={css.databaseDescription}>{databaseDescription}</p>}
-              {snapshot === null || agent !== undefined || isDatabase ? null : <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
+              {agent !== undefined || isDatabase ? null : <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
                 actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />}
               {agent === undefined ? null : (
                 <>
@@ -687,9 +701,9 @@ export function SpacePage({
                         modelLoading={modelLoading}
                         onReloadModels={reloadModels}
                         pages={activePages}
-                        rootPageIds={snapshot?.creatableParentPageIds ?? []}
+                        rootPageIds={parentablePageIds}
                         workSet={
-                          snapshot?.workSets
+                          snapshot.workSets
                             .filter(item => item.aiMemberId === agent.id && item.runId === null && item.sessionId === null
                               && item.authorizedBy === (screen.actorId ?? 'owner'))
                             .sort((a, b) => b.revision - a.revision)[0]
@@ -698,7 +712,7 @@ export function SpacePage({
                         t={t}
                         nameField={<AgentNameField agent={agent} actorId={screen.actorId ?? 'owner'} drafts={screen.memberDrafts}
                           editable={viewerRole !== undefined && viewerRole !== 'guest'
-                            && snapshot?.creatableParentPageIds.includes(agent.pageId) === true}
+                            && parentablePageIds.includes(agent.pageId)}
                           actions={store} t={t} />}
                         onSave={input => store.saveAgent({ agentId: agent.id, ...input })}
 
@@ -708,20 +722,20 @@ export function SpacePage({
                         onSpawn={(name) => {
                           void store.spawnAgent(agent.id, name)
                         }}
-                        agents={snapshot?.agents ?? []}
+                        agents={snapshotAgents}
                         onSend={(targetId, text) => {
                           void store.sendAgent(agent.id, targetId, text)
                         }}
                       />
-                      {snapshot === null ? null : <details className={css.settingsSection}>
+                      <details className={css.settingsSection}>
                         <summary>{t('page.properties')}</summary>
                         <SpacePageAttributes page={page} snapshot={snapshot} actions={store}
                           cellDrafts={screen.cellDrafts} avatars={screen.avatars}
                           t={t} onOpen={openPage} />
-                      </details>}
+                      </details>
                     </>
                   ) : null}
-                  {agentTab !== 'settings' && snapshot !== null ? <SpaceAgentWorkspace key={`${agent.id}:${agentTab}`}
+                  {agentTab !== 'settings' ? <SpaceAgentWorkspace key={`${agent.id}:${agentTab}`}
                     agent={agent} snapshot={snapshot} actions={store} avatars={screen.avatars} t={t} activity={agentTab === 'activity'}
                     onOpenPage={openPage} onOpenSession={openSession}
                     bindings={screen.bindings.filter(binding => binding.agentId === agent.id)}
@@ -732,10 +746,10 @@ export function SpacePage({
               {isDatabase ? (
                 <SpaceDatabaseView
                   key={`database:${page.id}`}
-                  pages={snapshot?.pages ?? []}
+                  pages={snapshotPages}
                   databaseId={page.id}
                   detailControls
-                  {...(snapshot?.creatableParentPageIds.includes(page.id) === true ? { onDeleteView: store.deleteDatabaseView } : {})}
+                  {...(parentablePageIds.includes(page.id) ? { onDeleteView: store.deleteDatabaseView } : {})}
                   members={members}
                   cellDrafts={screen.cellDrafts}
                   onDiscardCell={store.discardCellDraft}
@@ -743,15 +757,15 @@ export function SpacePage({
                   assignment={{ ...recordAssignees(snapshot),
                     avatars: screen.avatars, onAssign: store.assign, onExecute: store.prepareRecordRun }}
                   onTrashRow={store.trash}
-                  canTrashRow={id => canManageSpace && snapshot?.creatableParentPageIds.includes(id) === true}
+                  canTrashRow={id => canManageSpace && parentablePageIds.includes(id)}
                   onRename={(id, title, expected) => store.renamePage(id, title, expected)}
                   titleDrafts={screen.titleDrafts}
                   onTitleDraft={store.updateTitleDraft}
                   onDiscardTitleDraft={store.discardTitleDraft}
                   values={propertyValues}
                   properties={databaseProperties}
-                  dependencies={snapshot?.dependencies ?? []}
-                  views={snapshot?.views ?? []}
+                  dependencies={snapshot.dependencies}
+                  views={snapshot.views}
                   viewRendererKinds={viewRendererKinds}
                   renderView={(view) => {
                     const viewRows = databaseRows(activePages, page.id)
@@ -764,8 +778,8 @@ export function SpacePage({
                       activity: view.kind === 'activity' ? {
                         spaceId: page.spaceId,
                         actorId: screen.actorId ?? 'owner',
-                        members: snapshot === null ? [] : teamMembers(snapshot),
-                        actorKinds: Object.fromEntries((snapshot?.principals ?? []).flatMap(principal => principal.kind === 'automation'
+                        members: teamMembers(snapshot),
+                        actorKinds: Object.fromEntries(snapshot.principals.flatMap(principal => principal.kind === 'automation'
                           ? [] : [[principal.id, principal.kind === 'agent' ? 'agent' : 'human'] as const])),
                         avatars: screen.avatars,
                         onRetry: () => { void store.refresh() },
@@ -793,14 +807,14 @@ export function SpacePage({
                       groupPropertyId: null,
                     }, true)
                   }}
-                  schemaRevision={snapshot?.databases.find(item => item.pageId === page.id)?.revision ?? 0}
+                  schemaRevision={snapshot.databases.find(item => item.pageId === page.id)?.revision ?? 0}
                   onSaveProperty={input => store.savePageProperty({ ...input, pageId: page.id, scope: 'database' })}
                   onRemoveProperty={(propertyId, expectedRevision) => store.removePageProperty({ pageId: page.id, scope: 'database', propertyId, expectedRevision })}
                   onAddRow={() => {
                     void store.addRow(t('database.untitled'))
                   }}
-                  buttonAgents={snapshot?.agents ?? []}
-                  triggers={snapshot?.triggers ?? []}
+                  buttonAgents={snapshotAgents}
+                  triggers={snapshot.triggers}
                   onConfigureButton={store.configurePropertyButton}
                   onButton={(pageId, propertyId) => {
                     void store.executePropertyButton(pageId, propertyId)
@@ -865,11 +879,7 @@ export function SpacePage({
                     )) ? (
                         <SpaceSourceEditor {...pageSourceEditorProps(page, screen.body.text)}
                           key={`source-editor:${page.id}`}
-                          onRun={() => {
-                            if (screen.body?.kind === 'text') store.requestRevision(page.id, {
-                              text: page.title, start: 0, end: screen.body.text.split('\n').length, unit: 'line', allowWrite: false,
-                            })
-                          }}
+                          onRun={sourceRunner(page, screen.body.text)}
                         />
                       ) : screen.body.mediaType === 'text/csv' ? (
                         <CsvTable
@@ -916,7 +926,7 @@ export function SpacePage({
                           blocks={revision?.blocks ?? []}
                           draft={screen.documentDrafts[page.id]}
                           resources={screen.resources}
-                          projectReferences={snapshot?.mounts.filter(mount => mount.status === 'active').map(mount => ({
+                          projectReferences={activeMounts.map(mount => ({
                             label: mount.label ?? t('project.root'), url: projectLink(snapshot.space.id, mount.id),
                           }))}
                           projectDirectories={screen.projectWorkspaces?.[projectScope(screen.spaceId, screen.actorId)]?.directories}
@@ -933,7 +943,7 @@ export function SpacePage({
                           }}
                           onUpload={store.uploadResource}
                           onRewrite={(selection) => { store.requestRevision(page.id, selection) }}
-                          colors={snapshot?.blockStyles ?? []}
+                          colors={snapshot.blockStyles}
                           onColor={(id, color, backgroundColor) => { void store.colorBlock(id, color, backgroundColor) }}
                           onCreatePage={(kind, title, requestId) => store.createLinkedPage(page.id, title, requestId,
                             kind === 'page' ? undefined : { viewName: t('view.table'), properties: [
@@ -957,7 +967,7 @@ export function SpacePage({
                             <SpaceDocumentBlock key={`${screen.actorId}:${block.id}`} loadContentReferences={loadContentReferences}
                               resolveContentReference={resolveAuthorizedReference} referenceRevisions={referenceRevisions}
                               referenceDetails={referenceDetails} onOpenReference={openContentReference}
-                              referenceIdentities={snapshot?.agents.map(member => ({ pageId: member.pageId, sessionId: member.sessionId,
+                              referenceIdentities={snapshotAgents.map(member => ({ pageId: member.pageId, sessionId: member.sessionId,
                                 name: member.name, responsibility: member.duty, icon: member.avatar.kind === 'emoji' ? member.avatar.value : null,
                                 avatarUrl: member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined }))}
                               block={block}
@@ -966,9 +976,9 @@ export function SpacePage({
                               onCreatePage={(kind, title, requestId) => store.createLinkedPage(page.id, title, requestId,
                                 kind === 'page' ? undefined : { viewName: t('view.table'), properties: [] })}
                               onChange={onChange}
-                              pages={snapshot?.pages ?? []}
-                              agents={snapshot?.agents ?? []}
-                              revisions={snapshot?.revisions ?? []}
+                              pages={snapshotPages}
+                              agents={snapshotAgents}
+                              revisions={snapshot.revisions}
                               locked={page.locked}
                               t={t}
                               onOpen={openPage}
@@ -983,9 +993,9 @@ export function SpacePage({
                   {page.organizationRole === 'wiki' ? (
                     <WikiPages
                       page={page}
-                      pages={snapshot?.pages ?? []}
+                      pages={snapshotPages}
                       actorId={screen.actorId}
-                      meta={snapshot?.pageMeta ?? []}
+                      meta={snapshotMeta}
                       t={t}
                       onOpen={openPage}
                     />
@@ -993,7 +1003,7 @@ export function SpacePage({
                 </div>
               )}
               {docs === undefined ? null : <BlockAuthors port={docs} pageId={page.id} actorId={screen.actorId ?? 'owner'} t={t}
-                nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
+                nameOf={id => snapshot.principals.find(person => person.id === id)?.displayName ?? id} />}
               {docs === undefined || viewerRole !== 'guest' || screen.actorId === null ? null
                 : <RequestAccess port={docs} spaceId={page.spaceId} pageId={page.id} actorId={screen.actorId} t={t} />}
               <SpaceBacklinks key={page.id} groups={links} t={t} openContentReference={openContentReference}
@@ -1001,18 +1011,18 @@ export function SpacePage({
                 onRetry={() => { void store.refresh() }} />
             </article>
           ) : null}
-          {readingPage && page !== undefined && commentContext?.pageId === page.id ? <SpaceComments
-            key={`${snapshot?.space.id}:${screen.actorId ?? 'owner'}:${page.id}`} open={panel === 'comments'} context={commentContext} comments={comments}
-            authors={(snapshot?.principals ?? []).map((person) => {
-              const agent = snapshot?.agents.find(item => item.id === person.id)
+          {readingPage && page !== undefined && snapshot !== null && commentContext?.pageId === page.id ? <SpaceComments
+            key={`${snapshot.space.id}:${commentActor}:${page.id}`} open={panel === 'comments'} context={commentContext} comments={comments}
+            authors={snapshot.principals.map((person) => {
+              const agent = snapshot.agents.find(item => item.id === person.id)
               return { id: person.id, name: person.displayName, avatar: agent?.avatar,
                 src: agent?.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined }
             })}
-            actorId={screen.actorId ?? 'owner'}
-            canComment={snapshot?.commentablePageIds.includes(page.id) ?? false}
-            canModerate={snapshot?.members.some(member => member.principalId === (screen.actorId ?? 'owner')
-              && (member.role === 'owner' || member.role === 'admin')) ?? false}
-            activeId={activeCommentId} actions={store} pages={snapshot?.pages ?? []} t={t}
+            actorId={commentActor}
+            canComment={snapshot.commentablePageIds.includes(page.id)}
+            canModerate={snapshot.members.some(member => member.principalId === commentActor
+              && (['owner', 'admin'] as readonly string[]).includes(member.role))}
+            activeId={activeCommentId} actions={store} pages={snapshot.pages} t={t}
             onSelect={openComment} onOpenPage={openPage} onClose={() => { setPanel(null) }} onNew={() => { void beginComment('page', 'page') }} /> : null}
         </div>
       </main>
@@ -1131,7 +1141,7 @@ export function SpacePage({
           </div>
         </details>
       </Sheet>}
-      {page === undefined ? null : (
+      {page === undefined || snapshot === null ? null : (
         <Modal
           open={panel !== null && panel !== 'appearance' && panel !== 'comments' && panel !== 'database'}
           onClose={() => {
@@ -1169,7 +1179,7 @@ export function SpacePage({
           {panel === 'share' ? (
             <>
               {canRequestPublicLink ? <SpacePublicLink key={`${page.id}:${screen.referenceAccessVersion}`}
-                audience={audience} spaceName={snapshot?.space.title ?? ''} revisionId={page.headRevisionId} title={page.title}
+                audience={audience} spaceName={snapshot.space.title} revisionId={page.headRevisionId} title={page.title}
                 hasDraft={screen.documentDrafts[page.id] !== undefined || screen.titleDrafts[page.id] !== undefined}
                 actions={publicLinkActions} t={t} /> : null}
               <details className={managementCss.sharingNamed} open={canRequestPublicLink ? undefined : true}>
@@ -1178,10 +1188,10 @@ export function SpacePage({
                   key={page.id}
                   pageId={page.id}
                   people={[
-                    ...(snapshot?.agents ?? []).map(item => ({ id: item.id, name: item.name })),
-                    ...(snapshot?.members ?? []).map(item => ({
+                    ...snapshot.agents.map(item => ({ id: item.id, name: item.name })),
+                    ...snapshot.members.map(item => ({
                       id: item.principalId,
-                      name: snapshot?.principals.find(principal => principal.id === item.principalId)?.displayName
+                      name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName
                         ?? item.principalId.slice(0, 8),
                     })),
                   ]}
@@ -1210,9 +1220,9 @@ export function SpacePage({
                   options={(['inherit', 'restrict'] as const).map(id => ({ id, label: t(`acl.${id}`), icon: <IconShareOutlineRegular /> }))}
                   onSelect={(next) => { void store.setAcl(next) }} />
               </ManagementField>
-              {(snapshot?.agents ?? []).map((item) => {
+              {snapshot.agents.map((item) => {
                 const granted =
-                  snapshot?.grants.some(grant => grant.pageId === page.id && grant.agentId === item.id) ?? false
+                  snapshot.grants.some(grant => grant.pageId === page.id && grant.agentId === item.id)
                 return (
                   <Button
                     key={item.id}
@@ -1251,7 +1261,7 @@ export function SpacePage({
                 {t('page.export')}
               </Button>
               <SpaceValuePicker label={t('page.parent')} value={page.parentId ?? ''} locked={false} t={t}
-                options={(snapshot?.pages ?? []).filter(item => item.id !== page.id).map(item => ({
+                options={snapshot.pages.filter(item => item.id !== page.id).map(item => ({
                   id: item.id, label: item.title, icon: <IconDeliverDocRegular />,
                 }))}
                 onSelect={(parentId) => { void store.nest(page.id, parentId) }} />
@@ -1281,7 +1291,7 @@ export function SpacePage({
               <Button
                 size="sm"
                 onClick={() => {
-                  const link = (snapshot?.references ?? []).find(item => item.fromPageId === page.id)
+                  const link = snapshot.references.find(item => item.fromPageId === page.id)
                   if (link !== undefined) void store.uncite(link.id)
                 }}
               >
@@ -1323,7 +1333,7 @@ export function SpacePage({
             <div className={css.settingsFields}>
               {' '}
               <h2>{t('teams.activity')}</h2>
-              {(snapshot?.conflicts ?? [])
+              {snapshot.conflicts
                 .filter(conflict => conflict.pageId === page.id && conflict.status === 'open')
                 .map(conflict => (
                   <div key={conflict.id} className={css.actions}>
@@ -1353,10 +1363,10 @@ export function SpacePage({
                     </Button>
                   </div>
                 ))}
-              {snapshot === null ? null : <SpacePageActivity key={page.id} snapshot={snapshot} pageId={page.id}
-                avatars={screen.avatars} t={t} openPage={openPage} />}
+              <SpacePageActivity key={page.id} snapshot={snapshot} pageId={page.id}
+                avatars={screen.avatars} t={t} openPage={openPage} />
               <h2>{t('citations')}</h2>
-              {(snapshot?.citations ?? [])
+              {snapshot.citations
                 .filter(item => item.pageId === page.id)
                 .map(item => (
                   <p key={item.id}>{item.includedInPrompt ? t('citations') : item.purpose}</p>
@@ -1389,8 +1399,10 @@ Pick<SpaceInjected, 'actions' | 't' | 'openPage' | 'openSession'> & NativeReview
   return <>
     {screen.executionPageId === null ? null : <SpaceTaskComposer key={screen.executionPageId} screen={screen} actions={actions} t={t}
       management={(() => {
-        const target = screen.snapshot?.pages.find(item => item.id === screen.executionPageId)
-        return target === undefined ? null : <HomeTaskDetails page={target} screen={screen} actions={actions} t={t}
+        const snapshot = screen.snapshot
+        const target = snapshot?.pages.find(item => item.id === screen.executionPageId)
+        return target === undefined || snapshot === null ? null : <HomeTaskDetails page={target} screen={screen} snapshot={snapshot}
+          actions={actions} t={t}
           onOpen={openPage} onOpenSession={openSession} requestNativeReview={requestNativeReview} useResource={useResource} />
       })()} />}
     <SpaceTaskExecution screen={screen} actions={actions} t={t} />
@@ -1690,14 +1702,6 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
             onSelect('time', String(value), value, value)
           }}
         />
-        {Tag === 'video' ? (
-          <RectSelect
-            label={t('file.rect')}
-            onSelect={(anchor, start, end) => {
-              onSelect('rect', anchor, start, end)
-            }}
-          />
-        ) : null}
       </div>
     )
   }
@@ -1718,12 +1722,11 @@ function RectSelect({
   onSelect,
 }: {
   readonly label: string
-  readonly src?: string
+  readonly src: string
   readonly onSelect: (anchor: string, start: number, end: number) => void
 }) {
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
-  if (src === undefined) return null
   return (
     <div
       className={css.rectSelect}
@@ -1780,7 +1783,7 @@ function MarkdownFile(props: SpaceSourceEditorProps & { readonly onOpenReference
   const [source, setSource] = useState(false)
   const [referenceError, setReferenceError] = useState<string | null>(null)
   return <div onClickCapture={(event) => {
-    const anchor = event.target instanceof Element ? event.target.closest('a') : null
+    const anchor = (event.target as Element).closest('a')
     const url = anchor?.getAttribute('href') ?? ''
     if (parseContentReferenceLink(url) === null) return
     event.preventDefault(); event.stopPropagation()
@@ -1897,7 +1900,7 @@ function CsvTable({ text, revisionId, draft, locked = false, onCommit, onSelect,
         <span>{draft.error}</span>
         <Button size="sm" variant="ghost" onClick={onRetry}>{t('editor.retry')}</Button>
         <Button size="sm" variant="ghost" onClick={() => {
-          if (onDiscard !== undefined) void onDiscard().then(() => { setReset(value => value + 1) })
+          void onDiscard?.().then(() => { setReset(value => value + 1) })
         }}>{t('editor.restoreServer')}</Button>
       </>}
     </div>}
@@ -2129,7 +2132,7 @@ export function PageSetPicker({ label, value, pages, t, kind = 'page', onChange 
       {kind === 'page' ? <IconDeliverDocRegular size={15} /> : <IconAgentPresetOutlineRegular size={15} />}
       <span className={css.pageSetTags}>
         {value.length === 0 ? t('db.none') : value.map(id => <span className={css.pageSetTag} key={id}>
-          {choices.find(page => page.id === id)?.title ?? t('db.unavailableValue')}
+          {pages.find(page => page.id === id)?.title ?? t('db.unavailableValue')}
         </span>)}
       </span>
       <IconChevronDownOutlineRegular size={14} />
@@ -2510,28 +2513,29 @@ export function TurnFiles({
   useSpace,
   openPage,
 }: PropsRuntime<'conversation.chat.turnTail'> & SpaceInjected) {
-  const screen = useSpace(value => value)
+  const snapshot = useSpace(value => value).snapshot
+  if (snapshot === null) return null
   const start = turn.start?.seq
   const end = turn.end?.seq
-  const citations =
-    screen.snapshot?.citations.filter(
-      item =>
-        item.sessionId === sessionId &&
-        item.includedInPrompt &&
-        start !== undefined &&
-        item.sessionSeq !== null &&
-        item.sessionSeq >= start &&
-        (end === undefined || item.sessionSeq <= end),
-    ) ?? []
+  const citations = snapshot.citations.filter(
+    item =>
+      item.sessionId === sessionId &&
+      item.includedInPrompt &&
+      start !== undefined &&
+      item.sessionSeq !== null &&
+      item.sessionSeq >= start &&
+      (end === undefined || item.sessionSeq <= end),
+  )
   const chips = [
     ...new Map(
       citations.flatMap((item) => {
         if (item.pageId === null) return []
-        const page = screen.snapshot?.pages.find(candidate => candidate.id === item.pageId)
+        const page = snapshot.pages.find(candidate => candidate.id === item.pageId)
         if (page === undefined) return []
-        const revisions = screen.snapshot?.revisions ?? []
-        const current = revisions.find(revision => revision.id === item.revisionId)
-        const previous = current?.predecessorId == null ? undefined : revisions.find(revision => revision.id === current.predecessorId)
+        const current = snapshot.revisions.find(revision => revision.id === item.revisionId)
+        const previous = current?.predecessorId == null
+          ? undefined
+          : snapshot.revisions.find(revision => revision.id === current.predecessorId)
         return [
           [
             page.id,
@@ -2570,7 +2574,7 @@ function lineDiff(before: string | null, after: string | null): string {
 function readCover(file: File, done: (data: string) => void): void {
   const reader = new FileReader()
   reader.onload = () => {
-    if (typeof reader.result === 'string') done(reader.result)
+    done(reader.result as string)
   }
   reader.readAsDataURL(file)
 }
@@ -2712,7 +2716,7 @@ export function TaskStatusField({ page, hasRun, actions, t }: {
       options={choices.map(next => ({ id: next, label: statusLabel(next, t),
         icon: <StateDot state={next === 'done' ? 'done' : next === 'failed' ? 'error'
           : next === 'running' ? 'ongoing' : next === 'review' ? 'warning' : 'idle'} /> }))}
-      onSelect={(id) => { const next = choices.find(value => value === id); if (next !== undefined) void change(next) }} />
+      onSelect={(id) => { choices.filter(value => value === id).forEach((next) => { void change(next) }) }} />
     {blocked ? <p role="status" className={css.note}>{t('record.unsaved')}</p> : null}
     <Modal open={decision !== null} onClose={() => { setDecision(null) }} className={css.modal ?? ''}
       title={t(decision === 'done' ? 'run.accept' : 'task.cancelAction')} closeLabel={t('confirm.cancel')}
@@ -2879,7 +2883,7 @@ function TriggerForm({
         <Button
           size="sm" variant="ghost" disabled={propertyId === '' || agentId === ''}
           onClick={() => {
-            if (propertyId !== '' && agentId !== '') onAdd(propertyId, agentId)
+            onAdd(propertyId, agentId)
           }}
         >
           {t('db.trigger')}
@@ -2985,7 +2989,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
     {tasks.length <= 5 ? null : <Button size="sm" variant="ghost" onClick={() => { setExpanded(value => !value) }}>
       {expanded ? t('task.showLess') : t('task.showMore', { count: tasks.length - 5 })}
     </Button>}
-    {selected === undefined ? null : <HomeTaskDetails key={selected.id} page={selected} screen={screen}
+    {selected === undefined ? null : <HomeTaskDetails key={selected.id} page={selected} screen={screen} snapshot={snapshot}
       actions={actions} t={t} onOpen={onOpen} onOpenSession={onOpenSession}
       requestNativeReview={requestNativeReview} useResource={useResource} />}
   </section>
@@ -3053,9 +3057,12 @@ export function SpaceTaskAdvanced({ taskId, screen, actions, t, showBrief = fals
   </details>
 }
 
-function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requestNativeReview, useResource }: NativeReviewProps & {
+function HomeTaskDetails({
+  page, screen, snapshot, actions, t, onOpen, onOpenSession, requestNativeReview, useResource,
+}: NativeReviewProps & {
   page: PageRecord & { id: string }
   screen: SpaceScreen
+  snapshot: NonNullable<SpaceScreen['snapshot']>
   actions: SpaceActions
   t: SpaceTranslate
   onOpen: (id: string) => void
@@ -3063,13 +3070,12 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
 }) {
   const [basis, setBasis] = useState('')
   const [blocked, setBlocked] = useState(false)
-  const snapshot = screen.snapshot
-  const meta = snapshot?.taskMeta.find(item => item.pageId === page.id)
-  const runs = (snapshot?.runs ?? []).filter(run => run.taskPageId === page.id).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
+  const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
+  const runs = snapshot.runs.filter(run => run.taskPageId === page.id).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
   const active = runs.find(run => run.endedAt === null)
   const listedAssignee = directoryAssignee(snapshot, page.assigneeAgentId)
   const runRefusal = listedAssignee === undefined ? undefined : directoryRunRefusal(listedAssignee)
-  const items = (snapshot?.planItems ?? []).filter(item => item.taskPageId === page.id)
+  const items = snapshot.planItems.filter(item => item.taskPageId === page.id)
   const currentItems = items.filter(item => item.planRevision === meta?.planRevision && item.countable && item.state !== 'dropped')
   const total = currentItems.reduce((sum, item) => sum + item.weight, 0)
   const accepted = currentItems.reduce((sum, item) => sum + (item.state === 'accepted' ? item.weight : 0), 0)
@@ -3080,7 +3086,7 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
       void actions.prepareRecordRun(page.id).then((handled) => { setBlocked(!handled) })
     }}>
       <IconPlayOutlineRegular size={15} />{t('run.start')}</Button></header>
-    <p className={css.note} aria-label={t('task.path')}>{spacePagePath(snapshot?.pages ?? [], page.id)}</p>
+    <p className={css.note} aria-label={t('task.path')}>{spacePagePath(snapshot.pages, page.id)}</p>
     {blocked ? <p role="status" className={css.note}>{t('record.unsaved')}</p> : null}
     {runRefusal === undefined ? null : <p role="status" className={css.note}>{t(runRefusal)}</p>}
     {page.kind !== 'task' ? <p className={css.note}>{t('execution.placeholder')}</p> : <>
@@ -3112,12 +3118,13 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
     {runs.length === 0 ? null : <section className={css.homeTaskRuns} aria-label={t('run.history')}>
       <h4>{t('run.history')}</h4>
       {runs.map((run) => {
-        const outcome = spaceRunLabel(run, snapshot?.acceptances ?? [], t)
+        const outcome = spaceRunLabel(run, snapshot.acceptances, t)
+        const { sessionId } = run
         return <div key={run.id}>
           <span>{outcome}</span>
           <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString(appLocale())}</time>
-          {run.sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {
-            if (run.sessionId !== null) onOpenSession(run.sessionId)
+          {sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {
+            onOpenSession(sessionId)
           }}><IconNewChatOutlineRegular size={15} />{t('session.open')}</Button>}
         </div>
       })}

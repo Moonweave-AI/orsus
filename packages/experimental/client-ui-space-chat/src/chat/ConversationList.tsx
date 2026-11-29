@@ -84,7 +84,7 @@ export interface ConversationListProps {
   readonly onOpen: (key: string) => void
   readonly onOpenContact: (contact: ChatContactView) => void
   readonly onPreference: (
-    channelId: string, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
+    channel: ChatChannelView, patch: { readonly pinned?: boolean; readonly hidden?: boolean; readonly muted?: boolean },
   ) => void
   readonly onCursor: (key: string) => void
   /** Restore a deleted group the member created. */
@@ -157,7 +157,7 @@ export function ConversationList(props: ConversationListProps): ReactNode {
                 : <ChannelRow channel={row.channel} peer={row.peer} current={row.channel.id === props.selectedId}
                   tabbable={row.key === tabbable} buttons={buttons} failed={props.failedIds.has(row.channel.id)} t={t}
                   state={props.states} generatedAt={list.generatedAt} onOpen={() => { props.onOpen(row.key) }}
-                  onPreference={(patch) => { props.onPreference(row.channel.id, patch) }} />}
+                  onPreference={(patch) => { props.onPreference(row.channel, patch) }} />}
             </li>)}
           </ul>
         </section>

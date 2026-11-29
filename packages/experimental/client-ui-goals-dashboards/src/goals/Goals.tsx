@@ -345,7 +345,6 @@ function dialogTitle(dialog: Dialog | null): GoalsKey {
     case 'edit': return 'editObjective'
     case 'remove': return 'removeObjective'
     case 'removeResult': return 'removeResult'
-    case 'moveResult': return 'moveResultUp'
     default: return 'newObjective'
   }
 }

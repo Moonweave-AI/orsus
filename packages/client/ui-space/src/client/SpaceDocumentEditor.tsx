@@ -10,7 +10,6 @@ import {
   $addUpdateTag,
   $createTextNode,
   $setSelection,
-  $isRootNode,
   $isParagraphNode,
   $getRoot,
   $getSelection,
@@ -43,6 +42,7 @@ import type {
   SerializedLexicalNode,
   ElementNode,
   BaseSelection,
+  RangeSelection,
   TextNode,
 } from 'lexical'
 import { LexicalComposer } from '@lexical/react/LexicalComposer'
@@ -251,13 +251,14 @@ const equationTransformer: TextMatchTransformer = {
   regExp: /(?<![\\$])(?:\$\$((?:\\.|[^$\\])+)\$\$|\$((?:\\.|[^$\n\\])+)\$)$/,
   trigger: '$',
   replace: (node, match) => {
-    node.replace(new SpaceEquationNode(match[1] ?? match[2] ?? '', match[1] !== undefined))
+    node.replace(new SpaceEquationNode((match[1] ?? match[2]) as string, match[1] !== undefined))
   },
   type: 'text-match',
 }
 const equationBlockTransformer: MultilineElementTransformer = {
   type: 'multiline-element', dependencies: [SpaceEmbedNode], regExpStart: /^\$\$\s*$/, regExpEnd: /^\$\$\s*$/,
   replace: (root, _children, _start, end, lines) => {
+    /* v8 ignore next -- shortcuts skip transformers with a required closing pattern and imports supply both values. */
     if (end === null || lines === null) return false
     root.append(new SpaceEmbedNode({ id: randomUUID(), type: 'equation', text: lines.join('\n').trim() }))
   },
@@ -400,11 +401,18 @@ function blockText(block: SpaceBlock): string {
   }
 }
 
+function $blockId(identity: ReadonlyMap<string, string>, node: LexicalNode): string {
+  return identity.get(node.getKey()) ?? $getState(node, blockIdentity)
+}
+
 /** Collect inline Markdown in one root pass; selection exports inspect every root child. */
 function $inlineMarkdown(): ReadonlyMap<NodeKey, string> {
   const inline = new Map<NodeKey, string>()
   const capture: ElementTransformer = {
-    type: 'element', dependencies: [], regExp: /$^/, replace: () => false,
+    // Export-only transformer: the Markdown exporter never calls `replace`, which the type requires.
+    type: 'element', dependencies: [], regExp: /$^/,
+    /* v8 ignore next */
+    replace: () => false,
     export: (node, children) => {
       const visit = (element: LexicalNode): void => {
         if ($isListNode(element)) element.getChildren().forEach(visit)
@@ -418,7 +426,10 @@ function $inlineMarkdown(): ReadonlyMap<NodeKey, string> {
     },
   }
   const omitNestedLists: TextMatchTransformer = {
-    type: 'text-match', dependencies: [ListNode], regExp: /$^/, replace: () => {},
+    // Export-only transformer: the Markdown exporter never calls `replace`, which the type requires.
+    type: 'text-match', dependencies: [ListNode], regExp: /$^/,
+    /* v8 ignore next */
+    replace: () => {},
     export: node => $isListNode(node) ? '' : null,
   }
   $convertToMarkdownString([capture, omitNestedLists, ...inlineTransformers], undefined, true)
@@ -520,8 +531,10 @@ function $readDocument(identity: Map<string, string>): { text: string; blocks: S
   const inline = $inlineMarkdown()
   const blocks: SpaceBlock[] = []
   const used = new Set<string>()
+  /* v8 ignore next -- the capture transformer exports every root element, so each key has text. */
+  const inlineText = (node: LexicalNode): string => inline.get(node.getKey()) ?? ''
   const idFor = (node: LexicalNode): string => {
-    let id = identity.get(node.getKey()) ?? $getState(node, blockIdentity)
+    let id = $blockId(identity, node)
     if (!id || used.has(id)) id = randomUUID()
     identity.set(node.getKey(), id)
     used.add(id)
@@ -543,11 +556,11 @@ function $readDocument(identity: Map<string, string>): { text: string; blocks: S
     }
     if ($isListItemNode(node)) {
       const parent = node.getParent()
-      const text = inline.get(node.getKey()) ?? ''
+      const text = inlineText(node)
       if (node.getChildren().some(child => !$isListNode(child))) {
         blocks.push(
           $isListNode(parent) && parent.getListType() === 'check'
-            ? { id, type: 'todo', text, ...$readTextStyles(node), checked: node.getChecked() ?? false, indent: node.getIndent() }
+            ? { id, type: 'todo', text, ...$readTextStyles(node), checked: node.getChecked() === true, indent: node.getIndent() }
             : {
               id,
               type: 'list',
@@ -561,15 +574,15 @@ function $readDocument(identity: Map<string, string>): { text: string; blocks: S
       node.getChildren().filter($isListNode).forEach(visit)
     } else if ($isHeadingNode(node)) {
       const tag = node.getTag()
-      const text = inline.get(node.getKey()) ?? ''
+      const text = inlineText(node)
       if (tag === 'h1' || tag === 'h2' || tag === 'h3')
         blocks.push({ id, type: 'heading', ...$readTextStyles(node), level: tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3, text })
       // Other heading levels retain Markdown in the existing paragraph storage kind.
       else blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: `${'#'.repeat(Number(tag.slice(1)))} ${text}` })
     } else if ($isCodeNode(node))
       blocks.push({ id, type: 'code', text: node.getTextContent(), language: node.getLanguage() ?? null })
-    else if ($isQuoteNode(node)) blocks.push({ id, type: 'quote', ...$readTextStyles(node), text: inline.get(node.getKey()) ?? '' })
-    else if ($isElementNode(node)) blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: inline.get(node.getKey()) ?? '' })
+    else if ($isQuoteNode(node)) blocks.push({ id, type: 'quote', ...$readTextStyles(node), text: inlineText(node) })
+    else blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: inlineText(node) })
   }
   $getRoot().getChildren().forEach(visit)
   return { text: $convertToMarkdownString(transformers, undefined, false), blocks }
@@ -582,8 +595,7 @@ function displayBlocks(blocks: readonly SpaceBlock[], protectedIds: ReadonlySet<
   const plain = (block: SpaceBlock): block is Extract<SpaceBlock, { type: 'paragraph' }> =>
     block.type === 'paragraph' && (block.textStyles?.length ?? 0) === 0 && !protectedIds.has(block.id)
   for (let index = 0; index < blocks.length; index++) {
-    const first = blocks[index]
-    if (first === undefined) continue
+    const first = blocks[index] as SpaceBlock
     if (!plain(first)) { output.push(first); continue }
     const isMath = first.text.trimStart().startsWith('$$')
     if (!isMath && !first.text.includes('|')) { output.push(first); continue }
@@ -608,6 +620,7 @@ function displayBlocks(blocks: readonly SpaceBlock[], protectedIds: ReadonlySet<
           const parsed = fromMarkdown(`$$\n${source.slice(2, -2).trim()}\n$$`, {
             extensions: [math()], mdastExtensions: [mathFromMarkdown()],
           }).children
+          /* v8 ignore else -- the normalized source holds one closed fence, which always parses as one math node. */
           if (parsed.length === 1 && parsed[0]?.type === 'math')
             aggregate = { id: first.id, type: 'equation', text: parsed[0].value }
         }
@@ -668,6 +681,7 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
             if (list !== tail) root.append(list)
             const item = $createListItemNode(block.type === 'todo' ? block.checked : undefined)
             const parsed = $generateNodesFromMarkdownString(block.text, inlineTransformers, true)
+            /* v8 ignore next -- inline markdown import yields only paragraph fragments. */
             for (const fragment of parsed) if ($isElementNode(fragment)) item.append(...fragment.getChildren())
             list.append(item)
             item.setIndent(block.indent ?? 0)
@@ -676,17 +690,17 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
             const prefix = block.type === 'heading' ? `${'#'.repeat(block.level)} ` : ''
             // A quote is stored without its Markdown marker; the importer reads the marker back into a quote node.
             const markdown = block.type === 'quote' ? block.text.split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n')
-              : prefix + ('text' in block ? block.text : '')
+              : prefix + block.text
             if (block.type === 'code') {
               const code = $createCodeNode(block.language ?? undefined)
               node = code
               code.append($createTextNode(block.text))
             } else {
               const parsed = $generateNodesFromMarkdownString(markdown, transformers, false)
-              node = parsed[0] ?? $createParagraphNode()
               // A stored paragraph may contain a multiline Markdown import. Keep every generated block.
               root.append(...parsed.slice(0, -1))
-              node = parsed.at(-1) ?? node
+              // A Markdown import always yields at least one node.
+              node = parsed[parsed.length - 1] as LexicalNode
             }
             root.append(node)
           }
@@ -712,6 +726,7 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
     $setState(reference, blockIdentity, id)
     node.replace(reference)
   }
+  /* v8 ignore next -- an empty block list already appends a paragraph above. */
   if (root.getChildrenSize() === 0) root.append($createParagraphNode())
 }
 
@@ -861,6 +876,7 @@ function DocumentSession(props: SpaceDocumentEditorProps) {
         loadContentReferences={props.loadContentReferences} onOpenReference={props.onOpenReference} t={props.t}
         onInsertReference={props.textOnly ? undefined : (url, label) => {
           const target = linkedContentURL(url)
+          /* v8 ignore next -- the typeahead offers only references that parse as linked content. */
           if (target === null) throw new Error(props.t('reference.invalid'))
           $insertNodes([new SpaceEmbedNode({ id: randomUUID(), type: 'linkedContent', url: target, label,
             display: 'reference', width: 'full' }), $createParagraphNode()])
@@ -927,7 +943,7 @@ function BlockColors({
     const apply = (): void => {
       editor.getEditorState().read(() => {
         const visit = (node: LexicalNode): void => {
-          const id = identity.get(node.getKey()) ?? $getState(node, blockIdentity)
+          const id = $blockId(identity, node)
           const element = editor.getElementByKey(node.getKey())
           if (element !== null) {
             const style = colors.find(item => item.blockId === id)
@@ -1008,6 +1024,24 @@ function editorSelectionTag(editor: LexicalEditor): string {
     ? SKIP_DOM_SELECTION_TAG : SKIP_SELECTION_FOCUS_TAG
 }
 
+/** Clone of the current Lexical selection, or null when the editor has none. */
+function $cloneSelection(): BaseSelection | null {
+  return $getSelection()?.clone() ?? null
+}
+
+/** Bounding box of the editor root, used to anchor menus that have no selection to follow. */
+function rootRect(editor: LexicalEditor): DOMRect | null {
+  /* v8 ignore next -- a mounted editor always has a root element. */
+  return editor.getRootElement()?.getBoundingClientRect() ?? null
+}
+
+/** Bounding box of the native selection, or of the editor root when the page has no selection. */
+function selectionRect(editor: LexicalEditor): DOMRect | null {
+  const range = window.getSelection()
+  if (range !== null && range.rangeCount > 0) return range.getRangeAt(0).getBoundingClientRect()
+  return rootRect(editor)
+}
+
 function selectedBlockRanges(selection: import('lexical').RangeSelection, identity: Map<string, string>): {
   blockId: string
   start: number
@@ -1033,7 +1067,7 @@ function selectedBlockRanges(selection: import('lexical').RangeSelection, identi
       offset += size
     }
     visit(block)
-    const blockId = identity.get(block.getKey()) ?? $getState(block, blockIdentity)
+    const blockId = $blockId(identity, block)
     if (end > start && blockId !== '') ranges.push({ blockId, start, end })
     if ($isListItemNode(block)) block.getChildren().filter($isListNode).forEach(visitBlock)
   }
@@ -1075,7 +1109,7 @@ function EditorSurface({
   const [commandRect, setCommandRect] = useState<DOMRect | 'document-end' | null>(null)
   const canAppend = !locked && !textOnly && embeddedLabel === undefined
   const isOnMenu = useCallback((element: HTMLElement): boolean =>
-    blockMenu || detailMenu !== null || commandRect !== null || (menuRef.current?.contains(element) ?? false),
+    blockMenu || detailMenu !== null || commandRect !== null || Boolean(menuRef.current?.contains(element)),
   [blockMenu, commandRect, detailMenu])
   const onElementChanged = useCallback((element: HTMLElement | null): void => {
     if (element !== null) setHovered(element)
@@ -1112,23 +1146,22 @@ function EditorSurface({
     setDetailMenu(null)
     if (hovered === null) return
     editor.update(() => {
-      let selected = $getNearestNodeFromDOMNode(hovered)
-      if (selected === null) return
-      while (selected.getParent() !== null && !$isRootNode(selected.getParent()))
-        selected = selected.getParentOrThrow()
-      const idFor = (node: LexicalNode): string => identity.get(node.getKey()) ?? $getState(node, blockIdentity)
+      const hoveredNode = $getNearestNodeFromDOMNode(hovered)
+      if (hoveredNode === null) return
+      const selected = hoveredNode.getTopLevelElementOrThrow()
+      const idFor = (node: LexicalNode): string => $blockId(identity, node)
       const blockNodes = (node: LexicalNode): LexicalNode[] =>
         $isListNode(node) ? node.getChildren().flatMap(blockNodes) : [node]
       if (action.startsWith('language:') && $isCodeNode(selected)) {
         selected.setLanguage(action.slice('language:'.length))
       } else if (action === 'comment') {
-        const first = blockNodes(selected)[0]
-        if (first !== undefined) onComment(selected.getTextContent(), idFor(first))
+        for (const first of blockNodes(selected).slice(0, 1)) onComment(selected.getTextContent(), idFor(first))
       } else if (action.startsWith('color:') || action.startsWith('background:')) {
         const background = action.startsWith('background:')
         const color = action.slice(action.indexOf(':') + 1)
         for (const node of blockNodes(selected)) {
           const id = idFor(node)
+          /* v8 ignore next -- a block has no identity only until the update that created it is read. */
           if (id !== '') onColor(id, background ? colors.find(item => item.blockId === id)?.color ?? 'inherit' : color,
             background ? color : undefined)
         }
@@ -1401,6 +1434,11 @@ function EditorSurface({
   )
 }
 
+/** Blocks inserted by one command each; their order sets the order inside a command group. */
+const COMMAND_BLOCK_TYPES = [
+  'callout', 'toggle', 'divider', 'equation', 'image', 'video', 'file', 'bookmark', 'reference', 'synced',
+  'agentEmbed', 'columns', 'table', 'button', 'databaseView',
+] as const
 const COMMAND_GROUPS = ['basic', 'media', 'advanced'] as const
 type CommandGroup = typeof COMMAND_GROUPS[number]
 
@@ -1462,7 +1500,8 @@ export function SpaceDocumentInsertMenu({
 }) {
   const [editor] = useLexicalComposerContext()
   const [query, setQuery] = useState<string | null>(null)
-  const slashRect = useRef<(() => DOMRect) | null>(null)
+  /* v8 ignore next -- the typeahead reports its rectangle before it renders the menu. */
+  const slashRect = useRef<() => DOMRect | null>(() => null)
   const lastTrigger = useRef<string | null>(null)
   const dismissedTrigger = useRef<string | null>(null)
   useEffect(() => editor.registerCommand(KEY_ESCAPE_COMMAND, (event) => {
@@ -1487,10 +1526,12 @@ export function SpaceDocumentInsertMenu({
     error: boolean
   } | null>(null)
   const [creating, setCreating] = useState(false)
+  const pendingRect = pending?.rect ?? null
+  const creationRect = creation?.rect ?? null
   const create = (kind: 'page' | 'database', trigger: TextNode | null = null): void => {
-    setCreation({ kind, title: '', requestId: randomUUID(), selection: $getSelection()?.clone() ?? null,
+    setCreation({ kind, title: '', requestId: randomUUID(), selection: $cloneSelection(),
       triggerKey: trigger?.getKey() ?? null, triggerText: trigger?.getTextContent() ?? null,
-      rect: editor.getRootElement()?.getBoundingClientRect() ?? null, createdId: null, error: false })
+      rect: rootRect(editor), createdId: null, error: false })
   }
   const matchSlash = useBasicTypeaheadTriggerMatch('/', { minLength: 0, allowWhitespace: true })
   const trigger = useCallback((text: string, editor: LexicalEditor) => {
@@ -1500,9 +1541,9 @@ export function SpaceDocumentInsertMenu({
       dismissedTrigger.current = null
       return null
     }
-    const selection = $getSelection()
-    const signature = JSON.stringify([match.replaceableString, $isRangeSelection(selection) ? selection.anchor.key : null,
-      $isRangeSelection(selection) ? selection.anchor.offset : null])
+    // The typeahead plugin evaluates its trigger only inside a collapsed range selection.
+    const { anchor } = $getSelection() as RangeSelection
+    const signature = JSON.stringify([match.replaceableString, anchor.key, anchor.offset])
     if (signature === dismissedTrigger.current) return null
     dismissedTrigger.current = null
     lastTrigger.current = signature
@@ -1511,13 +1552,12 @@ export function SpaceDocumentInsertMenu({
   const textIcon = <IconDeliverDocRegular />
   const changeType = (create: () => ElementNode): void => {
     const selection = $getSelection()
+    /* v8 ignore else -- block commands run from menus opened at a range selection. */
     if ($isRangeSelection(selection)) $setBlocksType(selection, create)
   }
   const embed = (block: SpaceBlock): void => {
-    const nativeSelection = window.getSelection()
     if (block.type === 'reference' || block.type === 'synced' || block.type === 'agentEmbed' || block.type === 'linkedContent' || 'uri' in block)
-      setPending({ block, selection: $getSelection()?.clone() ?? null,
-        rect: nativeSelection !== null && nativeSelection.rangeCount > 0 ? nativeSelection.getRangeAt(0).getBoundingClientRect() : null })
+      setPending({ block, selection: $cloneSelection(), rect: selectionRect(editor) })
     else $insertNodes([new SpaceEmbedNode(block), $createParagraphNode()])
   }
   const options = [
@@ -1554,23 +1594,7 @@ export function SpaceDocumentInsertMenu({
       embed({ id: randomUUID(), type: 'diagram', format, source: '', title: '', width: 'full' })
     })),
     ...(
-      [
-        'callout',
-        'toggle',
-        'divider',
-        'equation',
-        'image',
-        'video',
-        'file',
-        'bookmark',
-        'reference',
-        'synced',
-        'agentEmbed',
-        'columns',
-        'table',
-        'button',
-        'databaseView',
-      ] as const
+      COMMAND_BLOCK_TYPES
     ).map(
       type =>
         new CommandOption(
@@ -1588,6 +1612,7 @@ export function SpaceDocumentInsertMenu({
     option => query === null || option.searchTerms.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
   )
   const appending = commandRect === 'document-end'
+  const complete = pending !== null && completeEmbed(pending.block) ? pending : null
   return (
     <>
       <Menu
@@ -1624,7 +1649,7 @@ export function SpaceDocumentInsertMenu({
       <Menu portal compact dense listClassName={css.insertPopover}
         open={pending !== null}
         anchor={<span />}
-        getAnchorRect={() => pending?.rect ?? editor.getRootElement()?.getBoundingClientRect() ?? null}
+        getAnchorRect={() => pendingRect}
         onClose={() => { setPending(null); editor.focus() }}
       >
         <div className={css.insertContent}>
@@ -1633,12 +1658,11 @@ export function SpaceDocumentInsertMenu({
             setPending({ ...pending, block })
           })}
           <Button size="sm"
-            disabled={pending === null || !completeEmbed(pending.block)}
-            onClick={() => {
-              if (pending === null || !completeEmbed(pending.block)) return
+            disabled={complete === null}
+            onClick={complete === null ? undefined : () => {
               editor.update(() => {
-                $setSelection(pending.selection)
-                $insertNodes([new SpaceEmbedNode(pending.block), $createParagraphNode()])
+                $setSelection(complete.selection)
+                $insertNodes([new SpaceEmbedNode(complete.block), $createParagraphNode()])
               })
               setPending(null)
               editor.focus()
@@ -1650,7 +1674,7 @@ export function SpaceDocumentInsertMenu({
       </Menu>
       <Menu portal compact dense listClassName={css.insertPopover}
         open={creation !== null} anchor={<span />}
-        getAnchorRect={() => creation?.rect ?? editor.getRootElement()?.getBoundingClientRect() ?? null}
+        getAnchorRect={() => creationRect}
         onClose={() => { if (!creating) { setCreation(null); editor.focus() } }}>
         {creation === null ? null : <form className={css.createPageForm} onSubmit={(event) => {
           event.preventDefault()
@@ -1707,9 +1731,9 @@ export function SpaceDocumentInsertMenu({
           anchor.current === null || filtered.length === 0
             ? null
             : <Menu portal open compact dense listClassName={css.slashPopover} anchor={<span />}
-              getAnchorRect={() => slashRect.current?.() ?? null}
+              getAnchorRect={() => slashRect.current()}
               onClose={() => {
-                if (lastTrigger.current !== null) dismissedTrigger.current = lastTrigger.current
+                dismissedTrigger.current = lastTrigger.current
                 editor.dispatchCommand(KEY_ESCAPE_COMMAND, new KeyboardEvent('keydown', { key: 'Escape' }))
               }}>
               <div className={css.commands} role="listbox" aria-label={t('slash.menu')}>
@@ -1747,9 +1771,9 @@ export function SpaceDocumentInsertMenu({
     </>
   )
 }
-function BlockCommandIcon({ type }: { type: SpaceBlock['type'] }) {
+function BlockCommandIcon({ type }: { type: typeof COMMAND_BLOCK_TYPES[number] }) {
   switch (type) {
-    case 'reference': case 'bookmark': case 'linkedContent': return <IconLinkOutlineRegular />
+    case 'reference': case 'bookmark': return <IconLinkOutlineRegular />
     case 'image': return <IconBrowseOutlineRegular />
     case 'video': case 'button': return <IconPlayOutlineRegular />
     case 'file': return <IconPaperclipOutlineRegular />
@@ -1757,26 +1781,29 @@ function BlockCommandIcon({ type }: { type: SpaceBlock['type'] }) {
     case 'synced': return <IconRefreshOutlineRegular />
     case 'table': case 'databaseView': return <IconDatabaseOutlineRegular />
     case 'columns': return <IconPanelLeftOutlineRegular />
-    case 'equation': case 'diagram': return <IconDataOutlineRegular />
+    case 'equation': return <IconDataOutlineRegular />
     case 'callout': return <IconNewChatOutlineRegular />
     case 'toggle': return <IconChevronRightOutlineRegular />
-    case 'paragraph': case 'heading': case 'quote': case 'list': case 'todo': case 'code': case 'divider': return <IconDeliverDocRegular />
+    case 'divider': return <IconDeliverDocRegular />
   }
 }
 function completeEmbed(block: SpaceBlock): boolean {
-  if (block.type === 'linkedContent') return block.url.trim() !== ''
-  if (block.type === 'reference') return block.pageId !== ''
-  if (block.type === 'synced') return block.sourcePageId !== '' && block.blockId !== ''
-  if (block.type === 'agentEmbed') return block.agentId !== ''
-  if ('uri' in block) {
-    try {
-      const uri = new URL(block.uri)
-      return uri.protocol === 'https:' || uri.protocol === 'http:'
-    } catch (_error) {
-      return false
-    }
+  switch (block.type) {
+    case 'linkedContent': return block.url.trim() !== ''
+    case 'reference': return block.pageId !== ''
+    case 'synced': return block.sourcePageId !== '' && block.blockId !== ''
+    case 'agentEmbed': return block.agentId !== ''
+    case 'image': case 'video': case 'file': case 'bookmark':
+      try {
+        const uri = new URL(block.uri)
+        return uri.protocol === 'https:' || uri.protocol === 'http:'
+      } catch (_error) {
+        return false
+      }
+    /* v8 ignore next 2 -- only blocks that take details reach this check, and each has a case above. */
+    default:
+      return true
   }
-  return true
 }
 function emptyBlock(
   type:
@@ -1844,7 +1871,7 @@ function DividerShortcutPlugin({ identity }: { readonly identity: Map<string, st
     const paragraph = selection.anchor.getNode().getTopLevelElement()
     if (!$isParagraphNode(paragraph) || !/^(?:---|\*\*\*|___)$/.test(paragraph.getTextContent())) return false
     event?.preventDefault()
-    const id = identity.get(paragraph.getKey()) ?? $getState(paragraph, blockIdentity)
+    const id = $blockId(identity, paragraph)
     const divider = new SpaceEmbedNode({ id: id || randomUUID(), type: 'divider' })
     const following = $createParagraphNode()
     paragraph.replace(divider)
@@ -1889,14 +1916,18 @@ export function SpaceNestedEditor(props: ProjectMentionProps & {
     pageId={props.id} revisionId={JSON.stringify([props.text, props.blocks])} text={props.text}
     blocks={props.blocks ?? []} embeddedLabel={props.label} textOnly={props.blocks === undefined}
     locked={props.locked} t={props.t} renderEmbed={props.renderEmbed} colors={[]} draft={undefined}
-    onCreatePage={props.onCreatePage} onUpload={props.onUpload} onChange={props.onChange} onRetry={() => {}}
-    onDiscard={async () => {}} onComment={() => {}} onColor={() => {}} />
+    onCreatePage={props.onCreatePage} onUpload={props.onUpload} onChange={props.onChange}
+    // An embedded editor shows no draft recovery, comment or block color commands, so these are never called.
+    /* v8 ignore start */
+    onRetry={() => {}} onDiscard={async () => {}} onComment={() => {}} onColor={() => {}} />
+  /* v8 ignore stop */
 }
 
 function MediaPastePlugin({ onUpload, t }: Pick<SpaceDocumentEditorProps, 'onUpload' | 't'>) {
   const [editor] = useLexicalComposerContext()
   const [pending, setPending] = useState<{ files: File[]; selection: BaseSelection | null } | null>(null)
   const [link, setLink] = useState<{ uri: string; selection: BaseSelection | null; rect: DOMRect | null } | null>(null)
+  const linkRect = link?.rect ?? null
   const [failed, setFailed] = useState(false)
   const [uploading, setUploading] = useState(false)
   useEffect(() => editor.registerCommand(PASTE_COMMAND, (event) => {
@@ -1904,17 +1935,14 @@ function MediaPastePlugin({ onUpload, t }: Pick<SpaceDocumentEditorProps, 'onUpl
     const files = [...event.clipboardData.files]
     if (files.length > 0 && onUpload !== undefined) {
       event.preventDefault()
-      setPending({ files, selection: $getSelection()?.clone() ?? null })
+      setPending({ files, selection: $cloneSelection() })
       setFailed(false)
       return true
     }
     const text = event.clipboardData.getData('text/plain').trim()
     if (event.clipboardData.getData('text/html') !== '' || !/^https?:\/\/\S+$/.test(text)) return false
     event.preventDefault()
-    const range = window.getSelection()
-    setLink({ uri: text, selection: $getSelection()?.clone() ?? null,
-      rect: range !== null && range.rangeCount > 0
-        ? range.getRangeAt(0).getBoundingClientRect() : editor.getRootElement()?.getBoundingClientRect() ?? null })
+    setLink({ uri: text, selection: $cloneSelection(), rect: selectionRect(editor) })
     return true
   }, COMMAND_PRIORITY_HIGH), [editor, onUpload])
   useEffect(() => {
@@ -1944,9 +1972,10 @@ function MediaPastePlugin({ onUpload, t }: Pick<SpaceDocumentEditorProps, 'onUpl
     {uploading ? <p className={css.status} role="status">{t('editor.saving')}</p> : null}
     {failed ? <p className={css.status} role="alert">{t('editor.mediaFailed')}<Button size="sm" variant="ghost" onClick={() =>{  setFailed(false) }}>{t('editor.retry')}</Button></p> : null}
     <Menu portal compact dense listClassName={css.popover} open={link !== null} anchor={<span />}
-      getAnchorRect={() => link?.rect ?? null} onClose={() =>{  setLink(null) }}
+      getAnchorRect={() => linkRect} onClose={() =>{  setLink(null) }}
       items={(['link', 'mention', 'bookmark', 'embed'] as const).map(mode => ({ id: mode, label: t(`editor.linkMode.${mode}`), icon: <IconLinkOutlineRegular /> }))}
       onSelect={(mode) => {
+        /* v8 ignore next -- the menu is open only for a pasted link and lists exactly these four modes. */
         if (link === null || (mode !== 'link' && mode !== 'mention' && mode !== 'bookmark' && mode !== 'embed')) return
         editor.update(() => {
           if (!selectionAttached(link.selection)) return

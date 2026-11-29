@@ -40,7 +40,7 @@ export function RenameProjectEntry({ target, actions, t, onClose }: {
     if (outcome.status === 'done') onClose()
     else setFailure(outcome.status)
   }
-  const name = target.relativePath.split('/').at(-1) ?? target.relativePath
+  const name = target.relativePath.slice(target.relativePath.lastIndexOf('/') + 1)
   return <Dialog title={t('files.renameTitle', { name })} closeLabel={t('confirm.cancel')} size="md"
     onClose={() => { if (!busy) onClose() }} footer={<>
       <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>{t('confirm.cancel')}</Button>
@@ -79,7 +79,7 @@ export function DeleteProjectEntry({ target, actions, t, onClose }: {
     if (outcome.status === 'done') onClose()
     else setFailure(outcome.status)
   }
-  const name = target.relativePath.split('/').at(-1) ?? target.relativePath
+  const name = target.relativePath.slice(target.relativePath.lastIndexOf('/') + 1)
   return <ConfirmDialog title={t('files.deleteTitle', { name })} closeLabel={t('confirm.cancel')} cancelLabel={t('confirm.cancel')}
     confirmLabel={t(busy ? 'files.deleting' : 'files.deleteConfirm')} danger={false}
     onConfirm={() => { void submit() }} onClose={() => { if (!busy) onClose() }}>

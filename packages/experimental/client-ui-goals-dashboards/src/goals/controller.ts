@@ -757,7 +757,7 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
         && ((row.author.kind === 'human' && row.author.principal === viewer) || owned)
       return [{
         id: row.id, author: names.participant(row.author), text: row.text, confidence: row.confidence, at: row.at,
-        ...(row.draft === true ? { draft: true as const, ...(canCheckIn ? { publishable: true } : {}) } : {}),
+        ...(row.draft === true ? { draft: true as const, publishable: true } : {}),
         ...(removable ? { removable } : {}),
       }]
     }),

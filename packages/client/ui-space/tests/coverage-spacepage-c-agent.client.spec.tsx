@@ -1,0 +1,193 @@
+// @vitest-environment jsdom
+/** SpacePage agent settings: rejected saves, name drafts, work sets, and collaboration actions. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { SpacePage } from '../src/client/SpacePage.tsx'
+import { disposeFixtures, fixture, patched, t, type Props } from './coverage-spacepage-c-fixture.tsx'
+
+afterEach(async () => { cleanup(); await disposeFixtures() })
+
+const models = async () => ({ default: { provider: 'provider', model: 'model' }, routableProviders: ['provider'], failures: [],
+  groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model one' }, { id: 'other', name: 'Model two' }] }] }) as never as ReturnType<Props['loadModels']>
+
+async function withAgent(extra: Partial<Props> = {}) {
+  const f = await fixture({ loadModels: models,
+    loadPermissionPresets: async () => ({ defaultOptions: [{ value: 'workspace-write', name: 'Write' }, { value: 'read-only', name: 'Read', description: 'Reads only' }] }) as never, ...extra })
+  await f.store.saveAgent({ name: 'Peer', duty: 'Assist', instructions: 'Help.', modelId: 'provider/model', avatar: { kind: 'monogram' } })
+  await f.store.saveAgent({ name: 'Scribe', duty: 'Take notes', instructions: 'Be brief.', modelId: 'provider/model', avatar: { kind: 'monogram' } })
+  await f.store.createPage('content', 'Sibling page')
+  const agent = f.store.getSnapshot().snapshot!.agents.find(item => item.name === 'Scribe')!
+  const peer = f.store.getSnapshot().snapshot!.agents.find(item => item.name === 'Peer')!
+  await act(async () => { await f.store.selectPage(agent.pageId) })
+  return { ...f, agent, peer }
+}
+const settings = async () => { fireEvent.click(await screen.findByRole('tab', { name: t('agent.settings') })) }
+
+it('restores each edited field when the host rejects the save and keeps it when accepted', async () => {
+  const f = await withAgent()
+  const pending: ((saved: boolean) => void)[] = []
+  const save = vi.fn(() => new Promise<boolean>((resolve) => { pending.push(resolve) }))
+  const view = render(<SpacePage {...f.props} actions={{ ...f.actions, saveAgent: save }} />)
+  await settings()
+  const duty = await screen.findByRole<HTMLInputElement>('textbox', { name: t('agent.duty') })
+  const instructions = screen.getByRole<HTMLTextAreaElement>('textbox', { name: t('agent.instructions') })
+  fireEvent.change(duty, { target: { value: 'New duty' } })
+  fireEvent.blur(duty)
+  fireEvent.change(duty, { target: { value: 'Newer duty' } })
+  fireEvent.change(instructions, { target: { value: 'Changed' } })
+  fireEvent.blur(instructions)
+  fireEvent.change(instructions, { target: { value: 'Changed again' } })
+  fireEvent.change(duty, { target: { value: 'Take notes' } })
+  fireEvent.blur(duty)
+  const choose = async (button: string, item: string | RegExp, role = 'menuitemradio') => {
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    fireEvent.click(await screen.findByRole(role, { name: item }))
+  }
+  await choose(t('agent.model'), 'Model two')
+  await choose(t('agent.model'), 'Model one')
+  await choose(t('agent.preset'), /Read/u)
+  await choose(t('agent.preset'), /Write/u)
+  const owner = screen.getByRole('switch', { name: t('agent.owner') })
+  fireEvent.click(owner)
+  fireEvent.click(owner)
+  await choose(t('agent.share'), t('share.full'), 'menuitem')
+  await choose(t('agent.share'), t('share.edit'), 'menuitem')
+  expect(save.mock.calls.length).toBe(10)
+  await act(async () => { for (const resolve of pending.splice(0)) resolve(false) })
+  expect(duty.value).toBe('Take notes')
+  expect(instructions.value).toBe('Changed again')
+  expect(screen.getByRole('button', { name: t('agent.model') }).textContent).toContain('Model one')
+  view.unmount()
+  const ok = vi.fn(async () => true)
+  render(<SpacePage {...f.props} actions={{ ...f.actions, saveAgent: ok }} />)
+  await settings()
+  const again = await screen.findByRole<HTMLInputElement>('textbox', { name: t('agent.duty') })
+  fireEvent.change(again, { target: { value: 'Kept' } })
+  fireEvent.blur(again)
+  await waitFor(() => { expect(ok).toHaveBeenCalledWith(expect.objectContaining({ duty: 'Kept' })) })
+  expect(again.value).toBe('Kept')
+})
+
+it('restores the duty and instructions when their saves are rejected', async () => {
+  const f = await withAgent()
+  render(<SpacePage {...f.props} actions={{ ...f.actions, saveAgent: (async () => false) }} />)
+  await settings()
+  const duty = await screen.findByRole<HTMLInputElement>('textbox', { name: t('agent.duty') })
+  fireEvent.change(duty, { target: { value: 'New duty' } })
+  fireEvent.blur(duty)
+  await waitFor(() => { expect(duty.value).toBe('Take notes') })
+  const instructions = screen.getByRole<HTMLTextAreaElement>('textbox', { name: t('agent.instructions') })
+  fireEvent.change(instructions, { target: { value: 'Changed' } })
+  fireEvent.blur(instructions)
+  await waitFor(() => { expect(instructions.value).toBe('Be brief.') })
+})
+
+it('commits names on blur or Enter, defers during composition, and recovers from failed saves', async () => {
+  const f = await withAgent()
+  const save = vi.spyOn(f.actions, 'saveAgent')
+  render(<SpacePage {...f.props} />)
+  await settings()
+  const name = await screen.findByRole<HTMLInputElement>('textbox', { name: t('agent.createName') })
+  fireEvent.change(name, { target: { value: '  ' } })
+  fireEvent.blur(name)
+  fireEvent.change(name, { target: { value: 'Scribe' } })
+  fireEvent.blur(name)
+  fireEvent.compositionStart(name)
+  fireEvent.change(name, { target: { value: 'Ink' } })
+  fireEvent.blur(name)
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.compositionEnd(name)
+  await waitFor(() => { expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ink' }), expect.anything()) })
+  fireEvent.compositionStart(name)
+  fireEvent.compositionEnd(name)
+  fireEvent.change(name, { target: { value: 'Quill' } })
+  fireEvent.keyDown(name, { key: 'Enter', isComposing: true })
+  fireEvent.keyDown(name, { key: 'Tab' })
+  vi.spyOn(f.host.api, 'updatePage').mockResolvedValue({ ok: false, error: { code: 'gateway/internal', message: 'refused', details: {} } } as never)
+  vi.spyOn(f.actions, 'saveAgent').mockRejectedValueOnce(new Error('offline'))
+  fireEvent.change(name, { target: { value: 'Quill' } })
+  name.focus()
+  fireEvent.keyDown(name, { key: 'Enter' })
+  const alert = await screen.findByRole('alert')
+  fireEvent.blur(name)
+  fireEvent.click(within(alert).getByRole('button', { name: t('editor.retry') }))
+  await waitFor(() => { expect(save.mock.calls.length).toBeGreaterThan(1) })
+})
+
+it('edits the work set and forwards spawn and message actions', async () => {
+  const f = await withAgent()
+  const work = vi.spyOn(f.actions, 'saveWorkSet').mockResolvedValue(undefined as never)
+  const spawn = vi.spyOn(f.actions, 'spawnAgent').mockResolvedValue(undefined)
+  const send = vi.spyOn(f.actions, 'sendAgent').mockResolvedValue(undefined)
+  render(<SpacePage {...f.props} />)
+  await settings()
+  fireEvent.click(await screen.findByText(t('work.title')))
+  fireEvent.click(screen.getByRole('button', { name: t('execution.root') }))
+  const roots = await screen.findAllByRole('menuitem')
+  fireEvent.click(roots.at(-1)!)
+  fireEvent.click(screen.getByRole('button', { name: t('execution.root') }))
+  fireEvent.click((await screen.findAllByRole('menuitem'))[0]!)
+  fireEvent.click(screen.getByRole('switch', { name: t('work.include') }))
+  fireEvent.click(screen.getByRole('switch', { name: t('work.follow') }))
+  const tokens = screen.getByRole<HTMLInputElement>('spinbutton', { name: t('work.tokens') })
+  fireEvent.change(tokens, { target: { value: '500' } })
+  fireEvent.blur(tokens)
+  fireEvent.change(tokens, { target: { value: '' } })
+  const instruction = screen.getByRole<HTMLTextAreaElement>('textbox', { name: t('work.instruction') })
+  fireEvent.change(instruction, { target: { value: 'Stay on topic' } })
+  fireEvent.blur(instruction)
+  fireEvent.change(instruction, { target: { value: '' } })
+  fireEvent.blur(instruction)
+  expect(work.mock.calls.length).toBeGreaterThanOrEqual(6)
+  expect(work).toHaveBeenCalledWith(expect.objectContaining({ maxTokens: 500 }))
+  expect(work).toHaveBeenCalledWith(expect.objectContaining({ instruction: 'Stay on topic' }))
+  fireEvent.click(screen.getByText(t('agent.collaboration')))
+  const spawnButton = screen.getByRole('button', { name: t('agent.spawn') })
+  expect((spawnButton as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByRole('textbox', { name: t('agent.childName') }), { target: { value: 'Helper' } })
+  fireEvent.click(spawnButton)
+  expect(spawn).toHaveBeenCalledWith(f.agent.id, 'Helper')
+  fireEvent.change(screen.getByRole('textbox', { name: t('agent.send') }), { target: { value: 'hello' } })
+  const sendButton = screen.getAllByRole('button', { name: t('agent.send') }).at(-1) as HTMLButtonElement
+  expect(sendButton.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: t('agent.recipient') }))
+  expect(screen.queryByRole('menuitem', { name: 'Scribe' })).toBeNull()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Peer' }))
+  fireEvent.click(sendButton)
+  expect(send).toHaveBeenCalledWith(f.agent.id, f.peer.id, 'hello')
+})
+
+it('shows unavailable choices for work-set ids outside the readable directory', async () => {
+  const f = await withAgent()
+  const props = patched(f.props, screen => screen.snapshot === null ? screen : ({ ...screen, snapshot: { ...screen.snapshot, workSets: [{
+    id: 'w1', aiMemberId: f.agent.id, runId: null, sessionId: null, authorizedBy: 'owner', revision: 1, executionRootPageId: null,
+    readablePageIds: ['missing-page'], writablePageIds: [], searchRootIds: [], includeChildren: true, followReferences: false,
+    toolPreset: f.agent.toolPreset, maxTokens: null, instruction: null }] as never } }))
+  render(<SpacePage {...props} />)
+  await settings()
+  fireEvent.click(await screen.findByText(t('work.title')))
+  expect(screen.getByRole('button', { name: t('work.readable') }).textContent).toContain(t('db.unavailableValue'))
+  fireEvent.click(screen.getByRole('button', { name: t('work.readable') }))
+  const dialog = within(await screen.findByRole('dialog', { name: t('work.readable') }))
+  fireEvent.change(dialog.getByRole('textbox', { name: t('picker.search') }), { target: { value: 'zzz' } })
+  expect(dialog.getByText(t('property.noOptions'))).toBeTruthy()
+})
+
+it('uploads an avatar image and ignores a refused upload', async () => {
+  const f = await withAgent()
+  const upload = vi.spyOn(f.actions, 'uploadAvatar').mockResolvedValueOnce(null).mockResolvedValueOnce('blob-1')
+  const saved = vi.spyOn(f.actions, 'saveAgent')
+  render(<SpacePage {...f.props} />)
+  fireEvent.click(await screen.findByRole('button', { name: t('page.icon') }))
+  fireEvent.click(await screen.findByRole('button', { name: t('page.upload') }))
+  const input = screen.getByLabelText<HTMLInputElement>(t('agent.image'))
+  const png = (): File => Object.assign(new File(['x'], 'a.png', { type: 'image/png' }), { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer })
+  fireEvent.change(input, { target: { files: [png()] } })
+  fireEvent.change(input, { target: { files: [] } })
+  await waitFor(() => { expect(upload).toHaveBeenCalledTimes(1) })
+  expect(saved).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole('button', { name: t('page.icon') }))
+  fireEvent.change(screen.getByLabelText<HTMLInputElement>(t('agent.image')), { target: { files: [Object.assign(new File(['y'], 'b', { type: '' }), { arrayBuffer: async () => new Uint8Array([4]).buffer })] } })
+  await waitFor(() => { expect(saved).toHaveBeenCalledWith({ agentId: f.agent.id, avatar: { kind: 'image', blobId: 'blob-1' } }) })
+  expect(upload).toHaveBeenLastCalledWith('application/octet-stream', btoa('\u0004'))
+})
