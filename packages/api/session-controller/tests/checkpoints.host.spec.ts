@@ -9,7 +9,7 @@ import { ToolCallId } from '@moonweaveai/dsh-llm'
 import { RemoteError, type PeerId, type Principal, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import type { WorkspaceChanges, WorkspaceChangesSummary, WorkspaceRestoreResult } from '@moonweaveai/dsh-workspace-changes/types'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type SessionController from '../src/index.ts'
 import { createSessionTestController } from './test-remote.ts'
 
@@ -25,11 +25,14 @@ afterEach(async () => {
 
 /** A Workspace Changes double whose restore and listing results each test sets. */
 function changesDouble(): WorkspaceChanges & {
-  restore: ReturnType<typeof vi.fn>
-  restorePoints: ReturnType<typeof vi.fn>
-  summary: ReturnType<typeof vi.fn>
+  restore: Mock<WorkspaceChanges['restore']>
+  restorePoints: Mock<WorkspaceChanges['restorePoints']>
+  summary: Mock<WorkspaceChanges['summary']>
 } {
-  return { summary: vi.fn(), diff: vi.fn(), restorePoints: vi.fn(), restore: vi.fn() }
+  return {
+    summary: vi.fn<WorkspaceChanges['summary']>(), diff: vi.fn<WorkspaceChanges['diff']>(),
+    restorePoints: vi.fn<WorkspaceChanges['restorePoints']>(), restore: vi.fn<WorkspaceChanges['restore']>(),
+  }
 }
 
 async function harness(options: { workspaceChanges?: boolean } = { workspaceChanges: true }) {
@@ -115,7 +118,7 @@ describe('restore', () => {
     changes.restore.mockResolvedValue(restored)
     await controller.restore({ sessionId: SHARED, point: 4, approval: 'approval-1' }, signal)
     await controller.restore({ sessionId: SHARED, point: 4 }, signal)
-    expect(changes.restore.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ kind: 'approval', id: 'approval-1' }, { kind: 'approval', id: '' }])
+    expect(changes.restore.mock.calls.map(call => call[2])).toEqual([{ kind: 'approval', id: 'approval-1' }, { kind: 'approval', id: '' }])
   })
 
   it.each(['unknown-point', 'busy', 'unapproved'] as const)('maps the service refusal %s to a typed Remote error', async (reason) => {
