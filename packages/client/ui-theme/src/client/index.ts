@@ -19,14 +19,19 @@ import type { ConfigForm } from '@moonweaveai/dsh-client-ui-settings/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import { writeClipboard } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AppearanceRowInjected } from './AppearanceRow.tsx'
 import { AppearanceRow } from './AppearanceRow.tsx'
 import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
 import { FontSettingsGroup } from './FontSettingsGroup.tsx'
 import { createAppearanceRowStore, createFontRowStore, type PersonalAppearance } from './settings-store.ts'
+import { AppearanceSection, type AppearanceEffects } from './AppearanceSection.tsx'
+import { MemberAppearanceService, type MemberPort, type MemberView, type Outcome } from './member-service.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, zh, type ThemeKey } from './locales.ts'
 import { appearanceTokens } from '../appearance-tokens.ts'
+import { appearancePresentation, normalizeAppearance, type AppearancePrefs } from '../member-appearance.ts'
+import { generateTheme, parseThemeSpec, THEME_PRESETS } from '../theme-spec.ts'
 import {
   DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
   fontFamilyVariable, isFontSize, isThemeAccent, isThemeDensity, isThemePreference, normalizeFontFamily, sectionFontSizes,
@@ -38,6 +43,8 @@ export type { AppearanceRowComponentProps, AppearanceRowInjected } from './Appea
 export type { FontSettingsGroupProps, FontSettingsInjected } from './FontSettingsGroup.tsx'
 export type { AppearanceRowState, FontRowState } from './settings-store.ts'
 export type { ThemeKey } from './locales.ts'
+export { MemberAppearanceService } from './member-service.ts'
+export type { MemberPort, MemberState, MemberView, StoredTheme } from './member-service.ts'
 export type { FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings } from '../theme-settings.ts'
 
 /** Namespace owning this feature's settings-row copy. */
@@ -183,6 +190,10 @@ export class ThemeRuntime {
   /** Override layers by source; seq (monotonic) is the stacking order. */
   private readonly overrides = new Map<string, { seq: number; tokens: ThemeTokenOverrides }>()
   private overrideSeq = 0
+  /** The member's appearance when the Host serves member preferences; absent keeps the Host-wide settings. */
+  private member: { appearance: AppearancePrefs; tokens: ThemeTokens } | undefined
+  /** Ids of generated and custom themes registered on behalf of the member's preferences. */
+  private memberThemeIds = new Set<string>()
 
   /**
    * @param ctx - owning context (change events are emitted on it; the
@@ -347,7 +358,7 @@ export class ThemeRuntime {
 
   /** Adopt the scope's accepted durable preference without writing it back. */
   private adopt(): void {
-    if (this.pendingWrites > 0) return
+    if (this.pendingWrites > 0 || this.member !== undefined) return
     const { value: section, status, writable } = this.host.getSnapshot()
     if (section === undefined) return
     const appearanceAccess = status === 'ready' && isThemeDensity(section.density) && isThemeAccent(section.accent)
@@ -365,6 +376,53 @@ export class ThemeRuntime {
     this.accent = accent
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
+    this.publish()
+  }
+
+  /**
+   * Apply one member's appearance preferences: register the generated
+   * built-in and custom themes, resolve the mode and its light or dark slot,
+   * and take typography, density, shape, and motion from the preferences.
+   * Re-applying replaces the previous member themes; an unusable custom spec
+   * is skipped so one bad theme cannot block the rest.
+   * @param appearance - the member's appearance preferences.
+   * @param customThemes - the member's custom themes.
+   */
+  applyMember(appearance: AppearancePrefs, customThemes: readonly { id: string; spec: unknown }[]): void {
+    const normalized = normalizeAppearance(appearance)
+    const generated: ThemeDefinition[] = []
+    for (const preset of THEME_PRESETS) {
+      if (preset.spec !== undefined) generated.push({ id: preset.id, ...generateTheme(preset.spec) })
+    }
+    for (const custom of customThemes) {
+      const parsed = parseThemeSpec(custom.spec)
+      if (parsed.ok) generated.push({ id: custom.id, ...generateTheme(parsed.spec) })
+    }
+    this.themes = [...this.themes.filter(theme => !this.memberThemeIds.has(theme.id)), ...generated]
+    this.memberThemeIds = new Set(generated.map(theme => theme.id))
+    const reduces = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const presentation = appearancePresentation(normalized, reduces)
+    this.member = { appearance: normalized, tokens: presentation.tokens }
+    this.density = normalized.density
+    this.fontSizes = Object.freeze({ ...this.fontSizes, text: normalized.typography.baseSize })
+    this.fontFamilies = Object.freeze({
+      ...this.fontFamilies,
+      text: normalizeFontFamily(presentation.tokens['--dsh-font-family-text'] ?? ''),
+      code: normalizeFontFamily(normalized.typography.codeFont),
+    })
+    if (typeof document !== 'undefined') {
+      for (const [name, value] of Object.entries(presentation.attributes)) document.body.setAttribute(name, value)
+    }
+    this.publish()
+  }
+
+  /** Return to the Host-wide settings: unregister member themes and drop the member's presentation. */
+  clearMember(): void {
+    if (this.member === undefined) return
+    this.themes = this.themes.filter(theme => !this.memberThemeIds.has(theme.id))
+    this.memberThemeIds = new Set()
+    this.member = undefined
+    this.adopt()
     this.publish()
   }
 
@@ -421,18 +479,20 @@ export class ThemeRuntime {
   }
 
   private buildSnapshot(): ThemeSnapshot {
-    const resolvedId = this.preference === 'system'
-      ? (this.media?.matches === true ? 'dark' : 'light')
-      : this.preference
+    const mode = this.member?.appearance.mode ?? this.preference
+    const systemDark = this.media?.matches === true
+    const slot = this.member === undefined ? mode : this.slotTheme(this.member.appearance, mode, systemDark)
+    const resolvedId = slot === 'system' ? (systemDark ? 'dark' : 'light') : slot
     // Both built-ins always exist; a registered preference id resolves or has
     // been reset by its disposer, so the lookup cannot miss.
     const active = this.themes.find(t => t.id === resolvedId)
+      ?? (this.member === undefined ? undefined : this.themes.find(t => t.id === (systemDark ? 'dark' : 'light')))
     /* v8 ignore next 2 -- needs a registry without light/dark, which register()/dispose() cannot produce */
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
-      preference: this.preference,
-      ...(this.appearanceAccess === 'hidden' ? {} : {
-        appearance: Object.freeze({ density: this.density, accent: this.accent, writable: this.appearanceAccess === 'writable' }),
+      preference: mode,
+      ...(this.appearanceAccess === 'hidden' && this.member === undefined ? {} : {
+        appearance: Object.freeze({ density: this.density, accent: this.accent, writable: this.member === undefined && this.appearanceAccess === 'writable' }),
       }),
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
@@ -449,7 +509,9 @@ export class ThemeRuntime {
    * Without layers the registered definition passes through by identity.
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
-    const personal = appearanceTokens(this.density)
+    const personal = { ...appearanceTokens(this.density), ...this.member?.tokens }
+    const fontVars = new Set(['--dsh-content-font-size', '--dsh-font-family-text', '--dsh-font-family-code'])
+    for (const name of fontVars) Reflect.deleteProperty(personal, name)
     if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
     const tokens: ThemeTokens = { ...personal, ...active.tokens }
     for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {
@@ -458,6 +520,13 @@ export class ThemeRuntime {
       }
     }
     return Object.freeze({ ...active, tokens: Object.freeze(tokens) })
+  }
+
+  /** Theme id of the slot the effective mode selects. */
+  private slotTheme(appearance: AppearancePrefs, mode: ThemePreference, systemDark: boolean): string {
+    if (mode === 'light') return appearance.lightThemeId
+    if (mode === 'dark') return appearance.darkThemeId
+    return systemDark ? appearance.darkThemeId : appearance.lightThemeId
   }
 
   private publish(): void {
@@ -616,16 +685,17 @@ export function apply(ctx: ClientContext): void {
       setAccent: (accent) => { theme.setAccent(accent) },
     }
   }
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  const legacyRows: (() => void)[] = []
+  legacyRows.push(ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',
     id: 'appearance',
     order: 10,
     store,
     locale: SETTINGS_NS,
     inject: injected,
-  }, AppearanceRow))
+  }, AppearanceRow)))
 
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  legacyRows.push(ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',
     id: 'font-size',
     order: 11,
@@ -639,5 +709,84 @@ export function apply(ctx: ClientContext): void {
         setFontSize: (role, px) => { theme.setFontSize(role, px) },
       }
     },
-  }, FontSettingsGroup))
+  }, FontSettingsGroup)))
+  installMemberAppearance(ctx, theme, legacyRows)
+}
+
+/** Narrow one Remote answer to an {@link Outcome}, converting a thrown transport failure to a refusal. */
+async function outcomeOf<T, U>(
+  call: () => Promise<{ ok: true; value: T } | { ok: false; error: { code: string; message: string } }>,
+  map: (value: T) => U,
+): Promise<Outcome<U>> {
+  try {
+    const answer = await call()
+    return answer.ok ? { ok: true, value: map(answer.value) } : { ok: false, code: answer.error.code, message: answer.error.message }
+  } catch (error) {
+    return { ok: false, code: 'transport', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Convert a wire view into the page's validated shape; a stored theme whose spec no longer validates is left out. */
+function viewOf(
+  raw: { revision: number; appearance: unknown; themes: readonly { id: string; name: string; spec: unknown }[] },
+): MemberView {
+  const themes = raw.themes.flatMap((theme) => {
+    const parsed = parseThemeSpec(theme.spec)
+    return parsed.ok ? [{ id: theme.id, name: theme.name, spec: parsed.spec }] : []
+  })
+  return { revision: raw.revision, appearance: normalizeAppearance(raw.appearance), themes }
+}
+
+/** Offer a text file for download through a temporary object URL. */
+function downloadText(fileName: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * Mount the per-member Appearance page: load the member's preferences, follow
+ * changes from other windows, apply them to the theme service, and retire the
+ * Host-wide Appearance and font rows once the member's own are available.
+ */
+function installMemberAppearance(ctx: ClientContext, theme: ThemeRuntime, legacyRows: readonly (() => void)[]): void {
+  const t = ctx.locale.bind(SETTINGS_NS)
+  const remote = ctx.remote.memberPreferences
+  const port: MemberPort = {
+    get: () => outcomeOf(() => remote.get(), viewOf),
+    update: (patch, revision) => outcomeOf(() => remote.update(patch, revision), viewOf),
+    reset: revision => outcomeOf(() => remote.reset(revision), viewOf),
+    saveTheme: (input, revision) => outcomeOf(() => remote.saveTheme(input, revision), (saved) => {
+      const view = viewOf(saved.view)
+      const stored = view.themes.find(entry => entry.id === saved.theme.id)
+      return { theme: stored ?? { id: saved.theme.id, name: saved.theme.name, spec: input.spec }, view }
+    }),
+    deleteTheme: (id, revision) => outcomeOf(() => remote.deleteTheme(id, revision), viewOf),
+  }
+  const service = new MemberAppearanceService(port)
+  let retired = false
+  ctx.effect(() => service.subscribe(() => {
+    const { view } = service.getSnapshot()
+    if (view === undefined) return
+    theme.applyMember(view.appearance, view.themes)
+    if (!retired) {
+      retired = true
+      for (const dispose of legacyRows) dispose()
+    }
+  }), 'ui-theme: member appearance to theme service')
+  ctx.effect(() => ctx.remote.$on('member-preferences/changed', ({ revision }) => { service.changed(revision) }), 'ui-theme: member preference changes')
+  ctx.effect(() => () => { theme.clearMember() }, 'ui-theme: member appearance retraction')
+  void service.load()
+  const effects: AppearanceEffects = {
+    copyText: text => writeClipboard(text),
+    downloadText,
+    translucentSidebar: ctx.get('shortcuts')?.runtime === 'desktop',
+  }
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'appearance', order: -5, label: () => t('member.nav'), locale: SETTINGS_NS,
+    inject: () => ({ service, effects }),
+  }, AppearanceSection))
 }

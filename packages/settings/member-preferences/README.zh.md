@@ -1,0 +1,39 @@
+---
+description: "按成员保存外观、自定义主题、回复语言、免打扰时段和地区偏好的存储，面向设置页与插件作者。"
+kind: "package-reference"
+---
+
+# @moonweaveai/dsh-member-preferences
+
+[English](README.md) | 中文
+
+## 摘要
+
+`dsh-member-preferences` 在 `member_preferences` 存储域中为每个成员键保存一条偏好记录。每次写入都带上调用方读取时的版本号；版本过期时以 `conflict` 失败，页面重新读取而不是覆盖。变更会发出 `member-preferences/changed`。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [源码地图](#source-map)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。Host 所有者 Peer 通过 `dsh-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。
+
+-----
+
+<a id="source-map"></a>
+## 源码地图
+
+| 文件 | 作用 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | 插件入口；提供服务并发出变更事件。 |
+| [`src/service.ts`](src/service.ts) | 带版本校验的读写。 |
+| [`src/schema.ts`](src/schema.ts) | 存储域与 zod 模式。 |
+| [`src/types.ts`](src/types.ts) | 公开的值类型与补丁类型。 |
+| [`src/quiet-hours.ts`](src/quiet-hours.ts) | 免打扰时段判断。 |
+
+同组包见 [Settings group](../README.zh.md)。

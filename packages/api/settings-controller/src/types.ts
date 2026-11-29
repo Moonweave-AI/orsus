@@ -25,6 +25,12 @@ declare module '@moonweaveai/dsh-typert-protocol' {
      * never the value.
      */
     'credential/rejected': { readonly ref: string }
+    /** The caller's preferences moved after it read them; re-read and re-apply. */
+    'member-preferences/conflict': { readonly code: string }
+    /** A preference value, theme name, or theme reference was refused. */
+    'member-preferences/rejected': { readonly code: string }
+    /** Only the owner session edits preferences. */
+    'member-preferences/forbidden': Record<string, never>
   }
 }
 

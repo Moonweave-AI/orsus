@@ -13,6 +13,7 @@ import type {} from '@moonweaveai/dsh-permission-presets/types'
 import type {} from '@moonweaveai/dsh-plugin-manager/types'
 import type {} from '@moonweaveai/dsh-plugin-market/types'
 import type {} from '@moonweaveai/dsh-api-space-controller/types'
+import type {} from '@moonweaveai/dsh-member-preferences/types'
 import type {} from '@moonweaveai/dsh-schedule/client'
 import type { TypertForwardableEventEntry } from '@moonweaveai/dsh-typert-protocol'
 
@@ -45,6 +46,7 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'cordis/inspect-query', mode: 'emit' },
   { event: 'cordis/inspect-query-resolved', mode: 'emit' },
   { event: 'llm/adapters-updated', mode: 'emit' },
+  { event: 'member-preferences/changed', mode: 'emit' },
   { event: 'permission-presets/catalog-changed', mode: 'emit' },
   { event: 'plugin-manager/changed', mode: 'emit' },
   { event: 'plugin-manager/install-log', mode: 'emit' },

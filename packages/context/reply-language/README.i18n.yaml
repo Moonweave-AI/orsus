@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/context/reply-language/README.md
+/:
+  en: 6b3d8ac2af2c7c65
+  zh: 5c66a762d3b1a35b
+/moonweaveai-dsh-reply-language:
+  en: 0ab01087e728b8df
+  zh: 2c4d7ed226f4678b
+/moonweaveai-dsh-reply-language/summary:
+  en: fa03cb40b25fde98
+  zh: 2eb4623a5de92046
+/moonweaveai-dsh-reply-language/table-of-contents:
+  en: 6fd47867ec920932
+  zh: 88615e124029b03d
+/moonweaveai-dsh-reply-language/use-this-package:
+  en: 84f88485f8c2b4a0
+  zh: 73fb8b43a0642c3b
+/moonweaveai-dsh-reply-language/source-map:
+  en: 6ee2489b6a7d79fc
+  zh: bb4527ae20570643

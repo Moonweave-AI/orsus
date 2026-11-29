@@ -94,6 +94,9 @@
       "path": "../space-controller"
     },
     {
+      "path": "../../settings/member-preferences"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {
