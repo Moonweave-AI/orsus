@@ -11429,7 +11429,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AllowanceRecord',
-    declaration: 'export interface AllowanceRecord {\n    readonly id: AllowanceId;\n    readonly scope: AllowanceScope;\n    readonly residentId: ResidentId;\n    readonly sessionId?: SessionId | undefined;\n    readonly toolName: string;\n    readonly matcher: AllowanceMatcher;\n    readonly createdAt: number;\n    readonly expiresAt: number;\n    readonly usesLeft?: number | undefined;\n    readonly grantedBy: PrincipalId;\n    readonly approvalRef: string;\n    readonly uses: number;\n    readonly lastUsedAt?: number | undefined;\n    readonly revokedAt?: number | undefined;\n    readonly revokedBy?: PrincipalId | \'system\' | undefined;\n    readonly expiredAt?: number | undefined;\n}',
+    declaration: 'export interface AllowanceRecord {\n    readonly id: AllowanceId;\n    readonly scope: AllowanceScope;\n    readonly residentId: ResidentId;\n    readonly sessionId?: SessionId | undefined;\n    readonly toolName: string;\n    readonly matcher: AllowanceMatcher;\n    readonly createdAt: number;\n    readonly expiresAt: number;\n    readonly usesLeft?: number | undefined;\n    readonly grantedBy: PrincipalId;\n    readonly approvalRef: string;\n    readonly uses: number;\n    readonly lastUsedAt?: number | undefined;\n    readonly revokedAt?: number | undefined;\n    readonly revokedBy?: PrincipalId | undefined;\n    readonly expiredAt?: number | undefined;\n}',
   },
   {
     name: 'AllowanceScope',
