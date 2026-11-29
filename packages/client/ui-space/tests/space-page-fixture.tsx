@@ -1,4 +1,4 @@
-/** Shared SpacePage mount for the coverage-spacepage-c specs: a SQLite-backed Store and throwing defaults for unrelated props. */
+/** Shared SpacePage mount for the SpacePage specs: a SQLite-backed Store and throwing defaults for unrelated props. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

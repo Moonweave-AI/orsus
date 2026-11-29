@@ -2,7 +2,7 @@
 /** SpacePage appearance popover: icon, cover and page settings write through the Store. */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { disposeFixtures, fixture, t } from './coverage-spacepage-c-fixture.tsx'
+import { disposeFixtures, fixture, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })
 

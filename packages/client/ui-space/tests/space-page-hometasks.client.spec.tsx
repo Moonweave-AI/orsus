@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import type { SpaceScreen } from '../src/client/store-types.ts'
-import { disposeFixtures, fixture, patched, t } from './coverage-spacepage-c-fixture.tsx'
+import { disposeFixtures, fixture, patched, t } from './space-page-fixture.tsx'
 
 vi.mock('../src/client/SpaceDatabaseView.tsx', async (importOriginal) => {
   const original = await importOriginal<typeof import('../src/client/SpaceDatabaseView.tsx')>()

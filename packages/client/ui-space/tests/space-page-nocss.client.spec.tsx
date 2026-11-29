@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TaskStatusField } from '../src/client/SpacePage.tsx'
-import { t } from './coverage-spacepage-c-fixture.tsx'
+import { t } from './space-page-fixture.tsx'
 
 vi.mock('../src/client/SpacePage.module.css', () => ({ default: {} }))
 

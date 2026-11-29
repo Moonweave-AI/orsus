@@ -273,7 +273,8 @@
   user-select: none;
 }
 
-.rectSelect img {
+.rectSelect img,
+.rectSelect video {
   display: block;
   max-width: 100%;
 }

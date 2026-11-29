@@ -182,6 +182,23 @@ it('enlarges the stored image and attaches a rectangle comment', async () => {
   await sendComment('Check this region.', page.id, revision.id, 'rect', '10.0,20.0,30.0,40.0')
 })
 
+it('attaches a rectangle comment to a stored video frame', async () => {
+  const { upload, select, show, sendComment } = await fixture()
+  const { page, revision } = await upload('clip.mp4', 'video/mp4', Buffer.from([0, 1, 2, 3]))
+  await select(page.id)
+  show()
+  const region = screen.getByLabelText(en['file.rect'])
+  expect(region.querySelector('video')).not.toBeNull()
+  vi.spyOn(region, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+  Object.defineProperties(region, { setPointerCapture: { value: vi.fn() }, releasePointerCapture: { value: vi.fn() } })
+  const pointer = (type: string, clientX: number, clientY: number) =>
+    fireEvent(region, new MouseEvent(type, { bubbles: true, clientX, clientY }))
+  pointer('pointerdown', 20, 10)
+  pointer('pointermove', 120, 60)
+  pointer('pointerup', 120, 60)
+  await sendComment('Check this frame.', page.id, revision.id, 'rect', '10.0,10.0,50.0,50.0')
+})
+
 it('enables a time comment after metadata for the stored audio arrives', async () => {
   const { upload, select, show, sendComment } = await fixture()
   const wave = silentWave()

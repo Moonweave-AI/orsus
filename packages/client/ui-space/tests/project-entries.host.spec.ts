@@ -23,17 +23,17 @@ function state(tabs: Record<string, ProjectTab>, extra: Partial<ProjectWorkbench
 describe('followProjectMove', () => {
   it('rewrites tabs, selection, panes, close request and listings under a moved directory only', () => {
     const before = state({
-      [key('docs/a.md')]: tab('docs/a.md', { draft: 'mine' }), [key('docs/sub/b.md')]: tab('docs/sub/b.md'),
-      [key('docs-other/c.md')]: tab('docs-other/c.md'), [key('docs/a.md', 'other')]: tab('docs/a.md', { mountId: 'other' }),
+      [key('guides/a.md')]: tab('guides/a.md', { draft: 'mine' }), [key('guides/sub/b.md')]: tab('guides/sub/b.md'),
+      [key('guides-other/c.md')]: tab('guides-other/c.md'), [key('guides/a.md', 'other')]: tab('guides/a.md', { mountId: 'other' }),
     }, {
-      selected: key('docs/a.md'), closeRequest: { key: key('docs/sub/b.md') },
-      split: { endKeys: [key('docs/sub/b.md')], focus: 'start', other: key('docs/sub/b.md') },
-      directories: { [key('docs')]: { entries: [entry('docs/a.md')], truncated: false, loading: false, error: null, expanded: true },
-        [key('docs/sub')]: { entries: [], truncated: false, loading: false, error: null, expanded: true },
-        [key('')]: { entries: [entry('docs')], truncated: false, loading: false, error: null, expanded: true } },
+      selected: key('guides/a.md'), closeRequest: { key: key('guides/sub/b.md') },
+      split: { endKeys: [key('guides/sub/b.md')], focus: 'start', other: key('guides/sub/b.md') },
+      directories: { [key('guides')]: { entries: [entry('guides/a.md')], truncated: false, loading: false, error: null, expanded: true },
+        [key('guides/sub')]: { entries: [], truncated: false, loading: false, error: null, expanded: true },
+        [key('')]: { entries: [entry('guides')], truncated: false, loading: false, error: null, expanded: true } },
     })
-    const after = followProjectMove(before, { mountId: 'mount', from: 'docs', to: 'notes' })
-    expect(Object.keys(after.tabs)).toEqual([key('notes/a.md'), key('notes/sub/b.md'), key('docs-other/c.md'), key('docs/a.md', 'other')])
+    const after = followProjectMove(before, { mountId: 'mount', from: 'guides', to: 'notes' })
+    expect(Object.keys(after.tabs)).toEqual([key('notes/a.md'), key('notes/sub/b.md'), key('guides-other/c.md'), key('guides/a.md', 'other')])
     expect(after.tabs[key('notes/a.md')]).toMatchObject({ relativePath: 'notes/a.md', draft: 'mine' })
     expect(after.selected).toBe(key('notes/a.md'))
     expect(after.closeRequest).toEqual({ key: key('notes/sub/b.md') })
@@ -117,10 +117,10 @@ describe('deleteProjectEntry', () => {
   it('closes clean tabs under the entry, keeps drafts and reloads the parent', async () => {
     const del = vi.fn(async () => ok({ trashedAs: 'x' }))
     const h = harness({ deleteProjectPath: del, browseProject: async () => ok({ entries: [], truncated: false }) })
-    h.seed({ [key('docs/a.md')]: tab('docs/a.md'), [key('docs/b.md')]: tab('docs/b.md', { draft: 'keep' }),
-      [key('docs/c.md')]: tab('docs/c.md', { saving: true }), [key('other.md')]: tab('other.md') }, [entry('docs')])
-    expect(await h.store.deleteProjectEntry('mount', 'docs')).toEqual({ status: 'done' })
-    expect(Object.keys(h.project().tabs)).toEqual([key('docs/b.md'), key('docs/c.md'), key('other.md')])
+    h.seed({ [key('guides/a.md')]: tab('guides/a.md'), [key('guides/b.md')]: tab('guides/b.md', { draft: 'keep' }),
+      [key('guides/c.md')]: tab('guides/c.md', { saving: true }), [key('other.md')]: tab('other.md') }, [entry('guides')])
+    expect(await h.store.deleteProjectEntry('mount', 'guides')).toEqual({ status: 'done' })
+    expect(Object.keys(h.project().tabs)).toEqual([key('guides/b.md'), key('guides/c.md'), key('other.md')])
     expect(h.project().directories[key('')]?.entries).toEqual([])
   })
 

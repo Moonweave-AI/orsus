@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { en } from '../src/client/locales.ts'
 import { SpacePage } from '../src/client/SpacePage.tsx'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
-import { disposeFixtures, fixture, patched, t } from './coverage-spacepage-c-fixture.tsx'
+import { disposeFixtures, fixture, patched, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })
 
@@ -38,7 +38,7 @@ it('ignores pointer moves without a press, cancels a drag, and drops empty recta
   expect(screen.queryByRole('textbox', { name: en['comment.placeholder'] })).toBeNull()
 })
 
-it('renders video without a rectangle selector and HTML bytes in a sandboxed frame', async () => {
+it('renders video with a rectangle selector and HTML bytes in a sandboxed frame', async () => {
   const f = await fixture()
   const video = await upload(f, 'clip.mp4', 'video/mp4', Buffer.from([0, 1, 2, 3]))
   const html = await upload(f, 'page.html', 'text/html', Buffer.from([0xff, 0xfe, 0x3c, 0x70, 0x3e]))
@@ -46,7 +46,7 @@ it('renders video without a rectangle selector and HTML bytes in a sandboxed fra
   await act(async () => { await f.store.selectPage(video.page.id) })
   const view = f.mount()
   expect(view.container.querySelector('video')).not.toBeNull()
-  expect(screen.queryByLabelText(en['file.rect'])).toBeNull()
+  expect(screen.getByLabelText(en['file.rect']).querySelector('video')).not.toBeNull()
   await act(async () => { await f.store.selectPage(html.page.id) })
   await waitFor(() => { expect(view.container.querySelector('iframe')?.getAttribute('title')).toBe('page.html') })
   expect(view.container.querySelector('iframe')?.getAttribute('sandbox')).toBe('')

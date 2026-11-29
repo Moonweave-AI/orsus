@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceTaskAdvanced, TurnFiles } from '../src/client/SpacePage.tsx'
 import type { SpaceScreen } from '../src/client/store-types.ts'
-import { disposeFixtures, fixture, t } from './coverage-spacepage-c-fixture.tsx'
+import { disposeFixtures, fixture, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })
 

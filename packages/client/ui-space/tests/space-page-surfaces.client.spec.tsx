@@ -196,7 +196,7 @@ it('previews stored video, audio, HTML and image files in the page body', async 
   const view = mount()
   await act(async () => { await store.selectPage(video.page.id) })
   await waitFor(() => { expect(view.container.querySelector('video')).not.toBeNull() })
-  expect(screen.queryByLabelText(en['file.rect'])).toBeNull()
+  expect(screen.getByLabelText(en['file.rect']).querySelector('video')).not.toBeNull()
   await act(async () => { await store.selectPage(html.page.id) })
   await waitFor(() => { expect(screen.getByTitle('page.html').getAttribute('srcdoc')).toBe('<p>Hello</p>') })
   await act(async () => { await store.selectPage(image.page.id) })

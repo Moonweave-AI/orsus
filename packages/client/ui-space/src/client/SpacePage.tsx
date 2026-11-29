@@ -1666,11 +1666,12 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
         </Button>
         <RectSelect
           label={t('file.rect')}
-          src={src}
           onSelect={(anchor, start, end) => {
             onSelect('rect', anchor, start, end)
           }}
-        />
+        >
+          <img alt={t('file.rect')} src={src} draggable={false} />
+        </RectSelect>
         <Modal open={expanded} title={title} closeLabel={t('confirm.cancel')} onClose={() => { setExpanded(false) }}
           className={css.imageDialog ?? ''}>
           <img src={src} alt={title} />
@@ -1702,6 +1703,16 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
             onSelect('time', String(value), value, value)
           }}
         />
+        {Tag === 'video' ? (
+          <RectSelect
+            label={t('file.rect')}
+            onSelect={(anchor, start, end) => {
+              onSelect('rect', anchor, start, end)
+            }}
+          >
+            <video src={src} muted preload="metadata" aria-hidden="true" />
+          </RectSelect>
+        ) : null}
       </div>
     )
   }
@@ -1716,13 +1727,14 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
   )
 }
 
+/** Draws a rectangle over `children` (an image or a video frame) and reports it in percent of the surface. */
 function RectSelect({
   label,
-  src,
+  children,
   onSelect,
 }: {
   readonly label: string
-  readonly src: string
+  readonly children: ReactNode
   readonly onSelect: (anchor: string, start: number, end: number) => void
 }) {
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
@@ -1771,7 +1783,7 @@ function RectSelect({
         setOrigin(null)
       }}
     >
-      <img alt={label} src={src} draggable={false} />
+      {children}
       {box === null ? null : (
         <span className={css.selectionRect} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />
       )}

@@ -1,4 +1,4 @@
-/** Inbox behavior added for the v7 design: scope, questions, read flags, actions, mirrors, risk, and notes. */
+/** Inbox items: scope, questions, read flags, actions, mirrors, risk, and notes. */
 import { expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'

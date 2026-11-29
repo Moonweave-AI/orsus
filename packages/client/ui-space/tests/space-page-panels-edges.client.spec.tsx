@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpacePage } from '../src/client/SpacePage.tsx'
-import { disposeFixtures, fixture, patched, t } from './coverage-spacepage-c-fixture.tsx'
+import { disposeFixtures, fixture, patched, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })
 
