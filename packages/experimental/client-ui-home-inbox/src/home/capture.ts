@@ -1,7 +1,7 @@
 /** Browser action shared by Home and the command palette. */
 import type { HomeTranslate } from './model.ts'
 import type { HomePort } from './port.ts'
-import type { HomeCaptureRequest, HomeCaptureResult } from './types.ts'
+import type { HomeCaptureRequest, HomeCaptureResult, HomeUndoCaptureRequest, HomeUndoCaptureResult } from './types.ts'
 
 /** Record one task in the current Space's reserved Inbox project. */
 export interface UiHomeCaptureTask {
@@ -24,6 +24,22 @@ export function bindHomeCapture(port: HomePort, t: HomeTranslate): UiHomeCapture
   if (capture === undefined) return undefined
   return async (request, signal) => {
     const result = await capture({ ...request, inboxProjectTitle: t('capture.project') }, signal)
+    return result.ok ? result.value : undefined
+  }
+}
+
+/**
+ * Bind the optional Host undo method.
+ * @param port - the Home Remote connection.
+ * @returns an undo action that resolves to the outcome, or undefined when the Host refused; undefined when the Remote is missing.
+ */
+export function bindHomeUndo(
+  port: HomePort,
+): ((request: HomeUndoCaptureRequest, signal?: AbortSignal) => Promise<HomeUndoCaptureResult | undefined>) | undefined {
+  const undo = port.undoCapture?.bind(port)
+  if (undo === undefined) return undefined
+  return async (request, signal) => {
+    const result = await undo(request, signal)
     return result.ok ? result.value : undefined
   }
 }

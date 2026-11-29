@@ -14,11 +14,11 @@ import { isInboxDeferred, type HumanInboxItem, type InboxItemState, type MemberR
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
+import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { decisionAuthority } from '../inbox/authority.ts'
-import { describeApproval, riskSource } from '../inbox/risk.ts'
+import { describeApproval, inboxRisk, riskSource } from '../inbox/risk.ts'
 import type { PlannerBlockDomain } from '../planner/block-storage.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
 import type {
@@ -34,6 +34,8 @@ import type {
   HomeDueCandidate,
   HomeResident,
   HomeResidentState,
+  HomeUndoCaptureRequest,
+  HomeUndoCaptureResult,
   HomeSetupProgress,
   HomeView,
   ResidentWarning,
@@ -166,6 +168,7 @@ export class HomeController extends TypertRemoteService {
     const viewerName = this.ctx.spaceRegistry.getPrincipal(current.principalId)?.displayName
     const due = this.dueWork(current, snapshot, now)
     const attention = attentionTasks(snapshot, current)
+    const roleTitles = new Map(this.ctx.residents.list().map(resident => [String(resident.id), resident.charter.role?.title]))
     const view = {
       generatedAt: now.getTime(),
       visitKey: checklistKey(current),
@@ -179,7 +182,7 @@ export class HomeController extends TypertRemoteService {
       awaitingTotal: awaiting.length,
       attention: attention.slice(0, this.config.home.awaitingLimit),
       attentionTotal: attention.length,
-      captureChoices: captureChoices(snapshot, current),
+      captureChoices: captureChoices(snapshot, current, roleTitles),
       awaitingToday: awaiting.filter(item => item.createdAt >= dayStart.getTime() && item.createdAt <= now.getTime()).length,
       residents,
     }
@@ -199,7 +202,8 @@ export class HomeController extends TypertRemoteService {
     const title = request.title.trim()
     const inboxProjectTitle = request.inboxProjectTitle.trim()
     if (title === '' || title.length > 300 || inboxProjectTitle === '' || inboxProjectTitle.length > 300
-      || request.requestId.trim() === '' || request.requestId.length > 200) {
+      || request.requestId.trim() === '' || request.requestId.length > 200
+      || (request.due !== undefined && !isCanonicalInstant(request.due))) {
       throw new RemoteError('gateway/bad-request', 'A task capture requires a title, project name, and request ID.', {})
     }
     const authorize = (): void => {
@@ -210,12 +214,13 @@ export class HomeController extends TypertRemoteService {
       }
     }
     try {
-      const result = request.projectId === undefined && request.assignee === undefined
+      const result = request.projectId === undefined && request.assignee === undefined && request.due === undefined
         ? await this.ctx.spaceRegistry.captureTask({
           spaceId: member.spaceId, actorId: member.principalId, requestId: request.requestId, title, inboxProjectTitle,
         }, authorize)
         : await this.captureAssigned(member, { ...request, title, inboxProjectTitle }, authorize)
-      return { ...result, spaceId: member.spaceId }
+      const page = this.ctx.spaceRegistry.getPage(result.id)
+      return { ...result, spaceId: member.spaceId, ...(page === undefined ? {} : { revision: pageMutationRevision(page) }) }
     } catch (error: unknown) {
       if (error instanceof SpaceStateError) throw new RemoteError('home/capture-denied', 'The Space refused this task capture.', { reason: error.code })
       throw error
@@ -231,10 +236,12 @@ export class HomeController extends TypertRemoteService {
     request: HomeCaptureRequest,
     authorize: () => void,
   ): Promise<{ readonly id: string; readonly projectId: string }> {
-    const { title, assignee, projectId } = request
-    const agreement = assignee === undefined ? undefined : {
+    const { title, assignee, projectId, due } = request
+    const ownerPersonId = assignee === undefined ? member.principalId : assignee.kind === 'person' ? assignee.id : undefined
+    const agreement = assignee === undefined && due === undefined ? undefined : {
       requestId: `home-capture:${request.requestId}`, objective: title, acceptanceCriteria: '',
-      ...(assignee.kind === 'person' ? { ownerPersonId: assignee.id } : {}),
+      ...(ownerPersonId === undefined ? {} : { ownerPersonId }),
+      ...(due === undefined ? {} : { dueAt: due }),
     }
     const base = {
       spaceId: member.spaceId, actorId: member.principalId, requestId: request.requestId,
@@ -256,6 +263,38 @@ export class HomeController extends TypertRemoteService {
         : { taskAgreement: agreement }),
     }, authorize)
     return { id: page.id, projectId }
+  }
+
+  /**
+   * Move a task the member just captured to the trash, unless it was edited since.
+   * @param request - task id and the revision `capture` returned.
+   * @param signal - cancellation checked before the write.
+   * @returns `undone`, or `changed` when the page revision no longer matches.
+   */
+  @Remote
+  async undoCapture(request: HomeUndoCaptureRequest, signal: AbortSignal): Promise<HomeUndoCaptureResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const authorize = (): void => {
+      signal.throwIfAborted()
+      const current = this.authenticate()
+      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+        throw unauthenticated('authenticated Space member peer changed')
+      }
+      this.ctx.spaceRegistry.assertPageAction(request.id, member.principalId, 'write')
+    }
+    const page = this.ctx.spaceRegistry.getPage(request.id)
+    if (page?.spaceId !== member.spaceId) throw new RemoteError('gateway/bad-request', 'The task does not exist in this Space.', {})
+    try {
+      await this.ctx.spaceRegistry.trashPage(request.id, { expectedStateRevision: request.revision, authorize })
+      return { outcome: 'undone' }
+    } catch (error: unknown) {
+      if (error instanceof SpaceStateError && error.code === 'page/revision-conflict') return { outcome: 'changed' }
+      if (error instanceof SpaceStateError) {
+        throw new RemoteError('home/capture-denied', 'The Space refused to undo this capture.', { reason: error.code })
+      }
+      throw error
+    }
   }
 
   /**
@@ -367,6 +406,7 @@ export class HomeController extends TypertRemoteService {
       createdAt: item.createdAt,
       ...(plain === undefined ? {} : { plain }),
       ...(item.toolCall === undefined && plain === undefined ? {} : { runsToolCall: true as const }),
+      risk: inboxRisk(riskSource(item)),
     }
   }
 
@@ -482,22 +522,34 @@ function pageUpdatedAt(snapshot: SpaceSnapshot, id: string): string {
 }
 
 /** Active projects, human members and agents that quick capture can name. */
-function captureChoices(snapshot: SpaceSnapshot, member: VerifiedSpaceMember): HomeCaptureChoices {
+function captureChoices(
+  snapshot: SpaceSnapshot, member: VerifiedSpaceMember, roles: ReadonlyMap<string, string | undefined>,
+): HomeCaptureChoices {
   const names = new Map(snapshot.principals.map(person => [person.id, person]))
   const people = snapshot.members.flatMap((row) => {
     const person = names.get(row.principalId)
     const human = person?.kind === 'account' || person?.kind === 'local-user'
     return row.status === 'active' && row.role !== 'guest' && human ? [{ id: row.principalId, name: person.displayName }] : []
   })
+  const agent = (row: { readonly id: string; readonly name: string }): { id: string; name: string; role?: string } => {
+    const role = roles.get(row.id)
+    return { id: row.id, name: row.name, ...(role === undefined || role === '' ? {} : { role }) }
+  }
   const agents = [
-    ...(snapshot.directoryAgents ?? []).filter(agent => agent.status === 'active').map(agent => ({ id: agent.id, name: agent.name })),
-    ...snapshot.agents.filter(agent => agent.mayOwnTasks && agent.status === 'active').map(agent => ({ id: agent.id, name: agent.name })),
+    ...(snapshot.directoryAgents ?? []).filter(row => row.status === 'active').map(agent),
+    ...snapshot.agents.filter(row => row.mayOwnTasks && row.status === 'active').map(agent),
   ]
   return {
     projects: snapshot.projects.filter(project => project.status === 'active').map(project => ({ id: project.projectId, title: project.title })),
     people: people.toSorted((left, right) => Number(right.id === member.principalId) - Number(left.id === member.principalId)),
     agents,
   }
+}
+
+/** Whether `value` is exactly the text `Date.prototype.toISOString` produces, which the Space registry requires for due dates. */
+function isCanonicalInstant(value: string): boolean {
+  const epoch = Date.parse(value)
+  return Number.isFinite(epoch) && new Date(epoch).toISOString() === value
 }
 
 function checklistKey(member: VerifiedSpaceMember): string {

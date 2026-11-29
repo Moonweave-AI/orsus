@@ -525,11 +525,14 @@ function taskSummary(spaceId: string, snapshot: SnapshotRows, page: PageRow & { 
   const ownerName = snapshot.principals.find(row => row.id === ownerId)?.displayName
     ?? snapshot.directoryAgents?.find(row => row.id === ownerId)?.name
   const due = dueInstant(page.dueAt)
+  const ownerKind = page.assigneeAgentId !== null || snapshot.directoryAgents?.some(row => row.id === ownerId) === true ? 'agent' as const
+    : ownerName === undefined ? undefined : 'person' as const
   return {
     id: page.id, spaceId, title: page.title, status: page.status,
     ...(due === undefined ? {} : { due }),
-    ...(project === undefined ? {} : { projectTitle: project.title }),
+    ...(project === undefined ? {} : { projectTitle: project.title, projectId: project.projectId }),
     ...(ownerName === undefined ? {} : { ownerName }),
+    ...(ownerKind === undefined ? {} : { ownerKind }),
   }
 }
 

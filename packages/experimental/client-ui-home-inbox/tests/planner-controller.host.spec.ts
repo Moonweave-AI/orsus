@@ -681,7 +681,7 @@ describe('agent names', () => {
       spaceId: SPACE, principalId: ME, revision: 1,
     })
     expect(await controller.listBlocks(signal())).toMatchObject([{ id, proposedByName: 'Researcher' }])
-    await expect(controller.getTask('task-2', signal())).resolves.toMatchObject({ ownerName: 'Scheduler' })
+    await expect(controller.getTask('task-2', signal())).resolves.toMatchObject({ ownerName: 'Scheduler', ownerKind: 'agent' })
   })
 })
 
@@ -751,9 +751,9 @@ describe('due dates and milestones', () => {
     const view = await controller.getView(signal())
     expect(view.dueTasks).toEqual([
       { id: 'captured', title: 'Captured', due: DUE, status: 'queued', spaceId: SPACE },
-      { id: 'draft', title: 'draft', due: DUE, status: 'draft', spaceId: SPACE, ownerName: 'Morgan' },
-      { id: 'mine', title: 'Mine', due: DUE, status: 'queued', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Morgan' },
-      { id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Peer' },
+      { id: 'draft', title: 'draft', due: DUE, status: 'draft', spaceId: SPACE, ownerName: 'Morgan', ownerKind: 'person' },
+      { id: 'mine', title: 'Mine', due: DUE, status: 'queued', spaceId: SPACE, projectTitle: 'Launch', projectId: 'launch', ownerName: 'Morgan', ownerKind: 'person' },
+      { id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', projectId: 'launch', ownerName: 'Peer', ownerKind: 'person' },
     ])
   })
 
@@ -778,10 +778,11 @@ describe('due dates and milestones', () => {
   it('reads one task for a preview, including a finished one without a due date', async () => {
     const { controller } = await fixture({ ...planned, tasks: [...planned.tasks, { id: 'old', title: 'Old', status: 'done' }] })
     await expect(controller.getTask('theirs', signal())).resolves.toEqual({
-      id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', ownerName: 'Peer',
+      id: 'theirs', title: 'Theirs', due: LATER, status: 'done', spaceId: SPACE, projectTitle: 'Launch', projectId: 'launch', ownerName: 'Peer',
+      ownerKind: 'person',
     })
     await expect(controller.getTask('old', signal())).resolves.toEqual({
-      id: 'old', title: 'Old', status: 'done', spaceId: SPACE, ownerName: 'Morgan',
+      id: 'old', title: 'Old', status: 'done', spaceId: SPACE, ownerName: 'Morgan', ownerKind: 'person',
     })
   })
 
