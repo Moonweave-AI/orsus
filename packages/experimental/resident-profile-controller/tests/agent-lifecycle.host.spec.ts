@@ -189,6 +189,7 @@ describe('authority', () => {
     for (const [method, request] of [
       ['createAgent', host.creation({ requestId: 'create-2' })],
       ['updateAgent', { residentId, expectedRevision: 1, pluginPermissions: { [MCP]: 'write' } }],
+      ['setAssignment', { residentId, expectedRevision: 1, pluginPermissions: { [MCP]: 'write' } }],
       ['archiveAgent', { residentId }],
       ['restoreAgent', { residentId }],
     ] as const) {

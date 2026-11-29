@@ -14,6 +14,8 @@ describe('automation editor peer allowlist', () => {
       'automationsPage/disable',
       'automationsPage/test',
       'automationsPage/history',
+      'automationsPage/previewRunNow',
+      'automationsPage/runNow',
     ])
     for (const endpoint of automationPageEndpoints) expect(spacePeerUnaryEndpoints).toContain(endpoint)
     expect(spacePeerUnaryEndpoints).not.toContain('automationsPage/ingest')

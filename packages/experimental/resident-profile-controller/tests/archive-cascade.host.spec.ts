@@ -45,23 +45,26 @@ async function agentWithFakes() {
     channels: () => [{ id: 'with-agent', members: [{ kind: 'human', principal: owner }, mine] }, { id: 'humans-only', members: [{ kind: 'human', principal: owner }] }],
     stopAgents,
   } as never)
-  return { host, residentId, owner, updateObjective, setPaused, update, stopAgents, rules }
+  const revokeResident = vi.fn(() => Promise.resolve([{ id: 'al-1' }, { id: 'al-2' }]))
+  host.ctx.provide('autonomyAllowances', { revokeResident } as never)
+  return { host, residentId, owner, updateObjective, setPaused, update, stopAgents, rules, revokeResident }
 }
 
 describe('archive cascade', () => {
   it('hands objectives to the deciding human and pauses follow-ups and rules, reporting each count', async () => {
-    const { host, residentId, owner, updateObjective, setPaused, update, stopAgents } = await agentWithFakes()
+    const { host, residentId, owner, updateObjective, setPaused, update, stopAgents, revokeResident } = await agentWithFakes()
     const result = await host.must<ArchiveAgentResult>('archiveAgent', { residentId })
     expect(updateObjective).toHaveBeenCalledExactlyOnceWith('o-mine', { owner: { kind: 'human', principal: owner } })
     expect(setPaused.mock.calls.map(([request]) => request.id)).toEqual(['s-run', 'gone'])
     expect(update).toHaveBeenCalledExactlyOnceWith('r-mine', { enabled: false }, { principal: residentId }, 4)
     expect(stopAgents).toHaveBeenCalledExactlyOnceWith('with-agent', { kind: 'human', principal: owner }, residentId)
+    expect(revokeResident).toHaveBeenCalledExactlyOnceWith(residentId)
     expect(result.revoked).toEqual(expect.arrayContaining([
       { kind: 'objectives', outcome: 'reassigned', count: 1, detail: owner },
       { kind: 'schedules', outcome: 'paused', count: 1 },
       { kind: 'automations', outcome: 'paused', count: 1 },
       { kind: 'chat', outcome: 'read-only', count: 1 },
-      { kind: 'allowances', outcome: 'unavailable', count: 0, detail: expect.stringContaining('allowance') as string },
+      { kind: 'allowances', outcome: 'revoked', count: 2 },
     ]))
   })
 
