@@ -8557,6 +8557,9 @@ importers:
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
