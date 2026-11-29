@@ -1,0 +1,150 @@
+.create [data-dialog-part='body'] {
+  gap: 4px;
+  padding-top: 8px;
+  padding-bottom: 20px;
+}
+
+.settings [data-dialog-part='body'] {
+  gap: 0;
+  padding-bottom: 20px;
+}
+
+.create [data-dialog-part='header'] {
+  align-items: center;
+  padding-bottom: 4px;
+}
+
+.context {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.create [data-dialog-part='footer'] {
+  padding-top: 12px;
+}
+
+.titleInput {
+  width: 100%;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+
+.titleInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.7;
+  font-weight: 500;
+}
+
+.titleInput[aria-invalid] {
+  box-shadow: 0 2px 0 var(--dsx-danger);
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsx-danger);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.grow {
+  flex: 1;
+}
+
+.settings [data-dialog-part='header'] {
+  align-items: center;
+  padding-bottom: 8px;
+}
+
+.name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.nameColumn {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.nameInput {
+  width: 100%;
+  height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  outline: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+}
+
+.nameInput:hover,
+.nameInput:focus {
+  background: var(--dsw-field);
+}
+
+.nameInput:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent);
+}
+
+.description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.rows input[type='text'],
+.rows textarea {
+  max-width: 100%;
+}
+
+.danger {
+  margin-top: 20px;
+  padding-top: 8px;
+}
+
+.dangerButton {
+  margin-right: -8px;
+}

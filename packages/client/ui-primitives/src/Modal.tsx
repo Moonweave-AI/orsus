@@ -1,5 +1,5 @@
 import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEventHandler, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEventHandler, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
@@ -20,6 +20,7 @@ interface ModalBaseProps {
   footer?: ReactNode
   className?: string
   contentClassName?: string
+  style?: CSSProperties
   shortcutModal?: string
   onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
   placement?: 'center' | 'end' | 'palette'
@@ -54,6 +55,7 @@ type ModalProps = ModalBaseProps & (
  * data-modal-autofocus instead of React autoFocus to preserve return focus.
  * @param props.footer - action row (Cancel / Create).
  * @param props.contentClassName - optional class for a scrollable content region.
+ * @param props.style - inline style for the dialog card, such as a width.
  * @param props.shortcutModal - command scope allowed by shortcut owners; unnamed
  * dialogs block application commands unless their owner allows the "other" scope.
  * @param props.headless - render children directly in the card (no default
@@ -62,7 +64,7 @@ type ModalProps = ModalBaseProps & (
  * @returns null when closed; otherwise the overlay tree.
  */
 export function Modal({
-  open, onClose, title, closeLabel, description, children, footer, className, contentClassName,
+  open, onClose, title, closeLabel, description, children, footer, className, contentClassName, style,
   onKeyDownCapture, headless = false, shortcutModal, placement = 'center',
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
@@ -168,6 +170,7 @@ export function Modal({
         tabIndex={-1}
         data-shortcut-modal={shortcutModal}
         className={clsx(css.dialog, className)}
+        style={style}
         role="dialog"
         aria-modal="true"
         aria-label={title}
