@@ -7,7 +7,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
-  LlmDiscoveredModel, LlmModelDiscoveryRequest,
+  LlmDiscoveredModel, LlmModelDiscoveryRequest, LlmProbeResult, LlmRemovalImpact,
   SettingsNamespaceView, SettingsPathOpView,
 } from '@moonweaveai/dsh-api-remotes/client'
 
@@ -28,6 +28,17 @@ export type ModelDiscoveryOutcome =
   /** The candidates the provider disclosed, in its own order. */
   | { readonly kind: 'found'; readonly models: readonly LlmDiscoveredModel[] }
   /** The interrogation was refused, with the Host's own diagnostic. */
+  | { readonly kind: 'refused'; readonly message: string }
+
+/** What one reachability probe or key test answered; a failed connection is a `result`, not a refusal. */
+export type ProbeOutcome =
+  | { readonly kind: 'checked'; readonly result: LlmProbeResult }
+  /** The Host could not run the check at all, with its own diagnostic. */
+  | { readonly kind: 'refused'; readonly message: string }
+
+/** What one removal-impact preview answered. */
+export type RemovalImpactOutcome =
+  | { readonly kind: 'previewed'; readonly impact: LlmRemovalImpact }
   | { readonly kind: 'refused'; readonly message: string }
 
 /** The Host operations the Models page and its cards invoke. */
@@ -65,6 +76,25 @@ export interface ModelsOperations {
    * @returns the candidates, or the refusal.
    */
   discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest): Promise<ModelDiscoveryOutcome>
+  /**
+   * Check that a registered route can list its models. Nothing is stored and no model runs.
+   * @param provider - provider route id.
+   * @returns the model count and latency, or the failure the route reported.
+   */
+  probeProvider(provider: string): Promise<ProbeOutcome>
+  /**
+   * Test an endpoint and one-shot key as the form shows them, without storing either.
+   * @param settingsNs - namespace whose adapter family answers.
+   * @param request - endpoint facts and the typed key.
+   * @returns the advertised model count and latency, or the failure the endpoint reported.
+   */
+  testKey(settingsNs: string, request: LlmModelDiscoveryRequest): Promise<ProbeOutcome>
+  /**
+   * Preview what deleting a provider route affects.
+   * @param provider - provider route id.
+   * @returns the agents and settings that use it and the route calls fall back to.
+   */
+  removalImpact(provider: string): Promise<RemovalImpactOutcome>
 }
 
 /**
@@ -94,6 +124,18 @@ export function createModelsOperations(ctx: ClientContext): ModelsOperations {
       return response.ok
         ? { kind: 'found', models: response.value }
         : { kind: 'refused', message: response.error.message }
+    },
+    probeProvider: async (provider) => {
+      const response = await ctx.remote.llm.probeProvider(provider)
+      return response.ok ? { kind: 'checked', result: response.value } : { kind: 'refused', message: response.error.message }
+    },
+    testKey: async (settingsNs, request) => {
+      const response = await ctx.remote.llm.testKey(settingsNs, request)
+      return response.ok ? { kind: 'checked', result: response.value } : { kind: 'refused', message: response.error.message }
+    },
+    removalImpact: async (provider) => {
+      const response = await ctx.remote.llm.removalImpact(provider)
+      return response.ok ? { kind: 'previewed', impact: response.value } : { kind: 'refused', message: response.error.message }
     },
   }
 }

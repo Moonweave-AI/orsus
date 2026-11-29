@@ -184,7 +184,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const [keyDraft, setKeyDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
-  const [connection, setConnection] = useState<{ connected: true } | { connected: false; message: string } | null>(null)
+  const [connection, setConnection] = useState<{ connected: true; count: number; ms: number } | { connected: false; message: string } | null>(null)
   const { onBusyChange } = props
   useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
   const [failure, setFailure] = useState<string | undefined>(undefined)
@@ -269,8 +269,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     setConnection(null)
     try {
       const { settingsNs, ...request } = probe
-      const outcome = await operations.discoverModels(settingsNs, { ...request, networkOnly: true })
-      setConnection(outcome.kind === 'found' ? { connected: true } : { connected: false, message: outcome.message })
+      const outcome = await operations.testKey(settingsNs, request)
+      if (outcome.kind === 'refused') setConnection({ connected: false, message: outcome.message })
+      else if (outcome.result.ok) setConnection({ connected: true, count: outcome.result.modelCount, ms: outcome.result.durationMs })
+      else setConnection({ connected: false, message: outcome.result.error })
     } finally { setListBusy(false) }
   }
   /**
@@ -531,8 +533,12 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                   {props.testConnection && <div className={styles['connectionTest']}>
                     <Button variant="ghost" size="sm" disabled={disabled || keyFailure !== undefined}
                       onClick={() => { void testCantiluneEndpoint() }}>{t('testConnection')}</Button>
-                    {connection?.connected === true && <span role="status" className={styles['savedNotice']}>{t('connectionPassed')}</span>}
-                    {connection?.connected === false && <span role="alert" className={styles['error']}>{connection.message}</span>}
+                    {connection?.connected === true && <span role="status" className={styles['savedNotice']}>
+                      {t('keyTestPassed').replace('{count}', () => String(connection.count)).replace('{ms}', () => String(connection.ms))}
+                    </span>}
+                    {connection?.connected === false && <span role="alert" className={styles['error']}>
+                      {t('keyTestFailed').replace('{error}', () => connection.message)}
+                    </span>}
                   </div>}
                   <CantiluneModelsEditor
                     {...catalogProps}

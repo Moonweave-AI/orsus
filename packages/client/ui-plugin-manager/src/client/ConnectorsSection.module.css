@@ -1,0 +1,65 @@
+/* Connectors tab and plugin configuration section: server rows, dialogs and schema-driven fields. */
+
+.section { display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
+.toolbar { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.title { margin: 0; font-size: var(--dsw-font-size-16); line-height: 24px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg);
+}
+
+.head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.name { font-size: var(--dsw-font-size-14); line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.strong { margin: 0; font-size: var(--dsw-font-size-14); line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.meta { margin: 0; font-size: var(--dsw-font-size-12); line-height: 18px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
+.error { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-13); line-height: 20px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+.ok { margin: 0; font-size: var(--dsw-font-size-13); line-height: 20px; color: var(--dsw-alias-state-success-primary); }
+.warning {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-state-warn-tertiary);
+  font-size: var(--dsw-font-size-13);
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.failure { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+.callback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-state-business-primary);
+  border-radius: var(--dsw-radius-lg);
+}
+
+.form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.label { font-size: var(--dsw-font-size-13); line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.choices { display: flex; gap: 6px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: var(--dsw-font-size-13); color: var(--dsw-alias-label-secondary); }
+
+.textarea {
+  min-height: 64px;
+  padding: 6px 8px;
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  color: var(--dsw-alias-label-primary);
+  resize: vertical;
+}
+
+.configFields { display: flex; flex-direction: column; gap: 12px; }
+.configRow { display: flex; flex-direction: column; gap: 4px; }
+.configKey { font-family: var(--dsw-font-mono, monospace); font-size: var(--dsw-font-size-13); color: var(--dsw-alias-label-primary); }

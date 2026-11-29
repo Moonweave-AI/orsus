@@ -31,7 +31,7 @@ import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
-import type { ModelsOperations } from './operations.ts'
+import type { ModelsOperations, ProbeOutcome, RemovalImpactOutcome } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
 import type { en } from './locales.ts'
@@ -243,6 +243,47 @@ export function providerCopy(template: string, target: ProviderIdentity): string
   return template.replace('{provider}', () => providerTargetLabel(target))
 }
 
+/** The inline result of one reachability check; nothing while none ran or one is in flight. */
+function probeLine(outcome: ProbeOutcome | 'checking' | undefined, t: (key: keyof typeof en) => string): ReactNode {
+  if (outcome === undefined || outcome === 'checking') return null
+  const failed = (message: string): ReactNode => (
+    <p role="alert" className={styles['error']}>{t('probeFailed').replace('{error}', () => message)}</p>
+  )
+  if (outcome.kind === 'refused') return failed(outcome.message)
+  const { result } = outcome
+  if (!result.ok) return failed(result.error)
+  return (
+    <p role="status" className={styles['savedNotice']}>
+      {t('probePassed').replace('{count}', () => String(result.modelCount)).replace('{ms}', () => String(result.durationMs))}
+    </p>
+  )
+}
+
+/** The agents, sessions and settings a provider removal affects, and the route calls fall back to. */
+function impactBlock(impact: RemovalImpactOutcome | 'loading' | undefined, t: (key: keyof typeof en) => string): ReactNode {
+  if (impact === undefined) return null
+  if (impact === 'loading') return <p role="status" className={styles['advancedHint']}>{t('impactLoading')}</p>
+  if (impact.kind === 'refused') {
+    const { message } = impact
+    return <p role="alert" className={styles['error']}>{t('impactFailed').replace('{error}', () => message)}</p>
+  }
+  const { users, fallbackProvider } = impact.impact
+  if (users.length === 0) return <p className={styles['advancedHint']}>{t('impactNone')}</p>
+  return (
+    <div>
+      <p className={styles['advancedHint']}>{t('impactUsers')}</p>
+      <ul>
+        {users.map(user => (
+          <li key={`${user.kind}:${user.id}`}>{t('impactUser').replace('{label}', () => user.label).replace('{kind}', () => user.kind)}</li>
+        ))}
+      </ul>
+      <p className={styles['advancedHint']}>
+        {fallbackProvider === null ? t('impactNoFallback') : t('impactFallback').replace('{provider}', () => fallbackProvider)}
+      </p>
+    </div>
+  )
+}
+
 /**
  * Render the Models section content column.
  * @param props - slot-delivered injected dependencies.
@@ -284,6 +325,10 @@ function Loaded({ injected, renderSlot, fullPage }: {
   const [deleteTarget, setDeleteTarget] = useState<EditorTarget | undefined>(undefined)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailure, setDeleteFailure] = useState<string | undefined>(undefined)
+  /** What deleting the open target affects, read when the dialog opens. */
+  const [impact, setImpact] = useState<RemovalImpactOutcome | 'loading' | undefined>(undefined)
+  /** The latest reachability check per provider route. */
+  const [probes, setProbes] = useState<ReadonlyMap<string, ProbeOutcome | 'checking'>>(() => new Map())
   const [savedTarget, setSavedTarget] = useState<ProviderIdentity | undefined>(undefined)
   const [dismissedSetup, setDismissedSetup] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -330,6 +375,20 @@ function Loaded({ injected, renderSlot, fullPage }: {
     if (deleting) return
     setDeleteTarget(undefined)
     setDeleteFailure(undefined)
+    setImpact(undefined)
+  }
+
+  const openDelete = (target: EditorTarget): void => {
+    setDeleteTarget(target)
+    setImpact('loading')
+    void operations.removalImpact(target.provider).then((outcome) => { setImpact(outcome) })
+  }
+
+  const checkConnection = (provider: string): void => {
+    setProbes(previous => new Map(previous).set(provider, 'checking'))
+    void operations.probeProvider(provider).then((outcome) => {
+      setProbes(previous => new Map(previous).set(provider, outcome))
+    })
   }
 
   const confirmDelete = (): void => {
@@ -563,6 +622,19 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 }
                 actions={
                   <>
+                    {row.entry.active
+                      ? (
+                        <button
+                          type="button"
+                          className={styles['secondaryButton']}
+                          aria-label={providerCopy(t('checkConnectionFor'), target)}
+                          disabled={probes.get(row.entry.provider) === 'checking'}
+                          onClick={() => { checkConnection(row.entry.provider) }}
+                        >
+                          {probes.get(row.entry.provider) === 'checking' ? t('checking') : t('checkConnection')}
+                        </button>
+                      )
+                      : null}
                     {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
                     {row.entry.provider === 'cantilune-account'
                       ? null
@@ -596,7 +668,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                             if (controller.store.getSnapshot().status !== 'ready') return
                             setSavedTarget(undefined)
                             setDeleteFailure(undefined)
-                            setDeleteTarget(target)
+                            openDelete(target)
                           }}
                         >
                           {t('remove')}
@@ -626,6 +698,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                   ) : null}
                 </p>
               )}
+              {probeLine(probes.get(row.entry.provider), t)}
               {error}
               {renderSlot(
                 'settings.models.provider-card',
@@ -803,6 +876,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
           </>
         )}
       >
+        {impactBlock(impact, t)}
         {deleteFailure === undefined ? null : <p className={styles['error']}>{deleteFailure}</p>}
       </Modal>
     </div>
