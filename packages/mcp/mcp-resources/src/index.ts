@@ -22,8 +22,45 @@ export type McpResourceRequest =
   | { method: 'resources/list' | 'resources/templates/list'; cursor?: string }
   | { method: 'resources/read'; uri: string }
 
+/** Where one configured server's connection stands. */
+export interface McpServerState {
+  /**
+   * `connecting` before the first attempt settles; `connected` with a live generation; `reconnecting` while an
+   * outage is inside its attempt budget; `failed` after the budget is spent or with reconnect disabled, until a
+   * manual reconnect or plugin reload.
+   */
+  readonly status: 'connecting' | 'connected' | 'reconnecting' | 'failed'
+  /** Tools the connection currently has registered. */
+  readonly toolCount: number
+  /** Consecutive failed attempts in the current outage; 0 while connected. */
+  readonly failedAttempts: number
+  /** Attempts one outage may spend before the state becomes `failed`. */
+  readonly maxAttempts: number
+  /** Message of the most recent failed attempt or lost connection; absent after a reconnect succeeds. */
+  readonly lastError?: string
+  /** Unix milliseconds when the live generation finished connecting; absent while down. */
+  readonly connectedAt?: number
+}
+
+/** One listed server of a scope. */
+export interface McpServerListing {
+  readonly name: string
+  /** Absent when the server's provider reports no state. */
+  readonly state?: McpServerState
+}
+
 /** One configured server's resource access, owned by its MCP connection plugin. */
 export interface McpResourceProvider {
+  /**
+   * Read the connection's state.
+   * @returns the current state; absent on providers that do not supervise a connection.
+   */
+  status?(): McpServerState
+  /**
+   * Drop the live generation, if any, spend no more of the outage's budget, and connect again with a full budget.
+   * @returns after the new attempt settles; a failed attempt is reported through `status`, not by rejection.
+   */
+  reconnect?(): Promise<void>
   /**
    * Run an operation against one live connection generation.
    * @param request - MCP resource method and parameters.
@@ -116,6 +153,28 @@ export class McpResourceRuntime extends Service {
       }
       yield registerResourceTools(toolCtx, (server, request, exec) => this.request(server, request, exec))
     }.bind(this), 'mcpResources.tools')
+  }
+
+  /**
+   * List the servers a scope can see, with each connection's state.
+   * @param scope - the viewing scope (the agent); omitted lists the global view.
+   * @returns servers in name order.
+   */
+  list(scope?: ScopeKey): McpServerListing[] {
+    return [...this.layers.merge(scope, layer => layer.servers)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([name, provider]) => ({ name, ...provider.status === undefined ? {} : { state: provider.status() } }))
+  }
+
+  /**
+   * Reconnect one server as the viewing scope sees it.
+   * @param server - configured server name.
+   * @param scope - the viewing scope (the agent); omitted uses the global view.
+   * @throws {Error} when the server is unavailable in the scope or its provider cannot reconnect.
+   */
+  async reconnect(server: string, scope?: ScopeKey): Promise<void> {
+    const provider = this.layers.merge(scope, layer => layer.servers).get(server)
+    if (provider?.reconnect === undefined) throw new Error(`MCP server "${server}" cannot be reconnected in this scope`)
+    await provider.reconnect()
   }
 
   /** Resolve the caller-visible server before starting any network operation. */

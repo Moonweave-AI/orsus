@@ -359,3 +359,28 @@ describe('MCP resource tools', () => {
     expect(globalRequest).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('server listing and manual reconnect', () => {
+  const state = { status: 'connected', toolCount: 2, failedAttempts: 0, maxAttempts: 10 } as const
+
+  it('lists servers in name order with the state their provider reports', async () => {
+    const ctx = await setup()
+    ctx.mcpResources.register('zeta', { request: async () => ({}), status: () => state })
+    ctx.mcpResources.register('alpha', { request: async () => ({}) })
+    ctx.mcpResources.register('mid', { request: async () => ({}), status: () => state })
+    expect(ctx.mcpResources.list()).toEqual([
+      { name: 'alpha' }, { name: 'mid', state }, { name: 'zeta', state },
+    ])
+  })
+
+  it('reconnects a server that can and refuses one that cannot or is unknown', async () => {
+    const ctx = await setup()
+    const reconnect = vi.fn(async () => {})
+    ctx.mcpResources.register('live', { request: async () => ({}), reconnect })
+    ctx.mcpResources.register('fixed', { request: async () => ({}) })
+    await ctx.mcpResources.reconnect('live')
+    expect(reconnect).toHaveBeenCalledOnce()
+    await expect(ctx.mcpResources.reconnect('fixed')).rejects.toThrow('cannot be reconnected')
+    await expect(ctx.mcpResources.reconnect('absent')).rejects.toThrow('cannot be reconnected')
+  })
+})

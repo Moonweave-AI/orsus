@@ -26,6 +26,8 @@ import type {} from '@moonweaveai/dsh-tools'
 
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
 export type { McpResult, McpToolDefinitionOptions } from './tools.ts'
+export { testMcpServer } from './probe.ts'
+export type { McpProbeResult } from './probe.ts'
 export type { ReconnectConfig, ResolvedReconnectPolicy } from './connection.ts'
 
 /** Cordis plugin name used by loader diagnostics. */

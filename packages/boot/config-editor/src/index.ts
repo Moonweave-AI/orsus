@@ -22,6 +22,33 @@ function flatten(rows: EntryOptions[]): EntryOptions[] {
   return rows.flatMap(row => [row, ...row.group && Array.isArray(row.config) ? flatten(row.config as EntryOptions[]) : []])
 }
 
+/** A row the profile adds to the composition, as it appears under `insert` in the profile patch. */
+export interface ProfileRow {
+  /** Unique entry id across the whole composition. */
+  id: string
+  /** Module name the row loads. */
+  name: string
+  /** Raw plugin config; omitted for a plugin without config. */
+  config?: Record<string, unknown>
+}
+
+/** What a form needs to edit one entry and to tell which values the profile cannot change. */
+export interface EntryDescription {
+  entry: Entry
+  /** `schema.toJSON()` of the plugin's `Config`, or undefined for a plugin without one. */
+  schema: unknown
+  /** Config the layers beneath the profile give the entry. */
+  inherited: Record<string, unknown>
+  /** Config the profile patch sets, empty without an override. */
+  override: Record<string, unknown>
+  /** Config the entry runs with, after the home patch and command-line overlays. */
+  effective: Record<string, unknown>
+  /** Top-level keys whose effective value differs from the profile's own layer, so a home patch or overlay wins. */
+  overriddenByHigherLayer: string[]
+  /** The profile patch inserted this row, so {@link ConfigEditor.removeEntry} can remove it. */
+  profileOwned: boolean
+}
+
 /** Persist complete raw configs and apply them through the normal Loader path. */
 export class ConfigEditor extends Service {
   static inject = ['loader', 'profileContext']
@@ -67,6 +94,112 @@ export class ConfigEditor extends Service {
         row => row.id === entry.options.id && row.config !== undefined,
       )?.config ?? {}) as Record<string, unknown>),
     }))
+  }
+
+  /**
+   * Describe one active entry for a configuration form.
+   * @param entry - an entry from {@link entries}.
+   * @returns the schema, the layers and the keys a higher layer overrides.
+   */
+  describe(entry: Entry): EntryDescription {
+    const profile = this.ownerContext.profileContext
+    const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
+    const inherited = this.inherited(entry, loaded)
+    const override = structuredClone((loaded.patches.findLast(
+      row => row.id === entry.options.id && row.config !== undefined,
+    )?.config ?? {}) as Record<string, unknown>)
+    const hasOverride = loaded.patches.some(row => row.id === entry.options.id && row.insert === undefined && Object.hasOwn(row, 'config'))
+    const profileLayer = hasOverride ? override : inherited
+    const effective = structuredClone((flatten(composeEntries([readProfilePatches('dsh', profile)]))
+      .find(row => row.id === entry.options.id)?.config ?? {}) as Record<string, unknown>)
+    const keys = new Set([...Object.keys(profileLayer), ...Object.keys(effective)])
+    const schema: unknown = (entry.fiber?.runtime?.Config as { toJSON?: () => unknown } | undefined)?.toJSON?.()
+    return {
+      entry, schema, inherited, override, effective,
+      overriddenByHigherLayer: [...keys].filter(key => !isDeepStrictEqual(profileLayer[key], effective[key])).sort(),
+      profileOwned: loaded.patches.some(row => row.insert?.some(inserted => inserted.id === entry.options.id) === true),
+    }
+  }
+
+  /**
+   * Add a row to the profile and start it, such as one more MCP server entry. The row is inserted at the end of the
+   * top-level composition; a failed start removes it again.
+   * @param row - the new row; its id must not exist anywhere in the composition.
+   * @returns fulfillment after Loader reconciliation completes.
+   * @throws {Error} when the id is already taken or the plugin fails to start with the config.
+   */
+  async addEntry(row: ProfileRow): Promise<void> {
+    await this.mutatePatch(row.id, (document, patches) => {
+      if (flatten(composeEntries([readProfilePatches('dsh', this.ownerContext.profileContext)])).some(existing => existing.id === row.id)
+        || patches.some(patch => patch.insert?.some(inserted => inserted.id === row.id) === true)) {
+        throw new Error(`Entry id "${row.id}" is already in the composition`)
+      }
+      document.add(document.createNode({ insert: [row] }))
+    })
+  }
+
+  /**
+   * Remove a row the profile added with {@link addEntry} and stop it. Rows from bundles are not removable here; turn
+   * them off through plugin management.
+   * @param id - the profile-inserted row's id.
+   * @returns fulfillment after Loader reconciliation completes.
+   * @throws {Error} when the profile patch inserted no such row.
+   */
+  async removeEntry(id: string): Promise<void> {
+    await this.mutatePatch(id, (document) => {
+      const items = document.contents as unknown as { items: unknown[] }
+      let found = false
+      for (let index = items.items.length - 1; index >= 0; index--) {
+        const inserted = document.getIn([index, 'insert'])
+        if (!isSeq(inserted)) continue
+        for (let position = inserted.items.length - 1; position >= 0; position--) {
+          if (document.getIn([index, 'insert', position, 'id']) !== id) continue
+          inserted.delete(position)
+          found = true
+        }
+        if (inserted.items.length === 0) document.delete(index)
+      }
+      if (!found) throw new Error(`The profile patch inserted no entry "${id}"`)
+    })
+  }
+
+  /** Edit the profile patch document, apply it through the Loader, and restore the file when applying fails. */
+  private async mutatePatch(
+    id: string, change: (document: ReturnType<typeof parseDocument>, patches: PatchOptions[]) => void,
+  ): Promise<void> {
+    const run = async (): Promise<void> => {
+      const path = this.documentPath
+      const profile = this.ownerContext.profileContext
+      await withFileLock(join(profile.dir, 'package.json'), async () => {
+        const beforePatches = readProfilePatches('dsh', profile)
+        await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+        let before: string
+        try { before = await readFile(path, 'utf8') }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          before = '[]\n'
+        }
+        const document = parseDocument(before, {
+          customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
+        })
+        if (document.errors[0] !== undefined) throw document.errors[0]
+        if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
+        document.contents.flow = false
+        change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[])
+        const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
+        const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
+        await writeFileAtomic(path, String(document), { mode: 0o600 })
+        try {
+          await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [id])
+        } catch (error) {
+          await writeFileAtomic(path, before, { mode: 0o600 })
+          await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+          throw error
+        }
+      })
+    }
+    const hmr = this.ownerContext.get('hmr')
+    await (hmr === undefined ? run() : hmr.runExclusive(run))
   }
 
   private inherited(entry: Entry, loaded: ReturnType<typeof loadProfileDirectory>): Record<string, unknown> {
