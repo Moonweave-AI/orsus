@@ -70,3 +70,30 @@ export const READ_OUTPUT = object({
   residentId: requiredText,
   revision: requiredInteger,
 })
+
+const plugin = object({ id: requiredText, permission: { ...requiredText, enum: ['read', 'ask', 'write'] } })
+
+/** Parameters of the lifecycle tools. A `requestId` names the call so a retry is the same operation. */
+export const LIFECYCLE_PARAMETERS = {
+  create: {
+    requestId: requiredText,
+    name: requiredText,
+    model: requiredText,
+    systemPrompt: requiredText,
+    plugins: { type: 'array', required: true, items: plugin },
+  },
+  configure: {
+    requestId: requiredText,
+    residentId: requiredText,
+    expectedRevision: requiredInteger,
+    name: text,
+    model: text,
+    systemPrompt: text,
+    plugins: { type: 'array', items: plugin },
+  },
+  retire: { requestId: requiredText, residentId: requiredText },
+  restore: { requestId: requiredText, residentId: requiredText },
+} as const satisfies Record<string, ParameterSchemaSpec>
+
+/** Result of a lifecycle tool: the service result as JSON. */
+export const LIFECYCLE_OUTPUT = { type: 'object', additionalProperties: true } as const

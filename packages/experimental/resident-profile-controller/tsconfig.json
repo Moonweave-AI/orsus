@@ -30,6 +30,11 @@
     { "path": "../../core/tools" },
     { "path": "../../storage/storage-domain" },
     { "path": "../../boot/app-boot" },
-    { "path": "../../util/package-manifest" }
+    { "path": "../../util/package-manifest" },
+    { "path": "../objectives" },
+    { "path": "../automations" },
+    { "path": "../space-chat/tsconfig.host.json" },
+    { "path": "../autonomy" },
+    { "path": "../../schedule/schedule" }
   ]
 }

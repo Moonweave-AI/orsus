@@ -37,16 +37,19 @@ kind: "package-reference"
 
 | 方法 | 请求 | 结果 |
 | --- | --- | --- |
-| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件；模块条目在本地元数据声明时带有软件包显示标题 `title` |
+| `pluginCatalog` | 无 | `presetId`、可授予的 `plugins` 及各自提供的权限级别、附带原因的 `unavailable` 插件以及 `presets`；模块条目在本地元数据声明时带有软件包显示标题 `title` 与简介 `blurb`，每个插件都带有 `risky`（有会改变状态的工具）与 `dataDestinations` |
 | `listRoster` | 无 | `humans` 与 `agents`（各带零个或多个 `roles`）以及 `canManage` |
 | `createAgent` | `requestId`、`name`、`roleId?`、`model`、`systemPrompt`、`pluginPermissions` | `residentId`、`personaPageId`、`revision` |
 | `updateAgent` | `residentId`、`expectedRevision`，以及 `name`、`model`、`systemPrompt`、`pluginPermissions` 中至少一项 | `residentId`、`revision` |
-| `archiveAgent` | `residentId` | `residentId`、`status: 'archived'` |
-| `restoreAgent` | `residentId` | `residentId`、`status: 'active'`、`revision` |
+| `archiveAgent` | `residentId` | `residentId`、`status: 'archived'`、`revoked` |
+| `restoreAgent` | `residentId` | `residentId`、`status: 'active'`、`revision`、`regrant` |
+| `agentActivity` | 无 | 每个可读智能体一项 `{ residentId, state, task? }`；`state` 为 `working`、`idle`、`paused`、`refused` 或 `archived`，`task` 指出进行中运行所属的任务 |
+| `getAssignment` | `residentId` | `residentId`、`revision`、`pluginPermissions` |
+| `setAssignment` | `residentId`、`expectedRevision`、`pluginPermissions` | `residentId`、`revision` |
 
 `pluginPermissions` 将 `pluginCatalog` 中的插件 id 映射到 `read`、`ask` 或 `write`。未列出的插件对该智能体不可用，更新会替换整个映射。只读插件只提供 `read`；只写插件提供 `ask` 与 `write`。即使目录不再提供某个插件，更新仍可保留或降低智能体已有的级别。
 
-后四个方法要求调用者是 Space 所有者，且与已绑定的本地组织所有者一致，即章程审批所要求的权限。分配 `roleId` 还要求调用者是组织所有者。任何请求都不携带预算或自主级别；新智能体的这两项取自部署配置。
+`createAgent`、`updateAgent`、`archiveAgent`、`restoreAgent` 与 `setAssignment` 要求调用者是与已绑定的本地组织所有者一致的 Space 所有者，或组织 Space 的管理员，即章程审批接受的权限。智能体从不决定审批。分配 `roleId` 还要求调用者是组织所有者。任何请求都不携带预算或自主级别；新智能体的这两项取自部署配置。
 
 失败的调用可能已保存部分工作，在工作完成之前该智能体一直被拒绝。用相同的 `requestId` 和完全一致的字段重试 `createAgent`，或重试 `archiveAgent`、`restoreAgent`。未完成的归档还会在 Host 启动时继续执行。`listRoster` 报告 `creating`、`archiving` 与 `restoring`；在智能体保存之前就失败的创建不会出现在其中。
 
@@ -62,7 +65,11 @@ kind: "package-reference"
 | `resident-profile/agent-limit` | 部署中未归档的智能体已达 `limit` 个 |
 | `resident-profile/revision-conflict` | 章程在编辑者读取 `expectedRevision` 之后已变更 |
 
-归档需要人类收件箱和 Workforce 的撤销服务；恢复还需要智能体消息和 Duty。恢复不会带回任何凭据授权、范围或角色。对于试用未通过或编制已结束的智能体，Workforce 仍然拒绝。
+归档需要人类收件箱和 Workforce 的撤销服务；恢复还需要智能体消息和 Duty。恢复不会带回任何凭据授权、范围或角色，其 `regrant` 列出必须重新授予或恢复的内容。归档的 `revoked` 逐项给出后果及数量：职责暂停、凭据授权与范围撤销、预算关闭、角色结束、目标交给决定者、后续任务与自动化规则暂停、聊天工作停止（随后总线撤销使成员身份保持可读且静默）以及授权额度。所属服务未挂载的步骤，以及自主服务提供之前的额度撤销，会报告 `unavailable` 且不改变任何内容。对于试用未通过或编制已结束的智能体，Workforce 仍然拒绝。
+
+智能体调用方使用 `ctx.agentLifecycle`，[tool-resident](../tool-resident/README.zh.md) 的 `agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 工具是它的薄封装。这些工具归类为 `workforce`：L2 时由成员批准该调用，L3 时调用直接运行并被报告。服务使每个结果保持在调用者自身权限之内：拒绝调用者没有的插件或级别、拒绝修改权限高于调用者的智能体、拒绝调用者归档自己。章程审批是收件箱保存的、由该智能体发给负责人的简报，解析器仅在该智能体的章程仍授予 workforce L2 或更高时接受它。请求不携带角色、自主级别或预算。
+
+`presets` 为 `careful`（只读）、`balanced`（可读，写入前询问）与 `hands-off`（插件提供时可写）各给出每个插件一项权限；没有合适权限的插件不在其中。
 
 智能体同时构成空间的[智能体目录](../../workspace/space/README.zh.md)，因此任务可以指派给智能体。已创建完成、未归档、未被暂停冻结且职责未暂停的智能体，可在其身份页所在空间接受指派。已归档的智能体保留已持有的任务，不再接受新任务。指派不会向智能体授予页面访问权、工具权限或审批权。
 
@@ -75,7 +82,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
 | `presetId` | `resident` | 新智能体和插件目录使用的预设 |
-| `autonomy` | `read`、`write-domain`、`task` 为 4；`message-agent`、`message-human`、`external-send`、`merge-deploy` 为 2；`spend`、`workforce` 为 0 | 新智能体的自主级别，受 resident 包各类别上限约束 |
+| `autonomy` | `read`、`write-domain`、`task` 为 4；`message-agent`、`message-human`、`external-send`、`merge-deploy` 为 2；`spend`、`workforce` 为 0 | 新智能体的自主级别：完整矩阵，或向量名 `ask-for-sensitive`、`full`，受 resident 包各类别上限约束。设置页可不重启编辑 |
 | `dailyCostLimitUsd` | `5` | 新智能体的每日模型费用上限 |
 | `monthlyDays` | `30` | 账本月度上限相当于每日上限的倍数 |
 | `breakerDailyFraction` | `0.5` | 熔断窗口上限相当于每日上限的比例 |

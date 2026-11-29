@@ -247,10 +247,31 @@ export interface ArchiveAgentRequest {
   readonly residentId: string
 }
 
+/** Kinds of access and ownership an archive removes or hands over. */
+export type RevokedKind =
+  | 'credential-grants' | 'scopes' | 'roles' | 'budget' | 'duties' | 'objectives' | 'schedules' | 'automations'
+  | 'chat' | 'allowances'
+
+/**
+ * One consequence of archiving an agent.
+ * `revoked`, `reassigned`, `paused`, and `read-only` took effect on `count` records; `unavailable` means the
+ * service that owns that kind is not mounted or does not support the step, so the records are unchanged.
+ */
+export interface RevokedItem {
+  readonly kind: RevokedKind
+  readonly outcome: 'revoked' | 'reassigned' | 'paused' | 'read-only' | 'unavailable'
+  /** Records affected. */
+  readonly count: number
+  /** Who received reassigned records, or why the step was unavailable. */
+  readonly detail?: string
+}
+
 /** An archived agent: its access is revoked and its identity, memory, and history stay readable. */
 export interface ArchiveAgentResult {
   readonly residentId: string
   readonly status: 'archived'
+  /** What the archive revoked, reassigned, or paused; repeating a finished archive lists nothing. */
+  readonly revoked: readonly RevokedItem[]
 }
 
 /** Name the agent to restore. */
@@ -258,11 +279,22 @@ export interface RestoreAgentRequest {
   readonly residentId: string
 }
 
+/** What a person or agent must give a restored agent again before it works as it did. */
+export interface RegrantItem {
+  /** `credential-grants`, `scopes`, and `roles` are granted again; `schedules` and `automations` are resumed. */
+  readonly kind: 'credential-grants' | 'scopes' | 'roles' | 'schedules' | 'automations'
+  readonly action: 'grant-again' | 'resume'
+  /** Records that were revoked or paused and are still not back; absent when the count is not known. */
+  readonly count?: number
+}
+
 /** A restored agent. Credential grants, scopes, and roles are not restored. */
 export interface RestoreAgentResult {
   readonly residentId: string
   readonly status: 'active'
   readonly revision: number
+  /** What must be granted again or resumed. */
+  readonly regrant: readonly RegrantItem[]
 }
 
 /** One plugin that can be granted to an agent. */
@@ -281,6 +313,24 @@ export interface AgentPluginView {
   readonly writeTools: readonly string[]
   /** Permissions that make a difference for this plugin. MCP writes still ask under the external-send limit. */
   readonly permissions: readonly AgentPluginPermission[]
+  /** One-line description from the package metadata; absent for MCP servers and modules without metadata. */
+  readonly blurb?: LocalizedText
+  /** True when the plugin has a tool that changes something, so granting `ask` or `write` needs care. */
+  readonly risky: boolean
+  /** Where this plugin sends data outside the Host, such as the MCP server's name. Empty for Host plugins. */
+  readonly dataDestinations: readonly LocalizedText[]
+}
+
+/** Names of the permission presets the catalog offers. */
+export type PermissionPresetId = 'careful' | 'balanced' | 'hands-off'
+
+/**
+ * A named selection of one permission per plugin: `careful` reads only, `balanced` reads and asks before writing,
+ * `hands-off` writes where a plugin offers it. A plugin without a fitting permission is not in the selection.
+ */
+export interface PermissionPreset {
+  readonly id: PermissionPresetId
+  readonly permissions: Readonly<Record<string, AgentPluginPermission>>
 }
 
 /** Something present in the Host that no permission can make available to an agent. */
@@ -298,6 +348,8 @@ export interface PluginCatalog {
   readonly presetId: string
   readonly plugins: readonly AgentPluginView[]
   readonly unavailable: readonly UngrantablePlugin[]
+  /** Per-plugin permission vectors over `plugins`. */
+  readonly presets: readonly PermissionPreset[]
 }
 
 /** One current role of a roster member, limited to circles the viewer may read. */
@@ -336,6 +388,39 @@ export interface RosterHuman {
   readonly name: string
   readonly spaceRole: string
   readonly roles: readonly RosterRole[]
+}
+
+/** What an agent is doing now. `refused` covers an unfinished lifecycle operation and a freeze. */
+export type AgentActivityState = 'working' | 'idle' | 'paused' | 'refused' | 'archived'
+
+/** The task an agent's open run belongs to. */
+export interface AgentActivityTask {
+  readonly runId: string
+  readonly taskId: string
+  readonly title: string
+}
+
+/** Read-only activity of one agent: its state and, while it works, the task. */
+export interface AgentActivity {
+  readonly residentId: string
+  readonly state: AgentActivityState
+  readonly task?: AgentActivityTask
+}
+
+/** The plugin and MCP assignment of one agent. */
+export interface AgentAssignment {
+  readonly residentId: string
+  /** Charter revision, the `expectedRevision` of the next assignment write. */
+  readonly revision: number
+  /** Permission of every plugin or MCP server (`mcp:<server>`) the agent can use. */
+  readonly pluginPermissions: Readonly<Record<string, AgentPluginPermission>>
+}
+
+/** Replace the plugin and MCP assignment of one agent at the revision the editor read. */
+export interface SetAgentAssignmentRequest {
+  readonly residentId: string
+  readonly expectedRevision: number
+  readonly pluginPermissions: Readonly<Record<string, AgentPluginPermission>>
 }
 
 /** Humans and agents of the organization, archived agents included. */

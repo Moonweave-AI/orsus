@@ -3,18 +3,25 @@
  * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/config
  */
 
+import type { Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { AUTONOMY_CAPS, type ActionClass, type AutonomyLevel } from '@moonweaveai/dsh-experimental-resident'
+import {
+  AUTONOMY_CAPS, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, type ActionClass, type AutonomyLevel, type AutonomyVectorName,
+} from '@moonweaveai/dsh-experimental-resident'
+
+/** A complete autonomy matrix, or the name of a vector over every action class. */
+export type AutonomySetting = AutonomyVectorName | Readonly<Record<ActionClass, AutonomyLevel>>
 
 /** Charter values a direct creation takes from the deployment; no Remote request can set them. */
 export interface AgentDefaults {
   /** Agent preset of every directly created agent, and of the plugin catalog. */
   readonly presetId: string
   /**
-   * Autonomy limits of a new agent. A `write` plugin permission runs without a prompt only where the limit of the
-   * tool's action class allows it.
+   * Autonomy limits of a new agent: a vector name or a complete matrix. A `write` plugin permission runs without a
+   * prompt only where the limit of the tool's action class allows it. Settings edits it without a restart; read it
+   * with {@link currentAutonomy} at each use.
    */
-  readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>
+  readonly autonomy: Volatile<AutonomySetting>
   /** Daily model cost limit of a new agent in US dollars. */
   readonly dailyCostLimitUsd: number
   /** Monthly ledger limit as a multiple of the daily limit. */
@@ -39,22 +46,35 @@ const level = (action: ActionClass): z<AutonomyLevel> => z.union(
   [0, 1, 2, 3, 4].filter((value): value is AutonomyLevel => value <= (AUTONOMY_CAPS[action] ?? 4)).map(value => z.const(value)),
 ).default(DEFAULT_AUTONOMY[action])
 
+/**
+ * Read the autonomy matrix new agents take now.
+ * @param defaults - validated deployment defaults.
+ * @returns a fresh complete matrix.
+ */
+export function currentAutonomy(defaults: AgentDefaults): Record<ActionClass, AutonomyLevel> {
+  const setting = defaults.autonomy.get()
+  return { ...typeof setting === 'string' ? AUTONOMY_VECTORS[setting] : setting }
+}
+
 /** Configuration input; every field has a default. */
 export interface ConfigInput {
   /** Deployment values of new agents; omitted fields take their documented defaults. */
-  readonly agentDefaults?: Partial<AgentDefaults>
+  readonly agentDefaults?: Partial<Omit<AgentDefaults, 'autonomy'>> & { readonly autonomy?: AutonomySetting }
 }
 
 /** Validated plugin configuration. */
 export const Config: z<ConfigInput, Config> = z.object({
   agentDefaults: z.object({
     presetId: z.string().default('resident'),
-    autonomy: z.object({
-      'read': level('read'), 'write-domain': level('write-domain'), 'task': level('task'),
-      'message-agent': level('message-agent'), 'message-human': level('message-human'),
-      'external-send': level('external-send'), 'merge-deploy': level('merge-deploy'),
-      'spend': level('spend'), 'workforce': level('workforce'),
-    }),
+    autonomy: z.union([
+      ...AUTONOMY_VECTOR_NAMES.map(name => z.const(name)),
+      z.object({
+        'read': level('read'), 'write-domain': level('write-domain'), 'task': level('task'),
+        'message-agent': level('message-agent'), 'message-human': level('message-human'),
+        'external-send': level('external-send'), 'merge-deploy': level('merge-deploy'),
+        'spend': level('spend'), 'workforce': level('workforce'),
+      }),
+    ]).default(DEFAULT_AUTONOMY).volatile(),
     dailyCostLimitUsd: z.number().min(0).default(5),
     monthlyDays: z.natural().min(1).max(366).default(30),
     breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),

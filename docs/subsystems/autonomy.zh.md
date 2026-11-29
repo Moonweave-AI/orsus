@@ -10,7 +10,7 @@
 
 ## 动作类别与级别
 
-`ActionClass` 与 `AutonomyLevel`（L0 到 L4）属于[常驻智能体子系统](resident.zh.md)；策略上限（外部发送、合并部署、支出为 L2，编制和章程变更为 L1）在保存章程时强制执行，不在此处。
+`ActionClass` 与 `AutonomyLevel`（L0 到 L4）属于[常驻智能体子系统](resident.zh.md)；策略上限（外部发送、合并部署、支出为 L2，编制变更为 L3）在保存章程时强制执行，不在此处。
 
 类别取自动态分类器、声明（`declare`）和内置映射中第一个匹配项。内置映射覆盖文件写入（`write`、`edit`、`str_replace_editor`）、shell 命令（`bash`、`pwsh`）、读取工具和 `todo_write`。其余一切，包括所属服务器未声明类别的 MCP 工具，都是 `external-send`。
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
@@ -65,5 +65,89 @@ describe('resident charter read tool', () => {
     expect(resultText(await call(ctx, 'resident_charter_read', {}, unbound))).toContain('does not belong')
     const cancelled = await call(ctx, 'resident_charter_read', {}, agent, AbortSignal.abort())
     expect(cancelled.isError).toBe(true)
+  })
+})
+
+describe('agent lifecycle tools', () => {
+  async function mounted(options: { autonomy?: boolean; lifecycle?: boolean } = {}) {
+    const { ctx } = await bootHost(await makeDisk())
+    const declared: string[] = []
+    const lifecycle = {
+      create: vi.fn((_creator: unknown, request: { name: string }) => Promise.resolve({ residentId: 'new', personaPageId: 'p', revision: 1, name: request.name })),
+      configure: vi.fn(() => Promise.resolve({ residentId: 'new', revision: 2 })),
+      retire: vi.fn(() => Promise.resolve({ residentId: 'new', status: 'archived', revoked: [] })),
+      restore: vi.fn(() => Promise.resolve({ residentId: 'new', status: 'active', revision: 3, regrant: [] })),
+    }
+    if (options.autonomy !== false) ctx.provide('autonomy', { declare: (name: string) => { declared.push(name); return () => {} } } as never)
+    if (options.lifecycle !== false) ctx.provide('agentLifecycle', lifecycle as never)
+    const handle = await ctx.plugin(plugin)
+    const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
+    const agent = await ctx.residents.openThread(resident.id, TopicKey('work'))
+    return { ctx, lifecycle, declared, agent, resident, handle }
+  }
+
+  it('wraps each service call for the calling resident and classifies the tools as workforce', async () => {
+    const { ctx, lifecycle, declared, agent, resident } = await mounted()
+    expect(declared).toEqual(['agent_create', 'agent_configure', 'agent_retire', 'agent_restore'])
+    const created = await call(ctx, 'agent_create', {
+      requestId: 'r1', name: 'Kid', model: 'mock/mock', systemPrompt: 'Help.', plugins: [{ id: 'p/one', permission: 'ask' }],
+    }, agent)
+    expect(created.isError, resultText(created)).toBe(false)
+    expect(lifecycle.create).toHaveBeenCalledExactlyOnceWith(resident.id, {
+      requestId: 'r1', name: 'Kid', model: 'mock/mock', systemPrompt: 'Help.', pluginPermissions: { 'p/one': 'ask' },
+    })
+    expect(JSON.parse(resultText(created))).toMatchObject({ residentId: 'new', revision: 1 })
+    await call(ctx, 'agent_configure', { requestId: 'r2', residentId: 'new', expectedRevision: 1 }, agent)
+    expect(lifecycle.configure).toHaveBeenLastCalledWith(resident.id, { residentId: 'new', expectedRevision: 1 })
+    await call(ctx, 'agent_configure', {
+      requestId: 'r3', residentId: 'new', expectedRevision: 2, name: 'N', model: 'mock/mock', systemPrompt: 'S', plugins: [],
+    }, agent)
+    expect(lifecycle.configure).toHaveBeenLastCalledWith(resident.id, {
+      residentId: 'new', expectedRevision: 2, name: 'N', model: 'mock/mock', systemPrompt: 'S', pluginPermissions: {},
+    })
+    expect(resultText(await call(ctx, 'agent_retire', { requestId: 'r4', residentId: 'new' }, agent))).toContain('archived')
+    expect(lifecycle.retire).toHaveBeenCalledExactlyOnceWith(resident.id, 'new')
+    expect(resultText(await call(ctx, 'agent_restore', { requestId: 'r5', residentId: 'new' }, agent))).toContain('regrant')
+    expect(lifecycle.restore).toHaveBeenCalledExactlyOnceWith(resident.id, 'new')
+  })
+
+  it('presents each call and result, and hides a failed result', async () => {
+    const { ctx, agent } = await mounted()
+    const scope = scopeOf(agent.ctx)
+    const ok = await call(ctx, 'agent_retire', { requestId: 'r', residentId: 'new' }, agent)
+    const failed = { ...ok, isError: true }
+    const create = { requestId: 'r', name: 'Kid', model: 'm', systemPrompt: 's', plugins: [] }
+    const configure = { requestId: 'r', residentId: 'new', expectedRevision: 1 }
+    const target = { requestId: 'r', residentId: 'new' }
+    for (const [name, args, title, done] of [
+      ['agent_create', create, 'Create agent Kid', 'Created agent'],
+      ['agent_configure', configure, 'Configure agent', 'Configured agent'],
+      ['agent_retire', target, 'Retire agent', 'Retired agent'],
+      ['agent_restore', target, 'Restore agent', 'Restored agent'],
+    ] as const) {
+      const tool = ctx.tools.get(name, scope)
+      expect(tool?.presentCall?.(args as never)).toMatchObject({ kind: 'other', title })
+      expect(tool?.presentResult?.(args as never, ok)).toMatchObject({ title: done })
+      expect(tool?.presentResult?.(args as never, failed)).toBeUndefined()
+      expect(ctx.tools.attestedEffect(tool!)).toMatchObject({ effect: 'write', plugin: '@moonweaveai/dsh-experimental-tool-resident' })
+    }
+  })
+
+  it('refuses a plugin listed twice, a call without an Agent, and a cancelled call', async () => {
+    const { ctx, agent, lifecycle } = await mounted()
+    const twice = await call(ctx, 'agent_create', {
+      requestId: 'r', name: 'Kid', model: 'm', systemPrompt: 's',
+      plugins: [{ id: 'p', permission: 'read' }, { id: 'p', permission: 'ask' }],
+    }, agent)
+    expect(resultText(twice)).toContain('listed twice')
+    expect(resultText(await call(ctx, 'agent_retire', { requestId: 'r', residentId: 'x' }))).toContain('require a calling Agent')
+    expect((await call(ctx, 'agent_retire', { requestId: 'r', residentId: 'x' }, agent, AbortSignal.abort())).isError).toBe(true)
+    expect(lifecycle.create).not.toHaveBeenCalled()
+  })
+
+  it.each([{ autonomy: false }, { lifecycle: false }])('registers no lifecycle tool without its gate or service (%o)', async (options) => {
+    const { ctx, agent } = await mounted(options)
+    expect(ctx.tools.get('agent_create', scopeOf(agent.ctx))).toBeUndefined()
+    expect(ctx.tools.get('resident_charter_read', scopeOf(agent.ctx))).toBeDefined()
   })
 })

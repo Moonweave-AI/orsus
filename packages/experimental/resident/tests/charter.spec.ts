@@ -65,7 +65,7 @@ describe('provision', () => {
       domains: [{ kind: 'space-page', id: 'ghost-page' }, { kind: 'project-object', id: 'ghost-object' }],
       scopes: [{ scope: { kind: 'space-page', id: 'ghost-grant' }, access: 'read' }],
       escalation: [{ kind: 'human', principal: 'ghost-human' }, { kind: 'agent', resident: ResidentId('ghost-resident') }],
-      autonomy: { ...charterDraft().autonomy, 'spend': 3, 'workforce': 2 },
+      autonomy: { ...charterDraft().autonomy, 'spend': 3, 'workforce': 4 },
     })
     const refusal = await failure(residents.provision({ name: 'Ada', charter: draft }, approval))
     expect(refusal).toBeInstanceOf(CharterInvalid)
@@ -73,7 +73,6 @@ describe('provision', () => {
     expect((refusal as CharterInvalid).issues.map(issue => [issue.kind, issue.path])).toEqual([
       ['autonomy-cap', 'autonomy.spend'],
       ['autonomy-cap', 'autonomy.workforce'],
-      ['duty-autonomy', 'duties.2.autonomy'],
       ['unknown-preset', 'presetId'],
       ['unknown-skill', 'duties.0.procedure.skill'],
       ['unknown-scope', 'domains.0.id'],
@@ -82,7 +81,7 @@ describe('provision', () => {
       ['unknown-member', 'escalation.0'],
       ['unknown-member', 'escalation.1'],
     ])
-    expect((refusal as CharterInvalid).message).toContain('The charter is invalid (10 issues): autonomy.spend: level 3 exceeds the cap L2')
+    expect((refusal as CharterInvalid).message).toContain('The charter is invalid (9 issues): autonomy.spend: level 3 exceeds the cap L2')
     expect(residents.list()).toEqual([])
   })
 

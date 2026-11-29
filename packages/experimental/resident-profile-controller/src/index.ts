@@ -11,6 +11,7 @@ import { Context, Service } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import {
   MAIN_TOPIC_KEY, PLUGIN_PERMISSIONS, ResidentId, resolvePluginPermissions, type ResidentView,
@@ -18,11 +19,13 @@ import {
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { activityReader } from './agent-activity.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
 import { registerCharterAccess } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
-import { Config, type ConfigInput } from './config.ts'
+import type { AgentLifecycleService } from './agent-lifecycle-service.ts'
+import { Config } from './config.ts'
 import { readPluginCatalog } from './plugin-catalog.ts'
 import { dailySpend, modelUsage, visibleRoles } from './roster.ts'
 import {
@@ -33,6 +36,8 @@ import {
   unauthenticated,
 } from './errors.ts'
 import type {
+  AgentActivity,
+  AgentAssignment,
   AgentPluginPermission,
   AgentRoster,
   ArchiveAgentRequest,
@@ -43,6 +48,7 @@ import type {
   RestoreAgentRequest,
   RestoreAgentResult,
   RosterAgent,
+  SetAgentAssignmentRequest,
   UpdateAgentRequest,
   UpdateAgentResult,
   CorrectFactRequest,
@@ -62,7 +68,16 @@ import type {
 export * from './types.ts'
 export * from './errors.ts'
 export * from './config.ts'
+export type { AgentLifecycleService } from './agent-lifecycle-service.ts'
+export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
 export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Agent lifecycle for agent callers: create, configure, retire, and restore inside the caller's own grants. */
+    agentLifecycle: AgentLifecycleService
+  }
+}
 
 /** The services required by {@link ResidentProfileController}. */
 export const inject = ['spaceRegistry', 'residents', 'memory', 'storageDomain']
@@ -81,11 +96,11 @@ export class ResidentProfileController extends TypertRemoteService {
   /**
    * Initialize the resident profile controller.
    * @param ctx - Host context containing the required services.
-   * @param config - agent defaults; omitted fields take their documented defaults.
+   * @param config - validated agent defaults; the plugin loader applies {@link Config} before construction.
    */
-  constructor(ctx: Context, config: ConfigInput = {}) {
+  constructor(ctx: Context, config: Config) {
     super(ctx, 'residentProfile')
-    this.config = Config(config)
+    this.config = config
     registerCharterAccess(ctx, {
       approvedPage: (operation, residentId) => this.lifecycle?.approvedPage(operation, residentId),
       drain: async () => { await this.lifecycle?.drain() },
@@ -102,6 +117,7 @@ export class ResidentProfileController extends TypertRemoteService {
       yield () => lifecycle.close()
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
+    this.ctx.effect(() => this.ctx.provide('agentLifecycle', this.agentService()), 'agent lifecycle for agents')
     registerAgentDirectory(this.ctx, resident => lifecycle.status(resident))
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
     this.ctx.effect(() => this.ctx.spaceRegistry.registerNavigationExclusion(
@@ -182,12 +198,8 @@ export class ResidentProfileController extends TypertRemoteService {
     signal?.throwIfAborted()
     const actor = this.manager()
     assertKeys(request, ['requestId', 'name', 'roleId', 'model', 'systemPrompt', 'pluginPermissions'])
-    assertBounded(request.requestId, 'requestId', MAX_ID_LENGTH)
-    assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
+    assertCreation(request)
     if (request.roleId !== undefined) assertBounded(request.roleId, 'roleId', MAX_ID_LENGTH)
-    assertBounded(request.model, 'model', MAX_ID_LENGTH)
-    assertPrompt(request.systemPrompt)
-    assertPermissions(request.pluginPermissions)
     return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
   }
 
@@ -202,15 +214,7 @@ export class ResidentProfileController extends TypertRemoteService {
     signal?.throwIfAborted()
     const actor = this.manager()
     assertKeys(request, ['residentId', 'expectedRevision', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
-    if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1) {
-      throw badRequest('expectedRevision must be a positive safe integer')
-    }
-    if (request.name !== undefined) assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
-    if (request.model !== undefined) assertBounded(request.model, 'model', MAX_ID_LENGTH)
-    if (request.systemPrompt !== undefined) assertPrompt(request.systemPrompt)
-    if (request.pluginPermissions !== undefined) assertPermissions(request.pluginPermissions)
-    if (request.name === undefined && request.model === undefined && request.systemPrompt === undefined
-      && request.pluginPermissions === undefined) throw badRequest('no change was requested')
+    assertUpdate(request)
     const resident = this.managed(request.residentId)
     return await this.agents().update(actor, resident.id,
       request.name === undefined ? request : { ...request, name: request.name.trim() })
@@ -247,6 +251,60 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 
   /**
+   * Read what every agent the viewer can see is doing now: its state and, while it works, the task.
+   * @param signal - optional cancellation signal.
+   * @returns one entry per readable agent, oldest first, archived agents included.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async agentActivity(signal?: AbortSignal): Promise<readonly AgentActivity[]> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    this.assertHuman(member)
+    const lifecycle = this.agents()
+    const reader = activityReader(this.ctx, member.spaceId, member.principalId)
+    return this.ctx.residents.list()
+      .filter(resident => resident.charter.personaPage.spaceId === member.spaceId && this.canReadPersona(member, resident))
+      .map(resident => reader.read(resident, lifecycle.status(resident)))
+  }
+
+  /**
+   * Read the plugin and MCP assignment of one agent. Every agent is a resident, so one read serves the Space
+   * directory, Org, and Customize.
+   * @param request - agent to read.
+   * @param signal - optional cancellation signal.
+   * @returns the permission of each plugin or MCP server the agent can use, and the revision to write against.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async getAssignment(request: GetProfileRequest, signal?: AbortSignal): Promise<AgentAssignment> {
+    signal?.throwIfAborted()
+    assertKeys(request, ['residentId'])
+    const resident = this.resolve(this.authenticate(), request.residentId, 'read')
+    const capabilities = resident.charter.capabilities
+    return {
+      residentId: resident.id,
+      revision: resident.charterRevision,
+      pluginPermissions: capabilities === undefined ? {} : resolvePluginPermissions(capabilities),
+    }
+  }
+
+  /**
+   * Replace the plugin and MCP assignment of one agent at the revision the editor read.
+   * @param request - the whole new assignment.
+   * @param signal - cancels before the operation starts.
+   * @returns the committed revision.
+   */
+  @Remote
+  async setAssignment(request: SetAgentAssignmentRequest, signal?: AbortSignal): Promise<UpdateAgentResult> {
+    signal?.throwIfAborted()
+    const actor = this.manager()
+    assertKeys(request, ['residentId', 'expectedRevision', 'pluginPermissions'])
+    assertUpdate(request)
+    return await this.agents().update(actor, this.managed(request.residentId).id, request)
+  }
+
+  /**
    * Refresh the Space after a lifecycle operation settles: its last step writes only the journal, which decides whether
    * the agent accepts assignments and emits no resident change.
    */
@@ -268,12 +326,13 @@ export class ResidentProfileController extends TypertRemoteService {
     const member = this.authenticate()
     const standing = (): void => {
       this.assertHuman(member)
-      if (!this.canManage(member)) throw forbidden('only the organization owner can manage agents')
+      if (!this.canManage(member)) throw forbidden('only the organization owner or an admin can manage agents')
     }
     standing()
     return {
       principal: member.principalId,
       spaceId: member.spaceId,
+      origin: { kind: 'human' },
       standing,
       recheck: () => {
         this.reauthenticate(member)
@@ -287,12 +346,80 @@ export class ResidentProfileController extends TypertRemoteService {
     return this.resolve(this.authenticate(), residentId, 'write')
   }
 
-  /** The same authority charter approvals require: the Space owner, matching the bound local organization. */
+  /**
+   * The same authority charter approvals require: the Space owner matching the bound local organization, or an admin
+   * of the organization's Space.
+   */
   private canManage(member: VerifiedSpaceMember): boolean {
-    if (!this.isOwner(member)) return false
+    const role = this.roleOf(member)
+    if (role !== 'owner' && role !== 'admin') return false
     const binding = this.ctx.get('localOrganizationSpace')
     const owner = binding?.readOwner()
-    return binding === undefined || (owner?.spaceId === member.spaceId && owner.principalId === member.principalId)
+    return binding === undefined
+      || (owner?.spaceId === member.spaceId && (role === 'admin' || owner.principalId === member.principalId))
+  }
+
+  private roleOf(member: VerifiedSpaceMember): string | undefined {
+    return this.ctx.spaceRegistry.listMembers(member.spaceId)
+      .find(row => row.principalId === member.principalId && row.status === 'active')?.role
+  }
+
+  /** The human an agent's operation is accountable to: the bound organization owner, else the Space's active owner. */
+  private accountableOwner(spaceId: string): string {
+    const bound = this.ctx.get('localOrganizationSpace')?.readOwner()
+    if (bound?.spaceId === spaceId) return bound.principalId
+    const owner = this.ctx.spaceRegistry.listMembers(spaceId).find(row => row.status === 'active' && row.role === 'owner')
+    if (owner === undefined) throw forbidden('the organization has no owner to account for this operation')
+    return owner.principalId
+  }
+
+  /** Authorize an agent caller; every recheck repeats the checks that made its call admissible. */
+  private agentActor(creator: ResidentId): AgentActor {
+    const standing = (): void => {
+      const resident = this.ctx.residents.get(creator)
+      if (resident === undefined || resident.state === 'archived') throw forbidden('the acting agent is not active')
+      if (resident.charter.autonomy.workforce < 2) throw forbidden('the acting agent holds no workforce autonomy')
+      if (this.ctx.get('residentControls')?.isResidentFrozen(creator) === true) throw forbidden('the acting agent is frozen')
+    }
+    standing()
+    const spaceId = this.ctx.residents.get(creator)?.charter.personaPage.spaceId as string
+    return { principal: this.accountableOwner(spaceId), spaceId, origin: { kind: 'agent', resident: creator }, standing, recheck: standing }
+  }
+
+  /** Lifecycle operations for agent callers, validated like the Remote requests. */
+  private agentService(): AgentLifecycleService {
+    return {
+      create: async (creator, request) => {
+        const actor = this.agentActor(creator)
+        assertKeys(request, ['requestId', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
+        assertCreation(request)
+        return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
+      },
+      configure: async (creator, request) => {
+        const actor = this.agentActor(creator)
+        assertKeys(request, ['residentId', 'expectedRevision', 'name', 'model', 'systemPrompt', 'pluginPermissions'])
+        assertUpdate(request)
+        const resident = this.sameSpace(actor, request.residentId)
+        return await this.refreshing(actor, this.agents().update(actor, resident.id,
+          request.name === undefined ? request : { ...request, name: request.name.trim() }))
+      },
+      retire: async (creator, residentId) => {
+        const actor = this.agentActor(creator)
+        return await this.refreshing(actor, this.agents().archive(actor, this.sameSpace(actor, residentId).id))
+      },
+      restore: async (creator, residentId) => {
+        const actor = this.agentActor(creator)
+        return await this.refreshing(actor, this.agents().restore(actor, this.sameSpace(actor, residentId).id))
+      },
+    }
+  }
+
+  /** Resolve an agent of the acting agent's Space. An unknown agent and one of another Space look the same. */
+  private sameSpace(actor: AgentActor, residentId: string): ResidentView {
+    assertString(residentId, 'residentId')
+    const resident = this.ctx.residents.get(ResidentId(residentId))
+    if (resident === undefined || resident.charter.personaPage.spaceId !== actor.spaceId) throw residentNotFound(ResidentId(residentId))
+    return resident
   }
 
   private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
@@ -615,6 +742,26 @@ function assertReason(value: unknown): asserts value is string {
   if (value.trim() === '' || value.length > MAX_REASON_LENGTH) {
     throw badRequest(`reason must be non-empty and at most ${MAX_REASON_LENGTH} characters`)
   }
+}
+
+function assertCreation(request: Pick<CreateAgentRequest, 'requestId' | 'name' | 'model' | 'systemPrompt' | 'pluginPermissions'>): void {
+  assertBounded(request.requestId, 'requestId', MAX_ID_LENGTH)
+  assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
+  assertBounded(request.model, 'model', MAX_ID_LENGTH)
+  assertPrompt(request.systemPrompt)
+  assertPermissions(request.pluginPermissions)
+}
+
+function assertUpdate(request: UpdateAgentRequest): void {
+  if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1) {
+    throw badRequest('expectedRevision must be a positive safe integer')
+  }
+  if (request.name !== undefined) assertBounded(request.name, 'name', MAX_AGENT_NAME_LENGTH)
+  if (request.model !== undefined) assertBounded(request.model, 'model', MAX_ID_LENGTH)
+  if (request.systemPrompt !== undefined) assertPrompt(request.systemPrompt)
+  if (request.pluginPermissions !== undefined) assertPermissions(request.pluginPermissions)
+  if (request.name === undefined && request.model === undefined && request.systemPrompt === undefined
+    && request.pluginPermissions === undefined) throw badRequest('no change was requested')
 }
 
 function assertBounded(value: unknown, name: string, limit: number): asserts value is string {

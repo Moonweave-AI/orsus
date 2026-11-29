@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-为常驻 Agent 提供读取当前章程的工具。调用 Session 必须绑定到未归档的常驻 Agent。该工具不修改任何内容。
+为常驻 Agent 提供读取当前章程的工具，以及创建、配置、退役和恢复智能体的工具。调用 Session 必须绑定到未归档的常驻 Agent。章程工具不修改任何内容。
 
 ## 目录
 
@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-将此工具包与[常驻 Agent 注册表](../resident/README.zh.md)和工具注册表一起挂载。工具使用 `ctx.residentCharters`。此包无需配置。
+将此工具包与[常驻 Agent 注册表](../resident/README.zh.md)和工具注册表一起挂载。章程工具使用 `ctx.residentCharters`。四个生命周期工具仅在 `ctx.autonomy` 与 `ctx.agentLifecycle`（来自[常驻档案控制器](../resident-profile-controller/README.zh.md)）都已挂载时存在。此包无需配置。
 
 ```yaml
 - id: tool-resident
@@ -33,7 +33,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
-工具参数不含常驻 Agent id。注册表使用调用 Agent 的 Session id 查询持久化线程，拒绝未绑定的 Session 和已归档的常驻 Agent。该工具将紧凑的 JSON 写入日志结果。
+工具参数不含常驻 Agent id。注册表使用调用 Agent 的 Session id 查询持久化线程，拒绝未绑定的 Session 和已归档的常驻 Agent。该工具将紧凑的 JSON 写入日志结果。生命周期工具是 `ctx.agentLifecycle` 的薄封装，以本包的插件 id 证明为 `write`，因此智能体需要对该插件拥有 `ask` 或 `write` 才能使用。自治将其归类为 `workforce`：L2 时由成员批准该调用，L3 时调用直接运行并被报告。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -56,6 +56,16 @@ kind: "package-reference"
 #### KV 缓存影响
 
 结果追加到 Session，已有消息保持原样。
+
+### 创建、配置、退役和恢复智能体
+
+#### 模型可见内容
+
+`agent_create`、`agent_configure`、`agent_retire` 与 `agent_restore` 都带有 `requestId`。创建和配置以 `{ id, permission }` 条目列出 `plugins`，其权限不得超过调用者自己的权限，请求不携带角色、自主级别或预算。`agent_retire` 返回被撤销的内容，`agent_restore` 返回必须重新授予的内容。
+
+#### Token 影响
+
+每个结果是紧凑的 JSON；退役或恢复会列出少量条目。
 
 ## 已知限制与后续工作
 

@@ -40,7 +40,7 @@ export const AUTONOMY_CAPS: Readonly<Partial<Record<ActionClass, AutonomyLevel>>
   'external-send': 2,
   'merge-deploy': 2,
   'spend': 2,
-  'workforce': 1,
+  'workforce': 3,
 }
 
 /**

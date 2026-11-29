@@ -305,7 +305,7 @@ describe('archive and restore', () => {
     const { host, residentId, id, roleId, resolve } = await granted()
     expect(await host.admits(residentId)).toBe(true)
     expect(await resolve()).toMatchObject({ value: 'secret' })
-    await expect(host.must('archiveAgent', { residentId })).resolves.toEqual({ residentId, status: 'archived' })
+    await expect(host.must('archiveAgent', { residentId })).resolves.toMatchObject({ residentId, status: 'archived' })
     expect(host.ctx.residents.get(id)).toMatchObject({ state: 'archived', name: 'Nova' })
     expect(await host.admits(residentId)).toBe(false)
     expect(host.ctx.workforceCredentialGrants.grantsFor(id).map(grant => 'revokedAt' in grant)).toEqual([true])
