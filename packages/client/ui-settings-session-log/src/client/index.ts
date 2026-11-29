@@ -4,9 +4,13 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
 import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
+import { StorageRow, StorageFailureError, type StorageInjected, type StoragePort } from './StorageRow.tsx'
 import { en, zh } from './locales.ts'
+export type { StorageFailure, StoragePort, StorageSelection, StorageUsage } from './StorageRow.tsx'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -16,7 +20,33 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /** Services used by the browser companion. */
-export const inject = ['slots', 'locale', 'configForms']
+export const inject = ['slots', 'locale', 'configForms', 'remote.session']
+
+/**
+ * Adapt the Session Remote namespace to the storage row's port.
+ * @param remote - the `session` Remote namespace.
+ * @returns the port; every failure rejects with a {@link StorageFailureError}.
+ */
+export function storagePort(remote: Context['remote']['session']): StoragePort {
+  return {
+    async usage(signal) {
+      const result = await remote.storageUsage({}, signal)
+      if (!result.ok) throw new StorageFailureError('failed')
+      return { sessions: result.value.sessions, bytes: result.value.bytes }
+    },
+    async prune({ days, expected }, signal) {
+      const result = await remote.prune({
+        olderThanDays: days, dryRun: expected === undefined, ...expected === undefined ? {} : { expectedSessions: expected },
+      }, signal)
+      if (result.ok) return { sessions: result.value.sessions, bytes: result.value.bytes, removed: result.value.removed }
+      const details = result.error.details as { reason?: string } | undefined
+      if (result.error.code === 'session/prune-refused') {
+        throw new StorageFailureError(details?.reason === 'owner-only' ? 'ownerOnly' : 'changed')
+      }
+      throw new StorageFailureError('failed')
+    },
+  }
+}
 
 /**
  * Register the preference while its Host configuration is available.
@@ -38,4 +68,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'session-log-upload-toast', locale, inject: face,
   }, UploadToast))
+  const storage = (): StorageInjected => ({ port: storagePort(ctx.remote.session) })
+  ctx.effect(() => ctx.slots.inject('settings.general.item', () =>
+    ctx.slots.register({ name: 'settings.general.item', id: 'session-storage', order: 91, locale, inject: storage }, StorageRow)))
 }

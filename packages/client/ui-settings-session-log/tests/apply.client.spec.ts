@@ -19,7 +19,7 @@ it('adds the last General row only while served and removes all contributions on
       writable: true, hasDocument: true,
       namespaces: [] as { ns: string; schema: object; value: object; applies: 'live'; secrets: never[]; revision: number }[],
     } }))
-    const remote = new TestRemote(ctx, { settings: { describe } })
+    const remote = new TestRemote(ctx, { settings: { describe }, session: { storageUsage: vi.fn(), prune: vi.fn() } })
     await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
     const slots = ctx.get('slots') as SlotRegistry
     slots.register({ name: 'root', children: {
@@ -29,15 +29,20 @@ it('adds the last General row only while served and removes all contributions on
     const fiber = ctx.plugin({ inject, apply })
     await fiber.await()
     await ctx.configForms.describe().ensure()
-    expect(slots.entries('settings.general.item')).toHaveLength(0)
+    const upload = () => slots.entries('settings.general.item').filter(entry => (entry.options as { id?: string }).id === 'session-log-cantilune')
+    expect(upload()).toHaveLength(0)
+    const storage = slots.entries('settings.general.item').filter(entry => (entry.options as { id?: string }).id === 'session-storage')
+    expect(storage).toHaveLength(1)
+    expect(storage[0]!.options).toMatchObject({ order: 91 })
+    expect(Object.keys(storage[0]!.inject!())).toEqual(['port'])
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [{
       ns: 'session-log-cantilune', schema: {}, value: { enabled: true }, applies: 'live', secrets: [], revision: 1,
     }] } })
     remote.emit('settings/document-updated', ['session-log-cantilune', 1])
-    await vi.waitFor(() => { expect(slots.entries('settings.general.item')).toHaveLength(1) })
-    expect(slots.entries('settings.general.item')[0]!.options).toMatchObject({ id: 'session-log-cantilune', order: 90 })
+    await vi.waitFor(() => { expect(upload()).toHaveLength(1) })
+    expect(upload()[0]!.options).toMatchObject({ id: 'session-log-cantilune', order: 90 })
     expect(slots.entries('shell.overlay')).toHaveLength(1)
-    const row = slots.entries('settings.general.item')[0]!
+    const row = upload()[0]!
     const face = row.inject!() as UploadInjected & Record<string, unknown>
     const form = ctx.configForms.get('session-log-cantilune')
     const set = vi.spyOn(form, 'set').mockResolvedValue(false)
@@ -50,8 +55,9 @@ it('adds the last General row only while served and removes all contributions on
     expect(face.hooks.mutation.getSnapshot().notice).toBeNull()
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [] } })
     remote.emit('settings/document-updated', ['session-log-cantilune', 2])
-    await vi.waitFor(() => { expect(slots.entries('settings.general.item')).toHaveLength(0) })
+    await vi.waitFor(() => { expect(upload()).toHaveLength(0) })
     await fiber.dispose()
+    expect(slots.entries('settings.general.item')).toHaveLength(0)
     expect(slots.entries('shell.overlay')).toHaveLength(0)
   } finally {
     await ctx.fiber.dispose()

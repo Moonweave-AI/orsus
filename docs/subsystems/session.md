@@ -862,6 +862,22 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('usageReport') async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport>
 
 /**
+ * Total the stored Session logs the caller can see.
+ * @param _request - reserved empty request.
+ * @param signal - cancellation for the persistence listing.
+ * @returns Session, event, and byte counts and the oldest creation time.
+ */
+@Remote('storageUsage') storageUsage(_request: Record<string, never>, signal: AbortSignal): Promise<SessionStorageUsageValue>
+
+/**
+ * Preview or remove stored Sessions idle for a number of days. A removal is permanent and owner-only.
+ * @param request - idle days, preview flag, and for a removal the previewed Session count.
+ * @param signal - cancellation for the selection and between removals.
+ * @returns the selection and how many Sessions were removed.
+ */
+@Remote('prune') prune(request: SessionPruneRequest, signal: AbortSignal): Promise<SessionPruneValue>
+
+/**
  * Read all visible Session rows without resuming an Agent.
  * @param _request - reserved empty list request.
  * @param signal - cancellation for persistence reads and summary generation.

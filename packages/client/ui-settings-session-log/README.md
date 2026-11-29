@@ -27,6 +27,8 @@ Use **Upload Session Log when using the official model API** above the version n
 
 The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-cantilune/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
 
+The **Session storage** row below it shows how many stored Sessions use how much disk. **Clean up** opens a dialog: enter the days without activity, **Preview** lists how many Sessions and bytes would go without removing anything, and **Remove** asks for a second confirmation before deleting them. Only the owner can remove; a changed selection since the preview asks for a new preview.
+
 -----
 
 <a id="understand-the-implementation"></a>

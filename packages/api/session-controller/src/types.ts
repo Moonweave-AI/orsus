@@ -257,6 +257,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'session/fork-unavailable': { readonly sessionId: SessionId }
     'session/restore-refused': { readonly sessionId: SessionId; readonly reason: SessionRestoreRefusal }
     'session/migration-required': { readonly sessionId: SessionId }
+    /** A removal of stored Sessions was refused: the caller is not the owner, or the selection changed since the preview. */
+    'session/prune-refused': { readonly reason: 'owner-only' | 'selection-changed'; readonly sessions?: number }
     'subagent/not-found': {
       readonly parentSessionId: SessionId
       readonly childSessionId: SessionId
@@ -881,4 +883,28 @@ export interface SessionStorageUsageValue {
   readonly bytes: number
   /** Creation time of the oldest stored Session in Unix milliseconds; absent when none is stored. */
   readonly oldestCreatedAt?: number
+}
+
+/** Remove stored Sessions that have been idle for a number of days, or preview which ones. */
+export interface SessionPruneRequest {
+  /** Sessions whose last activity is older than this many days are selected. A positive integer. */
+  readonly olderThanDays: number
+  /** Report the selection without removing anything. */
+  readonly dryRun: boolean
+  /** Required when `dryRun` is false: the Session count of the preview the member confirmed. A different selection is refused. */
+  readonly expectedSessions?: number
+}
+
+/** The Sessions a prune selected. */
+export interface SessionPruneValue {
+  /** Whether nothing was removed. */
+  readonly dryRun: boolean
+  /** Sessions with activity before this Unix millisecond time were selected. */
+  readonly cutoff: number
+  /** Selected Sessions, subagent children included. */
+  readonly sessions: number
+  /** Bytes on disk of the selected Sessions, counting only Sessions whose backend reports a size. */
+  readonly bytes: number
+  /** Sessions actually removed; fewer than `sessions` when a writer took one after the selection. */
+  readonly removed: number
 }

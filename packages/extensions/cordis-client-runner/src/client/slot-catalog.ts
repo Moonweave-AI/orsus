@@ -3168,6 +3168,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-general WeekStartRow id \'week-start\'',
       'client-ui-settings-general InboxNotificationsRow id \'inbox-notifications\'',
       'client-ui-settings-session-log UploadRow',
+      'client-ui-settings-session-log StorageRow id \'session-storage\'',
       'client-ui-shortcuts ShortcutsRow id \'shortcuts\'',
       'client-ui-theme AppearanceRow id \'appearance\'',
       'client-ui-theme FontSettingsGroup id \'font-size\'',

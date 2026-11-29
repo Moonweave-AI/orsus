@@ -5100,6 +5100,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'usage from the last 30 days.',
       },
       {
+        signature: '@Remote(\'storageUsage\') storageUsage(_request: Record<string, never>, signal: AbortSignal): Promise<SessionStorageUsageValue>',
+        description: 'Total the stored Session logs the caller can see.',
+        parameters: [{ name: '_request', description: 'reserved empty request.' }, { name: 'signal', description: 'cancellation for the persistence listing.' }],
+        returns: 'Session, event, and byte counts and the oldest creation time.',
+      },
+      {
+        signature: '@Remote(\'prune\') prune(request: SessionPruneRequest, signal: AbortSignal): Promise<SessionPruneValue>',
+        description: 'Preview or remove stored Sessions idle for a number of days. A removal is permanent and owner-only.',
+        parameters: [{ name: 'request', description: 'idle days, preview flag, and for a removal the previewed Session count.' }, { name: 'signal', description: 'cancellation for the selection and between removals.' }],
+        returns: 'the selection and how many Sessions were removed.',
+      },
+      {
         signature: '@Remote(\'list\') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>',
         description: 'Read all visible Session rows without resuming an Agent.',
         parameters: [{ name: '_request', description: 'reserved empty list request.' }, { name: 'signal', description: 'cancellation for persistence reads and summary generation.' }],
@@ -5338,6 +5350,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'List every stored session visible to this process, in no promised order.',
         parameters: [{ name: 'options', description: 'optional cancellation.' }],
         returns: 'one snapshot per stored session.',
+      },
+      {
+        signature: 'abstract discard(id: SessionId, options?: SessionPersistenceDiscardOptions): Promise<boolean>',
+        description: 'Permanently remove one stored session: its event log, every stored format generation, and its metadata. Child sessions that name it as parent are separate sessions and stay.\n\nThe call takes write ownership for its duration, so it never removes a session a handle or another process writes, and it leaves no readable remainder: afterwards `stat` and `open` report the session as missing. Read handles opened earlier keep their own snapshot until closed.',
+        parameters: [{ name: 'id', description: 'the stored session to remove.' }, { name: 'options', description: 'optional cancellation.' }],
+        returns: 'true when a stored session was removed, false when none existed.',
+        throws: ['{SessionAlreadyOwnedError} while a write handle in this or another process owns the session.'],
       },
     ],
   },
@@ -16489,6 +16508,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionPersistenceCreateOptions {\n    readonly signal?: AbortSignal;\n    readonly inheritedEventCount?: SessionLogOffset;\n}',
   },
   {
+    name: 'SessionPersistenceDiscardOptions',
+    declaration: 'export interface SessionPersistenceDiscardOptions {\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
     name: 'SessionPersistenceListOptions',
     declaration: 'export interface SessionPersistenceListOptions {\n    readonly signal?: AbortSignal;\n}',
   },
@@ -16551,6 +16574,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionPromptValue',
     declaration: 'export interface SessionPromptValue {\n    readonly accepted: true;\n}',
+  },
+  {
+    name: 'SessionPruneRequest',
+    declaration: 'export interface SessionPruneRequest {\n    readonly olderThanDays: number;\n    readonly dryRun: boolean;\n    readonly expectedSessions?: number;\n}',
+  },
+  {
+    name: 'SessionPruneValue',
+    declaration: 'export interface SessionPruneValue {\n    readonly dryRun: boolean;\n    readonly cutoff: number;\n    readonly sessions: number;\n    readonly bytes: number;\n    readonly removed: number;\n}',
   },
   {
     name: 'SessionRecord',
@@ -16675,6 +16706,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionStorageMetadata',
     declaration: 'export interface SessionStorageMetadata {\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n}',
+  },
+  {
+    name: 'SessionStorageUsageValue',
+    declaration: 'export interface SessionStorageUsageValue {\n    readonly sessions: number;\n    readonly events: number;\n    readonly bytes: number;\n    readonly oldestCreatedAt?: number;\n}',
   },
   {
     name: 'SessionSummary',
