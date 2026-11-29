@@ -25,6 +25,61 @@ const NEXT: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   cancelled: [],
 }
 
+/** The six statuses a status picker or board column shows. */
+export const DISPLAY_STATUSES = ['backlog', 'todo', 'progress', 'review', 'done', 'canceled'] as const
+
+/** One picker or board status. */
+export type DisplayStatus = typeof DISPLAY_STATUSES[number]
+
+const DISPLAY: Readonly<Record<TaskStatus, DisplayStatus>> = {
+  draft: 'backlog', queued: 'todo', rework: 'todo', running: 'progress', waiting: 'progress', paused: 'progress',
+  failed: 'progress', review: 'review', done: 'done', cancelled: 'canceled',
+}
+
+/**
+ * Map a stored status to the status a picker or board column shows.
+ * @param status - stored task status.
+ * @returns the display status; failed work stays in progress until rework or cancellation.
+ */
+export function displayStatus(status: TaskStatus): DisplayStatus {
+  return DISPLAY[status]
+}
+
+/** How a legal transition is carried out. */
+export type TransitionRoute =
+  /** Written by the status transition command. */
+  | 'transition'
+  /** Written only by accepting the submitted run; a status write is refused. */
+  | 'accept'
+  /** Written only by the cancel command, which requires a reason. */
+  | 'cancel-reason'
+  /** Written by the run-control command (submit, stop, rework) rather than a status write. */
+  | 'run-control'
+
+/** One reachable status and the command that reaches it. */
+export interface StatusTarget {
+  readonly status: TaskStatus
+  readonly display: DisplayStatus
+  readonly route: TransitionRoute
+}
+
+function routeOf(to: TaskStatus): TransitionRoute {
+  if (to === 'done') return 'accept'
+  if (to === 'cancelled') return 'cancel-reason'
+  if (to === 'review' || to === 'failed' || to === 'rework') return 'run-control'
+  return 'transition'
+}
+
+/**
+ * List the statuses a task can reach from its current status, with the command that reaches each.
+ * A picker or board drop offers exactly these targets.
+ * @param from - current task status.
+ * @returns legal targets in transition-table order; done and cancelled have none.
+ */
+export function statusTargets(from: TaskStatus): readonly StatusTarget[] {
+  return NEXT[from].map(status => ({ status, display: DISPLAY[status], route: routeOf(status) }))
+}
+
 /** Why a transition was refused. */
 export type TransitionRefusal = 'illegal' | 'self-accept'
 

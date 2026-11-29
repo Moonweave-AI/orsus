@@ -34,7 +34,9 @@ kind: "package-reference"
 
 随附的 Web 和桌面组合通过 `cordis.yml` 挂载此控制器。客户端调用 `space` Remote，服务端使用 `ctx.spaceController`。可用字段及默认值见[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-api-space-controller)。
 
-逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求不接受操作人身份。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。新增的项目团队或目标关联，在所属服务不认识该 ID 时返回 `space-project-link/unknown`，在该服务未挂载时返回 `space-project-link/unverifiable`；两者都带有 `link` 和 `linkId`。
+逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求可以指定 `actorId`，该成员必须不低于空间的 `projectMinRole`（访客始终被拒绝），带操作人的项目操作还包括 `adoptProjectPlan`、`startProjectPlanning`、`getProjectPlanningSession` 和 `startTaskPlanning`。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。新增的项目团队或目标关联，在所属服务不认识该 ID 时返回 `space-project-link/unknown`，在该服务未挂载时返回 `space-project-link/unverifiable`；两者都带有 `link` 和 `linkId`。
+
+工作功能面的 Remote 方法有 `savePropertyOption`、`mergePropertyOption`、`removePropertyOption`、`setPropertyOptions`、`setTaskKeyPrefix`、`assignMissingTaskKeys`、`findTaskByKey`、`taskActivity`、`taskOutcomeFacts`、`stopTaskAttempt` 和 `bulkTasks`，分别委托给 space 包 README 描述的同名工作空间注册表方法。`stopTaskAttempt` 还会在把尝试记为已停止之前解除目标并取消运行中的 Session 智能体，停止时保存的返工备注是下一次尝试首条消息的第一行。
 
 <a id="agent-conversations"></a>
 

@@ -53,6 +53,8 @@ import {
   defaultSettings,
   spaceSettings,
   databaseProperty,
+  propertyOption,
+  type PropertyOption,
   viewRecord,
   spaceDomainSpec,
   type AgentRecord,
@@ -109,6 +111,13 @@ import type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunHost } 
 export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryRunGrant, SpaceDirectoryRunGrantedTool,
   SpaceDirectoryRunHost, SpaceDirectoryRunTool, SpaceDirectoryRunToolGrant } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
+import { deriveTaskKeyPrefix, formatTaskKey, TASK_KEY_PREFIX } from './task-key.ts'
+import { formatOptionIds, remapOptionValue, remapViewOptions } from './property-options.ts'
+import { NativeCommandError } from './native-commands.ts'
+import { pageTaskActivity, type TaskActivityItem, type TaskActivityPage } from './task-activity.ts'
+import { countLineChanges, summarizeChecks, type TaskOutcomeFacts } from './task-outcome.ts'
+import type { ActivityEntry, BulkTaskItemResult, BulkTaskRequest, BulkTaskResult, PropertyOptionMergeRequest,
+  PropertyOptionRemoveRequest, PropertyOptionResult, PropertyOptionSaveRequest, StopAttemptRequest } from './work-types.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunReview, RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
   PageRevisionsPage, TeamMessageRequest, TeamActivityPage, ActivityOriginAccess, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
@@ -1109,8 +1118,10 @@ export default class SpaceRegistry extends Service {
           })
         writes.revisionIds.push(revision.id)
         const now = revision.createdAt
+        const taskKey = input.kind === 'task' ? await this.issueTaskKey(input.spaceId) : undefined
         const page: PageRecord = {
           ...(input.initialProject === undefined ? {} : { project: { ...input.initialProject, pageId, createdAt: now, updatedAt: now } }),
+          ...(taskKey === undefined ? {} : { taskKey }),
           spaceId: input.spaceId,
           title: input.title,
           kind: input.kind,
@@ -2247,12 +2258,20 @@ export default class SpaceRegistry extends Service {
     const page = rows.slice(start, start + request.limit)
     const viewer = { spaceId: request.spaceId, actorId: request.actorId }
     const readerFailure = { logged: false }
+    const administrator = request.actorId === 'owner' || visible.members.some(member => member.principalId === request.actorId
+      && member.status === 'active' && (member.role === 'owner' || member.role === 'admin'))
     const items = page.map((row) => {
       const target = row.pageId === null ? undefined : allowed.get(row.pageId)
-      const readable = row.origin === undefined ? undefined : this.readableActivityOrigin(row.origin, viewer, readerFailure)
+      const readable = row.origin?.kind !== 'resident-ledger' ? undefined : this.readableActivityOrigin(row.origin, viewer, readerFailure)
       const origin = readable === undefined ? {} : { origin: readable }
-      return { ...origin, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
-        action: row.action, at: row.at, detail: row.detail,
+      const toolCall = row.origin?.kind === 'session-tool-call' && (administrator || row.actorId === request.actorId)
+        ? { toolCall: { sessionId: row.origin.sessionId, toolCallId: row.origin.toolCallId } } : {}
+      return { ...origin, ...toolCall, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
+        action: row.action, at: row.at, detail: row.detail, result: row.result ?? 'applied',
+        undoable: row.inverse !== undefined && row.result !== 'undone',
+        ...row.kind === undefined ? {} : { kind: row.kind },
+        ...row.allowedBy === undefined ? {} : { allowedBy: row.allowedBy },
+        ...row.source === undefined ? {} : { source: row.source },
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
@@ -2309,12 +2328,33 @@ export default class SpaceRegistry extends Service {
   async recordTeamActivity(
     spaceId: string, actorId: string, action: string, pageId: string | null, detail: string, origin?: ActivityOrigin,
   ): Promise<void> {
-    this.requireSpace(spaceId)
-    if (pageId !== null && this.requirePage(pageId).spaceId !== spaceId) throw new SpaceStateError('page/forbidden', 'activity target belongs to another space')
-    await this.requireAudits().put(randomUUID(), {
-      spaceId, actorId, action, pageId, detail, at: new Date().toISOString(), ...origin === undefined ? {} : { origin },
+    await this.recordActivity({ spaceId, actorId, action, pageId, detail, ...origin === undefined ? {} : { origin } })
+  }
+
+  /**
+   * Record one operation with its outcome, authority, source, producing origin, and undo command.
+   * Callers write exactly one row per operation, after the owning implementation established the resulting state.
+   * @param entry - the operation. `origin` is a resident ledger entry, or the Session tool call that made an Agent change.
+   * @returns the id of the stored row.
+   */
+  async recordActivity(entry: ActivityEntry): Promise<string> {
+    this.requireSpace(entry.spaceId)
+    if (entry.pageId !== null && this.requirePage(entry.pageId).spaceId !== entry.spaceId) {
+      throw new SpaceStateError('page/forbidden', 'activity target belongs to another space')
+    }
+    const rowId = randomUUID()
+    await this.requireAudits().put(rowId, {
+      spaceId: entry.spaceId, actorId: entry.actorId, action: entry.action, pageId: entry.pageId, detail: entry.detail,
+      at: new Date().toISOString(),
+      ...entry.origin === undefined ? {} : { origin: entry.origin },
+      ...entry.result === undefined ? {} : { result: entry.result },
+      ...entry.kind === undefined ? {} : { kind: entry.kind },
+      ...entry.allowedBy === undefined ? {} : { allowedBy: entry.allowedBy },
+      ...entry.source === undefined ? {} : { source: entry.source },
+      ...entry.inverse === undefined ? {} : { inverse: entry.inverse },
     })
-    this.changed(spaceId, 'team-activity')
+    this.changed(entry.spaceId, 'team-activity')
+    return rowId
   }
 
   /**
@@ -3755,9 +3795,10 @@ export default class SpaceRegistry extends Service {
    * @param pageId - task whose current attempt needs rework.
    * @param actorId - person authorized to edit the task.
    * @param authorize - optional current delegation checked after serialization.
+   * @param note - member explanation carried to the next attempt; omitted clears any earlier note.
    * @returns the task in rework.
    */
-  async reworkTask(pageId: string, actorId: string, authorize?: () => void): Promise<Stored<PageRecord>> {
+  async reworkTask(pageId: string, actorId: string, authorize?: () => void, note?: string): Promise<Stored<PageRecord>> {
     return this.exclusive('run-state', () => this.exclusive(`page:${pageId}`, async () => {
       authorize?.()
       const page = this.requirePage(pageId)
@@ -3775,6 +3816,12 @@ export default class SpaceRegistry extends Service {
         await this.requireRuns().put(id, { ...record, revision: record.revision + 1, endedAt: now, stageLabel: 'Rework requested' })
       }
       const next = { ...page, status: 'rework' as const, updatedAt: now }
+      const meta = this.requireTaskMeta().get(pageId)
+      if (note !== undefined || meta?.reworkNote !== undefined) {
+        const { reworkNote: _previous, ...kept } = meta ?? this.emptyTask()
+        await this.requireTaskMeta().put(pageId, { ...kept, ...note === undefined ? {} : { reworkNote: note },
+          revision: kept.revision + 1 })
+      }
       await this.requirePages().put(pageId, next)
       this.changed(page.spaceId, 'task-rework')
       return { id: pageId, ...next }
@@ -5304,8 +5351,10 @@ export default class SpaceRegistry extends Service {
       }
       const previous = current.properties.find(property => property.id === input.propertyId)
       const icon = input.icon === undefined ? previous?.icon : input.icon
+      const keepsOptions = previous?.options !== undefined && (input.type === 'select' || input.type === 'multi-select')
       const property = databaseProperty.parse({ id: input.propertyId ?? randomUUID(), name: input.name.trim(), type: input.type, icon,
-        ...(input.type === 'member' ? { multiple: input.multiple ?? false } : {}) })
+        ...(input.type === 'member' ? { multiple: input.multiple ?? false } : {}),
+        ...(keepsOptions ? { options: previous.options } : {}) })
       const preview = await this.confirmPropertyEdit(input.pageId, input.actorId, {
         kind: 'property-definition-save', scope: input.scope, propertyId: input.propertyId ?? null,
         name: input.name, type: input.type, ...(property.multiple === undefined ? {} : { multiple: property.multiple }),
@@ -7466,6 +7515,8 @@ export default class SpaceRegistry extends Service {
   private propertyText(pageId: string, propertyId: string): string {
     if (propertyId === databaseSystemFields.assignee) return this.requirePage(pageId).assigneeAgentId ?? ''
     if (propertyId === databaseSystemFields.status) return this.requirePage(pageId).status ?? ''
+    if (propertyId === databaseSystemFields.project) return this.requireWorkstreams().primaryProjectOf(pageId) ?? ''
+    if (propertyId === databaseSystemFields.priority) return String(this.requireTaskMeta().get(pageId)?.priority ?? '')
     return this.requirePropertyValues().get(`${pageId}\0${propertyId}`)?.text ?? ''
   }
 
@@ -7540,7 +7591,7 @@ export default class SpaceRegistry extends Service {
    * @returns the stored space.
    */
   async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'],
-    'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>> {
+    'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'projectMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>> {
     return this.exclusive(`settings:${spaceId}`, async () => {
       const space = this.requireSpace(spaceId)
       if (space.settings.revision !== expectedRevision) throw new SpaceStateError('page/revision-conflict', 'settings revision is stale')
@@ -8611,6 +8662,362 @@ export default class SpaceRegistry extends Service {
       await this.recordTeamActivity(spaceId, actorId, action, pageId, this.requirePage(pageId).title)
     } catch (error: unknown) {
       this.ctx.logger.warn(`space '${spaceId}' could not record who changed task '${pageId}'; the task change remains saved`, error)
+    }
+  }
+
+  /**
+   * Issue the next task key of a Space, pinning the Space's prefix on first use.
+   * Numbers never decrease, so a key is not reissued after its task is trashed or purged.
+   * @param spaceId - Space that owns the task.
+   * @returns the key, such as `CAN-142`.
+   */
+  private async issueTaskKey(spaceId: string): Promise<string> {
+    let key = ''
+    await this.requireSpaces().update(spaceId, (space) => {
+      const prefix = space.taskKeyPrefix ?? deriveTaskKeyPrefix(space.title)
+      const number = (space.lastTaskNumber ?? 0) + 1
+      key = formatTaskKey(prefix, number)
+      return { ...space, taskKeyPrefix: prefix, lastTaskNumber: number }
+    })
+    return key
+  }
+
+  private assertSpaceAdministrator(spaceId: string, actorId: string): void {
+    const role = this.roleOf(spaceId, actorId)
+    if (role !== 'owner' && role !== 'admin') throw new SpaceStateError('forbidden', 'only a Space owner or admin can do this')
+  }
+
+  /**
+   * Set the prefix of the task keys issued from now on. Issued keys keep their prefix.
+   * @param spaceId - Space to configure.
+   * @param prefix - 2 to 8 uppercase letters or digits, starting with a letter.
+   * @param actorId - Space owner or admin.
+   * @returns the stored Space.
+   */
+  async setTaskKeyPrefix(spaceId: string, prefix: string, actorId: string): Promise<Stored<SpaceRecord>> {
+    return this.exclusive('tree', async () => {
+      this.assertSpaceAdministrator(spaceId, actorId)
+      if (!TASK_KEY_PREFIX.test(prefix)) throw new SpaceStateError('page/forbidden',
+        'a task key prefix is 2 to 8 uppercase letters or digits, starting with a letter')
+      const next = await this.requireSpaces().update(spaceId, space => ({ ...space, taskKeyPrefix: prefix }))
+      await this.recordActivity({ spaceId, actorId, action: 'task-key-prefix', pageId: null, detail: prefix })
+      this.changed(spaceId, 'task-key-prefix')
+      return { id: spaceId, ...next }
+    })
+  }
+
+  /**
+   * Issue keys to tasks created before keys existed, oldest first.
+   * @param spaceId - Space to backfill.
+   * @param actorId - Space owner or admin.
+   * @returns how many tasks received a key.
+   */
+  async assignMissingTaskKeys(spaceId: string, actorId: string): Promise<number> {
+    return this.exclusive('tree', async () => {
+      this.assertSpaceAdministrator(spaceId, actorId)
+      const keyless = this.rows(this.requirePages(), page => page.spaceId === spaceId && page.kind === 'task' && page.taskKey === undefined)
+        .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
+      for (const { id, ...page } of keyless) await this.requirePages().put(id, { ...page, taskKey: await this.issueTaskKey(spaceId) })
+      if (keyless.length > 0) this.changed(spaceId, 'task-keys-backfilled')
+      return keyless.length
+    })
+  }
+
+  /**
+   * Find a task by its key.
+   * @param spaceId - Space to search.
+   * @param key - task key such as `CAN-142`.
+   * @param actorId - reader; a task the reader cannot read is not found.
+   * @returns the task id, or undefined.
+   */
+  findTaskByKey(spaceId: string, key: string, actorId: string): string | undefined {
+    const task = this.rows(this.requirePages(), page => page.spaceId === spaceId && page.taskKey === key)[0]
+    return task !== undefined && this.principalCan(task.id, actorId, 'read') ? task.id : undefined
+  }
+
+  /**
+   * Refuse members below the Space's project role (`member` unless the Space raised it) and guests.
+   * @param spaceId - Space the project belongs to.
+   * @param actorId - principal creating or changing a project.
+   */
+  assertMayAuthorProjects(spaceId: string, actorId: string): void {
+    const rank = { guest: 0, member: 1, admin: 2, owner: 3 } as const
+    const minimum = this.requireSpace(spaceId).settings.projectMinRole ?? 'member'
+    if (rank[this.roleOf(spaceId, actorId)] < rank[minimum]) {
+      throw new SpaceStateError('forbidden', `creating and changing projects requires the ${minimum} role`)
+    }
+  }
+
+  /**
+   * Run one option edit of a database column in one domain transaction: the column definition, every row value, and
+   * every saved view of that database change together or not at all.
+   */
+  private editPropertyOptions(
+    input: { readonly pageId: string; readonly actorId: string; readonly expectedRevision: number; readonly propertyId: string },
+    operation: string,
+    plan: (options: readonly PropertyOption[]) => {
+      options: PropertyOption[]
+      remap: ReadonlyMap<string, string | null>
+      optionId: string | null
+    },
+  ): Promise<PropertyOptionResult> {
+    return this.exclusive('properties', async () => {
+      const page = this.requirePage(input.pageId)
+      try {
+        this.assertPropertyEditor(input.pageId, input.actorId)
+        const database = this.requireDatabases().get(input.pageId)
+        if (database === undefined) throw new SpaceStateError('page/not-found', 'page is not a database')
+        if (database.revision !== input.expectedRevision) {
+          throw new SpaceStateError('page/revision-conflict', 'property definitions changed; refresh before editing options')
+        }
+        const property = database.properties.find(item => item.id === input.propertyId)
+        if (property === undefined) throw new SpaceStateError('page/not-found', 'property definition does not exist')
+        if (property.type !== 'select' && property.type !== 'multi-select') {
+          throw new SpaceStateError('property/invalid-value', 'only a select or multi-select property has options')
+        }
+        const type = property.type
+        const { options, remap, optionId } = plan(property.options ?? [])
+        const revision = database.revision + 1
+        const rewritten = { values: 0, views: 0 }
+        await this.requireDomain().transaction((tx) => {
+          tx.table('databases').put(input.pageId, { ...database, revision,
+            properties: database.properties.map(item => item.id === property.id ? { ...item, options } : item) })
+          if (remap.size === 0) return
+          for (const [key, value] of tx.table('property_values').entries()) {
+            if (value.propertyId !== property.id) continue
+            const text = remapOptionValue(type, value.text, remap)
+            if (text === null) continue
+            if (text === '') tx.table('property_values').delete(key)
+            else tx.table('property_values').put(key, { ...value, text })
+            rewritten.values += 1
+          }
+          for (const [viewId, view] of tx.table('views').entries()) {
+            if (view.databasePageId !== input.pageId) continue
+            const next = remapViewOptions(view, property.id, remap)
+            if (next === null) continue
+            tx.table('views').put(viewId, next)
+            rewritten.views += 1
+          }
+        })
+        await this.note(page.spaceId, operation, input.actorId, 'succeeded', [{ targetId: input.pageId, result: 'written',
+          message: `${operation} on property ${property.id}` }], [], null)
+        this.changed(page.spaceId, 'property-option')
+        return { optionId, revision, rewrittenValues: rewritten.values, rewrittenViews: rewritten.views }
+      } catch (error) {
+        await this.recordOperationFailure(page.spaceId, operation, input.actorId, input.pageId, error, [], [], null)
+        throw error
+      }
+    })
+  }
+
+  /**
+   * Add or update one option of a select column, such as a task label with its color.
+   * @param input - database, displayed schema revision, column, option and its name and color.
+   * @returns the option id and the new schema revision.
+   */
+  savePropertyOption(input: PropertyOptionSaveRequest): Promise<PropertyOptionResult> {
+    return this.editPropertyOptions(input, 'save-property-option', (options) => {
+      const optionId = input.optionId ?? randomUUID()
+      const previous = options.find(option => option.id === optionId)
+      if (input.optionId !== undefined && previous === undefined) throw new SpaceStateError('page/not-found', 'option does not exist')
+      const option = propertyOption.parse({ id: optionId, name: input.name, color: input.color })
+      if (options.some(other => other.id !== optionId && other.name.toLowerCase() === option.name.toLowerCase())) {
+        throw new SpaceStateError('property/invalid-value', 'an option with this name exists')
+      }
+      return { options: previous === undefined ? [...options, option] : options.map(other => other.id === optionId ? option : other),
+        remap: new Map(), optionId }
+    })
+  }
+
+  /**
+   * Merge one option into another: rows and saved views that name the first now name the second, and the first is removed.
+   * @param input - database, displayed schema revision, column, and the two options.
+   * @returns the new schema revision and how many values and views changed.
+   */
+  mergePropertyOption(input: PropertyOptionMergeRequest): Promise<PropertyOptionResult> {
+    return this.editPropertyOptions(input, 'merge-property-option', (options) => {
+      if (input.fromOptionId === input.intoOptionId) throw new SpaceStateError('property/invalid-value',
+        'an option cannot merge into itself')
+      if (![input.fromOptionId, input.intoOptionId].every(optionId => options.some(option => option.id === optionId))) {
+        throw new SpaceStateError('page/not-found', 'option does not exist')
+      }
+      return { options: options.filter(option => option.id !== input.fromOptionId),
+        remap: new Map([[input.fromOptionId, input.intoOptionId]]), optionId: null }
+    })
+  }
+
+  /**
+   * Delete one option: rows lose it and saved view clauses naming it are dropped.
+   * @param input - database, displayed schema revision, column, and option.
+   * @returns the new schema revision and how many values and views changed.
+   */
+  removePropertyOption(input: PropertyOptionRemoveRequest): Promise<PropertyOptionResult> {
+    return this.editPropertyOptions(input, 'remove-property-option', (options) => {
+      if (!options.some(option => option.id === input.optionId)) throw new SpaceStateError('page/not-found', 'option does not exist')
+      return { options: options.filter(option => option.id !== input.optionId), remap: new Map([[input.optionId, null]]), optionId: null }
+    })
+  }
+
+  /**
+   * Set the option ids of one row for a select column in the canonical stored form.
+   * @param pageId - row page.
+   * @param propertyId - select or multi-select column.
+   * @param optionIds - chosen option ids; every id must exist on the column.
+   * @param actorId - principal writing the value.
+   * @param expectedText - displayed stored value, or null when none was stored.
+   * @returns the stored outcome.
+   */
+  async setPropertyOptions(pageId: string, propertyId: string, optionIds: readonly string[], actorId: string,
+    expectedText: string | null): Promise<PropertyValueResult> {
+    const definition = this.pagePropertyDefinitions(pageId).find(property => property.id === propertyId)
+    if (definition === undefined || (definition.type !== 'select' && definition.type !== 'multi-select')) {
+      throw new SpaceStateError('property/invalid-value', 'only a select or multi-select property takes options')
+    }
+    const known = new Set((definition.options ?? []).map(option => option.id))
+    if (optionIds.some(optionId => !known.has(optionId))) throw new SpaceStateError('property/invalid-value', 'option does not exist')
+    return this.setProperty(pageId, propertyId, formatOptionIds(definition.type, optionIds), actorId, expectedText)
+  }
+
+  /**
+   * Read a task's activity: audit rows, attempts, and comments, newest first.
+   * @param request - task, reader, page size, and the last id of the previous page.
+   * @returns one page of the merged activity.
+   */
+  taskActivity(
+    request: { readonly taskId: string; readonly actorId: string; readonly limit: number; readonly cursor: string | null },
+  ): TaskActivityPage {
+    this.assertPageAction(request.taskId, request.actorId, 'read')
+    const task = this.requirePage(request.taskId)
+    if (task.kind !== 'task') throw new SpaceStateError('not-a-task', `page '${request.taskId}' is not a task`)
+    const audits = this.rows(this.requireAudits(),
+      row => row.spaceId === task.spaceId && row.pageId === request.taskId && !row.action.startsWith('run-'))
+      .map((row): TaskActivityItem => ({ kind: 'audit', id: `audit:${row.id}`, at: row.at, actorId: row.actorId, action: row.action,
+        detail: row.detail, result: row.result ?? 'applied', allowedBy: row.allowedBy ?? null, source: row.source ?? null }))
+    const runs = this.rows(this.requireRuns(), run => run.taskPageId === request.taskId)
+      .map((run): TaskActivityItem => ({ kind: 'run', id: `run:${run.id}`, at: run.endedAt ?? run.startedAt, runId: run.id,
+        attempt: run.attempt, phase: run.phase, ownerPrincipalId: run.ownerPrincipalId, failure: run.failure }))
+    const comments = this.rows(this.requireComments(), comment => comment.pageId === request.taskId && comment.deletedAt === null)
+      .map((comment): TaskActivityItem => ({ kind: 'comment', id: `comment:${comment.id}`, at: comment.createdAt,
+        authorId: comment.authorId,
+        body: comment.body.slice(0, 280), resolved: comment.resolvedAt !== null }))
+    return pageTaskActivity([...audits, ...runs, ...comments], request.limit, request.cursor)
+  }
+
+  /**
+   * Read the outcome facts of a task's latest attempt: changed lines per output page and a check-report summary.
+   * Each output is compared with the revision its attempt pinned as input, or with the revision before it.
+   * @param taskId - task.
+   * @param actorId - reader; outputs the reader cannot read at the exact revision are omitted.
+   * @returns the facts; a task without an attempt has no outputs and an empty summary.
+   */
+  taskOutcomeFacts(taskId: string, actorId: string): TaskOutcomeFacts {
+    this.assertPageAction(taskId, actorId, 'read')
+    const run = this.rows(this.requireRuns(), item => item.taskPageId === taskId).toSorted((a, b) => b.attempt - a.attempt)[0]
+    if (run === undefined) return { taskId, runId: null, outputs: [], checks: summarizeChecks([]) }
+    const latest = new Map(run.artifacts.map(artifact => [artifact.pageId, artifact]))
+    const outputs = [...latest.values()].filter(artifact => this.principalCan(artifact.pageId, actorId, 'read', artifact.revisionId))
+      .map((artifact) => {
+        const revision = this.requireRevision(artifact.revisionId)
+        const baselineId = run.inputPins.find(pin => pin.pageId === artifact.pageId)?.revisionId ?? revision.predecessorId
+        const baseline = baselineId === null ? null : this.requireRevisions().get(baselineId)?.text ?? null
+        return { pageId: artifact.pageId, revisionId: artifact.revisionId, title: this.requirePage(artifact.pageId).title,
+          ...countLineChanges(baseline, revision.text), binary: revision.text === null }
+      })
+    return { taskId, runId: run.id, outputs, checks: summarizeChecks(this.listChecks(run.id).filter(report => report.code !== 'stopped')) }
+  }
+
+  /**
+   * Stop a task's open attempt without cancelling the task. The attempt ends as failed with code `stopped`.
+   * With `rework`, the task also moves to rework and the note is carried to the next attempt.
+   * The caller stops the attempt's Session; this method changes only the ledger.
+   * @param request - task, actor, and the optional rework note.
+   * @param authorize - optional current delegation check.
+   * @returns the ended attempt and the task after the change.
+   */
+  async stopAttempt(request: StopAttemptRequest, authorize?: () => void): Promise<{ run: Stored<RunRecord>; page: Stored<PageRecord> }> {
+    authorize?.()
+    this.assertPageAction(request.taskId, request.actorId, 'write')
+    const open = this.openRun(request.taskId)
+    if (open === undefined || open.phase === 'submitted') throw new SpaceStateError('illegal-transition',
+      'the task has no running attempt to stop')
+    const run = await this.setRunPhase(open.id, 'failed', null,
+      { code: 'stopped', message: `The attempt was stopped by ${request.actorId}.` })
+    const page = request.rework === undefined ? this.requirePage(request.taskId)
+      : await this.reworkTask(request.taskId, request.actorId, authorize, request.rework.note)
+    this.changed(run.spaceId, 'task-attempt-stopped')
+    return { run, page: { id: request.taskId, ...page } }
+  }
+
+  /**
+   * Apply one operation to several tasks. Every task has its own receipt (`requestId:taskId`), so a retry replays
+   * finished tasks and one refusal never stops the others.
+   * @param request - Space, actor, retry identity, operation, and task ids.
+   * @returns one result per distinct task id, in request order.
+   */
+  async bulkTasks(request: BulkTaskRequest): Promise<BulkTaskResult> {
+    this.requireEditor(request.spaceId, request.actorId)
+    const items: BulkTaskItemResult[] = []
+    for (const taskId of new Set(request.taskIds)) items.push(await this.bulkTask(request, taskId))
+    this.changed(request.spaceId, 'task-bulk')
+    return { items }
+  }
+
+  private async bulkTask(request: BulkTaskRequest, taskId: string): Promise<BulkTaskItemResult> {
+    const { operation } = request
+    const input = operation.kind === 'assign' ? { kind: 'assign', assignee: operation.assignee }
+      : operation.kind === 'cancel' ? { kind: 'cancel', reason: operation.reason } : { kind: 'queue' }
+    try {
+      await this.runNativeCommand({ spaceId: request.spaceId, actorId: request.actorId, operation: `task.bulk.${operation.kind}`,
+        requestId: `${request.requestId}:${taskId}`, input: { taskId, operation: input } },
+      () => {
+        if (this.requirePages().get(taskId) === undefined) throw new SpaceStateError('page/not-found', `page '${taskId}' does not exist`)
+        this.assertPageAction(taskId, request.actorId, 'write')
+      },
+      async () => {
+        const page = this.requirePage(taskId)
+        if (operation.kind === 'assign') {
+          await this.assignTask(taskId, this.requireTaskMeta().get(taskId)?.revision ?? 1, operation.assignee, request.actorId)
+        } else if (operation.kind === 'queue') {
+          await this.transitionTask(taskId, 'queued', request.actorId)
+        } else {
+          await this.cancelTask(taskId, operation.reason, request.actorId)
+        }
+        if (operation.kind !== 'assign') {
+          await this.recordActivity({ spaceId: request.spaceId, actorId: request.actorId, action: `task-bulk-${operation.kind}`,
+            pageId: taskId, detail: page.title, result: 'applied', kind: 'routine' })
+        }
+        return { taskId }
+      },
+      () => {
+        const page = this.requirePage(taskId)
+        if (page.spaceId !== request.spaceId) throw new SpaceStateError('page/forbidden', 'the task belongs to another space')
+        if (page.kind !== 'task' || page.status === null) throw new SpaceStateError('not-a-task', `page '${taskId}' is not a task`)
+        if (operation.kind === 'assign') {
+          if (this.openRun(taskId) !== undefined) throw new SpaceStateError('task/active-run',
+            'finish or stop the open run before changing the assignee')
+          if (page.status === 'review' || page.status === 'done' || page.status === 'cancelled') {
+            throw new SpaceStateError('illegal-transition', 'a task under review or closed keeps its assignee; return or reopen it first')
+          }
+          if (operation.assignee !== null) this.assertAssignable(request.spaceId, taskId, operation.assignee, request.actorId)
+        }
+        if (operation.kind === 'queue' && transitionTask(page.status, 'queued', false) !== 'ok') {
+          throw new SpaceStateError('illegal-transition', `cannot move '${page.status}' to 'queued'`)
+        }
+        if (operation.kind !== 'cancel') return
+        if (operation.reason.trim() === '') throw new SpaceStateError('forbidden', 'cancel needs a reason')
+        if (this.openRun(taskId) !== undefined) throw new SpaceStateError('task/active-run',
+          'stop the open attempt before cancelling the task')
+        if (transitionTask(page.status, 'cancelled', false) !== 'ok') {
+          throw new SpaceStateError('illegal-transition', `cannot move '${page.status}' to 'cancelled'`)
+        }
+      })
+      return { taskId, ok: true, status: this.requirePage(taskId).status }
+    } catch (error) {
+      // Refusals and unknown outcomes are results for this task; any other failure is unexpected and ends the call.
+      if (error instanceof SpaceStateError || error instanceof NativeCommandError) {
+        return { taskId, ok: false, code: error.code, message: error.message }
+      }
+      throw error
     }
   }
 

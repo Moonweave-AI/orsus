@@ -21,6 +21,15 @@ import { parseContentReferenceLink } from './references.ts'
 import type { ActivityOrigin, RecordExecutionSnapshot, PageVisitRecord, AgentRecord, AssignmentRecord, AuditRecord, BlockStyleRecord, CheckReportRecord, CommentRecord, ConflictRecord, CursorRecord, DependencyRecord, GrantRecord, MemberRecord, MountRecord, NoticeRecord, PageRecord, PreviewRecord, PrincipalRecord, ProjectionRecord, PropertyValueRecord, RevisionRecord, SpaceRecord, ReceiptRecord, RunRecord, AcceptanceRecord, TriggerRecord, WorkSetRecord, CitationRecord, DatabaseRecord, ViewRecord, PlanItemRecord, CredentialRecord, PageMetaRecord, TaskMetaRecord } from './spec.ts'
 import type { DetailedBuckets, TaskBuckets, TaskProgress } from './tasks.ts'
 import type { TaskAcceptanceState, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
+export type { PropertyOptionSaveRequest, PropertyOptionMergeRequest, PropertyOptionRemoveRequest, PropertyOptionResult,
+  ActivityEntry, BulkTaskOperation, BulkTaskRequest, BulkTaskItemResult, BulkTaskResult, StopAttemptRequest } from './work-types.ts'
+export type { TaskActivityItem, TaskActivityPage } from './task-activity.ts'
+export type { TaskOutcomeFacts, CheckSummary, LineChangeCounts } from './task-outcome.ts'
+export { DISPLAY_STATUSES, displayStatus, statusTargets } from './tasks.ts'
+export type { DisplayStatus, StatusTarget, TransitionRoute } from './tasks.ts'
+export { TASK_KEY_PREFIX, deriveTaskKeyPrefix, formatTaskKey } from './task-key.ts'
+export { optionIdsOf, formatOptionIds } from './property-options.ts'
+export type { AuditOrigin } from './spec.ts'
 export type { TaskAcceptanceState, TaskAcceptanceReason, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'
 export type { TaskEvidenceCandidateId, TaskEvidenceCandidate, TaskEvidenceCandidateRecord, TaskEvidenceInputBinding } from './task-candidate.ts'
 export type { TaskEvidenceReadId, TaskEvidenceRead, TaskEvidenceReadRecord, TaskEvidenceReadRequest } from './task-evidence-read.ts'
@@ -42,12 +51,12 @@ export { contentReferenceLink, parseContentReferenceLink, spaceContentAnchor, sp
 export type { SpaceContentReference, SpaceContentAnchor } from './references.ts'
 
 export type {
-  SavedViewConfig, PropertyRef, SortSpec, FilterSpec, CapacitySource, MemberFilter, AutomationRef, ActivityKind,
+  SavedViewConfig, PropertyRef, SortSpec, FilterSpec, FilterClause, CapacitySource, MemberFilter, AutomationRef, ActivityKind,
   TableViewConfig, ListViewConfig, BoardViewConfig, GanttViewConfig, CalendarViewConfig, WorkloadViewConfig, FormViewConfig,
   ActivityViewConfig, ViewConfig, ViewJson,
 } from './view-config.ts'
 export type { LegacyViewKind } from './view-config.ts'
-export { LEGACY_VIEW_KINDS, isLegacyViewKind } from './view-config.ts'
+export { LEGACY_VIEW_KINDS, isLegacyViewKind, matchesFilter } from './view-config.ts'
 export type { SpaceMemberRef, SpaceResidentId } from './properties.ts'
 export {
   UNASSIGNED_MEMBER_KEY, memberRefKey, memberValueProblem, parseMemberValue, formatMemberValue, legacyAssigneeMembers,
@@ -94,7 +103,9 @@ export interface UpsertAgentInput {
 }
 
 /** Reserved view field identifiers backed by page state, never user property values. */
-export const databaseSystemFields = { assignee: '$assigneeAgentId', status: '$status' } as const
+export const databaseSystemFields = {
+  assignee: '$assigneeAgentId', status: '$status', project: '$projectId', priority: '$priority',
+} as const
 
 /** Exact readable contents presented for record execution approval. */
 export interface RecordRunReview {
@@ -459,6 +470,16 @@ export interface TeamActivity {
    * registered {@link ActivityOriginAccess} reader accepted the viewer at read time; absent otherwise.
    */
   readonly origin?: ActivityOrigin
+  /** Session tool call that caused the operation; present only for the member who made it and for Space owners and admins. */
+  readonly toolCall?: { readonly sessionId: string; readonly toolCallId: string }
+  /** Outcome of the operation; rows recorded before outcomes existed read as `applied`. */
+  readonly result: 'applied' | 'pending' | 'denied' | 'refused' | 'undone'
+  readonly kind?: 'routine' | 'sensitive' | 'never'
+  /** Member, approval reference, or allowance that permitted a sensitive operation. */
+  readonly allowedBy?: string
+  readonly source?: 'ui' | 'agent' | 'system'
+  /** True when the row stores a command that reverses it and it has not been undone. */
+  readonly undoable: boolean
 }
 
 /**

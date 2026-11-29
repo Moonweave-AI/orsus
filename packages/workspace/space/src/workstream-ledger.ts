@@ -542,6 +542,15 @@ export class WorkstreamLedger {
   }
 
   /**
+   * Read the primary project of a task without an access check; callers filter by their own authority.
+   * @param taskPageId - task page.
+   * @returns the primary project id, or null when the task has none.
+   */
+  primaryProjectOf(taskPageId: string): string | null {
+    return this.host.relations.get(taskPageId)?.primaryProjectId ?? null
+  }
+
+  /**
    * Read task associations without revealing inaccessible project or dependency IDs.
    * @param taskPageId - existing task page.
    * @param actorId - authenticated principal.
@@ -552,7 +561,8 @@ export class WorkstreamLedger {
     const { requests: _requests, ...record } = this.host.relations.get(taskPageId) ?? this.emptyRelations(this.host.page(taskPageId))
     const projectIds = record.projectIds.filter(id => this.host.canRead(id, actorId))
     const dependencies = this.requirements(record).filter(item => this.host.canRead(item.taskId, actorId))
-    return { ...record, dependencies, projectIds, primaryProjectId:
+    const relatedTaskIds = (record.relatedTaskIds ?? []).filter(id => this.host.canRead(id, actorId))
+    return { ...record, dependencies, projectIds, relatedTaskIds, primaryProjectId:
       record.primaryProjectId !== null && projectIds.includes(record.primaryProjectId)
         ? record.primaryProjectId : null, dependencyTaskIds: record.dependencyTaskIds.filter(id => this.host.canRead(id, actorId)) }
   }
@@ -623,7 +633,14 @@ export class WorkstreamLedger {
     const edges = this.dependencyMap(task.spaceId)
     edges.set(task.id, dependencyTaskIds)
     this.assertDag(edges)
-    const next = taskRelationsRecord.parse({ ...current, projectIds, primaryProjectId, dependencyTaskIds, dependencies,
+    const relatedTaskIds = input.relatedTaskIds === undefined ? current.relatedTaskIds ?? [] : [...new Set(input.relatedTaskIds)]
+    for (const relatedId of relatedTaskIds) {
+      if (relatedId === task.id) this.host.fail('page/forbidden', 'a task cannot be related to itself')
+      this.host.assert(relatedId, input.actorId, 'read')
+      const related = this.host.page(relatedId)
+      if (related.kind !== 'task' || related.spaceId !== task.spaceId || related.lifecycle !== 'active') this.host.fail('page/forbidden', 'related tasks must be active tasks in the same space')
+    }
+    const next = taskRelationsRecord.parse({ ...current, projectIds, primaryProjectId, dependencyTaskIds, dependencies, relatedTaskIds,
       revision: current.revision + 1, requests: [...current.requests, this.receipt(input, digest, current.revision + 1)] })
     return { task, next, replayed: false }
   }

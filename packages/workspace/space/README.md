@@ -19,6 +19,7 @@ A soft-deleted Space retains its contents and is omitted from both active and ar
 - [Activity origin](#activity-origin)
 - [Saved view kinds](#saved-view-kinds)
 - [Member properties](#member-properties)
+- [Work surface](#work-surface)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -174,6 +175,23 @@ A property reference in `config` is a property definition id of the view's datab
 A property definition of type `member` points at humans or resident agents. Its optional `multiple` flag admits several members and reads as false when absent; `savePropertyDefinition` stores it only for `member`. A value is stored as the text of a JSON list of `SpaceMemberRef` (`{ kind: 'human', principal }` or `{ kind: 'agent', resident }`), and an empty string is an empty value. `SpaceMemberRef` has the same fields as the resident package's `MemberRef`, which this package cannot import. `setProperty` and form submission refuse text that is not valid JSON, has an unknown member kind, repeats a member, or lists several members for a single-member property, with `property/invalid-value`.
 
 The `/types` export supplies `SpaceMemberRef`, `parseMemberValue`, `formatMemberValue`, `memberRefKey`, `memberGroupKeys`, `matchesMemberFilter`, and `legacyAssigneeMembers`. Filtering, grouping, and workload code works on `SpaceMemberRef` and these helpers and has no case for agents. The page field `$assigneeAgentId` stays stored and readable; `legacyAssigneeMembers` presents it as an agent member, and stored records are not migrated. New assignee writes use a member property.
+
+<a id="work-surface"></a>
+## Work surface
+
+Each task page receives a key such as `CAN-142` when it is created: the Space's `taskKeyPrefix` (derived from its title on first use, changed with `setTaskKeyPrefix` by an owner or admin) and a number from the Space's `lastTaskNumber`, which never decreases, so a key is not reissued after its task is trashed or purged. Tasks created before keys existed keep no key until an owner or admin runs `assignMissingTaskKeys`, which issues keys oldest first. `findTaskByKey` returns a task the reader can read. The key is the optional `taskKey` page field and the counter is an optional Space field, so the `space` storage domain version does not change.
+
+`displayStatus` maps a stored status to the six statuses a picker or board shows (backlog, todo, progress, review, done, canceled) and `statusTargets(from)` lists the legal next statuses with the command that reaches each: a status write, accepting the submitted run (`done`), the cancel command with a reason (`cancelled`), or run control (`review`, `failed`, `rework`). A picker or board drop offers exactly these targets.
+
+Labels are options of a `select` or `multi-select` database column. A column definition holds `options` of `{ id, name, color }`; a `select` value is an option id and a `multi-select` value is a JSON list of ids, so renaming or recoloring never rewrites rows. `savePropertyOption`, `mergePropertyOption`, and `removePropertyOption` check the displayed schema revision and change the column, every row value, and every saved view of that database (the flat filter and the configured `filter`) in one domain transaction, then emit `space/changed` with reason `property-option`. A merge rewrites rows and views to the target option; a removal clears rows and drops the view clauses that name the option. `setPropertyOptions` stores row values in the canonical form after checking every id. `savePropertyDefinition` keeps `options` while the type stays a select type.
+
+A configured view `filter` clause is `{ property, equals }` or `{ property, in: [...] }`, where `in` matches any listed value; `matchesFilter` evaluates both. `$projectId` (the task's primary project) and `$priority` join `$status` and `$assigneeAgentId` as system fields for filters and grouping. `relateTask` accepts `relatedTaskIds`, non-blocking links between tasks in the same Space that never feed dependency checks, run admission, or the dependency graph and may form cycles. A database that holds tasks defines estimate and start as ordinary `number` and `date` columns.
+
+`taskActivity` merges a task's audit rows, attempts, and comments, newest first, with `nextCursor` naming the first entry of the next page. `taskOutcomeFacts` reports, for the latest attempt, the lines added and removed per registered output against the revision the attempt pinned as input or the revision before the output, a `binary` flag for outputs without stored text, and a summary of check reports. `stopAttempt` ends the open attempt as failed with code `stopped` and leaves the task alive; with `rework` it also moves the task to rework and stores the member's note as `reworkNote`, which the next attempt's first message carries. `bulkTasks` assigns, queues (`draft` to `queued`), or cancels several tasks and returns one result per task. Each task runs as its own native command with the receipt key `requestId:taskId`, so a retry replays finished tasks and one refusal does not stop the others. A task with an open attempt is neither cancelled nor reassigned.
+
+`recordActivity` stores one audit row per operation with its optional `result` (`applied`, `pending`, `denied`, `refused`, `undone`), `kind` (`routine`, `sensitive`, `never`), `allowedBy`, `source` (`ui`, `agent`, `system`), and `inverse`, the command that reverses the operation with the revision it expects. `origin` is a resident ledger entry or `{ kind: 'session-tool-call', sessionId, toolCallId }`; the Session event log holds the call's arguments, and `teamActivity` returns the tool call only to the member who made the change and to Space owners and admins. `recordTeamActivity` writes the same row without the optional fields. `assertMayAuthorProjects` refuses guests and members below the Space's `projectMinRole` (`member` when absent).
+
+The Host emits `space/changed` with these reasons from this surface: `task-key-prefix`, `task-keys-backfilled`, `property-option`, `task-bulk`, `task-attempt-stopped`, `team-activity`, and the existing `task-relations` and `task-rework`.
 
 <a id="model-experience"></a>
 ## Model Experience
