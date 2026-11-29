@@ -15,6 +15,7 @@ describe('plugin', () => {
     expect(Autonomy.Config({})).toEqual({
       mergeDeployPatterns: [...DEFAULT_MERGE_DEPLOY_PATTERNS], fallbackApprovers: [], maxArgumentChars: 2000,
       maxApprovalArgumentChars: 100000, verifyHumanPrompts: false,
+      sessionAllowanceMinutes: 480, allowanceSweepSeconds: 60, allowanceRetentionDays: 30,
     })
   })
 

@@ -13,8 +13,10 @@ import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-working-directory'
+import { AllowanceController } from './allowance-controller.ts'
+import { AutonomyAllowances } from './allowances.ts'
 import { AutonomyCaps } from './caps.ts'
-import { autonomyCapDomainSpec } from './caps-schema.ts'
+import { autonomyCapDomainMigration, autonomyCapDomainSpec } from './caps-schema.ts'
 import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { registerAutonomyEnforcement } from './enforcement.ts'
@@ -23,6 +25,10 @@ import { residentInputTrustProjection } from './input-trust.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import type { AutonomyService } from './types.ts'
 
+export * from './allowance-controller.ts'
+export * from './allowance-schema.ts'
+export * from './allowance-types.ts'
+export * from './allowances.ts'
 export * from './caps-schema.ts'
 export * from './caps-types.ts'
 export * from './caps.ts'
@@ -61,6 +67,12 @@ export interface Config {
    * `noteInput` lifts it.
    */
   verifyHumanPrompts: boolean
+  /** Minutes a `session` allowance lasts at most, so a Session left open does not hold one forever. */
+  sessionAllowanceMinutes: number
+  /** Seconds between sweeps that record expired allowances and delete old ended ones. */
+  allowanceSweepSeconds: number
+  /** Days an ended allowance stays listed before the sweep deletes it. */
+  allowanceRetentionDays: number
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -73,6 +85,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxArgumentChars: z.number().step(1).min(16).default(2000),
   maxApprovalArgumentChars: z.number().step(1).min(16).default(100_000),
   verifyHumanPrompts: z.boolean().default(false),
+  sessionAllowanceMinutes: z.number().step(1).min(1).default(480),
+  allowanceSweepSeconds: z.number().step(1).min(1).default(60),
+  allowanceRetentionDays: z.number().step(1).min(1).default(30),
 })
 
 /** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
@@ -137,7 +152,7 @@ async function startPolicy(ctx: Context, config: Config, options: AutonomyPlugin
 
 async function mount(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
   const seat = ctx.residentToolPolicy
-  const domain = await ctx.storageDomain.open(autonomyCapDomainSpec)
+  const domain = await ctx.storageDomain.open(autonomyCapDomainSpec, autonomyCapDomainMigration)
   if (ctx.get('residentToolPolicy') !== seat) {
     await domain.close()
     return
@@ -149,6 +164,15 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     boundResident: session => ctx.residentBindings.boundResidentId(session),
     verifyEditor: (id, approval) => ctx.residentControls.verifyEditor(id, approval),
   })
+  const allowances = new AutonomyAllowances({
+    domain,
+    clock: options.clock,
+    resident: id => ctx.residents.get(id),
+    boundResident: session => ctx.residentBindings.boundResidentId(session),
+    sessionLifetimeMs: config.sessionAllowanceMinutes * 60_000,
+    retentionMs: config.allowanceRetentionDays * 86_400_000,
+    notify: change => ctx.emit('autonomy/allowance-changed', change),
+  })
   const service = new AutonomyServiceImpl(
     config.mergeDeployPatterns,
     session => ctx.sessions.get(session.id) === session,
@@ -159,16 +183,23 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     // Without the projection registry nothing shows that the log is clean, so no prompt verifies.
     session => ctx.get('sessionProjections')?.stateOf(session, 'residentInputTrust')?.unverified !== false,
   )
+  // Waits for the Space services; hosts without them serve no Remote.
+  ctx.plugin(AllowanceController)
   ctx.effect(function* () {
     yield () => domain.close()
     yield () => caps.dispose()
+    yield () => allowances.dispose()
+    const sweep = options.clock.setInterval(() => allowances.sweep().then(() => undefined, (error: unknown) => {
+      ctx.logger.warn(`autonomy: allowance sweep failed: ${String(error)}`)
+    }), config.allowanceSweepSeconds * 1000)
+    yield () => options.clock.clearInterval(sweep)
     yield service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)])
     yield ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
       const recipients = (resident: ResidentId): readonly PrincipalId[] =>
         inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []
       return service.registerInbox(createHumanInboxPort(inboxCtx.humanInbox, recipients, config.fallbackApprovers, config.maxArgumentChars))
     }).dispose
-    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars })
+    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars, allowances })
     yield ctx.inject(['sessionProjections'], (projectionCtx) => {
       projectionCtx.sessionProjections.register(residentInputTrustProjection)
     }).dispose
@@ -178,6 +209,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
     yield ctx.provide('autonomy', service)
     yield ctx.provide('autonomyCaps', caps)
+    yield ctx.provide('autonomyAllowances', allowances)
   }, 'autonomy.policy')
 }
 

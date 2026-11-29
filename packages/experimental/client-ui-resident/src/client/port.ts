@@ -22,6 +22,7 @@ import type {
   UpdateAgentRequest,
   UpdateAgentResult,
 } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
+import type { AllowanceView, ListAllowancesRequest, RevokeAllowanceRequest } from '@moonweaveai/dsh-experimental-autonomy/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 
 /** Client-side view of the `residentProfile` Remote namespace. */
@@ -89,6 +90,24 @@ export interface ResidentProfilePort {
   openThread(request: OpenResidentThreadRequest, signal?: AbortSignal): Promise<RemoteResult<OpenResidentThreadResult>>
 }
 
+/** Client-side view of the `autonomyAllowance` Remote namespace. */
+export interface AllowancePort {
+  /**
+   * List the allowances of agents in the viewer's Space.
+   * @param request - the agent to list, and whether to include ended allowances.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the allowances, or the failure the controller reported.
+   */
+  list(request: ListAllowancesRequest, signal?: AbortSignal): Promise<RemoteResult<readonly AllowanceView[]>>
+  /**
+   * Revoke one allowance.
+   * @param request - the allowance id.
+   * @param signal - cancels before the revocation starts.
+   * @returns the revoked allowance, or the failure the controller reported.
+   */
+  revoke(request: RevokeAllowanceRequest, signal?: AbortSignal): Promise<RemoteResult<AllowanceView>>
+}
+
 /** One role of the organization chart, as far as the role binding needs it. */
 export interface BindableCircle {
   readonly name: string
@@ -139,5 +158,7 @@ declare module '@moonweaveai/dsh-api-gateway/client' {
   interface ClientRemote {
     /** Resident profile namespace, present when the Host mounts the resident profile controller. */
     residentProfile: ResidentProfilePort
+    /** Allowance namespace, present when the Host mounts the autonomy allowance controller. */
+    autonomyAllowance: AllowancePort
   }
 }

@@ -20,6 +20,6 @@
     - button "Steer queued message" [disabled]
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
 - button "Select model, current Cantilune-V4-Flash": Cantilune-V4-Flash
 - button "Stop generating"

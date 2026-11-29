@@ -52,6 +52,18 @@
     },
     {
       "path": "../../util/time"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
+      "path": "../space-peer-auth/tsconfig.host.json"
+    },
+    {
+      "path": "../../workspace/space"
+    },
+    {
+      "path": "../../interaction/user-approval"
     }
   ]
 }

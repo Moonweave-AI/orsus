@@ -70,6 +70,8 @@ kind: "package-reference"
 | `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
+授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度；`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-resident` 的智能体档案页展示该列表并提供撤销操作。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

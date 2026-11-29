@@ -9,11 +9,13 @@ import type { Branded } from '@moonweaveai/dsh-brand'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { ToolDefinition, ToolEffect } from '@moonweaveai/dsh-tools'
-import type { ToolApprovalClaim, ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { ToolApprovalDetail } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { ApprovalScope } from './allowance-types.ts'
 import type {
-  ActionClass, AutonomyLevel, Charter, DutyId, ResidentId,
+  ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
 } from '@moonweaveai/dsh-experimental-resident/types'
 
+export * from './allowance-types.ts'
 export { ACTION_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
 export type { ActionClass, AutonomyLevel, DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 
@@ -149,6 +151,31 @@ export interface AutonomyEvaluation {
   readonly effectiveLevel: AutonomyLevel
 }
 
+/** What a human decided about one call, as the inbox records it. */
+export interface AutonomyApprovalDecision {
+  /** The lifetime the human chose in the decision; absent or `once` approves this call only. */
+  readonly scope?: ApprovalScope | undefined
+  /** The deciding human. */
+  readonly by: PrincipalId
+  /** Id of the inbox item that holds the decision. */
+  readonly itemId: string
+  /** Epoch milliseconds when the human decided. */
+  readonly at: number
+}
+
+/** Held by the gate while one described call waits for approval. */
+export interface AutonomyApprovalClaim {
+  /** Whether a human approved the inbox item posted for this call. */
+  approved(): boolean
+  /** Drop the description. */
+  release(): void
+  /**
+   * Read the human's decision on the call's item.
+   * @returns the decision after a human approved it; undefined before, or when the inbox records none.
+   */
+  decision?(): AutonomyApprovalDecision | undefined
+}
+
 /** An out-of-level call, as handed to the inbox. */
 export interface AutonomyActionRecord {
   /** Resident that attempted the call. */
@@ -189,9 +216,9 @@ export interface AutonomyInboxPort {
   /**
    * Describe a call before requesting its approval, so the human reviews the plugin and the whole arguments.
    * @param detail - identity and complete argument JSON of the call.
-   * @returns the claim that reports whether a human approved this call's inbox item.
+   * @returns the claim that reports whether a human approved this call's inbox item, and how.
    */
-  describeApproval(detail: ToolApprovalDetail): ToolApprovalClaim
+  describeApproval(detail: ToolApprovalDetail): AutonomyApprovalClaim
 }
 
 /** Action-class classification, turn context, and the inbox seam for resident Agents. */

@@ -1,0 +1,218 @@
+/**
+ * Service Provider of `ctx.autonomyAllowances` over the `autonomy_allowances` table of the `autonomy_cap` domain.
+ * @module @moonweaveai/dsh-experimental-autonomy/allowances
+ */
+
+import { createHash, randomUUID } from 'node:crypto'
+import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+import {
+  AllowanceId, HOUR_ALLOWANCE_MS,
+  type AllowanceCall, type AllowanceChange, type AllowanceFilter, type AllowanceMatcher, type AllowanceRecord, type AllowanceStatus,
+  type AutonomyAllowanceService, type GrantAllowanceRequest,
+} from './allowance-types.ts'
+import type { autonomyCapDomainSpec } from './caps-schema.ts'
+import { AllowanceClosed, AllowanceInvalid, AllowanceNotFound } from './errors.ts'
+
+/** Dependencies of {@link AutonomyAllowances}. */
+export interface AutonomyAllowancesOptions {
+  /** The opened `autonomy_cap` domain, closed by the caller after {@link AutonomyAllowances.dispose}. */
+  readonly domain: Domain<typeof autonomyCapDomainSpec>
+  /** Time source of grants, expiry, and the sweep. */
+  readonly clock: Clock
+  /** Reads the current view of a resident. */
+  readonly resident: (id: ResidentId) => ResidentView | undefined
+  /** Reads the exact durable resident binding of a Session. */
+  readonly boundResident: (session: SessionId) => ResidentId | undefined
+  /** Lifetime of a `session` allowance in milliseconds, so a Session left open does not hold one forever. */
+  readonly sessionLifetimeMs: number
+  /** How long an ended record stays listed before the sweep deletes it, in milliseconds. */
+  readonly retentionMs: number
+  /** Receives each committed change; must not throw. */
+  readonly notify: (change: AllowanceChange) => void
+}
+
+/**
+ * Whether a matcher covers a call's arguments.
+ * @param matcher - the allowance's matcher.
+ * @param args - parsed model arguments.
+ * @returns true when the call is covered.
+ */
+export function matcherCovers(matcher: AllowanceMatcher, args: unknown): boolean {
+  switch (matcher.kind) {
+    case 'any': return true
+    case 'arguments': return createHash('sha256').update(JSON.stringify(args ?? null)).digest('hex') === matcher.sha256
+    case 'operation': {
+      const value = typeof args === 'object' && args !== null ? (args as Record<string, unknown>)[matcher.field] : undefined
+      return value === matcher.value
+    }
+    default: return assertNever(matcher)
+  }
+}
+
+function assertNever(value: never): never {
+  throw new TypeError(`unknown allowance matcher ${JSON.stringify(value)}`)
+}
+
+/** Stores allowances. Writes run one at a time, so two concurrent calls cannot spend the same `once` allowance. */
+export class AutonomyAllowances implements AutonomyAllowanceService {
+  private chain: Promise<unknown> = Promise.resolve()
+  private closed = false
+
+  /** @param options - dependencies. */
+  constructor(private readonly options: AutonomyAllowancesOptions) {}
+
+  /** Refuse further changes and wait for changes in progress, before the domain closes. */
+  async dispose(): Promise<void> {
+    this.closed = true
+    await this.chain.catch(() => undefined)
+  }
+
+  private get table() {
+    return this.options.domain.table('autonomy_allowances')
+  }
+
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    if (this.closed) return Promise.reject(new AllowanceClosed())
+    const run = this.chain.then(() => {
+      if (this.closed) throw new AllowanceClosed()
+      return work()
+    })
+    this.chain = run.catch(() => undefined)
+    return run
+  }
+
+  private now(): number {
+    return this.options.clock.now().getTime()
+  }
+
+  /** @inheritdoc */
+  statusOf(record: AllowanceRecord): AllowanceStatus {
+    if (record.revokedAt !== undefined) return 'revoked'
+    if (record.usesLeft !== undefined && record.usesLeft <= 0) return 'used'
+    if (record.expiredAt !== undefined || record.expiresAt <= this.now()) return 'expired'
+    return 'active'
+  }
+
+  /** @inheritdoc */
+  grant(request: GrantAllowanceRequest): Promise<AllowanceRecord> {
+    return this.serial(async () => {
+      const { scope, residentId, sessionId } = request
+      const resident = this.options.resident(residentId)
+      if (resident === undefined || resident.state === 'archived') throw new AllowanceInvalid(`resident '${residentId}' is missing or archived.`)
+      if (scope === 'hour' && sessionId !== undefined) throw new AllowanceInvalid('an hour allowance covers every Session of the resident; omit the Session.')
+      if (scope !== 'hour') {
+        if (sessionId === undefined) throw new AllowanceInvalid(`a ${scope} allowance needs the Session it covers.`)
+        if (this.options.boundResident(sessionId) !== residentId) throw new AllowanceInvalid(`Session '${sessionId}' is not bound to resident '${residentId}'.`)
+      }
+      if (request.toolName.length === 0) throw new AllowanceInvalid('the tool name is empty.')
+      const now = this.now()
+      const record: AllowanceRecord = {
+        id: AllowanceId(randomUUID()),
+        scope,
+        residentId,
+        ...sessionId === undefined ? {} : { sessionId },
+        toolName: request.toolName,
+        matcher: request.matcher ?? { kind: 'any' },
+        createdAt: now,
+        expiresAt: now + (scope === 'hour' ? HOUR_ALLOWANCE_MS : this.options.sessionLifetimeMs),
+        ...scope === 'once' ? { usesLeft: 1 } : {},
+        grantedBy: request.grantedBy,
+        approvalRef: request.approvalRef,
+        uses: 0,
+      }
+      await this.table.put(record.id, record)
+      this.options.notify({ kind: 'granted', allowance: record })
+      return record
+    })
+  }
+
+  /** @inheritdoc */
+  use(call: AllowanceCall): Promise<AllowanceRecord | undefined> {
+    return this.serial(async () => {
+      const covering = this.records()
+        .filter(record => record.residentId === call.residentId && record.toolName === call.toolName
+          && this.statusOf(record) === 'active'
+          && (record.scope === 'hour' || record.sessionId === call.sessionId)
+          && matcherCovers(record.matcher, call.arguments))
+        .sort((left, right) => left.createdAt - right.createdAt)[0]
+      if (covering === undefined) return undefined
+      const used: AllowanceRecord = {
+        ...covering,
+        uses: covering.uses + 1,
+        lastUsedAt: this.now(),
+        ...covering.usesLeft === undefined ? {} : { usesLeft: covering.usesLeft - 1 },
+      }
+      await this.table.put(used.id, used)
+      this.options.notify({ kind: 'used', allowance: used })
+      return used
+    })
+  }
+
+  /** @inheritdoc */
+  revoke(id: AllowanceId, by: PrincipalId): Promise<AllowanceRecord> {
+    return this.serial(async () => {
+      const record = this.table.get(id)
+      if (record === undefined) throw new AllowanceNotFound(id)
+      if (record.revokedAt !== undefined) return record
+      return await this.end(record, by)
+    })
+  }
+
+  /** @inheritdoc */
+  revokeResident(residentId: ResidentId): Promise<readonly AllowanceRecord[]> {
+    return this.serial(async () => {
+      const revoked: AllowanceRecord[] = []
+      for (const record of this.records()) {
+        if (record.residentId === residentId && this.statusOf(record) === 'active') revoked.push(await this.end(record, 'system'))
+      }
+      return revoked
+    })
+  }
+
+  private async end(record: AllowanceRecord, by: PrincipalId | 'system'): Promise<AllowanceRecord> {
+    const ended: AllowanceRecord = { ...record, revokedAt: this.now(), revokedBy: by }
+    await this.table.put(ended.id, ended)
+    this.options.notify({ kind: 'revoked', allowance: ended })
+    return ended
+  }
+
+  private records(): AllowanceRecord[] {
+    return [...this.table.entries()].map(([, record]) => record)
+  }
+
+  /** @inheritdoc */
+  list(filter: AllowanceFilter = {}): readonly AllowanceRecord[] {
+    return this.records()
+      .filter(record => (filter.residentId === undefined || record.residentId === filter.residentId)
+        && (filter.includeEnded === true || this.statusOf(record) === 'active'))
+      .sort((left, right) => right.createdAt - left.createdAt)
+  }
+
+  /** @inheritdoc */
+  get(id: AllowanceId): AllowanceRecord | undefined {
+    return this.table.get(id)
+  }
+
+  /** @inheritdoc */
+  sweep(): Promise<readonly AllowanceRecord[]> {
+    return this.serial(async () => {
+      const now = this.now()
+      const expired: AllowanceRecord[] = []
+      for (const record of this.records()) {
+        const endedAt = record.revokedAt ?? record.expiredAt ?? (record.usesLeft === 0 ? record.lastUsedAt : undefined)
+        if (endedAt !== undefined && now - endedAt > this.options.retentionMs) {
+          await this.table.delete(record.id)
+        } else if (record.expiredAt === undefined && record.revokedAt === undefined && this.statusOf(record) === 'expired') {
+          const marked: AllowanceRecord = { ...record, expiredAt: now }
+          await this.table.put(marked.id, marked)
+          this.options.notify({ kind: 'expired', allowance: marked })
+          expired.push(marked)
+        }
+      }
+      return expired
+    })
+  }
+}

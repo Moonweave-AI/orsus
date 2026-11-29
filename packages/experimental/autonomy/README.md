@@ -70,6 +70,8 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | `evaluate(agent, toolName, input, charter, effect?)` | Returns every level that produced the effective level. An attested `read` uses the read class; an attested `write` never does. |
 | `inbox()` | Returns the registered inbox port, if any. |
 
+Allowances (`ctx.autonomyAllowances`) are stored grants with `once`, `session` and `hour` scopes, kept in the `autonomy_allowances` table of the `autonomy_cap` domain (version 2). The gate consults them before `describeApproval`. A human decision that carries `scope` creates one; `always` instead changes the charter permission from `ask` to `write` through the resident charter compare-and-set, with the decision as the approval reference. `Remote` `autonomy-allowance` lists and revokes allowances for Space owners and admins, and an expiry sweep ends lapsed hour allowances. The agent profile in `experimental/client-ui-resident` shows the list with a revoke action.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

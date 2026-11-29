@@ -21,7 +21,7 @@
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
 - button "Turn on plan mode": Plan
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
 - button "Select model, current deepseek-v4-flash": deepseek-v4-flash
 - button "Send message" [disabled]
 - button "1 turns 1 steps · {{throughput}} tok/s": 1 turns 1 steps{{throughput}} tok/s

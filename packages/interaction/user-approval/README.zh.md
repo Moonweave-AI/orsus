@@ -82,7 +82,7 @@ kind: "package-reference"
 
 ### 审计
 
-`request()` 先追加携带请求身份与工具的 `approval/asked`，再追加携带最终结果的 `approval/decided`；确切追加字段见 [`src/index.ts`](src/index.ts)。两者都只写入日志。
+`request()` 先追加携带请求身份与工具的 `approval/asked`，再追加携带最终结果的 `approval/decided`；确切追加字段见 [`src/index.ts`](src/index.ts)。`approval/decided` 在回答方上报时还携带可选且可忽略的 `by`（决定者主体）与 `source`（`user`、`policy`、`allowance` 或 `autonomy`）；读取方把缺失视为未知。两个事件都只写入日志。
 
 </details>
 

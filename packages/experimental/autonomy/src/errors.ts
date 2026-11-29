@@ -72,6 +72,7 @@ export type AutonomyDenialCode =
   | 'AUTONOMY_DRAFTED'
   | 'AUTONOMY_DRAFT_FAILED'
   | 'AUTONOMY_NO_INBOX'
+  | 'AUTONOMY_ALLOWANCE_UNLOGGED'
 
 /** Tool error `name` of every autonomy denial. */
 export const AUTONOMY_DENIAL_NAME = 'AutonomyDenied'
@@ -105,5 +106,34 @@ export class AutonomyCapsClosed extends AutonomyError {
 
   constructor() {
     super('Autonomy caps are closed because the autonomy plugin is unloading.')
+  }
+}
+
+/** The allowance request is inconsistent or names a missing resident or Session. Nothing was stored. */
+export class AllowanceInvalid extends AutonomyError {
+  readonly code = 'allowance-invalid'
+
+  /** @param reason - what the request got wrong and how to correct it. */
+  constructor(readonly reason: string) {
+    super(`Allowance not stored: ${reason}`)
+  }
+}
+
+/** No allowance has the given id. */
+export class AllowanceNotFound extends AutonomyError {
+  readonly code = 'allowance-not-found'
+
+  /** @param id - the id that matched nothing. */
+  constructor(readonly id: string) {
+    super(`Allowance '${id}' does not exist.`)
+  }
+}
+
+/** The autonomy plugin is unloading, so allowances accept no further changes. */
+export class AllowanceClosed extends AutonomyError {
+  readonly code = 'allowance-closed'
+
+  constructor() {
+    super('Autonomy allowances are closed because the autonomy plugin is unloading.')
   }
 }

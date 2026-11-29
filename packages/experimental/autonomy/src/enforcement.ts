@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-user-approval'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import { pluginPermission, type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -12,9 +13,10 @@ import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
   type ToolExecution,
 } from '@moonweaveai/dsh-tools'
+import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type { AutonomyServiceImpl } from './service.ts'
-import type { AutonomyActionRecord, AutonomyEvaluation, AutonomyLevel } from './types.ts'
+import type { AutonomyActionRecord, AutonomyApprovalDecision, AutonomyEvaluation, AutonomyLevel } from './types.ts'
 
 const UNAVAILABLE = 'The resident’s authority could not be verified.'
 const UNSUPPORTED = 'This tool has no verified execution capability for the resident.'
@@ -25,6 +27,8 @@ const APPROVAL_REQUIRED = 'The resident needs a current approval for this tool i
 export interface AutonomyEnforcementConfig {
   /** Longest argument JSON text a human can be asked to approve. */
   readonly maxApprovalArgumentChars: number
+  /** Stored allowances consulted before a human is asked; without it every approval asks. */
+  readonly allowances?: AutonomyAllowanceService | undefined
 }
 
 /** The access the resident's plugin permissions give one attested call. */
@@ -33,6 +37,12 @@ interface Access {
   readonly permission: PluginPermission
   readonly effect: ToolEffect
   readonly lease: ToolEffectLease
+}
+
+/** What an approval changed in the charter while it was decided; the body check expects the changed values. */
+interface Grant {
+  revision: number
+  permission: PluginPermission
 }
 
 interface Refusal {
@@ -143,10 +153,81 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
   }
 
+  /**
+   * Cover the call with a stored allowance and log the use on the Session. Resolves to undefined when none covers it,
+   * to `covered` when one does, and to a denial when the use cannot be logged.
+   */
+  async function coverByAllowance(
+    exec: ToolExecution, agent: Agent, resident: ResidentId, where: string,
+  ): Promise<PreToolDecision | 'covered' | undefined> {
+    const allowances = config.allowances
+    // The `never` policy rejects every ask deterministically, so no stored allowance may stand in for it.
+    if (allowances === undefined || ctx.get('approval')?.effectivePolicy(agent.session) === 'never') return undefined
+    let allowance: Awaited<ReturnType<AutonomyAllowanceService['use']>>
+    try {
+      allowance = await allowances.use({ residentId: resident, sessionId: agent.id, toolName: exec.name, arguments: exec.arguments })
+    } catch (error) {
+      // An unreadable allowance store falls back to asking a human, which stays within the resident's authority.
+      ctx.logger.warn(`autonomy: allowance lookup for '${exec.name}' failed: ${String(error)}`)
+      return undefined
+    }
+    if (allowance === undefined) return undefined
+    try {
+      ctx.get('approval')?.record(agent, {
+        toolName: exec.name,
+        callId: exec.callId,
+        reason: `Allowance ${allowance.id} (${allowance.scope}) covers ${where}.`,
+        origin: { by: allowance.grantedBy, source: 'allowance' },
+      })
+    } catch (error) {
+      ctx.logger.warn(`autonomy: allowance use for '${exec.name}' was not logged: ${String(error)}`)
+      return deny('AUTONOMY_ALLOWANCE_UNLOGGED', `Not executed: ${where} was covered by an allowance, but the use could not be logged.`)
+    }
+    return 'covered'
+  }
+
+  /** Store what the human's decision scope asks for, after the call itself was approved. */
+  async function applyDecisionScope(
+    decision: AutonomyApprovalDecision, exec: ToolExecution, agent: Agent, resident: ResidentId, access: Access, grant: Grant,
+  ): Promise<void> {
+    const { scope } = decision
+    if (scope === undefined || scope === 'once') return
+    try {
+      if (scope !== 'always') {
+        await config.allowances?.grant({
+          scope, residentId: resident, ...scope === 'session' ? { sessionId: agent.id } : {},
+          toolName: exec.name, grantedBy: decision.by, approvalRef: decision.itemId,
+        })
+        return
+      }
+      const view = ctx.residents.get(resident)
+      const capabilities = view?.charter.capabilities
+      if (view === undefined || capabilities === undefined || access.lease.intrinsic || access.permission !== 'ask') {
+        ctx.logger.warn(`autonomy: 'always' for '${exec.name}' applies only to a plugin the agent may use with ask; no change was made.`)
+        return
+      }
+      const amended = await ctx.residents.amendCharter(
+        resident,
+        { capabilities: { ...capabilities, pluginPermissions: { ...capabilities.pluginPermissions, [access.lease.plugin]: 'write' } } },
+        view.charterRevision,
+        { kind: 'human', principal: decision.by, at: new Date(decision.at), requestId: decision.itemId },
+      )
+      grant.revision = amended.charterRevision
+      grant.permission = 'write'
+    } catch (error) {
+      // The call was approved either way; a failed grant only means the next call asks again.
+      ctx.logger.warn(`autonomy: the '${scope}' scope chosen for '${exec.name}' was not applied: ${String(error)}`)
+    }
+  }
+
   /** Request one approval; with an inbox the request carries the whole call and reports who answered. */
   async function requestApproval(
     exec: ToolExecution, agent: Agent, reason: string, where: string, access: Access, argumentsJson: string,
+    resident: ResidentId, grant: Grant,
   ): Promise<PreToolDecision | undefined> {
+    const covered = await coverByAllowance(exec, agent, resident, where)
+    if (covered === 'covered') return undefined
+    if (covered !== undefined) return covered
     const required = needsHumanApproval(access)
     const inbox = service.inbox()
     if (required && inbox === undefined) {
@@ -175,7 +256,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       })
       if (outcome === 'allowed-once') {
         // `ask` means a human decided this call's inbox item; another answerer's grant does not count.
-        if (!required || claim?.approved() === true) return undefined
+        if (!required || claim?.approved() === true) {
+          const decision = claim?.approved() === true ? claim.decision?.() : undefined
+          if (decision !== undefined) await applyDecisionScope(decision, exec, agent, resident, access, grant)
+          return undefined
+        }
         return { kind: 'deny', reason: `tool "${exec.name}" requires a human approval of this call in the inbox` }
       }
       if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
@@ -241,14 +326,17 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const argumentsJson = argumentsOf(exec)
     const call = callOf(exec, argumentsJson)
+    // An approval that amends the charter moves the revision the body check expects.
+    const grant: Grant = { revision: charter.revision, permission: access.permission }
     if (approve) {
       const reason = needsHumanApproval(access)
         ? `Plugin '${access.lease.plugin}' requires approval before ${where} writes.`
         : `Autonomy requires approval for ${where}.`
-      const refused = await requestApproval(exec, agent, reason, where, access, argumentsJson)
+      const refused = await requestApproval(exec, agent, reason, where, access, argumentsJson, evaluation.residentId, grant)
       if (refused !== undefined) return refused
     }
-    approvals.set(exec, { revision: charter.revision, evaluation, access, call, report, consumed: false })
+    const receiptAccess = { ...access, permission: grant.permission }
+    approvals.set(exec, { revision: grant.revision, evaluation, access: receiptAccess, call, report, consumed: false })
     return next()
   }, { prepend: true })
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the resident profile slot occupant. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as nodeApply } from '../src/index.ts'
@@ -9,7 +9,7 @@ import * as clientEntry from '../src/client/index.ts'
 import { inject, registerResidentProfile as apply } from '../src/client/mount.ts'
 import { en } from '../src/client/locales.ts'
 import { ResidentProfile } from '../src/profile/ResidentProfile.tsx'
-import { ok, port, RESIDENT } from './support.client.ts'
+import { allowancePort, ok, port, RESIDENT } from './support.client.ts'
 import generated from './remote-contribution.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -19,7 +19,7 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup(withEntrypoint = false) {
+async function setup(withEntrypoint = false, withAllowances = false) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
@@ -27,7 +27,10 @@ async function setup(withEntrypoint = false) {
     default: { provider: 'provider', model: 'model' },
     groups: [{ id: 'provider', name: 'Provider', models: [{ id: 'model', name: 'Model A' }] }],
   }))
-  runtime.remote.provideNamespaces({ residentProfile: scripted, session: { modelCatalog } })
+  const allowances = allowancePort()
+  runtime.remote.provideNamespaces({
+    residentProfile: scripted, session: { modelCatalog }, ...withAllowances ? { autonomyAllowance: allowances } : {},
+  })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -46,7 +49,7 @@ async function setup(withEntrypoint = false) {
   const handle = withEntrypoint
     ? await runtime.mount(clientEntry)
     : await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, remoteMount, scripted, modelCatalog }
+  return { runtime, handle, remoteMount, scripted, modelCatalog, allowances }
 }
 
 function frameServices(runtime: SlotTestRuntime) {
@@ -65,10 +68,28 @@ describe('resident profile browser plugin', () => {
   it('mounts the generated contribution before registering the slot occupant', async () => {
     const { runtime, handle, remoteMount } = await setup(true)
     expect(clientEntry.inject).toEqual(['remote', 'slots', 'locale'])
-    expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
+    expect(remoteMount).toHaveBeenCalledTimes(2)
+    expect(remoteMount).toHaveBeenNthCalledWith(1, generated)
+    expect(remoteMount).toHaveBeenNthCalledWith(2, generated)
     expect(runtime.slots.entries('resident.profile')).toHaveLength(1)
     await handle.dispose()
     expect(runtime.slots.entries('resident.profile')).toHaveLength(0)
+  })
+
+  it('lists the agent\'s allowances when the Host serves the allowance namespace, and omits them otherwise', async () => {
+    const withList = await setup(false, true)
+    const shown = withList.runtime.renderSlot('resident.profile', { residentId: RESIDENT })
+    await shown.view.findByText('bash')
+    expect(withList.allowances.list.mock.calls[0]?.[0]).toEqual({ residentId: RESIDENT })
+    fireEvent.click(shown.view.getByRole('button', { name: en['allowances.revokeFor'].replace('{tool}', 'bash') }))
+    await waitFor(() => { expect(withList.allowances.revoke.mock.calls[0]?.[0]).toEqual({ id: 'al-1' }) })
+    await shown.view.findByText(en['allowances.none'])
+    cleanup()
+
+    const without = await setup()
+    const bare = without.runtime.renderSlot('resident.profile', { residentId: RESIDENT })
+    await bare.view.findByRole('article')
+    expect(bare.view.queryByText(en['allowances.title'])).toBeNull()
   })
 
   it('renders the profile of the resident the owner names, through the mounted Remote namespace', async () => {
