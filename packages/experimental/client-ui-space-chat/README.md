@@ -60,6 +60,7 @@ All fields are optional and live under `spaceChat`.
 | `contentMaxChars` | 4000 | Longest message text and longest freeze reason, in UTF-16 code units. Longer text is rejected before the service is called. |
 | `workContextMessages` | 20 | Most recent messages quoted into a work Session started from a whole conversation, from 1 to 200. |
 | `workContextMaxChars` | 16000 | Most quoted message text, in UTF-16 code units, up to 64000. The oldest messages are dropped first; a single message over the limit is cut and marked truncated. |
+| `agentStepPollMs` | 4000 | Milliseconds between reads of the agent activity projection while an agent works in the open conversation, at least 1000. The projection has no change feed, so the page polls. |
 
 ### Remote routes
 

@@ -357,6 +357,7 @@ function ChatPanel({
             startWorkSession={startWorkSession}
             openSession={openSession}
             activity={activity}
+            agentStepPollMs={list.agentStepPollMs}
             onOpenChannel={openForSearch}
             replyTo={replies[selected.id]}
             onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}

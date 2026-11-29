@@ -148,7 +148,7 @@ const rejectedWith = (source: string, code: string): unknown => expect.objectCon
 describe('plugin entry', () => {
   it('validates config defaults, mounts the controller, and exposes it as the default export', async () => {
     expect(Config({})).toEqual({ spaceChat: {
-      messageLimit: 200, contentMaxChars: 4000, workContextMessages: 20, workContextMaxChars: 16_000,
+      messageLimit: 200, contentMaxChars: 4000, workContextMessages: 20, workContextMaxChars: 16_000, agentStepPollMs: 4000,
     } })
     expect(plugin.name).toBe('client-ui-space-chat')
     expect(plugin.Config).toBe(Config)

@@ -141,6 +141,8 @@ export interface ChatChannelList {
   readonly maxGroupRecipients: number
   /** Most handoffs one group message may start; a group's own cap never exceeds it. */
   readonly maxHandoffHops: number
+  /** Milliseconds between reads of the agent activity projection while an agent works. */
+  readonly agentStepPollMs: number
   /** Days a deleted group stays restorable. */
   readonly groupRetentionDays: number
   /** Groups the member deleted that can still be restored, newest deletion first. */

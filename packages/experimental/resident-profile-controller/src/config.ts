@@ -34,6 +34,7 @@ export interface AgentDefaults {
 
 /** Plugin configuration. */
 export interface Config {
+  /** Limits, autonomy, and support plugins a new agent takes until its charter overrides them. */
   readonly agentDefaults: AgentDefaults
 }
 
