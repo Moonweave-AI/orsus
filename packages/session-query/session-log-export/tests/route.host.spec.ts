@@ -3,13 +3,14 @@ import { HostConnectionService } from '@moonweaveai/dsh-client-connection'
 import type { BrowserAuth } from '@moonweaveai/dsh-client-connection/src/browser-auth.ts'
 import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
 import type { SessionHeader, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionHandle } from '@moonweaveai/dsh-session-persistence'
+import { SessionPersistenceNotFoundError, type SessionHandle } from '@moonweaveai/dsh-session-persistence'
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import {
   Config,
   SESSION_LOG_FILENAME,
   SESSION_LOG_EXPORT_PATH,
+  PROFILE_EXPORT_PATH,
   apply,
   inject,
 } from '../src/index.ts'
@@ -45,8 +46,12 @@ async function mounted(withServices: boolean): Promise<{
       traceSession: async () => ({ descendants: [] }),
     } as never)
     ctx.provide('sessionPersistence', {
+      list: async () => ['session-b', 'session-a', 'gone'].map(id => ({ header: { ...readHandle(id).header, createdAt: id === 'session-b' ? 2 : 1 } })),
       stat: async (id: SessionId) => ({ header: readHandle(String(id)).header }),
-      open: async (id: SessionId) => readHandle(String(id)),
+      open: async (id: SessionId) => {
+        if (id === 'gone') throw new SessionPersistenceNotFoundError(id)
+        return readHandle(String(id))
+      },
     } as never)
     ctx.provide('attachments', {
       readImage: async () => { throw new Error('fixture has no images') },
@@ -103,5 +108,26 @@ describe('Session log export Fetch route', () => {
     for (const compressionLevel of [-1, 10, 1.5]) {
       expect(() => Config({ compressionLevel } as never)).toThrow()
     }
+  })
+
+  it('streams every stored Session under sessions/ in creation order, skipping one that vanished', async () => {
+    const { connection, dispose } = await mounted(true)
+    const shared = connection.createSharedFetchHandler('/api')
+    const response = await shared.fetch(new Request(`http://host${PROFILE_EXPORT_PATH}`), connection.browserPeer)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="cantilune-profile-\d{4}-\d{2}-\d{2}\.zip"$/)
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
+    expect(Object.keys(files)).toEqual([`sessions/session-a/${SESSION_LOG_FILENAME}`, `sessions/session-b/${SESSION_LOG_FILENAME}`])
+    const head = await shared.fetch(new Request(`http://host${PROFILE_EXPORT_PATH}`, { method: 'HEAD' }), connection.browserPeer)
+    expect(head.status).toBe(200)
+    expect(head.body).toBeNull()
+    await dispose()
+  })
+
+  it('reports missing export services for the profile route', async () => {
+    const { connection, dispose } = await mounted(false)
+    const shared = connection.createSharedFetchHandler('/api')
+    expect((await shared.fetch(new Request(`http://host${PROFILE_EXPORT_PATH}`), connection.browserPeer)).status).toBe(500)
+    await dispose()
   })
 })

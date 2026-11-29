@@ -9,3 +9,9 @@ export const SESSION_LOG_EXPORT_PATH = '/api/session.export'
 
 /** Browser-relative form of {@link SESSION_LOG_EXPORT_PATH}. */
 export const SESSION_LOG_EXPORT_ROUTE = SESSION_LOG_EXPORT_PATH.slice(1)
+
+/** Absolute registration path for the whole-profile ZIP download route. */
+export const PROFILE_EXPORT_PATH = '/api/profile.export'
+
+/** Browser-relative form of {@link PROFILE_EXPORT_PATH}. */
+export const PROFILE_EXPORT_ROUTE = PROFILE_EXPORT_PATH.slice(1)

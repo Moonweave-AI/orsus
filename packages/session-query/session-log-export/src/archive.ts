@@ -388,6 +388,16 @@ export async function* sessionLogZipEntries(
     signal?.throwIfAborted()
     yield* collect(lineage.descendants)
   }
+  yield* attachmentEntries(deps, media, files, signal)
+}
+
+/** Yield each referenced image and file once, content-addressed. */
+async function* attachmentEntries(
+  deps: SessionLogExportReady,
+  media: ReadonlyMap<string, ImageAttachmentRef>,
+  files: ReadonlyMap<string, FileAttachmentRef>,
+  signal?: AbortSignal,
+): AsyncGenerator<SessionLogZipEntry> {
   for (const ref of media.values()) {
     signal?.throwIfAborted()
     const stored = await deps.attachments.readImage(ref, signal)
@@ -528,6 +538,61 @@ async function pushArtifactChunks(
 }
 
 /**
+ * Enumerate the files of a whole-profile export: every stored Session's log
+ * under `sessions/<id>/`, then each referenced attachment once. Live Sessions
+ * flush before their read; a Session that disappears between listing and read
+ * is skipped, while any other read failure fails the archive.
+ * @param deps - export services.
+ * @param signal - cancellation observed between Sessions.
+ * @returns entries in listing order followed by the shared media and files.
+ */
+export async function* profileLogZipEntries(
+  deps: SessionLogExportReady,
+  signal: AbortSignal,
+): AsyncGenerator<SessionLogZipEntry> {
+  const media = new Map<string, ImageAttachmentRef>()
+  const files = new Map<string, FileAttachmentRef>()
+  const listed = await deps.sessionPersistence.list({ signal })
+  for (const { header } of listed.toSorted((left, right) => left.header.createdAt - right.header.createdAt)) {
+    signal.throwIfAborted()
+    await flushLiveSessionLog(deps, header.id, signal)
+    const content = await readSessionLogText(deps.sessionPersistence, header.id, signal)
+    signal.throwIfAborted()
+    if (content === undefined) continue
+    const refs = attachmentRefsInArtifact(content)
+    for (const [id, ref] of refs.images) media.set(id, ref)
+    for (const [id, ref] of refs.files) files.set(id, ref)
+    yield { path: `sessions/${safeSessionIdSegment(header.id)}/${SESSION_LOG_FILENAME}`, content }
+  }
+  yield* attachmentEntries(deps, media, files, signal)
+}
+
+/**
+ * The profile archive's download filename.
+ * @param now - export time.
+ * @returns a stable `.zip` name carrying the UTC date.
+ */
+export function profileLogZipFilename(now: Date): string {
+  return `cantilune-profile-${now.toISOString().slice(0, 10)}.zip`
+}
+
+/**
+ * Stream a whole-profile ZIP with the same incremental compression, back-pressure and cancellation as
+ * {@link streamSessionLogZip}.
+ * @param deps - export services.
+ * @param compressionLevel - DEFLATE level for each entry.
+ * @param signal - request cancellation.
+ * @returns the archive bytes.
+ */
+export function streamProfileLogZip(
+  deps: SessionLogExportReady,
+  compressionLevel: SessionLogCompressionLevel,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
+  return streamZipEntries(producer => profileLogZipEntries(deps, producer), compressionLevel, signal)
+}
+
+/**
  * Stream one session-log ZIP as a WHATWG ReadableStream. The root log is read
  * and serialized by the caller before this is called (a missing root or
  * missing services answer cleanly before any byte is produced); each entry is
@@ -547,6 +612,25 @@ export function streamSessionLogZip(
   rootContent: string,
   sessionId: SessionId,
   includeDescendants: boolean,
+  compressionLevel: SessionLogCompressionLevel,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
+  return streamZipEntries(
+    producer => sessionLogZipEntries(deps, rootContent, sessionId, includeDescendants, producer),
+    compressionLevel,
+    signal,
+  )
+}
+
+/**
+ * Compress an entry sequence into a back-pressured ZIP stream.
+ * @param entries - builds the entries from the producer signal, which aborts on request abort or consumer cancel.
+ * @param compressionLevel - DEFLATE level for each entry.
+ * @param signal - request cancellation.
+ * @returns the archive bytes.
+ */
+function streamZipEntries(
+  entries: (producer: AbortSignal) => AsyncIterable<SessionLogZipEntry>,
   compressionLevel: SessionLogCompressionLevel,
   signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
@@ -579,7 +663,7 @@ export function streamSessionLogZip(
       zip = archive
       void (async () => {
         try {
-          for await (const entry of sessionLogZipEntries(deps, rootContent, sessionId, includeDescendants, producerSignal)) {
+          for await (const entry of entries(producerSignal)) {
             const deflate = new ZipDeflate(entry.path, { level: compressionLevel })
             archive.add(deflate)
             if ('content' in entry) {
