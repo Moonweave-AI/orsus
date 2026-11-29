@@ -69,11 +69,7 @@ const dialogForm = (): HTMLFormElement => screen.getByRole('dialog').querySelect
 const save = async (): Promise<void> => { await act(async () => { fireEvent.submit(dialogForm()) }) }
 
 async function hold(label: string): Promise<void> {
-  const control = within(screen.getByRole('dialog')).getByRole('button', { name: label })
-  vi.useFakeTimers()
-  fireEvent.keyDown(control, { key: 'Enter' })
-  await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-  vi.useRealTimers()
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: label }).at(-1) as HTMLElement) })
 }
 
 describe('creating an objective', () => {
@@ -269,12 +265,11 @@ describe('measurements', () => {
     expect(scripted.checkIn.mock.calls[0]?.[0]).toEqual({ resultId: 'kr', value: 1 })
   })
 
-  it('removes a key result only after the hold', async () => {
+  it('removes a key result only after the confirmation', async () => {
     const scripted = goalsPort()
     await open(scripted)
     await press(en.removeResult)
     expect(dialog(en.removeResult).getByText(fill('removeResultBody', { title: 'Adoption' }))).toBeDefined()
-    await save()
     expect(scripted.removeKeyResult).not.toHaveBeenCalled()
     await hold(en.removeResult)
     expect(scripted.removeKeyResult.mock.calls[0]).toEqual([{ resultId: 'kr' }, expect.any(AbortSignal)])

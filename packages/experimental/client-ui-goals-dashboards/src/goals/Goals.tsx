@@ -1,6 +1,6 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Avatar, AvatarStack, Button, Checkbox, EmptyState, FilterChips, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, SkeletonRows, Sheet, StatTile, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, AvatarStack, Button, Checkbox, ConfirmDialog, Dialog, EmptyState, FilterChips, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, PageFrame, SkeletonRows, StatTile, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { failureKey, ownerId, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
@@ -175,7 +175,6 @@ export function Goals({ port, t, locale, longListThreshold, accessSignal }: Goal
     ? findObjective(load.view.roots, dialog.node.id) : undefined
   const roots = load.status === 'ready' ? filterTree(load.view.roots, filter, load.view.viewer) : []
   const canCreate = load.status === 'ready' && load.view.canCreate === true && port.createObjective !== undefined
-  const Overlay = dialog?.kind === 'checkIn' || dialog?.kind === 'post' || dialog?.kind === 'remove' || dialog?.kind === 'removeResult' ? Modal : Sheet
   const edit = load.status !== 'ready' || load.view.canCreate !== true ? undefined : {
     viewer: load.view.viewer,
     onEdit: port.updateObjective === undefined ? undefined : (node: GoalsNode) => { open({ kind: 'edit', node }) },
@@ -239,94 +238,97 @@ export function Goals({ port, t, locale, longListThreshold, accessSignal }: Goal
       {undo === null ? null : <Toast tone="success" text={t('archiveObjective.done')} holdMs={8000}
         actions={[{ label: t('undo'), onClick: () => { void submit(undefined, { kind: 'restore', node: undo }) } }]}
         onDone={() => { setUndo(null) }} />}
-      <Overlay open={dialog !== null}
-        /* v8 ignore next -- the CSS-module class is always defined in a built stylesheet. */
-        className={css.goalOverlay ?? ''} title={t(dialogTitle(dialog))} closeLabel={t('cancel')}
-        {...(dialog?.kind === 'objective' ? { description: t('newDescription') }
-          : dialog?.kind === 'checkIn' ? { description: dialog.result.title }
-            : dialog?.kind === 'post' ? { description: dialog.node.title } : {})}
-        footer={dialog === null ? null : <>
-          <Button type="button" variant="ghost" disabled={saving} onClick={() => { setDialog(null) }}>{t('cancel')}</Button>
-          {dialog.kind === 'remove' || dialog.kind === 'removeResult' ? (
-            <HoldToConfirm label={t(dialogTitle(dialog))} disabled={saving} onConfirm={() => { void submit() }} />
-          )
-            : <Button type="submit" form={formId} variant="primary" disabled={saving}>{t('save')}</Button>}
-        </>} onClose={() => { if (!saving) setDialog(null) }}>
-        {dialog === null ? null : <><form id={formId} key={dialog.kind} className={css.editForm}
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault()
-            if (dialog.kind !== 'remove' && dialog.kind !== 'removeResult') void submit(new FormData(event.currentTarget))
-          }}>
-          {dialog.kind === 'checkIn' ? <label>{t('checkInValue')}
-            {dialog.result.target.kind === 'boolean' ? <select name="value" defaultValue={String(dialog.result.current)}>
-              <option value="0">{t('value.false')}</option><option value="1">{t('value.true')}</option>
-            </select> : <Input name="value" type="number" step="any" required defaultValue={dialog.result.current} data-modal-autofocus />}</label>
-            : dialog.kind === 'remove' ? <p>{t('removeObjectiveBody', { title: dialog.node.title })}</p>
-              : dialog.kind === 'removeResult' ? <p>{t('removeResultBody', { title: dialog.result.title })}</p>
-                : dialog.kind === 'post' ? <CheckInFields node={dialog.node} t={t} />
-                  : <label>{t('titleField')}<Input name="title" maxLength={200} required data-modal-autofocus
-                    defaultValue={dialog.kind === 'edit' ? dialog.node.title : undefined} /></label>}
-          {dialog.kind === 'objective' || dialog.kind === 'edit' ? <label>{t('descriptionField')}
-            <textarea name="description" rows={3} maxLength={DESCRIPTION_MAX} placeholder={t('descriptionPlaceholder')}
-              defaultValue={dialog.kind === 'edit' ? dialog.node.description : undefined} /></label> : null}
-          {dialog.kind === 'checkIn' ? <label>{t('checkInNote')}<Input name="note" maxLength={1000} /></label> : null}
-          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+      {dialog === null ? null : dialog.kind === 'remove' || dialog.kind === 'removeResult' ? (
+        <ConfirmDialog title={t(dialogTitle(dialog))} confirmLabel={t(dialogTitle(dialog))} cancelLabel={t('cancel')}
+          closeLabel={t('cancel')} onClose={() => { if (!saving) setDialog(null) }}
+          onConfirm={() => { if (!saving) void submit() }}>
+          {dialog.kind === 'remove' ? t('removeObjectiveBody', { title: dialog.node.title })
+            : t('removeResultBody', { title: dialog.result.title })}
+        </ConfirmDialog>
+      ) : (
+        <Dialog title={t(dialogTitle(dialog))} closeLabel={t('cancel')} size={dialog.kind === 'objective' || dialog.kind === 'edit' ? 'lg' : 'md'}
+          {...(dialog.kind === 'objective' ? { description: t('newDescription') }
+            : dialog.kind === 'checkIn' ? { description: dialog.result.title }
+              : dialog.kind === 'post' ? { description: dialog.node.title } : {})}
+          onSubmit={() => { (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit() }}
+          footer={<>
+            <Button type="button" variant="ghost" disabled={saving} onClick={() => { setDialog(null) }}>{t('cancel')}</Button>
+            <Button type="submit" form={formId} variant="primary" disabled={saving}>{t('save')}</Button>
+          </>} onClose={() => { if (!saving) setDialog(null) }}>
+          <><form id={formId} key={dialog.kind} className={css.editForm}
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault()
+              void submit(new FormData(event.currentTarget))
+            }}>
+            {dialog.kind === 'checkIn' ? <label>{t('checkInValue')}
+              {dialog.result.target.kind === 'boolean' ? <select name="value" defaultValue={String(dialog.result.current)}>
+                <option value="0">{t('value.false')}</option><option value="1">{t('value.true')}</option>
+              </select> : <Input name="value" type="number" step="any" required defaultValue={dialog.result.current} data-autofocus />}</label>
+              : dialog.kind === 'post' ? <CheckInFields node={dialog.node} t={t} />
+                : <label>{t('titleField')}<Input name="title" maxLength={200} required data-autofocus
+                  defaultValue={dialog.kind === 'edit' ? dialog.node.title : undefined} /></label>}
+            {dialog.kind === 'objective' || dialog.kind === 'edit' ? <label>{t('descriptionField')}
+              <textarea name="description" rows={3} maxLength={DESCRIPTION_MAX} placeholder={t('descriptionPlaceholder')}
+                defaultValue={dialog.kind === 'edit' ? dialog.node.description : undefined} /></label> : null}
+            {dialog.kind === 'checkIn' ? <label>{t('checkInNote')}<Input name="note" maxLength={1000} /></label> : null}
+            {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
             && load.view.ownerChoices !== undefined && load.view.ownerChoices.length > 0 ? (
-              <label>{t('ownerField')}<select name="ownerId" defaultValue={dialog.kind === 'edit' && dialog.node.owner.kind === 'human'
-                ? dialog.node.owner.principal : load.view.viewer} onChange={(event) => { setPickedOwner(event.target.value) }}>
-                {load.view.ownerChoices.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
-              </select></label>
-            ) : null}
-          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+                <label>{t('ownerField')}<select name="ownerId" defaultValue={dialog.kind === 'edit' && dialog.node.owner.kind === 'human'
+                  ? dialog.node.owner.principal : load.view.viewer} onChange={(event) => { setPickedOwner(event.target.value) }}>
+                  {load.view.ownerChoices.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+                </select></label>
+              ) : null}
+            {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
             && load.view.participantChoices !== undefined ? (
-              <ParticipantFields choices={load.view.participantChoices} node={dialog.kind === 'edit' ? dialog.node : undefined}
-                owner={formOwner(pickedOwner, dialog.kind === 'edit' ? dialog.node : undefined, load.view.viewer)} t={t} />
-            ) : null}
-          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+                <ParticipantFields choices={load.view.participantChoices} node={dialog.kind === 'edit' ? dialog.node : undefined}
+                  owner={formOwner(pickedOwner, dialog.kind === 'edit' ? dialog.node : undefined, load.view.viewer)} t={t} />
+              ) : null}
+            {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
             && load.view.projectChoices !== undefined ? (
-              <ProjectFields choices={load.view.projectChoices} node={dialog.kind === 'edit' ? dialog.node : undefined} t={t} />
-            ) : null}
-          {dialog.kind === 'objective' || dialog.kind === 'edit' ? <div className={css.objectiveMetadata}>
-            <PeriodFields period={dialog.kind === 'edit' ? dialog.node.period : undefined} t={t} />
-            {dialog.kind === 'edit' ? <label>{t('confidenceField')}<select name="confidence" defaultValue={dialog.node.confidence ?? ''}>
-              <option value="">{t('confidence.none')}</option>
-              {CONFIDENCES.map(confidence => <option key={confidence} value={confidence}>{t(`filter.${confidence}`)}</option>)}
+                <ProjectFields choices={load.view.projectChoices} node={dialog.kind === 'edit' ? dialog.node : undefined} t={t} />
+              ) : null}
+            {dialog.kind === 'objective' || dialog.kind === 'edit' ? <div className={css.objectiveMetadata}>
+              <PeriodFields period={dialog.kind === 'edit' ? dialog.node.period : undefined} t={t} />
+              {dialog.kind === 'edit' ? <label>{t('confidenceField')}<select name="confidence" defaultValue={dialog.node.confidence ?? ''}>
+                <option value="">{t('confidence.none')}</option>
+                {CONFIDENCES.map(confidence => <option key={confidence} value={confidence}>{t(`filter.${confidence}`)}</option>)}
+              </select></label> : null}
+            </div> : null}
+            {dialog.kind === 'edit' ? <label>{t('stateField')}<select name="state" defaultValue={dialog.node.state}>
+              {STATES.map(state => <option key={state} value={state}>{t(`state.${state}`)}</option>)}
             </select></label> : null}
-          </div> : null}
-          {dialog.kind === 'edit' ? <label>{t('stateField')}<select name="state" defaultValue={dialog.node.state}>
-            {STATES.map(state => <option key={state} value={state}>{t(`state.${state}`)}</option>)}
-          </select></label> : null}
-          {dialog.kind === 'result' ? <ResultSourceFields t={t} /> : null}
-          {dialog.kind === 'objective' ? <fieldset className={css.firstResult}>
-            <legend>{t('firstResult')}</legend>
-            <p>{t('firstResult.hint')}</p>
-            <label>{t('resultTitle')}<Input name="firstTitle" maxLength={200} /></label>
-            <ResultSourceFields t={t} required={false} />
-          </fieldset> : null}
-          {error === null ? null : <p className={css.warning} role="alert">{t(error)}</p>}
-        </form>
-        {dialog.kind === 'edit' && edited !== undefined ? <section className={css.editResults}>
-          <h3>{t('results')}</h3>
-          {edited.keyResults.length === 0 ? <p>{t('noResults')}</p> : <ul className={css.results}>
-            {edited.keyResults.map(result => <KeyResult key={result.id} result={result} t={t}
-              onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} locale={locale} />)}
-          </ul>}
-          {edit?.onAdd === undefined ? null : addingResult ? <form className={css.editForm} onSubmit={(event) => {
-            event.preventDefault()
-            void submit(new FormData(event.currentTarget), { kind: 'result', objectiveId: edited.id })
-          }}>
-            <label>{t('resultTitle')}<Input name="title" maxLength={200} required /></label>
-            <ResultSourceFields t={t} />
-            {resultError === null ? null : <p className={css.warning} role="alert">{t(resultError)}</p>}
-            <div className={css.resultActions}>
-              <Button disabled={saving} onClick={() => { setAddingResult(false); setResultError(null) }}>{t('cancel')}</Button>
-              <Button type="submit" variant="outline" disabled={saving} icon={<IconPlusOutlineRegular size={14} />}>{t('newResult')}</Button>
-            </div>
-          </form> : <Button variant="outline" icon={<IconPlusOutlineRegular size={14} />} disabled={saving}
-            onClick={() => { setAddingResult(true) }}>{t('newResult')}</Button>}
-        </section> : null}
-        </>}
-      </Overlay>
+            {dialog.kind === 'result' ? <ResultSourceFields t={t} /> : null}
+            {dialog.kind === 'objective' ? <fieldset className={css.firstResult}>
+              <legend>{t('firstResult')}</legend>
+              <p>{t('firstResult.hint')}</p>
+              <label>{t('resultTitle')}<Input name="firstTitle" maxLength={200} /></label>
+              <ResultSourceFields t={t} required={false} />
+            </fieldset> : null}
+            {error === null ? null : <p className={css.warning} role="alert">{t(error)}</p>}
+          </form>
+          {dialog.kind === 'edit' && edited !== undefined ? <section className={css.editResults}>
+            <h3>{t('results')}</h3>
+            {edited.keyResults.length === 0 ? <p>{t('noResults')}</p> : <ul className={css.results}>
+              {edited.keyResults.map(result => <KeyResult key={result.id} result={result} t={t}
+                onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} locale={locale} />)}
+            </ul>}
+            {edit?.onAdd === undefined ? null : addingResult ? <form className={css.editForm} onSubmit={(event) => {
+              event.preventDefault()
+              void submit(new FormData(event.currentTarget), { kind: 'result', objectiveId: edited.id })
+            }}>
+              <label>{t('resultTitle')}<Input name="title" maxLength={200} required /></label>
+              <ResultSourceFields t={t} />
+              {resultError === null ? null : <p className={css.warning} role="alert">{t(resultError)}</p>}
+              <div className={css.resultActions}>
+                <Button disabled={saving} onClick={() => { setAddingResult(false); setResultError(null) }}>{t('cancel')}</Button>
+                <Button type="submit" variant="outline" disabled={saving} icon={<IconPlusOutlineRegular size={14} />}>{t('newResult')}</Button>
+              </div>
+            </form> : <Button variant="outline" icon={<IconPlusOutlineRegular size={14} />} disabled={saving}
+              onClick={() => { setAddingResult(true) }}>{t('newResult')}</Button>}
+          </section> : null}
+          </>
+        </Dialog>
+      )}
     </PageFrame>
   )
 }
@@ -541,7 +543,7 @@ function CheckIns({ node, t, locale, edit }: {
 /** Confidence and text of a new check-in; confidence starts at the objective's current assessment. */
 function CheckInFields({ node, t }: { readonly node: GoalsNode; readonly t: GoalsTranslate }): ReactNode {
   return <>
-    <label>{t('checkIn.text')}<textarea name="text" rows={4} maxLength={1000} required data-modal-autofocus /></label>
+    <label>{t('checkIn.text')}<textarea name="text" rows={4} maxLength={1000} required data-autofocus /></label>
     <label>{t('checkIn.confidence')}<select name="confidence" defaultValue={node.confidence ?? 'on-track'}>
       {CONFIDENCES.map(confidence => <option key={confidence} value={confidence}>{t(`filter.${confidence}`)}</option>)}
     </select></label>

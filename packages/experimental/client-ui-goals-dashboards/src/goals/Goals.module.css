@@ -254,8 +254,6 @@ details[open] > .summary .chevron {
   font-weight: var(--dsw-font-weight-medium);
 }
 
-.goalOverlay { --ds-sheet-w: 520px; }
-.goalOverlay > [data-dialog-trail] { display: none; }
 
 .resultSources {
   display: flex;
