@@ -11,7 +11,7 @@ import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptio
 import { createHash } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
 import { realpath, rm, stat } from 'node:fs/promises'
-import { hostname } from 'node:os'
+import { homedir, hostname, platform } from 'node:os'
 import { posix, relative, sep } from 'node:path'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-session-persistence'
@@ -38,7 +38,9 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   }
 }
 import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
+import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
 import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, transitionTask } from '@moonweaveai/dsh-space'
+import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/dsh-space/types'
 import type { CommentMentioned } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
 import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/dsh-space/references'
@@ -125,6 +127,14 @@ import type {
   SpaceProjectFileValue,
   SpaceProjectSaveRequest,
   SpaceProjectCreateRequest,
+  SpaceProjectRenameRequest,
+  SpaceProjectRenamedValue,
+  SpaceProjectTrashedValue,
+  SpaceProjectUploadRequest,
+  SpaceAccessRequestRequest,
+  SpaceAccessRequestListRequest,
+  SpaceAccessDecisionRequest,
+  SpaceAccessWithdrawRequest,
   SpaceProjectSavedValue,
   SpaceProjectRequest,
   SpaceProjectValue,
@@ -200,6 +210,12 @@ export interface Config {
   /** Interval between retention sweeps
  zero disables automatic sweeps. */
   trashSweepIntervalMs?: number
+  /** Days a trashed page stays recoverable before a sweep purges it. */
+  trashRetentionDays?: number
+  /** Maximum decoded bytes of one uploaded project file. */
+  maxUploadBytes?: number
+  /** Directory that receives deleted project entries; an empty string selects the user's trash on macOS and Linux. */
+  projectTrashDirectory?: string
 }
 
 type ResolvedConfig = Required<Config>
@@ -242,6 +258,9 @@ export class SpaceController extends TypertRemoteService {
     previewTimeoutMs: z.natural().min(1).max(2_147_483_647).default(90_000),
     leaseDurationMs: z.natural().min(1).default(60_000),
     trashSweepIntervalMs: z.natural().default(3_600_000),
+    trashRetentionDays: z.natural().min(1).default(30),
+    maxUploadBytes: z.natural().min(1).default(25 * 1024 * 1024),
+    projectTrashDirectory: z.string().default(''),
     maxInlineBytes: z.natural().min(1).default(1_500_000),
     projectDownloadMemoryBytes: z.natural().min(1).default(32 * 1024 * 1024),
     externalRefreshTimeoutMs: z.natural().min(1).default(30_000),
@@ -259,6 +278,7 @@ export class SpaceController extends TypertRemoteService {
   private readonly nativeTools = new Map<string, () => Promise<void>>()
   private readonly nativeExecutions = new Map<string, () => CantiluneExecution>()
   private readonly projectWrites = new Map<string, Promise<void>>()
+  private readonly trashLocation: TrashLocation | null
   private projectClosing = false
   private readonly watcherFailures = new Map<string, string>()
   private readonly scans = new Map<string, Promise<number>>()
@@ -281,6 +301,7 @@ export class SpaceController extends TypertRemoteService {
     }
     super(ctx, 'spaceController', { namespace: 'space' })
     this.config = SpaceController.Config(config)
+    this.trashLocation = resolveTrashLocation(this.config.projectTrashDirectory, platform(), homedir(), process.env['XDG_DATA_HOME'] ?? '')
     this.registry = ctx.spaceRegistry
     this.executionSessions = new ExecutionSessions(ctx)
     this.dispatchDecisions = new DispatchDecisions(ctx, this.executionSessions, this.config.dispatchDecisionTimeoutMs)
@@ -354,7 +375,9 @@ export class SpaceController extends TypertRemoteService {
         const sweep = (): void => {
           if (this.retentionSweep !== undefined) return
           this.retentionSweep = (async () => {
-            for (const space of this.registry.listSpaces()) await this.registry.sweepTrash(space.id, new Date().toISOString())
+            for (const space of this.registry.listSpaces()) await this.registry.sweepTrash(
+              space.id, new Date().toISOString(), undefined, this.config.trashRetentionDays,
+            )
           })().catch((error: unknown) =>{  ctx.logger.error('space trash retention sweep failed; expired pages remain until the next successful sweep', error) })
             .finally(() => { this.retentionSweep = undefined })
         }
@@ -505,12 +528,13 @@ export class SpaceController extends TypertRemoteService {
   /**
    * List spaces visible to the requested actor.
    * @param request - actor whose memberships determine visibility.
-   * @returns stored spaces.
+   * @returns stored spaces and their active member counts.
    */
   @Remote('listSpaces')
   listSpaces(request: { readonly actorId: string | null; readonly includeArchived?: boolean }): SpaceListValue {
     if (request.includeArchived) this.assertProjectHost()
-    return { spaces: this.registry.visibleSpaces(request.actorId, request.includeArchived) }
+    const spaces = this.registry.visibleSpaces(request.actorId, request.includeArchived)
+    return { spaces, memberCounts: Object.fromEntries(spaces.map(space => [space.id, this.registry.memberCount(space.id)])) }
   }
 
   private graphAccess(spaceId: string, projectId: string, write = false): ProjectGraphAccess {
@@ -1754,17 +1778,47 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('createProjectFile')
   async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue> {
+    const details = { relativePath: request.relativePath }
+    return this.publishNewProjectFile(request, () => {
+      const bytes = Buffer.from(request.text)
+      if (bytes.length > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large',
+        'The text exceeds the project editing limit.', { ...details, limit: this.config.maxInlineBytes })
+      if (!isProjectText(request.text, mediaTypeFor(request.relativePath))) throw new RemoteError('space-project/not-text',
+        'The new file cannot be edited as UTF-8 text.', details)
+      return bytes
+    })
+  }
+
+  /**
+   * Upload one file into a linked project without replacing any existing entry. Authorization, path admission and
+   * publication match `createProjectFile`; the bytes are not interpreted, so binary files are accepted up to the
+   * configured upload limit.
+   * @param request - authorized mount, new relative file path, and base64 of the complete bytes.
+   * @returns the committed bytes' digest and size; no page is created.
+   */
+  @Remote('uploadProjectFile')
+  async uploadProjectFile(request: SpaceProjectUploadRequest): Promise<SpaceProjectSavedValue> {
+    return this.publishNewProjectFile(request, () => {
+      const refusal = (reason: 'too-large' | 'not-base64'): RemoteError => new RemoteError('space-project/upload-refused',
+        reason === 'too-large' ? 'The file exceeds the upload limit.' : 'The upload is not valid base64.',
+        { relativePath: request.relativePath, reason, limit: this.config.maxUploadBytes })
+      // Base64 carries four characters per three bytes, so the encoded length bounds the work before decoding.
+      if (request.data.length > Math.ceil(this.config.maxUploadBytes / 3) * 4) throw refusal('too-large')
+      if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)) throw refusal('not-base64')
+      const bytes = Buffer.from(request.data, 'base64')
+      if (bytes.length > this.config.maxUploadBytes) throw refusal('too-large')
+      return bytes
+    })
+  }
+
+  private async publishNewProjectFile(request: SpaceProjectPathRequest, content: () => Buffer): Promise<SpaceProjectSavedValue> {
     const root = this.authorizedProjectRoot(request)
     const details = { relativePath: request.relativePath }
     if (namesRepositoryMetadata(request.relativePath)) throw this.repositoryMetadataRefusal(request.relativePath)
     try {
       const target = await projectCreateTarget(root, request.relativePath)
       return await this.withProjectWrite(target.absolute, async () => {
-        const bytes = Buffer.from(request.text)
-        if (bytes.length > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large',
-          'The text exceeds the project editing limit.', { ...details, limit: this.config.maxInlineBytes })
-        if (!isProjectText(request.text, mediaTypeFor(request.relativePath))) throw new RemoteError('space-project/not-text',
-          'The new file cannot be edited as UTF-8 text.', details)
+        const bytes = content()
         const digest = await createProjectText(target, bytes, {
           authorize: () => {
             if (this.authorizedProjectRoot(request) !== root) {
@@ -1780,6 +1834,85 @@ export class SpaceController extends TypertRemoteService {
     } catch (error) {
       if (error instanceof ProjectCreateError) throw this.projectCreateFailure(error, request.relativePath)
       throw error
+    }
+  }
+
+  /**
+   * Rename a file or directory in a linked project, or move it to another directory of the same project, without replacing
+   * anything. Mounted-file pages at or below the old path follow it, and `space/changed` with reason `project-file-renamed`
+   * names the old and new paths so open editor tabs rewrite their identity.
+   * @param request - authorized mount, current path in `relativePath`, and the new path in `to`.
+   * @returns the moved paths and how many pages were re-pointed.
+   */
+  @Remote('renameProjectPath')
+  async renameProjectPath(request: SpaceProjectRenameRequest): Promise<SpaceProjectRenamedValue> {
+    const root = this.authorizedProjectRoot(request)
+    for (const path of [request.relativePath, request.to]) {
+      if (namesRepositoryMetadata(path)) throw this.repositoryMetadataRefusal(path)
+    }
+    const rootReal = await realpath(root)
+    const mountId = request.mountId ?? null
+    try {
+      await this.withProjectWrite(rootReal, () => moveProjectEntry(root, request.relativePath, request.to, () => {
+        if (this.authorizedProjectRoot(request) !== root) {
+          throw new RemoteError('space-project/invalid-path', 'The linked project changed while renaming.', { relativePath: request.relativePath })
+        }
+      }))
+    } catch (error) {
+      if (error instanceof ProjectEntryError) throw this.projectEntryFailure(error, request.relativePath)
+      throw error
+    }
+    const pagesMoved = await this.registry.renameMountedPaths(request.spaceId, mountId, request.relativePath, request.to)
+    const rename = { mountId, from: request.relativePath, to: request.to }
+    this.ctx.emit('space/changed', { spaceId: request.spaceId, reason: 'project-file-renamed', rename })
+    return { ...rename, pagesMoved }
+  }
+
+  /**
+   * Delete a file or directory of a linked project by moving it to the host user's trash, where the person can restore it.
+   * Mounted-file pages keep their history and stop resolving to a file. A directory leaves with everything inside it.
+   * @param request - authorized mount and the entry's relative path.
+   * @returns the name the entry has inside the trash.
+   */
+  @Remote('deleteProjectPath')
+  async deleteProjectPath(request: SpaceProjectPathRequest): Promise<SpaceProjectTrashedValue> {
+    const root = this.authorizedProjectRoot(request)
+    if (namesRepositoryMetadata(request.relativePath)) throw this.repositoryMetadataRefusal(request.relativePath)
+    const rootReal = await realpath(root)
+    let trashedAs: string
+    try {
+      trashedAs = await this.withProjectWrite(rootReal, () => trashProjectEntry(root, request.relativePath,
+        this.trashLocation, () => {
+          if (this.authorizedProjectRoot(request) !== root) {
+            throw new RemoteError('space-project/invalid-path', 'The linked project changed while deleting.', { relativePath: request.relativePath })
+          }
+        }, new Date()))
+    } catch (error) {
+      if (error instanceof ProjectEntryError) throw this.projectEntryFailure(error, request.relativePath)
+      throw error
+    }
+    this.ctx.emit('space/changed', { spaceId: request.spaceId, reason: 'project-file-deleted' })
+    return { trashedAs }
+  }
+
+  private projectEntryFailure(cause: ProjectEntryError, relativePath: string): Error {
+    const details = { relativePath }
+    switch (cause.reason) {
+      case 'exists': return new RemoteError('space-project/exists', 'A file or directory already exists at this path.', details, { cause })
+      case 'missing-parent': return new RemoteError('space-project/missing-parent', 'The parent directory does not exist.', details, { cause })
+      case 'invalid-path': return new RemoteError('space-project/invalid-path',
+        'The path is not allowed in this linked project.', details, { cause })
+      case 'missing': return new RemoteError('space-project/missing', 'The file or directory no longer exists.', details, { cause })
+      case 'into-itself': return new RemoteError('space-project/into-itself', 'A directory cannot move into itself.', details, { cause })
+      case 'cross-device': return new RemoteError('space-project/cross-device',
+        'The destination is on another volume. Nothing was moved.', details, { cause })
+      case 'trash-unavailable': return new RemoteError('space-project/trash-unavailable',
+        'This host has no trash. Nothing was deleted.', details, { cause })
+      case 'failed':
+        this.ctx.logger.error(`space could not change '${relativePath}'; inspect the linked project`, cause)
+        return new RemoteError('space-project/move-failed', 'The project was not changed. Check permissions before retrying.', details, { cause })
+      /* v8 ignore next -- exhaustive over ProjectEntryFailure */
+      default: return assertNever(cause.reason)
     }
   }
 
@@ -2979,13 +3112,82 @@ export class SpaceController extends TypertRemoteService {
 
   /**
    * Purge retained pages whose trash period has expired.
-   * @param request - space and the instant used to expire trash older than 30 days.
+   * @param request - space and the instant used to expire trash older than the configured retention.
    * @returns how many pages were purged.
    */
   @Remote('sweepTrash')
   async sweepTrash(request: { readonly spaceId: string; readonly now: string; readonly all?: boolean }): Promise<{ purged: number }> {
     this.assertProjectHost()
-    return { purged: await this.registry.sweepTrash(request.spaceId, request.now, request.all ? {} : undefined) }
+    const purged = await this.registry.sweepTrash(
+      request.spaceId, request.now, request.all ? {} : undefined, this.config.trashRetentionDays,
+    )
+    return { purged }
+  }
+
+  /**
+   * Ask the people who manage a page for access the caller lacks. The request and its notice carry no page title.
+   * @param request - Space, page, requester, wanted level and an optional note.
+   * @returns the open request.
+   */
+  @Remote('requestPageAccess')
+  async requestPageAccess(request: SpaceAccessRequestRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }> {
+    return { request: await this.registry.requestPageAccess({ spaceId: request.spaceId, pageId: request.pageId,
+      requesterId: request.actorId, level: request.level, ...(request.note === undefined ? {} : { note: request.note }) }) }
+  }
+
+  /**
+   * List the open access requests the actor can decide, each with the page title that only deciders see.
+   * @param request - Space and deciding human.
+   * @returns open requests, oldest first.
+   */
+  @Remote('listAccessRequests')
+  listAccessRequests(
+    request: SpaceAccessRequestListRequest,
+  ): { requests: readonly (AccessRequestRecord & { readonly id: string; readonly pageTitle: string })[] } {
+    return { requests: this.registry.listAccessRequests(request.spaceId, request.actorId) }
+  }
+
+  /**
+   * Approve or deny an open access request. Only a human who manages the page decides, never an agent and never the requester.
+   * @param request - request, deciding human, outcome and the granted level.
+   * @returns the closed request.
+   */
+  @Remote('decideAccessRequest')
+  async decideAccessRequest(request: SpaceAccessDecisionRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }> {
+    return { request: await this.registry.decideAccessRequest({ requestId: request.requestId, actorId: request.actorId,
+      decision: request.decision, ...(request.level === undefined ? {} : { level: request.level }) }) }
+  }
+
+  /**
+   * Withdraw the caller's own open access request.
+   * @param request - request and its requester.
+   * @returns the withdrawn request.
+   */
+  @Remote('withdrawAccessRequest')
+  async withdrawAccessRequest(request: SpaceAccessWithdrawRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }> {
+    return { request: await this.registry.withdrawAccessRequest(request.requestId, request.actorId) }
+  }
+
+  /**
+   * List the template pages the actor can read.
+   * @param request - Space and reader.
+   * @returns template pages, newest first.
+   */
+  @Remote('listTemplates')
+  listTemplates(
+    request: { readonly spaceId: string; readonly actorId: string },
+  ): { pages: readonly (PageRecord & { readonly id: string })[] } {
+    return { pages: this.registry.listTemplates(request.spaceId, request.actorId) }
+  }
+
+  /**
+   * Attribute each block of a prose page to the principal whose revision last changed it.
+   * @param request - readable page and reader.
+   * @returns one entry per block of the head revision.
+   */
+  @Remote('pageBlockAuthors')
+  pageBlockAuthors(request: { readonly pageId: string; readonly actorId: string }): { authors: readonly BlockAuthor[] } {
+    return { authors: this.registry.pageBlockAuthors(request.pageId, request.actorId) }
   }
 
   /**

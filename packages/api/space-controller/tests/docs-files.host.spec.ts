@@ -1,0 +1,154 @@
+/** Docs and Files Remotes: renames, trash, uploads, access requests, templates, member counts and trash retention. */
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import Storage from '@moonweaveai/dsh-storage'
+import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
+import * as Domain from '@moonweaveai/dsh-storage-domain'
+import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import SpaceRegistry from '@moonweaveai/dsh-space'
+import ProjectGraph from '@moonweaveai/dsh-project-graph'
+import DataTree from '@moonweaveai/dsh-data-tree'
+import * as DataFiles from '@moonweaveai/dsh-data-files'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import CantiluneToolRegistry from '@moonweaveai/dsh-cantilune-tools'
+import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import SpaceController, { type Config } from '../src/index.ts'
+
+const resources: { ctx: Context; root: string }[] = []
+afterEach(async () => {
+  for (const { ctx, root } of resources.splice(0)) {
+    await ctx.fiber.dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+async function boot(config: Config = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'cantilune-docs-files-'))
+  const ctx = new Context()
+  resources.push({ ctx, root })
+  await ctx.plugin(Storage)
+  await ctx.plugin(Sqlite, { path: join(root, 'space.sqlite'), journalMode: 'wal' })
+  await ctx.plugin(Domain, { backend: 'sqlite', routes: {} })
+  await ctx.plugin(Persistence, { root: join(root, 'sessions'), compression: 'none' })
+  await ctx.plugin(WorkspaceRegistry)
+  await ctx.plugin(SpaceRegistry)
+  await ctx.plugin(DataTree)
+  await ctx.plugin(ProjectGraph)
+  await ctx.plugin(DataFiles)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(CantiluneToolRegistry)
+  await ctx.plugin(SpaceController, { trashSweepIntervalMs: 0, ...config })
+  return { root, ctx, space: ctx.spaceRegistry, controller: ctx.spaceController }
+}
+
+async function linked(config: Config = {}) {
+  const booted = await boot({ projectTrashDirectory: '', ...config })
+  const folder = join(booted.root, 'linked')
+  await mkdir(join(folder, 'docs'), { recursive: true })
+  await writeFile(join(folder, 'docs', 'a.md'), 'alpha')
+  const workspace = await booted.ctx.workspaceRegistry.create(folder, 'Linked')
+  const { space } = await booted.controller.createSpace({ title: 'Files', mountWorkspaceId: workspace.id })
+  const request = { spaceId: space.id, mountId: null as string | null, actorId: 'owner' }
+  return { ...booted, folder, request, spaceId: space.id }
+}
+
+it('renames a project file, follows it with mounted pages, and announces the old and new paths', async () => {
+  const f = await linked()
+  const page = await f.space.createPage({ spaceId: f.spaceId, title: 'a', kind: 'content', bodyKind: 'mount-file',
+    mediaType: 'text/markdown', text: 'alpha', mountRelativePath: 'docs/a.md', mountId: null })
+  const events: unknown[] = []
+  f.ctx.on('space/changed', (event) => { if (event.reason === 'project-file-renamed') events.push(event) })
+  const moved = await f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'docs/b.md' })
+  expect(moved).toEqual({ mountId: null, from: 'docs/a.md', to: 'docs/b.md', pagesMoved: 1 })
+  expect(events).toEqual([{ spaceId: f.spaceId, reason: 'project-file-renamed', rename: { mountId: null, from: 'docs/a.md', to: 'docs/b.md' } }])
+  expect(f.space.getPage(page.page.id)?.mountRelativePath).toBe('docs/b.md')
+  expect(await readFile(join(f.folder, 'docs', 'b.md'), 'utf8')).toBe('alpha')
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/a.md', to: 'x.md' })).rejects.toMatchObject({ code: 'space-project/missing' })
+  await writeFile(join(f.folder, 'taken.md'), 't')
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: 'taken.md' })).rejects.toMatchObject({ code: 'space-project/exists' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: 'nowhere/x.md' })).rejects.toMatchObject({ code: 'space-project/missing-parent' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs', to: 'docs/inner' })).rejects.toMatchObject({ code: 'space-project/into-itself' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: '../out.md' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  await expect(f.controller.renameProjectPath({ ...f.request, relativePath: 'docs/b.md', to: '.git/config' })).rejects.toMatchObject({ code: 'space-project/invalid-path', details: { reason: 'repository-metadata' } })
+  await expect(f.controller.renameProjectPath({ ...f.request, actorId: 'stranger', relativePath: 'docs/b.md', to: 'c.md' })).rejects.toMatchObject({ code: 'space-project/forbidden' })
+})
+
+it('moves a deleted entry to the configured trash and refuses when none exists', async () => {
+  const trash = await mkdtemp(join(tmpdir(), 'cantilune-trash-'))
+  const f = await linked({ projectTrashDirectory: trash })
+  const events: string[] = []
+  f.ctx.on('space/changed', (event) => { events.push(event.reason) })
+  const deleted = await f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' })
+  expect(events).toContain('project-file-deleted')
+  expect(await readFile(join(trash, deleted.trashedAs, 'a.md'), 'utf8')).toBe('alpha')
+  expect(await readdir(f.folder)).toEqual([])
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: 'docs' })).rejects.toMatchObject({ code: 'space-project/missing' })
+  await expect(f.controller.deleteProjectPath({ ...f.request, relativePath: '.git' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
+  await rm(trash, { recursive: true, force: true })
+})
+
+it('uploads bytes without replacing an entry and enforces the configured limit', async () => {
+  const f = await linked({ maxUploadBytes: 6 })
+  const bytes = Buffer.from([0, 1, 2, 255])
+  const saved = await f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/blob.bin', data: bytes.toString('base64') })
+  expect(saved.byteSize).toBe(4)
+  expect([...await readFile(join(f.folder, 'docs', 'blob.bin'))]).toEqual([...bytes])
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/blob.bin', data: 'AAAA' })).rejects.toMatchObject({ code: 'space-project/exists' })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/big.bin', data: Buffer.alloc(7).toString('base64') }))
+    .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large', limit: 6 } })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/huge.bin', data: 'A'.repeat(400) }))
+    .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'too-large' } })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: 'docs/bad.bin', data: 'a!b?' }))
+    .rejects.toMatchObject({ code: 'space-project/upload-refused', details: { reason: 'not-base64' } })
+  await expect(f.controller.uploadProjectFile({ ...f.request, relativePath: '.git/x', data: 'AAAA' })).rejects.toMatchObject({ code: 'space-project/invalid-path' })
+})
+
+it('lists Spaces with member counts and refuses a duplicate Space name', async () => {
+  const { controller, space } = await boot()
+  const created = (await controller.createSpace({ title: 'Team' })).space
+  await space.setMember(created.id, 'alice', 'owner')
+  await space.setMember(created.id, 'bob', 'member')
+  expect((await controller.listSpaces({ actorId: null })).memberCounts).toEqual({ [created.id]: 2 })
+  await expect(controller.createSpace({ title: 'team' })).rejects.toMatchObject({ code: 'space/duplicate-name' })
+})
+
+it('purges trash after the configured retention', async () => {
+  const { controller, space } = await boot({ trashRetentionDays: 3 })
+  const created = (await controller.createSpace({ title: 'Retention' })).space
+  const page = await space.createPage({ spaceId: created.id, title: 'Old', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+  await space.trashPage(page.page.id)
+  const at = new Date(space.getPage(page.page.id)!.trashedAt!).getTime()
+  const day = 24 * 60 * 60 * 1000
+  expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 2 * day).toISOString() })).toEqual({ purged: 0 })
+  expect(await controller.sweepTrash({ spaceId: created.id, now: new Date(at + 4 * day).toISOString() })).toEqual({ purged: 1 })
+})
+
+it('runs access requests, templates and block authors through the Remotes', async () => {
+  const { controller, space } = await boot()
+  const created = (await controller.createSpace({ title: 'Docs' })).space
+  for (const [id, role] of [['alice', 'owner'], ['bob', 'member']] as const) await space.setMember(created.id, id, role)
+  const page = await space.createPage({ spaceId: created.id, title: 'Plan', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '', actorId: 'alice' })
+  const updated = await controller.updatePage({ pageId: page.page.id, expectedHeadId: page.revision.id, actorId: 'alice', aclMode: 'restrict', template: true })
+  expect(updated.page?.template).toBe(true)
+  expect((await controller.listTemplates({ spaceId: created.id, actorId: 'alice' })).pages.map(row => row.title)).toEqual(['Plan'])
+  expect((await controller.listTemplates({ spaceId: created.id, actorId: 'bob' })).pages).toEqual([])
+  const asked = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'read', note: 'please' })
+  expect(JSON.stringify(asked)).not.toContain('Plan')
+  expect((await controller.listAccessRequests({ spaceId: created.id, actorId: 'alice' })).requests[0]).toMatchObject({ pageTitle: 'Plan', note: 'please' })
+  const withdrawn = await controller.withdrawAccessRequest({ requestId: asked.request.id, actorId: 'bob' })
+  expect(withdrawn.request.state).toBe('withdrawn')
+  const again = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'comment' })
+  const decided = await controller.decideAccessRequest({ requestId: again.request.id, actorId: 'alice', decision: 'approved', level: 'read' })
+  expect(decided.request).toMatchObject({ state: 'approved', grantedLevel: 'read' })
+  const decidedAt = await controller.decideAccessRequest({ requestId: (await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'write' })).request.id,
+    actorId: 'alice', decision: 'denied' })
+  expect(decidedAt.request.state).toBe('denied')
+  const edited = await space.editBlocks(page.page.id, space.getPage(page.page.id)!.headRevisionId, [{ id: 'p', type: 'paragraph', text: 'hello' }], 'alice')
+  expect(edited.blocks).toHaveLength(1)
+  expect((await controller.pageBlockAuthors({ pageId: page.page.id, actorId: 'alice' })).authors).toEqual([{ blockId: 'p', authorId: 'alice', revisionId: edited.id }])
+})

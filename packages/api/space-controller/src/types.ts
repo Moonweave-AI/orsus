@@ -16,7 +16,7 @@ declare module '@moonweaveai/cordis' {
      * @param payload - the space and why it changed.
      * @mode emit
      */
-    'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+    'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: SpaceProjectRenamed }): void
   }
 }
 
@@ -34,6 +34,8 @@ export interface SpaceValue {
 /** Space list. */
 export interface SpaceListValue {
   readonly spaces: (SpaceRecord & { readonly id: string })[]
+  /** Active members of each listed Space by Space id, so a switcher can show counts and "Just you" without a snapshot. */
+  readonly memberCounts: Readonly<Record<string, number>>
 }
 
 /** Snapshot request. */
@@ -119,6 +121,8 @@ export interface SpacePageUpdateRequest {
   readonly locked?: boolean
   readonly fullWidth?: boolean
   readonly smallText?: boolean
+  /** Mark or unmark a prose content page as a template. */
+  readonly template?: boolean
   readonly beforePageId?: string | null
 }
 
@@ -573,6 +577,34 @@ export interface SpaceProjectCreateRequest extends SpaceProjectPathRequest {
   readonly text: string
 }
 
+/** Rename or move an entry; `relativePath` is the current path and `to` the new path in the same linked project. */
+export interface SpaceProjectRenameRequest extends SpaceProjectPathRequest {
+  readonly to: string
+}
+
+/** A linked-project entry that moved; open editor tabs follow it. */
+export interface SpaceProjectRenamed {
+  /** Linked project that holds the entry, or null for the Space's legacy mount. */
+  readonly mountId: string | null
+  readonly from: string
+  readonly to: string
+}
+
+/** Result of a rename; `pagesMoved` counts the mounted-file pages re-pointed to the new path. */
+export interface SpaceProjectRenamedValue extends SpaceProjectRenamed {
+  readonly pagesMoved: number
+}
+
+/** The entry was moved to the host's trash, where it keeps the returned name. */
+export interface SpaceProjectTrashedValue {
+  readonly trashedAs: string
+}
+
+/** Upload one file without replacing an existing entry; `data` is base64 of the complete bytes. */
+export interface SpaceProjectUploadRequest extends SpaceProjectPathRequest {
+  readonly data: string
+}
+
 /** The committed source bytes; no workspace page is created. */
 export interface SpaceProjectSavedValue {
   readonly digest: string
@@ -628,6 +660,18 @@ declare module '@moonweaveai/dsh-typert-protocol' {
      * exist, possibly outside the linked project, so inspect the project before retrying.
      */
     'space-project/create-failed': { readonly relativePath: string; readonly outcome: 'absent' | 'unknown' }
+    /** The entry to rename or delete does not exist. */
+    'space-project/missing': { readonly relativePath: string }
+    /** A directory cannot move into itself or one of its own subdirectories. */
+    'space-project/into-itself': { readonly relativePath: string }
+    /** The project and the destination are on different volumes; nothing moved. */
+    'space-project/cross-device': { readonly relativePath: string }
+    /** This host has no user trash, so nothing was deleted. */
+    'space-project/trash-unavailable': { readonly relativePath: string }
+    /** The filesystem refused the rename or deletion; inspect the project before retrying. */
+    'space-project/move-failed': { readonly relativePath: string }
+    /** The uploaded bytes exceed the configured upload limit or are not valid base64. */
+    'space-project/upload-refused': { readonly relativePath: string; readonly reason: 'too-large' | 'not-base64'; readonly limit: number }
   }
 }
 
@@ -671,4 +715,33 @@ export interface SpaceProjectExecutionState {
     deliveryAgentId: string
     deliveryTaskId: string | null
   }[]
+}
+
+/** Request a level of access to a page the requester cannot reach; the Remote carries no page title. */
+export interface SpaceAccessRequestRequest {
+  readonly spaceId: string
+  readonly pageId: string
+  readonly actorId: string
+  readonly level: 'read' | 'comment' | 'write'
+  readonly note?: string
+}
+
+/** Open access requests the actor may decide. */
+export interface SpaceAccessRequestListRequest {
+  readonly spaceId: string
+  readonly actorId: string
+}
+
+/** Approve or deny one request; `level` can only lower the requested access. */
+export interface SpaceAccessDecisionRequest {
+  readonly requestId: string
+  readonly actorId: string
+  readonly decision: 'approved' | 'denied'
+  readonly level?: 'read' | 'comment' | 'write'
+}
+
+/** Withdraw the actor's own open request. */
+export interface SpaceAccessWithdrawRequest {
+  readonly requestId: string
+  readonly actorId: string
 }

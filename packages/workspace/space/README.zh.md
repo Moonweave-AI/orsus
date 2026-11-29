@@ -16,6 +16,7 @@ kind: "package-reference"
 ## 目录
 
 - [访问权限与持久化写入](#access-and-durable-writes)
+- [文档与访问请求](#documents-and-access-requests)
 - [活动来源](#activity-origin)
 - [已保存视图类型](#saved-view-kinds)
 - [成员属性](#member-properties)
@@ -148,6 +149,11 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 验证目标（Verification target）跨项目执行保留唯一的规范任务及报告页。不可变的验证版本（Case）固定计划、要求、策略和精确的已验收源版本；累计生产尝试额度归属该版本。分配在同一事务中提交页面、版本和执行关联；版本结果在验收事务中保留精确决定及报告引用。旧数据关联保留任务要求、决定和已交付基线。普通导航排除生成任务及其后代，按权限过滤的目标历史仍保留直接链接。插件还可以用 `registerNavigationExclusion` 把仅作自身记录用途的页面排除在快照导航之外，它依据每个页面的创建请求标识判断；这些页面仍然保存并可读取。名称不代表归属或验收。
 
 验收发件箱保留事件和每个稳定消费者各自的确认记录。投递至少一次：处理器使用事件身份保证幂等，并在自身持久更新完成后确认。处理或确认失败保持待处理，后续通知或重启才重试，不忙循环。卸载时先等待进行中的投递，再关闭存储。事件和确认记录尚无自动清理策略。
+
+<a id="documents-and-access-requests"></a>
+## 文档与访问请求
+
+块类型包含 `quote` 与 `databaseView`（数据库页面 id 与可选视图 id）。`pageBlockAuthors` 通过修订差异推导每个块的最后作者，无需额外存储。无读取权限的成员可对页面提出访问请求；所有者、管理员和页面写入者审批，请求人可撤回，批准后授予所请求的级别。页面可标记为模板并用 `listTemplates` 列出。空间名称在规范化后唯一（`space/duplicate-name`），`memberCount` 返回活跃成员数。
 
 <a id="activity-origin"></a>
 ## 活动来源

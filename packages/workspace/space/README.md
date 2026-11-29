@@ -16,6 +16,7 @@ A soft-deleted Space retains its contents and is omitted from both active and ar
 ## Table of Contents
 
 - [Access and durable writes](#access-and-durable-writes)
+- [Documents and access requests](#documents-and-access-requests)
 - [Activity origin](#activity-origin)
 - [Saved view kinds](#saved-view-kinds)
 - [Member properties](#member-properties)
@@ -149,6 +150,11 @@ Historical acceptance remains separate from selected-candidate applicability. An
 Verification targets retain one canonical task/report page across project executions. Immutable cases fix plan, requirements, policy and exact accepted source versions; cumulative producer admissions belong to the case. Allocation commits the page, case and execution attachment together; case results retain exact decision and report references in the acceptance transaction. Legacy associations preserve task requirements, decisions and delivered baselines. Ordinary navigation excludes generated task ancestry while permission-filtered target history retains direct links. A plugin can also keep pages it uses as its own records out of snapshot navigation with `registerNavigationExclusion`, which decides from each page's creation request identity; those pages stay stored and readable. Names establish neither ownership nor approval.
 
 The acceptance outbox retains events and separate acknowledgments for each stable consumer. Delivery is at least once: handlers use the event identity for idempotency and acknowledge only after their own durable update. Failed handlers or acknowledgments stay pending; later notifications or restart retry them without a busy loop. Disposal drains active delivery before storage closes. Event and acknowledgment retention has no automatic pruning policy.
+
+<a id="documents-and-access-requests"></a>
+## Documents and access requests
+
+Blocks include `quote` and `databaseView` (a database page id and optional view id). `pageBlockAuthors` derives each block's last author from revision diffs without extra storage. A member without read access files an access request for a page; owners, admins and page writers decide it, a requester can withdraw it, and approval grants the requested level. Pages can be marked as templates and listed with `listTemplates`. Space names are unique after normalization (`space/duplicate-name`), and `memberCount` reports active members.
 
 <a id="activity-origin"></a>
 ## Activity origin

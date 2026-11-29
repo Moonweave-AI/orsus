@@ -15,6 +15,7 @@
 .hint, .notice { margin: 4px 10px; font-size: var(--dsw-font-size-12); color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .notice p { margin: 4px 0; }
 .notice button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 0; border: 0; background: transparent; cursor: pointer; }
+.entryActions { display: inline-flex; flex: none; }
 .loading { display: flex; flex: none; animation: projectDirectoryLoading 1s linear infinite; }
 @keyframes projectDirectoryLoading { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loading { animation: none; } }

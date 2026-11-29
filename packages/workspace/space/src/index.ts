@@ -46,6 +46,9 @@ import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
   StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 import { mentionedAgent } from './mention.ts'
+import { DEFAULT_TRASH_RETENTION_DAYS, DocsStateError, blockAuthors as attributeBlockAuthors, normalizeSpaceName,
+  type BlockAuthor } from './page-docs.ts'
+import { ACCESS_LEVEL_ACTIONS, type AccessRequestRecord } from './access-requests.ts'
 import { introducedReferences, pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
 import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
 import { pageMutationRevision, type PageWritePreconditions, type SpaceWritePreconditions } from './mutation.ts'
@@ -140,6 +143,8 @@ export { acceptanceRequirementDigest } from './task-acceptance.ts'
 export { NativeCommandError } from './native-commands.ts'
 export type { NativeCommandRequest } from './native-commands.ts'
 export { spaceDomainSpec } from './spec.ts'
+export { DEFAULT_TRASH_RETENTION_DAYS, DocsStateError, blockAuthors, normalizeSpaceName } from './page-docs.ts'
+export type { BlockAuthor } from './page-docs.ts'
 export { ViewKindRegistry, MAX_VIEW_CONFIG_CHARS } from './view-config.ts'
 export type { ViewKindSpec, ViewKindCheck } from './view-config.ts'
 export type { NamedAgent } from './mention.ts'
@@ -264,7 +269,19 @@ export interface UpdatePageInput {
   readonly locked?: boolean
   readonly fullWidth?: boolean
   readonly smallText?: boolean
+  /** Mark or unmark a prose content page as a template. */
+  readonly template?: boolean
   readonly beforePageId?: string | null
+}
+
+/** A linked-project file or directory renamed or moved on disk; the reason is `project-file-renamed`. */
+export interface ProjectRename {
+  /** Linked project that holds the entry, or null for the Space's legacy mount. */
+  readonly mountId: string | null
+  /** Old project-relative path. */
+  readonly from: string
+  /** New project-relative path. */
+  readonly to: string
 }
 
 /** A comment was stored with an @-mention. */
@@ -363,7 +380,7 @@ declare module '@moonweaveai/cordis' {
      * @param payload - the space and why it changed.
      * @mode emit
      */
-    'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+    'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: ProjectRename }): void
     /**
      * A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.
      * @param payload - the change and its actor.
@@ -779,6 +796,10 @@ export default class SpaceRegistry extends Service {
       if (mountWorkspaceId !== null && this.mountTaken(mountWorkspaceId, null)) {
         throw new SpaceStateError('mount/workspace-taken', `workspace '${mountWorkspaceId}' is already mounted`)
       }
+      if (titleSource === 'manual' && this.listSpaces().some(space => !space.deleted
+        && normalizeSpaceName(space.title) === normalizeSpaceName(title))) {
+        throw new DocsStateError('space/duplicate-name', `A Space named '${title.trim()}' already exists. Choose another name.`)
+      }
       const id = randomUUID()
       const now = new Date().toISOString()
       const record: SpaceRecord = {
@@ -1139,6 +1160,7 @@ export default class SpaceRegistry extends Service {
           locked: false,
           fullWidth: false,
           smallText: false,
+          template: false,
           trashedAt: null,
           purgedAt: null,
           createdAt: now,
@@ -1270,6 +1292,9 @@ export default class SpaceRegistry extends Service {
         const parentId = input.parentId === undefined ? page.parentId : input.parentId
         this.assertParent(page.spaceId, parentId)
         if (parentId !== null && this.wouldCycle(pageId, parentId)) throw new SpaceStateError('page/cycle', 'parent would create a cycle')
+        if (input.template === true && (page.kind !== 'content' || page.bodyKind !== 'prose')) {
+          throw new DocsStateError('template/not-content', 'Only a prose content page can be a template.')
+        }
         if (input.assigneeAgentId != null) {
           const owner = this.getAgent(input.assigneeAgentId)
           const eligible = owner === undefined
@@ -1297,6 +1322,7 @@ export default class SpaceRegistry extends Service {
           locked: input.locked ?? page.locked,
           fullWidth: input.fullWidth ?? page.fullWidth,
           smallText: input.smallText ?? page.smallText,
+          template: input.template ?? page.template,
           updatedAt: new Date().toISOString(),
         }
         const stored = await this.requireDomain().transaction((tx) => {
@@ -8378,15 +8404,17 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.
+   * Purge trash older than the retention period, preserving retained task-candidate, acceptance, and delivery evidence.
    * @param spaceId - space id.
    * @param now - comparison instant.
-   * @param selection - optional subset of trashed items to permanently remove.
+   * @param selection - optional subset of trashed items to permanently remove; a selection ignores the retention period.
+   * @param retentionDays - days a page stays in the trash; the Host supplies its configured value.
    * @returns how many pages were purged.
    */
-  async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }): Promise<number> {
+  async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string },
+    retentionDays: number = DEFAULT_TRASH_RETENTION_DAYS): Promise<number> {
     return this.exclusive('run-state', async () => {
-      const limit = new Date(new Date(now).getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
+      const limit = new Date(new Date(now).getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString()
       const protectedPages = new Set(this.requireDeliveryBaselines().retentionPins(spaceId, () => true).map(pin => pin.pageId))
       const domain = this.requireDomain()
       for (const [, read] of domain.table('task_evidence_reads').entries()) {
@@ -8431,6 +8459,195 @@ export default class SpaceRegistry extends Service {
       }
       return count
     })
+  }
+
+  /**
+   * Whether a Space title is already used by a Space that has not been deleted. Archived Spaces keep their names.
+   * @param title - candidate display title; case and outer whitespace are ignored.
+   * @param exceptSpaceId - Space whose own title is not a conflict, for a rename.
+   * @returns true when another Space uses the title.
+   */
+  spaceNameTaken(title: string, exceptSpaceId?: string): boolean {
+    return this.listSpaces().some(space => !space.deleted && space.id !== exceptSpaceId
+      && normalizeSpaceName(space.title) === normalizeSpaceName(title))
+  }
+
+  /**
+   * Count the people and agents who currently belong to a Space.
+   * @param spaceId - containing Space.
+   * @returns the number of active members.
+   */
+  memberCount(spaceId: string): number {
+    return this.listMembers(spaceId).length
+  }
+
+  /**
+   * List the active template pages the actor can read, so a client offers them when creating a page.
+   * @param spaceId - containing Space.
+   * @param actorId - reader whose page access applies.
+   * @returns template pages, newest first.
+   */
+  listTemplates(spaceId: string, actorId: string): readonly Stored<PageRecord>[] {
+    return [...this.requirePages().entries()].flatMap(([id, page]) => page.spaceId === spaceId && page.template
+      && page.lifecycle === 'active' && this.pageVisible(id, page, actorId) ? [{ id, ...page }] : [])
+      .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  }
+
+  /**
+   * Re-point mount-file pages after a file or directory in a linked project was renamed or moved on disk.
+   * @param spaceId - containing Space.
+   * @param mountId - linked project the entry belongs to, or null for the Space's legacy mount.
+   * @param from - old project-relative path of the entry.
+   * @param to - new project-relative path of the entry.
+   * @returns the number of pages whose path changed; a renamed directory also moves every page below it.
+   */
+  async renameMountedPaths(spaceId: string, mountId: string | null, from: string, to: string): Promise<number> {
+    return this.exclusive('tree', async () => {
+      const moved: [string, PageRecord][] = []
+      for (const [id, page] of this.requirePages().entries()) {
+        const path = page.mountRelativePath
+        if (page.spaceId !== spaceId || page.bodyKind !== 'mount-file' || path === null
+          || this.requireRevision(page.headRevisionId).mountId !== mountId) continue
+        if (path === from) moved.push([id, { ...page, mountRelativePath: to }])
+        else if (path.startsWith(`${from}/`)) moved.push([id, { ...page, mountRelativePath: `${to}${path.slice(from.length)}` }])
+      }
+      const at = new Date().toISOString()
+      for (const [id, page] of moved) await this.requirePages().put(id, { ...page, updatedAt: at })
+      return moved.length
+    })
+  }
+
+  /**
+   * Attribute each block of a page to the principal whose revision last changed it, so a client can mark text an agent wrote.
+   * @param pageId - prose page.
+   * @param actorId - reader; the page must be readable by this principal.
+   * @returns one entry per block of the head revision; empty for a page without blocks.
+   */
+  pageBlockAuthors(pageId: string, actorId: string): readonly BlockAuthor[] {
+    this.assertPageAction(pageId, actorId, 'read')
+    const revisions: Stored<RevisionRecord>[] = []
+    for (let cursor: string | null = this.requirePage(pageId).headRevisionId; cursor !== null;) {
+      const revision: Stored<RevisionRecord> = { id: cursor, ...this.requireRevision(cursor) }
+      revisions.unshift(revision)
+      cursor = revision.predecessorId
+    }
+    return attributeBlockAuthors(revisions)
+  }
+
+  /**
+   * Ask the people who manage a page for access. The request names the page by id and carries no title, and a requester who
+   * already has the access, or asks about a page outside the Space, learns only the refusal.
+   * @param input - page, requester, wanted level and an optional note.
+   * @returns the open request; asking again returns the same request.
+   */
+  async requestPageAccess(input: {
+    readonly spaceId: string
+    readonly pageId: string
+    readonly requesterId: string
+    readonly level: AccessRequestRecord['level']
+    readonly note?: string
+  }): Promise<Stored<AccessRequestRecord>> {
+    return this.exclusive(`access-requests:${input.spaceId}`, async () => {
+      this.roleOf(input.spaceId, input.requesterId)
+      const page = this.requirePages().get(input.pageId)
+      if (page === undefined || page.spaceId !== input.spaceId || page.lifecycle !== 'active') {
+        throw new DocsStateError('access-request/not-found', 'The page is unavailable.')
+      }
+      const actions = ACCESS_LEVEL_ACTIONS[input.level]
+      if (actions.every(action => this.principalCan(input.pageId, input.requesterId, action))) {
+        throw new DocsStateError('access-request/already-readable', 'You already have this access.')
+      }
+      const table = this.requireDomain().table('access_requests')
+      const open = [...table.entries()].find(([, row]) => row.pageId === input.pageId
+        && row.requesterId === input.requesterId && row.state === 'open')
+      if (open !== undefined) return { id: open[0], ...open[1] }
+      const id = randomUUID()
+      const record: AccessRequestRecord = { spaceId: input.spaceId, pageId: input.pageId, requesterId: input.requesterId,
+        level: input.level, note: input.note ?? '', state: 'open', decidedBy: null, grantedLevel: null, decidedAt: null,
+        createdAt: new Date().toISOString() }
+      await table.put(id, record)
+      this.changed(input.spaceId, 'access-requested')
+      return { id, ...record }
+    })
+  }
+
+  /**
+   * List open access requests the actor may decide, with the page title that only deciders see.
+   * @param spaceId - containing Space.
+   * @param actorId - human who owns the Space or administers the requested page.
+   * @returns open requests, oldest first.
+   */
+  listAccessRequests(spaceId: string, actorId: string): readonly (Stored<AccessRequestRecord> & { readonly pageTitle: string })[] {
+    this.roleOf(spaceId, actorId)
+    return [...this.requireDomain().table('access_requests').entries()].flatMap(([id, row]) => {
+      const page = this.requirePages().get(row.pageId)
+      return row.spaceId === spaceId && row.state === 'open' && page?.lifecycle === 'active'
+        && this.canDecideAccess(row.pageId, actorId)
+        ? [{ id, ...row, pageTitle: page.title }] : []
+    }).toSorted((left, right) => left.createdAt.localeCompare(right.createdAt))
+  }
+
+  /**
+   * Approve or deny an open access request. Approval stores a page grant for the requester; no agent decides, and nobody
+   * decides their own request.
+   * @param input - request, deciding human, outcome and the level granted on approval (at most the requested one).
+   * @returns the closed request.
+   */
+  async decideAccessRequest(input: {
+    readonly requestId: string
+    readonly actorId: string
+    readonly decision: 'approved' | 'denied'
+    readonly level?: AccessRequestRecord['level']
+  }): Promise<Stored<AccessRequestRecord>> {
+    const table = this.requireDomain().table('access_requests')
+    const spaceId = table.get(input.requestId)?.spaceId
+    if (spaceId === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+    return this.exclusive(`access-requests:${spaceId}`, async () => {
+      const row = table.get(input.requestId)
+      if (row === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+      this.roleOf(row.spaceId, input.actorId)
+      if (input.actorId === row.requesterId || !this.canDecideAccess(row.pageId, input.actorId)) {
+        throw new DocsStateError('access-request/forbidden', 'Only a person who manages this page can decide, and not on their own request.')
+      }
+      if (row.state !== 'open') throw new DocsStateError('access-request/closed', 'The request was already decided or withdrawn.')
+      const grantedLevel = input.decision === 'approved' ? input.level ?? row.level : null
+      if (grantedLevel !== null && ACCESS_LEVEL_ACTIONS[grantedLevel].length > ACCESS_LEVEL_ACTIONS[row.level].length) {
+        throw new DocsStateError('access-request/forbidden', 'The granted access cannot exceed the requested access.')
+      }
+      if (grantedLevel !== null) await this.grantPrincipal(row.pageId, row.requesterId, ACCESS_LEVEL_ACTIONS[grantedLevel], null, null)
+      const next: AccessRequestRecord = { ...row, state: input.decision, decidedBy: input.actorId, grantedLevel,
+        decidedAt: new Date().toISOString() }
+      await table.put(input.requestId, next)
+      this.changed(row.spaceId, 'access-decided')
+      return { id: input.requestId, ...next }
+    })
+  }
+
+  /**
+   * Withdraw the requester's own open request.
+   * @param requestId - request to withdraw.
+   * @param actorId - the requester.
+   * @returns the withdrawn request.
+   */
+  async withdrawAccessRequest(requestId: string, actorId: string): Promise<Stored<AccessRequestRecord>> {
+    const table = this.requireDomain().table('access_requests')
+    const row = table.get(requestId)
+    if (row === undefined || row.requesterId !== actorId) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
+    if (row.state !== 'open') throw new DocsStateError('access-request/closed', 'The request was already decided or withdrawn.')
+    const next: AccessRequestRecord = { ...row, state: 'withdrawn', decidedAt: new Date().toISOString() }
+    await table.put(requestId, next)
+    this.changed(row.spaceId, 'access-withdrawn')
+    return { id: requestId, ...next }
+  }
+
+  /** Agents never decide; a human decides as Space owner or admin, except on another person's private draft, or as page admin. */
+  private canDecideAccess(pageId: string, actorId: string): boolean {
+    const kind = this.requirePrincipals().get(actorId)?.kind
+    if (kind === 'agent' || kind === 'automation') return false
+    const page = this.requirePage(pageId)
+    const role = this.requireMembers().get(`${page.spaceId}\0${actorId}`)?.role
+    const privateDraft = this.requirePageMeta().get(pageId)?.audience === 'private' && page.createdBy !== actorId
+    return role === 'owner' || (role === 'admin' && !privateDraft) || this.principalCan(pageId, actorId, 'admin')
   }
 
   /**
@@ -9018,6 +9235,7 @@ export default class SpaceRegistry extends Service {
       }
       if (block.type === 'reference') this.assertPageAction(block.pageId, actorId, 'read')
       if (block.type === 'synced') this.assertPageAction(block.sourcePageId, actorId, 'read')
+      if (block.type === 'databaseView') this.assertPageAction(block.databasePageId, actorId, 'read')
       if (block.type === 'agentEmbed') this.assertPageAction(this.requireAgent(block.agentId).pageId, actorId, 'comment')
       if (block.type === 'button' && block.action !== null) {
         this.assertPageAction(block.action.kind === 'start-task' ? block.action.taskPageId : block.action.pageId, actorId,
@@ -9036,7 +9254,9 @@ export default class SpaceRegistry extends Service {
       if (block.type === 'button') return block.label
       if (block.type === 'columns') return `${block.left}\n${block.right}`
       if (block.type === 'table') return block.rows.map(row => row.join(',')).join('\n')
-      if (block.type === 'synced' || block.type === 'agentEmbed' || block.type === 'divider') return block.type === 'divider' ? '---' : ''
+      if (block.type === 'synced' || block.type === 'agentEmbed' || block.type === 'divider' || block.type === 'databaseView') {
+        return block.type === 'divider' ? '---' : ''
+      }
       if (block.type === 'image' || block.type === 'file') return block.type === 'image' ? block.uri : block.title
       if (block.type === 'video') return block.uri
       if (block.type === 'callout' || block.type === 'toggle') return [block.text, this.blocksText(block.children ?? [])].filter(Boolean).join('\n')

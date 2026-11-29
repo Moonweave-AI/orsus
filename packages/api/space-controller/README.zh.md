@@ -196,6 +196,10 @@ Office 预览请求的默认超时为 90 秒，可通过配置调整。离开预
 
 解析后的引用包含可读的位置标签。代理身份和任务约定描述当前元数据，不依附所选修订。获准读取的图片头像包含内联图片链接。项目标题采用条目名或挂载根目录名。会话标题来自标题投影，关联代理身份单独提供。整个会话返回最新轮次投影中的回复或提示预览；投影不可用时返回空文本。消息引用保留精确原文。
 
+### 项目文件操作
+
+重命名或移动、删除与上传作用于已授权挂载根下的文件。重命名与删除共用该根的写锁；目标已存在或位于源内部时被拒绝。删除把条目移入系统回收站（macOS `~/.Trash`、Linux freedesktop 回收站或 `projectTrashDirectory`），不会直接 unlink。重命名发出原因为 `project-file-renamed` 的 `space/changed`，载荷含新旧路径。`trashRetentionDays`（默认 30）决定回收站页面在定期清理前保留多久。
+
 ### 配置与限制
 
 `replyTimeoutMs`、`projectListLimit`、`referenceListLimit`、`previewTimeoutMs`、`leaseDurationMs`、`externalRefreshTimeoutMs`、`projectDownloadMemoryBytes` 和 `maxInlineBytes` 配置主机超时与限制。`trashSweepIntervalMs` 控制自动保留期清理，零表示关闭定时器。启动时执行一次清理，各次清理不会重叠。清理失败会保留过期页面，并在下一次定时尝试之前报告错误。

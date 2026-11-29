@@ -135,6 +135,8 @@ const proseLeafBlock = z.discriminatedUnion('type', [
   z.object({ id, type: z.literal('heading'), level: z.union([z.literal(1), z.literal(2), z.literal(3)]), text: z.string(), textStyles }),
   z.object({ id, type: z.literal('list'), ordered: z.boolean(), text: z.string(), textStyles, indent: z.number().int().nonnegative().optional() }),
   z.object({ id, type: z.literal('code'), language: z.string().nullable(), text: z.string() }),
+  z.object({ id, type: z.literal('quote'), text: z.string(), textStyles }),
+  z.object({ id, type: z.literal('databaseView'), databasePageId: id, viewId: id.nullable().default(null) }),
   z.object({ id, type: z.literal('reference'), pageId: id }),
   z.object({ id, type: z.literal('linkedContent'), url: z.string().refine(value => value === '' || parseContentReferenceLink(value) !== null,
     'linked content requires a portable workspace reference'), label: z.string(),
@@ -492,3 +494,5 @@ export interface PageRevisionsPage {
   readonly items: readonly PageRevisionSummary[]
   readonly nextBeforeSequence: number | null
 }
+export type { AccessRequestRecord } from './access-requests.ts'
+export type { BlockAuthor } from './page-docs.ts'

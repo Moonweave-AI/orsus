@@ -67,7 +67,7 @@ import {
   useBasicTypeaheadTriggerMatch,
   SCROLL_TYPEAHEAD_OPTION_INTO_VIEW_COMMAND,
 } from '@lexical/react/LexicalTypeaheadMenuPlugin'
-import { HeadingNode, QuoteNode, $createHeadingNode, $isHeadingNode, $isQuoteNode } from '@lexical/rich-text'
+import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode, $isHeadingNode, $isQuoteNode } from '@lexical/rich-text'
 import {
   ListNode,
   ListItemNode,
@@ -395,6 +395,8 @@ function blockText(block: SpaceBlock): string {
       return `\`\`\`${block.format}\n${block.source}\n\`\`\``
     case 'divider':
       return '---'
+    case 'databaseView':
+      return `[[${block.databasePageId}]]`
   }
 }
 
@@ -566,8 +568,7 @@ function $readDocument(identity: Map<string, string>): { text: string; blocks: S
       else blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: `${'#'.repeat(Number(tag.slice(1)))} ${text}` })
     } else if ($isCodeNode(node))
       blocks.push({ id, type: 'code', text: node.getTextContent(), language: node.getLanguage() ?? null })
-    else if ($isQuoteNode(node)) blocks.push({ id, type: 'paragraph', ...$readTextStyles(node),
-      text: (inline.get(node.getKey()) ?? '').split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n') })
+    else if ($isQuoteNode(node)) blocks.push({ id, type: 'quote', ...$readTextStyles(node), text: inline.get(node.getKey()) ?? '' })
     else if ($isElementNode(node)) blocks.push({ id, type: 'paragraph', ...$readTextStyles(node), text: inline.get(node.getKey()) ?? '' })
   }
   $getRoot().getChildren().forEach(visit)
@@ -656,6 +657,7 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
       switch (block.type) {
         case 'paragraph':
         case 'heading':
+        case 'quote':
         case 'code':
         case 'list':
         case 'todo': {
@@ -672,12 +674,15 @@ function $loadDocument(text: string, blocks: readonly SpaceBlock[], protectedIds
             node = item
           } else {
             const prefix = block.type === 'heading' ? `${'#'.repeat(block.level)} ` : ''
+            // A quote is stored without its Markdown marker; the importer reads the marker back into a quote node.
+            const markdown = block.type === 'quote' ? block.text.split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n')
+              : prefix + ('text' in block ? block.text : '')
             if (block.type === 'code') {
               const code = $createCodeNode(block.language ?? undefined)
               node = code
               code.append($createTextNode(block.text))
             } else {
-              const parsed = $generateNodesFromMarkdownString(prefix + block.text, transformers, false)
+              const parsed = $generateNodesFromMarkdownString(markdown, transformers, false)
               node = parsed[0] ?? $createParagraphNode()
               // A stored paragraph may contain a multiline Markdown import. Keep every generated block.
               root.append(...parsed.slice(0, -1))
@@ -1411,7 +1416,7 @@ class CommandOption extends MenuOption {
     this.icon = icon
     this.apply = apply
     this.group = ['image', 'video', 'file', 'bookmark'].includes(key) ? 'media'
-      : ['equation', 'reference', 'synced', 'agentEmbed', 'columns', 'table', 'button', 'linkedContent', 'mermaid', 'echarts'].includes(key) ? 'advanced' : 'basic'
+      : ['equation', 'reference', 'synced', 'agentEmbed', 'columns', 'table', 'button', 'linkedContent', 'mermaid', 'echarts', 'databaseView'].includes(key) ? 'advanced' : 'basic'
     const aliases: Record<string, string> = {
       paragraph: 'text paragraph',
       h1: 'heading title h1',
@@ -1424,6 +1429,8 @@ class CommandOption extends MenuOption {
       newpage: 'new page child subpage 新建 子页面',
       database: 'new database collection 新建 数据库',
       agentEmbed: 'agent ai',
+      databaseView: 'database view table board embed',
+      quote: 'quote blockquote citation',
       synced: 'synced sync',
       equation: 'math formula equation',
       bookmark: 'web link bookmark',
@@ -1534,6 +1541,9 @@ export function SpaceDocumentInsertMenu({
     new CommandOption('todo', t('editor.todo'), <IconChecklistOutlineRegular />, () => {
       editor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined)
     }),
+    new CommandOption('quote', t('editor.quote'), textIcon, () => {
+      changeType($createQuoteNode)
+    }),
     new CommandOption('code', t('editor.code'), <IconCodeOutlineRegular />, () => {
       changeType(() => $createCodeNode())
     }),
@@ -1559,6 +1569,7 @@ export function SpaceDocumentInsertMenu({
         'columns',
         'table',
         'button',
+        'databaseView',
       ] as const
     ).map(
       type =>
@@ -1572,7 +1583,7 @@ export function SpaceDocumentInsertMenu({
         ),
     ),
   ]
-  const ordered = COMMAND_GROUPS.flatMap(group => options.filter(option => option.group === group && (!textOnly || ['paragraph', 'h1', 'h2', 'h3', 'bullet', 'number', 'todo', 'code'].includes(option.key))))
+  const ordered = COMMAND_GROUPS.flatMap(group => options.filter(option => option.group === group && (!textOnly || ['paragraph', 'h1', 'h2', 'h3', 'bullet', 'number', 'todo', 'quote', 'code'].includes(option.key))))
   const filtered = ordered.filter(
     option => query === null || option.searchTerms.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
   )
@@ -1744,12 +1755,12 @@ function BlockCommandIcon({ type }: { type: SpaceBlock['type'] }) {
     case 'file': return <IconPaperclipOutlineRegular />
     case 'agentEmbed': return <IconAgentPresetOutlineRegular />
     case 'synced': return <IconRefreshOutlineRegular />
-    case 'table': return <IconDatabaseOutlineRegular />
+    case 'table': case 'databaseView': return <IconDatabaseOutlineRegular />
     case 'columns': return <IconPanelLeftOutlineRegular />
     case 'equation': case 'diagram': return <IconDataOutlineRegular />
     case 'callout': return <IconNewChatOutlineRegular />
     case 'toggle': return <IconChevronRightOutlineRegular />
-    case 'paragraph': case 'heading': case 'list': case 'todo': case 'code': case 'divider': return <IconDeliverDocRegular />
+    case 'paragraph': case 'heading': case 'quote': case 'list': case 'todo': case 'code': case 'divider': return <IconDeliverDocRegular />
   }
 }
 function completeEmbed(block: SpaceBlock): boolean {
@@ -1782,7 +1793,8 @@ function emptyBlock(
     | 'agentEmbed'
     | 'columns'
     | 'table'
-    | 'button',
+    | 'button'
+    | 'databaseView',
 ): SpaceBlock {
   const id = randomUUID()
   switch (type) {
@@ -1818,6 +1830,8 @@ function emptyBlock(
       }
     case 'button':
       return { id, type, label: '', action: null }
+    case 'databaseView':
+      return { id, type, databasePageId: '', viewId: null }
   }
 }
 

@@ -5,7 +5,7 @@
 
 import type { SpaceRecordRunReview } from '@moonweaveai/dsh-api-space-controller/types'
 import type { DirectoryRunRefusalCopy } from './run-refusal.ts'
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectCreateRequest, SpaceProjectRenameRequest, SpaceProjectRenamedValue, SpaceProjectTrashedValue, SpaceProjectUploadRequest, SpaceProjectPathRequest, SpaceProjectSavedValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { ProjectLinkRefusal } from './project-links.ts'
 import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree/types'
@@ -203,6 +203,9 @@ export interface SpaceApi {
     expectedDigest: string
   }, signal: AbortSignal) => AsyncIterable<SpaceProjectDownloadFrame>
   createProjectFile: (request: SpaceProjectCreateRequest) => Promise<RemoteResult<SpaceProjectSavedValue>>
+  renameProjectPath: (request: SpaceProjectRenameRequest) => Promise<RemoteResult<SpaceProjectRenamedValue>>
+  deleteProjectPath: (request: SpaceProjectPathRequest) => Promise<RemoteResult<SpaceProjectTrashedValue>>
+  uploadProjectFile: (request: SpaceProjectUploadRequest) => Promise<RemoteResult<SpaceProjectSavedValue>>
   saveProject: (request: {
     spaceId: string
     mountId: string | null

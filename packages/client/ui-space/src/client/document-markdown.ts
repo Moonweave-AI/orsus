@@ -21,6 +21,8 @@ function blockMarkdown(block: SpaceBlock): string {
     case 'equation': return `$$\n${block.text}\n$$`
     case 'table': return serializeMarkdownTable(block.rows)
     case 'divider': return '---'
+    case 'quote': return block.text.split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n')
+    case 'databaseView': return `[[${block.databasePageId}]]`
     case 'callout': return [block.text, documentMarkdown(block.children ?? [])].filter(Boolean)
       .join('\n\n').split('\n').map(line => line === '' ? '>' : `> ${line}`).join('\n')
     case 'toggle': return [block.text, documentMarkdown(block.children ?? [])].filter(Boolean).join('\n\n')

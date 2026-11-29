@@ -300,8 +300,13 @@ async function entryIdentity(path: string): Promise<{ id: string; directory: boo
   return { id: `${info.dev}:${info.ino}`, directory: info.isDirectory() }
 }
 
-// lstat reports a link as a non-directory, so a linked root or parent is refused even when it stays inside.
-async function parentChain(target: ProjectCreateTarget): Promise<string> {
+/**
+ * Directory identities from the project root to the target's parent. A linked root or parent is refused, because lstat
+ * reports a link as a non-directory.
+ * @param target - admitted target from {@link projectCreateTarget}.
+ * @returns one string that changes when any directory on the path is replaced.
+ */
+export async function parentChain(target: ProjectCreateTarget): Promise<string> {
   const identities: string[] = []
   let path = target.root
   for (const name of ['', ...target.parents]) {
