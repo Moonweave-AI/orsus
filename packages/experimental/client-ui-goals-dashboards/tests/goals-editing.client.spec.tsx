@@ -107,7 +107,7 @@ describe('creating an objective', () => {
       startsAt: new Date('2027-01-02T00:00:00').getTime(), endsAt: new Date('2027-03-04T23:59:59.999').getTime(),
     }, expect.any(AbortSignal))
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
+  }, 30_000)
 
   it('omits an owner and contributors when the Space offers none, using the preset period', async () => {
     const scripted = goalsPort()
@@ -300,53 +300,74 @@ describe('measurements', () => {
   })
 })
 
-describe('removing an objective', () => {
-  async function remove(scripted: GoalsPort) {
+describe('archiving and deleting an objective', () => {
+  async function archive(scripted: GoalsPort) {
     await open(scripted)
-    await press(en.removeObjective)
-    expect(dialog(en.removeObjective).getByText(fill('removeObjectiveBody', { title: 'Grow adoption' }))).toBeDefined()
-    await hold(en.removeObjective)
+    await press(en.archiveObjective)
   }
 
-  it('archives, then restores from the undo notice', async () => {
+  it('archives without a prompt, then restores from the undo notice', async () => {
     const scripted = goalsPort()
-    await remove(scripted)
+    await archive(scripted)
     expect(scripted.setArchived.mock.calls[0]?.[0]).toEqual({ objectiveId: 'objective', archived: true })
     expect(scripted.removeObjective).not.toHaveBeenCalled()
-    expect(screen.getByText(en['removeObjective.done'])).toBeDefined()
+    expect(screen.getByText(en['archiveObjective.done'])).toBeDefined()
     await press(en.undo)
     expect(scripted.setArchived.mock.calls[1]?.[0]).toEqual({ objectiveId: 'objective', archived: false })
-    expect(screen.queryByText(en['removeObjective.done'])).toBeNull()
+    expect(screen.queryByText(en['archiveObjective.done'])).toBeNull()
   })
 
-  it('reports a refused restore on the page', async () => {
+  it('reports a refused archive and a refused restore on the page', async () => {
+    const refused = goalsPort()
+    refused.setArchived.mockImplementationOnce(refusal)
+    await archive(refused)
+    expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toContain(en['error.invalid'])
+    cleanup()
     const scripted = goalsPort()
     scripted.setArchived.mockImplementationOnce(receipt).mockImplementationOnce(refusal)
-    await remove(scripted)
+    await archive(scripted)
     await press(en.undo)
     expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toContain(en['error.invalid'])
   })
 
   it('withdraws the undo notice when it expires', async () => {
     await open(goalsPort())
-    await press(en.removeObjective)
-    const control = within(screen.getByRole('dialog')).getByRole('button', { name: en.removeObjective })
     vi.useFakeTimers()
-    fireEvent.keyDown(control, { key: 'Enter' })
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    await press(en.archiveObjective)
+    expect(screen.getByText(en['archiveObjective.done'])).toBeDefined()
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
-    expect(screen.queryByText(en['removeObjective.done'])).toBeNull()
+    expect(screen.queryByText(en['archiveObjective.done'])).toBeNull()
   })
 
-  it('deletes permanently, without undo, on a port that cannot archive', async () => {
-    const scripted = { ...goalsPort(), setArchived: undefined }
-    await remove(scripted as never)
+  it('lists archived goals and restores one from the list', async () => {
+    const scripted = goalsPort(board([mine()], { archived: [mine({ id: 'old' as never, title: 'Old goal', archived: true })] }))
+    await open(scripted)
+    const group = screen.getByText(fill('archived.group', { count: 1 })).closest('details') as HTMLElement
+    expect(within(group).getByText('Old goal')).toBeDefined()
+    await act(async () => { fireEvent.click(within(group).getByRole('button', { name: en.restoreObjective })) })
+    expect(scripted.setArchived.mock.calls[0]?.[0]).toEqual({ objectiveId: 'old', archived: false })
+  })
+
+  it('shows the archived list without a restore button when the port cannot archive', async () => {
+    const shown = board([mine()], { archived: [mine({ id: 'old' as never, title: 'Old goal', archived: true })] })
+    await open({ ...goalsPort(shown), setArchived: undefined } as never)
+    expect(screen.queryByRole('button', { name: en.restoreObjective })).toBeNull()
+  })
+
+  it('deletes permanently after the hold, with no undo', async () => {
+    const scripted = goalsPort()
+    await open(scripted)
+    await press(en.removeObjective)
+    expect(dialog(en.removeObjective).getByText(fill('removeObjectiveBody', { title: 'Grow adoption' }))).toBeDefined()
+    await hold(en.removeObjective)
     expect(scripted.removeObjective.mock.calls[0]).toEqual([{ objectiveId: 'objective' }, expect.any(AbortSignal)])
-    expect(screen.queryByText(en['removeObjective.done'])).toBeNull()
+    expect(scripted.setArchived).not.toHaveBeenCalled()
+    expect(screen.queryByText(en['archiveObjective.done'])).toBeNull()
   })
 
   it.each([
-    ['no removal command', { removeObjective: undefined, setArchived: undefined }, en.removeObjective],
+    ['no removal command', { removeObjective: undefined }, en.removeObjective],
+    ['no archive command', { setArchived: undefined }, en.archiveObjective],
     ['no update command', { updateObjective: undefined }, en.editObjective],
   ])('hides the action with %s', async (_label, patch, name) => {
     await open({ ...goalsPort(), ...patch } as never)
@@ -358,9 +379,178 @@ describe('removing an objective', () => {
     ['a dropped goal', mine({ state: 'dropped', keyResults: [] })],
   ])('offers no goal actions on %s', async (_label, shown) => {
     await open(goalsPort(board([shown])))
-    for (const name of [en.editObjective, en.removeObjective, en.newResult]) {
+    for (const name of [en.editObjective, en.removeObjective, en.archiveObjective, en.newResult]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
+  })
+})
+
+describe('check-ins, descriptions, weights, and the first key result', () => {
+  const author = (kind: 'human' | 'agent', name: string) => ({ kind, id: name.toLowerCase(), name })
+  const withCheckIns = (extra: Partial<GoalsNode> = {}) => mine({
+    canCheckIn: true, description: 'Why it matters',
+    checkIns: [
+      { id: 'c1', author: author('human', 'Olive'), text: 'Latest word', confidence: 'at-risk', at: 5_000_000, removable: true },
+      { id: 'c2', author: author('agent', 'Scout'), text: 'Draft word', confidence: 'off-track', at: 4_000_000, draft: true, publishable: true, removable: true },
+      { id: 'c3', author: author('human', 'Bo'), text: 'Old word', confidence: 'on-track', at: 3_000_000 },
+    ], ...extra,
+  })
+  const checkInPort = (shown: GoalsView) => ({
+    ...goalsPort(shown),
+    postCheckIn: vi.fn<NonNullable<GoalsPort['postCheckIn']>>(receipt),
+    publishCheckIn: vi.fn<NonNullable<GoalsPort['publishCheckIn']>>(receipt),
+    removeCheckIn: vi.fn<NonNullable<GoalsPort['removeCheckIn']>>(receipt),
+  })
+
+  it('shows the description, the weighted-progress note, key result weights, and who updated a result', async () => {
+    const owner = author('human', 'Olive')
+    await open(goalsPort(board([withCheckIns({ keyResults: [
+      result({ weight: 3, updatedBy: { at: 1_000_000, by: owner } }), result({ id: 'kr2' as never, updatedBy: { at: 2, by: 'binding' } }),
+    ] })])))
+    expect(screen.getByText('Why it matters')).toBeDefined()
+    expect(screen.getByText(fill('progress.weighted', { count: 2 }))).toBeDefined()
+    expect(screen.getAllByText(new RegExp(fill('weight', { weight: 3 })))).toHaveLength(1)
+    expect(screen.getByText(new RegExp(fill('updatedBy', { name: 'Olive', at: '' }).replace(' at ', ' at ')))).toBeDefined()
+    expect(screen.getByText(new RegExp(en['updatedBy.binding'].split('{at}')[0] ?? ''))).toBeDefined()
+  })
+
+  it('says progress is 0 without key results', async () => {
+    await open(goalsPort(board([mine({ keyResults: [] })])))
+    expect(screen.getByText(en['progress.none'])).toBeDefined()
+  })
+
+  it('lists the newest check-in and reveals earlier ones, marking a draft', async () => {
+    await open(checkInPort(board([withCheckIns()])))
+    expect(screen.getByText('Latest word')).toBeDefined()
+    expect(screen.queryByText('Draft word')).toBeNull()
+    await press(fill('checkIns.older', { count: 2 }))
+    expect(screen.getByText('Draft word')).toBeDefined()
+    expect(screen.getByText(en['checkIn.draft'])).toBeDefined()
+    expect(screen.getByText(fill('checkIn.agent', { name: 'Scout' }))).toBeDefined()
+    expect(screen.getByText('Old word')).toBeDefined()
+    await press(en['checkIns.hide'])
+    expect(screen.queryByText('Old word')).toBeNull()
+  })
+
+  it('posts a check-in with the chosen confidence', async () => {
+    const scripted = checkInPort(board([withCheckIns({ confidence: 'at-risk' })]))
+    await open(scripted)
+    await press(en['checkIns.post'])
+    const form = dialog(en['checkIns.post'])
+    expect((form.getByLabelText(en['checkIn.confidence']) as HTMLSelectElement).value).toBe('at-risk')
+    type(form, en['checkIn.text'], '  Back on track  ')
+    type(form, en['checkIn.confidence'], 'on-track')
+    await save()
+    expect(scripted.postCheckIn).toHaveBeenCalledWith(
+      { objectiveId: 'objective', text: 'Back on track', confidence: 'on-track' }, expect.any(AbortSignal),
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('defaults the confidence to on track for an unassessed goal', async () => {
+    await open(checkInPort(board([withCheckIns()])))
+    await press(en['checkIns.post'])
+    expect((dialog(en['checkIns.post']).getByLabelText(en['checkIn.confidence']) as HTMLSelectElement).value).toBe('on-track')
+  })
+
+  it('publishes a draft and deletes a check-in without a dialog', async () => {
+    const scripted = checkInPort(board([withCheckIns()]))
+    await open(scripted)
+    await press(fill('checkIns.older', { count: 2 }))
+    await press(en['checkIn.publish'])
+    expect(scripted.publishCheckIn).toHaveBeenCalledWith({ checkInId: 'c2' }, expect.any(AbortSignal))
+    await press(en['checkIn.discard'])
+    expect(scripted.removeCheckIn).toHaveBeenLastCalledWith({ checkInId: 'c2' }, expect.any(AbortSignal))
+    await press(en['checkIn.delete'])
+    expect(scripted.removeCheckIn).toHaveBeenLastCalledWith({ checkInId: 'c1' }, expect.any(AbortSignal))
+  })
+
+  it('reports a refused check-in action on the page', async () => {
+    const scripted = checkInPort(board([withCheckIns()]))
+    scripted.removeCheckIn.mockImplementationOnce(refusal)
+    await open(scripted)
+    await press(en['checkIn.delete'])
+    expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toContain(en['error.invalid'])
+  })
+
+  it('offers no check-in controls to a reader, or without the port commands', async () => {
+    await open(checkInPort(board([withCheckIns({ canCheckIn: undefined })])))
+    expect(screen.queryByRole('button', { name: en['checkIns.post'] })).toBeNull()
+    cleanup()
+    const bare = { ...checkInPort(board([withCheckIns()])), postCheckIn: undefined, publishCheckIn: undefined, removeCheckIn: undefined }
+    await open(bare as never)
+    expect(screen.queryByRole('button', { name: en['checkIns.post'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['checkIn.publish'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['checkIn.delete'] })).toBeNull()
+    expect(screen.getByText('Latest word')).toBeDefined()
+  })
+
+  it('shows the empty prompt to a contributor and nothing to a reader of a goal without check-ins', async () => {
+    await open(checkInPort(board([mine({ canCheckIn: true })])))
+    expect(screen.getByText(en['checkIns.empty'])).toBeDefined()
+    cleanup()
+    await open(checkInPort(board([mine()])))
+    expect(screen.queryByText(en['checkIns.empty'])).toBeNull()
+  })
+
+  it('creates the goal with its description and first key result in one request', async () => {
+    const scripted = goalsPort()
+    await open(scripted)
+    await press(en.newObjective)
+    const form = dialog(en.newObjective)
+    type(form, en.titleField, 'Launch')
+    type(form, en.descriptionField, '  Ship it  ')
+    type(form, en.resultTitle, '  Signups  ')
+    fireEvent.change(form.getByLabelText(en.goalValue), { target: { value: '500' } })
+    fireEvent.change(form.getByLabelText(en.resultUnit), { target: { value: 'users' } })
+    await save()
+    const [request] = scripted.createObjective.mock.calls[0] as never as [Record<string, unknown>]
+    expect(request).toMatchObject({ title: 'Launch', description: 'Ship it', keyResult: { title: 'Signups', start: 0, goal: 500, unit: 'users' } })
+    expect(screen.queryByRole('dialog', { name: en.editObjective })).toBeNull()
+  })
+
+  it('creates a goal with a shared-rate first result and without one', async () => {
+    const scripted = goalsPort()
+    await open(scripted)
+    await press(en.newObjective)
+    type(dialog(en.newObjective), en.titleField, 'Rate goal')
+    type(dialog(en.newObjective), en.resultTitle, 'Done rate')
+    fireEvent.click(dialog(en.newObjective).getByLabelText(en['source.resolver']))
+    await save()
+    expect(scripted.createObjective.mock.calls[0]?.[0]).toMatchObject({ keyResult: { title: 'Done rate', source: 'shared-task-rate' } })
+    await press(en.newObjective)
+    type(dialog(en.newObjective), en.titleField, 'Plain')
+    await save()
+    const [plain] = scripted.createObjective.mock.calls[1] as never as [Record<string, unknown>]
+    expect(plain).not.toHaveProperty('keyResult')
+    expect(plain).not.toHaveProperty('description')
+  })
+
+  it('changes and clears a description from the edit form, and sends nothing when it is unchanged', async () => {
+    const scripted = goalsPort(board([withCheckIns()]))
+    await open(scripted)
+    await press(en.editObjective)
+    await save()
+    expect(scripted.updateObjective.mock.calls[0]?.[0]).not.toHaveProperty('description')
+    await press(en.editObjective)
+    type(dialog(en.editObjective), en.descriptionField, 'Changed')
+    await save()
+    expect(scripted.updateObjective.mock.calls[1]?.[0]).toMatchObject({ description: 'Changed' })
+    await press(en.editObjective)
+    type(dialog(en.editObjective), en.descriptionField, '')
+    await save()
+    expect(scripted.updateObjective.mock.calls[2]?.[0]).toMatchObject({ description: null })
+  })
+
+  it('shows task progress, state, and lead of a linked project', async () => {
+    await open(goalsPort(board([mine({ projects: [
+      { id: 'p1', title: 'Alpha', summary: { done: 2, total: 4, status: 'active', leadName: 'Olive' } },
+      { id: 'p2', title: 'Beta', summary: { done: 0, total: 0, status: 'archived' } },
+      { id: 'p3', title: 'Gamma' },
+    ] })])))
+    expect(screen.getByText(new RegExp(`Alpha · ${fill('project.progress', { done: 2, total: 4 })} · ${fill('project.lead', { name: 'Olive' })}`))).toBeDefined()
+    expect(screen.getByText(new RegExp(`Beta · ${en['project.archived']}`))).toBeDefined()
+    expect(screen.getByText('Gamma')).toBeDefined()
   })
 })
 

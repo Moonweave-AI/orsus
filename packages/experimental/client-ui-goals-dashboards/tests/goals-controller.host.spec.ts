@@ -1,7 +1,7 @@
 /** Space isolation, data minimization, cancellation, and Host plugin lifecycle. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ObjectiveBindingResolver, ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
+import type { KeyResultView, Objective, ObjectiveBindingResolver, ObjectiveCheckIn, ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
 import { Config, GoalsController } from '../src/goals/controller.ts'
 import { hostNode } from './support.host.ts'
 
@@ -32,9 +32,17 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   const createKeyResult = vi.fn(async () => ({ id: 'result-1' }))
   const updateObjective = vi.fn(async (id: string) => ({ id }))
   const removeObjective = vi.fn(async () => undefined)
+  const checkIns = vi.fn((): ObjectiveCheckIn[] => [])
+  const checkIn = vi.fn((): ObjectiveCheckIn | undefined => undefined)
+  const postCheckIn = vi.fn(async () => ({ id: 'check-1' }))
+  const publishCheckIn = vi.fn(async () => ({ id: 'check-1' }))
+  const removeCheckIn = vi.fn(async () => undefined)
+  const objectives = vi.fn((): Objective[] => [])
+  const progress = vi.fn(() => 0.25)
+  const keyResults = vi.fn(() => [] as KeyResultView[])
   ctx.provide('objectives', {
     registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
-    updateObjective, removeObjective,
+    updateObjective, removeObjective, checkIns, checkIn, postCheckIn, publishCheckIn, removeCheckIn, objectives, progress, keyResults,
   } as never)
   const pages = [
     { id: 'beta', title: 'Beta', kind: 'organization', organizationRole: 'project', lifecycle: 'active', spaceId: 'space' },
@@ -51,12 +59,17 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
     getPage: (id: string) => pages.find(page => page.id === id),
     assertPageAction: (id: string) => {
       if (id === 'secret') throw Object.assign(new Error('forbidden'), { name: 'SpaceStateError' })
+    },
+    projectOverview: (id: string) => {
+      if (id === 'beta') return { status: 'active', leadPersonId: 'ada', taskCounts: { total: 5, cancelled: 1, completed: 2 } }
+      if (id === 'alpha') return { status: 'archived', leadPersonId: null, taskCounts: { total: 0, cancelled: 0, completed: 0 } }
+      throw Object.assign(new Error('no workstream'), { name: 'SpaceStateError' })
     } } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
   return {
     ctx, controller, verifiedSpaceMember, registerResolver, refresh, tree, objective, keyResult, recordValue,
     createObjective, createKeyResult,
-    updateObjective, removeObjective,
+    updateObjective, removeObjective, checkIns, checkIn, postCheckIn, publishCheckIn, removeCheckIn, objectives, progress, keyResults,
   }
 }
 
@@ -224,7 +237,7 @@ describe('Goals linked projects', () => {
     }] })
     const view = await controller.getTree(signal())
     expect(view.projectChoices).toEqual([{ id: 'alpha', title: 'Alpha' }, { id: 'beta', title: 'Beta' }])
-    expect(view.roots[0]?.projects).toEqual([{ id: 'beta', title: 'Beta' }])
+    expect(view.roots[0]?.projects).toEqual([{ id: 'beta', title: 'Beta', summary: { done: 2, total: 4, status: 'active' } }])
     expect(view.summary).toMatchObject({ active: 1, progress: 0.5 })
   })
 
@@ -378,5 +391,249 @@ describe('Goals participants', () => {
     }) as never)
     await expect(controller.updateObjective({ objectiveId: root.objective.id, participants: [retired] }, signal()))
       .rejects.toMatchObject({ code: 'goals/invalid' })
+  })
+})
+
+describe('Goals check-ins', () => {
+  const ada = { kind: 'human', principal: 'ada' } as const
+  const scout = { kind: 'agent', resident: 'scout' } as const
+  const open = (extra: Partial<Objective> = {}): Objective => ({
+    ...hostNode().objective, owner: ada, state: 'active', participants: [scout, { kind: 'human', principal: 'bo' }], ...extra,
+  }) as Objective
+  const row = (id: string, author: ObjectiveCheckIn['author'], draft = false): ObjectiveCheckIn => ({
+    id: id as never, objectiveId: hostNode().objective.id, author, text: `text ${id}`, confidence: 'at-risk', at: 5,
+    ...(draft ? { draft: true as const } : {}),
+  })
+
+  it('shows contributors every check-in with who may delete or publish it and hides drafts from readers', async () => {
+    const root = hostNode()
+    const base = { ...root, objective: open() }
+    const rows = [row('mine', ada), row('agent', scout), row('draft', scout, true)]
+    const owner = fixture({ roots: [base] })
+    owner.checkIns.mockReturnValue(rows)
+    const node = (await owner.controller.getTree(signal())).roots[0]
+    expect(node).toMatchObject({ canCheckIn: true })
+    expect(node?.checkIns.map(({ id, removable, publishable, draft }) => ({ id, removable, publishable, draft }))).toEqual([
+      { id: 'mine', removable: true }, { id: 'agent', removable: true }, { id: 'draft', removable: true, publishable: true, draft: true },
+    ].map(entry => ({ removable: undefined, publishable: undefined, draft: undefined, ...entry })))
+    expect(node?.checkIns[1]?.author).toMatchObject({ kind: 'agent', id: 'scout', name: 'Scout' })
+
+    const guest = fixture({ role: 'guest', roots: [base] })
+    guest.checkIns.mockReturnValue(rows)
+    const hidden = (await guest.controller.getTree(signal())).roots[0]
+    expect(hidden).not.toHaveProperty('canCheckIn')
+    expect(hidden?.checkIns.map(item => item.id)).toEqual(['mine', 'agent'])
+    expect(hidden?.checkIns.some(item => item.removable === true)).toBe(false)
+  })
+
+  it('lets a participant who is not the owner delete only their own check-in', async () => {
+    const bo = { kind: 'human', principal: 'bo' } as const
+    const root = hostNode()
+    const view = fixture({ roots: [{ ...root, objective: open({ owner: bo, participants: [ada] }) }] })
+    view.checkIns.mockReturnValue([row('mine', ada), row('theirs', bo)])
+    const checkIns = (await view.controller.getTree(signal())).roots[0]?.checkIns
+    expect(checkIns?.map(item => item.removable === true)).toEqual([true, false])
+  })
+
+  it('lists the viewer archived goals with their key results and no children', async () => {
+    const root = hostNode()
+    const archived = open({ archived: true })
+    const view = fixture()
+    view.objectives.mockReturnValue([archived, open({ id: 'other' as never, archived: true, owner: { kind: 'human', principal: 'bo' } }), open()])
+    view.keyResults.mockReturnValue(root.keyResults)
+    const result = await view.controller.getTree(signal())
+    expect(result.archived).toHaveLength(1)
+    expect(result.archived[0]).toMatchObject({ id: archived.id, archived: true, progress: 0.25, children: [] })
+    expect(result.archived[0]).not.toHaveProperty('canCheckIn')
+    expect(result.archived[0]?.keyResults[0]).not.toHaveProperty('checkIn')
+    const reader = fixture({ role: 'guest' })
+    expect((await reader.controller.getTree(signal())).archived).toEqual([])
+  })
+
+  it('names the member and the time of the last change of a result', async () => {
+    const root = hostNode()
+    const kr = { ...root.keyResults[0]!, lastChange: { at: 9, by: scout } }
+    const view = fixture({ roots: [{ ...root, keyResults: [kr] }] })
+    const result = (await view.controller.getTree(signal())).roots[0]?.keyResults[0]
+    expect(result).toMatchObject({ weight: 1, updatedBy: { at: 9, by: { kind: 'agent', id: 'scout', name: 'Scout' } } })
+  })
+
+  it('posts as the verified member after trimming and checking the objective, and refuses everyone else', async () => {
+    const { controller, objective, postCheckIn } = fixture()
+    const current = open()
+    objective.mockReturnValue(current)
+    postCheckIn.mockImplementation((async (_input: unknown, _actor: unknown, authorize: (row: Objective) => void) => {
+      authorize(current)
+      return { id: 'check-1' }
+    }) as never)
+    await expect(controller.postCheckIn({ objectiveId: current.id, text: '  On it  ', confidence: 'on-track' }, signal()))
+      .resolves.toEqual({ id: 'check-1' })
+    expect(postCheckIn).toHaveBeenCalledWith(
+      { objectiveId: current.id, text: 'On it', confidence: 'on-track' }, ada, expect.any(Function),
+    )
+    for (const request of [
+      undefined, { objectiveId: ' ', text: 't', confidence: 'on-track' }, { objectiveId: current.id, text: '  ', confidence: 'on-track' },
+      { objectiveId: current.id, text: 'x'.repeat(1001), confidence: 'on-track' }, { objectiveId: current.id, text: 't', confidence: 'fine' },
+      { objectiveId: current.id, text: 7, confidence: 'on-track' },
+    ]) {
+      await expect(controller.postCheckIn(request as never, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    }
+    for (const stranger of [open({ owner: { kind: 'human', principal: 'bo' }, participants: [] }), open({ archived: true }), open({ state: 'achieved' }),
+      open({ owner: { kind: 'circle', circle: 'c' } as never, participants: [] })]) {
+      objective.mockReturnValue(stranger)
+      await expect(controller.postCheckIn({ objectiveId: current.id, text: 't', confidence: 'on-track' }, signal()))
+        .rejects.toMatchObject({ code: 'goals/forbidden' })
+    }
+    objective.mockReturnValue(undefined)
+    await expect(controller.postCheckIn({ objectiveId: current.id, text: 't', confidence: 'on-track' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/forbidden' })
+  })
+
+  it('lets a participant post and rechecks the member inside the write', async () => {
+    const { controller, objective, postCheckIn, verifiedSpaceMember } = fixture()
+    const current = open({ owner: { kind: 'human', principal: 'bo' }, participants: [ada] })
+    objective.mockReturnValue(current)
+    postCheckIn.mockImplementation((async (_input: unknown, _actor: unknown, authorize: (row: Objective) => void) => {
+      verifiedSpaceMember.mockReturnValue({ spaceId: 'space', principalId: 'bo' })
+      authorize(current)
+      return { id: 'check-1' }
+    }) as never)
+    await expect(controller.postCheckIn({ objectiveId: current.id, text: 't', confidence: 'on-track' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/forbidden' })
+  })
+
+  it('publishes a draft through the contributor check and maps a vanished check-in to forbidden', async () => {
+    const { controller, objective, checkIn, publishCheckIn } = fixture()
+    const current = open()
+    objective.mockReturnValue(current)
+    checkIn.mockReturnValue(row('draft', scout, true))
+    publishCheckIn.mockImplementation((async (_id: unknown, authorize: (row: Objective) => void) => {
+      authorize(current)
+      return { id: 'draft' }
+    }) as never)
+    await expect(controller.publishCheckIn({ checkInId: 'draft' }, signal())).resolves.toEqual({ id: 'draft' })
+    await expect(controller.publishCheckIn({ checkInId: ' ' }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    await expect(controller.publishCheckIn(undefined as never, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    checkIn.mockReturnValue(undefined)
+    await expect(controller.publishCheckIn({ checkInId: 'draft' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    checkIn.mockReturnValue(row('draft', scout, true))
+    const { CheckInNotFound } = await import('@moonweaveai/dsh-experimental-objectives')
+    publishCheckIn.mockRejectedValueOnce(new CheckInNotFound('draft' as never))
+    await expect(controller.publishCheckIn({ checkInId: 'draft' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+  })
+
+  it('removes a check-in for its author or the owner and refuses a member who is neither', async () => {
+    const { controller, objective, checkIn, removeCheckIn } = fixture()
+    const current = open()
+    objective.mockReturnValue(current)
+    removeCheckIn.mockImplementation((async (_id: unknown, _actor: unknown, authorize: (row: Objective) => void) => {
+      authorize(current)
+    }) as never)
+    checkIn.mockReturnValue(row('mine', ada))
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).resolves.toEqual({ id: 'mine' })
+    expect(removeCheckIn).toHaveBeenCalledWith('mine', ada, expect.any(Function))
+    checkIn.mockReturnValue(row('agent', scout))
+    await expect(controller.removeCheckIn({ checkInId: 'agent' }, signal())).resolves.toEqual({ id: 'agent' })
+    const bo = { kind: 'human', principal: 'bo' } as const
+    objective.mockReturnValue(open({ owner: bo }))
+    await expect(controller.removeCheckIn({ checkInId: 'agent' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    objective.mockReturnValue(open({ archived: true }))
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    checkIn.mockReturnValue(undefined)
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    await expect(controller.removeCheckIn({ checkInId: ' ' }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    await expect(controller.removeCheckIn(undefined as never, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+  })
+
+  it('rechecks authorship inside the write and maps service denials to forbidden', async () => {
+    const { controller, objective, checkIn, removeCheckIn, verifiedSpaceMember } = fixture()
+    const current = open()
+    objective.mockReturnValue(current)
+    checkIn.mockReturnValue(row('mine', ada))
+    removeCheckIn.mockImplementation((async (_id: unknown, _actor: unknown, authorize: (row: Objective) => void) => {
+      verifiedSpaceMember.mockReturnValue({ spaceId: 'space', principalId: 'bo' })
+      authorize(current)
+    }) as never)
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    verifiedSpaceMember.mockReturnValue({ spaceId: 'space', principalId: 'ada' })
+    removeCheckIn.mockReset()
+    const { CheckInNotFound, ObjectivesAuthorityDenied } = await import('@moonweaveai/dsh-experimental-objectives')
+    removeCheckIn.mockRejectedValueOnce(new ObjectivesAuthorityDenied('check-in', 'mine'))
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    removeCheckIn.mockRejectedValueOnce(new CheckInNotFound('mine' as never))
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    verifiedSpaceMember.mockReturnValue({ spaceId: 'space', principalId: 'ada' })
+    removeCheckIn.mockRejectedValueOnce(new Error('storage down'))
+    await expect(controller.removeCheckIn({ checkInId: 'mine' }, signal())).rejects.toThrow('storage down')
+  })
+})
+
+describe('Goals description and one-request create', () => {
+  const period = { startsAt: 1, endsAt: 10 }
+
+  it('stores a trimmed description on create and replaces or clears it on update', async () => {
+    const { controller, createObjective, objective, updateObjective } = fixture()
+    await controller.createObjective({ title: 'Goal', ...period, description: '  Why  ' }, signal())
+    expect(createObjective).toHaveBeenCalledWith(expect.objectContaining({ description: 'Why' }))
+    const current = { ...hostNode().objective, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const }
+    objective.mockReturnValue(current)
+    await controller.updateObjective({ objectiveId: current.id, description: 'New' }, signal())
+    expect(updateObjective).toHaveBeenLastCalledWith(current.id, { description: 'New' }, expect.any(Function))
+    await controller.updateObjective({ objectiveId: current.id, description: null }, signal())
+    expect(updateObjective).toHaveBeenLastCalledWith(current.id, { description: null }, expect.any(Function))
+    for (const description of ['x'.repeat(2001), 7]) {
+      await expect(controller.createObjective({ title: 'Goal', ...period, description: description as never }, signal()))
+        .rejects.toMatchObject({ code: 'goals/invalid' })
+      await expect(controller.updateObjective({ objectiveId: current.id, description: description as never }, signal()))
+        .rejects.toMatchObject({ code: 'goals/invalid' })
+    }
+  })
+
+  it('creates the goal and its first key result in one request', async () => {
+    const { controller, createKeyResult, objective, refresh } = fixture()
+    const current = { ...hostNode().objective, id: 'new-1' as never, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const }
+    objective.mockReturnValue(current)
+    await expect(controller.createObjective({ title: 'Goal', ...period, keyResult: { title: ' Signups ', start: 0, goal: 50, unit: ' users ' } }, signal()))
+      .resolves.toEqual({ id: 'new-1' })
+    expect(createKeyResult).toHaveBeenCalledWith(
+      { objectiveId: 'new-1', title: 'Signups', target: { kind: 'number', start: 0, goal: 50, unit: 'users' } }, expect.anything(), expect.any(Function),
+    )
+    await controller.createObjective({ title: 'Goal', ...period, keyResult: { title: 'Rate', source: 'shared-task-rate' } }, signal())
+    expect(refresh).toHaveBeenCalledWith('result-1')
+  })
+
+  it('refuses an invalid first key result before creating anything and withdraws the goal when its creation fails', async () => {
+    const { controller, createObjective, createKeyResult, objective, removeObjective } = fixture()
+    for (const keyResult of [null, { title: ' ', start: 0, goal: 1 }, { title: 'k', start: 1, goal: 1 }, { title: 'k', source: 'other', start: 0, goal: 1 }]) {
+      await expect(controller.createObjective({ title: 'Goal', ...period, keyResult: keyResult as never }, signal()))
+        .rejects.toMatchObject({ code: 'goals/invalid' })
+    }
+    expect(createObjective).not.toHaveBeenCalled()
+    const current = { ...hostNode().objective, id: 'new-1' as never, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const }
+    objective.mockReturnValue(current)
+    createKeyResult.mockRejectedValueOnce(new Error('storage down'))
+    await expect(controller.createObjective({ title: 'Goal', ...period, keyResult: { title: 'k', start: 0, goal: 1 } }, signal()))
+      .rejects.toThrow('storage down')
+    expect(removeObjective).toHaveBeenCalledWith('new-1')
+  })
+})
+
+describe('Goals delete', () => {
+  it('deletes the key results before the goal and refuses a goal with sub-goals', async () => {
+    const { controller, objective, objectives, keyResults, removeObjective, ctx } = fixture()
+    const root = hostNode()
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
+    keyResults.mockReturnValue(root.keyResults)
+    const removeKeyResult = vi.fn(async () => undefined)
+    Object.assign(ctx.objectives, { removeKeyResult })
+    await expect(controller.removeObjective({ objectiveId: root.objective.id }, signal())).resolves.toEqual({ id: root.objective.id })
+    expect(removeKeyResult).toHaveBeenCalledWith('kr', { kind: 'human', principal: 'ada' }, expect.any(Function))
+    expect(removeKeyResult.mock.invocationCallOrder[0]).toBeLessThan(removeObjective.mock.invocationCallOrder[0]!)
+    removeKeyResult.mockClear()
+    removeObjective.mockClear()
+    objectives.mockReturnValue([{ ...root.objective, id: 'sub' as never, parent: root.objective.id } as Objective])
+    await expect(controller.removeObjective({ objectiveId: root.objective.id }, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    expect(removeKeyResult).not.toHaveBeenCalled()
+    expect(removeObjective).not.toHaveBeenCalled()
   })
 })

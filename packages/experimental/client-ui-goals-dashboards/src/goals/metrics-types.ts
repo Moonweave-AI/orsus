@@ -38,7 +38,7 @@ export interface WorkMetricsDueTask {
 export interface WorkMetrics {
   /** Epoch milliseconds when the counts were read. */
   readonly generatedAt: number
-  /** Open approval, draft, requisition, and proposal inbox items that wait for the member and are not deferred. */
+  /** Open approval, draft, requisition, proposal, and question inbox items that wait for the member and are not deferred. */
   readonly pendingDecisions: number
   /** Overdue and upcoming open tasks the member can read. */
   readonly due: WorkMetricsDue

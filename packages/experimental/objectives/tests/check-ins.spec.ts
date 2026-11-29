@@ -21,6 +21,8 @@ describe('goal-level check-ins', () => {
     await h.clock.advance(MINUTE)
     const later = await h.objectives.postCheckIn({ objectiveId: o.id, text: 'Back', confidence: 'on-track' }, alice)
     expect(h.objectives.checkIns(o.id).map(row => row.id)).toEqual([later.id, posted.id])
+    expect(h.objectives.checkIn(posted.id)).toEqual(posted)
+    expect(h.objectives.checkIn(CheckInId('missing'))).toBeUndefined()
     expect(h.objectives.objective(o.id)?.confidence).toBe('on-track')
   })
 

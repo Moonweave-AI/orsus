@@ -48,6 +48,7 @@ kind: "package-reference"
 | `maxKeyResultsPerObjective` | 20 | 一个目标最多可拥有的关键结果数。 |
 | `maxParticipantsPerObjective` | 50 | 一个目标最多可列出的参与者数，1 到 500。 |
 | `maxProjectsPerObjective` | 20 | 单个目标最多可关联的项目数，范围 1 到 200。 |
+| `maxCheckInsPerObjective` | 200 | 单个目标最多可保存的检查点数（含草稿），范围 1 到 1000。 |
 | `maxHistory` | 200 | 每个关键结果保留的历史点数上限，最旧的先丢弃。 |
 
 ### 使用服务
@@ -59,6 +60,7 @@ kind: "package-reference"
 | `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | 管理目标树。删除只作用于没有子目标且没有关键结果的目标。 |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | 管理关键结果。读取结果包含计算出的 `progress`。 |
 | `recordValue` | 记录手工关键结果的取值。已绑定的关键结果会以 `key-result-bound` 拒绝。 |
+| `postCheckIn` / `publishCheckIn` / `removeCheckIn` / `checkIn` / `checkIns` | 目标级检查点：作者、文字、当时评估的信心和时间。 |
 | `progress` / `tree` | 读取目标的进度，或读取带进度与关键结果的嵌套树。 |
 | `registerResolver(kind, resolver)` | 注册 `task-rate` 或 `record-aggregate` 绑定的解析器，返回注销函数。每种类型只能有一个解析器。 |
 | `refresh` / `refreshAll` / `notifyChanged` | 重新计算一个关键结果、全部已绑定关键结果，或受某个来源或范围变化影响的关键结果。 |
@@ -67,7 +69,7 @@ kind: "package-reference"
 
 解析器返回 `{ value, sampledAt }`，来源已消失时返回 `{ missing: true }`，对空集合求比率时返回 `{ denominator: 0 }`。本包不依赖任何 Space 或 project-graph 包；由适配器提供解析器，并在匹配的记录变化时调用 `notifyChanged({ kind: 'source', source })` 或 `notifyChanged({ kind: 'scope', scope })`。
 
-`participants` 列出负责人之外的贡献者。服务会去掉重复项和负责人，不保存空列表，并拒绝超过 `maxParticipantsPerObjective` 的列表；更新会替换整个列表。服务不检查参与者是否仍是成员，成员资格规则由调用方执行。`projects` 列出目标关联的 Space 项目页面。服务会去掉重复项，不保存空列表，并拒绝超过 `maxProjectsPerObjective` 的列表；更新会替换整个列表。本包不依赖 Space，因此不检查页面是否存在或是否为项目，由调用方校验 id。负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
+`participants` 列出负责人之外的贡献者。服务会去掉重复项和负责人，不保存空列表，并拒绝超过 `maxParticipantsPerObjective` 的列表；更新会替换整个列表。服务不检查参与者是否仍是成员，成员资格规则由调用方执行。`projects` 列出目标关联的 Space 项目页面。服务会去掉重复项，不保存空列表，并拒绝超过 `maxProjectsPerObjective` 的列表；更新会替换整个列表。本包不依赖 Space，因此不检查页面是否存在或是否为项目，由调用方校验 id。目标级检查点是成员写下的状态说明。发布一条检查点时，同一事务会把目标的信心设为该检查点评估的信心。草稿（智能体写下、等待成员确认的检查点）在 `publishCheckIn` 应用其信心之前不改变任何内容。`removeCheckIn` 删除已发布的检查点或丢弃草稿，信心保持不变；智能体不能删除人写的检查点。删除目标会一并删除它的检查点。`checkIns` 按时间从新到旧列出。`description` 保存最多 2000 个字符的自由文本；空白或 `null` 的描述不会被保存。每个关键结果视图带有 `lastChange`：写入其最新值的成员或绑定，或最后一次编辑其定义的成员，以及时间。负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -100,7 +102,7 @@ kind: "package-reference"
 
 ### 存储
 
-`objective` 域包含 `objectives`、`key_results` 和 `north_stars`。使用单个域可使删除与重新绑定保持原子性。服务既不读取也不写入 `north_stars`；该表仍保留声明，因为 JSON 存储后端按已声明的表重写整个域，删除声明会抹掉早期版本保存的行。
+`objective` 域包含 `objectives`、`key_results`、`check_ins` 和 `north_stars`。早于 `check_ins` 与 `description` 写入的存储可原样打开（该表初始为空，字段可选），因此域版本保持为 1；更早的发布在重写该存储单元时会丢弃 `check_ins`。使用单个域可使删除与重新绑定保持原子性。服务既不读取也不写入 `north_stars`；该表仍保留声明，因为 JSON 存储后端按已声明的表重写整个域，删除声明会抹掉早期版本保存的行。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

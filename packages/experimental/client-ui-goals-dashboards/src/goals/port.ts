@@ -1,8 +1,8 @@
 /** Browser view of the authenticated Goals Remote namespace. */
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
-  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCreateRequest, GoalsMutationReceipt,
-  GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCheckInTarget, GoalsCreateRequest, GoalsMutationReceipt,
+  GoalsPostCheckInRequest, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
 /** Browser port for the configured Space's objectives. */
@@ -62,4 +62,25 @@ export interface GoalsPort {
    * @returns The updated key result ID or a failure.
    */
   checkIn?(request: GoalsCheckInRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
+  /**
+   * Post a goal-level check-in as the active member and apply its confidence to the objective.
+   * @param request - objective, text, and the confidence assessed.
+   * @param signal - cancels an obsolete request.
+   * @returns the new check-in ID or a failure.
+   */
+  postCheckIn?(request: GoalsPostCheckInRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
+  /**
+   * Publish an agent's draft check-in and apply its confidence.
+   * @param request - the draft to publish.
+   * @param signal - cancels an obsolete request.
+   * @returns the published check-in ID or a failure.
+   */
+  publishCheckIn?(request: GoalsCheckInTarget, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
+  /**
+   * Delete a check-in or discard a draft. Confidence stays as the last published check-in left it.
+   * @param request - the check-in to remove.
+   * @param signal - cancels an obsolete request.
+   * @returns the removed check-in ID or a failure.
+   */
+  removeCheckIn?(request: GoalsCheckInTarget, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
 }

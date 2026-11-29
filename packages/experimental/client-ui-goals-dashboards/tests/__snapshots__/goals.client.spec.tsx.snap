@@ -352,7 +352,7 @@ exports[`Goals reading > records the localized target tree output without browse
                       Adoption
                     </h3>
                     <p>
-                      50 / 100 people
+                      50 / 100 people · Weight 1
                     </p>
                   </div>
                   <div
@@ -371,6 +371,11 @@ exports[`Goals reading > records the localized target tree output without browse
                       </span>
                     </div>
                   </div>
+                  <p
+                    class="updated"
+                  >
+                    Updated automatically at 12/31/1969, 4:00:00 PM
+                  </p>
                   <details
                     class="history"
                   >
@@ -392,7 +397,7 @@ exports[`Goals reading > records the localized target tree output without browse
                       Revenue
                     </h3>
                     <p>
-                      50 / 100 USD
+                      50 / 100 USD · Weight 1
                     </p>
                   </div>
                   <div
@@ -411,6 +416,11 @@ exports[`Goals reading > records the localized target tree output without browse
                       </span>
                     </div>
                   </div>
+                  <p
+                    class="updated"
+                  >
+                    Updated automatically at 12/31/1969, 4:00:00 PM
+                  </p>
                   <details
                     class="history"
                   >
@@ -432,7 +442,7 @@ exports[`Goals reading > records the localized target tree output without browse
                       Launch
                     </h3>
                     <p>
-                      Complete
+                      Complete · Weight 1
                     </p>
                   </div>
                   <div
@@ -451,6 +461,11 @@ exports[`Goals reading > records the localized target tree output without browse
                       </span>
                     </div>
                   </div>
+                  <p
+                    class="updated"
+                  >
+                    Updated automatically at 12/31/1969, 4:00:00 PM
+                  </p>
                   <details
                     class="history"
                   >
@@ -472,7 +487,7 @@ exports[`Goals reading > records the localized target tree output without browse
                       Tasks
                     </h3>
                     <p>
-                      50%
+                      50% · Weight 1
                     </p>
                   </div>
                   <div
@@ -491,6 +506,11 @@ exports[`Goals reading > records the localized target tree output without browse
                       </span>
                     </div>
                   </div>
+                  <p
+                    class="updated"
+                  >
+                    Updated automatically at 12/31/1969, 4:00:00 PM
+                  </p>
                   <details
                     class="history"
                   >
@@ -503,6 +523,11 @@ exports[`Goals reading > records the localized target tree output without browse
                   </details>
                 </li>
               </ul>
+              <p
+                class="weighted"
+              >
+                Weighted by the weights of 4 key results
+              </p>
             </div>
           </details>
         </li>

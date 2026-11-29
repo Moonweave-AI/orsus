@@ -410,6 +410,12 @@ export interface ObjectivesService {
    */
   removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>
   /**
+   * Read one check-in.
+   * @param id - check-in id.
+   * @returns the check-in, or `undefined`.
+   */
+  checkIn(id: CheckInId): ObjectiveCheckIn | undefined
+  /**
    * List the check-ins of an objective, newest first.
    * @param objectiveId - objective id.
    * @returns published and draft check-ins.

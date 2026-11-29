@@ -316,6 +316,12 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
+  checkIn(id: CheckInId): ObjectiveCheckIn | undefined {
+    this.assertOpen()
+    return this.domain.table('check_ins').get(id)
+  }
+
+  /** @inheritDoc */
   checkIns(objectiveId: ObjectiveId): readonly ObjectiveCheckIn[] {
     this.assertOpen()
     if (this.domain.table('objectives').get(objectiveId) === undefined) throw new ObjectiveNotFound(objectiveId)
