@@ -9,6 +9,7 @@ import { memberPanel } from '../src/client/member-panel.ts'
 import { en, zh } from '../src/home/locales.ts'
 import { formatAgo, formatDay, formatDueDay, formatTime } from '../src/home/model.ts'
 import type { HomePort } from '../src/home/port.ts'
+import type { HomeView } from '../src/home/types.ts'
 import { GENERATED_AT, due, internal, ok, port, unauthenticated, view } from './support.client.ts'
 
 const fill = (key: keyof typeof en, values: Record<string, string | number>): string =>
@@ -128,6 +129,11 @@ describe('reading', () => {
   })
 })
 
+const withoutBrief = (patch: Partial<HomeView>): HomeView => {
+  const { brief: _brief, ...rest } = view(patch)
+  return rest
+}
+
 describe('since you left', () => {
   const hourAgo = GENERATED_AT - 3_600_000
   const visit = vi.fn(async () => ok({ at: GENERATED_AT }))
@@ -160,7 +166,7 @@ describe('since you left', () => {
         { id: 'r2', taskId: 't2', title: 'Review the plan', outcome: 'failed' as const, endedAt: hourAgo },
       ],
     }
-    const mine = port({ getToday: async () => ok(view({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0, brief: undefined })) })
+    const mine = port({ getToday: async () => ok(withoutBrief({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0 })) })
     render(<Home port={mine} t={makeTranslate(en)} openTaskPeek={openTaskPeek} />)
     const card = (await screen.findByText(en['away.dismiss'])).closest('section')!
     expect(within(card).getByText(fill('away.runs.finished', { count: 2 }))).toBeTruthy()
@@ -177,7 +183,7 @@ describe('since you left', () => {
         { id: 'r2', taskId: 't2', title: 'Review the plan', outcome: 'failed' as const, endedAt: hourAgo },
       ],
     }
-    await open(port({ getToday: async () => ok(view({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0, brief: undefined })) }))
+    await open(port({ getToday: async () => ok(withoutBrief({ lastVisitAt: away.since, away, awaiting: [], awaitingTotal: 0 })) }))
     expect(screen.getByText(fill('away.run.finished', { title: 'Send the report' }))).toBeTruthy()
     expect(screen.getByText(fill('away.run.failed', { title: 'Review the plan' }))).toBeTruthy()
     expect(screen.getByText(fill('away.runs.failed', { count: 2 }))).toBeTruthy()

@@ -735,11 +735,11 @@ describe('task changes from a row menu', () => {
   function registry() {
     return {
       getPage: vi.fn(() => page()),
-      updatePage: vi.fn(() => Promise.resolve(page())),
+      updatePage: vi.fn((..._args: unknown[]) => Promise.resolve(page())),
       assignTask: vi.fn(() => Promise.resolve({})),
       advanceHumanTask: vi.fn(() => Promise.resolve(page())),
-      trashPage: vi.fn(() => Promise.resolve(page())),
-      untrashPage: vi.fn(() => Promise.resolve(page())),
+      trashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
+      untrashPage: vi.fn((_id: string, _preconditions?: { authorize: () => void }) => Promise.resolve(page())),
     }
   }
 
@@ -815,9 +815,9 @@ describe('task changes from a row menu', () => {
   it('stops a write whose member changed or whose request was cancelled', async () => {
     const mine = registry()
     const { controller } = await fixture({ registry: mine })
-    mine.trashPage.mockImplementation(async (_id: string, preconditions: { authorize: () => void }) => {
+    mine.trashPage.mockImplementation(async (_id: string, preconditions?: { authorize: () => void }) => {
       vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: OTHER } as never)
-      preconditions.authorize()
+      preconditions?.authorize()
       return page()
     })
     await expect(controller.updateTask({ id: 't1', change: { kind: 'trash' } }, signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })

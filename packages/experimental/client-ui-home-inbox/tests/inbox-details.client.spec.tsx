@@ -153,7 +153,7 @@ describe('search beyond the loaded rows', () => {
 describe('wake and expiry times', () => {
   it('shows when a snoozed row wakes and when an open row stops being valid', async () => {
     const items = [
-      row({ id: 'w', title: 'Wake later', section: 'later', snoozedUntil: GENERATED_AT + 3_600_000, expiresAt: undefined }),
+      row({ id: 'w', title: 'Wake later', section: 'later', snoozedUntil: GENERATED_AT + 3_600_000 }),
       row({ id: 'v', title: 'Valid for now', expiresAt: GENERATED_AT + 7_200_000 }),
     ]
     render(<InboxUnderTest port={scripted(items)} t={makeTranslate(en)} />)
