@@ -267,6 +267,7 @@
       "@moonweaveai/dsh-plugin-manager/registry": ["./packages/boot/plugin-manager/src/registry.ts"],
       "@moonweaveai/dsh-plugin-manager/operations": ["./packages/boot/plugin-manager/src/operations.ts"],
       "@moonweaveai/dsh-plugin-manager/tools": ["./packages/boot/plugin-manager/src/tools.ts"],
+      "@moonweaveai/dsh-plugin-manager/signature": ["./packages/boot/plugin-manager/src/signature.ts"],
       "@moonweaveai/dsh-plugin-market/types": ["./packages/boot/plugin-market/src/types.ts"],
       "@moonweaveai/dsh-plugin-market/tools": ["./packages/boot/plugin-market/src/tools.ts"],
       "@moonweaveai/dsh-tool-cordis/host": ["./packages/extensions/tool-cordis/src/host.ts"],

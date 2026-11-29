@@ -138,8 +138,9 @@ describe('mcp Remote', () => {
     const config = { serverName: 'local', transport: 'stdio' as const, command: 'node', args: ['server.js'] }
     expect(await ctx.mcpController.addServer(config)).toMatchObject({ name: 'local', entryId: 'mcp-local', removable: true })
     expect(added).toEqual([{ id: 'mcp-local', name: '@moonweaveai/dsh-mcp-client', config }])
-    await expect(ctx.mcpController.addServer(config)).rejects.toMatchObject({ code: 'mcp/rejected', message: expect.stringContaining('already configured') })
+    await expect(ctx.mcpController.addServer(config)).rejects.toMatchObject({ code: 'mcp/rejected', message: expect.stringContaining('already configured') as string })
     await ctx.mcpController.removeServer('local')
+    // oxlint-disable-next-line typescript/unbound-method -- a vi.fn() spy has no `this`
     expect(ctx.get('configEditor')?.removeEntry).toHaveBeenCalledWith('mcp-local')
   })
 
@@ -156,7 +157,7 @@ describe('mcp Remote', () => {
     await expect(ctx.mcpController.addServer(config)).rejects.toMatchObject({ code: 'mcp/rejected', message: 'failed to start' })
     await expect(ctx.mcpController.addServer({ transport: 'stdio' })).rejects.toMatchObject({ code: 'mcp/rejected' })
     expect(await ctx.mcpController.addServer(config)).toEqual({ name: 'local', oauth: false, removable: false })
-    await expect(ctx.mcpController.removeServer('ghost')).rejects.toMatchObject({ code: 'mcp/rejected', message: expect.stringContaining('no entry') })
+    await expect(ctx.mcpController.removeServer('ghost')).rejects.toMatchObject({ code: 'mcp/rejected', message: expect.stringContaining('no entry') as string })
   })
 
   it('names the missing services', async () => {

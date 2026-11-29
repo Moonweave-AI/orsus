@@ -3,8 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Input, Modal, StateDot, Tag, type StateDotState, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { McpServerView } from '@moonweaveai/dsh-api-remotes/client'
-import { BLANK_DRAFT, draftConfig, draftIssue, type ConnectorDraft, type DraftIssue } from './connectors-draft.ts'
-import type { ConnectorsFace, DraftTest } from './connectors-store.ts'
+import { BLANK_DRAFT, draftConfig, draftIssue, fill, type ConnectorDraft, type DraftIssue } from './connectors-draft.ts'
+import type { ConnectorsFace, ConnectorsState, DraftTest } from './connectors-store.ts'
 import type { ConnectorsLocaleKey } from './connectors-locales.ts'
 import css from './ConnectorsSection.module.css'
 
@@ -12,6 +12,9 @@ import css from './ConnectorsSection.module.css'
 export type ConnectorsSectionProps = PropsRuntime<'plugins.tab'> & PropsLocale<'pluginConnectors'> & InjectFace<ConnectorsFace>
 
 type Translate = ConnectorsSectionProps['t']
+
+/** The injected actions, without the reactive source the renderer binds as a hook. */
+type Actions = Omit<ConnectorsFace, 'hooks'>
 
 const STATUS: Record<NonNullable<McpServerView['connection']>['status'], { dot: StateDotState; tone: TagTone; key: ConnectorsLocaleKey }> = {
   connecting: { dot: 'ongoing', tone: 'neutral', key: 'statusConnecting' },
@@ -24,15 +27,11 @@ const ISSUE_KEYS: Record<DraftIssue, ConnectorsLocaleKey> = {
   name: 'issueName', command: 'issueCommand', url: 'issueUrl', redirect: 'issueRedirect',
 }
 
-function fill(text: string, values: Readonly<Record<string, string | number>>): string {
-  return text.replace(/\{(\w+)\}/gu, (whole, name: string) => String(values[name] ?? whole))
-}
-
 /** One server's connection, sign-in and result line, with its actions. */
 function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
   readonly server: McpServerView
-  readonly face: ConnectorsFace
-  readonly state: ReturnType<ConnectorsSectionProps['useConnectors']>
+  readonly face: Actions
+  readonly state: ConnectorsState
   readonly t: Translate
   readonly confirm: (kind: 'remove' | 'revoke', server: string) => void
   readonly awaiting: boolean
@@ -90,7 +89,7 @@ function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
 /** Inline step after the authorization page opened: paste the address the browser was sent to. */
 function CallbackStep({ name, face, t, url, onDone }: {
   readonly name: string
-  readonly face: ConnectorsFace
+  readonly face: Actions
   readonly t: Translate
   readonly url: string
   readonly onDone: () => void
@@ -120,7 +119,7 @@ function CallbackStep({ name, face, t, url, onDone }: {
 }
 
 /** The add-local-server dialog: fields, a test connection, and the add. */
-function AddDialog({ face, t, onClose }: { readonly face: ConnectorsFace; readonly t: Translate; readonly onClose: () => void }): ReactNode {
+function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: Translate; readonly onClose: () => void }): ReactNode {
   const [draft, setDraft] = useState<ConnectorDraft>(BLANK_DRAFT)
   const [testing, setTesting] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -238,7 +237,7 @@ function AddDialog({ face, t, onClose }: { readonly face: ConnectorsFace; readon
  */
 export function ConnectorsSection(props: ConnectorsSectionProps): ReactNode {
   const { t } = props
-  const face: ConnectorsFace = props
+  const face: Actions = props
   const state = props.useConnectors(snapshot => snapshot)
   const [adding, setAdding] = useState(false)
   const [confirming, setConfirming] = useState<{ kind: 'remove' | 'revoke'; server: string } | undefined>(undefined)

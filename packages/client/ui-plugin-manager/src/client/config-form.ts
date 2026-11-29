@@ -22,7 +22,14 @@ export interface ConfigField {
 
 interface Node {
   readonly type?: string
-  readonly meta?: { readonly hidden?: unknown; readonly description?: unknown; readonly required?: unknown; readonly role?: unknown; readonly min?: unknown; readonly max?: unknown }
+  readonly meta?: {
+    readonly hidden?: unknown
+    readonly description?: unknown
+    readonly required?: unknown
+    readonly role?: unknown
+    readonly min?: unknown
+    readonly max?: unknown
+  }
   readonly dict?: Readonly<Record<string, number>>
   readonly inner?: number
   readonly list?: readonly number[]
@@ -109,7 +116,7 @@ export function valueText(field: ConfigField, value: JsonValue | undefined): str
   if (value === undefined || value === null) return ''
   if (field.kind === 'lines') return Array.isArray(value) ? value.map(String).join('\n') : ''
   if (field.kind === 'json') return JSON.stringify(value, null, 2)
-  return String(value)
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
 
 /** What typed text becomes: a value to store, or the reason it is not one. */

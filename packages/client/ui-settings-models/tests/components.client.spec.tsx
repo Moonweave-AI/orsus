@@ -209,6 +209,11 @@ function scriptedFace(overrides: {
         { provider: 'plain', displayName: 'plain', settingsNs: 'llm-plain', settingsPath: ['profiles', 'plain'], active: false },
       ].map(({ active: _active, ...entry }) => entry)))),
       discoverModels: vi.fn(() => Promise.resolve(remoteOk([]))),
+      probeProvider: vi.fn((_provider: string) => Promise.resolve(remoteOk({ ok: true as const, modelCount: 3, durationMs: 12 }))),
+      testKey: vi.fn(() => Promise.resolve(remoteOk({ ok: true as const, modelCount: 2, durationMs: 7 }))),
+      removalImpact: vi.fn((provider: string) => Promise.resolve(remoteOk({
+        provider, users: [{ kind: 'agent', id: 'a1', label: 'Atlas' }], fallbackProvider: 'cantilune-official',
+      }))),
     },
     settings: {
       describe: vi.fn(() => Promise.resolve(remoteOk({ writable: true, hasDocument: false, namespaces: wireNamespaces() }))),
@@ -2528,4 +2533,82 @@ it('waits for a ready catalog before opening the editor from the add-key action'
   } finally {
     snapshot.mockRestore()
   }
+})
+
+describe('connection checks and removal impact', () => {
+  const openaiRow = () => screen.getByRole('button', { name: openaiCopy(en.checkConnectionFor) })
+
+  it('reports a reachable route with its model count and latency', async () => {
+    const { face } = await mountSection()
+    fireEvent.click(openaiRow())
+    expect((await screen.findByRole('status')).textContent).toBe(
+      en.probePassed.replace('{count}', '3').replace('{ms}', '12'))
+    expect(face.llm.probeProvider).toHaveBeenCalledWith('openai')
+  })
+
+  it('shows the failure a route reports and a refused probe', async () => {
+    const scripted = scriptedFace()
+    scripted.face.llm.probeProvider
+      .mockResolvedValueOnce(remoteOk({ ok: false as const, error: 'HTTP 401', durationMs: 5 }) as never)
+      .mockResolvedValueOnce(remoteFail('no route', 'gateway/internal') as never)
+    await mountFace(scripted)
+    fireEvent.click(openaiRow())
+    expect((await screen.findByRole('alert')).textContent).toBe(en.probeFailed.replace('{error}', 'HTTP 401'))
+    fireEvent.click(openaiRow())
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.probeFailed.replace('{error}', 'no route')) })
+  })
+
+  it('previews who falls back before a provider is deleted', async () => {
+    await mountSection()
+    fireEvent.click(screen.getByRole('button', { name: openaiCopy(en.removeProvider) }))
+    const dialog = screen.getByRole('dialog', { name: openaiCopy(en.deleteTitle) })
+    expect(dialog.textContent).toContain(en.impactLoading)
+    await waitFor(() => { expect(dialog.textContent).toContain('Atlas (agent)') })
+    expect(dialog.textContent).toContain(en.impactFallback.replace('{provider}', 'cantilune-official'))
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+  })
+
+  it('states when nothing uses the provider, when nothing can replace it, and when the preview is refused', async () => {
+    const scripted = scriptedFace()
+    scripted.face.llm.removalImpact
+      .mockResolvedValueOnce(remoteOk({ provider: 'openai', users: [], fallbackProvider: null }) as never)
+      .mockResolvedValueOnce(remoteOk({ provider: 'openai', users: [{ kind: 'default-model', id: 'd', label: 'Default' }], fallbackProvider: null }) as never)
+      .mockResolvedValueOnce(remoteFail('no preview', 'gateway/internal') as never)
+    await mountFace(scripted)
+    const open = (): HTMLElement => {
+      fireEvent.click(screen.getByRole('button', { name: openaiCopy(en.removeProvider) }))
+      return screen.getByRole('dialog', { name: openaiCopy(en.deleteTitle) })
+    }
+    let dialog = open()
+    await waitFor(() => { expect(dialog.textContent).toContain(en.impactNone) })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    dialog = open()
+    await waitFor(() => { expect(dialog.textContent).toContain(en.impactNoFallback) })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    dialog = open()
+    await waitFor(() => { expect(dialog.textContent).toContain(en.impactFailed.replace('{error}', 'no preview')) })
+  })
+
+  it('tests the Cantilune endpoint with the typed key through the non-persisting key test', async () => {
+    const scripted = scriptedFace()
+    scripted.face.llm.testKey
+      .mockResolvedValueOnce(remoteOk({ ok: true as const, modelCount: 2, durationMs: 7 }))
+      .mockResolvedValueOnce(remoteOk({ ok: false as const, error: 'bad key', durationMs: 1 }) as never)
+      .mockResolvedValueOnce(remoteFail('offline', 'gateway/internal') as never)
+    const { controller } = await mountFace(scripted)
+    cleanup()
+    render(<ModelsSection controller={controller} useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(scripted.face)} schema={settingsSchema} t={t} fullPage renderSlot={() => null} />)
+    fireEvent.click(screen.getByRole('button', { name: cantiluneCopy(en.editProvider) }))
+    fireEvent.change(await screen.findByLabelText(en.keyInput), { target: { value: 'sk-typed-key-123' } })
+    const test = screen.getByRole('button', { name: en.testConnection })
+    fireEvent.click(test)
+    expect((await screen.findByRole('status')).textContent).toBe(en.keyTestPassed.replace('{count}', '2').replace('{ms}', '7'))
+    expect(scripted.face.llm.testKey).toHaveBeenCalledWith('llm-cantilune', expect.objectContaining({ apiKey: 'sk-typed-key-123' }))
+    expect(scripted.set).not.toHaveBeenCalled()
+    fireEvent.click(test)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.keyTestFailed.replace('{error}', 'bad key')) })
+    fireEvent.click(test)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.keyTestFailed.replace('{error}', 'offline')) })
+  })
 })

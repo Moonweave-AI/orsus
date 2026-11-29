@@ -184,7 +184,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const [keyDraft, setKeyDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
-  const [connection, setConnection] = useState<{ connected: true; count: number; ms: number } | { connected: false; message: string } | null>(null)
+  const [connection, setConnection] = useState<
+    { connected: true; count: number; ms: number } | { connected: false; message: string } | null
+  >(null)
   const { onBusyChange } = props
   useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
   const [failure, setFailure] = useState<string | undefined>(undefined)

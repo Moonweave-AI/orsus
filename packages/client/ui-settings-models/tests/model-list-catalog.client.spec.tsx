@@ -14,6 +14,9 @@ function operations(discoverModels: ModelsOperations['discoverModels']) {
     storeCredential: vi.fn<ModelsOperations['storeCredential']>(),
     removeCredential: vi.fn<ModelsOperations['removeCredential']>(),
     writeSettings: vi.fn<ModelsOperations['writeSettings']>(),
+    probeProvider: vi.fn<ModelsOperations['probeProvider']>(),
+    testKey: vi.fn<ModelsOperations['testKey']>(),
+    removalImpact: vi.fn<ModelsOperations['removalImpact']>(),
   } satisfies ModelsOperations
 }
 

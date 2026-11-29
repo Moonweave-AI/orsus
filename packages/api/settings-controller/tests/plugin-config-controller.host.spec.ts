@@ -23,7 +23,7 @@ describe('pluginConfig Remote', () => {
     const { controller } = await boot()
     const view = controller.describe('first')
     expect(view).toMatchObject({ id: 'first', inherited: { ordinary: 'fixed' }, overriddenByHigherLayer: [], profileOwned: false })
-    expect(view.schema).toMatchObject({ uid: expect.any(Number) })
+    expect(view.schema).toMatchObject({ uid: expect.any(Number) as number })
     expect(JSON.stringify(view)).not.toContain('private')
     expect(view.secrets).toContainEqual({ path: ['token'], set: true })
     expect(() => controller.describe('missing')).toThrow('No active configuration entry')
@@ -51,6 +51,7 @@ describe('pluginConfig Remote', () => {
       describe: () => ({
         entry, schema: undefined, inherited: { a: 1 }, override: {}, effective: { a: 1 }, overriddenByHigherLayer: [], profileOwned: true,
       }),
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- exercises a non-Error rejection
       edit: () => Promise.reject('plain failure'),
     } as never)
     expect(ctx.pluginConfigController.list()).toEqual([{ id: 'bare', name: 'bare-plugin', hasSchema: false }])

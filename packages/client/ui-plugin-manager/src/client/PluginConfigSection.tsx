@@ -4,18 +4,18 @@ import { Button, Input, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { PluginConfigView } from '@moonweaveai/dsh-api-remotes/client'
+import { fill } from './connectors-draft.ts'
 import { configFields, parseField, valueText, type ConfigField } from './config-form.ts'
-import type { ConfigPageFace } from './config-store.ts'
+import type { ConfigPageFace as FullFace } from './config-store.ts'
 import css from './ConnectorsSection.module.css'
 
 /** Props of the configuration section. */
-export type PluginConfigSectionProps = PropsRuntime<'plugins.detail.section'> & PropsLocale<'pluginConnectors'> & InjectFace<ConfigPageFace>
+export type PluginConfigSectionProps = PropsRuntime<'plugins.detail.section'> & PropsLocale<'pluginConnectors'> & InjectFace<FullFace>
 
 type Translate = PluginConfigSectionProps['t']
 
-function fill(text: string, values: Readonly<Record<string, string>>): string {
-  return text.replace(/\{(\w+)\}/gu, (whole, name: string) => values[name] ?? whole)
-}
+/** The injected actions, without the reactive source the renderer binds as a hook. */
+type ConfigPageFace = Omit<FullFace, 'hooks'>
 
 /** One field's control, its layer note, and its issue. */
 function FieldRow({ field, view, draft, reset, onEdit, onReset, t }: {
@@ -92,7 +92,7 @@ function ConfigForm({ view, state, face, t }: {
   const fields = useMemo(() => configFields(view.schema, view.effective), [view.schema, view.effective])
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
   const [resets, setResets] = useState<ReadonlySet<string>>(new Set())
-  const parsedDrafts = fields.flatMap(field => {
+  const parsedDrafts = fields.flatMap((field) => {
     const draft = drafts[field.key]
     return draft === undefined ? [] : [[field, parseField(field, draft)] as const]
   })

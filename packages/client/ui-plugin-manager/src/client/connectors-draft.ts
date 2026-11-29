@@ -89,3 +89,13 @@ export function parseOAuthCallback(text: string): OAuthCallback | undefined {
   const iss = params.get('iss')
   return { code, state, ...iss === null || iss === '' ? {} : { iss } }
 }
+
+/**
+ * Fill `{name}` placeholders of a localized sentence.
+ * @param text - sentence with `{name}` placeholders.
+ * @param values - replacement per placeholder; an unknown placeholder stays as written.
+ * @returns the filled sentence.
+ */
+export function fill(text: string, values: Readonly<Record<string, string | number>>): string {
+  return text.replace(/\{(\w+)\}/gu, (whole, name: string) => String(values[name] ?? whole))
+}

@@ -78,7 +78,7 @@ export interface McpServerView {
 export type McpTestView =
   | {
     readonly ok: true
-    readonly tools: readonly { readonly name: string; readonly description?: string }[]
+    readonly tools: readonly { readonly name: string; readonly description?: string | undefined }[]
     readonly protocolEra: string
     readonly durationMs: number
   }

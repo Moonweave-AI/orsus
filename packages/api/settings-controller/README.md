@@ -29,6 +29,8 @@ Mount this package as a Loader entry in a profile that serves browser configurat
 
 `settings.describe()` returns deployment facts and every namespace under `redactSecrets: true`. `settings.update`, `settings.replace`, and `settings.mutate` expose the settings service's three write operations and return the namespace's new redacted view; stale writes use `settings-conflict` and other provider refusals use `settings-rejected`.
 
+The owner-only `mcp` Remote lists MCP servers with connection state and tool count, tests a draft configuration, reconnects, runs the OAuth sign-in (`oauthBegin`, `oauthComplete`, `oauthStatus`, `oauthRevoke`), and adds or removes a local server through `configEditor`. The owner-only `pluginConfig` Remote lists profile entries and edits one entry's layer; `describe` returns the schema, the inherited, override, and effective values, the keys a higher layer overrides, and `secrets` as `{path, set}` without values. Members are refused with `mcp/forbidden` or `plugin-config/forbidden`, and neither namespace is on the restricted-peer allowlist.
+
 `settings.openSettingsDocument()` prepares the provider-owned document and opens it with the native text editor; it accepts no browser-supplied filesystem target.
 
 -----
