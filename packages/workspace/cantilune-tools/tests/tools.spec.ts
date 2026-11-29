@@ -509,4 +509,32 @@ describe('Cantilune semantic native tools', () => {
     expect(applied.isError).toBe(false)
     expect(failed).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'ledger down' }), expect.objectContaining({ outcome: 'applied' }))
   })
+
+  it('refuses a never operation before schema validation and the service, and logs the refusal with its origin', async () => {
+    const rows: OperationAuditEntry[] = []
+    const failed = vi.fn()
+    const test = await setup(undefined, false, { record: (entry) => { rows.push(entry); return Promise.resolve() }, failed })
+    const result = await test.run('canti_team_apply', { spaceId: 'space-1', action: 'grant_permissions', requestId: 'escalate' })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('canti_team_apply.grant_permissions is never allowed to an agent.')
+    expect(test.execution.teamApply).not.toHaveBeenCalled()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ operation: 'canti_team_apply.grant_permissions', kind: 'never', outcome: 'refused',
+      origin: { kind: 'session-tool-call', toolCallId: 'native-cantilune-call' } })
+    expect(failed).not.toHaveBeenCalled()
+    await test.run('canti_task_query', { view: 'list', spaceId: 'space-1' })
+    expect(rows).toHaveLength(1)
+  })
+
+  it('refuses a never operation without a ledger, reports a refusal row that could not be written, and ignores other Agents', async () => {
+    const bare = await setup()
+    expect((await bare.run('canti_space_apply', { action: 'spend', requestId: 'r' })).isError).toBe(true)
+    const failed = vi.fn()
+    const test = await setup(undefined, false, { record: () => Promise.reject(new Error('ledger down')), failed })
+    expect((await test.run('canti_space_apply', { action: 'reveal_secret', requestId: 'r' })).isError).toBe(true)
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'ledger down' }), expect.objectContaining({ outcome: 'refused' }))
+    const text = (await test.run('canti_space_apply', { action: 'spend', requestId: 'r' }, undefined, test.other)).content
+    expect(JSON.stringify(text)).not.toContain('never allowed')
+    expect((await test.run('canti_space_apply', 'not an object' as never)).isError).toBe(true)
+  })
 })

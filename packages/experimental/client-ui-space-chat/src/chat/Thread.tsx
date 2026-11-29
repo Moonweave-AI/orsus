@@ -10,6 +10,7 @@ import { Details } from './Details.tsx'
 import { Handoffs } from './Handoffs.tsx'
 import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
 import { ChannelRun, Message } from './Message.tsx'
+import { AgentSteps, type ChatActivityPort } from './AgentSteps.tsx'
 import type { LinkedSession } from './Details.tsx'
 import { SessionChip, sessionStateKey } from './SessionChip.tsx'
 import { failureNotice, formatTime, mentionRuns, repliesTo, workingOn, type Notice, type SpaceChatTranslate } from './model.ts'
@@ -82,6 +83,8 @@ export interface ThreadProps {
   readonly renderRun?: ((owner: RunOwner) => ReactNode) | undefined
   /** Open another conversation, such as the direct message with an agent that waits for a decision. */
   readonly onOpenChannel?: ((channelId: string) => void) | undefined
+  /** Source of the current step shown beside each working agent. Absent where agent activity is not mounted. */
+  readonly activity?: ChatActivityPort | undefined
   /** Elect the channel’s native approval while preserving the draft in the channel composer. */
   readonly renderApproval?: ((runs: readonly ChatRunTarget[], composerFallback: ReactNode) => ReactNode) | undefined
 }
@@ -115,7 +118,7 @@ export function Thread({
   draft, draftItems,
   onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
-  startWorkSession, openSession, onOpenChannel,
+  startWorkSession, openSession, onOpenChannel, activity,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -462,16 +465,19 @@ export function Thread({
                     })}
                   </ol>
                 )}
-                {working.length > 0 && <ul className={css.typing} role="status">
-                  {working.map(member => <li key={member.id}>
-                    <ChatAvatar member={member} size={20} state={states[member.id] as AgentAvatarState} stateLabel={t(`state.${states[member.id] ?? 'working'}`)} />
-                    <span>{t('typing.one', { name: member.name, state: t(`state.${states[member.id] ?? 'working'}`) })}</span>
-                    {workingOn(timeline, member.id) !== undefined && <span className={css.workingOn}>
-                      {t('typing.on', { text: mentionRuns(workingOn(timeline, member.id)?.content ?? '', channel.members).map(run => run.text).join('').slice(0, 60) })}
-                    </span>}
-                    <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
-                  </li>)}
-                </ul>}
+                {working.length > 0 && <AgentSteps activity={activity} residentIds={working.map(member => member.id)}>
+                  {steps => <ul className={css.typing} role="status">
+                    {working.map(member => <li key={member.id}>
+                      <ChatAvatar member={member} size={20} state={states[member.id] as AgentAvatarState} stateLabel={t(`state.${states[member.id] ?? 'working'}`)} />
+                      <span>{t('typing.one', { name: member.name, state: t(`state.${states[member.id] ?? 'working'}`) })}</span>
+                      {steps.get(member.id) !== undefined ? <span className={css.workingOn}>{t('typing.step', { title: steps.get(member.id) ?? '' })}</span>
+                        : workingOn(timeline, member.id) !== undefined && <span className={css.workingOn}>
+                          {t('typing.on', { text: mentionRuns(workingOn(timeline, member.id)?.content ?? '', channel.members).map(run => run.text).join('').slice(0, 60) })}
+                        </span>}
+                      <Button variant="ghost" size="sm" aria-label={t('details.stopAgent', { name: member.name })} onClick={() => { stop(member) }}>{t('action.stop')}</Button>
+                    </li>)}
+                  </ul>}
+                </AgentSteps>}
                 {throughMessageId !== undefined && <div ref={latest} className={css.readMarker} aria-hidden="true" />}
               </div>
             </>

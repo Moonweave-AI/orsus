@@ -466,6 +466,8 @@ export function SpacePage({
                   { id: 'activity', label: t('agent.activity') },
                   { id: 'actions', label: t('page.actions') },
                   ...(snapshot?.creatableParentPageIds.includes(page.id) === true ? [{ id: 'task', label: t('task.child') }] : []),
+                  ...(standardRecord && !isDatabase && page.kind === 'content' && page.bodyKind === 'prose' && !page.locked
+                    && snapshot?.creatableParentPageIds.includes(page.id) === true ? [{ id: 'draft', label: t('page.draftInto') }] : []),
                   { id: 'duplicate', label: t('duplicate') },
                   { id: 'trash', label: t('trash'), danger: true },
                 ]}
@@ -473,6 +475,7 @@ export function SpacePage({
                   setMenuOpen(false)
                   if (id === 'favorite') void store.favorite(!page.favorite)
                   else if (id === 'task') void store.createPage('task', t('task.new'), page.id)
+                  else if (id === 'draft') store.requestRevision(page.id, { text: page.title, start: 0, end: 0, unit: 'char', allowWrite: true })
                   else if (id === 'duplicate') void store.duplicate()
                   else if (id === 'trash') void store.trash()
                   else if (id === 'cover') { setAppearancePart('cover'); setPanel('appearance') }

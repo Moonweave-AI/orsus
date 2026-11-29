@@ -11,6 +11,7 @@ import { NewMessage } from './NewMessage.tsx'
 import { SearchDialog } from './SearchDialog.tsx'
 import type { ChatRunTarget } from './NativeRun.tsx'
 import { Thread, type ChatDraftItem } from './Thread.tsx'
+import type { ChatActivityPort } from './AgentSteps.tsx'
 import { ChatSkeleton } from './ChatPlaceholders.tsx'
 import type {
   ChatChannelList, ChatChannelView, ChatDeliveryView, ChatMemberView, ChatMessageView,
@@ -54,6 +55,8 @@ export interface SpaceChatInjected {
   readonly startWorkSession?: ((context: ChatWorkReference) => void) | undefined
   /** Open a Session in the main view; absent where the Client cannot. */
   readonly openSession?: ((sessionId: string) => void) | undefined
+  /** Agent activity projection behind the working line. Absent where `residentProfile` is not mounted. */
+  readonly activity?: ChatActivityPort | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
@@ -111,7 +114,7 @@ function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Co
 }
 
 function ChatPanel({
-  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, openSession, accessSignal, newMessage,
+  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, openSession, activity, accessSignal, newMessage,
 }: SpaceChatProps & {
   readonly accessSignal?: AbortSignal
 }): ReactNode {
@@ -353,6 +356,7 @@ function ChatPanel({
             openReference={openReference}
             startWorkSession={startWorkSession}
             openSession={openSession}
+            activity={activity}
             onOpenChannel={openForSearch}
             replyTo={replies[selected.id]}
             onReply={(update) => { setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) })) }}

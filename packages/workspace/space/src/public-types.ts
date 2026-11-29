@@ -470,6 +470,7 @@ export interface SessionBinding {
 export const databasePropertyTypes = ['text', 'number', 'select', 'multi-select', 'status', 'date', 'person', 'file', 'checkbox', 'url', 'email',
   'phone', 'member', 'formula', 'relation', 'rollup', 'created-time', 'created-by', 'last-edited', 'unique-id', 'button'] as const
 
+export { STANDARD_TASK_PROPERTIES, STANDARD_TASK_PROPERTY_IDS } from './standard-task-properties.ts'
 export type { TeamDispatchRecord, TeamMessageAttachment } from './spec.ts'
 export type { TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage } from './teams.ts'
 export { teamMembers, teamTasks, teamTaskPage } from './teams.ts'

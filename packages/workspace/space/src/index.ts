@@ -117,6 +117,7 @@ export type { SpaceAgentDirectory, SpaceDirectoryAgent, SpaceDirectoryAgentCreat
   SpaceDirectoryRunGrant, SpaceDirectoryRunGrantedTool, SpaceDirectoryRunHost, SpaceDirectoryRunTool, SpaceDirectoryRunToolGrant } from './public-types.ts'
 import { memberValueProblem } from './properties.ts'
 import { deriveTaskKeyPrefix, formatTaskKey, TASK_KEY_PREFIX } from './task-key.ts'
+import { STANDARD_TASK_PROPERTIES, withStandardTaskProperties } from './standard-task-properties.ts'
 import { formatOptionIds, remapOptionValue, remapViewOptions } from './property-options.ts'
 import { NativeCommandError } from './native-commands.ts'
 import { pageTaskActivity, type TaskActivityItem, type TaskActivityPage } from './task-activity.ts'
@@ -166,6 +167,7 @@ export { pageReferences } from './references.ts'
 export type { ReferenceView, ReferenceSourceGroup, ReferenceClaimView, ReferenceOwner, ReferenceClaimId, ReferenceRelationId } from './reference-spec.ts'
 export type { ReferenceQuery } from './reference-query.ts'
 export { pageMutationRevision } from './mutation.ts'
+export { STANDARD_TASK_PROPERTIES, STANDARD_TASK_PROPERTY_IDS } from './standard-task-properties.ts'
 export type { UndoCommand, UndoHandler } from './undo.ts'
 export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation.ts'
 
@@ -803,6 +805,7 @@ export default class SpaceRegistry extends Service {
       await this.comments.put(commentId, { ...comment, replyState: answered ? 'answered' : 'failed',
         replyError: answered ? null : 'The reply was interrupted by a host restart. Mention the AI member again to retry.' })
     }
+    await this.backfillStandardTaskProperties()
   }
 
   private replyOwnerStopped(owner: CommentRecord['replyOwner']): boolean {
@@ -1249,6 +1252,7 @@ export default class SpaceRegistry extends Service {
             })
           }
         }
+        if (input.kind === 'task') await this.ensureStandardTaskProperties(page.parentId)
         writes.items.push({ targetId: pageId, result: 'written', message: 'page created', status: 'succeeded', errorCode: null })
         if (parentWrites === undefined) {
           await this.note(input.spaceId, 'create-page', input.actorId ?? 'owner', 'succeeded', writes.items, writes.revisionIds)
@@ -5405,7 +5409,7 @@ export default class SpaceRegistry extends Service {
       const key = `${pageId}\0${propertyId}`
       const checkWrite = (): string | null => {
         this.assertPropertyEditor(pageId, actorId)
-        const definition = this.pagePropertyDefinitions(pageId).find(property => property.id === propertyId)
+        const definition = this.writablePropertyDefinitions(pageId).find(property => property.id === propertyId)
         if (definition === undefined) {
           throw new SpaceStateError('page/not-found', `property '${propertyId}' does not belong to this page`)
         }
@@ -5654,6 +5658,16 @@ export default class SpaceRegistry extends Service {
     const page = this.requirePage(pageId)
     return [...this.propertySchema(pageId, 'page').properties,
       ...(page.parentId === null ? [] : this.requireDatabases().get(page.parentId)?.properties ?? [])]
+  }
+
+  /**
+   * Definitions a property value can be written under: the stored ones plus, for a task, the standard Estimate and
+   * Start definitions it does not store.
+   */
+  private writablePropertyDefinitions(pageId: string): DatabaseRecord['properties'] {
+    const stored = this.pagePropertyDefinitions(pageId)
+    if (this.requirePage(pageId).kind !== 'task') return stored
+    return [...stored, ...STANDARD_TASK_PROPERTIES.filter(standard => !stored.some(property => property.id === standard.id))]
   }
 
   /**
@@ -6893,7 +6907,7 @@ export default class SpaceRegistry extends Service {
       databases: [...this.requireDatabases().entries()].flatMap(([, database]) => currentPageIds.has(database.pageId) ? [database] : []),
       views: this.rows(this.requireViews(), view => currentPageIds.has(view.databasePageId)),
       propertyValues: this.rows(this.requirePropertyValues(), value => currentPageIds.has(value.pageId)
-        && this.pagePropertyDefinitions(value.pageId).some(property => property.id === value.propertyId)),
+        && this.writablePropertyDefinitions(value.pageId).some(property => property.id === value.propertyId)),
       planItems: this.rows(this.requirePlanItems(), item => currentPageIds.has(item.taskPageId)),
       credentials: [...this.requireCredentials().entries()].flatMap(([, credential]) => credential.spaceId === spaceId
         && (privileged || credential.principalId === viewerPrincipalId) ? [{ spaceId: credential.spaceId,
@@ -9034,6 +9048,44 @@ export default class SpaceRegistry extends Service {
       await this.recordActivity({ spaceId, actorId, action: 'task-key-prefix', pageId: null, detail: prefix })
       this.changed(spaceId, 'task-key-prefix')
       return { id: spaceId, ...next }
+    })
+  }
+
+  /**
+   * Give the database that holds a task the Estimate and Start columns. Existing definitions are never changed.
+   * The write is one atomic update, so it needs no property queue and is safe inside the page-creation queue.
+   * A task outside a database has no stored definitions; {@link pagePropertyDefinitions} supplies them.
+   * @param parentId - parent of the task page.
+   * @returns whether a column was added.
+   */
+  private async ensureStandardTaskProperties(parentId: string | null): Promise<boolean> {
+    const database = parentId === null ? undefined : this.requireDatabases().get(parentId)
+    if (parentId === null || database === undefined || withStandardTaskProperties(database.properties) === null) return false
+    await this.requireDatabases().update(parentId, (current) => {
+      const next = withStandardTaskProperties(current.properties)
+      return next === null ? current : { ...current, properties: next, revision: current.revision + 1 }
+    })
+    return true
+  }
+
+  /**
+   * Migrate databases that hold tasks created before the standard properties existed: each gets the Estimate and
+   * Start columns. Running it again changes nothing.
+   * @param spaceId - Space to migrate, or every Space when omitted.
+   * @returns how many databases received columns.
+   */
+  async backfillStandardTaskProperties(spaceId?: string): Promise<number> {
+    return this.exclusive('tree', async () => {
+      let added = 0
+      const touched = new Set<string>()
+      for (const task of this.rows(this.requirePages(), page => page.kind === 'task' && (spaceId === undefined || page.spaceId === spaceId))) {
+        if (await this.ensureStandardTaskProperties(task.parentId)) {
+          added++
+          touched.add(task.spaceId)
+        }
+      }
+      for (const touchedSpace of touched) this.changed(touchedSpace, 'property-definition')
+      return added
     })
   }
 

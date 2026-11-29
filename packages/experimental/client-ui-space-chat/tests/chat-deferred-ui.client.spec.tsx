@@ -136,6 +136,17 @@ describe('recent files and working line', () => {
       getTimeline: () => Promise.resolve(ok(timeline({ channel: dm, messages: [asked] }))) }), { renderSlot: working })
     expect(await screen.findByText(en['typing.on'].replace('{text}', 'Summarize the launch notes'))).toBeTruthy()
   })
+
+  it('shows the task a working agent is on, from the activity projection, instead of the message', async () => {
+    const asked = message({ id: 'q', author: ME, content: 'Summarize the launch notes',
+      runs: [{ sessionId: 's1', resident: BUILDER, canApprove: false }] })
+    const agentActivity = () => Promise.resolve(ok([{ residentId: BUILDER.id, state: 'working' as const, task: { title: 'Launch notes' } }]))
+    await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [dm] }))),
+      getTimeline: () => Promise.resolve(ok(timeline({ channel: dm, messages: [asked] }))) }),
+    { renderSlot: working, activity: { agentActivity } })
+    expect(await screen.findByText(en['typing.step'].replace('{title}', 'Launch notes'))).toBeTruthy()
+    expect(screen.queryByText(en['typing.on'].replace('{text}', 'Summarize the launch notes'))).toBeNull()
+  })
 })
 
 describe('search scope and older results', () => {

@@ -14,6 +14,7 @@ import { ChatBadge } from './ChatBadge.tsx'
 import { NativeAgentStates, NativeApprovalSeat, NativeRun, NativeRunSession } from './NativeRun.tsx'
 import { SpaceChat, type NewMessageRequests, type SpaceChatInjected } from './SpaceChat.tsx'
 import { SpaceChatIcon } from './SpaceChatIcon.tsx'
+import type { ChatActivityPort } from './AgentSteps.tsx'
 import { en, NS, zh, type SpaceChatKey } from './locales.ts'
 import './port.ts'
 
@@ -95,6 +96,7 @@ export function registerSpaceChat(ctx: ClientContext): void {
     port: ctx.remote.chatPage,
     startWorkSession: startWorkSession(),
     openSession: openSession(),
+    activity: ctx.get('remote.residentProfile') as ChatActivityPort | undefined,
     memberAccess: ctx.get('uiSpaceMemberAccess'),
     spaces: ctx.get('uiSpaceMembers'),
     setupSpace: ctx.get('uiSpaceNavigateSetup') === undefined ? undefined : setupSpace,
