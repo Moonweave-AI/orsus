@@ -13,6 +13,7 @@ import {
   type AllowanceCall, type AllowanceChange, type AllowanceFilter, type AllowanceMatcher, type AllowanceRecord, type AllowanceStatus,
   type AutonomyAllowanceService, type GrantAllowanceRequest,
 } from './allowance-types.ts'
+import { isSensitiveCall } from './allowance-scope.ts'
 import type { autonomyCapDomainSpec } from './caps-schema.ts'
 import { AllowanceClosed, AllowanceInvalid, AllowanceNotFound } from './errors.ts'
 
@@ -108,6 +109,9 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
         if (this.options.boundResident(sessionId) !== residentId) throw new AllowanceInvalid(`Session '${sessionId}' is not bound to resident '${residentId}'.`)
       }
       if (request.toolName.length === 0) throw new AllowanceInvalid('the tool name is empty.')
+      if (scope !== 'once' && request.actionClass !== undefined && isSensitiveCall(request.toolName, request.actionClass)) {
+        throw new AllowanceInvalid(`'${request.toolName}' is a sensitive ${request.actionClass} action; approve it one call at a time.`)
+      }
       const now = this.now()
       const record: AllowanceRecord = {
         id: AllowanceId(randomUUID()),

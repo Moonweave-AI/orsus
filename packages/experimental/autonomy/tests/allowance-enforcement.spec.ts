@@ -8,7 +8,7 @@ import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/dsh-user-app
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Charter, PluginPermission, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
-import type { AutonomyApprovalDecision, ApprovalScope } from '../src/index.ts'
+import type { ActionClass, AutonomyApprovalDecision, ApprovalScope } from '../src/index.ts'
 import type { AutonomyAllowances } from '../src/allowances.ts'
 import { agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
@@ -27,12 +27,12 @@ interface Scenario {
 
 function granted(permission: PluginPermission): Charter {
   return {
-    ...charter({ 'external-send': 4 }),
+    ...charter({ 'external-send': 4, 'merge-deploy': 4, 'workforce': 4 }),
     capabilities: { model: 'm', systemPrompt: '', skills: [], mcpServers: [], plugins: [FS], pluginPermissions: { [FS]: permission } },
   }
 }
 
-async function scenario(policy: 'ask' | 'never' = 'ask'): Promise<Scenario> {
+async function scenario(policy: 'ask' | 'never' = 'ask', saveClass: ActionClass | undefined = 'write-domain'): Promise<Scenario> {
   const asked = vi.fn()
   const ran = vi.fn()
   const amend = vi.fn()
@@ -74,6 +74,8 @@ async function scenario(policy: 'ask' | 'never' = 'ask'): Promise<Scenario> {
   }
   host.ctx.tools.register(definition)
   host.ctx.tools.attestEffect(definition, { plugin: FS, effect: 'write' })
+  // An undeclared tool is an outside send, which is sensitive and never takes a session or hour allowance.
+  if (saveClass !== undefined) host.service.declare('save', saveClass)
   return { host, asked, ran, amend, views, human }
 }
 
@@ -114,6 +116,48 @@ describe('allowance from a decision scope', () => {
     expect(decidedEvents(agent).filter(event => event['source'] === 'allowance')).toHaveLength(2)
     expect(decidedEvents(agent).at(-1)).toMatchObject({ outcome: 'allowed-once', by: 'alice', source: 'allowance' })
   })
+
+  it('binds the allowance to the approved arguments, so a call with other arguments asks again', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.scope = 'session'
+    await s.host.run(agent, 'save', { path: 'a.txt' })
+    const [record] = s.host.ctx.autonomyAllowances.list()
+    expect(record?.matcher).toMatchObject({ kind: 'arguments' })
+    await s.host.run(agent, 'save', { path: 'a.txt' })
+    expect(s.asked).toHaveBeenCalledTimes(1)
+    s.human.scope = undefined
+    await s.host.run(agent, 'save', { path: 'b.txt' })
+    expect(s.asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('binds the allowance to the approved operation of a tool that has several', async () => {
+    const s = await scenario()
+    const agent = resident(s, 'ask')
+    s.human.scope = 'hour'
+    await s.host.run(agent, 'save', { action: 'create', title: 'a' })
+    expect(s.host.ctx.autonomyAllowances.list()[0]?.matcher).toEqual({ kind: 'operation', field: 'action', value: 'create' })
+    await s.host.run(agent, 'save', { action: 'create', title: 'b' })
+    expect(s.asked).toHaveBeenCalledTimes(1)
+    s.human.scope = undefined
+    await s.host.run(agent, 'save', { action: 'delete', title: 'a' })
+    expect(s.asked).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['external-send', 'message-human', 'merge-deploy', 'workforce'] as const)(
+    'approves a %s call this time only, whatever lifetime the human chose', async (actionClass) => {
+      const s = await scenario('ask', actionClass)
+      const agent = resident(s, 'ask')
+      const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
+      for (const scope of ['session', 'hour'] as const) {
+        s.human.scope = scope
+        expect((await s.host.run(agent, 'save')).isError).toBe(false)
+      }
+      expect(s.asked).toHaveBeenCalledTimes(2)
+      expect(s.ran).toHaveBeenCalledTimes(2)
+      expect(s.host.ctx.autonomyAllowances.list({ includeEnded: true })).toEqual([])
+      expect(warn.mock.calls.flat().join('\n')).toContain('approve it one call at a time')
+    })
 
   it('does not extend a session allowance to another Session of the resident', async () => {
     const s = await scenario()

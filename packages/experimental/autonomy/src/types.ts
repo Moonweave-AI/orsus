@@ -260,6 +260,16 @@ export interface AutonomyService {
    */
   classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification
   /**
+   * List the lifetimes a human may choose when approving one call. A sensitive call, such as a command, an outside
+   * send, a merge, or a workforce change, is approved one call at a time and can only be allowed `once` or `always`.
+   * @param residentId - resident whose call it is.
+   * @param toolName - registered tool name.
+   * @param input - parsed model arguments of the call.
+   * @returns the scopes in menu order. A tool that only its definition classifies, such as an MCP tool, is judged by
+   * the default class, which is sensitive; the gate decides with the definition when the human decides.
+   */
+  approvalScopes(residentId: ResidentId, toolName: string, input: unknown): readonly ApprovalScope[]
+  /**
    * Capture the current turn before starting a producer operation that can wait.
    * @param session - exact live Session that owns the input.
    * @returns the committed live turn's token, if a turn is open.

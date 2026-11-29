@@ -480,6 +480,15 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'resident-profile/agent-limit': {
       readonly limit: number
     }
+    /** The creating agent already created its configured number of unarchived agents. */
+    'resident-profile/creator-limit': {
+      readonly creator: string
+      readonly limit: number
+    }
+    /** A model-tool call needs the accountable owner's Inbox decision; repeating it after the decision completes it. */
+    'resident-profile/approval-required': {
+      readonly itemId: string
+    }
     /** The charter changed after the editor read the revision it asked to update. */
     'resident-profile/revision-conflict': {
       readonly residentId: string

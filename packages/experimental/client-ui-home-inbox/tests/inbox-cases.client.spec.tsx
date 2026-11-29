@@ -74,6 +74,16 @@ describe('allowance menu', () => {
       expect(port.decide.mock.calls[0]?.[0]).toMatchObject({ ids: ['a'], decision: 'approved', scope })
     }, 30000)
 
+  it('offers only the lifetimes the Host lists for a sensitive call', async () => {
+    const port = scripted([row({ id: 'a', toolCall: { ...call, allowanceScopes: ['once', 'always'] } })])
+    await open(port, 'a')
+    fireEvent.click(await screen.findByRole('button', { name: en['allow.menu'] }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en['allow.once'], en['allow.always']])
+    fireEvent.click(screen.getByRole('menuitem', { name: en['allow.always'] }))
+    await decided(port)
+    expect(port.decide.mock.calls[0]?.[0]).toMatchObject({ ids: ['a'], decision: 'approved', scope: 'always' })
+  }, 30000)
+
   it('treats the this-time menu choice as the plain approval', async () => {
     const port = scripted([row({ id: 'a', toolCall: call })])
     await open(port, 'a')

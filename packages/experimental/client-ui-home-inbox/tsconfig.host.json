@@ -35,6 +35,7 @@
     { "path": "../../interaction/user-questions" },
     { "path": "../../schedule/schedule" },
     { "path": "../automations" },
+    { "path": "../autonomy" },
     { "path": "../budget" },
     { "path": "../duty" },
     { "path": "../human-inbox" },

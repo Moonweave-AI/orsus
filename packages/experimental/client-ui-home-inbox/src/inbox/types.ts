@@ -139,6 +139,11 @@ export interface InboxToolCallView {
   readonly pluginId?: string
   /** Complete stored argument JSON text; absent when the requesting policy did not describe the call. */
   readonly arguments?: string
+  /**
+   * Lifetimes the Allow menu offers for this call. Absent means every scope. A sensitive call, such as a command or an
+   * outside send, lists only `once` and `always`: the Host takes `once` for any other choice.
+   */
+  readonly allowanceScopes?: readonly InboxAllowanceScope[]
 }
 
 /**

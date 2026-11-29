@@ -164,6 +164,7 @@ describe('bus tools', () => {
       registerWriteScope: unused,
       registerInbox: unused,
       classify: unused,
+      approvalScopes: unused,
       turnToken: () => undefined,
       bindTurn: () => false,
       noteInput: () => false,

@@ -2235,9 +2235,9 @@ export interface EpisodeExtractionConfig {
 
 ## `@moonweaveai/dsh-experimental-resident-profile-controller`
 
-- `inject`: `spaceRegistry` · `residents` · `memory` · `storageDomain`
+- `inject`: `spaceRegistry` · `residents` · `residentBindings` · `memory` · `storageDomain`
 - `refs`: [`ActionClass`](subsystems/resident.zh.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts) · [`AutonomyVectorName`](../packages/experimental/resident/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:36`](../packages/experimental/resident-profile-controller/src/config.ts)
+- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:42`](../packages/experimental/resident-profile-controller/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
@@ -2246,7 +2246,11 @@ export interface Config {
   readonly agentDefaults: AgentDefaults
 }
 
-/** Charter values a direct creation takes from the deployment; no Remote request can set them. */
+/**
+ * Charter values a direct creation takes from the deployment; no Remote request can set them. An agent creator never
+ * hands out more than it holds: the new agent's autonomy is capped per class at the creator's, and its daily cost
+ * limit at what remains of the creator's after the agents it already created.
+ */
 export interface AgentDefaults {
   /** Agent preset of every directly created agent, and of the plugin catalog. */
   readonly presetId: string
@@ -2264,6 +2268,8 @@ export interface AgentDefaults {
   readonly breakerDailyFraction: number
   /** Preset modules every plugin selection mounts without offering them as plugins. */
   readonly supportPlugins: string[]
+  /** Most unarchived agents one agent may have created; an agent creator beyond it is refused. */
+  readonly maxAgentsPerCreator: number
 }
 
 /** A complete autonomy matrix, or the name of a vector over every action class. */

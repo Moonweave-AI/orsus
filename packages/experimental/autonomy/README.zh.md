@@ -67,10 +67,11 @@ kind: "package-reference"
 | `bindTurn(session, token, limits)` | 为令牌对应的轮次设置职责和任务限制，并重置信任度。 |
 | `noteInput(session, token, trust)` | 记录当前 Host 提供方对令牌对应轮次的信任判定。只有 `verified` 能解除 L1 上限。 |
 | `classify(agent, toolName, input, charter)` | 返回 `{ kind: 'class', actionClass }` 或 `{ kind: 'scope-violation', reason }`。 |
+| `approvalScopes(residentId, toolName, input)` | 列出人类批准一次调用时可选的时长：敏感调用只有 `once` 与 `always`，其余调用提供全部范围。仅由工具定义分类的工具按默认类别判断，默认类别属于敏感。 |
 | `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
-授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度；`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-resident` 的智能体档案页展示该列表并提供撤销操作。
+授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-resident` 的智能体档案页展示该列表并提供撤销操作。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

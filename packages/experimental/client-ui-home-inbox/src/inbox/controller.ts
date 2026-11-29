@@ -12,6 +12,7 @@ import {
   type HumanInboxItem, type InboxAction, type InboxBasis, type InboxItemId, type InboxItemState, type InboxToolCall, type MemberRef,
 } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-schedule'
@@ -605,11 +606,20 @@ export class InboxController extends TypertRemoteService {
       fromAgent: item.from.kind === 'agent',
       createdAt: item.createdAt,
       basis: basisView(item.basis),
-      ...(item.toolCall === undefined ? {} : { toolCall: toolCallView(item.toolCall) }),
+      ...(item.toolCall === undefined ? {} : { toolCall: this.toolCallView(item.toolCall) }),
       ...(plain === undefined ? {} : { plain }),
       ...(risk === undefined ? {} : { risk }),
     }
     return item.expiresAt === undefined ? row : { ...row, expiresAt: item.expiresAt }
+  }
+
+  /** The call with the allowance lifetimes its resident's autonomy lets a human choose; a call of no resident lists every one. */
+  private toolCallView(call: InboxToolCall): InboxToolCallView {
+    const view = toolCallView(call)
+    const resident = this.ctx.get('residentBindings')?.boundResidentId(call.sessionId)
+    if (resident === undefined) return view
+    const scopes = this.ctx.get('autonomy')?.approvalScopes(resident, call.toolName, parsedArguments(call.arguments))
+    return scopes === undefined ? view : { ...view, allowanceScopes: scopes }
   }
 
   private decisionView(item: HumanInboxItem): InboxDecisionView | undefined {
@@ -706,6 +716,17 @@ function toolCallView(call: InboxToolCall): InboxToolCallView {
     toolName: call.toolName,
     ...(call.pluginId === undefined ? {} : { pluginId: call.pluginId }),
     ...(call.arguments === undefined ? {} : { arguments: call.arguments }),
+  }
+}
+
+/** Parse the stored argument text; text that is not JSON classifies like no arguments. */
+function parsedArguments(text: string | undefined): unknown {
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text)
+  } catch (_notJson: unknown) {
+    // A truncated or foreign argument text has no fields to classify by, and the Host classifies again when it decides.
+    return undefined
   }
 }
 

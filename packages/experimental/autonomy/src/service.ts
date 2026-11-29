@@ -10,6 +10,8 @@ import type { UserMessage } from '@moonweaveai/dsh-llm'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
 import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
+import { approvalScopesOf } from './allowance-scope.ts'
+import type { ApprovalScope } from './allowance-types.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { inputTrustOf } from './input-trust.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
@@ -116,6 +118,12 @@ export class AutonomyServiceImpl implements AutonomyService {
       const index = this.scopes.indexOf(entry)
       if (index >= 0) this.scopes.splice(index, 1)
     }
+  }
+
+  /** @inheritdoc */
+  approvalScopes(residentId: ResidentId, toolName: string, input: unknown): readonly ApprovalScope[] {
+    // Directories matter only to the scope check, which a scope violation reports with the class the call would have.
+    return approvalScopesOf(toolName, this.classifier.classify({ toolName, input, writeRoots: [], residentId }).actionClass)
   }
 
   /** @inheritdoc */
