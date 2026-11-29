@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-28-agents-create-agents-one-runtime.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-28-agents-create-agents-one-runtime.md
+/agent-note-agents-create-agents-on-one-resident-runtime:
+  en: 19f36257eb870ba3
+  zh: 1f93aa83a2c84786
+/agent-note-agents-create-agents-on-one-resident-runtime/problem:
+  en: c292eb3bdc8b0d37
+  zh: 210326e1e7b5083b
+/agent-note-agents-create-agents-on-one-resident-runtime/proposal:
+  en: f3b042d0da3783f7
+  zh: a96cfec9c4dde8bb
+/agent-note-agents-create-agents-on-one-resident-runtime/alternatives-considered:
+  en: e485584bb9261462
+  zh: 143a6fddba270df8
+/agent-note-agents-create-agents-on-one-resident-runtime/acceptance-criteria:
+  en: e8868766e39dd1aa
+  zh: 215e3cecab98e589
+/agent-note-agents-create-agents-on-one-resident-runtime/risks:
+  en: bcfb9cd4c212a4d4
+  zh: cbe5967ad791586d

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-28-experimental-packages-stay-experimental.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/process/2026-11-28-experimental-packages-stay-experimental.md
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing:
+  en: 5a0d10c87bd4d11b
+  zh: 37d407b371f9977c
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing/problem:
+  en: f2ad79098e1dce8e
+  zh: 8d37b0d58c259768
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing/proposal:
+  en: 569f6cacc1efa7ad
+  zh: aa49d5c7db267f5c
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing/alternatives-considered:
+  en: 8cc8545b56f53762
+  zh: beaf8f12886e8b9e
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing/acceptance-criteria:
+  en: 789545f0db8f23c6
+  zh: 41bc524e1eefb0c3
+/agent-note-experimental-packages-stay-experimental-in-the-v7-landing/risks:
+  en: 3b95a167caebd948
+  zh: e02bac3a0b79496a

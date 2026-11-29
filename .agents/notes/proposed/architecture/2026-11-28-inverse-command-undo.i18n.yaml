@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-28-inverse-command-undo.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-28-inverse-command-undo.md
+/agent-note-routine-undo-through-stored-inverse-commands:
+  en: f5c4b2c77db6b34b
+  zh: 9f1f0eda650867e0
+/agent-note-routine-undo-through-stored-inverse-commands/problem:
+  en: 7056520688fa37fc
+  zh: a11bc90d8892fc34
+/agent-note-routine-undo-through-stored-inverse-commands/proposal:
+  en: dacdee6839cc09eb
+  zh: ffa989c68ef2d783
+/agent-note-routine-undo-through-stored-inverse-commands/alternatives-considered:
+  en: 7c2dba424209f26f
+  zh: 1abec845ae9d6961
+/agent-note-routine-undo-through-stored-inverse-commands/acceptance-criteria:
+  en: 923043f8ac14c8c8
+  zh: 7adcbb8ac25946e7
+/agent-note-routine-undo-through-stored-inverse-commands/risks:
+  en: 6dda90cec1f2a12d
+  zh: c91ae9a661d30af2
