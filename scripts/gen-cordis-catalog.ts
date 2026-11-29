@@ -1505,6 +1505,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   MemberPreferencesChange: 'preference change notices are owned by packages/settings/member-preferences/README.md',
   ProjectRename: 'project rename notices on `space/changed` are owned by packages/workspace/space/README.md',
   ScheduleReminderDelivery: 'delivered-reminder notices are owned by packages/schedule/schedule/README.md',
+  ScheduleReminderPolicy: 'reminder sender and recipient policies are owned by packages/schedule/schedule/README.md',
   SpaceProjectRenamed: 'project rename notices on `space/changed` are owned by packages/workspace/space/README.md',
   AccessRequestRecord: 'access request record fields are owned by packages/workspace/space/README.md',
   ActivityEntry: 'activity entry fields are owned by packages/workspace/space/README.md',

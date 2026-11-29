@@ -590,6 +590,13 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * Storage and lifecycle failures reject; cancellation after a write starts does not roll it back.
  */
 @Remote('update') async update(request: ScheduleUpdateRequest, signal?: AbortSignal): Promise<ScheduleUpdateResult>
+
+/**
+ * Add a check on the sender and recipients of reminders that a Remote caller sets. Every registered policy must accept.
+ * @param policy - returns a refusal message or `undefined`.
+ * @returns removes the policy.
+ */
+registerReminderPolicy(policy: ScheduleReminderPolicy): () => void
 ```
 
 Types: [SessionId](core.md)

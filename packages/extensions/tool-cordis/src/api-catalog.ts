@@ -5068,6 +5068,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'Task binding, complete observed record, and any combination of timing, name, and instruction.' }, { name: 'signal', description: 'Cancellation checked after domain readiness and FIFO waits, before persistence begins.' }],
         returns: 'The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result. Storage and lifecycle failures reject; cancellation after a write starts does not roll it back.',
       },
+      {
+        signature: 'registerReminderPolicy(policy: ScheduleReminderPolicy): () => void',
+        description: 'Add a check on the sender and recipients of reminders that a Remote caller sets. Every registered policy must accept.',
+        parameters: [{ name: 'policy', description: 'returns a refusal message or `undefined`.' }],
+        returns: 'removes the policy.',
+      },
     ],
   },
   {
@@ -15679,6 +15685,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RemoteEventHostInfo {\n    readonly home: string;\n}',
   },
   {
+    name: 'RemoteInvocation',
+    declaration: 'export interface RemoteInvocation {\n    readonly request: {\n        readonly namespace: string;\n        readonly method: string;\n        readonly args: Readonly<Record<string, unknown>>;\n    };\n    readonly service: string;\n    readonly peer: PeerScope;\n    readonly signal: AbortSignal;\n    readonly uplinkWindow?: RemoteUplinkWindow | undefined;\n    uplink<In = unknown>(): AsyncIterable<In>;\n}',
+  },
+  {
     name: 'RemoteStream',
     declaration: 'export type RemoteStream<Out, In = never> = AsyncIterable<Out> & {\n    readonly [STREAM_UPLINK]?: In;\n};',
   },
@@ -16073,6 +16083,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleReminderDelivery',
     declaration: 'export interface ScheduleReminderDelivery {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly title: string;\n    readonly prompt: string;\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly reminder: ScheduleReminderTargets;\n}',
+  },
+  {
+    name: 'ScheduleReminderPolicy',
+    declaration: 'export type ScheduleReminderPolicy = (reminder: ScheduleReminderTargets, invocation: RemoteInvocation | undefined) => string | undefined;',
   },
   {
     name: 'ScheduleReminderTargets',
