@@ -35,6 +35,7 @@ export const DEFAULT_PROFILE: MemberProfile = Object.freeze({
   replyLanguage: 'match-message',
   quietHours: Object.freeze({ enabled: false, from: '22:00', to: '07:00' }),
   region: Object.freeze({ weekStart: 'mon', dateFormat: 'auto' }),
+  places: Object.freeze({ favorites: [], recent: [] }),
 } as const)
 
 const MAX_THEMES = 50
@@ -83,6 +84,7 @@ export class MemberPreferences {
         replyLanguage: patch.replyLanguage ?? current.replyLanguage,
         quietHours: { ...current.quietHours, ...patch.quietHours },
         region: mergeRegion(current.region, patch.region),
+        places: { ...current.places, ...patch.places },
       })
       for (const id of [merged.appearance.lightThemeId, merged.appearance.darkThemeId]) {
         if (id.startsWith('custom:') && tx.table('themes').get(keyOf(principalId, id)) === undefined) {

@@ -304,3 +304,11 @@ it.each([
   expect(screen.getByRole('button', { name: en['file.download'] })).toBeTruthy()
   expect(screen.queryByRole('tab', { name: en['files.mode.edit'] })).toBeNull()
 })
+
+it('opens the compare dialog from a text file', () => {
+  mountView([tab('a.txt', { draft: 'saved\nchanged' })])
+  click(en['files.compare'])
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['files.compare.close'] }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

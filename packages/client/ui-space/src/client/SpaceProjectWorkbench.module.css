@@ -57,3 +57,9 @@
   .toolbar { padding-inline: 8px; }
   .tab button { padding-inline: 8px; }
 }
+
+.compareModal { width: min(720px, calc(100vw - 32px)); background: var(--dsw-alias-bg-layer-1); font-size: var(--dsw-font-size-13); }
+.diff { margin: 0; max-height: 60vh; overflow: auto; font-family: var(--dsw-font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff > div { display: grid; grid-template-columns: 1.5ch minmax(0, 1fr); gap: 1ch; }
+.diff [data-kind="added"] { background: color-mix(in srgb, var(--dsw-success, #2a9d4b) 16%, transparent); }
+.diff [data-kind="removed"] { background: color-mix(in srgb, var(--dsw-danger, #d64545) 16%, transparent); }

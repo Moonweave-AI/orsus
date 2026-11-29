@@ -1,5 +1,6 @@
 /** Pure board model: settings, column/swimlane derivation, WIP limits, card distribution, and member mapping. */
 
+import { clauseHolds, parseClause, type FilterClause } from '../filter-clause.ts'
 import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
 import { databaseSystemFields, formatMemberValue, memberRefKey, parseMemberValue, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/dsh-space/types'
 
@@ -15,11 +16,8 @@ export interface BoardMemberOption {
   readonly name: string
 }
 
-/** Equality filter clause. */
-export interface BoardFilterClause {
-  readonly property: string
-  readonly equals: string
-}
+/** Filter clause: equality, or membership in a list of values. */
+export type BoardFilterClause = FilterClause
 
 /** Initial presentation settings of a board view. */
 export interface BoardSettings {
@@ -141,14 +139,8 @@ export function boardSettings(view: BoardSourceView): BoardSettings {
     columnBy: typeof columnBy === 'string' && columnBy !== '' ? columnBy : null,
     swimlaneBy: typeof swimlaneBy === 'string' && swimlaneBy !== '' ? swimlaneBy : null,
     wipLimits: limits,
-    filter: Array.isArray(filter) ? filter.flatMap(clause => clauseOf(clause)) : flatFilter,
+    filter: Array.isArray(filter) ? filter.flatMap(clause => parseClause(clause)) : flatFilter,
   }
-}
-
-function clauseOf(clause: unknown): BoardFilterClause[] {
-  if (typeof clause !== 'object' || clause === null) return []
-  const { property, equals } = clause as Record<string, unknown>
-  return typeof property === 'string' && typeof equals === 'string' ? [{ property, equals }] : []
 }
 
 /**
@@ -306,7 +298,7 @@ export function rowSwimlane(
 /**
  * Filter rows matching all configured filter clauses.
  * @param rows - rows to filter.
- * @param filter - equality filter clauses.
+ * @param filter - filter clauses; a row must satisfy every one.
  * @param valueIndex - indexed cell values.
  * @returns filtered rows.
  */
@@ -322,7 +314,7 @@ export function filterRows(
       if (clause.property === databaseSystemFields.status) actual = row.status ?? ''
       else if (clause.property === databaseSystemFields.assignee) actual = row.assigneeAgentId ?? ''
       else actual = valueIndex.get(cellKey(row.id, clause.property)) ?? ''
-      if (actual !== clause.equals) return false
+      if (!clauseHolds(clause, actual)) return false
     }
     return true
   })

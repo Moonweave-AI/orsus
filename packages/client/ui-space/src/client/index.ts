@@ -34,7 +34,9 @@ import { SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
 import { FILES_PANEL_ID, registerProjectFiles } from './project-registration.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { SpaceCardPeek } from './SpaceCardPeek.tsx'
+import type { SpaceDocsPort } from './SpaceDocsAccess.tsx'
 import { readSpaceTaskPeekId, SPACE_TASK_PEEK, spaceTask, spaceTaskCrumbs, spaceTaskPeekId, type SpaceTaskPeekTab } from './task-peek.ts'
 import { SpaceTaskPeekBody } from './SpaceTaskPeekBody.tsx'
 import { workBreadcrumbs } from './work-breadcrumbs.ts'
@@ -130,6 +132,21 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 /** Run a synchronous command now and report its result or thrown failure through a Promise. */
 function settle<T>(command: () => T): Promise<T> {
   return new Promise((resolve) => { resolve(command()) })
+}
+
+/** First parameter of one {@link SpaceDocsPort} method. */
+type DocsReq<K extends keyof SpaceDocsPort> = Parameters<SpaceDocsPort[K]>[0]
+
+/**
+ * Read a Remote result.
+ * @param call - the Remote call.
+ * @returns the value of an accepted call.
+ * @throws Error carrying the Host's message when the call was refused.
+ */
+async function unwrap<T>(call: Promise<RemoteResult<T>>): Promise<T> {
+  const result = await call
+  if (!result.ok) throw new Error(result.error.message)
+  return result.value
 }
 
 const NS = 'space'
@@ -679,6 +696,14 @@ export function apply(ctx: ClientContext): void {
       if (!result.ok) throw new Error(result.error.message)
       await store.refresh()
     },
+    docs: {
+      requestAccess: async (request: DocsReq<'requestAccess'>) => (await unwrap(ctx.remote.space.requestPageAccess(request))).request,
+      listAccessRequests: async (request: DocsReq<'listAccessRequests'>) => (await unwrap(ctx.remote.space.listAccessRequests(request))).requests,
+      decideAccessRequest: async (request: DocsReq<'decideAccessRequest'>) => (await unwrap(ctx.remote.space.decideAccessRequest(request))).request,
+      withdrawAccessRequest: async (request: DocsReq<'withdrawAccessRequest'>) => (await unwrap(ctx.remote.space.withdrawAccessRequest(request))).request,
+      listTemplates: async (request: DocsReq<'listTemplates'>) => (await unwrap(ctx.remote.space.listTemplates(request))).pages,
+      blockAuthors: async (request: DocsReq<'blockAuthors'>) => (await unwrap(ctx.remote.space.pageBlockAuthors(request))).authors,
+    },
     trashTask: (pageId: string) => store.updateTaskLifecycle(pageId, async () => {
       const result = await ctx.remote.space.trashTask({ pageId })
       if (!result.ok) throw new Error(result.error.message)
@@ -934,6 +959,8 @@ export type SpaceInjected = InjectFace<{
     requestId: string
   }) => Promise<void>
   archiveProject?: (projectId: string, archived: boolean) => Promise<void>
+  /** Access requests, templates and block authors; absent when the Host serves no Space Remote. */
+  docs?: SpaceDocsPort | undefined
   trashTask?: (taskId: string) => Promise<void>
   untrashTask?: (taskId: string) => Promise<void>
   purgeTask?: (taskId: string) => Promise<void>

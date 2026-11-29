@@ -173,11 +173,16 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     links,
   )
   await chat.purgeExpiredGroups()
+  await chat.retireArchivedAgents()
   ctx.effect(function* () {
     yield ctx.agentBus.onEnvelope((envelope) => {
       watchProjection(item => chat.projectEnvelope(item), envelope, (error) => {
         ctx.logger.error(error)
       })
+    })
+    yield ctx.residents.onChange((change) => {
+      if (change.kind === 'archived') return chat.retireArchivedAgents().then(() => undefined)
+      return undefined
     })
     yield ctx.provide('spaceChat', chat)
     yield () => { chat.stop() }

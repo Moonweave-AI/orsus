@@ -172,6 +172,8 @@ describe('buildList', () => {
 
   it('filters top-level rows by every known clause and ignores stale clauses', () => {
     expect(ids(buildList(input({ rows, filter: [{ property: 'stage', equals: 'open' }] }, entries)))).toEqual(['0:a', '0:c'])
+    expect(ids(buildList(input({ rows, filter: [{ property: 'stage', in: ['open', 'nothing'] }] }, entries)))).toEqual(['0:a', '0:c'])
+    expect(listSettings(view({ config: { filter: [{ property: 'stage', in: ['open'] }] } })).filter).toEqual([{ property: 'stage', in: ['open'] }])
     expect(ids(buildList(input({ rows, filter: [{ property: 'stage', equals: 'open' }, { property: '$status', equals: 'done' }, { property: 'gone', equals: 'x' }] }, entries)))).toEqual(['0:a', '0:c'])
     expect(buildList(input({ rows, filter: [{ property: 'stage', equals: 'none' }] }, entries)).total).toBe(0)
   })

@@ -553,6 +553,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
       'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
       'space/inviteMember': whileOpen(invite), 'space/login': whileOpen(login), 'space/verifyInvitation': whileOpen(verifyInvitation), 'space/setRole': whileOpen(setRole),
       'space/removeMember': whileOpen(remove),
+      'space/listAccessRequests': () => ({ requests: [] }),
     } })
 
     const client = await start()

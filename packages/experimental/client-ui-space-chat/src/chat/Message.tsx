@@ -43,6 +43,10 @@ export interface MessageProps {
   readonly openReference?: ((url: string, signal?: AbortSignal) => Promise<void>) | undefined
   /** Native authorized turn output following this message. */
   readonly nativeRuns?: ReactNode
+  /** Replies loaded in this timeline; the replies button shows when positive. */
+  readonly replyCount?: number
+  /** Open the replies of this message. */
+  readonly onOpenReplies?: () => void
 }
 
 const REACTIONS = ['👍', '❤️', '🎉', '👀', '🙏'] as const
@@ -70,7 +74,7 @@ const STATE_TONE: Readonly<Record<ChatCardView['threadState'], TagTone>> = { ope
  */
 export function Message({
   message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries,
-  onReply, quoted, nativeRuns, openReference, accessSignal, onStartWork,
+  onReply, quoted, nativeRuns, openReference, accessSignal, onStartWork, replyCount = 0, onOpenReplies,
 }: MessageProps): ReactNode {
   const [referenceProblem, setReferenceProblem] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -277,6 +281,9 @@ export function Message({
           {t(outcome.notice.key, outcome.notice.params)}
         </p>
       )}
+      {replyCount > 0 && onOpenReplies !== undefined && <Button variant="ghost" size="sm" className={css.replyCount} onClick={onOpenReplies}>
+        {t('replies.count', { count: String(replyCount) })}
+      </Button>}
       {deliveries === undefined ? null : <DeliveryResults deliveries={deliveries} t={t} onDismiss={onDismissDeliveries} />}
       {nativeRuns}
     </li>

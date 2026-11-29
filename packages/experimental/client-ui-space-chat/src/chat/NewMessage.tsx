@@ -27,6 +27,7 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
   const formId = useId()
   const [chosen, setChosen] = useState<readonly ChatMemberView[]>([])
   const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<'all' | 'agent'>('all')
   const [name, setName] = useState('')
   const [named, setNamed] = useState(false)
   const [outcome, setOutcome] = useState('')
@@ -45,8 +46,8 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return list.candidates.filter(member => !chosen.some(row => row.kind === member.kind && row.id === member.id)
-      && (needle === '' || member.name.toLowerCase().includes(needle)))
-  }, [list.candidates, chosen, query])
+      && (kind === 'all' || member.kind === 'agent') && (needle === '' || member.name.toLowerCase().includes(needle)))
+  }, [list.candidates, chosen, query, kind])
   const ready = chosen.length === 1 || (group && !tooMany && lead !== undefined && groupName.trim() !== '' && outcome.trim() !== '')
 
   const submit = async (event: FormEvent): Promise<void> => {
@@ -110,6 +111,10 @@ export function NewMessage({ list, port, t, onClose, onCreated, onOpenDirect }: 
                 setQuery('')
               }
             }} />
+        </div>
+        <div className={css.pickerTabs} role="tablist" aria-label={t('new.kind')}>
+          {(['all', 'agent'] as const).map(value => <Button key={value} variant={kind === value ? 'primary' : 'ghost'} size="sm" role="tab"
+            aria-selected={kind === value} disabled={busy} onClick={() => { setKind(value) }}>{t(`new.kind.${value}`)}</Button>)}
         </div>
         <ul className={css.candidates} aria-label={t('new.to')}>
           {matches.map(member => <li key={`${member.kind}:${member.id}`}>

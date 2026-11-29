@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
-import { apply, DEFAULT_PROFILE, isQuietNow, MemberPreferencesError, minutesOfDay, type MemberPreferencesChange, type ThemeSpec } from '../src/index.ts'
+import { apply, DEFAULT_PROFILE, MAX_FAVORITE_PLACES, isQuietNow, MemberPreferencesError, minutesOfDay, type MemberPreferencesChange, type ThemeSpec } from '../src/index.ts'
 
 const SPEC: ThemeSpec = { v: 1, base: '#12162B', accent: '#7aa2ff', contrast: 60, saturation: 90 }
 const hosts: Context[] = []
@@ -77,6 +77,18 @@ describe('MemberPreferences', () => {
     const { ctx } = await boot()
     for (let i = 0; i < 50; i++) await ctx.memberPreferences.saveTheme('a', { name: `t${i}`, spec: SPEC })
     await expect(ctx.memberPreferences.saveTheme('a', { name: 'one more', spec: SPEC })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('stores sidebar places per member, merges one list at a time, and keeps them through a reset', async () => {
+    const { ctx } = await boot()
+    expect(ctx.memberPreferences.get('a').places).toEqual({ favorites: [], recent: [] })
+    await ctx.memberPreferences.update('a', { places: { favorites: [{ panel: 'files', label: 'Files' }] } })
+    const view = await ctx.memberPreferences.update('a', { places: { recent: [{ panel: 'chat', label: 'Chat' }] } })
+    expect(view.places).toEqual({ favorites: [{ panel: 'files', label: 'Files' }], recent: [{ panel: 'chat', label: 'Chat' }] })
+    expect((await ctx.memberPreferences.reset('a')).places).toEqual(view.places)
+    expect(ctx.memberPreferences.get('b').places.favorites).toEqual([])
+    const tooMany = Array.from({ length: MAX_FAVORITE_PLACES + 1 }, (_, index) => ({ panel: `p${index}`, label: 'P' }))
+    await expect(ctx.memberPreferences.update('a', { places: { favorites: tooMany } })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('resets appearance only', async () => {

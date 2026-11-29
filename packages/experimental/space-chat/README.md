@@ -57,6 +57,7 @@ The package has no config fields.
 | `escalate(messageId, actor)` | Sends `escalate` on the mirrored thread. |
 | `removeMember(channelId, member, actor)` | Removes a member of a group, freezes the open handoffs that involved them, and returns the group with the cancelled handoffs. |
 | `leaveGroup(channelId, actor)` | A member leaves; their history up to leaving stays readable and later posts are refused. |
+| `retireArchivedAgents()` | Moves every archived agent out of its groups into read-only membership, as if it had left, and freezes its open handoffs. Runs at start and after each resident `archived` change. |
 | `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | Only the creator deletes a group softly. It stays restorable for `groupRetentionDays`, then `purgeExpiredGroups` removes it at start. |
 | `editMessage`, `deleteMessage`, `restoreMessage`, `toggleReaction`, `setPinned` | Edit or delete the author's own message with a tombstone that can be restored, react with an emoji, and pin for the channel. |
 | `projectEnvelope(envelope)` | Mirrors a stored envelope into projecting channels. The plugin registers this on `agentBus.onEnvelope`. |

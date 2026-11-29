@@ -230,6 +230,22 @@ export class SpaceChat implements SpaceChatService {
       .sort((left, right) => right.deletedAt - left.deletedAt)
   }
 
+  async retireArchivedAgents(): Promise<number> {
+    this.assertRunning()
+    let moved = 0
+    for (const [, stored] of [...this.channelDomain.table('channel').entries()]) {
+      if (stored.group === undefined || stored.deletedAt !== undefined) continue
+      let channel: ChatChannel = stored
+      for (const member of stored.members) {
+        if (member.kind !== 'agent' || this.residents.get(member.resident)?.state !== 'archived') continue
+        // The retired agent acts as itself: its open handoffs freeze, and it keeps reading the history.
+        channel = (await this.detach(channel, member, member, true)).channel
+        moved += 1
+      }
+    }
+    return moved
+  }
+
   async purgeExpiredGroups(): Promise<number> {
     this.assertRunning()
     const expired = [...this.channelDomain.table('channel').entries()].map(([, channel]) => channel)

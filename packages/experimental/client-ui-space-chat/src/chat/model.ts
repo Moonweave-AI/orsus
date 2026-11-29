@@ -3,7 +3,7 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { SpaceChatKey, NS } from './locales.ts'
-import type { ChatMemberView } from './types.ts'
+import type { ChatAttachmentView, ChatMemberView, ChatMessageView } from './types.ts'
 
 /** Translate in the chat namespace. */
 export type SpaceChatTranslate = TranslateNS<typeof NS>
@@ -155,4 +155,48 @@ export function insertMention(
   const lead = before === '' || /\s$/.test(before) ? '' : ' '
   const token = `${lead}@agent:${residentId} `
   return { text: `${before}${token}${after}`, caret: before.length + token.length }
+}
+
+/**
+ * Messages of a timeline that reply to one message, oldest first.
+ * @param messages - the loaded timeline.
+ * @param messageId - the replied-to message.
+ * @returns the replies; a deleted reply is kept so the thread keeps its place.
+ */
+export function repliesTo(messages: readonly ChatMessageView[], messageId: string): readonly ChatMessageView[] {
+  return messages.filter(message => message.refs.some(ref => ref.kind === 'message' && ref.id === messageId))
+}
+
+/** One file attached to a message of the loaded timeline. */
+export interface RecentFile {
+  /** Message that carries the file. */
+  readonly message: ChatMessageView
+  /** The file. */
+  readonly file: ChatAttachmentView
+}
+
+/**
+ * The newest files attached in a conversation.
+ * @param messages - the loaded timeline, oldest first.
+ * @param limit - most files to return.
+ * @returns files newest first; a deleted message contributes none.
+ */
+export function recentFiles(messages: readonly ChatMessageView[], limit: number): readonly RecentFile[] {
+  const files: RecentFile[] = []
+  for (const message of messages.toReversed()) {
+    if (message.deleted !== undefined) continue
+    for (const file of (message.attachments ?? []).toReversed()) files.push({ message, file })
+    if (files.length >= limit) break
+  }
+  return files.slice(0, limit)
+}
+
+/**
+ * The message a working agent is answering: the newest message that delivered a run to it.
+ * @param messages - the loaded timeline, oldest first.
+ * @param residentId - the working agent.
+ * @returns that message, when one is loaded.
+ */
+export function workingOn(messages: readonly ChatMessageView[], residentId: string): ChatMessageView | undefined {
+  return messages.findLast(message => message.runs?.some(run => run.resident.id === residentId) === true)
 }

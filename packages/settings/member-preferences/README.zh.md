@@ -21,7 +21,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。Host 所有者 Peer 通过 `dsh-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。
+在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。Host 所有者 Peer 通过 `dsh-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。 档案还以 `places` 保存侧边栏的收藏与最近列表（最多 12 个收藏和 8 个最近，每项为面板 id 与标签）；`update` 一次替换一个列表，`places` 出现之前保存的记录读作空列表。
 
 -----
 
