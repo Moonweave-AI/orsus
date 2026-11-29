@@ -224,7 +224,7 @@ describe('since you left', () => {
 
   it('keeps the page when a visit write fails', async () => {
     const failing = vi.fn(async () => { throw new Error('offline') })
-    await open(port({ markVisit: failing as never }))
+    await open(port({ markVisit: failing }))
     await waitFor(() => { expect(failing).toHaveBeenCalled() })
     expect(screen.getByRole('heading', { name: en['needs.title'] })).toBeTruthy()
   })

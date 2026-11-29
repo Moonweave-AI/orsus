@@ -729,7 +729,7 @@ describe('row fields of the v7 items', () => {
         ...entry.id === 'done' ? { decision: { verdict: 'approved', scope: 'session', by: { kind: 'human', principal: OTHER }, at: 5 } } : {},
         ...entry.id === 'draft' ? { draft: { to: ['a@b.c'], subject: 'Hi', body: 'Hello' } } : {},
         ...entry.id === 'mirror' ? { mirrored: true } : {},
-      })) as HumanInboxItem[],
+      })),
     })
     const rows = Object.fromEntries((await f.controller.list(signal())).items.map(row => [row.id, row]))
     expect(rows['open-read']).toMatchObject({ read: true, risk: 'high' })
@@ -853,7 +853,7 @@ describe('task review', () => {
   })
 
   it('stops the Space write when the member changed, and settles a stored review item in the inbox too', async () => {
-    const f = fixture({ tasks: [{ id: 't1' }], items: [{ ...item('p1', { kind: 'proposal' }), review } as HumanInboxItem] })
+    const f = fixture({ tasks: [{ id: 't1' }], items: [{ ...item('p1', { kind: 'proposal' }), review }] })
     f.transitionTask.mockImplementationOnce(async (_id, _status, _actor, preconditions) => {
       vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ spaceId: SPACE, principalId: OTHER } as never)
       preconditions.authorize()
@@ -973,7 +973,7 @@ describe('search', () => {
     const aborted = new AbortController()
     aborted.abort()
     await expect(controller.search({ query: 'a' }, aborted.signal)).rejects.toBeDefined()
-    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined as never)
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
     await expect(controller.search({ query: 'a' }, signal())).rejects.toBeInstanceOf(RemoteError)
   })
 

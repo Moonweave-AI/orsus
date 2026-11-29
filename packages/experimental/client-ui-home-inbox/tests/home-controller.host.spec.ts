@@ -106,7 +106,9 @@ interface Options {
   readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
   readonly ledger?: Record<string, readonly LedgerInput[]>
   readonly budget?: Readonly<Record<string, readonly { readonly at: number; readonly costMicros: number; readonly reason: string }[]>>
-  readonly runs?: readonly { readonly id?: string; readonly taskPageId: string; readonly phase?: string; readonly endedAt?: string | null }[]
+  readonly runs?: readonly {
+    readonly id?: string; readonly taskPageId: string; readonly phase?: string; readonly endedAt?: string | null
+  }[]
   /** Manual steps the Space offers the viewer, by task id. */
   readonly humanActions?: Readonly<Record<string, readonly string[]>>
   /** Mount the member preferences service. */

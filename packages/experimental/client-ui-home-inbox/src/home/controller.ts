@@ -383,7 +383,8 @@ export class HomeController extends TypertRemoteService {
           await registry.updatePage(request.id, { dueAt: change.due }, undefined, undefined, preconditions)
           break
         case 'assign': {
-          const revision = registry.snapshot(member.spaceId, member.principalId).taskMeta.find(row => row.pageId === request.id)?.revision ?? 1
+          const meta = registry.snapshot(member.spaceId, member.principalId).taskMeta
+          const revision = meta.find(row => row.pageId === request.id)?.revision ?? 1
           await registry.assignTask(request.id, revision, change.assignee?.id ?? null, member.principalId, authorize)
           break
         }

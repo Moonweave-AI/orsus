@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Home } from '../src/home/Home.tsx'
 import { en } from '../src/home/locales.ts'
-import type { HomeTaskUpdateRequest, HomeView } from '../src/home/types.ts'
+import type { HomeSectionsRequest, HomeTaskUpdateRequest, HomeView } from '../src/home/types.ts'
 import { GENERATED_AT, due, ok, port, view } from './support.client.ts'
 
 const fill = (key: keyof typeof en, values: Record<string, string | number>): string =>
@@ -31,8 +31,8 @@ const withTasks = (patch: Partial<HomeView> = {}): HomeView => view({
 
 describe('customize Home', () => {
   it('stores each move, hide, and reset and shows the new order at once', async () => {
-    const setSections = vi.fn(async (request: { order: readonly string[]; hidden: readonly string[] }) => ok({ order: request.order, hidden: request.hidden }))
-    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: setSections as never })
+    const setSections = vi.fn(async (request: HomeSectionsRequest) => ok({ order: request.order, hidden: request.hidden }))
+    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: setSections })
     render(<Home port={mine} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('button', { name: en['customize.open'] }))
     const dialog = await screen.findByRole('dialog')
@@ -55,7 +55,7 @@ describe('customize Home', () => {
 
   it('keeps the shown layout and says so when a save fails', async () => {
     const refused = vi.fn(async () => { throw new Error('offline') })
-    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: refused as never })
+    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: refused })
     render(<Home port={mine} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('button', { name: en['customize.open'] }))
     fireEvent.click(await screen.findByRole('button', { name: fill('customize.up', { section: en['section.today'] }) }))
@@ -66,7 +66,7 @@ describe('customize Home', () => {
 
   it('reports a Host refusal of a layout as a failed save', async () => {
     const refused = vi.fn(async () => ({ ok: false as const, error: new Error('no') as never }))
-    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: refused as never })
+    const mine = port({ getToday: async () => ok(view({ sections: sections() })), setSections: refused })
     render(<Home port={mine} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('button', { name: en['customize.open'] }))
     fireEvent.click(await screen.findByRole('button', { name: fill('customize.up', { section: en['section.today'] }) }))
@@ -80,9 +80,10 @@ describe('customize Home', () => {
   })
 
   it('shows sections in the stored order, omits hidden ones, and offers Show all when none remain', async () => {
-    const setSections = vi.fn(async (request: { order: readonly string[]; hidden: readonly string[] }) => ok({ order: request.order, hidden: request.hidden }))
+    const setSections = vi.fn(async (request: HomeSectionsRequest) => ok({ order: request.order, hidden: request.hidden }))
     const everything = sections({ order: ['today', 'needs', 'away', 'setup'], hidden: ['today', 'needs', 'away', 'setup'] })
-    render(<Home port={port({ getToday: async () => ok(view({ sections: everything })), setSections: setSections as never })} t={makeTranslate(en)} />)
+    const mine = port({ getToday: async () => ok(view({ sections: everything })), setSections: setSections })
+    render(<Home port={mine} t={makeTranslate(en)} />)
     expect(await screen.findByText(en['sections.allHidden'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['sections.showAll'] }))
     await waitFor(() => { expect(setSections).toHaveBeenCalledWith({ order: ['today', 'needs', 'away', 'setup'], hidden: [] }, undefined) })
@@ -105,7 +106,7 @@ describe('customize Home', () => {
   it('ignores a failed layout write from Show all', async () => {
     const refused = vi.fn(async () => ({ ok: false as const, error: new Error('no') as never }))
     render(<Home port={port({
-      getToday: async () => ok(view({ sections: sections({ hidden: ['away', 'setup', 'needs', 'today'] }) })), setSections: refused as never,
+      getToday: async () => ok(view({ sections: sections({ hidden: ['away', 'setup', 'needs', 'today'] }) })), setSections: refused,
     })} t={makeTranslate(en)} />)
     fireEvent.click(await screen.findByRole('button', { name: en['sections.showAll'] }))
     await waitFor(() => { expect(refused).toHaveBeenCalled() })
@@ -226,7 +227,7 @@ describe('task row menus', () => {
     ['a refused change', () => ({ ok: false as const, error: new Error('no') })],
     ['a transport failure', () => { throw new Error('down') }],
   ])('says the change failed after %s', async (_label, update) => {
-    mount(update as never)
+    mount(update)
     await openMenu('Send the report')
     choose(en['row.delete'])
     expect((await screen.findByRole('alert')).textContent).toContain(en['row.failed'])
@@ -237,7 +238,7 @@ describe('task row menus', () => {
     await screen.findByText('Send the report')
     expect(screen.queryByRole('button', { name: fill('row.more', { title: 'Send the report' }) })).toBeNull()
     cleanup()
-    const peekless = port({ getToday: async () => ok(withTasks({ captureChoices: { projects: [], people: [], agents: [] } })), updateTask: (async () => ok({ outcome: 'updated' as const })) as never })
+    const peekless = port({ getToday: async () => ok(withTasks({ captureChoices: { projects: [], people: [], agents: [] } })), updateTask: (async () => ok({ outcome: 'updated' as const })) })
     render(<Home port={peekless} t={makeTranslate(en)} />)
     await openMenu('Send the report')
     expect(screen.queryByRole('menuitem', { name: en['row.open'] })).toBeNull()
@@ -247,7 +248,7 @@ describe('task row menus', () => {
 
   it('ignores a second change while one is running and after access ended', async () => {
     let release: (() => void) | undefined
-    const slow = vi.fn(() => new Promise(resolve => { release = () => { resolve(ok({ outcome: 'updated' as const })) } }))
+    const slow = vi.fn(() => new Promise((resolve) => { release = () => { resolve(ok({ outcome: 'updated' as const })) } }))
     const access = new AbortController()
     const mine = port({ getToday: async () => ok(withTasks()), updateTask: slow as never })
     render(<Home port={mine} t={makeTranslate(en)} accessSignal={access.signal} />)
@@ -289,7 +290,7 @@ describe('duplicate check', () => {
   it('warns once, asks for a second Add, then creates the task', async () => {
     const newTask = vi.fn(async () => true)
     const findDuplicate = vi.fn(async () => ok({ match: { id: 'x', title: 'Send the report' } }))
-    render(<Home port={port({ findDuplicate: findDuplicate as never })} t={makeTranslate(en)} newTask={newTask} />)
+    render(<Home port={port({ findDuplicate: findDuplicate })} t={makeTranslate(en)} newTask={newTask} />)
     await typeTitle('send the report')
     expect(findDuplicate).toHaveBeenCalledWith({ title: 'send the report' }, expect.any(AbortSignal))
     expect(screen.getByRole('status').textContent).toContain(fill('capture.duplicate', { title: 'Send the report' }))
@@ -315,7 +316,7 @@ describe('duplicate check', () => {
   it('does not block capture when the check call rejects', async () => {
     const findDuplicate = vi.fn(async () => { throw new Error('down') })
     const newTask = vi.fn(async () => true)
-    render(<Home port={port({ findDuplicate: findDuplicate as never })} t={makeTranslate(en)} newTask={newTask} />)
+    render(<Home port={port({ findDuplicate: findDuplicate })} t={makeTranslate(en)} newTask={newTask} />)
     await typeTitle('anything')
     fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
     await waitFor(() => { expect(newTask).toHaveBeenCalledWith('anything') })
@@ -324,7 +325,7 @@ describe('duplicate check', () => {
   it('drops a check that a newer title replaced', async () => {
     let first: ((value: unknown) => void) | undefined
     const findDuplicate = vi.fn()
-      .mockImplementationOnce(() => new Promise(resolve => { first = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { first = resolve }))
       .mockImplementation(async () => ok({}))
     render(<Home port={port({ findDuplicate: findDuplicate as never })} t={makeTranslate(en)} newTask={async () => true} />)
     await typeTitle('old')

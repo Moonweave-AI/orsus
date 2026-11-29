@@ -17,7 +17,8 @@ import {
 } from './sections.ts'
 import { plainKey, type PlainApproval } from './risk.ts'
 import type {
-  InboxAllowanceScope, InboxDecisionReport, InboxDecisionRequest, InboxQuestionAnswerItem, InboxRow, InboxSearchResult, InboxView, InboxViewer,
+  InboxAllowanceScope, InboxDecisionReport, InboxDecisionRequest, InboxQuestionAnswerItem, InboxRow, InboxSearchResult,
+  InboxView, InboxViewer,
 } from './types.ts'
 import { INBOX_ALLOWANCE_SCOPES } from './types.ts'
 

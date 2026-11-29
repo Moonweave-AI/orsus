@@ -480,25 +480,25 @@ function Loaded({
   const sectionNodes: Record<HomeSectionId, ReactNode> = {
     away: (
       away !== undefined && <Card as="section" title={t('away.title', { time: formatAgo(away.since, view.generatedAt, locale) })} padding="sm"
-          actions={<Button size="sm" variant="ghost" onClick={() => { setAwayDismissed(true); markVisit() }}>{t('away.dismiss')}</Button>}>
-          <p className={css.away}>
-            {away.decisions > 0 && <span>{t(away.decisions === 1 ? 'away.decisions.one' : 'away.decisions', { count: away.decisions })}</span>}
-            {away.finished > 0 && <span>{t(away.finished === 1 ? 'away.runs.finished.one' : 'away.runs.finished', { count: away.finished })}</span>}
-            {away.failed > 0 && <span>{t(away.failed === 1 ? 'away.runs.failed.one' : 'away.runs.failed', { count: away.failed })}</span>}
-            {away.brief !== undefined && (openInboxItem === undefined
-              ? <span>{t('away.brief', { title: away.brief.title })}</span>
-              : <button type="button" className={css.link} onClick={() => { if (away.brief) openInboxItem(away.brief.id) }}>{t('away.brief', { title: away.brief.title })}</button>)}
-          </p>
-          {away.runs.length > 0 && <ul className={css.awayRuns} aria-label={t('section.away')}>
-            {away.runs.map(run => <li key={run.id}>
-              {openTaskPeek === undefined
-                ? <span>{t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}</span>
-                : <button type="button" className={css.link} onClick={() => { openTaskPeek(run.taskId) }}>
-                  {t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}
-                </button>}
-            </li>)}
-          </ul>}
-        </Card>
+        actions={<Button size="sm" variant="ghost" onClick={() => { setAwayDismissed(true); markVisit() }}>{t('away.dismiss')}</Button>}>
+        <p className={css.away}>
+          {away.decisions > 0 && <span>{t(away.decisions === 1 ? 'away.decisions.one' : 'away.decisions', { count: away.decisions })}</span>}
+          {away.finished > 0 && <span>{t(away.finished === 1 ? 'away.runs.finished.one' : 'away.runs.finished', { count: away.finished })}</span>}
+          {away.failed > 0 && <span>{t(away.failed === 1 ? 'away.runs.failed.one' : 'away.runs.failed', { count: away.failed })}</span>}
+          {away.brief !== undefined && (openInboxItem === undefined
+            ? <span>{t('away.brief', { title: away.brief.title })}</span>
+            : <button type="button" className={css.link} onClick={() => { if (away.brief) openInboxItem(away.brief.id) }}>{t('away.brief', { title: away.brief.title })}</button>)}
+        </p>
+        {away.runs.length > 0 && <ul className={css.awayRuns} aria-label={t('section.away')}>
+          {away.runs.map(run => <li key={run.id}>
+            {openTaskPeek === undefined
+              ? <span>{t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}</span>
+              : <button type="button" className={css.link} onClick={() => { openTaskPeek(run.taskId) }}>
+                {t(run.outcome === 'failed' ? 'away.run.failed' : 'away.run.finished', { title: run.title })}
+              </button>}
+          </li>)}
+        </ul>}
+      </Card>
     ),
     setup: (
       <>
@@ -520,52 +520,52 @@ function Loaded({
       </>
     ),
     needs: (
-        <section className={css.block} aria-labelledby="home-needs">
-          <div className={css.sectionHead}>
-            <h2 id="home-needs">{t('needs.title')}</h2>
-            {needsTotal > 0 && <span className={css.count}>{needsTotal}</span>}
-            {needsTotal > 0 && openInbox && <Button variant="ghost" size="sm" aria-label={t('page.openInbox')} onClick={openInbox}>{t('page.inbox')}<IconChevronRightOutlineRegular size={12} /></Button>}
-          </div>
-          {needsTotal === 0 ? <EmptyState compact illustration="inbox-zero" title={t('needs.empty')} body={t('needs.emptyBody')} /> :
-            <ul className={css.list}>{listed.map(entry => entry.kind === 'decision'
-              ? <DecisionRow key={entry.item.id} item={entry.item} day={view.generatedAt} locale={locale} t={t}
-                disabled={readOnly || pending !== undefined || load.refreshing} decide={inbox === undefined ? undefined : decide}
-                open={openInboxItem === undefined ? undefined : () => { openInboxItem(entry.item.id) }} openInbox={openInbox} />
-              : <TaskNeedRow key={entry.item.id} task={entry.item} t={t}
-                open={openTaskPeek && (() => { openTaskPeek(entry.item.id) })} />)}</ul>}
-          {needsTotal > listed.length && <p className={css.more}>{t('needs.more', { count: needsTotal - listed.length })}</p>}
-        </section>
+      <section className={css.block} aria-labelledby="home-needs">
+        <div className={css.sectionHead}>
+          <h2 id="home-needs">{t('needs.title')}</h2>
+          {needsTotal > 0 && <span className={css.count}>{needsTotal}</span>}
+          {needsTotal > 0 && openInbox && <Button variant="ghost" size="sm" aria-label={t('page.openInbox')} onClick={openInbox}>{t('page.inbox')}<IconChevronRightOutlineRegular size={12} /></Button>}
+        </div>
+        {needsTotal === 0 ? <EmptyState compact illustration="inbox-zero" title={t('needs.empty')} body={t('needs.emptyBody')} /> :
+          <ul className={css.list}>{listed.map(entry => entry.kind === 'decision'
+            ? <DecisionRow key={entry.item.id} item={entry.item} day={view.generatedAt} locale={locale} t={t}
+              disabled={readOnly || pending !== undefined || load.refreshing} decide={inbox === undefined ? undefined : decide}
+              open={openInboxItem === undefined ? undefined : () => { openInboxItem(entry.item.id) }} openInbox={openInbox} />
+            : <TaskNeedRow key={entry.item.id} task={entry.item} t={t}
+              open={openTaskPeek && (() => { openTaskPeek(entry.item.id) })} />)}</ul>}
+        {needsTotal > listed.length && <p className={css.more}>{t('needs.more', { count: needsTotal - listed.length })}</p>}
+      </section>
     ),
     today: (
-        <section className={css.block} aria-labelledby="home-today">
-          <div className={css.sectionHead}>
-            <h2 id="home-today">{t('today.title')}</h2>
-            {todayCount > 0 && <span className={css.count}>{todayCount}</span>}
-            {openCalendar && <Button variant="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<IconChevronRightOutlineRegular size={12} /></Button>}
-          </div>
-          {todayCount === 0 ? <EmptyState compact illustration="tasks" title={t('today.planEmpty')} body={t('today.planEmptyBody')} /> :
-            <ol className={css.timeline}>
-              {blocks.map((block) => {
-                const start = Date.parse(block.start)
-                const taskId = block.taskId
-                const open = taskId === undefined || openTaskPeek === undefined ? undefined : () => { openTaskPeek(taskId) }
-                return <li key={block.id} className={css.timelineItem} data-past={Date.parse(block.end) < view.generatedAt || undefined}>
-                  <time className={css.time} dateTime={block.start}>{formatTime(start, view.generatedAt, locale)}</time>
-                  <div className={css.rowContent}>
-                    {open ? <button type="button" className={css.link} onClick={open}>{block.title}</button> : <span className={css.title}>{block.title}</span>}
-                    <p className={css.sub}>{t('today.planRange', { start: formatTime(start, view.generatedAt, locale), end: formatTime(Date.parse(block.end), view.generatedAt, locale) })}</p>
-                  </div>
-                </li>
-              })}
-              {dueTasks.map(task => <TaskRow key={task.id} task={task} day={view.generatedAt}
-                locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })}
-                menu={updateTask === undefined ? undefined : {
-                  open: menuFor === task.id, disabled: readOnly || rowBusy, items: taskMenu(task),
-                  onToggle: () => { setMenuFor(current => current === task.id ? undefined : task.id) },
-                  onClose: () => { setMenuFor(undefined) }, onSelect: (id) => { onTaskMenu(task, id) },
-                }} />)}
-            </ol>}
-        </section>
+      <section className={css.block} aria-labelledby="home-today">
+        <div className={css.sectionHead}>
+          <h2 id="home-today">{t('today.title')}</h2>
+          {todayCount > 0 && <span className={css.count}>{todayCount}</span>}
+          {openCalendar && <Button variant="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<IconChevronRightOutlineRegular size={12} /></Button>}
+        </div>
+        {todayCount === 0 ? <EmptyState compact illustration="tasks" title={t('today.planEmpty')} body={t('today.planEmptyBody')} /> :
+          <ol className={css.timeline}>
+            {blocks.map((block) => {
+              const start = Date.parse(block.start)
+              const taskId = block.taskId
+              const open = taskId === undefined || openTaskPeek === undefined ? undefined : () => { openTaskPeek(taskId) }
+              return <li key={block.id} className={css.timelineItem} data-past={Date.parse(block.end) < view.generatedAt || undefined}>
+                <time className={css.time} dateTime={block.start}>{formatTime(start, view.generatedAt, locale)}</time>
+                <div className={css.rowContent}>
+                  {open ? <button type="button" className={css.link} onClick={open}>{block.title}</button> : <span className={css.title}>{block.title}</span>}
+                  <p className={css.sub}>{t('today.planRange', { start: formatTime(start, view.generatedAt, locale), end: formatTime(Date.parse(block.end), view.generatedAt, locale) })}</p>
+                </div>
+              </li>
+            })}
+            {dueTasks.map(task => <TaskRow key={task.id} task={task} day={view.generatedAt}
+              locale={locale} t={t} open={openTaskPeek && (() => { openTaskPeek(task.id) })}
+              menu={updateTask === undefined ? undefined : {
+                open: menuFor === task.id, disabled: readOnly || rowBusy, items: taskMenu(task),
+                onToggle: () => { setMenuFor(current => current === task.id ? undefined : task.id) },
+                onClose: () => { setMenuFor(undefined) }, onSelect: (id) => { onTaskMenu(task, id) },
+              }} />)}
+          </ol>}
+      </section>
     ),
   }
   const shown = view.sections.order.filter(id => !view.sections.hidden.includes(id))

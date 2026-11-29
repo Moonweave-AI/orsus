@@ -101,7 +101,7 @@ describe('search beyond the loaded rows', () => {
     ['a refusal', () => Promise.resolve({ ok: false as const, error: new Error('no') as never })],
     ['a rejected call', () => Promise.reject(new Error('down'))],
   ])('keeps the loaded rows after %s', async (_label, search) => {
-    const port = scripted([row()], true, search as never)
+    const port = scripted([row()], true, search)
     render(<InboxUnderTest port={port} t={makeTranslate(en)} />)
     await type('purchase')
     await waitFor(() => { expect(port.search).toHaveBeenCalled() })
@@ -126,7 +126,7 @@ describe('search beyond the loaded rows', () => {
     let calls = 0
     const port = scripted([row()], true, (() => {
       calls += 1
-      return calls === 1 ? new Promise(resolve => { first = resolve }) : Promise.resolve(ok({ items: [], truncated: false }))
+      return calls === 1 ? new Promise((resolve) => { first = resolve }) : Promise.resolve(ok({ items: [], truncated: false }))
     }) as never)
     render(<InboxUnderTest port={port} t={makeTranslate(en)} />)
     await type('old')
