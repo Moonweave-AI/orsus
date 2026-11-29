@@ -907,7 +907,7 @@ describe('answers, actions and read flags', () => {
     const schedule = catalog({ id: 's1', sessionId: 'ses-1', manualRun: { requestId: 'earlier', state: 'delivered' } })
     const f = fixture({ items: [alert([retry])], schedule })
     await expect(f.controller.act({ id: 'alert', index: 0 }, signal())).resolves.toEqual({ settled: ['alert'], failed: [] })
-    expect(schedule.runNow).toHaveBeenCalledWith({ id: 's1', sessionId: 'ses-1', requestId: expect.any(String), expectedRunId: 'earlier' })
+    expect(schedule.runNow).toHaveBeenCalledWith({ id: 's1', sessionId: 'ses-1', requestId: expect.any(String) as string, expectedRunId: 'earlier' })
     const first = fixture({ items: [alert([retry])], schedule: catalog({ id: 's1', sessionId: 'ses-1' }) })
     await first.controller.act({ id: 'alert', index: 0 }, signal())
   })
