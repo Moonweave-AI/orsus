@@ -59,7 +59,7 @@ describe('group composer route override', () => {
     fireEvent.change(screen.getByRole('textbox', { name: en['composer.label'] }), { target: { value: 'hello' } })
     fireEvent.click(screen.getByRole('button', { name: en['composer.send'] }))
     await waitFor(() => { expect(scripted.post).toHaveBeenCalledWith(expect.objectContaining({ route: [BUILDER.id] })) })
-    await waitFor(() => { expect((screen.getByRole('combobox', { name: en['composer.route'] }) as HTMLSelectElement).value).toBe('') })
+    await waitFor(() => { expect(screen.getByRole<HTMLSelectElement>('combobox', { name: en['composer.route'] }).value).toBe('') })
   })
 
   it('offers no route in a direct message', async () => {
@@ -135,6 +135,17 @@ describe('recent files and working line', () => {
     await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [dm] }))),
       getTimeline: () => Promise.resolve(ok(timeline({ channel: dm, messages: [asked] }))) }), { renderSlot: working })
     expect(await screen.findByText(en['typing.on'].replace('{text}', 'Summarize the launch notes'))).toBeTruthy()
+  })
+
+  it('shows the task a working agent is on, from the activity projection, instead of the message', async () => {
+    const asked = message({ id: 'q', author: ME, content: 'Summarize the launch notes',
+      runs: [{ sessionId: 's1', resident: BUILDER, canApprove: false }] })
+    const agentActivity = () => Promise.resolve(ok([{ residentId: BUILDER.id, state: 'working' as const, task: { title: 'Launch notes' } }]))
+    await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [dm] }))),
+      getTimeline: () => Promise.resolve(ok(timeline({ channel: dm, messages: [asked] }))) }),
+    { renderSlot: working, activity: { agentActivity } })
+    expect(await screen.findByText(en['typing.step'].replace('{title}', 'Launch notes'))).toBeTruthy()
+    expect(screen.queryByText(en['typing.on'].replace('{text}', 'Summarize the launch notes'))).toBeNull()
   })
 })
 

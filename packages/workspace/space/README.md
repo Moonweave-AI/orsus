@@ -199,6 +199,10 @@ A configured view `filter` clause is `{ property, equals }` or `{ property, in: 
 
 The Host emits `space/changed` with these reasons from this surface: `task-key-prefix`, `task-keys-backfilled`, `property-option`, `task-bulk`, `task-attempt-stopped`, `team-activity`, and the existing `task-relations` and `task-rework`.
 
+Task databases carry two standard columns, Estimate (`number`, id `STANDARD_TASK_PROPERTY_IDS.estimate`) and Start (`date`, id `STANDARD_TASK_PROPERTY_IDS.start`). Creating a task adds a missing column to its parent database, and `backfillStandardTaskProperties` adds them to databases that already hold tasks when the registry starts; both are idempotent and never replace a column of the same id. Planner settings `blockStartPropertyId` and `blockEndPropertyId` take these ids.
+
+`registerAgentDirectory` converts legacy Space agent records to residents through the directory's `create`, and `migrateLegacyAgents(spaceId?)` repeats the conversion. A record converts once: the request id `legacy-agent:<record id>` makes a retry return the same resident, a receipt with that id marks the conversion, and the record and its page stay stored with status `archived`. A failed creation leaves the record active for the next call.
+
 <a id="model-experience"></a>
 ## Model Experience
 

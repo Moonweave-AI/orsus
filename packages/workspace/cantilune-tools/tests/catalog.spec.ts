@@ -40,6 +40,20 @@ describe('operation catalog', () => {
       kind: 'scope-violation', actionClass: 'external-send', reason: 'canti_spend.buy is never allowed to an agent.' })
   })
 
+  it('marks spending, secret values, self-approval, and self-escalation never on every tool that selects an operation', () => {
+    const cases = [
+      ['canti_space_apply', 'action', 'spend', 'spend'], ['canti_team_apply', 'action', 'set_budget', 'spend'],
+      ['canti_team_apply', 'action', 'reveal_secret', 'read'], ['canti_space_apply', 'action', 'read_secret', 'read'],
+      ['canti_review_decide', 'decision', 'approve_own', 'task'], ['canti_agent_control', 'action', 'approve_own_request', 'task'],
+      ['canti_team_apply', 'action', 'grant_permissions', 'workforce'], ['canti_team_apply', 'action', 'raise_permissions', 'workforce'],
+    ] as const
+    for (const [tool, selector, value, actionClass] of cases) {
+      expect(selectOperation(tool, { [selector]: value }), `${tool}.${value}`).toMatchObject({ kind: 'never', actionClass })
+      expect(classifyCantiluneCall({ toolName: tool, input: { [selector]: value } })).toMatchObject({ kind: 'scope-violation', actionClass })
+    }
+    expect(selectOperation('canti_review_decide', { decision: 'approve' })).toMatchObject({ kind: 'routine' })
+  })
+
   it('leaves the undo row to the service that records it', () => {
     expect(auditedByWrapper('canti_activity_undo')).toBe(false)
     expect(auditedByWrapper('canti_task_apply')).toBe(true)

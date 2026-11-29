@@ -90,3 +90,18 @@ it('logs a failed audit write without throwing', async () => {
   audit.failed(new Error('ledger down'), entry({}))
   expect(log).toHaveBeenCalledWith(expect.stringContaining('canti_content_edit.patch'), expect.any(Error))
 })
+
+it('records a refused never operation as a denied row with no permitting member', async () => {
+  const { audit, entry, rows } = await fixture()
+  await audit.record(entry({ operation: 'canti_team_apply.grant_permissions', tool: 'canti_team_apply', kind: 'never', outcome: 'refused',
+    error: new Error('canti_team_apply.grant_permissions is never allowed to an agent.') }))
+  const row = rows().find(item => item.action === 'canti_team_apply.grant_permissions')
+  expect(row).toMatchObject({ kind: 'never', result: 'denied', source: 'agent' })
+  expect(row).not.toHaveProperty('allowedBy')
+})
+
+it.each(['forbidden', 'space/not-member'] as const)('records a %s failure as a denied row', async (code) => {
+  const { audit, entry, rows } = await fixture()
+  await audit.record(entry({ operation: 'canti_content_edit.replace', outcome: 'failed', error: new SpaceStateError(code, 'not allowed') }))
+  expect(rows().find(row => row.action === 'canti_content_edit.replace')).toMatchObject({ result: 'denied' })
+})

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
   IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
+import { STANDARD_TASK_PROPERTY_IDS, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -228,6 +228,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               void actions.saveAgreement({ priority: value }, agreement?.revision ?? 1, taskId, { priority: agreement?.priority ?? null })
             }
           }} />}</dd>
+      <dt>{t('task.estimate')}</dt><dd><StandardTaskField taskId={taskId} propertyId={STANDARD_TASK_PROPERTY_IDS.estimate} kind="number"
+        label={t('task.estimate')} unit={t('task.estimateUnit')} none={t('teams.none')} editable={canWrite} snapshot={snapshot} actions={actions} /></dd>
+      <dt>{t('task.start')}</dt><dd><StandardTaskField taskId={taskId} propertyId={STANDARD_TASK_PROPERTY_IDS.start} kind="date"
+        label={t('task.start')} unit="" none={t('teams.none')} editable={canWrite} snapshot={snapshot} actions={actions} /></dd>
     </dl>}
     {activeRun === undefined || resource.status !== 'live' ? null : <div className={css.liveRun}>
       <span className={css.runState} role="status"><StateDot state={activeRun.phase === 'submitted' || activeRun.phase === 'waiting'
@@ -527,4 +531,35 @@ function ProjectMilestones({ projects, taskId, t }: {
       </li>)}</ul>
     </div>)}
   </section>
+}
+
+/**
+ * Edit or show one standard task property (Estimate or Start) from its stored value.
+ * @param props - task, property id, input kind, copy, whether the viewer may write, and the Space snapshot and actions.
+ * @returns a one-line input, or the stored value as text.
+ */
+export function StandardTaskField({ taskId, propertyId, kind, label, unit, none, editable, snapshot, actions }: {
+  readonly taskId: string
+  readonly propertyId: string
+  readonly kind: 'number' | 'date'
+  readonly label: string
+  readonly unit: string
+  readonly none: string
+  readonly editable: boolean
+  readonly snapshot: Pick<NonNullable<SpaceScreen['snapshot']>, 'propertyValues'> | null
+  readonly actions: Pick<SpaceInjected['actions'], 'setCell'>
+}) {
+  const stored = snapshot?.propertyValues.find(value => value.pageId === taskId && value.propertyId === propertyId)?.text ?? null
+  const shown = (kind === 'date' ? stored?.slice(0, 10) : stored) ?? ''
+  if (!editable) {
+    return shown === '' ? none : <span>{shown}{unit === '' ? '' : ` ${unit}`}</span>
+  }
+  return <Input className={css.propertyInput ?? ''} key={shown} type={kind} aria-label={label} defaultValue={shown}
+    {...(kind === 'number' ? { min: 0, step: 0.5 } : {})}
+    onBlur={(event) => {
+      const entered = event.currentTarget.value
+      if (entered === shown) return
+      const text = kind === 'date' && entered !== '' ? `${entered}T00:00:00.000Z` : entered
+      void actions.setCell(taskId, propertyId, text, stored)
+    }} />
 }

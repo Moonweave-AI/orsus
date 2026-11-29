@@ -75,8 +75,8 @@ export function createOperationAudit(ctx: Context, registry: SpaceRegistry, scop
       const resolved = target(registry, entry)
       if (resolved === undefined) throw new SpaceStateError('page/not-found', `no Space could be resolved for ${entry.operation}`)
       const { actorId, authorizedBy } = scope()
-      const refused = entry.error instanceof SpaceStateError
-        && (entry.error.code === 'page/forbidden' || entry.error.code === 'forbidden' || entry.error.code === 'space/not-member')
+      const refused = entry.outcome === 'refused' || (entry.error instanceof SpaceStateError
+        && (entry.error.code === 'page/forbidden' || entry.error.code === 'forbidden' || entry.error.code === 'space/not-member'))
       const inverse = inverseOf(entry, resolved.page)
       await registry.recordActivity({
         spaceId: resolved.spaceId, actorId, action: entry.operation, pageId: resolved.page?.id ?? null,

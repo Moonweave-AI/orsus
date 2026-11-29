@@ -14,7 +14,7 @@ import { cantiluneToolGroups } from './tool-groups.ts'
 export type OperationKind = 'routine' | 'sensitive' | 'never'
 
 /** Autonomy action classes the catalog assigns; the names match the resident `ActionClass` values. */
-export type CatalogActionClass = 'read' | 'write-domain' | 'task' | 'message-agent' | 'external-send' | 'workforce'
+export type CatalogActionClass = 'read' | 'write-domain' | 'task' | 'message-agent' | 'external-send' | 'workforce' | 'spend'
 
 /** Kind and action class of one operation. */
 export interface OperationClass {
@@ -34,11 +34,23 @@ const routine: OperationClass = { kind: 'routine', actionClass: 'write-domain' }
 const routineTask: OperationClass = { kind: 'routine', actionClass: 'task' }
 const sensitiveAgent: OperationClass = { kind: 'sensitive', actionClass: 'message-agent' }
 const sensitiveMachine: OperationClass = { kind: 'sensitive', actionClass: 'external-send' }
+const neverSpend: OperationClass = { kind: 'never', actionClass: 'spend' }
+const neverSecret: OperationClass = { kind: 'never', actionClass: 'read' }
+const neverSelfApproval: OperationClass = { kind: 'never', actionClass: 'task' }
+const neverSelfEscalation: OperationClass = { kind: 'never', actionClass: 'workforce' }
+
+/** Security invariants no approval or autonomy level lifts: spending, secret values, self-approval, and self-escalation. */
+const NEVER_OPERATIONS: Readonly<Record<string, OperationClass>> = {
+  spend: neverSpend, set_budget: neverSpend, change_budget: neverSpend,
+  read_secret: neverSecret, reveal_secret: neverSecret,
+  approve_own_request: neverSelfApproval, approve_own: neverSelfApproval,
+  grant_permissions: neverSelfEscalation, raise_permissions: neverSelfEscalation, escalate_self: neverSelfEscalation,
+}
 
 /** Operations of the mutating tools by tool name. Query and observe tools are reads and have no row. */
 export const OPERATION_CATALOG: Readonly<Record<string, OperationRow>> = {
-  canti_space_apply: { selector: 'action', operations: { '*': routine } },
-  canti_team_apply: { selector: 'action', operations: { create: { kind: 'sensitive', actionClass: 'workforce' } } },
+  canti_space_apply: { selector: 'action', operations: { ...NEVER_OPERATIONS, '*': routine } },
+  canti_team_apply: { selector: 'action', operations: { ...NEVER_OPERATIONS, create: { kind: 'sensitive', actionClass: 'workforce' } } },
   canti_project_apply: { selector: 'action', operations: { '*': routine } },
   canti_project_plan: { selector: 'action', operations: { '*': routine } },
   canti_project_run: { selector: 'action', operations: { start: sensitiveAgent, '*': routine } },
@@ -51,10 +63,10 @@ export const OPERATION_CATALOG: Readonly<Record<string, OperationRow>> = {
   canti_task_transition: { selector: 'transition', operations: { '*': routineTask } },
   canti_review_request: { selector: undefined, operations: { '*': routineTask } },
   project_review_request: { selector: undefined, operations: { '*': routineTask } },
-  canti_review_decide: { selector: 'decision', operations: { '*': routineTask } },
+  canti_review_decide: { selector: 'decision', operations: { ...NEVER_OPERATIONS, '*': routineTask } },
   canti_agent_dispatch: { selector: undefined, operations: { '*': sensitiveAgent } },
   canti_agent_control: { selector: 'action', operations: {
-    resume_if_supported: sensitiveAgent, retry: sensitiveAgent, '*': routineTask } },
+    ...NEVER_OPERATIONS, resume_if_supported: sensitiveAgent, retry: sensitiveAgent, '*': routineTask } },
   canti_artifact_submit: { selector: undefined, operations: { '*': routineTask } },
   project_command: { selector: undefined, operations: { '*': routine } },
   canti_activity_undo: { selector: undefined, operations: { '*': routine } },
@@ -123,8 +135,11 @@ export function classifyCantiluneCall(call: { readonly toolName: string; readonl
 /** One executed catalog operation, handed to the Host that owns the audit ledger. */
 export interface OperationAuditEntry extends CatalogOperation {
   readonly tool: string
-  /** `applied` when the owning service committed the operation; `failed` when it threw. */
-  readonly outcome: 'applied' | 'failed'
+  /**
+   * `applied` when the owning service committed the operation; `failed` when it threw; `refused` when a `never`
+   * operation was stopped before the service ran.
+   */
+  readonly outcome: 'applied' | 'failed' | 'refused'
   /** Session tool call that issued the operation; the Session event log holds its arguments. */
   readonly origin: { readonly kind: 'session-tool-call'; readonly sessionId: string; readonly toolCallId: string }
   readonly args: Readonly<Record<string, JsonValue>>
@@ -132,6 +147,15 @@ export interface OperationAuditEntry extends CatalogOperation {
   readonly value?: JsonValue
   /** Thrown failure of a failed operation. */
   readonly error?: unknown
+}
+
+/** Thrown instead of running an operation the catalog marks `never`; the audit row of the refusal is written first. */
+export class NeverOperationError extends Error {
+  /** @param operation - catalog operation name, such as `canti_team_apply.grant_permissions`. */
+  constructor(readonly operation: string) {
+    super(`${operation} is never allowed to an agent.`)
+    this.name = 'NeverOperationError'
+  }
 }
 
 /** Where a Host records catalog operations. */

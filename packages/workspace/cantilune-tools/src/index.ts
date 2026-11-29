@@ -17,10 +17,11 @@ import { graphResultSummary } from './graph-presentation.ts'
 import { nativeWorkflow } from './workflow.ts'
 import { agencyDescriptions } from './describe.ts'
 import { auditedByWrapper, selectOperation, type CantiluneOperationAudit, type OperationAuditEntry } from './catalog.ts'
+import { refuseNever } from './never-guard.ts'
 import { cantiluneToolGroups } from './tool-groups.ts'
 import type { CantiluneCallContext, CantiluneExecution, CantiluneToolGroup } from './types.ts'
 
-export { OPERATION_CATALOG, classifyCantiluneCall, selectOperation } from './catalog.ts'
+export { NeverOperationError, OPERATION_CATALOG, classifyCantiluneCall, selectOperation } from './catalog.ts'
 export type { CantiluneOperationAudit, CatalogActionClass, CatalogClassification, CatalogOperation, OperationAuditEntry,
   OperationClass, OperationKind } from './catalog.ts'
 
@@ -235,6 +236,7 @@ function registerDefinitions(agent: Agent, execution: CantiluneExecution, groups
       }))
     }
     for (const definition of selected) undo.push(tools.register(definition))
+    undo.push(scoped.on('tools/pre-execute', (exec, next) => refuseNever(agent, selected.map(definition => definition.name), audit, exec, next)))
   } catch (error) {
     for (const dispose of undo.reverse()) dispose()
     throw error

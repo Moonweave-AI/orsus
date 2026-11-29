@@ -753,6 +753,25 @@ describe('space writes on SQLite', () => {
     expect(restored.getRecordRunExecution(second.run.id)?.inputs[0]?.revisionId).toBe(revised.id)
   })
 
+  it('drafts into one page: the attempt may write only its own task and the chosen page', async () => {
+    const { registry, space } = await boot()
+    const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Drafter', duty: '', instructions: 'Draft',
+      modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+    const target = await registry.createPage({ spaceId: space.id, title: 'Draft here', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+    const neighbour = await registry.createPage({ spaceId: space.id, title: 'Neighbour', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'keep' })
+    const task = await registry.createPage({ spaceId: space.id, title: 'Draft here', kind: 'task', bodyKind: 'prose',
+      mediaType: 'text/plain', text: '', actorId: 'owner', assigneeAgentId: agent.id,
+      taskAgreement: { requestId: 'draft-into', objective: 'Write the first draft', acceptanceCriteria: '', outputPageId: target.page.id } })
+    const request = { pageId: task.page.id, actorId: 'owner', expectedHeadId: task.revision.id, toolPreset: 'read',
+      instruction: 'Write the first draft', inputPageIds: [target.page.id], sessionId: null, previewId: null,
+      pinRanges: [{ pageId: target.page.id, start: 0, end: 0, unit: 'char' }] }
+    const preview = await registry.prepareRecordRun(request)
+    const prepared = await registry.prepareRecordRun({ ...request, previewId: preview.previewId })
+    if (prepared.previewId !== null) throw new Error('confirmation did not prepare an attempt')
+    expect([...prepared.workSet.writablePageIds].sort()).toEqual([task.page.id, target.page.id].sort())
+    expect(prepared.workSet.writablePageIds).not.toContain(neighbour.page.id)
+  })
+
   it('confirms title-only records with properties once and retains their identity in every database view', async () => {
     const { registry, space, reopen } = await boot()
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: 'Read carefully',
@@ -1605,7 +1624,7 @@ describe('space writes on SQLite', () => {
     const copiedSnapshot = registry.snapshot(destination.id)
     expect(copiedSnapshot.databases).toEqual([])
     expect(copiedSnapshot.pageMeta.find(meta => meta.pageId === copied.page!.id)?.properties.map(property => property.name))
-      .toEqual(['Estimate', 'Stage'])
+      .toEqual(['Estimate', 'Stage', 'Estimate', 'Start'])
     expect(copiedSnapshot.propertyValues.map(value => value.text)).toEqual(['3', 'Ready'])
     const agent = await registry.upsertAgent({ spaceId: space.id, name: 'Analyst', duty: 'Analyze', instructions: '',
       modelId: 'provider/model', toolPreset: 'read', mayOwnTasks: true, avatar: { kind: 'monogram' } })
@@ -1616,7 +1635,7 @@ describe('space writes on SQLite', () => {
     await registry.saveView({ ...defined.view, filterPropertyId: inherited.id, filterEquals: 'Ready', sortPropertyId: inherited.id,
       groupPropertyId: inherited.id }, defined.view.id)
     await registry.addTrigger(space.id, database.page.id, inherited.id, agent.id, 'owner')
-    await registry.removePropertyDefinition({ pageId: database.page.id, scope: 'database', propertyId: inherited.id, actorId: 'owner', expectedRevision: 0 })
+    await registry.removePropertyDefinition({ pageId: database.page.id, scope: 'database', propertyId: inherited.id, actorId: 'owner', expectedRevision: 1 })
     const snapshot = registry.snapshot(space.id)
     expect(snapshot.propertyValues.map(value => value.propertyId)).toEqual(expect.arrayContaining([
       own.propertyId, agentField.propertyId, databaseField.propertyId,

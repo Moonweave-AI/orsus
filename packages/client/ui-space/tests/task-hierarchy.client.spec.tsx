@@ -97,6 +97,20 @@ it('creates a task from an arbitrary nested page menu with the current actor', a
   expect(spacePagePath(store.getSnapshot().snapshot!.pages, store.getSnapshot().pageId!)).toBe(`Parent / Nested parent / ${en['task.new']}`)
 })
 
+it('opens the page-write requirements from the document menu without creating a task', async () => {
+  const host = await api(); resources.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.createSpace('Drafting')
+  await store.createPage('content', 'Plan')
+  const pageId = store.getSnapshot().pageId!
+  render(<Workspace host={host} store={store} />)
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: en['page.draftInto'] }))
+  await waitFor(() => { expect(store.getSnapshot().executionPageId).toBe(pageId) })
+  expect(store.getSnapshot().executionSelection).toMatchObject({ allowWrite: true, start: 0, end: 0 })
+  expect(store.getSnapshot().snapshot!.pages.filter(page => page.kind === 'task')).toEqual([])
+})
+
 it('limits actual agent execution history to five entries and expands without losing their page paths', async () => {
   const host = await api(); resources.push(host)
   const store = new SpaceScreenStore(host.api)
@@ -194,4 +208,18 @@ it('offers only authorized task locations and never creates as the owner after s
   const task = host.space.getPage(store.getSnapshot().pageId!)!
   expect(task).toMatchObject({ parentId: writeId, createdBy: member.principalId })
   expect(host.space.snapshot(spaceId).pages.some(page => page.title.startsWith('Denied'))).toBe(false)
+})
+
+it('toggles the favorite state from the document menu', async () => {
+  const host = await api(); resources.push(host)
+  const store = new SpaceScreenStore(host.api)
+  await store.createSpace('Favorites')
+  await store.createPage('content', 'Plan')
+  render(<Workspace host={host} store={store} />)
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.favorite }))
+  await waitFor(() => {
+    const current = store.getSnapshot()
+    expect(current.snapshot!.pages.find(page => page.id === current.pageId)?.favorite).toBe(true)
+  })
 })
