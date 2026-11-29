@@ -97,6 +97,16 @@ describe('templates', () => {
     expect(space.listTemplates(spaceId, 'alice')).toEqual([])
     expect(space.listTemplates('other', 'alice')).toEqual([])
   })
+
+  it('lists several templates newest first', async () => {
+    const { space, spaceId } = await boot()
+    const older = await space.createPage({ spaceId, title: 'Older', ...prose, actorId: 'alice' })
+    await space.updatePage(older.page.id, { template: true })
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const newer = await space.createPage({ spaceId, title: 'Newer', ...prose, actorId: 'alice' })
+    await space.updatePage(newer.page.id, { template: true })
+    expect(space.listTemplates(spaceId, 'bob').map(row => row.title)).toEqual(['Newer', 'Older'])
+  })
 })
 
 describe('block authors', () => {
@@ -169,6 +179,27 @@ describe('access requests', () => {
     await expect(space.requestPageAccess({ spaceId, pageId, requesterId: 'stranger', level: 'read' })).rejects.toMatchObject({ code: 'space/not-member' })
     const own = await space.requestPageAccess({ spaceId, pageId, requesterId: 'dave', level: 'read' })
     await expect(space.decideAccessRequest({ requestId: own.id, actorId: 'dave', decision: 'approved' })).rejects.toMatchObject({ code: 'access-request/forbidden' })
+  })
+
+  it('lists several open requests oldest first and grants the requested level when the decision names none', async () => {
+    const { space, spaceId, pageId } = await restricted()
+    const first = await space.requestPageAccess({ spaceId, pageId, requesterId: 'bob', level: 'read' })
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const second = await space.requestPageAccess({ spaceId, pageId, requesterId: 'dave', level: 'comment' })
+    expect(space.listAccessRequests(spaceId, 'alice').map(row => row.id)).toEqual([first.id, second.id])
+    expect(await space.decideAccessRequest({ requestId: second.id, actorId: 'alice', decision: 'approved' }))
+      .toMatchObject({ state: 'approved', grantedLevel: 'comment' })
+  })
+
+  it('keeps another person\'s private draft out of an admin\'s reach but not the owner\'s', async () => {
+    const { space, spaceId } = await boot()
+    const draft = await space.createPage({ spaceId, title: 'Bob draft', ...prose, actorId: 'bob', audience: 'private' })
+    await space.updatePage(draft.page.id, { aclMode: 'restrict' })
+    const request = await space.requestPageAccess({ spaceId, pageId: draft.page.id, requesterId: 'dave', level: 'read' })
+    await expect(space.decideAccessRequest({ requestId: request.id, actorId: 'carol', decision: 'approved' }))
+      .rejects.toMatchObject({ code: 'access-request/forbidden' })
+    expect(await space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'approved' }))
+      .toMatchObject({ state: 'approved' })
   })
 
   it('never lets an agent decide and hides requests for trashed pages', async () => {

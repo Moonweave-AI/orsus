@@ -230,6 +230,16 @@ it('requires page read access for nested content links and page buttons and writ
   ])
 })
 
+it('accepts a content link to a session without a page access check', async () => {
+  const { registry, space } = await fixture()
+  const document = await registry.createPage({ spaceId: space.id, actorId: 'owner', title: 'Session link',
+    kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Previous revision' })
+  const link = { id: 'session', type: 'linkedContent' as const, url: contentReferenceLink({ type: 'session', sessionId: 'session-1' }),
+    label: 'Session', display: 'reference' as const, width: 'full' as const }
+  const revised = await registry.editBlocks(document.page.id, document.revision.id, [link], 'owner')
+  expect(revised.blocks).toEqual([link])
+})
+
 it('keeps an active run’s evidence claim through refused replacement and closure', async () => {
   const { registry, space, source, request } = await fixture()
   await registry.transitionTask(source.page.id, 'queued', 'owner')

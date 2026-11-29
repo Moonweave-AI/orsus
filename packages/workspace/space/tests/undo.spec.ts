@@ -124,3 +124,12 @@ it('reads page inverses and rejects stored input that names no page', () => {
   for (const input of [null, 'p', [], {}, { pageId: 1 }]) expect(() => pageInverseInput(input)).toThrow('no page id')
   expect(new UndoOperations().get('x')).toBeUndefined()
 })
+
+it('runs a page inverse that names no state revision without a changed-since check', async () => {
+  const { registry, space, owner, page, request } = await fixture()
+  const activityId = await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'capture-task', pageId: page.id, detail: 'x',
+    inverse: { operation: 'page.trash', input: { pageId: page.id } } })
+  await registry.updatePage(page.id, { title: 'Edited later' })
+  await registry.undoActivity(request(activityId))
+  expect(registry.getPage(page.id)?.lifecycle).toBe('trashed')
+})

@@ -232,6 +232,20 @@ describe('handoff edge cases', () => {
     expect(reported.length).toBeGreaterThan(0)
   })
 
+  it('shows an open exchange past the hop cap as capped when the freeze failed', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    h.ctx.logger.error = (() => undefined) as never
+    h.bus.freeze = () => Promise.reject(new Error('bus down'))
+    const thread = await h.bus.openThread(h.agentA, { topic: 'long', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
+    for (let index = 0; index < 2; index++) {
+      await h.bus.send(h.agentB, { to: h.agentA, act: 'accept', content: 'a', threadId: thread.id })
+      await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
+    }
+    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', hops: 5 })
+  })
+
   it('keeps version 1 channel rows readable', () => {
     expect(chatChannelMigration.prepare()).toEqual([])
   })

@@ -95,3 +95,12 @@ it('skips a record that already has a conversion receipt', async () => {
   expect(await registry.migrateLegacyAgents()).toEqual([])
   expect(create).toHaveBeenCalledTimes(1)
 })
+
+it('refuses before reserving a command when no registered directory creates agents', async () => {
+  const registry = await boot()
+  expect(() => { registry.assertDirectoryAgentCreator() }).toThrow('no agent owner is available')
+  registry.registerAgentDirectory({ list: () => [] })
+  expect(() => { registry.assertDirectoryAgentCreator() }).toThrow('no agent owner is available')
+  registry.registerAgentDirectory(directory(vi.fn()))
+  expect(() => { registry.assertDirectoryAgentCreator() }).not.toThrow()
+})

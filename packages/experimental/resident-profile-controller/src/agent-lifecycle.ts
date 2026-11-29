@@ -7,7 +7,6 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-duty'
@@ -363,17 +362,17 @@ export class AgentLifecycle {
   }
 
   private activeGrants(residentId: ResidentId): number {
-    return this.ctx.get('workforceCredentialGrants')?.grantsFor(residentId).filter(grant => grant.state === 'active').length ?? 0
+    return mounted(this.ctx.get('workforceCredentialGrants'), 'revocation').grantsFor(residentId).filter(grant => grant.state === 'active').length
   }
 
   /** What a restored agent lacks: revoked credentials, cleared scopes, vacated roles, and paused follow-ups. */
   private async regrantList(residentId: ResidentId): Promise<RegrantItem[]> {
     const items: RegrantItem[] = []
-    const grants = this.ctx.get('workforceCredentialGrants')?.grantsFor(residentId).length ?? 0
+    const grants = mounted(this.ctx.get('workforceCredentialGrants'), 'revocation').grantsFor(residentId).length
     if (grants > 0) items.push({ kind: 'credential-grants', action: 'grant-again', count: grants })
     items.push({ kind: 'scopes', action: 'grant-again' })
-    const org = this.ctx.get('org')
-    const roles = org === undefined ? 0 : org.circles(true).flatMap(circle => org.roles(circle.id)).filter((role) => {
+    const org = mounted(this.ctx.get('org'), 'organization')
+    const roles = org.circles(true).flatMap(circle => org.roles(circle.id)).filter((role) => {
       const history = org.assignments(role.id)
       return history.some(entry => entry.until !== undefined && entry.member.kind === 'agent' && entry.member.resident === residentId)
         && !history.some(entry => entry.until === undefined)
@@ -479,16 +478,25 @@ export class AgentLifecycle {
     return capabilities === undefined ? {} : resolvePluginPermissions(capabilities)
   }
 
+  /** The first requested permission above the ceiling, or undefined when every one is within it. */
+  private exceedingCeiling(
+    ceiling: Readonly<Record<string, AgentPluginPermission>>, requested: Readonly<Record<string, AgentPluginPermission>>,
+  ): { readonly id: string; readonly permission: AgentPluginPermission } | undefined {
+    const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
+    for (const [id, permission] of Object.entries(requested)) {
+      const held = Object.hasOwn(ceiling, id) ? ceiling[id] : undefined
+      if (held === undefined || level(permission) > level(held)) return { id, permission }
+    }
+    return undefined
+  }
+
   /** Refuse a permission above the creating agent's own, so nobody grants more than they hold. */
   private requireWithinCeiling(actor: AgentActor, requested: Readonly<Record<string, AgentPluginPermission>>): void {
     const ceiling = this.ceilingOf(actor)
     if (ceiling === undefined) return
-    const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
-    for (const [id, permission] of Object.entries(requested)) {
-      const held = Object.hasOwn(ceiling, id) ? ceiling[id] : undefined
-      if (held === undefined || level(permission) > level(held)) {
-        throw invalidAgent('pluginPermissions', `'${id}' cannot be granted '${permission}': the creating agent does not hold that much`, id)
-      }
+    const exceeding = this.exceedingCeiling(ceiling, requested)
+    if (exceeding !== undefined) {
+      throw invalidAgent('pluginPermissions', `'${exceeding.id}' cannot be granted '${exceeding.permission}': the creating agent does not hold that much`, exceeding.id)
     }
   }
 
@@ -497,14 +505,7 @@ export class AgentLifecycle {
     const ceiling = this.ceilingOf(actor)
     if (ceiling === undefined) return
     const held = target.charter.capabilities === undefined ? {} : resolvePluginPermissions(target.charter.capabilities)
-    try {
-      this.requireWithinCeiling(actor, held)
-    } catch (error: unknown) {
-      if (error instanceof RemoteError && error.code === 'resident-profile/invalid-agent') {
-        throw forbidden('the agent holds permissions the acting agent does not')
-      }
-      throw error
-    }
+    if (this.exceedingCeiling(ceiling, held) !== undefined) throw forbidden('the agent holds permissions the acting agent does not')
   }
 
   private requireVacancy(actor: AgentActor, roleId: string, residentId: ResidentId, stored: boolean): void {

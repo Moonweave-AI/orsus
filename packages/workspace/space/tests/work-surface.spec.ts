@@ -406,3 +406,27 @@ it('requires the Space project role to author projects and keeps guests out', as
   expect(() => { registry.assertMayAuthorProjects(space.id, member) }).toThrow('admin role')
   registry.assertMayAuthorProjects(space.id, owner)
 })
+
+it('requests rework with a note for a task whose agreement record is missing', async () => {
+  const { registry, owner, agent, task } = await fixture()
+  const bare = await task('Bare rework')
+  await registry.updatePage(bare.id, { assigneeAgentId: agent.id })
+  await registry.transitionTask(bare.id, 'queued', owner)
+  await registry.startRun({ taskPageId: bare.id, actorId: owner, ownerPrincipalId: agent.id, toolPreset: 'write',
+    readablePageIds: [bare.id] })
+  await registry.stopAttempt({ taskId: bare.id, actorId: owner })
+  await registry['requireTaskMeta']().delete(bare.id)
+  await registry.reworkTask(bare.id, owner, undefined, 'Redo it')
+  expect(registry['requireTaskMeta']().get(bare.id)?.reworkNote).toBe('Redo it')
+})
+
+it('shows no line changes against a binary baseline revision', async () => {
+  const { registry, space, owner, work, run } = await runningTask()
+  const binary = await registry.createPage({ spaceId: space.id, title: 'Data', kind: 'content', bodyKind: 'file', mediaType: 'image/png',
+    text: null, digest: 'abc', fileName: 'x.png', byteSize: 3, actorId: owner })
+  const next = await registry.appendRevision(binary.page.id, binary.revision.id, { text: 'now text\n' })
+  await registry.registerRunArtifacts(run.id, owner, [
+    { kind: 'page', pageId: binary.page.id, revisionId: next.id, version: 'v1', evidence: 'ok' }])
+  expect(registry.taskOutcomeFacts(work.id, owner).outputs).toEqual([
+    { pageId: binary.page.id, revisionId: next.id, title: 'Data', added: 1, removed: 0, binary: false }])
+})

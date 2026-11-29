@@ -169,6 +169,8 @@ describe('agents stored before direct management', () => {
       .toMatchObject({ code: 'resident-profile/invalid-agent' })
     await host.must('updateAgent', { residentId: legacy.id, expectedRevision: 1, name: 'Still legacy' })
     expect(host.ctx.residents.get(legacy.id)?.charter.capabilities).toBeUndefined()
+    await expect(host.must('getAssignment', { residentId: legacy.id }))
+      .resolves.toEqual({ residentId: legacy.id, revision: 2, pluginPermissions: {} })
     await host.must('updateAgent', {
       residentId: legacy.id, expectedRevision: 2, model: 'mock/mock', systemPrompt: '', pluginPermissions: { [TODO]: 'ask' },
     })

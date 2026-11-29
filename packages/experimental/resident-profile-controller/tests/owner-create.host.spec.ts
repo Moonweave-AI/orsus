@@ -55,4 +55,16 @@ describe('owner creation', () => {
       .rejects.toMatchObject({ code: 'resident-profile/forbidden' })
     expect(owner.principalId).toBeDefined()
   })
+
+  it('refuses when the accountable owner changes between authorization and the recheck', async () => {
+    const host = await boot(await makeDisk())
+    const { spaceId, owner } = host.identity
+    const readOwner = vi.fn()
+      .mockReturnValueOnce({ spaceId, principalId: owner.principalId })
+      .mockReturnValue({ spaceId, principalId: 'someone-else' })
+    host.ctx.provide('localOrganizationSpace', { readOwner } as never)
+    await expect(host.ctx.agentLifecycle.createForOwner(spaceId, request({ requestId: 'owner-5' })))
+      .rejects.toMatchObject({ code: 'resident-profile/forbidden', message: expect.stringContaining('accountable owner') })
+    expect(host.ctx.residents.list()).toHaveLength(0)
+  })
 })
