@@ -164,19 +164,22 @@ export function apply(ctx: ClientContext): void {
     name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
   }, CommandPalette))
 
-  const registerCreation = (capability: CreationCapability, id: string, title: CommandPaletteKey): void => {
+  const registerCreation = (
+    capability: CreationCapability, id: string, title: CommandPaletteKey, preferred?: 'uiWorkNewTask' | 'uiWorkNewProject',
+  ): void => {
     ctx.inject([capability], (scope) => {
       const openCreation = scope.get(capability) as OpenCreation
       scope.effect(() => service.registerProvider(() => [{
         id, title: t(title), section: 'create',
         onSelect: async () => {
-          if (!await openCreation()) throw new Error('Creation form is unavailable')
+          const override = preferred === undefined ? undefined : scope.get(preferred) as OpenCreation | undefined
+          if (!await (override ?? openCreation)()) throw new Error('Creation form is unavailable')
         },
       }]), `command-palette: ${id}`)
     })
   }
-  registerCreation('uiSpaceNewTask', 'create:task', 'item.create.task')
-  registerCreation('uiSpaceNewProject', 'create:project', 'item.create.project')
+  registerCreation('uiSpaceNewTask', 'create:task', 'item.create.task', 'uiWorkNewTask')
+  registerCreation('uiSpaceNewProject', 'create:project', 'item.create.project', 'uiWorkNewProject')
   registerCreation('uiNewAutomation', 'create:automation', 'item.create.automation')
   registerCreation('uiHireAgent', 'create:agent', 'item.create.agent')
   registerCreation('uiNewMessage', 'create:message', 'item.create.message')

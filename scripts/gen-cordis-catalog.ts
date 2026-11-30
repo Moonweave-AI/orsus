@@ -243,6 +243,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   privacyPreferences: 'Host-local effective privacy settings owned by packages/client/ui-settings-general/README.md',
   uiSpaceNewTask: 'Client task creation action for the active Space, owned by packages/client/ui-space/README.md',
   uiSpaceNewProject: 'Client project creation action for the active Space, owned by packages/client/ui-space/src/client/index.ts',
+  uiWorkNewTask: 'Client task creation action for the Projects page, owned by packages/experimental/client-ui-work/src/client/index.ts',
+  uiWorkNewProject: 'Client project creation action for the Projects page, owned by packages/experimental/client-ui-work/src/client/index.ts',
   uiSpaceDocsOpener: 'Client Docs panel page opener hook owned by packages/client/ui-space/src/client/index.ts',
   uiSpaceShowPage: 'Client Space tree page highlight hook owned by packages/client/ui-space/src/client/index.ts',
   uiNewAutomation: 'Client automation creation action owned by packages/client/ui-schedule/src/client/index.ts',

@@ -191,7 +191,9 @@ async function main(): Promise<void> {
   process.stdout.write(`Seeded ${space.id} in ${home}: ${DEMO_DOCS.length} docs, ${DEMO_FILES.length} files. Sign in as '${ownerName}'.\n`)
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
-  process.exitCode = 1
-})
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((error: unknown) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+    process.exitCode = 1
+  })
+}

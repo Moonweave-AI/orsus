@@ -19,9 +19,9 @@ export type {
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Open the Projects page and launch the New Task dialog. */
-    uiSpaceNewTask?: () => void
+    uiWorkNewTask?: () => boolean
     /** Open the Projects page and launch the New Project dialog. */
-    uiSpaceNewProject?: () => void
+    uiWorkNewProject?: () => boolean
   }
 }
 
@@ -64,8 +64,8 @@ export function apply(ctx: ClientContext): void {
     if (createListeners.size === 0) pendingCreate = kind
     else for (const listener of createListeners) listener(kind)
   }
-  ctx.effect(() => ctx.provide('uiSpaceNewTask', () => { triggerCreate('task') }), 'client-ui-work: new task trigger')
-  ctx.effect(() => ctx.provide('uiSpaceNewProject', () => { triggerCreate('project') }), 'client-ui-work: new project trigger')
+  ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
+  ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
   const injected = () => {
     const store = ctx.workspaceStore
     return {
