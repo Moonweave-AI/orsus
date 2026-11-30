@@ -54,7 +54,7 @@ class Queue {
   }
 }
 
-const invalid = (key: string, params?: Record<string, string>): WorkspaceActionInvalid => new WorkspaceActionInvalid({ key, ...params === undefined ? {} : { params } })
+const invalid = (key: string): WorkspaceActionInvalid => new WorkspaceActionInvalid({ key })
 
 function errorCode(error: unknown): string | undefined {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
@@ -96,14 +96,12 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
     }
     return out
   }
-  /** Absolute location of a row: its place in the directory, or its place under the trash slot of its subtree root. */
+  /** Absolute location of a row: its place in the directory, or, for the root of a trashed subtree, its place under the trash slot. */
   const locate = (root: string, row: FileRecord): string => {
     const names = chain(row)
     if (row.trashed === undefined) return join(root, ...names.map(item => item.name))
-    const top = files().get(row.trashed.with)
-    const slot = top?.trashed?.slot
     const start = names.findIndex(item => item.id === row.trashed!.with)
-    return join(root, ports.limits.trashDirectory, slot ?? '', ...names.slice(Math.max(start, 0)).map(item => item.name))
+    return join(root, ports.limits.trashDirectory, files().get(row.trashed.with)!.trashed!.slot!, ...names.slice(start).map(item => item.name))
   }
   const subtree = (spaceId: string, rootId: string): FileRecord[] => {
     const rows = rowsOf(spaceId)
