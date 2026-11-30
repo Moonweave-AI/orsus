@@ -1,4 +1,6 @@
 /* Messages page: rail, thread, details, sheets. Roles come from the --dsw-* and --dsx-* tokens only. */
+:where(.ms) button { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.ms) :is(input, textarea, select) { font: inherit; color: inherit; }
 .grow { flex: 1; min-width: 0; }
 .col { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; }

@@ -1,4 +1,4 @@
-import { Avatar, type AgentAvatarState, type AvatarSize } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Directory } from './model.ts'
 import { dmPeer } from './model.ts'
 import type { GroupEntity } from './entities.ts'
@@ -9,9 +9,9 @@ export interface PersonAvatarProps {
   readonly dir: Directory
   /** Person id. */
   readonly id: string
-  readonly size?: AvatarSize
+  readonly size?: number
   /** Agent ring state. */
-  readonly state?: AgentAvatarState | undefined
+  readonly state?: lab.AvState | undefined
 }
 
 /**
@@ -20,7 +20,7 @@ export interface PersonAvatarProps {
  * @returns the avatar.
  */
 export function PersonAvatar({ dir, id, size = 24, state }: PersonAvatarProps) {
-  return <Avatar kind={dir.human(id) ? 'human' : 'agent'} name={dir.name(id)} size={size} state={state} />
+  return <lab.Avatar kind={dir.human(id) ? 'human' : 'agent'} name={dir.name(id)} size={size} state={state} />
 }
 
 /** Props of {@link ConvFace}. */
@@ -39,7 +39,7 @@ export interface ConvFaceProps {
  */
 export function ConvFace({ group, dir, self, large }: ConvFaceProps) {
   const waiting = group.needs ? group.attn : undefined
-  const state = (id: string): AgentAvatarState | undefined => (id === waiting ? 'waiting' : undefined)
+  const state = (id: string): lab.AvState | undefined => (id === waiting ? 'waiting' : undefined)
   if (group.kind === 'dm') {
     const peer = dmPeer(group, self) ?? self
     return <PersonAvatar dir={dir} id={peer} size={large === true ? 40 : 32} state={state(peer)} />

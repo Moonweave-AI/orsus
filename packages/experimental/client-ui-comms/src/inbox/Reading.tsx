@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import {
-  Avatar, lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
+  lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -99,7 +99,7 @@ export function Reading({
         <Icon size={14} /><span className={css.metaKind}>{kindLabel(item.kind, t)}</span>
         {risk !== undefined && open && <span className={css.st} data-v={RISK_TONE[risk]}>{riskLabel(risk, t)}</span>}
         {agent !== undefined && (
-          <span className={css.actor}><Avatar kind="agent" name={agent.name} size={20} /><b>{personName(people, item.agent, t)}</b></span>
+          <span className={css.actor}><lab.Avatar kind="agent" name={agent.name} size={20} /><b>{personName(people, item.agent, t)}</b></span>
         )}
         <span className={css.caption}>{agoLabel(item.at, now, t)}</span>
         <span className={css.grow} />

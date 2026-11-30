@@ -3,7 +3,7 @@ import { IconMessagesOutlineRegular, IconNewChatOutlineRegular } from '@moonweav
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import { createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
+import { SECTIONS, createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
 import { Rail } from './Rail.tsx'
 import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
 import { Details } from './Details.tsx'
@@ -108,7 +108,7 @@ export function MessagesPage({ t, self, useGroups, useMessages, usePeople, act, 
   const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
   const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
   const all = messagesView.items
-  const live = groups.find(group => group.id === sel) ?? groups[0]
+  const live = groups.find(group => group.id === sel) ?? SECTIONS.flatMap(section => groups.filter(group => group.sec === section))[0]
   const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()

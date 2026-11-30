@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Avatar, lab, IconShieldOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab, IconShieldOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import css from './Inbox.module.css'
@@ -55,7 +55,7 @@ export function ApprovalCard({ item, agent, t, busy, onAllow, onDeny }: Approval
     <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
       <div className={css.apvHead}>
         <span className={css.tile}>
-          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <Avatar kind="agent" name={agent.name} size={24} />}
+          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <lab.Avatar kind="agent" name={agent.name} size={24} />}
         </span>
         <div className={css.apvTitle}>
           <span className={css.strong}>{item.title}</span>

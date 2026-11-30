@@ -1,4 +1,6 @@
 /* Session chrome panel. Geometry follows the design lab's session page; colors and sizes read the product --dsw-* roles. */
+:where(.panel) button { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.panel) :is(input, textarea, select) { font: inherit; color: inherit; }
 .panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; overflow-y: auto; background: var(--dsw-bg-canvas); color: var(--dsw-text-1); }
 .loading { display: flex; flex-direction: column; gap: var(--dsw-space-3); padding: var(--dsw-space-6); }
 .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
