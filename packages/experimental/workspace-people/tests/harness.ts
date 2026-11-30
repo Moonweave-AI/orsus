@@ -51,6 +51,11 @@ class FakeInbox {
   get(id: string): HumanInboxItem | undefined {
     return this.items.find(item => item.id === id)
   }
+  list(principal: string, _section: string | undefined, page: { states?: readonly string[] }) {
+    const wanted = (state: string): boolean => page.states === undefined || page.states.includes(state)
+    const items = this.items.filter(item => (item.to ?? []).includes(principal as never) && wanted(item.state))
+    return { items, total: items.length }
+  }
   decide(id: string, decision: string) {
     const item = this.get(id) as { state: string }
     item.state = decision

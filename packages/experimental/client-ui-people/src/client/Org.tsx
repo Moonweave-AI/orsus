@@ -2,20 +2,20 @@
 /** Org & agents page: the chart, role table, and roster over the person, team, and role kinds. */
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconListPenOutlineRegular, IconNetworkOutlineRegular,
-  IconPlusOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, Toast, lab,
+  IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular, IconListPenOutlineRegular, IconNetworkOutlineRegular,
+  IconPlusOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import { Activity } from './Activity.tsx'
 import type { OrgController, OrgModel, Outcome } from './controller.ts'
-import { NewAgentDialog } from './Dialogs.tsx'
+import { InviteDialog, NewAgentDialog, QuickDialog } from './Dialogs.tsx'
 import { GraphView } from './Graph.tsx'
 import { ROLE_PEEK_PREFIX } from './Peek.tsx'
 import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Avatar, Badge, Button, Dropdown, EmptyState, ErrorState, I, PageFrame, PageHeader, Segmented, Skeleton } = lab
+const { Avatar, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, PageFrame, PageHeader, Segmented, Skeleton } = lab
 
 /** Services the registration injects. */
 export interface OrgInjected {
@@ -32,10 +32,24 @@ export interface OrgProps extends OrgInjected {
 
 type View = 'chart' | 'graph' | 'roles' | 'roster' | 'activity'
 interface Filters { readonly team: string; readonly kind: string; readonly q: string }
-type Presence = 'online' | 'idle' | 'none'
+type Presence = 'online' | 'idle' | 'waiting' | 'none'
 
-const presence = (person: PersonEntity): Presence => (person.status === 'invited' ? 'none' : person.kind === 'human' ? 'online' : 'idle')
+const presence = (person: PersonEntity): Presence => (person.status === 'invited' ? 'none' : person.kind === 'human' ? 'online' : (person.waiting?.length ?? 0) > 0 ? 'waiting' : 'idle')
 const stateLabel = (t: PeopleT, state: Presence, person: PersonEntity): string => (person.paused === true ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
+
+/** One open Inbox item an agent waits on, with the person who answers it. */
+interface Escalation { readonly id: string; readonly from: PersonEntity; readonly to: PersonEntity | undefined; readonly title: string; readonly at: number }
+
+const escalationsOf = (people: readonly PersonEntity[], teams: readonly TeamEntity[], roles: readonly RoleEntity[]): Escalation[] => people.flatMap((from) => {
+  const team = teams.find(item => item.id === roles.find(role => role.id === from.roleId)?.team)
+  const to = people.find(item => item.id === team?.owner)
+  return (from.waiting ?? []).map(item => ({ id: item.id, from, to, title: item.title, at: item.at }))
+})
+
+const ago = (t: PeopleT, at: number): string => {
+  const minutes = Math.max(1, Math.round((Date.now() - at) / 60000))
+  return minutes < 60 ? t('ago.min', { n: minutes }) : minutes < 1440 ? t('ago.hour', { n: Math.round(minutes / 60) }) : t('ago.day', { n: Math.round(minutes / 1440) })
+}
 const teamColor = (teams: readonly TeamEntity[], id: string): number => Math.max(0, teams.findIndex(team => team.id === id)) % 6
 
 /** Loading placeholder with the page's own proportions. */
@@ -58,6 +72,7 @@ interface ListProps {
   readonly teams: readonly TeamEntity[]
   readonly roles: readonly RoleEntity[]
   readonly filters: Filters
+  readonly escalations: readonly Escalation[]
   readonly onAssign: (role: string, holder: string) => void
   readonly onOpen: (id: string) => void
 }
@@ -79,7 +94,7 @@ function AssignMenu({ t, options, onPick }: { readonly t: PeopleT; readonly opti
 
 const matches = (query: string, ...texts: readonly string[]): boolean => query === '' || texts.some(text => text.toLowerCase().includes(query))
 
-function Chart({ t, people, teams, roles, filters, onAssign, onOpen }: ListProps): ReactNode {
+function Chart({ t, people, teams, roles, filters, escalations, onAssign, onOpen }: ListProps): ReactNode {
   const query = filters.q.trim().toLowerCase()
   const person = (id?: string): PersonEntity | undefined => people.find(item => item.id === id)
   const shown = teams.filter(team => filters.team === 'all' || team.id === filters.team)
@@ -112,7 +127,7 @@ function Chart({ t, people, teams, roles, filters, onAssign, onOpen }: ListProps
   return (
     <div className={css.chart} onKeyDown={onKey}>
       <section className={css.owners} aria-label={t('owners')}>
-        <div>
+        <div className={css.ownerNodes}>
           <div className={`${css.caption} ${css.sect}`}>{t('owners')}</div>
           <div className={css.ownerRow}>
             {owners.map((owner) => {
@@ -126,6 +141,22 @@ function Chart({ t, people, teams, roles, filters, onAssign, onOpen }: ListProps
             })}
           </div>
         </div>
+        {escalations.length > 0 && (
+          <div className={css.ownerEsc}>
+            <CollapsedSummary pageKey="org.waiting" label={<span className={css.line}><I icon={IconWarningTriangleOutlineRegular} size={14} />{t('esc.title', { n: escalations.length })}</span>}
+              state={[...new Set(escalations.map(item => item.from.name))].join(t('list.sep'))}>
+              <div className={css.col} style={{ gap: 2 }}>
+                {escalations.map(item => (
+                  <button key={item.id} type="button" className={css.escRow} data-nav="1" onClick={() => { onOpen(item.from.id) }}>
+                    <Avatar kind={item.from.kind} name={item.from.name} size={20} />
+                    <span className={`${css.sub} ${css.grow} ${css.trunc}`}>{item.to === undefined ? t('esc.row.solo', { from: item.from.name, title: item.title }) : t('esc.row', { from: item.from.name, to: item.to.name, title: item.title })}</span>
+                    <span className={`${css.caption} ${css.tnum}`}>{ago(t, item.at)}</span><I icon={IconChevronRightOutlineRegular} size={12} />
+                  </button>
+                ))}
+              </div>
+            </CollapsedSummary>
+          </div>
+        )}
       </section>
       <div className={css.cols}>
         {shown.map((team) => {
@@ -269,7 +300,7 @@ export function Org({ t, useModel, commands, openPeek }: OrgProps): ReactNode {
   const model = useModel(state => state)
   const [view, setView] = useState<View>('chart')
   const [filters, setFilters] = useState<Filters>({ team: 'all', kind: 'all', q: '' })
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | null>(null)
   const [notice, setNotice] = useState<{ readonly text: string; readonly undo?: (() => Promise<Outcome>) | undefined } | null>(null)
   const { people, teams, roles } = model
   const filtered = filters.team !== 'all' || filters.kind !== 'all' || filters.q !== ''
@@ -284,7 +315,7 @@ export function Org({ t, useModel, commands, openPeek }: OrgProps): ReactNode {
   const clear = (): (void) => { setFilters({ team: 'all', kind: 'all', q: '' }) }
   const teamLabel = filters.team === 'all' ? t('teams.all') : teams.find(team => team.id === filters.team)?.name ?? t('team')
   const kindLabel = filters.kind === 'all' ? t('kind.all') : filters.kind === 'human' ? t('people') : t('agents')
-  const lists: ListProps = { t, people, teams, roles, filters, onAssign: assign, onOpen: openPeek }
+  const lists: ListProps = { t, people, teams, roles, filters, escalations: escalationsOf(active, teams, roles), onAssign: assign, onOpen: openPeek }
   const items = [
     { id: 'chart' as const, label: t('view.chart'), icon: IconNetworkOutlineRegular },
     { id: 'graph' as const, label: t('view.graph'), icon: IconBranchOutlineRegular },
@@ -325,13 +356,17 @@ export function Org({ t, useModel, commands, openPeek }: OrgProps): ReactNode {
           <span className={css.grow} />
           <Segmented collapse value={view} onChange={setView} items={items} />
           <Dropdown align="end" width={208} label={t('new')} trigger={p => <Button v="primary" icon={IconPlusOutlineRegular} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('new')}<I icon={IconChevronDownOutlineRegular} size={12} /></Button>}>
-            {close => <button type="button" className={css.menuItem} role="menuitem" onClick={() => { setCreating(true); close() }}>{t('new.agent')}</button>}
+            {close => (['agent', 'role', 'team', 'invite'] as const).map(entry => <button key={entry} type="button" className={css.menuItem} role="menuitem" onClick={() => { setCreating(entry); close() }}>{t(`new.${entry}`)}</button>)}
           </Dropdown>
         </div>
         <div className={css.body} data-view={view}>{body}</div>
       </div>
-      {creating && <NewAgentDialog t={t} roles={roles.filter(role => role.holder === undefined)} model={people.find(item => item.model !== undefined)?.model ?? ''} commands={commands} onClose={() => { setCreating(false) }}
+      {creating === 'agent' && <NewAgentDialog t={t} roles={roles.filter(role => role.holder === undefined)} model={people.find(item => item.model !== undefined)?.model ?? ''} commands={commands} onClose={() => { setCreating(null) }}
         onDone={(outcome, name) => { report(outcome, t('created.done', { name })) }} />}
+      {(creating === 'role' || creating === 'team') && <QuickDialog t={t} kind={creating} teams={teams} roles={roles} people={active} {...filters.team === 'all' ? {} : { defaultTeam: filters.team }} commands={commands} onClose={() => { setCreating(null) }}
+        onDone={(outcome, name) => { report(outcome, t(`${creating}.created`, { name })) }} />}
+      {creating === 'invite' && <InviteDialog t={t} known={new Set(people.flatMap(item => item.email === undefined ? [] : [item.email.toLowerCase()]))} commands={commands} onClose={() => { setCreating(null) }}
+        onDone={(outcome) => { report(outcome, t('invite.created')) }} />}
       {notice !== null && <Toast text={notice.text} tone="success" {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }} onDone={() => { setNotice(null) }} />}
     </PageFrame>
   )

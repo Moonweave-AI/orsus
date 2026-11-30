@@ -30,6 +30,16 @@ export interface PersonEntity extends EntityBase {
   readonly duties?: readonly Duty[]
   /** Plugin id to access level. */
   readonly perms?: Readonly<Record<string, 'off' | 'read' | 'ask' | 'write'>>
+  /** Open Inbox items this agent posted and a human has to answer; absent when none. */
+  readonly waiting?: readonly Waiting[]
+}
+
+/** One Inbox item an agent waits on. */
+export interface Waiting {
+  readonly id: string
+  readonly title: string
+  /** Epoch milliseconds the item was posted. */
+  readonly at: number
 }
 
 /** A grant that lets an agent run one capability without asking, within a scope and a time. */

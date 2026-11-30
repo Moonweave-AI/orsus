@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { ConfirmDialog, Dialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { OrgController, Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
-import type { PersonEntity, RoleEntity } from './types.ts'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
 const { Avatar, Button, SelectMenu, SettingRow, TextField } = lab
@@ -161,5 +162,123 @@ export function PurgeDialog({ t, agent, commands, onClose, onDone }: PurgeDialog
       onConfirm={() => { void commands.purge(agent.id).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('forever.body')}</p>
     </ConfirmDialog>
+  )
+}
+
+const EMAIL = /^\S+@\S+\.\S+$/
+
+/** Props of {@link QuickDialog}. */
+export interface QuickDialogProps {
+  readonly t: PeopleT
+  readonly kind: 'role' | 'team'
+  readonly teams: readonly TeamEntity[]
+  readonly roles: readonly RoleEntity[]
+  /** Active members and agents that can coordinate a team. */
+  readonly people: readonly PersonEntity[]
+  /** Team the role dialog starts with. */
+  readonly defaultTeam?: string
+  readonly commands: OrgController
+  readonly onClose: () => void
+  readonly onDone: (outcome: Outcome, name: string) => void
+}
+
+/**
+ * Create a role in a team, or a team with a coordinator.
+ * @param props - copy, the kind, the existing teams, roles, and people, and the callbacks.
+ * @returns the dialog.
+ */
+export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, commands, onClose, onDone }: QuickDialogProps): ReactNode {
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [team, setTeam] = useState(defaultTeam ?? teams[0]?.id ?? '')
+  const [owner, setOwner] = useState('')
+  const [shown, setShown] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const lower = name.trim().toLowerCase()
+  const taken = kind === 'role' ? roles.some(role => role.team === team && role.name.toLowerCase() === lower) : teams.some(item => item.name.toLowerCase() === lower)
+  const problem = lower === '' ? t('quick.required') : taken ? t(kind === 'role' ? 'quick.role.dup' : 'quick.team.dup') : undefined
+  const submit = (): void => {
+    if (problem !== undefined || (kind === 'role' && team === '')) { setShown(true); return }
+    setBusy(true)
+    const run = kind === 'role'
+      ? commands.createRole({ name: name.trim(), team, ...desc.trim() === '' ? {} : { desc: desc.trim() } })
+      : commands.createTeam({ name: name.trim(), ...owner === '' ? {} : { owner } })
+    void run.then((outcome) => {
+      setBusy(false)
+      onDone(outcome, name.trim())
+      if (outcome.ok) onClose()
+    })
+  }
+  return (
+    <Dialog title={t(`quick.${kind}.title`)} description={t(`quick.${kind}.note`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
+      <div className={css.form}>
+        <TextField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
+        {kind === 'role' && <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />}
+        {kind === 'role' && <SettingRow layout="stacked" label={t('quick.team')} control={
+          <SelectMenu<string> value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: item.name }))} onChange={setTeam} />} />}
+        {kind === 'team' && <SettingRow layout="stacked" label={t('quick.team.coordinator')} control={
+          <SelectMenu<string> value={owner} searchable ariaLabel={t('quick.team.coordinator')} options={[{ id: '', label: t('newagent.role.none') }, ...people.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={16} /> }))]} onChange={setOwner} />} />}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Props of {@link InviteDialog}. */
+export interface InviteDialogProps {
+  readonly t: PeopleT
+  /** Emails already invited or registered, lower-case. */
+  readonly known: ReadonlySet<string>
+  readonly commands: OrgController
+  readonly onClose: () => void
+  readonly onDone: (outcome: Outcome, name: string) => void
+}
+
+const passwordOf = (value: JsonValue): string => (typeof value === 'object' && value !== null && !Array.isArray(value) && typeof value['tempPassword'] === 'string' ? value['tempPassword'] : '')
+
+/**
+ * Invite people by email, then show each one-time temporary password for the inviter to pass on.
+ * @param props - copy, the known emails, and the callbacks.
+ * @returns the dialog.
+ */
+export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDialogProps): ReactNode {
+  const [text, setText] = useState('')
+  const [shown, setShown] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [issued, setIssued] = useState<readonly { readonly email: string; readonly password: string }[] | undefined>()
+  const emails = text.split(/[\s,]+/).filter(Boolean)
+  const bad = emails.find(email => !EMAIL.test(email))
+  const dup = emails.find(email => known.has(email.toLowerCase()))
+  const problem = emails.length === 0 ? t('quick.required') : bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
+  const submit = (): void => {
+    if (problem !== undefined) { setShown(true); return }
+    setBusy(true)
+    void (async () => {
+      const rows: { email: string; password: string }[] = []
+      for (const email of emails) {
+        const outcome = await commands.invite(email)
+        if (!outcome.ok) { onDone(outcome, email); break }
+        rows.push({ email, password: passwordOf(outcome.value) })
+      }
+      setBusy(false)
+      if (rows.length === 0) return
+      onDone({ ok: true, value: null }, t('quick.invite.title'))
+      setIssued(rows)
+    })()
+  }
+  if (issued !== undefined) {
+    return (
+      <Dialog title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button v="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
+        <ul className={css.conseq}>{issued.map(row => <li key={row.email}>{row.email} · <code>{row.password}</code></li>)}</ul>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title={t('quick.invite.title')} description={t('quick.invite.note')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
+      <div className={css.form}>
+        <TextField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} multiline rows={2} autoFocus error={shown ? problem : undefined} />
+      </div>
+    </Dialog>
   )
 }

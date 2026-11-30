@@ -75,6 +75,9 @@ export const DEMO_AGENTS: readonly DemoAgent[] = [
   { name: 'Pixel', model: 'haiku-4.5', about: '', duties: [], retired: true },
 ]
 
+/** Members invited and not yet accepted, so the chart shows an Unassigned invitation. */
+export const DEMO_INVITES = [{ email: 'qiao@acme.co', name: 'Qiao Park' }] as const
+
 /** Profile fields of the demo owner, so the roster shows a title as the lab does. */
 export const DEMO_OWNER_TITLE = 'Founder · Owner'
 
@@ -155,7 +158,7 @@ export class HostCaller {
 }
 
 /**
- * Create the demo agents, set the owner's title, and archive the retired ones through a running Host.
+ * Create the demo agents, set the owner's title, archive the retired ones, and invite the pending members through a running Host.
  * @param host - caller signed in as the owner of the Host that serves the seeded home.
  * @returns the number of actions applied.
  */
@@ -184,6 +187,11 @@ export async function seedAgents(host: HostCaller): Promise<number> {
       await host.act('retireAgent', { id: row?.id })
       applied += 1
     }
+  }
+  for (const invite of DEMO_INVITES) {
+    if ((await host.query('person')).some(person => person.name === invite.name)) continue
+    await host.act('inviteMember', { ...invite })
+    applied += 1
   }
   return applied
 }

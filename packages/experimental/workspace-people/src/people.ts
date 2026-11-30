@@ -93,10 +93,30 @@ function heldRole(ctx: PeopleContext, member: MemberRef): string | undefined {
   return undefined
 }
 
+/** Item kinds that wait for a human answer; acknowledgement-only kinds do not make an agent wait. */
+const AWAITED_KINDS: ReadonlySet<string> = new Set(['approval', 'draft', 'requisition', 'proposal', 'question'])
+
+/**
+ * Open Inbox items an agent posted that wait for a human.
+ * @param ctx - Host services.
+ * @param resident - the agent.
+ * @returns id, title, and creation time of each item, oldest first.
+ */
+function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; title: string; at: number }[] {
+  const seen = new Map<string, { id: string; title: string; at: number }>()
+  for (const member of ctx.spaceRegistry.listMembers(resident.charter.personaPage.spaceId)) {
+    for (const item of ctx.humanInbox.list(member.principalId, undefined, { limit: 200, states: ['open'] }).items) {
+      if (item.from.kind === 'agent' && item.from.resident === resident.id && AWAITED_KINDS.has(item.kind)) seen.set(item.id, { id: item.id, title: item.title, at: item.createdAt })
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.at - b.at)
+}
+
 function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: ResidentView): WorkspaceEntity {
   const model = resident.charter.capabilities?.model
   const roleId = heldRole(ctx, { kind: 'agent', resident: resident.id })
   const paused = ctx.get('duties')?.isPaused(resident.id)
+  const waiting = resident.state === 'archived' ? [] : waitingOf(ctx, resident)
   return {
     id: EntityId(resident.id),
     rev: revOf(domain, PERSON_KIND, resident.id) + resident.charterRevision,
@@ -110,6 +130,7 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
     ...model === undefined ? {} : { model },
     ...paused === undefined ? {} : { paused },
     ...roleId === undefined ? {} : { roleId },
+    ...waiting.length === 0 ? {} : { waiting },
   }
 }
 

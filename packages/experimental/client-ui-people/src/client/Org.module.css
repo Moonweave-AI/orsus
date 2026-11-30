@@ -1,5 +1,5 @@
 /* Org & agents page. Ported from the design lab's org.css; every value is a theme token. */
-.page { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 600px; padding: 24px 0 0; min-width: 0; }
+.page { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 600px; padding: 24px calc(80px - var(--dsx-page-pad, 28px)) 0; min-width: 0; }
 .onode, .ocardMain, .chipM, .menuItem, .lrow { border: 0; font: inherit; color: inherit; cursor: pointer; appearance: none; }
 .ocardMain, .menuItem, .lrow { background: none; }
 .onode { background: transparent; }
@@ -36,6 +36,12 @@
 /* Chart */
 .chart { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
 .owners { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px; padding-top: 10px; }
+.ownerNodes { flex: none; max-width: 100%; }
+.ownerEsc { flex: 1 1 320px; min-width: 0; max-width: 560px; padding-left: 28px; border-left: 1px solid var(--dsw-border-subtle); }
+@container (max-width: 760px) { .ownerEsc { padding-left: 0; border-left: 0; flex-basis: 100%; } }
+.escRow { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; margin: 0 -8px; border: 0; background: none; font: inherit; color: var(--dsw-text-3); cursor: pointer; border-radius: var(--dsw-radius-6); text-align: left; transition: background var(--dsw-dur-color); }
+.escRow:hover, .escRow:focus-visible { background: var(--dsw-state-hover); }
+.escRow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dsx-accent-fill); }
 .ownerRow { display: flex; flex-wrap: wrap; gap: 14px 20px; }
 .onode { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; border-radius: var(--dsw-radius-12); text-align: left; transition: background var(--dsw-dur-color); }
 .onode:hover { background: var(--dsw-state-hover); }

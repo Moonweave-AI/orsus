@@ -69,4 +69,21 @@ describe('OrgController', () => {
     expect(await controller.assign('r', 'p')).toEqual({ ok: true, value: null })
     expect(store.act).toHaveBeenCalledWith('assignRole', { role: 'r', holder: 'p' })
   })
+  it('creates roles, teams, and invitations through the store', async () => {
+    const { store } = fakeStore(ready)
+    store.act.mockResolvedValue({ ok: true, value: 'x', id: 'a', patches: [] })
+    const controller = new OrgController(store as unknown as WorkspaceStore)
+    await controller.createRole({ name: 'Scribe', team: 't' })
+    await controller.createRole({ name: 'Scribe', team: 't', desc: 'Writes' })
+    await controller.createTeam({ name: 'Care' })
+    await controller.createTeam({ name: 'Care', owner: 'p' })
+    await controller.invite('a@b.co')
+    expect(store.act.mock.calls).toEqual([
+      ['createRole', { name: 'Scribe', team: 't' }], ['createRole', { name: 'Scribe', team: 't', desc: 'Writes' }],
+      ['createTeam', { name: 'Care' }], ['createTeam', { name: 'Care', owner: 'p' }], ['inviteMember', { email: 'a@b.co' }],
+    ])
+  })
+  it('maps a taken team name to its own message', () => {
+    expect(reasonKey({ key: 'team.name-taken' })).toBe('reason.team.name-taken')
+  })
 })

@@ -45,7 +45,7 @@ export type Outcome =
   | { readonly ok: false; readonly key: PeopleKey }
   | { readonly ok: false; readonly key: 'reason.in-use'; readonly bindings: readonly string[] }
 
-const REASONS = new Set<string>(['role.not-found', 'person.not-found', 'person.retired', 'people.human-only'])
+const REASONS = new Set<string>(['role.not-found', 'person.not-found', 'person.retired', 'people.human-only', 'team.name-taken'])
 
 /**
  * Convert a store result into an outcome.
@@ -135,6 +135,33 @@ export class OrgController {
       ...agent.duties.length === 0 ? {} : { duties: agent.duties.map(duty => ({ ...duty })) },
     }
     return outcomeOf(await this.store.act('createAgent', input))
+  }
+
+  /**
+   * Create a vacant role in a team.
+   * @param role - name, team id, and optional description.
+   * @returns the outcome.
+   */
+  async createRole(role: { readonly name: string; readonly team: string; readonly desc?: string }): Promise<Outcome> {
+    return outcomeOf(await this.store.act('createRole', { name: role.name, team: role.team, ...role.desc === undefined ? {} : { desc: role.desc } }))
+  }
+
+  /**
+   * Create a team.
+   * @param team - name and the person who coordinates it.
+   * @returns the outcome.
+   */
+  async createTeam(team: { readonly name: string; readonly owner?: string }): Promise<Outcome> {
+    return outcomeOf(await this.store.act('createTeam', { name: team.name, ...team.owner === undefined ? {} : { owner: team.owner } }))
+  }
+
+  /**
+   * Invite a member by email.
+   * @param email - the address to invite.
+   * @returns the outcome; the value carries the member id and the one-time `tempPassword`.
+   */
+  async invite(email: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('inviteMember', { email }))
   }
 
   /**
