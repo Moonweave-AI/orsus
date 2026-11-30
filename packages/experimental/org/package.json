@@ -42,6 +42,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*"
   },
   "devDependencies": {

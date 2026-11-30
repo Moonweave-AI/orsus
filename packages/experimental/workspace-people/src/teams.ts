@@ -22,8 +22,11 @@ const COORDINATOR_PURPOSE = 'Coordinates the team'
 const name = z.string().trim().min(1).max(60)
 const createTeamInput = z.object({ name, owner: z.string().min(1).optional() })
 const renameTeamInput = z.object({ id: z.string().min(1), name })
-const teamRefInput = z.object({ id: z.string().min(1) })
 const deleteTeamInput = z.object({ id: z.string().min(1), mergeInto: z.string().min(1).optional() })
+const restoreTeamInput = z.object({
+  id: z.string().min(1), owner: z.string().min(1).optional(), roles: z.array(z.string().min(1)).optional(),
+})
+const roleRefInput = z.object({ id: z.string().min(1), holder: z.string().min(1).optional() })
 const setTeamOwnerInput = z.object({ id: z.string().min(1), owner: z.string().min(1).nullable() })
 const createRoleInput = z.object({
   name, team: z.string().min(1), holder: z.string().min(1).optional(), desc: z.string().trim().max(400).optional(),
@@ -120,6 +123,17 @@ async function personPatches(env: PeopleEnv, spaceId: string, ids: readonly (str
   return putPatches(PERSON_KIND, entities)
 }
 
+/** Patches for roles whose team or tombstone changed. */
+async function rolePatches(env: PeopleEnv, ids: readonly string[]): Promise<EntityPatch[]> {
+  const patches: EntityPatch[] = []
+  for (const id of ids) {
+    const rev = await bump(env.domain, ROLE_KIND, id)
+    const role = env.ctx.org.role(RoleId(id))
+    patches.push(role === undefined ? dropPatch(ROLE_KIND, id, rev + 1) : putPatch(ROLE_KIND, roleEntity(env, role)))
+  }
+  return patches
+}
+
 async function teamOutcome(env: PeopleEnv, id: string, extra: readonly EntityPatch[] = []): Promise<ApplyOutcome<JsonValue>> {
   await bump(env.domain, TEAM_KIND, id)
   // Archived circles stay readable with `includeArchived`, so the circle exists after every team action.
@@ -196,44 +210,54 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
         requireManager(ctx, actor)
         const before = activeCircle(ctx, input.id)
         const roles = ctx.org.roles(before.id).filter(role => role.id !== before.coordinatorRole)
-        if (input.mergeInto !== undefined) throw invalid('team.merge-unsupported')
-        if (roles.length > 0) throw invalid('team.has-roles', { count: roles.length })
+        const into = input.mergeInto === undefined ? undefined : activeCircle(ctx, input.mergeInto)
+        if (into?.id === before.id) throw invalid('team.merge-self')
+        if (into === undefined && roles.length > 0) throw invalid('team.has-roles', { count: roles.length })
         const owner = personId(openHolder(ctx, before.coordinatorRole))
+        const moved = roles.map(role => role.id)
         return {
           target: target(before),
           text: { key: 'people.team-deleted', params: { name: before.name } },
           async apply() {
             await translate(async () => {
+              if (into !== undefined) for (const id of moved) await ctx.org.moveRole(id, into.id)
               await hold(ctx, before.coordinatorRole, undefined)
               await ctx.org.setCircleArchived(before.id, true, { actorId: actor.id, expectedRevision: revisionOf(before) })
             })
-            return await teamOutcome(env, before.id, await personPatches(env, actor.spaceId, [owner]))
+            const extra = [...await personPatches(env, actor.spaceId, [owner]), ...await rolePatches(env, moved)]
+            return await teamOutcome(env, before.id, extra)
           },
-          inverse: () => ({ action: 'restoreTeam', input: { id: before.id, ...owner === undefined ? {} : { owner } } }),
+          inverse: () => ({ action: 'restoreTeam', input: {
+            id: before.id, ...owner === undefined ? {} : { owner }, ...moved.length === 0 ? {} : { roles: moved },
+          } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof deleteTeamInput>>),
     workspace.registerAction('restoreTeam', {
-      authority: 'routine', actionClass: 'workforce', input: teamRefInput.extend({ owner: z.string().min(1).optional() }),
+      authority: 'routine', actionClass: 'workforce', input: restoreTeamInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = ctx.org.circle(CircleId(input.id), true)
         if (before?.archivedAt === undefined) throw invalid('team.not-deleted', { id: input.id })
         const owner = input.owner === undefined ? undefined : memberRef(ctx, actor, input.owner)
+        const back = (input.roles ?? []).map(id => requireRole(ctx, id).id)
+        const mergedInto = back[0] === undefined ? undefined : ctx.org.role(back[0])?.circleId
         return {
           target: target(before),
           text: { key: 'people.team-restored', params: { name: before.name } },
           async apply() {
             await translate(async () => {
               await ctx.org.setCircleArchived(before.id, false, { actorId: actor.id, expectedRevision: revisionOf(before) })
+              for (const id of back) await ctx.org.moveRole(id, before.id)
               if (owner !== undefined) await hold(ctx, before.coordinatorRole, owner)
             })
-            return await teamOutcome(env, before.id, await personPatches(env, actor.spaceId, [personId(owner)]))
+            const extra = [...await personPatches(env, actor.spaceId, [personId(owner)]), ...await rolePatches(env, back)]
+            return await teamOutcome(env, before.id, extra)
           },
-          inverse: () => ({ action: 'deleteTeam', input: { id: before.id } }),
+          inverse: () => ({ action: 'deleteTeam', input: { id: before.id, ...mergedInto === undefined ? {} : { mergeInto: mergedInto } } }),
         }
       },
-    } satisfies ActionDefinition<{ id: string; owner?: string | undefined }>),
+    } satisfies ActionDefinition<z.infer<typeof restoreTeamInput>>),
     workspace.registerAction('setTeamOwner', {
       authority: 'routine', actionClass: 'workforce', input: setTeamOwnerInput,
       plan(input, actor) {
@@ -283,6 +307,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
             minted.id = role.id
             return await roleOutcome(env, role.id, await personPatches(env, actor.spaceId, [personId(holder)]))
           },
+          inverse: () => ({ action: 'deleteRole', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof createRoleInput>>),
@@ -291,20 +316,67 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       plan(input, actor) {
         requireManager(ctx, actor)
         const before = requireRole(ctx, input.id)
-        if (input.patch.team !== undefined && input.patch.team !== before.circleId) throw invalid('role.move-unsupported')
+        const wanted = input.patch.team
+        const into = wanted === undefined || wanted === before.circleId ? undefined : activeCircle(ctx, wanted)
         const next = input.patch.name ?? before.name
         const desc = input.patch.desc === undefined ? before.purpose : input.patch.desc === '' ? next : input.patch.desc
         return {
           target: { ...target(before), label: next },
           text: { key: 'people.role-updated', params: { name: next } },
           async apply() {
-            await translate(() => ctx.org.updateRole(before.id, { name: next, purpose: desc, accountabilities: before.accountabilities }))
+            await translate(async () => {
+              await ctx.org.updateRole(before.id, { name: next, purpose: desc, accountabilities: before.accountabilities })
+              if (into !== undefined) await ctx.org.moveRole(before.id, into.id)
+            })
             return await roleOutcome(env, before.id)
           },
-          inverse: () => ({ action: 'updateRole', input: { id: before.id, patch: { name: before.name, desc: before.purpose } } }),
+          inverse: () => ({ action: 'updateRole', input: { id: before.id, patch: {
+            name: before.name, desc: before.purpose, ...into === undefined ? {} : { team: before.circleId },
+          } } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof updateRoleInput>>),
+    workspace.registerAction('deleteRole', {
+      authority: 'routine', actionClass: 'workforce', input: z.object({ id: z.string().min(1) }),
+      plan(input, actor) {
+        requireManager(ctx, actor)
+        const before = requireRole(ctx, input.id)
+        const holder = personId(openHolder(ctx, before.id))
+        return {
+          target: target(before),
+          text: { key: 'people.role-deleted', params: { name: before.name } },
+          async apply() {
+            await translate(async () => {
+              await hold(ctx, before.id, undefined)
+              await ctx.org.deleteRole(before.id)
+            })
+            return await roleOutcome(env, before.id, await personPatches(env, actor.spaceId, [holder]))
+          },
+          inverse: () => ({ action: 'restoreRole', input: { id: before.id, ...holder === undefined ? {} : { holder } } }),
+        }
+      },
+    } satisfies ActionDefinition<{ id: string }>),
+    workspace.registerAction('restoreRole', {
+      authority: 'routine', actionClass: 'workforce', input: roleRefInput,
+      plan(input, actor) {
+        requireManager(ctx, actor)
+        const before = ctx.org.role(RoleId(input.id), true)
+        if (before?.deletedAt === undefined) throw invalid('role.not-deleted', { id: input.id })
+        const holder = input.holder === undefined ? undefined : memberRef(ctx, actor, input.holder)
+        return {
+          target: target(before),
+          text: { key: 'people.role-restored', params: { name: before.name } },
+          async apply() {
+            await translate(async () => {
+              await ctx.org.restoreRole(before.id)
+              if (holder !== undefined) await hold(ctx, before.id, holder)
+            })
+            return await roleOutcome(env, before.id, await personPatches(env, actor.spaceId, [personId(holder)]))
+          },
+          inverse: () => ({ action: 'deleteRole', input: { id: before.id } }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof roleRefInput>>),
     workspace.registerAction('assignRole', {
       authority: 'routine', actionClass: 'workforce', input: assignRoleInput,
       plan(input, actor) {

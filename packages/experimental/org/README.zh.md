@@ -53,6 +53,7 @@ kind: "package-reference"
 | `createCircle` / `circle` / `circles` | 保存圈子。返回的 `coordinatorRole` 只是 id；角色行要稍后用 `createRole` 写入。 |
 | `updateCircle` | `CirclePatch` 可修改名称、宗旨、职责标签或上级圈子。将上级设为 null 可把圈子移到根层。 |
 | `createRole` / `role` / `roles` | 在已有圈子中保存角色。该圈子的协调者角色要把 `coordinatorRole` 作为 `id` 传入。 |
+| `deleteRole` / `restoreRole` / `moveRole` | 为无人担任的角色写入删除标记、恢复它，或连同任命一起移到另一个有效圈子。协调者角色不能删除或移动。`role` 和 `roles` 接受 `includeDeleted`。 |
 | `assignVacant` | 原子地填补空席；角色已有在任者时以 `OrgAssignmentInvalid` 拒绝，不结束现有任命。 |
 | `assign` / `endAssignment` / `assignments` | 开放一项任命，或给当前开放任命写上 `until`。同一角色的新任命会在同一次写入中结束上一项开放任命。 |
 | `coordinatorOf(circleId)` | 返回当前担任该圈子协调者角色的成员。 |
@@ -69,7 +70,7 @@ kind: "package-reference"
 
 ### 存储
 
-`circle`、`role`、`assignment` 和 `decision_record` 各有一张 `records` 表。创建圈子会保存为其生成的协调者角色 ID。同一角色的任命历史留在任命领域中，键为角色 ID 和 `since`。
+`circle`、`role`、`assignment` 和 `decision_record` 各有一张 `records` 表。创建圈子会保存为其生成的协调者角色 ID。同一角色的任命历史留在任命领域中，键为角色 ID 和 `since`。角色领域版本 2 增加可选的 `deletedAt` 删除标记；打开版本 1 的角色领域时只更新版本戳。
 
 创建、编辑、归档和恢复圈子时，在同一事务中写入新版本和历史记录。日常读取仅返回活跃圈子。仍有在任岗位、活跃子圈子或未结决定时不能归档。圈子有父级时，父级必须处于活跃状态才可恢复。恢复旧版本会以曾保存的名称、目的、职责范围和父级创建一个新的活跃版本。编辑时可校验向所有者显示的版本。
 

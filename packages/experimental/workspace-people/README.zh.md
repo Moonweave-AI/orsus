@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包向工作区领域注册人员实体类型：`person`（成员和智能体）、`team`、`role` 和 `space`。它还注册修改这些实体的动作，名称与设计实验室一致：`createAgent`、`renameAgent`、`updateAgent`、`setAccess`、`retireAgent`、`restoreAgent`、`inviteMember`、`removeMember`、`updateMember`、`setMemberRole`、`createTeam`、`renameTeam`、`deleteTeam`、`restoreTeam`、`setTeamOwner`、`createRole`、`updateRole`、`assignRole`、`createSpace`、`renameSpace`、`deleteSpace` 和 `restoreSpace`。每个动作都通过拥有该实体的服务来修改它，因此成员和智能体适用与其他类型相同的规则、活动行、撤销和变更流。
+本包向工作区领域注册人员实体类型：`person`（成员和智能体）、`team`、`role` 和 `space`。它还注册修改这些实体的动作，名称与设计实验室一致：`createAgent`、`renameAgent`、`updateAgent`、`setAccess`、`retireAgent`、`restoreAgent`、`inviteMember`、`removeMember`、`updateMember`、`setMemberRole`、`createTeam`、`renameTeam`、`deleteTeam`、`restoreTeam`、`setTeamOwner`、`createRole`、`updateRole`、`deleteRole`、`restoreRole`、`assignRole`、`createSpace`、`renameSpace`、`deleteSpace` 和 `restoreSpace`。每个动作都通过拥有该实体的服务来修改它，因此成员和智能体适用与其他类型相同的规则、活动行、撤销和变更流。
 
 ## 目录
 
@@ -65,7 +65,7 @@ kind: "package-reference"
 
 变更流为每个实体携带修订号，客户端只保留更高的修订号。不保存修订号的所有者（`person` 成员和 `role`）在 `workspace_people` 域（版本 1，表 `rev`，键为 `<kind>:<id>`）中有一个计数器。智能体的 `person` 修订号加上章程修订号，`team` 修订号加上 circle 修订号，因此其他界面造成的变更同样会使其增加。所属服务在这些动作之外做出的变更不会增加计数器，所以成员和角色的撤销无法检测到它们。
 
-团队通过归档其 circle 来删除，实体以 `drop` 补丁离开该类型；`restoreTeam` 是其逆操作。含有协调角色以外角色的团队执行 `deleteTeam` 会返回 `invalid` 和 `team.has-roles`，因为组织注册表无法移动或删除角色。出于同样原因，`createRole` 没有撤销。
+团队通过归档其 circle 来删除，实体以 `drop` 补丁离开该类型；`restoreTeam` 是其逆操作。含有协调角色以外角色的团队执行 `deleteTeam` 会返回 `invalid` 和 `team.has-roles`，除非 `mergeInto` 指向另一个有效团队；此时角色连同任职者移入该团队，带 `roles` 的 `restoreTeam` 会把它们移回。`deleteRole` 结束任职者的任命，并在组织注册表中为角色写入删除标记（角色领域版本 2）；`restoreRole` 是其逆操作，`createRole` 由 `deleteRole` 撤销。带 `team` 的 `updateRole` 会移动角色。
 
 <a id="further-exploration"></a>
 ## 进一步探索
@@ -88,11 +88,10 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **未注册的类型和动作。** `plugin`、`skill` 和 `credential` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`deleteRole`、`acceptInvite`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential` 和 `grantAllowance`（自治许可存储只在批准决定时授予）动作，等待各自的所有者。
+- **未注册的类型和动作。** `plugin`、`skill` 和 `credential` 类型，以及 `setAutonomy`、`setDefaultAutonomy`、`acceptInvite`、`purge`、`installPlugin`、`removePlugin`、`setPluginEnabled`、`expireConnectorAuth`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`、`createCredential`、`rotateCredential`、`deleteCredential` 和 `grantAllowance`（自治许可存储只在批准决定时授予）动作，等待各自的所有者。
 - **人员字段。** `about`、`avatar`、`title`、`email`、`duties` 和 `autonomy` 目前没有存储位置。
 - **离职级联。** `removeMember` 和 `retireAgent` 不会重新分配工作；`retireAgent` 只返回 resident profile controller 的归档级联。
 - **邀请。** `inviteMember` 立即创建成员并使用临时密码，只有人类邀请者会在结果中收到该密码；目前还没有 `invited` 状态。
-- **团队合并。** 在组织注册表能够移动角色之前，带 `mergeInto` 的 `deleteTeam` 会被拒绝。
 - **智能体操作者。** 智能体不能邀请或移除成员，也不能创建空间，因为空间注册表按成员主体授权这些操作。
 
 <a id="dev-note"></a>
