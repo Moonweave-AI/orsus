@@ -1,5 +1,6 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
+/* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** New role, New team, and Invite dialogs, and the waiting state of agents on the chart. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

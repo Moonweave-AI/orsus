@@ -2,7 +2,6 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/dsh-session'
-import { SessionAlreadyOwnedError } from '@moonweaveai/dsh-session-persistence'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import type {} from '@moonweaveai/dsh-workspace'
 import type {
@@ -92,7 +91,7 @@ export class SessionStorage {
         if (await persistence.discard(id, { signal })) removed++
       } catch (error: unknown) {
         // A writer took the Session after the selection: it is in use again, so it stays.
-        if (error instanceof SessionAlreadyOwnedError) continue
+        if (error instanceof Error && error.name === 'SessionAlreadyOwnedError') continue
         throw new RemoteError('gateway/internal', `removed ${String(removed)} of ${String(selected.length)} sessions before "${id}" failed: ${String(error)}`, {})
       }
       await this.ctx.workspaceRegistry.unarchiveSession(id)

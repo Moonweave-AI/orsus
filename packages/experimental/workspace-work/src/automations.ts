@@ -23,55 +23,64 @@ const id = z.string().min(1).max(120)
 const text = z.string().trim().min(1).max(200)
 const idInput = z.object({ id })
 
-const createScheduleInput = z.object({
+const commonCreateFields = {
   id: id.optional(),
   title: text,
   owner: id.optional(),
-  every: z.string().trim().min(1).max(120),
   project: id.optional(),
-  paused: z.boolean().optional(),
   instruction: z.string().max(4000).optional(),
   overlap: z.enum(OVERLAP_POLICY).optional(),
   notify: z.boolean().optional(),
   rev: z.number().int().positive().optional(),
+}
+
+const commonPatchFields = {
+  title: text.optional(),
+  owner: id.optional(),
+  project: id.nullable().optional(),
+  instruction: z.string().max(4000).nullable().optional(),
+  overlap: z.enum(OVERLAP_POLICY).nullable().optional(),
+  notify: z.boolean().nullable().optional(),
+}
+
+function optionalAutomationFields(source: {
+  readonly project?: string | undefined
+  readonly instruction?: string | undefined
+  readonly overlap?: (typeof OVERLAP_POLICY)[number] | undefined
+  readonly notify?: boolean | undefined
+}): {
+  readonly project?: string
+  readonly instruction?: string
+  readonly overlap?: (typeof OVERLAP_POLICY)[number]
+  readonly notify?: boolean
+} {
+  return {
+    ...(source.project === undefined ? {} : { project: source.project }),
+    ...(source.instruction === undefined ? {} : { instruction: source.instruction }),
+    ...(source.overlap === undefined ? {} : { overlap: source.overlap }),
+    ...(source.notify === undefined ? {} : { notify: source.notify }),
+  }
+}
+
+const createScheduleInput = z.object({
+  ...commonCreateFields,
+  every: z.string().trim().min(1).max(120),
+  paused: z.boolean().optional(),
 })
 const updateScheduleInput = z.object({
   id,
-  patch: z.object({
-    title: text.optional(),
-    owner: id.optional(),
-    every: z.string().trim().min(1).max(120).optional(),
-    project: id.nullable().optional(),
-    instruction: z.string().max(4000).nullable().optional(),
-    overlap: z.enum(OVERLAP_POLICY).nullable().optional(),
-    notify: z.boolean().nullable().optional(),
-  }),
+  patch: z.object({ ...commonPatchFields, every: z.string().trim().min(1).max(120).optional() }),
 })
 const setSchedulePausedInput = z.object({ id, paused: z.boolean() })
 
 const createAutomationInput = z.object({
-  id: id.optional(),
-  title: text,
-  owner: id.optional(),
+  ...commonCreateFields,
   trigger: text,
-  project: id.optional(),
   on: z.boolean().optional(),
-  instruction: z.string().max(4000).optional(),
-  overlap: z.enum(OVERLAP_POLICY).optional(),
-  notify: z.boolean().optional(),
-  rev: z.number().int().positive().optional(),
 })
 const updateAutomationInput = z.object({
   id,
-  patch: z.object({
-    title: text.optional(),
-    owner: id.optional(),
-    trigger: text.optional(),
-    project: id.nullable().optional(),
-    instruction: z.string().max(4000).nullable().optional(),
-    overlap: z.enum(OVERLAP_POLICY).nullable().optional(),
-    notify: z.boolean().nullable().optional(),
-  }),
+  patch: z.object({ ...commonPatchFields, trigger: text.optional() }),
 })
 const setAutomationOnInput = z.object({ id, on: z.boolean() })
 const runNowInput = z.object({
@@ -105,10 +114,7 @@ export function registerAutomations(workspace: WorkspaceDomainService, domain: W
           every: input.every,
           paused: input.paused ?? false,
           rev: input.rev ?? 1,
-          ...(input.project === undefined ? {} : { project: input.project }),
-          ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
-          ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
-          ...(input.notify === undefined ? {} : { notify: input.notify }),
+          ...optionalAutomationFields(input),
         }
         return {
           target: { kind: SCHEDULE_KIND, id: EntityId(schedId), label: row.title },
@@ -165,10 +171,7 @@ export function registerAutomations(workspace: WorkspaceDomainService, domain: W
             action: 'createSchedule',
             input: {
               id: before.id, title: before.title, owner: before.owner, every: before.every, paused: before.paused, rev: before.rev + 2,
-              ...(before.project === undefined ? {} : { project: before.project }),
-              ...(before.instruction === undefined ? {} : { instruction: before.instruction }),
-              ...(before.overlap === undefined ? {} : { overlap: before.overlap }),
-              ...(before.notify === undefined ? {} : { notify: before.notify }),
+              ...optionalAutomationFields(before),
             },
           }),
         }
@@ -188,10 +191,7 @@ export function registerAutomations(workspace: WorkspaceDomainService, domain: W
           trigger: input.trigger,
           on: input.on ?? true,
           rev: input.rev ?? 1,
-          ...(input.project === undefined ? {} : { project: input.project }),
-          ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
-          ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
-          ...(input.notify === undefined ? {} : { notify: input.notify }),
+          ...optionalAutomationFields(input),
         }
         return {
           target: { kind: AUTOMATION_KIND, id: EntityId(autoId), label: row.title },
@@ -248,10 +248,7 @@ export function registerAutomations(workspace: WorkspaceDomainService, domain: W
             action: 'createAutomation',
             input: {
               id: before.id, title: before.title, owner: before.owner, trigger: before.trigger, on: before.on, rev: before.rev + 2,
-              ...(before.project === undefined ? {} : { project: before.project }),
-              ...(before.instruction === undefined ? {} : { instruction: before.instruction }),
-              ...(before.overlap === undefined ? {} : { overlap: before.overlap }),
-              ...(before.notify === undefined ? {} : { notify: before.notify }),
+              ...optionalAutomationFields(before),
             },
           }),
         }

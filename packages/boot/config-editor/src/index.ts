@@ -147,7 +147,8 @@ export class ConfigEditor extends Service {
    */
   async removeEntry(id: string): Promise<void> {
     await this.mutatePatch(id, (document) => {
-      const items = document.contents as unknown as { items: unknown[] }
+      if (!isSeq(document.contents)) throw new Error(`config-editor: patch root is not a sequence while removing "${id}"`)
+      const items = document.contents
       let found = false
       for (let index = items.items.length - 1; index >= 0; index--) {
         const inserted: unknown = document.getIn([index, 'insert'])
@@ -173,31 +174,51 @@ export class ConfigEditor extends Service {
       await withFileLock(join(profile.dir, 'package.json'), async () => {
         const beforePatches = readProfilePatches('dsh', profile)
         await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
-        let before: string
-        try { before = await readFile(path, 'utf8') }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-          before = '[]\n'
-        }
-        const document = parseDocument(before, {
-          customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
-        })
-        if (document.errors[0] !== undefined) throw document.errors[0]
-        if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
-        document.contents.flow = false
+        const { before, document } = await this.readPatchDocument(path)
         change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[])
         const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
         const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
-        await writeFileAtomic(path, String(document), { mode: 0o600 })
-        try {
-          await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [id])
-        } catch (error) {
-          await writeFileAtomic(path, before, { mode: 0o600 })
-          await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
-          throw error
-        }
+        await this.writeAndReconcile(path, before, document, beforePatches, patches, id)
       })
     }
+    await this.runExclusive(run)
+  }
+
+  private async readPatchDocument(path: string): Promise<{ before: string; document: ReturnType<typeof parseDocument> }> {
+    let before: string
+    try { before = await readFile(path, 'utf8') }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      before = '[]\n'
+    }
+    const document = parseDocument(before, {
+      customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
+    })
+    if (document.errors[0] !== undefined) throw document.errors[0]
+    if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
+    document.contents.flow = false
+    return { before, document }
+  }
+
+  private async writeAndReconcile(
+    path: string,
+    before: string,
+    document: ReturnType<typeof parseDocument>,
+    beforePatches: PatchOptions[],
+    patches: PatchOptions[],
+    id: string,
+  ): Promise<void> {
+    await writeFileAtomic(path, String(document), { mode: 0o600 })
+    try {
+      await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [id])
+    } catch (error) {
+      await writeFileAtomic(path, before, { mode: 0o600 })
+      await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+      throw error
+    }
+  }
+
+  private async runExclusive(run: () => Promise<void>): Promise<void> {
     const hmr = this.ownerContext.get('hmr')
     await (hmr === undefined ? run() : hmr.runExclusive(run))
   }
@@ -235,24 +256,15 @@ export class ConfigEditor extends Service {
         if (fiber.state !== FiberState.ACTIVE) throw new Error('Configuration plugin is no longer active')
         const resolved: unknown = fiber.ctx.waterfall(fiber, 'internal/config', next, () => next)
         resolveConfig(fiber.runtime as NonNullable<typeof fiber.runtime>, resolved)
-        let before: string
-        try { before = await readFile(path, 'utf8') }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-          before = '[]\n'
-        }
-        const document = parseDocument(before, {
-          customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
-        })
-        if (document.errors[0] !== undefined) throw document.errors[0]
-        if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
-        document.contents.flow = false
-        const index = document.contents.items.findLastIndex((item, index) => isMap(item)
+        const { before, document } = await this.readPatchDocument(path)
+        const seq = document.contents
+        if (!isSeq(seq)) throw new Error('Profile patch must be a YAML sequence')
+        const index = seq.items.findLastIndex((item, index) => isMap(item)
           && document.getIn([index, 'id']) === entry.options.id && !item.has('insert')
           && (!item.has('name') || document.getIn([index, 'name']) === entry.options.name))
         if (isDeepStrictEqual(next, inherited)) {
-          for (let index = document.contents.items.length - 1; index >= 0; index--) {
-            const row = document.contents.items[index]
+          for (let index = seq.items.length - 1; index >= 0; index--) {
+            const row = seq.items[index]
             if (!isMap(row) || document.getIn([index, 'id']) !== entry.options.id || row.has('insert')) continue
             row.delete('config')
             if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) document.delete(index)
@@ -272,18 +284,10 @@ export class ConfigEditor extends Service {
         if (!isDeepStrictEqual(effective?.config ?? {}, next)) {
           throw new Error(`Configuration for "${entry.options.id}" is overridden by a home patch or command-line overlay`)
         }
-        await writeFileAtomic(path, String(document), { mode: 0o600 })
-        try {
-          await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [entry.options.id])
-        } catch (error) {
-          await writeFileAtomic(path, before, { mode: 0o600 })
-          await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
-          throw error
-        }
+        await this.writeAndReconcile(path, before, document, beforePatches, patches, entry.options.id)
       })
     }
-    const hmr = this.ownerContext.get('hmr')
-    await (hmr === undefined ? run() : hmr.runExclusive(run))
+    await this.runExclusive(run)
   }
 }
 

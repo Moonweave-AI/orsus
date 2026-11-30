@@ -77,6 +77,8 @@ export function hasPromptContent(content: readonly PromptContentCandidate[]): bo
 /**
  * Resolve the omitted-`atSeq` default to the latest completed-turn prefix,
  * including standalone events before the next turn begins.
+ * @param events - ordered session events to scan.
+ * @returns sequence number of the latest completed-turn prefix, or undefined when no turn has ended.
  */
 export function latestCompletedPrefixBoundary(events: readonly SessionEvent[]): SessionSeq | undefined {
   const lastTurnEnd = events.findLast(event => event.type === 'turn/end')

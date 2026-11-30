@@ -1,6 +1,6 @@
 /** Rows of the Home lists: a request that waits for the member, and one entry of the Today timeline. */
 import type { ReactNode } from 'react'
-import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconMoreOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HomeAgendaRow, HomeNeed } from './entity.ts'
 import { agoText, kindKey, RISK_TONE, sourceText, timeText, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'
@@ -64,7 +64,7 @@ export function AgendaItem({ t, row, now, menu }: AgendaItemProps): ReactNode {
       {row.done && !row.running && <IconCheckOutlineRegular size={14} />}
       {menu !== undefined && menu.length > 0 && (
         <lab.Menu align="end" label={row.title} items={menu}
-          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={IconMoreOutlineRegular} size="xs" label={row.title} onClick={onClick} />} />
+          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={row.title} onClick={onClick} />} />
       )}
     </div>
   )

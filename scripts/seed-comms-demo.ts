@@ -10,10 +10,8 @@
  * @module scripts/seed-comms-demo
  */
 
-import { mkdir } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { join } from 'node:path'
+import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as storageJson from '@moonweaveai/dsh-storage-json'
@@ -84,12 +82,7 @@ function charter(spaceId: string, owner: string, autonomyLevel: number) {
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { home: { type: 'string' }, password: { type: 'string' }, owner: { type: 'string', default: 'Chika Komari' } } })
-  if (values.home === undefined || values.password === undefined) throw new Error('usage: seed-comms-demo --home <empty directory> --password <owner password>')
-  const home = resolve(values.home)
-  const defaults = new Set([resolve(homedir(), '.dsh'), ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)]])
-  if (defaults.has(home)) throw new Error(`refusing to seed the default home ${home}; pass an isolated directory`)
-  await mkdir(join(home, 'storages'), { recursive: true })
+  const { home, password, owner: ownerName } = await parseDemoSeedArgs('seed-comms-demo')
 
   const ctx = new Context()
   await ctx.plugin(Storage)
@@ -99,9 +92,9 @@ async function main(): Promise<void> {
   const registry = ctx.spaceRegistry
   if (registry.listSpaces().length > 0) throw new Error(`${home} already holds a Space; seed an empty home`)
   const space = await registry.createSpace('Acme')
-  const owner = (await registry.inviteMember(space.id, null, values.owner, 'owner', values.password)).principalId
+  const owner = (await registry.inviteMember(space.id, null, ownerName, 'owner', password)).principalId
   const people = new Map<string, string>([['me', owner]])
-  for (const human of DEMO_HUMANS) people.set(human.key, (await registry.inviteMember(space.id, owner, human.name, 'member', `${values.password}-${human.key}`)).principalId)
+  for (const human of DEMO_HUMANS) people.set(human.key, (await registry.inviteMember(space.id, owner, human.name, 'member', `${password}-${human.key}`)).principalId)
 
   ctx.provide('sessions', { get: () => undefined } as never)
   ctx.provide('tools', { register: () => () => undefined } as never)
@@ -195,7 +188,7 @@ async function main(): Promise<void> {
 
   await domain.flush()
   await ctx.fiber.dispose()
-  process.stdout.write(`Seeded ${space.id} in ${home}: ${DEMO_CONVERSATIONS.length} conversations, ${DEMO_SESSIONS.length} sessions. Sign in as '${values.owner}'.\n`)
+  process.stdout.write(`Seeded ${space.id} in ${home}: ${DEMO_CONVERSATIONS.length} conversations, ${DEMO_SESSIONS.length} sessions. Sign in as '${ownerName}'.\n`)
 }
 
 main().catch((error: unknown) => {

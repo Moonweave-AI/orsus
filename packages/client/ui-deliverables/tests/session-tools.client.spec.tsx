@@ -40,7 +40,7 @@ function renderTab(view: 'restore' | 'artifacts' | 'chat', tools: SessionToolsAp
     useTabInfo: () => ({ tab: { contentId: sessionToolsAddress(SESSION, view), actions: { openResource } } }),
     useSessions: bindSnapshotSelector(sessions),
     api: tools, t: makeTranslate(en),
-  } as unknown as SessionToolsTabProps
+  } as never as SessionToolsTabProps
   const result = render(<SessionToolsTab {...props} />)
   return { openResource, ...result }
 }
@@ -222,7 +222,7 @@ it('refuses a tab whose address is not a session tools address', () => {
     useTabInfo: () => ({ tab: { contentId: 'dsh-resource://elsewhere', actions: {} } }),
     useSessions: bindSnapshotSelector(createSnapshotStore({ byId: {} })),
     api: api(), t: makeTranslate(en),
-  } as unknown as SessionToolsTabProps
+  } as never as SessionToolsTabProps
   vi.spyOn(console, 'error').mockImplementation(() => {})
   expect(() => render(<SessionToolsTab {...props} />)).toThrow('not a session tools address')
 })

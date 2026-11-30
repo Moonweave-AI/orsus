@@ -88,7 +88,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
               <span className={css.n}>{k + 1}</span>
               <span className={cx(css.col, css.grow)} style={{ gap: 1 }}><span className={cx(css.tUi, css.c1)}>{o.label}</span>{o.desc && <span className={cx(css.tCaption, css.c3)}>{o.desc}</span>}</span>
               {o.recommended && <span className={css.tCaption} style={{ color: 'var(--dsx-accent-text)' }}>{t('suggested')}</span>}
-              {o.recommended && <span className={css.kbd}>⌘↵</span>}{o.decline && <span className={css.kbd}>D</span>}
+              {o.recommended && <span className={css.kbd}>⌘↵</span>}{o.decline && <span className={css.kbd}>{t('kbdDeny')}</span>}
             </button>
           ))}
           {freeText && <form className={css.dpElse} onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) { onChoose({ id: 'text', label: v }, { text: v }); setText('') } }}><input value={text} onChange={(e) =>{  setText(e.target.value) }} placeholder={freeText.placeholder} aria-label={freeText.placeholder} /></form>}
@@ -97,7 +97,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
         <>
           {note && <label className={css.dpNoteIn}><input value={nt} onChange={(e) =>{  setNt(e.target.value) }} placeholder={note.placeholder} /></label>}
           <div className={css.dpF}>
-            {options.map((o, k) => <Button key={o.id} size="md" v={o.recommended ? 'primary' : o.decline ? 'ghost' : 'secondary'} onClick={() =>{  onChoose(o, { note: nt || undefined }) }}><span className={css.kbd}>{o.decline ? 'D' : o.recommended ? '⌘↵' : k + 1}</span>{o.label}</Button>)}
+            {options.map((o, k) => <Button key={o.id} size="md" v={o.recommended ? 'primary' : o.decline ? 'ghost' : 'secondary'} onClick={() =>{  onChoose(o, { note: nt || undefined }) }}><span className={css.kbd}>{o.decline ? t('kbdDeny') : o.recommended ? '⌘↵' : k + 1}</span>{o.label}</Button>)}
           </div>
         </>
       )}

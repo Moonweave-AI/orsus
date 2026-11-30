@@ -63,7 +63,7 @@ export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClo
       <div className={k('cmd')} role="dialog" aria-label={t('searchInFiles')} onClick={e => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} style={{ width: 640 }}>
         <div className={k('cmd-in')}><I icon={Search} size={16} /><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={t('searchTextInAllFiles')} aria-label={t('searchTextInAllFiles2')} /></div>
         <div className={k('row gap2')} style={{ padding: '0 12px 8px' }}>
-          {(['all', 'md', 'text'] as const).map(id => <Chip key={id} on={kind === id} onClick={() => setKind(id)}>{id === 'all' ? t('all') : id === 'md' ? 'Markdown' : t('text')}</Chip>)}
+          {(['all', 'md', 'text'] as const).map(id => <Chip key={id} on={kind === id} onClick={() => setKind(id)}>{id === 'all' ? t('all') : id === 'md' ? t('markdown') : t('text')}</Chip>)}
           <Chip on={arch} onClick={() => setArch(!arch)}>{t('includeArchive')}</Chip><span className={k('grow')} /><span className={k('t-caption c3 tnum')}>{q.trim() ? t('matchesInFiles', { total, length: res.length }) : ''}</span>
         </div>
         <div className={k('cmd-list')} role="listbox">

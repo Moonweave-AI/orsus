@@ -1461,13 +1461,7 @@ export class SpaceController extends TypertRemoteService {
           code: 'manual', message: `The task was marked failed by ${request.actorId}.`,
         })
       }
-      if (run?.sessionId != null) {
-        const agent = this.ctx.get('agents')?.get(SessionId(run.sessionId))
-        if (agent !== undefined) {
-          this.ctx.get('goals')?.disarm(agent)
-          agent.cancel({ kind: 'user' })
-        }
-      }
+      this.cancelRunSession(run?.sessionId)
       return { page: this.requirePage(page.id) }
     }
     if (request.status === 'running' || request.status === 'paused' || request.status === 'waiting') {
@@ -1919,13 +1913,32 @@ export class SpaceController extends TypertRemoteService {
     return { trashedAs }
   }
 
+  private cancelRunSession(sessionId: string | null | undefined): void {
+    if (sessionId == null) return
+    const agent = this.ctx.get('agents')?.get(SessionId(sessionId))
+    if (agent === undefined) return
+    this.ctx.get('goals')?.disarm(agent)
+    agent.cancel({ kind: 'user' })
+  }
+
+  private projectPathFailure(
+    reason: 'exists' | 'missing-parent' | 'invalid-path',
+    details: { readonly relativePath: string },
+    cause: Error,
+    invalidMessage: string,
+  ): RemoteError {
+    if (reason === 'exists') return new RemoteError('space-project/exists', 'A file or directory already exists at this path.', details, { cause })
+    if (reason === 'missing-parent') return new RemoteError('space-project/missing-parent', 'The parent directory does not exist.', details, { cause })
+    return new RemoteError('space-project/invalid-path', invalidMessage, details, { cause })
+  }
+
   private projectEntryFailure(cause: ProjectEntryError, relativePath: string): Error {
     const details = { relativePath }
     switch (cause.reason) {
-      case 'exists': return new RemoteError('space-project/exists', 'A file or directory already exists at this path.', details, { cause })
-      case 'missing-parent': return new RemoteError('space-project/missing-parent', 'The parent directory does not exist.', details, { cause })
-      case 'invalid-path': return new RemoteError('space-project/invalid-path',
-        'The path is not allowed in this linked project.', details, { cause })
+      case 'exists':
+      case 'missing-parent':
+      case 'invalid-path':
+        return this.projectPathFailure(cause.reason, details, cause, 'The path is not allowed in this linked project.')
       case 'missing': return new RemoteError('space-project/missing', 'The file or directory no longer exists.', details, { cause })
       case 'into-itself': return new RemoteError('space-project/into-itself', 'A directory cannot move into itself.', details, { cause })
       case 'cross-device': return new RemoteError('space-project/cross-device',
@@ -1943,12 +1956,10 @@ export class SpaceController extends TypertRemoteService {
   private projectCreateFailure(cause: ProjectCreateError, relativePath: string): Error {
     const details = { relativePath }
     switch (cause.reason) {
-      case 'exists': return new RemoteError('space-project/exists',
-        'A file or directory already exists at this path.', details, { cause })
-      case 'missing-parent': return new RemoteError('space-project/missing-parent',
-        'The parent directory does not exist.', details, { cause })
-      case 'invalid-path': return new RemoteError('space-project/invalid-path',
-        'The new file path is not allowed in this linked project.', details, { cause })
+      case 'exists':
+      case 'missing-parent':
+      case 'invalid-path':
+        return this.projectPathFailure(cause.reason, details, cause, 'The new file path is not allowed in this linked project.')
       case 'failed': return new RemoteError('space-project/create-failed',
         'The project file was not created. Check directory permissions and free space before retrying.',
         { ...details, outcome: 'absent' }, { cause })
@@ -3538,11 +3549,7 @@ export class SpaceController extends TypertRemoteService {
     const run = this.registry.snapshot(page.spaceId).runs.find(item => item.taskPageId === page.id && item.endedAt === null)
     if (run !== undefined) {
       await this.registry.setRunPhase(run.id, 'cancelled', request.reason, null)
-      if (run.sessionId !== null) {
-        const agent = this.ctx.get('agents')?.get(SessionId(run.sessionId))
-        if (agent !== undefined) { this.ctx.get('goals')?.disarm(agent)
-          agent.cancel({ kind: 'user' }) }
-      }
+      this.cancelRunSession(run.sessionId)
     }
     return { pageId: page.id }
   }
@@ -3953,13 +3960,7 @@ export class SpaceController extends TypertRemoteService {
   @Remote('stopTaskAttempt')
   async stopTaskAttempt(request: StopAttemptRequest): Promise<SpacePageOnlyValue> {
     const { run, page } = await this.registry.stopAttempt(request)
-    if (run.sessionId !== null) {
-      const agent = this.ctx.get('agents')?.get(SessionId(run.sessionId))
-      if (agent !== undefined) {
-        this.ctx.get('goals')?.disarm(agent)
-        agent.cancel({ kind: 'user' })
-      }
-    }
+    this.cancelRunSession(run.sessionId)
     return { page: this.requirePage(page.id) }
   }
 

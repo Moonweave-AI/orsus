@@ -12,7 +12,7 @@ import {
   EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { SkillRecord } from './schema.ts'
-import { SKILL_KIND, bump, invalid, pageOf, putPatch, revOf, type PeopleDomain, type PeopleEnv } from './support.ts'
+import { SKILL_KIND, bump, invalid, putPatch, revOf, spaceTableKind, type PeopleDomain, type PeopleEnv } from './support.ts'
 
 /** The registry provider label and source of workspace skills. */
 const PROVIDER = 'workspace-people'
@@ -204,16 +204,10 @@ export function registerSkills(env: PeopleEnv): () => void {
   const registrar = createRegistrar(env)
   for (const [id] of domain.table('skill').entries()) registrar.sync(id)
   const disposers = [
-    ctx.workspaceDomain.registerKind(SKILL_KIND, {
-      list: (filter, actor) => pageOf(
-        [...domain.table('skill').entries()].filter(([, row]) => row.spaceId === actor.spaceId).map(([id, row]) => entityOf(domain, id, row)),
-        filter,
-      ),
-      get: (id, actor) => {
-        const row = rowOf(domain, actor, id)
-        return row === undefined ? undefined : entityOf(domain, id, row)
-      },
-    }),
+    ctx.workspaceDomain.registerKind(
+      SKILL_KIND,
+      spaceTableKind(domain.table('skill'), (actor, id) => rowOf(domain, actor, id), (id, row) => entityOf(domain, id, row)),
+    ),
     ...registerSkillActions(env, registrar),
     registrar.dispose,
   ]

@@ -91,7 +91,10 @@ export class MemberAppearanceService {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** @returns the current state; the reference is stable until the next change. */
+  /**
+   * Read the current member appearance snapshot.
+   * @returns the current state; the reference is stable until the next change.
+   */
   getSnapshot = (): MemberState => this.state
 
   /** Read the preferences from the Host. */

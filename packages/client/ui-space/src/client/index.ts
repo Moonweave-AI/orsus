@@ -535,7 +535,8 @@ export function apply(ctx: ClientContext): void {
       await store.navigateReference(resolved, navigation)
       if (store.isReferenceNavigationCurrent(navigation)) {
         const files = store.getSnapshot().contentNavigation?.destination === 'mounts'
-        ctx.layout.selectPanel(files ? FILES_PANEL_ID : PANEL_ID)
+        const hasFilesPanel = ctx.slots.entries('main').some(entry => entry.options.key === FILES_PANEL_ID)
+        ctx.layout.selectPanel(files && hasFilesPanel ? FILES_PANEL_ID : PANEL_ID)
       }
     }
   }

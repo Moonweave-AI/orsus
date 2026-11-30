@@ -201,7 +201,10 @@ export class ResidentProfileController extends TypertRemoteService {
   @Remote
   async createAgent(request: CreateAgentRequest, signal?: AbortSignal): Promise<CreateAgentResult> {
     signal?.throwIfAborted()
-    const actor = this.manager()
+    return await this.createAgentFor(this.manager(), request)
+  }
+
+  private async createAgentFor(actor: ReturnType<ResidentProfileController['manager']>, request: CreateAgentRequest): Promise<CreateAgentResult> {
     assertKeys(request, ['requestId', 'name', 'roleId', 'model', 'systemPrompt', 'pluginPermissions'])
     assertCreation(request)
     if (request.roleId !== undefined) assertBounded(request.roleId, 'roleId', MAX_ID_LENGTH)
@@ -465,13 +468,7 @@ export class ResidentProfileController extends TypertRemoteService {
   /** Lifecycle operations for a managing member, validated like the Remote requests. */
   private managementService(): AgentManagementService {
     return {
-      create: async (manager, request) => {
-        const actor = this.managerActor(manager)
-        assertKeys(request, ['requestId', 'name', 'roleId', 'model', 'systemPrompt', 'pluginPermissions'])
-        assertCreation(request)
-        if (request.roleId !== undefined) assertBounded(request.roleId, 'roleId', MAX_ID_LENGTH)
-        return await this.refreshing(actor, this.agents().create(actor, { ...request, name: request.name.trim() }))
-      },
+      create: async (manager, request) => await this.createAgentFor(this.managerActor(manager), request),
       update: async (manager, request) => {
         const actor = this.managerActor(manager)
         assertKeys(request, ['residentId', 'expectedRevision', 'name', 'model', 'systemPrompt', 'pluginPermissions'])

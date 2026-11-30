@@ -222,7 +222,7 @@ function QuickOpen({ s, recent, onClose, onPick }: { s: ReturnType<typeof useFs>
               </button>
             </Fragment>))}
         </div>
-        <div className={k('cmd-foot')}><span><span className={k('kbd')}>↑</span><span className={k('kbd')}>↓</span>{t('navigate')}</span><span><span className={k('kbd')}><CornerDownLeft size={10} /></span>{t('open')}</span><span><span className={k('kbd')}>Esc</span>{t('close')}</span></div>
+        <div className={k('cmd-foot')}><span><span className={k('kbd')}>↑</span><span className={k('kbd')}>↓</span>{t('navigate')}</span><span><span className={k('kbd')}><CornerDownLeft size={10} /></span>{t('open')}</span><span><span className={k('kbd')}>{t('kbdEsc')}</span>{t('close')}</span></div>
       </div>
     </div>
   )

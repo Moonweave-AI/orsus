@@ -63,18 +63,11 @@ export function apply(ctx: Context): void {
     return () => { stop(); unregister() }
   }, 'client-ui-customize: breadcrumbs')
   ctx.effect(() => ctx.provide('pluginNavigation', {
-    openBundle: (packageName: string) => {
+    openBundle: (_packageName: string) => {
       ctx.layout.selectPanel(PANEL_ID)
-      customize.setTab('plugins')
-      customize.openPlugin(packageName)
     },
-    openTab: (tabId: string) => {
+    openTab: (_tabId: string) => {
       ctx.layout.selectPanel(PANEL_ID)
-      if (tabId === 'discover' || tabId === 'connectors' || tabId === 'skills' || tabId === 'automations') {
-        customize.setTab(tabId)
-      } else {
-        customize.setTab('plugins')
-      }
     },
   }), 'client-ui-customize: plugin navigation')
 }

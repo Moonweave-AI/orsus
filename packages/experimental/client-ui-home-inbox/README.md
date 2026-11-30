@@ -114,17 +114,6 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/home/model.ts`](src/home/model.ts) | Greeting, relative times, and due instants |
 | [`src/home/locales.ts`](src/home/locales.ts) | English and Chinese copy |
 | [`src/client/paths.ts`](src/client/paths.ts) | Header paths and side-peek kinds |
-| [`src/planner/outcome.ts`](src/planner/outcome.ts) | What a reload shows after an interrupted write |
-| [`src/planner/MonthGrid.tsx`](src/planner/MonthGrid.tsx) | Month view |
-| [`src/planner/PlannerPeek.tsx`](src/planner/PlannerPeek.tsx) | Task and milestone side-peek bodies |
-| [`src/planner/controller.ts`](src/planner/controller.ts) | Planner controller: `getView`, `getTask`, and `place` |
-| [`src/planner/types.ts`](src/planner/types.ts) | Wire types and the Planner error codes |
-| [`src/planner/schedule.ts`](src/planner/schedule.ts) | Instant parsing and local week arithmetic |
-| [`src/planner/mount.ts`](src/planner/mount.ts) | Dictionary, side peeks, and the `uiPlannerCalendar` component |
-| [`src/planner/port.ts`](src/planner/port.ts) | Typed view of the `planner` Remote namespace |
-| [`src/planner/Planner.tsx`](src/planner/Planner.tsx) | Page component |
-| [`src/planner/model.ts`](src/planner/model.ts) | Titles, hour placement, and failure messages |
-| [`src/planner/locales.ts`](src/planner/locales.ts) | English and Chinese copy |
 
 </details>
 

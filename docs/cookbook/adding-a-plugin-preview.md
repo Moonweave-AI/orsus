@@ -23,7 +23,7 @@ The SVG is self-contained: no fonts, remote resources, scripts, handlers, animat
 
 ## 3. Register the internal pair
 
-Put `<feature>-preview.svg` and `<feature>-preview.zh.svg` under [Plugin Manager assets](../../packages/client/ui-plugin-manager/src/client/assets/). Import both into [PluginManagerPage.tsx](../../packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx), then add one exact built-in package name to `BUNDLE_PREVIEWS`:
+Put `<feature>-preview.svg` and `<feature>-preview.zh.svg` under the Customize plugin preview assets directory. Import both into the Plugins detail page module, then add one exact built-in package name to `BUNDLE_PREVIEWS`:
 
 ```ts ignore-check
 import examplePreview from './assets/example-preview.svg'
@@ -33,7 +33,7 @@ import examplePreviewZh from './assets/example-preview.zh.svg'
 ['@moonweaveai/dsh-example-bundle', { en: examplePreview, zh: examplePreviewZh }]
 ```
 
-Keep the map's required `en` and `zh` type. Do not add package metadata, a Host read method, exported preview resources, or a third-party declaration path. Use the [badge skill](../../packages/client/ui-plugin-manager/src/client/assets/badge-skill-preview.svg) and [voice input](../../packages/client/ui-plugin-manager/src/client/assets/voice-input-preview.svg) illustrations as examples. The voice transcript is explanatory sample content, not a recording result.
+Keep the map's required `en` and `zh` type. Do not add package metadata, a Host read method, exported preview resources, or a third-party declaration path. Use existing bilingual preview SVGs as examples. The voice transcript is explanatory sample content, not a recording result.
 
 ## 4. Keep the page contract
 
@@ -47,6 +47,6 @@ Keep the map's required `en` and `zh` type. Do not add package metadata, a Host 
 
 ## 5. Validate and review
 
-Run `pnpm exec vitest run scripts/builtin-plugin-preview.spec.ts packages/client/ui-plugin-manager/tests/components.client.spec.tsx scripts/client-bundle-css.spec.ts`, then `pnpm run build`. The asset test checks every registered pair, fixed SVG dimensions, self-contained content, and combined size. Type checking requires both languages. These checks enforce format; visual quality and equivalent meaning in both languages still require review.
+Run `pnpm exec vitest run scripts/client-bundle-css.spec.ts`, then `pnpm run build`. The asset test checks every registered pair, fixed SVG dimensions, self-contained content, and combined size. Type checking requires both languages. These checks enforce format; visual quality and equivalent meaning in both languages still require review.
 
 Open the real plugin details in English and Chinese before activation. Decode the image and confirm 640×300 natural dimensions, placement, light/dark readability, and no horizontal overflow at 390 px. Also check a built-in without artwork and a third-party plugin. Follow [record-browser-gif](../../.agents/skills/record-browser-gif/SKILL.md) for PR evidence; record from the final clean commit and label the demonstrated flow accurately.

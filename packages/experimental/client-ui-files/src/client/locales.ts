@@ -225,6 +225,9 @@ export const zh = {
   'chooseFilesOrDropThem': '选择文件，或把文件拖到这里',
   'onlyTextFilesCanBeUploaded': '只能上传文本文件',
   'loading': '加载中',
+  'markdown': 'Markdown',
+  'kbdEsc': 'Esc',
+  'breadcrumb': '面包屑导航',
 } satisfies Record<string, string>
 
 /** Keys of the `files` namespace. */
@@ -452,4 +455,7 @@ export const en = {
   'chooseFilesOrDropThem': 'Choose files or drop them here',
   'onlyTextFilesCanBeUploaded': 'only text files can be uploaded',
   'loading': 'Loading',
+  'markdown': 'Markdown',
+  'kbdEsc': 'Esc',
+  'breadcrumb': 'Breadcrumb',
 } satisfies Record<FilesKey, string>

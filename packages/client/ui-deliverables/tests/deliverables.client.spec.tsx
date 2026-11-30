@@ -952,7 +952,7 @@ describe('plugin registration', () => {
     face.openChangesReview({ sessionId: SessionId('child-session'), seq: 5, turn: 3 }, 1)
     expect(openResource).toHaveBeenCalledWith('dsh-resource://changes-review/session/child-session/5/3', { params: { index: 1 } })
     expect((registered[0] as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
-    const { api } = toolsEntry!.inject!(SessionId('child-session') as never) as unknown as SessionToolsInjected
+    const { api } = toolsEntry!.inject!(SessionId('child-session') as never) as never as SessionToolsInjected
     const point = { turn: 2, cutSeq: 7 } as never
     await api.restorePoints(SessionId('child-session'))
     await api.restore(SessionId('child-session'), point)
@@ -1171,7 +1171,7 @@ it('contributes file artifacts to the tail list only for turns with deliveries',
 it('says so under a turn the step limit stopped, with or without deliveries, and reads no limit from other endings', () => {
   const owner = tailOwner(undefined, 3)
   const ended = (reason: object): TurnTailOwnerProps => ({ ...owner, turn: { ...owner.turn, end: { data: { reason } } as never } })
-  const props = (tail: TurnTailOwnerProps) => ({ ...openProps(), ...tail, sessionId: SessionId('session'), t: makeTranslate(en) }) as unknown as Parameters<typeof DeliverablesTail>[0]
+  const props = (tail: TurnTailOwnerProps) => ({ ...openProps(), ...tail, sessionId: SessionId('session'), t: makeTranslate(en) }) as never as Parameters<typeof DeliverablesTail>[0]
   const view = render(<DeliverablesTail {...props(ended({ kind: 'step-cap', limit: 40 }))} />)
   expect(view.getByRole('status').textContent).toContain('40-step limit')
   expect(view.container.querySelector('[data-step-cap="40"]')).not.toBeNull()

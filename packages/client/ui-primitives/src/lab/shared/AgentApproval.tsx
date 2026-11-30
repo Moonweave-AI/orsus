@@ -64,7 +64,7 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
               {close => (['once', 'session', 'hour', 'always'] as const).map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
             </Dropdown>}
           </span>
-          <span className={css.grow} /><Button size="sm" v="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>D</span>{L('deny')}</Button>
+          <span className={css.grow} /><Button size="sm" v="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>{t('kbdDeny')}</span>{L('deny')}</Button>
         </div>}
     </div>
   )

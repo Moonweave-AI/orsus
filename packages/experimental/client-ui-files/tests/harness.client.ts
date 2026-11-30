@@ -54,7 +54,7 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
   }
   const bodies = new Map<string, string | undefined>()
   const runtime: FilesRuntime = {
-    ws: ws as unknown as WorkspaceStore,
+    ws: ws as never as WorkspaceStore,
     readBody: id => Promise.resolve(bodies.has(id) ? bodies.get(id) : `text of ${id}`),
     openFilesPage: vi.fn(),
     locale: () => 'en',

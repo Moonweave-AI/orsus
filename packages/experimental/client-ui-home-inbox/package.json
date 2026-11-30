@@ -49,22 +49,17 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-member-preferences": "workspace:*",
-    "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-questions": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -72,6 +67,7 @@
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-store": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
@@ -96,8 +92,9 @@
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-user-questions": "workspace:*",
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/dsh-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

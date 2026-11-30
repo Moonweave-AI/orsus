@@ -26,7 +26,7 @@ function mount(options: {
 }
 const nameInput = () => screen.getByPlaceholderText('member.builder.namePlaceholder')
 const save = () => screen.getByRole('button', { name: 'member.builder.save' })
-const hex = (label: string, value: string) => { fireEvent.change(screen.getByLabelText(`${label} hex`), { target: { value } }) }
+const hex = (label: string, value: string) => { fireEvent.change(screen.getByLabelText(label, { selector: 'input[type=text]' }), { target: { value } }) }
 
 describe('ThemeBuilder', () => {
   it('requires a unique name before saving and titles a new or edited theme', () => {

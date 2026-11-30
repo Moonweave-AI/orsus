@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** The Org & agents page: views, filters, opening peeks, assigning, and creating an agent. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,7 +33,7 @@ describe('Org', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scout, Researcher' }))
     fireEvent.click(screen.getByRole('button', { name: 'Release captain · Vacant' }))
     fireEvent.click(screen.getByRole('button', { name: 'Relay' }))
-    expect(openPeek.mock.calls.map(call => call[0])).toEqual(['yuki', 'scout', 'role:r-release', 'relay'])
+    expect(openPeek.mock.calls.map((call: readonly unknown[]) => call[0])).toEqual(['yuki', 'scout', 'role:r-release', 'relay'])
   })
 
   it('opens peeks from the role table and the roster, including a retired agent', () => {
@@ -43,7 +44,7 @@ describe('Org', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roster' }))
     fireEvent.click(screen.getByRole('button', { name: /^Ming/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Pixel/ }))
-    expect(openPeek.mock.calls.map(call => call[0])).toEqual(['ming', 'role:r-release', 'ming', 'pixel'])
+    expect(openPeek.mock.calls.map((call: readonly unknown[]) => call[0])).toEqual(['ming', 'role:r-release', 'ming', 'pixel'])
   })
 
   it('shows the graph and activity views and hides the filters on the log', async () => {

@@ -1,5 +1,6 @@
 /** Controllable workspace store for registration tests: publish kind caches and observe loads and actions. */
 import { vi } from 'vitest'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
 /**
  * Create the store surface the Home registration reads at mount time.
@@ -15,7 +16,7 @@ export function workspaceStoreStub() {
     }),
     load: vi.fn(async (_kind: string) => undefined),
     refetch: vi.fn(async (_kind: string) => undefined),
-    act: vi.fn(async (_action: string, _input: unknown) => ({ ok: true as const, value: null as unknown, id: 'a', patches: [] })),
+    act: vi.fn(async (_action: string, _input: unknown) => ({ ok: true as const, value: null as JsonValue, id: 'a', patches: [] })),
     publish(kind: string, view: unknown): void {
       state.kinds = { ...state.kinds, [kind]: view }
       for (const listener of listeners) listener()

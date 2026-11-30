@@ -19,7 +19,7 @@ const view = (items: readonly SessionEntity[], status: KindView<SessionEntity>['
 function setup(items: readonly SessionEntity[], status: KindView<SessionEntity>['status'] = 'ready') {
   const act = vi.fn(() => Promise.resolve({ ok: true }))
   const props = {
-    sessionId: 'product-1', act: act as unknown as SessionChromeProps['act'], t: makeTranslate(en),
+    sessionId: 'product-1' as never, act: act as never, t: makeTranslate(en),
     useWorkSessions: <T,>(select: (v: KindView<SessionEntity>) => T) => select(view(items, status)),
     useCheckpoints: <T,>(select: (v: readonly CheckpointEntity[]) => T) => select([]),
     useAllowances: <T,>(select: (v: readonly AllowanceEntity[]) => T) => select([]),

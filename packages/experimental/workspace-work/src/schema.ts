@@ -191,21 +191,25 @@ export const runSchema = z.object({
 /** Stored value of {@link runSchema}. */
 export type RunRecord = z.infer<typeof runSchema>
 
-/** One recurring schedule. */
-export const scheduleSchema = z.object({
+const automationCommonSchema = {
   id,
   spaceId: id,
   title: z.string().trim().min(1).max(200),
   owner: id,
-  every: z.string().trim().min(1).max(120),
   project: id.optional(),
-  paused: z.boolean(),
   pausedBy: z.enum(PAUSED_BY).optional(),
   instruction: z.string().max(4000).optional(),
   overlap: z.enum(OVERLAP_POLICY).optional(),
   notify: z.boolean().optional(),
   history: z.array(runLogSchema).optional(),
   rev: z.number().int().positive(),
+}
+
+/** One recurring schedule. */
+export const scheduleSchema = z.object({
+  ...automationCommonSchema,
+  every: z.string().trim().min(1).max(120),
+  paused: z.boolean(),
 })
 
 /** Stored value of {@link scheduleSchema}. */
@@ -213,19 +217,9 @@ export type ScheduleRecord = z.infer<typeof scheduleSchema>
 
 /** One event-driven automation. */
 export const automationSchema = z.object({
-  id,
-  spaceId: id,
-  title: z.string().trim().min(1).max(200),
-  owner: id,
+  ...automationCommonSchema,
   trigger: z.string().trim().min(1).max(200),
-  project: id.optional(),
   on: z.boolean(),
-  pausedBy: z.enum(PAUSED_BY).optional(),
-  instruction: z.string().max(4000).optional(),
-  overlap: z.enum(OVERLAP_POLICY).optional(),
-  notify: z.boolean().optional(),
-  history: z.array(runLogSchema).optional(),
-  rev: z.number().int().positive(),
 })
 
 /** Stored value of {@link automationSchema}. */

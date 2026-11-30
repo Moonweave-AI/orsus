@@ -560,7 +560,7 @@ export function StandardTaskField({ taskId, propertyId, kind, label, unit, none,
     onBlur={(event) => {
       const entered = event.currentTarget.value
       if (entered === shown) return
-      const text = kind === 'date' && entered !== '' ? `${entered}T00:00:00.000Z` : entered
-      void actions.setCell(taskId, propertyId, text, stored)
+      const isoValue = kind === 'date' && entered !== '' ? `${entered}T00:00:00.000Z` : entered
+      void actions.setCell(taskId, propertyId, isoValue, stored)
     }} />
 }

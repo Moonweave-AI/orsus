@@ -18,8 +18,10 @@ export const LINE_SPACINGS = ['compact', 'comfortable'] as const
 /** Interface density choices. */
 export const APPEARANCE_DENSITIES = ['compact', 'default', 'comfortable'] as const
 
+const DISPLAY_COZY = 'cozy' as const
+const DISPLAY_COMPACT = 'compact' as const
 /** Message display choices: cozy shows avatars, compact shows inline names. */
-export const MESSAGE_DISPLAYS = ['cozy', 'compact'] as const
+export const MESSAGE_DISPLAYS = [DISPLAY_COZY, DISPLAY_COMPACT] as const
 
 /** Corner radius choices. */
 export const SHAPES = ['sharp', 'default', 'round'] as const
@@ -67,12 +69,14 @@ export interface AppearancePrefs {
   translucentSidebar: boolean
 }
 
+const DEFAULT_TYPOGRAPHY = Object.freeze({ uiFont: 'sans' as const, codeFont: '', baseSize: 14, lineSpacing: 'comfortable' as const })
+
 /** Defaults returned by "Reset appearance". */
 export const DEFAULT_APPEARANCE: AppearancePrefs = Object.freeze({
   mode: 'system',
   lightThemeId: 'light',
   darkThemeId: 'dark',
-  typography: Object.freeze({ uiFont: 'sans', codeFont: '', baseSize: 14, lineSpacing: 'comfortable' }),
+  typography: DEFAULT_TYPOGRAPHY,
   density: 'default',
   messageDisplay: 'cozy',
   shape: 'default',

@@ -338,7 +338,9 @@ describe('autonomy', () => {
     const full = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
     expect(full.ok).toBe(true)
     expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
-    expect((amendCharter.mock.calls.at(-1) as readonly unknown[])[3]).toMatchObject({ kind: 'human', principal: owner, requestId: expect.stringMatching(/^item-/) })
+    const auditArg = (amendCharter.mock.calls.at(-1) as readonly unknown[])[3] as { kind: string; principal: string; requestId: string }
+    expect(auditArg).toMatchObject({ kind: 'human', principal: owner })
+    expect(auditArg.requestId).toMatch(/^item-/)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
     expect((await undo(full, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })

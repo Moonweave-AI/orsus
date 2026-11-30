@@ -330,6 +330,13 @@ export class GoalsDomain {
     return { key, params: { title: row.title, ...extra } }
   }
 
+  private draftCheckIn(input: { readonly goal: string; readonly checkin: string }): { readonly row: Objective; readonly found: ReturnType<GoalsDomain['checkIn']> } {
+    const row = this.require(input.goal)
+    const found = this.checkIn(input.goal, input.checkin)
+    if (found.draft !== true) throw invalid('goal.check-in-not-draft')
+    return { row, found }
+  }
+
   private actions(): (() => void)[] {
     const { objectives } = this.ctx
     const mutate = async (run: () => Promise<unknown>, goal: string): Promise<Outcome<{ readonly id: string }>> => {
@@ -562,9 +569,7 @@ export class GoalsDomain {
         }
       }),
       this.define('publishCheckIn', 'routine', checkInTargetInput, (input, actor) => {
-        const row = this.require(input.goal)
-        const found = this.checkIn(input.goal, input.checkin)
-        if (found.draft !== true) throw invalid('goal.check-in-not-draft')
+        const { row, found } = this.draftCheckIn(input)
         return {
           target: this.target(row),
           text: this.text('goal.check-in-published', row),
@@ -573,9 +578,7 @@ export class GoalsDomain {
         }
       }),
       this.define('discardCheckIn', 'routine', checkInTargetInput, (input, actor) => {
-        const row = this.require(input.goal)
-        const found = this.checkIn(input.goal, input.checkin)
-        if (found.draft !== true) throw invalid('goal.check-in-not-draft')
+        const { row, found } = this.draftCheckIn(input)
         return {
           target: this.target(row),
           text: this.text('goal.check-in-discarded', row),

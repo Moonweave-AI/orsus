@@ -332,7 +332,7 @@ describe('authority', () => {
 describe('shared task rate', () => {
   it('resolves the share of done tasks that every member can read, and nothing for another scope', async () => {
     const h = await fixture()
-    const resolver = (binding: unknown) => (h.ctx.objectives as unknown as { resolvers: Map<string, { resolve(b: unknown, c: { signal: AbortSignal }): Promise<unknown> }> }).resolvers.get('task-rate')!.resolve(binding, { signal: new AbortController().signal })
+    const resolver = (binding: unknown) => (h.ctx.objectives as never as { resolvers: Map<string, { resolve(b: unknown, c: { signal: AbortSignal }): Promise<unknown> }> }).resolvers.get('task-rate')!.resolve(binding, { signal: new AbortController().signal })
     const scope = { kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: h.space.id } }
     expect(await resolver(scope)).toEqual({ denominator: 0 })
     expect(await resolver({ kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: 'elsewhere' } })).toEqual({ missing: true })

@@ -90,7 +90,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-client-ui-permission-presets` | no | Permission surfaces: a new-session default in General settings and a current-session /permission popup over the permissions projection |
 | `@moonweaveai/dsh-client-ui-plan` | no | Plan mode controls, persistent transcript plan cards, and sidebar Markdown previews |
 | `@moonweaveai/dsh-client-ui-plugin-manager` | yes | Plugin management for the dsh web client: the sidebar Plugins panel installs, enables, disables, retries, and composes installed plugin packages |
-| `@moonweaveai/dsh-client-ui-plugin-market` | no | Discover tab of the dsh web Plugins page: browse configured plugin market indexes and install their bundles |
 | `@moonweaveai/dsh-client-ui-reference` | no | Unified Web @file and @session reference source |
 | `@moonweaveai/dsh-client-ui-renderer` | no | Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root |
 | `@moonweaveai/dsh-client-ui-schedule` | no | Host task management page and Session reminder catalog |
@@ -99,20 +98,15 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-client-ui-settings` | no | Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract |
 | `@moonweaveai/dsh-client-ui-settings-account` | yes | Manage Cantilune login and open Platform billing pages |
 | `@moonweaveai/dsh-client-ui-settings-agent-loop` | no | Settings page of the agent loop on the dsh web client's Plugins page: the parallel tool-call cap of the agent-loop namespace |
-| `@moonweaveai/dsh-client-ui-settings-cantilune-tools` | no | Official plugin cards for the native Cantilune space, content, work, and agency capabilities. |
 | `@moonweaveai/dsh-client-ui-settings-general` | yes | Settings ownerless-copy and product onboarding plugin: the General section, shell trigger/header chrome content, settings dictionaries, and the versioned welcome notice |
 | `@moonweaveai/dsh-client-ui-settings-models` | yes | Models settings and shared product-onboarding dialogs over existing settings and credential joins |
-| `@moonweaveai/dsh-client-ui-settings-plugin-inventory` | no | Read-only Cordis Loader inventory tab in Web Plugins settings |
-| `@moonweaveai/dsh-client-ui-settings-plugins` | no | Built-in plugins settings section for the dsh web client: the Settings navigation entry and the tab chrome feature-owned tabs register into |
 | `@moonweaveai/dsh-client-ui-settings-session-log` | no | General settings controls for Session-log upload with Cantilune API requests and stored Session cleanup |
 | `@moonweaveai/dsh-client-ui-settings-shell` | no | Settings page of the shell executor on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
-| `@moonweaveai/dsh-client-ui-settings-subagent` | no | Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, and the models agents may choose for subagents |
 | `@moonweaveai/dsh-client-ui-settings-web-search` | no | Settings page of the SearXNG web-search provider on the dsh web client's Plugins page: its instance address |
 | `@moonweaveai/dsh-client-ui-shortcuts` | no | Keyboard shortcut reference, recording, and local preference editing |
 | `@moonweaveai/dsh-client-ui-sidebar` | no | Sidebar plugin: session multi-level tree, search, grouping, state dots |
 | `@moonweaveai/dsh-client-ui-sidebar-browser` | no | Sandboxed Web browser tabs for the right Sidebar |
 | `@moonweaveai/dsh-client-ui-sidebar-documentpreview` | yes | Extensible Sidebar previews for Office documents, spreadsheets, Markdown, code, images, PDF, HTML, and plain text |
-| `@moonweaveai/dsh-client-ui-sidebar-files` | no | Workspace file tree tab type for the right Sidebar: lazy directory listing over the workspaceFiles Remote namespace, opening files into the Sidebar |
 | `@moonweaveai/dsh-client-ui-sidebar-right` | no | Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it |
 | `@moonweaveai/dsh-client-ui-sidebar-terminal` | no | Interactive shell tabs for the right Sidebar |
 | `@moonweaveai/dsh-client-ui-skill` | no | Web skill references and the dedicated skill tool row |
@@ -205,14 +199,17 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-comms` | no | Web pages of the communication kinds: Messages, Inbox, and the Session chrome, read from the workspace store |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, the shared work metrics service, an automation editor, and an owner-only app center for MCP policy and external field ownership |
-| `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and an embeddable calendar: what needs you, inbox decisions, and time blocks stored as two date properties |
+| `@moonweaveai/dsh-experimental-client-ui-customize` | no | Web Customize page: plugins, discovery, connectors, and skills over the workspace store |
+| `@moonweaveai/dsh-experimental-client-ui-docs` | no | Web Docs page: page content, comments, sharing, and trash over the workspace store |
+| `@moonweaveai/dsh-experimental-client-ui-files` | no | Web Files page: editor groups, tabs, folder views, quick open, search, drafts, and a sidebar file tree over the workspace file entities |
+| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page and the shared work metrics service |
+| `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home page and getting-started onboarding pill: what needs you, today's agenda, and away summary |
 | `@moonweaveai/dsh-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
-| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization page: team, role, agent and member graph, role list, roster, drawers, and organization safety controls |
-| `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web agent profile and creation: model, system prompt, and plugin permissions, with roles and work sessions |
+| `@moonweaveai/dsh-experimental-client-ui-people` | no | Web People area: organization, Customize, and Settings pages over the workspace store |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
+| `@moonweaveai/dsh-experimental-client-ui-work` | no | Web Projects and Calendar pages on the workspace store: task and project lists, week and month calendar, and their create, delete, and undo actions |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | no | Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
@@ -242,7 +239,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-workforce` | yes | Resident admission, credential grant enforcement, access revocation, and stored lifecycle records |
 | `@moonweaveai/dsh-experimental-workspace-comms` | yes | Workspace entity kinds and actions for communication: groups, messages, work sessions, Inbox items, allowances, and checkpoints |
 | `@moonweaveai/dsh-experimental-workspace-domain` | yes | Workspace domain core: entity kind and action registries, authority, approval replay, activity, undo, and the change stream behind the workspace Remote |
+| `@moonweaveai/dsh-experimental-workspace-knowledge` | yes | Knowledge entity kinds and actions on the workspace domain: docs, files, editor tabs, notices, and doc comments |
 | `@moonweaveai/dsh-experimental-workspace-people` | yes | People and organization kinds of the workspace domain: members, agents, teams, roles, and spaces, with their lab actions |
+| `@moonweaveai/dsh-experimental-workspace-work` | no | Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks with the lab actions on them |
 | `@moonweaveai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Cantilune interception seams |
 | `@moonweaveai/dsh-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the Cantilune interception seams |

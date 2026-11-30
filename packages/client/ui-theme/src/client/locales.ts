@@ -166,6 +166,8 @@ export const zh = {
   'member.loading': '正在读取外观设置…',
   'member.unavailable': '这台主机没有提供个人外观设置。',
   'member.scope': '这些设置属于你本人，会同步到你的所有设备。',
+  'member.typography.pxUnit': 'px',
+  'member.builder.hexSuffix': '{label} 十六进制',
 } satisfies Record<string, string>
 
 /** The settings.theme namespace key union. */
@@ -337,4 +339,6 @@ export const en = {
   'member.loading': 'Reading appearance settings…',
   'member.unavailable': 'This host does not offer personal appearance settings.',
   'member.scope': 'These settings are yours and follow you across your devices.',
+  'member.typography.pxUnit': 'px',
+  'member.builder.hexSuffix': '{label} hex',
 } satisfies Record<ThemeKey, string>

@@ -15,6 +15,7 @@ export type ProjectEntryFailure = 'invalid-path' | 'missing-parent' | 'exists' |
 
 /** A refused or failed rename, move or trash; `cause` carries the system error for `failed`. */
 export class ProjectEntryError extends Error {
+  /** Machine-readable reason the entry operation was refused or failed. */
   readonly reason: ProjectEntryFailure
 
   /**

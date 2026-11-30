@@ -108,7 +108,7 @@ describe('SettingsController', () => {
     const listeners = new Set<() => void>()
     const act = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: 'x', id: 'a', patches: [] }))
     const store = { view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act }
-    return { store: store as unknown as WorkspaceStore, act, store2: store }
+    return { store: store as never as WorkspaceStore, act, store2: store }
   }
   const ready = () => ({
     credential: view('ready', [credential()]), allowance: view('ready', [allowance(), allowance({ id: 'g3', status: 'revoked' })]),

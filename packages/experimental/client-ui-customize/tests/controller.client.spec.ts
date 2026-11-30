@@ -1,4 +1,3 @@
-import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { describe, expect, it, vi } from 'vitest'
 import { CustomizeController, outcomeOf, reasonKey } from '../src/client/controller.ts'
 
@@ -48,7 +47,7 @@ describe('CustomizeController', () => {
   })
   it('splits plugins from connectors, live from trashed skills, and names active agents', () => {
     const { store } = fakeStore(ready())
-    const model = new CustomizeController(store as unknown as WorkspaceStore).source.getSnapshot()
+    const model = new CustomizeController(store as never).source.getSnapshot()
     expect(model).toMatchObject({ status: 'ready', online: true, agents: [{ id: 'a1', name: 'Atlas' }] })
     expect(model.plugins.map(item => item.id)).toEqual(['p'])
     expect(model.connectors.map(item => item.id)).toEqual(['mcp:c'])
@@ -58,7 +57,7 @@ describe('CustomizeController', () => {
   it('reports loading, error, and keeps one model object while nothing changed', () => {
     const views = { ...ready(), plugin: view('loading') }
     const { store } = fakeStore(views, 'down')
-    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const controller = new CustomizeController(store as never)
     expect(controller.source.getSnapshot()).toMatchObject({ status: 'loading', online: false })
     expect(controller.source.getSnapshot()).toBe(controller.source.getSnapshot())
     views.plugin = view('error')
@@ -68,7 +67,7 @@ describe('CustomizeController', () => {
   })
   it('subscribes through the store, loads, and reloads the kinds', () => {
     const { store, notify } = fakeStore(ready())
-    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const controller = new CustomizeController(store as never)
     const listener = vi.fn()
     const stop = controller.source.subscribe(listener)
     notify()
@@ -82,7 +81,7 @@ describe('CustomizeController', () => {
   })
   it('sends each command as its workspace action', async () => {
     const { store, act } = fakeStore(ready())
-    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const controller = new CustomizeController(store as never)
     await controller.setEnabled('p', true)
     await controller.install('p')
     await controller.remove('p')
@@ -102,7 +101,7 @@ describe('CustomizeController', () => {
   })
   it('creates a skill, and saves an edited one while reconciling its agents', async () => {
     const { store, act } = fakeStore(ready())
-    const controller = new CustomizeController(store as unknown as WorkspaceStore)
+    const controller = new CustomizeController(store as never)
     const draft = { name: 'n', desc: 'd', body: 'b', scope: 'space' as const, agents: ['a2'] }
     await controller.saveSkill(draft)
     expect(act).toHaveBeenLastCalledWith('createSkill', { name: 'n', agents: ['a2'], desc: ['d', 'd'], body: 'b', scope: 'space' })

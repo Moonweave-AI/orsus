@@ -38,19 +38,19 @@ describe('outcomeOf', () => {
 describe('OrgController', () => {
   const ready = { person: view('ready', [{ id: 'p', rev: 1 }]), team: view('ready'), role: view('ready'), allowance: view('ready') }
   it('reports loading, error, and ready, keeping one model object while nothing changed', () => {
-    const loading = new OrgController(fakeStore({ ...ready, person: view('loading') }).store as unknown as WorkspaceStore)
+    const loading = new OrgController(fakeStore({ ...ready, person: view('loading') }).store as never as WorkspaceStore)
     expect(loading.source.getSnapshot().status).toBe('loading')
-    const failed = new OrgController(fakeStore({ ...ready, role: view('error') }).store as unknown as WorkspaceStore)
+    const failed = new OrgController(fakeStore({ ...ready, role: view('error') }).store as never as WorkspaceStore)
     expect(failed.source.getSnapshot().status).toBe('error')
     const { store } = fakeStore(ready, 'reconnecting')
-    const controller = new OrgController(store as unknown as WorkspaceStore)
+    const controller = new OrgController(store as never as WorkspaceStore)
     const first = controller.source.getSnapshot()
     expect(first).toMatchObject({ status: 'ready', online: false })
     expect(controller.source.getSnapshot()).toBe(first)
   })
   it('subscribes through the store', () => {
     const { store, notify } = fakeStore(ready)
-    const controller = new OrgController(store as unknown as WorkspaceStore)
+    const controller = new OrgController(store as never as WorkspaceStore)
     const listener = vi.fn()
     const stop = controller.source.subscribe(listener)
     notify()
@@ -61,7 +61,7 @@ describe('OrgController', () => {
   it('loads, reloads, and assigns through the store', async () => {
     const { store } = fakeStore(ready)
     store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
-    const controller = new OrgController(store as unknown as WorkspaceStore)
+    const controller = new OrgController(store as never as WorkspaceStore)
     controller.start()
     controller.reload()
     expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role', 'allowance'])
@@ -72,7 +72,7 @@ describe('OrgController', () => {
   it('creates roles, teams, and invitations through the store', async () => {
     const { store } = fakeStore(ready)
     store.act.mockResolvedValue({ ok: true, value: 'x', id: 'a', patches: [] })
-    const controller = new OrgController(store as unknown as WorkspaceStore)
+    const controller = new OrgController(store as never as WorkspaceStore)
     await controller.createRole({ name: 'Scribe', team: 't' })
     await controller.createRole({ name: 'Scribe', team: 't', desc: 'Writes' })
     await controller.createTeam({ name: 'Care' })
@@ -89,8 +89,8 @@ describe('OrgController', () => {
   it('sends every other command as its action and reads the activity log', async () => {
     const { store } = fakeStore(ready)
     store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
-    ;(store as unknown as { activity: unknown }).activity = vi.fn(async (request: { cursor?: string }) => (request.cursor === 'bad' ? { ok: false } : { ok: true, value: { items: [{ id: 'x' }], nextCursor: 'n' } }))
-    const controller = new OrgController(store as unknown as WorkspaceStore)
+    ;(store as never as { activity: unknown }).activity = vi.fn(async (request: { cursor?: string }) => (request.cursor === 'bad' ? { ok: false } : { ok: true, value: { items: [{ id: 'x' }], nextCursor: 'n' } }))
+    const controller = new OrgController(store as never as WorkspaceStore)
     await controller.createAgent({ name: 'A', model: 'p/m', about: '', duties: [] })
     await controller.createAgent({ name: 'A', model: 'p/m', about: 'Hi', roleId: 'r', autonomy: 'full', duties: [{ id: 'd', text: 'x', cadence: 'daily', on: true }] })
     await controller.retire('a', null)
@@ -102,7 +102,7 @@ describe('OrgController', () => {
     await controller.updateAgent('a', { about: 'x' })
     await controller.updateAgent('a', { model: 'm', duties: [{ id: 'd', text: 'x', cadence: 'daily', on: false }] })
     await controller.revokeAllowance('al')
-    expect(store.act.mock.calls.map(call => call[0])).toEqual(['createAgent', 'createAgent', 'retireAgent', 'retireAgent', 'restoreAgent', 'purge', 'setAutonomy', 'setAccess', 'updateAgent', 'updateAgent', 'revokeAllowance'])
+    expect(store.act.mock.calls.map((call: readonly unknown[]) => call[0])).toEqual(['createAgent', 'createAgent', 'retireAgent', 'retireAgent', 'restoreAgent', 'purge', 'setAutonomy', 'setAccess', 'updateAgent', 'updateAgent', 'revokeAllowance'])
     expect(store.act.mock.calls[3]).toEqual(['retireAgent', { id: 'a', reassignTo: 'p' }, { force: true }])
     expect(await controller.activity('e1', 'c1')).toEqual({ ok: true, items: [{ id: 'x' }], nextCursor: 'n' })
     expect(await controller.activity()).toMatchObject({ ok: true })

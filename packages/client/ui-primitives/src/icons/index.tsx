@@ -180,11 +180,20 @@ export const IconEllipsisOutlineRegular = lucideIcon(Ellipsis, 16, ICON_LUCIDE_R
 /** Regular IconCheckCheckOutline: Lucide `CheckCheck`. */
 export const IconCheckCheckOutlineRegular = lucideIcon(CheckCheck, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
+/** Medium IconCheckCheckOutline: Lucide `CheckCheck`. */
+export const IconCheckCheckOutlineMedium = lucideIcon(CheckCheck, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconShieldCheckOutline: Lucide `ShieldCheck`. */
 export const IconShieldCheckOutlineRegular = lucideIcon(ShieldCheck, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
+/** Medium IconShieldCheckOutline: Lucide `ShieldCheck`. */
+export const IconShieldCheckOutlineMedium = lucideIcon(ShieldCheck, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconFilterOutline: Lucide `Filter`. */
 export const IconFilterOutlineRegular = lucideIcon(Filter, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconFilterOutline: Lucide `Filter`. */
+export const IconFilterOutlineMedium = lucideIcon(Filter, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Medium IconEllipsisOutline: Lucide `Ellipsis`. */
 export const IconEllipsisOutlineMedium = lucideIcon(Ellipsis, 16, ICON_LUCIDE_MEDIUM_STROKE, false)

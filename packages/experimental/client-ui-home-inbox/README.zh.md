@@ -114,17 +114,6 @@ Host 入口 `apply` 挂载提供 `home` 工作区实体的 `HomeDomain` 和 `pla
 | [`src/home/model.ts`](src/home/model.ts) | 问候语、相对时间和截止时刻 |
 | [`src/home/locales.ts`](src/home/locales.ts) | 英文与中文文案 |
 | [`src/client/paths.ts`](src/client/paths.ts) | 顶部路径和侧边预览类型 |
-| [`src/planner/outcome.ts`](src/planner/outcome.ts) | 写入中断后重新加载所显示的结果 |
-| [`src/planner/MonthGrid.tsx`](src/planner/MonthGrid.tsx) | 月视图 |
-| [`src/planner/PlannerPeek.tsx`](src/planner/PlannerPeek.tsx) | 任务与里程碑的侧边预览 |
-| [`src/planner/controller.ts`](src/planner/controller.ts) | 规划控制器：`getView`、`getTask` 与 `place` |
-| [`src/planner/types.ts`](src/planner/types.ts) | 传输类型和规划错误码 |
-| [`src/planner/schedule.ts`](src/planner/schedule.ts) | 时刻解析和本地周计算 |
-| [`src/planner/mount.ts`](src/planner/mount.ts) | 词典、侧边预览和 `uiPlannerCalendar` 组件 |
-| [`src/planner/port.ts`](src/planner/port.ts) | `planner` Remote 命名空间的类型化视图 |
-| [`src/planner/Planner.tsx`](src/planner/Planner.tsx) | 页面组件 |
-| [`src/planner/model.ts`](src/planner/model.ts) | 标题、小时放置和失败消息 |
-| [`src/planner/locales.ts`](src/planner/locales.ts) | 英文与中文文案 |
 
 </details>
 

@@ -40,8 +40,12 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
   const [b, setBlock] = useState<Block>(block)
   /** Merge a patch; an `undefined` value removes the optional field. */
   const setB = (patch: { [K in keyof Block]?: Block[K] | undefined }): void => {
-    const next = Object.fromEntries(Object.entries({ ...b, ...patch }).filter(([, value]) => value !== undefined))
-    setBlock(next as unknown as Block)
+    const next: Block = { ...b }
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) Reflect.deleteProperty(next, key)
+      else Object.assign(next, { [key]: value })
+    }
+    setBlock(next)
   }
   const [title, setTitle] = useState(block.title[0])
   const [showErr, setShowErr] = useState(false)

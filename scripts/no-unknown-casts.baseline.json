@@ -1500,9 +1500,6 @@
     "59c63f734e8bba862325f776e3fcbebd78a84cfb4161f8df41c216950d9bf351": 1,
     "e12d49327a6708ae3ace371e28ed0deb471dc8895c584ba94a86af344c15cec3": 1
   },
-  "packages/session-query/session-log-export/tests/route.host.spec.ts": {
-    "2347f0abe2a5d3c75b0cd8e02add336b21f71596b62e8016f501d4f9950297cb": 1
-  },
   "packages/session-query/session-query-sqlite/src/index.ts": {
     "20bfae3cc1b233176dba57069d0b96692a04c01bc0fff4919513db9df1fcf9f6": 1,
     "32d63c83e16a78aafcdce18bd5418bb311e22df9e7e1801339d9317483e75201": 1,

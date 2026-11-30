@@ -79,6 +79,10 @@ kind: "package-reference"
 
 无，因为这个浏览器插件不注册面向模型的输入。
 
+#### KV 缓存影响
+
+无；本包仅渲染浏览器界面，不改变模型提示词或工具声明。
+
 ## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>

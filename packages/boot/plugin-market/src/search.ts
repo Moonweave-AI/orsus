@@ -30,7 +30,11 @@ export function searchTerms(text: string): string[] {
   })
 }
 
-/** Every language variant of a localized text. */
+/**
+ * Every language variant of a localized text.
+ * @param text - localized string or locale map, or undefined when absent.
+ * @returns all non-empty string variants for indexing.
+ */
 export function variants(text: LocalizedText | undefined): string[] {
   if (text === undefined) return []
   return typeof text === 'string' ? [text] : Object.values(text)

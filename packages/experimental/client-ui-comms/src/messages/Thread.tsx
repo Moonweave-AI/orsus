@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconPaperPlaneOutlineRegular, IconPinOutlineRegular, IconSettingsOutlineRegular, IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular, IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, Menu, IconUserOutlineRegular,
@@ -124,7 +124,7 @@ interface BubbleProps extends ThreadBodyProps {
   readonly mine: boolean
 }
 
-function renderRichMessage(text: string): JSX.Element {
+function renderRichMessage(text: string): ReactNode {
   const lines = text.split('\n')
   return (
     <div className={css.prose}>

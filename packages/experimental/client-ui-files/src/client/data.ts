@@ -4,6 +4,7 @@
 import type { EntityOf } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { FileKind } from './kinds.ts'
 
+/** File kind alias matching the workspace file entity kind. */
 export type FKind = FileKind
 /** A file or folder entity from the workspace store; `by` is the agent that last wrote it. */
 export type FNode = EntityOf<'file'>
@@ -11,23 +12,63 @@ export type FNode = EntityOf<'file'>
 export const MAX_EDIT = 5 * 1048576
 /** Dictionary key of the language label per file kind. */
 export const LANG = { folder: 'langFolder', md: 'langMarkdown', html: 'langHtml', text: 'langText', image: 'langImage', csv: 'langCsv' } as const satisfies Record<FKind, string>
-/** Dictionary key of the language label of a file: TypeScript for .ts, otherwise by kind. */
+/**
+ * Dictionary key of the language label of a file: TypeScript for .ts, otherwise by kind.
+ * @param f - file node.
+ * @returns locale key for the language label.
+ */
 export const langOf = (f: FNode): (typeof LANG)[FKind] | 'langTypescript' => (f.name.endsWith('.ts') ? 'langTypescript' : LANG[f.kind])
-/** Slash path of a node relative to the Files root, e.g. `src/auth/login.ts`. */
-export const pathStr = (fs: FNode[], id: string | null) => pathOf(fs, id).map(f => f.name).join('/')
-/** Kind from a file name for new files and renames. */
+/**
+ * Slash path of a node relative to the Files root, e.g. `src/auth/login.ts`.
+ * @param fs - flat list of file nodes.
+ * @param id - target node id, or null for the root.
+ * @returns slash-separated relative path.
+ */
+export const pathStr = (fs: FNode[], id: string | null): string => pathOf(fs, id).map(f => f.name).join('/')
+/**
+ * Kind from a file name for new files and renames.
+ * @param name - file name with extension.
+ * @returns inferred file kind.
+ */
 export const kindOf = (name: string): FKind => (/\.md$/i.test(name) ? 'md' : /\.html?$/i.test(name) ? 'html' : /\.csv$/i.test(name) ? 'csv' : /\.(png|jpe?g|gif|svg|webp)$/i.test(name) ? 'image' : 'text')
-/** Ancestor folder ids of a node, nearest last. */
+/**
+ * Ancestor folder ids of a node, nearest last.
+ * @param fs - flat list of file nodes.
+ * @param id - target node id.
+ * @returns ancestor folder ids from root downward.
+ */
 export const ancestors = (fs: FNode[], id: string): string[] => pathOf(fs, id).slice(0, -1).map(f => f.id)
-/** Subsequence fuzzy score of `q` in `s` (higher is better, -1 = no match); rewards word starts and consecutive hits. */
+/**
+ * Subsequence fuzzy score of `q` in `s` (higher is better, -1 = no match); rewards word starts and consecutive hits.
+ * @param q - search query.
+ * @param s - candidate string.
+ * @returns match score, or -1 when `q` is not a subsequence of `s`.
+ */
 export function fuzzy(q: string, s: string): number {
   q = q.toLowerCase(); s = s.toLowerCase(); let i = 0; let score = 0; let run = 0
   for (let j = 0; j < s.length && i < q.length; j++) { if (s[j] === q[i]) { run++; score += 1 + run + (j === 0 || '/._- '.includes(s[j - 1]!) ? 4 : 0); i++ } else run = 0 }
   return i === q.length ? score - s.length * 0.01 : -1
 }
-export const kids = (fs: FNode[], p: string | null) => fs.filter(f => f.parent === p)
+/**
+ * Direct children of a folder in `fs`.
+ * @param fs - flat list of file nodes.
+ * @param p - parent folder id, or null for the root.
+ * @returns child file nodes.
+ */
+export const kids = (fs: FNode[], p: string | null): FNode[] => fs.filter(f => f.parent === p)
+/**
+ * Node chain from the root down to `id`.
+ * @param fs - flat list of file nodes.
+ * @param id - target node id, or null for the root.
+ * @returns ordered ancestor-to-target nodes.
+ */
 export const pathOf = (fs: FNode[], id: string | null): FNode[] => { const out: FNode[] = []; let c = fs.find(f => f.id === id); while (c) { out.unshift(c); c = fs.find(f => f.id === c!.parent) } return out }
-export const fmtSize = (n?: number) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+/**
+ * Human-readable byte size string, or empty string when omitted.
+ * @param n - byte count.
+ * @returns formatted size string.
+ */
+export const fmtSize = (n?: number): string => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 
 /**
  * Next free copy name: "a copy.md", "a copy 2.md".

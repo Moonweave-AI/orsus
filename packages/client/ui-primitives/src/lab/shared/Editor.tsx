@@ -34,12 +34,12 @@ export function InlineText({ value, onChange, onCommit, onCancel, placeholder, m
 export type TextType = 'p' | 'h1' | 'h2' | 'h3' | 'bullet' | 'num' | 'todo' | 'quote' | 'callout' | 'toggle' | 'code'
 /** Text types are editable in the shared surface; `divider` and any other string (table, database view, intro) are rendered by the `special` prop. */
 export type BlockType = TextType | 'divider' | (string & {})
-const TEXT_TYPES: string[] = ['p', 'h1', 'h2', 'h3', 'bullet', 'num', 'todo', 'quote', 'callout', 'toggle', 'code']
+const PROSE_KINDS: string[] = ['p', 'h1', 'h2', 'h3', 'bullet', 'num', 'todo', 'quote', 'callout', 'toggle', 'code']
 export interface Block { id: string; type: BlockType; /** Text content; '' for special blocks. */ text: string; checked?: boolean | undefined; /** Agent id when an agent wrote the block (row gets data-agent). */ agent?: string | undefined; /** Payload for special blocks. */ data?: unknown | undefined }
-export interface SlashItem { type: string; icon: LucideIcon; label: LabCopyKey; md?: string | undefined }
+export interface SlashItem { type: string; icon: LucideIcon; labelKey: LabCopyKey; md?: string | undefined }
 const SLASH: SlashItem[] = [
-  { type: 'p', icon: Type, label: 'kText', md: '' }, { type: 'h1', icon: Heading1, label: 'kHeading1', md: '#' }, { type: 'h2', icon: Heading2, label: 'kHeading2', md: '##' }, { type: 'h3', icon: Heading3, label: 'kHeading3', md: '###' },
-  { type: 'bullet', icon: List, label: 'kBulletedList', md: '-' }, { type: 'num', icon: ListOrdered, label: 'kNumberedList', md: '1.' }, { type: 'todo', icon: ListChecks, label: 'kToDo', md: '[]' }, { type: 'callout', icon: Info, label: 'kCallout' }, { type: 'quote', icon: Quote, label: 'kQuote', md: '>' }, { type: 'toggle', icon: ListCollapse, label: 'kToggle' }, { type: 'code', icon: Code2, label: 'kCodeBlock', md: '```' }, { type: 'divider', icon: Minus, label: 'kDivider', md: '---' },
+  { type: 'p', icon: Type, labelKey: 'kText', md: '' }, { type: 'h1', icon: Heading1, labelKey: 'kHeading1', md: '#' }, { type: 'h2', icon: Heading2, labelKey: 'kHeading2', md: '##' }, { type: 'h3', icon: Heading3, labelKey: 'kHeading3', md: '###' },
+  { type: 'bullet', icon: List, labelKey: 'kBulletedList', md: '-' }, { type: 'num', icon: ListOrdered, labelKey: 'kNumberedList', md: '1.' }, { type: 'todo', icon: ListChecks, labelKey: 'kToDo', md: '[]' }, { type: 'callout', icon: Info, labelKey: 'kCallout' }, { type: 'quote', icon: Quote, labelKey: 'kQuote', md: '>' }, { type: 'toggle', icon: ListCollapse, labelKey: 'kToggle' }, { type: 'code', icon: Code2, labelKey: 'kCodeBlock', md: '```' }, { type: 'divider', icon: Minus, labelKey: 'kDivider', md: '---' },
 ]
 const MD: Record<string, BlockType> = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'bullet', '*': 'bullet', '1.': 'num', '[]': 'todo', '>': 'quote', '```': 'code' }
 let seq = 0; export const newBlockId = () => `b${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -98,8 +98,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     const rowR = root.current?.querySelector(`[data-be-row][data-id="${b.id}"]`)?.getBoundingClientRect()
     setSlash(cur => ({ id: b.id, x: (r.width || r.height ? r.left : rowR?.left ?? 0), y: (r.bottom || rowR?.bottom || 0) + 4, q: m[1]!, i: cur?.id === b.id ? cur.i : 0 }))
   }, [])
-  const items = slash ? ALL.filter(s => `${t(s.label)}${s.type}`.toLowerCase().includes(slash.q.toLowerCase())) : []
-  const choose = (type: BlockType) => { if (!slash) return; const id = slash.id; setSlash(null); if (!TEXT_TYPES.includes(type)) { const nb: Block = { id: newBlockId(), type: 'p', text: '' }; const k = v.current.findIndex(b => b.id === id);  commit([...v.current.slice(0, k), { id, type, text: '' }, nb, ...v.current.slice(k + 1)], { id: nb.id, offset: 0 }); return } commit(v.current.map(b => (b.id === id ? { ...b, type, text: '', checked: type === 'todo' ? false : undefined } : b)), { id, offset: 0 }) }
+  const items = slash ? ALL.filter(s => `${t(s.labelKey)}${s.type}`.toLowerCase().includes(slash.q.toLowerCase())) : []
+  const choose = (type: BlockType) => { if (!slash) return; const id = slash.id; setSlash(null); if (!PROSE_KINDS.includes(type)) { const nb: Block = { id: newBlockId(), type: 'p', text: '' }; const k = v.current.findIndex(b => b.id === id);  commit([...v.current.slice(0, k), { id, type, text: '' }, nb, ...v.current.slice(k + 1)], { id: nb.id, offset: 0 }); return } commit(v.current.map(b => (b.id === id ? { ...b, type, text: '', checked: type === 'todo' ? false : undefined } : b)), { id, offset: 0 }) }
 
   const slashBoot = useRef(!!initialSlashOpen)
   useEffect(() => {
@@ -157,7 +157,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         case 'deleteContentBackward': case 'deleteWordBackward': case 'deleteContentForward': case 'deleteWordForward': {
           if (!s.collapsed) { e.preventDefault();  replace(''); return }
           const back = e.inputType.includes('Backward')
-          if (back && s.a.offset === 0) { e.preventDefault(); if (b.type !== 'p') {  commit(list.map(x => (x.id === b.id ? { ...x, type: 'p', checked: undefined } : x)), { id: b.id, offset: 0 }); return } if (i === 0) return; const p = list[i - 1]!; if (!TEXT_TYPES.includes(p.type)) {  commit([...list.slice(0, i - 1), ...list.slice(i)], { id: b.id, offset: 0 }); return }  commit([...list.slice(0, i - 1), { ...p, text: p.text + b.text }, ...list.slice(i + 1)], { id: p.id, offset: p.text.length }); return }
+          if (back && s.a.offset === 0) { e.preventDefault(); if (b.type !== 'p') {  commit(list.map(x => (x.id === b.id ? { ...x, type: 'p', checked: undefined } : x)), { id: b.id, offset: 0 }); return } if (i === 0) return; const p = list[i - 1]!; if (!PROSE_KINDS.includes(p.type)) {  commit([...list.slice(0, i - 1), ...list.slice(i)], { id: b.id, offset: 0 }); return }  commit([...list.slice(0, i - 1), { ...p, text: p.text + b.text }, ...list.slice(i + 1)], { id: p.id, offset: p.text.length }); return }
           if (!back && s.a.offset === b.text.length && i < list.length - 1) { e.preventDefault(); const n = list[i + 1]!;  commit([...list.slice(0, i), { ...b, text: b.text + n.text }, ...list.slice(i + 2)], { id: b.id, offset: b.text.length }); return }
         }
       }
@@ -176,7 +176,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   }
   const turn = (b: Block, type: BlockType) =>{  commit(v.current.map(x => (x.id === b.id ? { ...x, type, checked: type === 'todo' ? false : undefined } : x))) }
   const menuFor = (b: Block, i: number): MenuEntry[] => [
-    { type: 'submenu', id: 'turn', label: t('turnInto'), icon: Type, items: SLASH.map(s => ({ id: s.type, label: t(s.label), icon: s.icon, checked: b.type === s.type, onSelect: () =>{  turn(b, s.type) } })) },
+    { type: 'submenu', id: 'turn', label: t('turnInto'), icon: Type, items: SLASH.map(s => ({ id: s.type, label: t(s.labelKey), icon: s.icon, checked: b.type === s.type, onSelect: () =>{  turn(b, s.type) } })) },
     { id: 'dup', label: t('duplicate'), onSelect: () =>{  commit([...v.current.slice(0, i + 1), { ...b, id: newBlockId() }, ...v.current.slice(i + 1)]) } },
     { type: 'sep' }, { id: 'del', label: t('delete'), danger: true, onSelect: () =>{  commit(v.current.length > 1 ? v.current.filter(x => x.id !== b.id) : [{ id: b.id, type: 'p', text: '' }]) } },
   ]
@@ -194,7 +194,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
             <button type="button" className={css.beG} tabIndex={-1} aria-label={t('insertBelow')} onMouseDown={(e) =>{  e.preventDefault() }} onClick={() => { const nb: Block = { id: newBlockId(), type: 'p', text: '/' }; commit([...v.current.slice(0, i + 1), nb, ...v.current.slice(i + 1)], { id: nb.id, offset: 1, slash: true }) }}><Plus size={14} /></button>
             <Menu label={t('blockMenu')} trigger={p => <button type="button" {...p} className={cx(css.beG, css.beGrip)} tabIndex={-1} draggable aria-label={t('dragOrOpenBlockMenu')} onDragStart={(e) => { setDrag(b.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id) }} onDragEnd={() => { setDrag(null); setDrop(null) }}><GripVertical size={14} /></button>} items={menuFor(b, i)} />
           </div>}
-          {TEXT_TYPES.includes(b.type) ? <>
+          {PROSE_KINDS.includes(b.type) ? <>
             {b.type === 'bullet' && <span className={css.beMark} contentEditable={false}>•</span>}
             {b.type === 'num' && <span className={cx(css.beMark, css.tnum)} contentEditable={false}>{numbers[i]}.</span>}
             {b.type === 'toggle' && <span className={css.beMark} contentEditable={false}><ChevronRight size={14} strokeWidth={1.75} /></span>}
@@ -207,7 +207,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       {slash && items.length > 0 && (
         <div className={cx(css.pop, css.beSlash)} role="listbox" contentEditable={false} style={{ position: 'fixed', left: Math.min(slash.x, innerWidth - 240), top: slash.y + 300 > innerHeight ? Math.max(8, slash.y - 330) : slash.y, maxHeight: 300, overflowY: 'auto', zIndex: 90, width: 224 }}>
           <div className={css.menuLabel}>{t('basicBlocks')}</div>
-          {items.map((s, k) => <button key={s.type} type="button" role="option" aria-selected={k === slash.i} className={css.menuItem} data-active={k === slash.i} onMouseDown={(e) => { e.preventDefault(); choose(s.type) }} onMouseEnter={() =>{  setSlash({ ...slash, i: k }) }}><I icon={s.icon} size={14} /><span className={css.grow}>{t(s.label)}</span><span className={cx(css.sc, css.c3)}>{s.md}</span></button>)}
+          {items.map((s, k) => <button key={s.type} type="button" role="option" aria-selected={k === slash.i} className={css.menuItem} data-active={k === slash.i} onMouseDown={(e) => { e.preventDefault(); choose(s.type) }} onMouseEnter={() =>{  setSlash({ ...slash, i: k }) }}><I icon={s.icon} size={14} /><span className={css.grow}>{t(s.labelKey)}</span><span className={cx(css.sc, css.c3)}>{s.md}</span></button>)}
         </div>
       )}
     </div>

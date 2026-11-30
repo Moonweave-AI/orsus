@@ -43,7 +43,6 @@ const PACKAGES_DIR = fileURLToPath(new URL('../../../', import.meta.url))
 const SIDEBAR = 'client/ui-sidebar/src/client/SidebarRoot.module.css'
 const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoot.module.css'
 const DOCKKIT = 'client/ui-dockkit/src/components/dockkit.module.css'
-const PLUGIN_MANAGER = 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css'
 const PLATFORM_OVERLAY = 'client/ui-settings-account/src/client/PlatformOverlay.module.css'
 
 /**
@@ -116,11 +115,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     inset: ['padding', '10px 6px 0 var(--dsh-dockkit-strip-inline-start, 10px)'],
   },
   {
-    file: PLUGIN_MANAGER,
-    selector: '.pageHead',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
     file: PLATFORM_OVERLAY,
     selector: '.header',
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',
@@ -131,11 +125,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     selector: '.toolbar',
     markup: 'client/ui-space/src/client/SpacePage.tsx',
     height: ['min-height', '40px'],
-  },
-  {
-    file: 'client/ui-space/src/client/SpaceFilesPage.module.css',
-    selector: '.header',
-    markup: 'client/ui-space/src/client/SpaceFilesPage.tsx',
   },
 ]
 

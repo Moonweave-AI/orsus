@@ -5,6 +5,7 @@
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
@@ -61,14 +62,7 @@ const REASONS = new Set<string>([
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  if (result.ok) {
-    const { undo } = result
-    if (undo === undefined) return { ok: true, value: result.value }
-    return { ok: true, value: result.value, undo: async () => outcomeOf(await undo.undo()) }
-  }
-  if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
-  if (result.status === 'unavailable') return { ok: false, key: 'reason.unavailable' }
-  return { ok: false, key: reasonKey(result.reason) }
+  return lab.mapStoreOutcome(result, reasonKey)
 }
 
 /**

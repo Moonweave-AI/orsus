@@ -172,7 +172,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           <span className={css.range}>
             <input type="range" min={BASE_SIZE_MIN} max={BASE_SIZE_MAX} step={1} value={a.typography.baseSize} aria-label={t('member.typography.baseSize')}
               onChange={(event) => { change({ typography: { baseSize: Number(event.target.value) } }) }} />
-            <output>{a.typography.baseSize} px</output>
+            <output>{a.typography.baseSize} {t('member.typography.pxUnit')}</output>
           </span></label>
         <div className={css.row}><span>{t('member.typography.lineSpacing')}</span>
           {choice('typography.lineSpacing', a.typography.lineSpacing, LINE_SPACINGS, l => t(`member.typography.line.${l}`), (lineSpacing) => { change({ typography: { lineSpacing } }) })}</div>

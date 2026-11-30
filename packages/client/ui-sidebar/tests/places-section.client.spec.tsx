@@ -25,7 +25,7 @@ function props(places: Places, active: string | null, wide = true) {
       select([{ id: id('a') }, { id: id('b') }, { id: id('home') }]),
     usePanelInfo: <R,>(select: (info: { activePanelId: MainPanelId | null }) => R) =>
       select({ activePanelId: active === null ? null : id(active) }),
-  } as unknown as PlacesSectionProps
+  } as never as PlacesSectionProps
   return { value, openPlace, togglePin, unpin, clearRecent }
 }
 

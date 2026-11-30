@@ -13,6 +13,7 @@ export type DueChoice = 'none' | 'today' | 'tomorrow' | 'monday'
 export const DUE_CHOICES: readonly DueChoice[] = ['none', 'today', 'tomorrow', 'monday']
 
 const MINUTE_MS = 60_000
+/** Milliseconds in one hour. */
 const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
 const NOON = 12

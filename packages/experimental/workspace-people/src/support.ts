@@ -12,7 +12,8 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
 import {
   EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
-  type EntityFilter, type EntityPage, type EntityRef, type EntityPatch, type I18nParam, type WorkspaceActor, type WorkspaceEntity,
+  type EntityFilter, type EntityPage, type EntityRef, type EntityPatch,
+  type I18nParam, type KindAdapter, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { peopleDomainSpec } from './schema.ts'
 
@@ -71,6 +72,30 @@ export function invalid(key: string, params?: Readonly<Record<string, I18nParam>
  */
 export function forbidden(key: string, target: EntityRef): WorkspaceActionForbidden {
   return new WorkspaceActionForbidden({ key }, target, { key })
+}
+
+/**
+ * Build a read-only kind adapter backed by one Space-scoped table of `PeopleDomain`.
+ * @param table - storage table holding rows with a `spaceId` field.
+ * @param rowOf - Space-scoped lookup for one row id.
+ * @param toEntity - converts a stored row into a workspace entity.
+ * @returns kind adapter for `registerKind`.
+ */
+export function spaceTableKind<Row extends { readonly spaceId: string }>(
+  table: { entries(): Iterable<[string, Row]> },
+  rowOf: (actor: WorkspaceActor, id: string) => Row | undefined,
+  toEntity: (id: string, row: Row) => WorkspaceEntity,
+): KindAdapter {
+  return {
+    list: (filter, actor) => pageOf(
+      [...table.entries()].filter(([, row]) => row.spaceId === actor.spaceId).map(([id, row]) => toEntity(id, row)),
+      filter,
+    ),
+    get: (id, actor) => {
+      const row = rowOf(actor, id)
+      return row === undefined ? undefined : toEntity(id, row)
+    },
+  }
 }
 
 /**

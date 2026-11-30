@@ -182,6 +182,11 @@ export const en = {
   kDone: 'Done',
   kPaused: 'Paused',
   kOffline: 'Offline',
+  kbdDeny: 'D',
+  kbdNav: 'J / K · 1–9',
+  selectRow: 'Select',
+  toggleTree: 'Toggle',
+  addTree: 'Add',
 } as const
 
 /** Dictionary key. */
@@ -367,6 +372,11 @@ export const zh: LabCopy = {
   kDone: '完成',
   kPaused: '已暂停',
   kOffline: '离线',
+  kbdDeny: 'D',
+  kbdNav: 'J / K · 1–9',
+  selectRow: '选择',
+  toggleTree: '展开或收起',
+  addTree: '添加',
 }
 
 /** Supplies the active locale's dictionary to the lab kit. */

@@ -58,10 +58,11 @@ async function harness(script: Script | undefined, timeoutMs = 5_000) {
         const done = settled === undefined
           ? new Promise<never>((_resolve, reject) => { spec.signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
           : Promise.resolve({ exitCode: settled.exitCode })
-        return {
+        const handle: SubprocessHandle = {
           collected: { stdout: { readFrom: () => ({ text: settled?.stdout ?? '', lossy: false }) } },
           done: script === 'hang' ? done.catch(() => ({ exitCode: null })) : done,
-        } as unknown as SubprocessHandle
+        } as never
+        return handle
       },
     } as never)
   }

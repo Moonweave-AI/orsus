@@ -6,6 +6,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { i18nTextSchema } from '@moonweaveai/dsh-experimental-workspace-domain'
 
 /** File kinds the Files page distinguishes. */
 export const FILE_KINDS = ['folder', 'md', 'html', 'text', 'image', 'csv'] as const
@@ -59,10 +60,7 @@ export const noticeSchema = z.object({
   spaceId: z.string().min(1),
   recipient: z.string().min(1),
   kind: z.enum(['file-closed', 'info']),
-  text: z.object({
-    key: z.string().min(1),
-    params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-  }),
+  text: i18nTextSchema,
   target: z.string().min(1).optional(),
   at: z.number().int().nonnegative(),
   /** Epoch milliseconds the recipient dismissed it. */

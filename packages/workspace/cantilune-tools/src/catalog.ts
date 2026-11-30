@@ -100,7 +100,11 @@ export function selectOperation(tool: string, args: Readonly<Record<string, Json
   return { ...found, operation: selected === undefined ? tool : `${tool}.${selected}` }
 }
 
-/** Whether the tool wrapper records the audit row of this tool; false when the owning service records it. */
+/**
+ * Whether the tool wrapper records the audit row of this tool; false when the owning service records it.
+ * @param tool - canonical tool name.
+ * @returns true when the wrapper records the audit row.
+ */
 export function auditedByWrapper(tool: string): boolean {
   return !SELF_RECORDING.has(tool)
 }

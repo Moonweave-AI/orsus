@@ -249,8 +249,8 @@ describe('home shell commands', () => {
     act(() => { store.publish('home', readyHome()) })
     const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
     fireEvent.click(await pill.view.findByRole('button', { name: new RegExp(en['onboarding.left'].replace('{count}', '4')) }))
-    expect((pill.view.getByRole('button', { name: en['step.task'] }) as HTMLButtonElement).disabled).toBe(true)
-    expect((pill.view.getByRole('button', { name: en['step.invite'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(pill.view.getByRole('button', { name: en['step.task'] }).hasAttribute('disabled')).toBe(true)
+    expect(pill.view.getByRole('button', { name: en['step.invite'] }).hasAttribute('disabled')).toBe(true)
   })
 
   it('sends the agent step to Home when no organization chart is mounted', async () => {

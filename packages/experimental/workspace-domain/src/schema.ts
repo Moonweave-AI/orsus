@@ -6,7 +6,8 @@
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 
-const i18nText = z.object({
+/** Zod schema for an i18n dictionary key with optional scalar parameters. */
+export const i18nTextSchema = z.object({
   key: z.string().min(1),
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 })
@@ -18,7 +19,7 @@ export const pendingActionSchema = z.object({
   action: z.string().min(1),
   input: z.json(),
   actor: z.object({ kind: z.enum(['human', 'agent']), id: z.string().min(1), spaceId: z.string().min(1) }),
-  ask: i18nText,
+  ask: i18nTextSchema,
   /** Whether the caller already confirmed the bindings ("Stop and delete"). */
   force: z.boolean(),
   target: z.object({ kind: z.string().min(1), id: z.string().min(1), label: z.string().optional() }),

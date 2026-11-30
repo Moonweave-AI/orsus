@@ -26,8 +26,8 @@
 .menuLabel { padding: 6px 8px 4px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
 .menuItem { display: flex; align-items: center; gap: var(--dsw-space-2); width: 100%; min-height: 32px; padding: 0 8px; border-radius: var(--dsw-radius-6); text-align: left; font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); }
 .menuItem:hover, .menuItem:focus-visible { background: var(--dsw-state-hover); }
-.menuItem[aria-checked='true']::after { content: ''; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--dsx-accent-text); }
-.tdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--tc, var(--dsx-accent-fill)); }
+.menuItem[aria-checked='true']::after { content: ''; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsx-accent-text); }
+.tdot { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; flex: none; background: var(--tc, var(--dsx-accent-fill)); }
 .tdot[data-cat='1'] { --tc: var(--dsw-success-fg); } .tdot[data-cat='2'] { --tc: var(--dsw-warn-fg); } .tdot[data-cat='3'] { --tc: var(--dsw-danger-fg); }
 .tdot[data-cat='4'] { --tc: var(--dsw-text-2); } .tdot[data-cat='5'] { --tc: var(--dsw-text-3); }
 .tdot[data-un] { background: none; box-shadow: inset 0 0 0 1.5px var(--dsw-text-disabled); }
@@ -116,7 +116,7 @@ button.lrow:hover { background: var(--dsw-state-hover); }
 .gnode:focus-visible { outline: none; }
 .gnode:focus-visible .gteam, .gnode:focus-visible .grole { box-shadow: 0 0 0 2px var(--dsw-bg-canvas), 0 0 0 4px var(--dsx-accent-fill); }
 .gmark { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: var(--dsw-font-size-16); font-weight: var(--dsw-font-weight-semibold); background: var(--dsx-accent-fill); color: var(--dsx-on-accent); box-shadow: 0 0 0 4px var(--dsw-bg-canvas), 0 0 0 5px var(--dsw-border-default); }
-.gnode[data-k='team'] { width: 84px; height: 84px; justify-content: center; border-radius: 50%; background: var(--dsw-bg-raised); gap: 0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tc, var(--dsx-accent-fill)) 70%, transparent); }
+.gnode[data-k='team'] { width: 84px; height: 84px; justify-content: center; border-radius: 50%; corner-shape: round; background: var(--dsw-bg-raised); gap: 0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tc, var(--dsx-accent-fill)) 70%, transparent); }
 .gnode[data-k='team'][data-cat='1'] { --tc: var(--dsw-success-fg); } .gnode[data-k='team'][data-cat='2'] { --tc: var(--dsw-warn-fg); } .gnode[data-k='team'][data-cat='3'] { --tc: var(--dsw-danger-fg); }
 .gnode[data-k='team']:hover, .gnode[data-k='team'][data-sel='true'] { background: var(--dsw-state-hover); }
 .gteam { font-size: var(--dsw-font-size-12); line-height: 16px; font-weight: var(--dsw-font-weight-semibold); color: var(--dsw-text-1); text-align: center; max-width: 68px; }
@@ -126,15 +126,15 @@ button.lrow:hover { background: var(--dsw-state-hover); }
 .gnode[data-un='true'] .glabel { color: var(--dsw-text-3); }
 .gnode[data-sel='true'] .grole { box-shadow: 0 0 0 1px var(--dsx-accent-fill); color: var(--dsw-text-1); }
 .gnode[data-sel='true'][data-k='team'] { box-shadow: 0 0 0 1px var(--dsx-accent-fill), 0 0 0 5px color-mix(in oklch, var(--dsx-accent-fill) 22%, transparent); }
-.gwarn { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-warn-fg); }
+.gwarn { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-warn-fg); }
 .glabel { font-size: var(--dsw-font-size-12); line-height: 16px; font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-2); white-space: nowrap; padding: 0 4px; border-radius: 4px; background: color-mix(in oklch, var(--dsw-bg-canvas) 80%, transparent); }
 .gtools { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 2px; padding: 2px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); box-shadow: 0 0 0 1px var(--dsw-border-subtle); }
 .glegend { position: absolute; left: 16px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: calc(100% - 140px); align-items: center; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); padding: 6px 10px; border-radius: var(--dsw-radius-8); background: color-mix(in oklch, var(--dsw-bg-canvas) 88%, transparent); box-shadow: 0 0 0 1px var(--dsw-border-subtle); pointer-events: none; }
 .glegend span { display: inline-flex; align-items: center; gap: 6px; } .glegend i { display: inline-block; flex: none; }
-.lgTeam { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--dsx-accent-text); }
+.lgTeam { width: 12px; height: 12px; border-radius: 50%; corner-shape: round; box-shadow: inset 0 0 0 1.5px var(--dsx-accent-text); }
 .lgRole { width: 16px; height: 8px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--dsw-border-strong); }
-.lgHuman { width: 10px; height: 10px; border-radius: 50%; background: var(--dsw-text-3); } .lgAgent { width: 10px; height: 10px; border-radius: 3px; background: var(--dsw-text-3); }
-.lgVac { width: 16px; height: 8px; border-radius: 4px; border: 1px dashed var(--dsw-border-strong); } .lgUn { width: 10px; height: 10px; border-radius: 50%; border: 1px dashed var(--dsw-text-3); }
+.lgHuman { width: 10px; height: 10px; border-radius: 50%; corner-shape: round; background: var(--dsw-text-3); } .lgAgent { width: 10px; height: 10px; border-radius: 3px; background: var(--dsw-text-3); }
+.lgVac { width: 16px; height: 8px; border-radius: 4px; border: 1px dashed var(--dsw-border-strong); } .lgUn { width: 10px; height: 10px; border-radius: 50%; corner-shape: round; border: 1px dashed var(--dsw-text-3); }
 .linkBtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .linkBtn:hover .name { text-decoration: underline; }
 .pills { display: flex; gap: 8px; padding-bottom: 8px; }

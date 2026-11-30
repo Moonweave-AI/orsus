@@ -13,11 +13,33 @@ import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
 import { Config as ResidentConfig, TopicKey } from '@moonweaveai/dsh-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import { createMcpToolDefinition } from '../../../../mcp/mcp-client/src/index.ts'
-import { classifyMcpTool } from '../../../client-ui-goals-dashboards/src/app-center/classify.ts'
-import type { McpServerPolicy } from '../../../client-ui-goals-dashboards/src/app-center/policy.ts'
 import { approval, provisionRequest } from '../../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../../resident/tests/threads-fixtures.ts'
 import * as Autonomy from '../../src/index.ts'
+
+interface McpServerPolicy {
+  readonly serverName: string
+  readonly actionClass: Autonomy.ActionClass
+  readonly allowedResidents: readonly string[]
+}
+
+function classifyMcpTool(
+  call: { readonly residentId: string; readonly tool?: { readonly mcpServer?: string | undefined } | undefined },
+  servers: readonly McpServerPolicy[],
+): Autonomy.ActionClassification | undefined {
+  const serverName = call.tool?.mcpServer
+  if (serverName === undefined) return undefined
+  const declared = servers.find(server => server.serverName === serverName)
+  const actionClass = declared?.actionClass ?? 'external-send'
+  if (declared !== undefined && declared.allowedResidents.length > 0 && !declared.allowedResidents.includes(call.residentId)) {
+    return {
+      kind: 'scope-violation',
+      actionClass,
+      reason: `MCP server '${serverName}' is not open to resident '${call.residentId}'.`,
+    }
+  }
+  return { kind: 'class', actionClass }
+}
 
 /** Text of every tool result in a Session, in order. */
 function results(session: Session): string[] {

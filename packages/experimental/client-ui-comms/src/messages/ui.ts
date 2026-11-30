@@ -2,4 +2,5 @@
 
 import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 
+/** Design lab UI primitives re-exported for Messages views. */
 export const { Badge, Button, Count, EmptyState, ErrorState, IconButton, Segmented, Skeleton, Spin } = lab

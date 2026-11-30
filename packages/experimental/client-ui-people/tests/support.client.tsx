@@ -44,7 +44,7 @@ export const t: PeopleT = (key: PeopleKey, params) => ((en as Record<string, str
 export const applied: Outcome = { ok: true, value: null }
 
 /** Controller whose commands resolve `applied` unless a test replaces them. */
-export function controller(overrides: Partial<Record<keyof OrgController, unknown>> = {}): OrgController {
+export function controller(overrides: Partial<Record<keyof OrgController, unknown>> = {}) {
   const read: ActivityRead = { ok: true, items: [], nextCursor: null }
   const fake = {
     assign: vi.fn(async () => applied), createAgent: vi.fn(async () => applied), retire: vi.fn(async () => applied), restore: vi.fn(async () => applied),
@@ -52,7 +52,7 @@ export function controller(overrides: Partial<Record<keyof OrgController, unknow
     revokeAllowance: vi.fn(async () => applied), createRole: vi.fn(async () => applied), createTeam: vi.fn(async () => applied), invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(),
     ...overrides,
   }
-  return fake as unknown as OrgController
+  return fake as never as OrgController & typeof fake
 }
 
 /** `useModel` of the renderer: applies the selector to a fixed model. */

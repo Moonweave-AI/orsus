@@ -6,6 +6,7 @@ import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { memberPage } from '../client/member-page.ts'
 import { Goals, type GoalsInjected, type GoalsView } from './Goals.tsx'
@@ -42,16 +43,7 @@ export function registerGoals(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: dictionaries')
   const t = ctx.locale.bind(NS)
   const store = ctx.workspaceStore
-  const cache = store.select(state => state.kinds.goal)
-  const memo = { of: cache.getSnapshot(), view: viewOf(cache.getSnapshot()) }
-  const view: Source<GoalsView> = {
-    getSnapshot: () => {
-      const current = cache.getSnapshot()
-      if (current !== memo.of) { memo.of = current; memo.view = viewOf(current) }
-      return memo.view
-    },
-    subscribe: listener => cache.subscribe(listener),
-  }
+  const view: Source<GoalsView> = lab.deriveSource(store.select(state => state.kinds.goal), viewOf)
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'))
   const injected = (): GoalsInjected & { readonly hooks: { readonly view: typeof view } } => ({
     hooks: { view },

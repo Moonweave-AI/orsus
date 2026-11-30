@@ -79,6 +79,13 @@ function referencesOf(ports: KnowledgePorts, actor: WorkspaceActor, only?: strin
   return { tasks, docs }
 }
 
+function trashedDocRoot(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page {
+  const root = ownDoc(ports, id, actor)
+  if (root.lifecycle !== 'trashed') throw new WorkspaceActionInvalid({ key: 'doc.not-trashed' })
+  requireAction(ports, id, actor, 'write')
+  return root
+}
+
 function entity(ports: KnowledgePorts, page: Page, order: number, refs: References, withBody: boolean): WorkspaceEntity {
   const trash = ports.domain.table('doc_trash').get(page.id)
   const meta = ports.domain.table('doc_meta').get(page.id)
@@ -315,9 +322,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       authority: 'routine',
       input: idInput,
       plan(input, actor) {
-        const root = ownDoc(ports, input.id, actor)
-        if (root.lifecycle !== 'trashed') throw new WorkspaceActionInvalid({ key: 'doc.not-trashed' })
-        requireAction(ports, input.id, actor, 'write')
+        const root = trashedDocRoot(ports, input.id, actor)
         return {
           target: target(root),
           text: { key: 'doc.restored', params: { title: root.title } },
@@ -399,9 +404,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       authority: 'sensitive',
       input: idInput,
       plan(input, actor) {
-        const root = ownDoc(ports, input.id, actor)
-        if (root.lifecycle !== 'trashed') throw new WorkspaceActionInvalid({ key: 'doc.not-trashed' })
-        requireAction(ports, input.id, actor, 'write')
+        const root = trashedDocRoot(ports, input.id, actor)
         return {
           target: target(root),
           text: { key: 'doc.purged', params: { title: root.title } },

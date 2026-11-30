@@ -252,7 +252,7 @@ function SkillPeek({ t, model, skill, onClose, onEdit, onDelete }: Pick<PeekProp
         <div className={css.k}>{t('scope')}</div><div className={css.v}>{scopeLabel(t, skill.scope)}</div>
         <div className={css.k}>{t('usedBy')}</div><div className={css.v}>{skill.agents.length === 0 ? t('noAgentUsesItYet') : <AgentStack ids={skill.agents} model={model} />}</div>
       </div>
-      <div className={css.caption}>SKILL.md</div>
+      <div className={css.caption}>{t('skillFileLabel')}</div>
       <pre className={css.pre}>{skill.body}</pre>
       {!readonly && <div className={css.foot}><Button v="danger" size="sm" icon={IconTrashOutlineRegular} onClick={onDelete}>{t('delete')}</Button></div>}
     </PeekFrame>
@@ -285,7 +285,7 @@ function SkillEditor({ t, model, skill, onClose, onSave }: { readonly t: Customi
           <Chip on={scope === 'space'} onClick={() => { setScope('space') }}>{t('spaceAllMembersAndAgents')}</Chip>
           <Chip on={scope === 'personal'} onClick={() => { setScope('personal') }}>{t('personalOnlyMe')}</Chip>
         </div>
-        <lab.Field label="SKILL.md" {...over ? { error: t('charactersOver', { n: body.length - BODY_MAX }) } : { hint: `${body.length} / ${BODY_MAX}` }}><textarea className={css.area} rows={8} value={body} onChange={(event) => { setBody(event.target.value) }} aria-label="SKILL.md" /></lab.Field>
+        <lab.Field label={t('skillFileLabel')} {...over ? { error: t('charactersOver', { n: body.length - BODY_MAX }) } : { hint: `${body.length} / ${BODY_MAX}` }}><textarea className={css.area} rows={8} value={body} onChange={(event) => { setBody(event.target.value) }} aria-label={t('skillFileLabel')} /></lab.Field>
         {model.agents.length > 0 && <div className={css.chips} role="group" aria-label={t('whichAgentsCanUseIt')}>{model.agents.map(agent => <Chip key={agent.id} on={agents.includes(agent.id)} onClick={() => { setAgents(agents.includes(agent.id) ? agents.filter(id => id !== agent.id) : [...agents, agent.id]) }}>{agent.name}</Chip>)}</div>}
       </div>
     </Dialog>

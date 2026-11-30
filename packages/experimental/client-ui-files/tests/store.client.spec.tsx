@@ -50,7 +50,7 @@ describe('file actions', () => {
   })
 
   it('validates names against siblings', () => {
-    const fs = [file('a', { name: 'A.md' }), file('b', { name: 'b.md', parent: 'a' })] as unknown as FNode[]
+    const fs = [file('a', { name: 'A.md' }), file('b', { name: 'b.md', parent: 'a' })] as never as FNode[]
     expect(nameProblem(fs, null, ' ')).toBe('empty')
     expect(nameProblem(fs, null, 'a/b')).toBe('invalid')
     expect(nameProblem(fs, null, '..')).toBe('invalid')
@@ -168,11 +168,11 @@ describe('workbench reducers', () => {
     expect(resizeGroups(w, 5, 1)).toBe(w)
     expect(resizeGroups(w, 0, 10).groups[0]!.w).toBeCloseTo(1.82)
     const withDir = openTab(w, tabOf('dir', ''))
-    const keep = [file('a'), file('b')] as unknown as FNode[]
+    const keep = [file('a'), file('b')] as never as FNode[]
     expect(prune(withDir, keep)).toBe(withDir)
-    const pruned = prune(withDir, [file('a')] as unknown as FNode[])
+    const pruned = prune(withDir, [file('a')] as never as FNode[])
     expect(pruned.groups.map(g => g.tabs.map(t => t.key))).toEqual([['f:a'], ['d:root']])
-    expect(prune(openTab(one(), tabOf('dir', 'gone')), [file('a')] as unknown as FNode[]).groups[0]!.tabs.map(t => t.ref)).toEqual(['a'])
+    expect(prune(openTab(one(), tabOf('dir', 'gone')), [file('a')] as never as FNode[]).groups[0]!.tabs.map(t => t.ref)).toEqual(['a'])
     expect(openFileOp(EMPTY_WB, 'a').groups[0]!.tabs[0]!.tmp).toBe(true)
   })
 })

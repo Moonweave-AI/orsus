@@ -75,7 +75,7 @@ Host 将网络失败或超时归因于 GitHub 地址，且提供 npmmirror 时�
 
 ### 配置页
 
-自带配置的插件把配置渲染在本页而不是设置里，通过本页声明的三个 slot：`plugins.item`（list）用于官方插件，按其 `label` 列在核心内置能力分组里；`plugins.bundle.config`（以组合包的包名为键）用于组合包自己的配置，显示在组合包页面的描述与行之间；`plugins.row.config`（以 `<包名>#<行 id>` 为键）用于某一行的配置，这一行由此多出一个**配置**控件，打开该行自己的页面。页面用 `view: 'page'` 渲染带自己保存控件的表单。官方插件卡片还在标题下渲染 `view: 'summary'`；行详情页只在缺少包描述时使用该视图。只有保存才写入：页面负责画标题、图标与面包屑，条目的表单在离开页面时丢弃暂存的修改。安装随附的四个宿主平面配置页——shell 执行器、agent loop、子智能体、Cantilune 搜索提供方——各来自一个伴生包：[ui-settings-shell](../ui-settings-shell/README.zh.md)、[ui-settings-agent-loop](../ui-settings-agent-loop/README.zh.md)、[ui-settings-subagent](../ui-settings-subagent/README.zh.md) 与 [ui-settings-web-search](../ui-settings-web-search/README.zh.md)，在 Host 服务其命名空间期间注册。组合包的浏览器半侧用同样的方式注册：
+自带配置的插件把配置渲染在本页而不是设置里，通过本页声明的三个 slot：`plugins.item`（list）用于官方插件，按其 `label` 列在核心内置能力分组里；`plugins.bundle.config`（以组合包的包名为键）用于组合包自己的配置，显示在组合包页面的描述与行之间；`plugins.row.config`（以 `<包名>#<行 id>` 为键）用于某一行的配置，这一行由此多出一个**配置**控件，打开该行自己的页面。页面用 `view: 'page'` 渲染带自己保存控件的表单。官方插件卡片还在标题下渲染 `view: 'summary'`；行详情页只在缺少包描述时使用该视图。只有保存才写入：页面负责画标题、图标与面包屑，条目的表单在离开页面时丢弃暂存的修改。安装随附的三个宿主平面配置页——shell 执行器、agent loop、Cantilune 搜索提供方——各来自一个伴生包：[ui-settings-shell](../ui-settings-shell/README.zh.md)、[ui-settings-agent-loop](../ui-settings-agent-loop/README.zh.md) 与 [ui-settings-web-search](../ui-settings-web-search/README.zh.md)，在 Host 服务其命名空间期间注册。组合包的浏览器半侧用同样的方式注册：
 
 ```tsx ignore-check
 ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
@@ -103,11 +103,11 @@ ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
 
 ### 页面标签页
 
-其他插件可向 `plugins.tab` 列表 slot 注册标签页。**发现**等贡献标签页排在**已安装与内置能力**之后。条目的 `label` 为标签页命名，`order` 决定其位置。离开**插件**后，所选标签页保持不变；所选标签页的条目被移除时，回到**已安装**。页面渲染所选条目以代替自身的分组，并保留从来源安装操作。刷新按钮仅用于“已安装”标签页。owner props 提供 `install({ spec, registry?, title, version })` 和 `openPackage(name)`。`install` 用于用户已在标签页中确认的版本：安装对话框在检查界面打开，不显示 spec 表单，在以较小等宽字显示的 spec 上方用 `title` 和 `version` 标明插件，并在进度和结果界面保持该名称，完成后显示已安装的版本；只在这一次安装中首先使用 `registry`，且从不记住它；被拒绝后提供**重试**；如果有隐藏中的安装任务，则改为重新打开该任务。`openPackage` 切换到**已安装**，并在该标签页列出该组合包时打开其页面；页面不列出的组合包（例如内置 profile 组合包）只打开「已安装」列表。已确认的安装不提供 GitHub 镜像恢复，因为该恢复会重新打开 spec 表单；其返回按钮用于取消正在进行的安装。[`ui-plugin-market`](../ui-plugin-market/README.zh.md) 在这里贡献**发现**标签页。
+其他插件可向 `plugins.tab` 列表 slot 注册标签页。**发现**等贡献标签页排在**已安装与内置能力**之后。条目的 `label` 为标签页命名，`order` 决定其位置。离开**插件**后，所选标签页保持不变；所选标签页的条目被移除时，回到**已安装**。页面渲染所选条目以代替自身的分组，并保留从来源安装操作。刷新按钮仅用于“已安装”标签页。owner props 提供 `install({ spec, registry?, title, version })` 和 `openPackage(name)`。`install` 用于用户已在标签页中确认的版本：安装对话框在检查界面打开，不显示 spec 表单，在以较小等宽字显示的 spec 上方用 `title` 和 `version` 标明插件，并在进度和结果界面保持该名称，完成后显示已安装的版本；只在这一次安装中首先使用 `registry`，且从不记住它；被拒绝后提供**重试**；如果有隐藏中的安装任务，则改为重新打开该任务。`openPackage` 切换到**已安装**，并在该标签页列出该组合包时打开其页面；页面不列出的组合包（例如内置 profile 组合包）只打开「已安装」列表。已确认的安装不提供 GitHub 镜像恢复，因为该恢复会重新打开 spec 表单；其返回按钮用于取消正在进行的安装。[`client-ui-customize`](../../experimental/client-ui-customize/README.zh.md)负责**发现**标签页。
 
 ### 自定义页
 
-该页面是**自定义**面板（面板 id 为 `customize`）。页签依次为**插件**（本包）、**发现**（[`ui-plugin-market`](../ui-plugin-market/README.zh.md)）、**连接与应用**（应用中心）和**自动化**（[`ui-schedule`](../ui-schedule/README.zh.md)），后三者注册到 `plugins.tab`。`ctx.pluginNavigation.openTab(id)` 在指定页签打开面板。包的标题取自元数据标题；未声明时，名称去掉 `@moonweaveai/` 范围和 `dsh-`、`host-`、`client-`、`experimental-` 前缀并将其余单词首字母大写（`Tool Bash`），其他范围下的包显示完整名称。已安装但文件缺失的包会变暗，卡片上说明原因。
+该页面是**自定义**面板（面板 id 为 `customize`）。页签依次为**插件**、**发现**、**连接与应用**和**自动化**，由 [`client-ui-customize`](../../experimental/client-ui-customize/README.zh.md) 负责并由 [`ui-schedule`](../ui-schedule/README.zh.md) 提供日程支持。`ctx.pluginNavigation.openTab(id)` 在指定页签打开面板。包的标题取自元数据标题；未声明时，名称去掉 `@moonweaveai/` 范围和 `dsh-`、`host-`、`client-`、`experimental-` 前缀并将其余单词首字母大写（`Tool Bash`），其他范围下的包显示完整名称。已安装但文件缺失的包会变暗，卡片上说明原因。
 
 -----
 
@@ -153,7 +153,7 @@ Host 入口通过生成的 Remote 接口暴露 `pluginRegistryProbe.fastest()`�
 - [ui-sidebar](../ui-sidebar/README.zh.md)——插件入口注册进的面板列表；[ui-layout](../ui-layout/README.zh.md)——页面占用的主 slot。
 - [api-remotes](../../api/remotes/README.zh.md)——`pluginManager.*` 与 `pluginInventory.*` 背后的 Remote BFF 面。
 - [plugin-manager](../../boot/plugin-manager/README.zh.md)——本页驱动的 Host 侧管理器。
-- [ui-settings-shell](../ui-settings-shell/README.zh.md)、[ui-settings-agent-loop](../ui-settings-agent-loop/README.zh.md)、[ui-settings-subagent](../ui-settings-subagent/README.zh.md)、[ui-settings-web-search](../ui-settings-web-search/README.zh.md)——注册进本页 `plugins.item` slot 的官方配置页。
+- [ui-settings-shell](../ui-settings-shell/README.zh.md)、[ui-settings-agent-loop](../ui-settings-agent-loop/README.zh.md)、[ui-settings-web-search](../ui-settings-web-search/README.zh.md)——注册到设置的官方配置页。
 
 -----
 

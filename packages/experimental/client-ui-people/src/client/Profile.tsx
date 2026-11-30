@@ -10,7 +10,7 @@ import css from './Org.module.css'
 const { Avatar, Button, IconButton, SelectMenu, SettingRow, Switch, TextField } = lab
 
 type Tab = 'overview' | 'access' | 'autonomy' | 'duties' | 'allowances' | 'activity'
-const TABS: readonly Tab[] = ['overview', 'access', 'autonomy', 'duties', 'allowances', 'activity']
+const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'access', 'autonomy', 'duties', 'allowances', 'activity']
 const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
 const LEVELS = ['off', 'read', 'write'] as const
 
@@ -98,7 +98,7 @@ export function AgentProfile({ t, agent, people, allowances, commands, onClose, 
   }
   return (
     <SettingsDialog title={t('profile.title', { name: agent.name })} leading={<Avatar kind="agent" name={agent.name} size={32} />} closeLabel={t('close')} onClose={onClose}
-      tabs={{ items: TABS.map(id => ({ id, label: t(`tab.${id}`) })), value: tab, onChange: (id) => { setTab(id as Tab) }, label: t('configure') }}>
+      tabs={{ items: PROFILE_SECTIONS.map(id => ({ id, label: t(`tab.${id}`) })), value: tab, onChange: (id) => { setTab(id as Tab) }, label: t('configure') }}>
       {body}
     </SettingsDialog>
   )

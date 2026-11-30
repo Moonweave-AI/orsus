@@ -81,7 +81,7 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
       options={people.filter(person => person.kind === 'human').map(person => ({ id: person.id, label: person.name, art: <Avatar name={person.name} size={16} /> }))}
       display={<span title={soon}>{creator === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(creator, 20)}</span>} />,
     <InlineProperty key="status" kind="select" label={t('prop.status')} value={doc.status ?? null}
-      onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, status: next === '' || next === null ? null : next }) }}
+      onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, status: next === '' ? null : next }) }}
       options={[
         { id: '', label: t('prop.status.unset') },
         { id: 'draft', label: t('prop.status.draft') },

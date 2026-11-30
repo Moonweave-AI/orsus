@@ -25,7 +25,7 @@ export function DecisionCard({ items, onResolve, onUndo, title }: { items: Decis
   }
   return (
     <div className={css.dec} tabIndex={0} onKeyDown={key} aria-label={t('decisions')}>
-      <div className={css.decH}><I icon={ShieldAlert} />{title ? title(pending.length) : pending.length ? t('needYourInput', { length: pending.length }) : t('allCaughtUp')}<span className={css.grow} /><span className={cx(css.tCaption, css.c3)}>J / K · 1–9</span></div>
+      <div className={css.decH}><I icon={ShieldAlert} />{title ? title(pending.length) : pending.length ? t('needYourInput', { length: pending.length }) : t('allCaughtUp')}<span className={css.grow} /><span className={cx(css.tCaption, css.c3)}>{t('kbdNav')}</span></div>
       {items.map(r => done[r.id] ? (
         <div key={r.id} className={cx(css.decRow, css.decFold)}><Check size={14} style={{ color: 'var(--dsw-success-fg)' }} /><span className={cx(css.tUiReg, css.c3, css.grow, css.trunc)}>{r.question} · {done[r.id]}</span><Button size="xs" v="ghost" icon={Undo2} onClick={() => { setDone(({ [r.id]: _x, ...rest }) => rest); onUndo?.(r.id) }}>{t('undo')}</Button></div>
       ) : (

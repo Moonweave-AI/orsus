@@ -36,13 +36,14 @@ function readHandle(id: string): SessionHandle {
     cwd: '/workspace',
     delegationDepth: 0,
   }
-  return {
+  const handle: SessionHandle = {
     id: header.id,
     header,
     access: 'read',
     read: async () => ({ eventState: 'detached', events: id === 'session-a' ? structuredClone(MEDIA_EVENTS) : [] }),
     close: async () => {},
-  } as unknown as SessionHandle
+  } as never
+  return handle
 }
 
 async function mounted(withServices: boolean): Promise<{

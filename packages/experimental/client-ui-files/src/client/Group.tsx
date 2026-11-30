@@ -110,7 +110,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   const sep = <I icon={ChevronRight} size={12} />
   if (tab.kind === 'dir') {
     return (
-      <nav className={k('fl-bc')} aria-label="breadcrumb">
+      <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>
         <button className={k('fl-bc-b')} data-cur={!tab.ref || undefined} onClick={() => b.replaceDir(g.id, tab.key, '')}>{t('files')}</button>
         {chain.map((c, i) => <span key={c.id} className={k('row')}>{sep}<button className={k('fl-bc-b')} data-cur={i === chain.length - 1 || undefined} onClick={() => b.replaceDir(g.id, tab.key, c.id)}>{c.name}</button></span>)}
       </nav>
@@ -119,7 +119,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   const pick = (id: string) => { const f = s.fs.find(x => x.id === id); if (!f) return; if (f.kind === 'folder') b.openDir(f.id, g.id); else b.openFile(f.id, false, g.id) }
   if (chain.length < 2) return null
   return (
-    <nav className={k('fl-bc')} aria-label="breadcrumb">
+    <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>
       {chain.map((c, i) => {
         const sibs: Opt[] = kids(s.fs, c.parent).sort((x, y) => (x.kind === 'folder' ? 0 : 1) - (y.kind === 'folder' ? 0 : 1) || x.name.localeCompare(y.name)).map((f: FNode) => ({ id: f.id, label: f.name, art: <FIcon file={f} /> }))
         return (

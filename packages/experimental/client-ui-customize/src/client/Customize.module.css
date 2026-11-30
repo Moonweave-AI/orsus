@@ -36,7 +36,7 @@
 .glyph[data-size='lg'] { width: 40px; height: 40px; border-radius: var(--dsw-radius-12); }
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
 .state[data-v='success'] { color: var(--dsw-success-fg); }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-text-3); }
+.dot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-text-3); }
 .dot[data-v='success'] { background: var(--dsx-success-dot); }
 .avstack { display: inline-flex; }
 .avstack > * + * { margin-left: -6px; }

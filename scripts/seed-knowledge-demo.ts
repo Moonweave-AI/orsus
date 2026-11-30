@@ -10,9 +10,8 @@
  */
 
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { join } from 'node:path'
+import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import * as storageJson from '@moonweaveai/dsh-storage-json'
@@ -121,12 +120,7 @@ function applyLinks(body: string, files: ReadonlyMap<string, string>, docs: Read
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { home: { type: 'string' }, password: { type: 'string' }, owner: { type: 'string', default: 'Chika Komari' } } })
-  if (values.home === undefined || values.password === undefined) throw new Error('usage: seed-knowledge-demo --home <empty directory> --password <owner password>')
-  const home = resolve(values.home)
-  const defaults = new Set([resolve(homedir(), '.dsh'), ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)]])
-  if (defaults.has(home)) throw new Error(`refusing to seed the default home ${home}; pass an isolated directory`)
-  await mkdir(join(home, 'storages'), { recursive: true })
+  const { home, password, owner: ownerName } = await parseDemoSeedArgs('seed-knowledge-demo')
   const root = join(home, 'demo-workspace')
   await mkdir(root, { recursive: true })
 
@@ -148,7 +142,7 @@ async function main(): Promise<void> {
   if (registry.listSpaces().length > 0) throw new Error(`${home} already holds a Space; seed an empty home`)
   const space = await registry.createSpace('Acme', workspace.id)
   await registry.attachMount(space.id, workspace.id, null, null, 'demo')
-  const owner = (await registry.inviteMember(space.id, null, values.owner, 'owner', values.password)).principalId
+  const owner = (await registry.inviteMember(space.id, null, ownerName, 'owner', password)).principalId
   const domain = ctx.workspaceDomain
   const human: WorkspaceActor = { kind: 'human', id: owner, spaceId: space.id }
   for (const id of AGENTS) residents.set(id, { state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { 'write-domain': 3 } } })
@@ -194,7 +188,7 @@ async function main(): Promise<void> {
   }
   await act('shareDoc', { doc: docs.get('plan')!, who: owner, role: 'edit' })
   await ctx.fiber.dispose()
-  process.stdout.write(`Seeded ${space.id} in ${home}: ${DEMO_DOCS.length} docs, ${DEMO_FILES.length} files. Sign in as '${values.owner}'.\n`)
+  process.stdout.write(`Seeded ${space.id} in ${home}: ${DEMO_DOCS.length} docs, ${DEMO_FILES.length} files. Sign in as '${ownerName}'.\n`)
 }
 
 main().catch((error: unknown) => {

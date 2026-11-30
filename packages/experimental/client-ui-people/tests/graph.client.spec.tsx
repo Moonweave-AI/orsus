@@ -1,4 +1,3 @@
-/* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
 /** Org graph: layout of the nodes, and the canvas interactions. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

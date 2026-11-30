@@ -3,6 +3,7 @@ import type { LabIcon } from '../types.ts'
 import { IconButton } from '../Button.tsx'
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
+import { useLabT } from './copy.ts'
 import css from '../lab.module.css'
 import { useState, type ReactNode } from 'react'
 import { Collapse } from './Focus.tsx'
@@ -11,6 +12,7 @@ import { ChevronRight, File, FileText, Folder, FolderOpen, Plus } from 'lucide-r
 export interface TreeNode { id: string; label: string; kind: 'folder' | 'page' | 'file' | 'database'; children?: TreeNode[] | undefined; dot?: 'info' | 'warning' | undefined }
 /** One tree row (28px): disclosure chevron, icon, label, hover action. Used by the Space tree, the Files tree and docs. Arrow keys: Right expands, Left collapses, Up/Down move. */
 export function TreeRow({ node, depth, open, selected, onToggle, onSelect, onAdd }: { node: TreeNode; depth: number; open?: boolean | undefined; selected?: boolean | undefined; onToggle?: (() => void) | undefined; onSelect?: (() => void) | undefined; onAdd?: (() => void) | undefined }) {
+  const t = useLabT()
   const folder = node.kind === 'folder' || !!node.children?.length
   const Ic: LabIcon = folder ? (open ? FolderOpen : Folder) : node.kind === 'page' ? FileText : File
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -22,10 +24,10 @@ export function TreeRow({ node, depth, open, selected, onToggle, onSelect, onAdd
   }
   return (
     <div role="treeitem" aria-level={depth + 1} aria-expanded={folder ? !!open : undefined} aria-selected={selected} tabIndex={-1} className={css.treeRow} data-selected={selected} style={{ paddingLeft: 6 + depth * 14 }} onClick={() => { onSelect?.() }} onKeyDown={onKey}>
-      <button type="button" className={css.treeChev} tabIndex={-1} aria-label="toggle" style={{ visibility: folder ? 'visible' : 'hidden' }} onClick={(e) => { e.stopPropagation(); onToggle?.() }}><ChevronRight size={12} className={css.treeChevIc} data-open={!!open} /></button>
+      <button type="button" className={css.treeChev} tabIndex={-1} aria-label={t('toggleTree')} style={{ visibility: folder ? 'visible' : 'hidden' }} onClick={(e) => { e.stopPropagation(); onToggle?.() }}><ChevronRight size={12} className={css.treeChevIc} data-open={!!open} /></button>
       {node.dot ? <span className={css.dot} data-v={node.dot} style={{ margin: '0 3px', animation: node.dot === 'info' ? 'pulse 1s infinite' : undefined }} /> : <I icon={Ic} size={14} />}
       <span className={cx(css.grow, css.trunc)}>{node.label}</span>
-      {onAdd && <span className={css.acts}><IconButton icon={Plus} label="Add" size="xs" onClick={onAdd} /></span>}
+      {onAdd && <span className={css.acts}><IconButton icon={Plus} label={t('addTree')} size="xs" onClick={onAdd} /></span>}
     </div>
   )
 }

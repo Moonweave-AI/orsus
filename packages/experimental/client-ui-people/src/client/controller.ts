@@ -5,6 +5,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-people/controller
  */
 
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { ActivityEntry, EntityId, I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
@@ -53,15 +54,11 @@ const REASONS = new Set<string>(['role.not-found', 'person.not-found', 'person.r
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  if (result.ok) {
-    const { undo } = result
-    if (undo === undefined) return { ok: true, value: result.value }
-    return { ok: true, value: result.value, undo: async () => outcomeOf(await undo.undo()) }
-  }
-  if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
-  if (result.status === 'unavailable') return { ok: false, key: 'reason.unavailable' }
-  if (result.status === 'in-use') return { ok: false, key: 'reason.in-use', bindings: result.bindings.map(binding => binding.label ?? binding.id) }
-  return { ok: false, key: reasonKey(result.reason) }
+  return lab.mapStoreOutcome(
+    result,
+    reasonKey,
+    bindings => ({ ok: false, key: 'reason.in-use', bindings: bindings.map(binding => binding.label ?? binding.id) }),
+  )
 }
 
 /**

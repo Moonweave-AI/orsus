@@ -39,7 +39,13 @@ export function useFlip<T extends HTMLElement>(dep: unknown): RefObject<T> {
  * @param onEnd - called after drop or cancel.
  * @returns props to spread on the draggable element.
  */
-export function useDragLift(onStart?: (event: ReactDragEvent) => void, onEnd?: () => void) {
+export function useDragLift(onStart?: (event: ReactDragEvent) => void, onEnd?: () => void): {
+  readonly className: string | undefined
+  readonly draggable: true
+  readonly 'data-dragging': boolean
+  readonly onDragStart: (event: ReactDragEvent) => void
+  readonly onDragEnd: () => void
+} {
   const [dragging, setDragging] = useState(false)
   return {
     className: css.dragLift, draggable: true as const, 'data-dragging': dragging,

@@ -102,7 +102,7 @@ describe('ColorField', () => {
   it('commits valid colors from either input and restores the text on blur', () => {
     const onChange = vi.fn()
     const { rerender } = render(<ColorField label="Base" value="#112233" onChange={onChange} />)
-    const hex = screen.getByLabelText('Base hex') as HTMLInputElement
+    const hex = screen.getByLabelText('Base', { selector: 'input[type=text]' }) as HTMLInputElement
     fireEvent.change(hex, { target: { value: '#ABCDEF' } })
     expect(onChange).toHaveBeenLastCalledWith('#abcdef')
     fireEvent.change(hex, { target: { value: '#12' } })

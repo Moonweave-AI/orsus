@@ -13,7 +13,7 @@ import type { CredentialRecord } from './schema.ts'
 import { disableBundle, type Catalog } from './plugins.ts'
 import { slug } from './skills.ts'
 import {
-  CREDENTIAL_KIND, bump, dropPatch, invalid, pageOf, putPatch, revOf, type PeopleDomain, type PeopleEnv,
+  CREDENTIAL_KIND, bump, dropPatch, invalid, putPatch, revOf, spaceTableKind, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
 
 const createInput = z.object({
@@ -123,16 +123,10 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
 export function registerCredentials(env: PeopleEnv, catalog: Catalog): () => void {
   const { ctx, domain } = env
   const disposers = [
-    ctx.workspaceDomain.registerKind(CREDENTIAL_KIND, {
-      list: (filter, actor) => pageOf(
-        [...domain.table('credential').entries()].filter(([, row]) => row.spaceId === actor.spaceId).map(([id, row]) => entityOf(domain, id, row)),
-        filter,
-      ),
-      get: (id, actor) => {
-        const row = rowOf(domain, actor, id)
-        return row === undefined ? undefined : entityOf(domain, id, row)
-      },
-    }),
+    ctx.workspaceDomain.registerKind(
+      CREDENTIAL_KIND,
+      spaceTableKind(domain.table('credential'), (actor, id) => rowOf(domain, actor, id), (id, row) => entityOf(domain, id, row)),
+    ),
     ...registerCredentialActions(env, catalog),
   ]
   return () => { for (const dispose of disposers) dispose() }

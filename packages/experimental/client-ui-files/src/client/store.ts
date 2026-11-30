@@ -101,7 +101,10 @@ const view = (local: FsLocal, list: readonly FNode[], link: WorkspaceState['link
   return { ...local, fs, disk, diskBy, offline: link !== 'live', loaded: new Set(fs.filter(f => bodies.has(f.id)).map(f => f.id)) }
 }
 
-/** Non-hook snapshot of the live files and editor state. */
+/**
+ * Non-hook snapshot of the live files and editor state.
+ * @returns current combined file and editor state.
+ */
 export const getFs = (): FsState => view(st, runtime().ws.all('file'), runtime().ws.getSnapshot().link)
 
 /**
@@ -231,7 +234,14 @@ export const dismissNotice = async (id: string): Promise<void> => { await runtim
 /** Binding rows of a refused delete, as the dialog lists them. */
 export type DeleteBindings = readonly Binding[]
 
-/** Name problems for a rename, create or move: empty, invalid characters, too long, or another node in the same folder already has it. */
+/**
+ * Name problems for a rename, create or move: empty, invalid characters, too long, or another node in the same folder already has it.
+ * @param fs - flat list of file nodes.
+ * @param parent - parent folder id, or null for the root.
+ * @param name - candidate node name.
+ * @param self - optional id of the node being renamed so it does not collide with itself.
+ * @returns validation error key, or null when valid.
+ */
 export function nameProblem(fs: FNode[], parent: string | null, name: string, self?: string): 'empty' | 'invalid' | 'long' | 'dup' | null {
   const v = name.trim()
   if (!v) return 'empty'
@@ -239,7 +249,13 @@ export function nameProblem(fs: FNode[], parent: string | null, name: string, se
   if (v.length > 120) return 'long'
   return fs.some(f => f.parent === parent && f.id !== self && f.name.toLowerCase() === v.toLowerCase()) ? 'dup' : null
 }
-/** Next free name in a folder: "a copy.md", "a copy 2.md". */
+/**
+ * Next free name in a folder: "a copy.md", "a copy 2.md".
+ * @param fs - flat list of file nodes.
+ * @param parent - parent folder id, or null for the root.
+ * @param name - original node name.
+ * @returns unused copy name in `parent`.
+ */
 export function freeCopyName(fs: FNode[], parent: string | null, name: string): string {
   return copyName(name, candidate => nameProblem(fs, parent, candidate) !== null)
 }
@@ -262,7 +278,11 @@ export async function duplicateNode(id: string): Promise<string | null> {
   }
   return copy(src, src.parent, freeCopyName(fs, src.parent, src.name))
 }
-/** Records a draft; the base is the body at the first keystroke so a later write by someone else shows as a conflict. */
+/**
+ * Records a draft; the base is the body at the first keystroke so a later write by someone else shows as a conflict.
+ * @param id - file id.
+ * @param text - draft contents.
+ */
 export function setDraft(id: string, text: string): void {
   setFsState(s => ({ drafts: { ...s.drafts, [id]: text }, bases: s.bases[id] !== undefined ? s.bases : { ...s.bases, [id]: live().find(f => f.id === id)?.body ?? bodies.get(id)?.text ?? '' } }))
 }
@@ -271,7 +291,10 @@ export function setDraft(id: string, text: string): void {
  * @param id - file id.
  */
 export function discardDraft(id: string): void { setFsState((s) => { const { [id]: _d, ...r } = s.drafts; const { [id]: _b, ...b } = s.bases; return { drafts: r, bases: b } }) }
-/** Accepts the other writer's version as the base: the conflict ends and a later save overwrites it. */
+/**
+ * Accepts the other writer's version as the base: the conflict ends and a later save overwrites it.
+ * @param id - file id.
+ */
 export function keepMine(id: string): void { setFsState(s => ({ bases: { ...s.bases, [id]: bodies.get(id)?.text ?? '' } })) }
 /**
  * Write the draft; the draft stays when the Host refuses.
@@ -285,18 +308,31 @@ export async function saveFile(id: string): Promise<boolean> {
   if (ok) discardDraft(id)
   return ok
 }
-/** Drops the draft and shows the current body. */
+/**
+ * Drops the draft and shows the current body.
+ * @param id - file id.
+ */
 export function reloadFromDisk(id: string): void { discardDraft(id) }
 
 /* ---------- workbench (tabs and groups, remembered per workspace) ---------- */
+/** Kind of workbench tab: source file, live preview, or directory listing. */
 export type TabKind = 'file' | 'pv' | 'dir'
 /** `file`: source editor, `pv`: live preview of a Markdown or HTML file, `dir`: folder view (`ref` is the folder id, '' = root). `tmp` marks a preview (italic) tab that the next single click replaces. */
 export interface Tab { key: string; kind: TabKind; ref: string; tmp?: boolean | undefined }
+/** One editor pane group holding ordered tabs, its active tab key, and layout weight. */
 export interface Group { id: string; tabs: Tab[]; active: string | null; w: number }
+/** Workbench layout state: open groups, focused group id, recent file ids, and group counter. */
 export interface WB { groups: Group[]; focus: string; recent: string[]; n: number }
 /** Workbench of a member who has opened nothing. */
 export const EMPTY_WB: WB = { groups: [], focus: '', recent: [], n: 1 }
+/** Maximum number of side-by-side editor groups. */
 export const MAX_GROUPS = 3
+/**
+ * Build a tab descriptor with its canonical key.
+ * @param kind - tab kind.
+ * @param ref - file or folder id (empty string for root).
+ * @returns tab descriptor.
+ */
 export const tabOf = (kind: TabKind, ref: string): Tab => ({ key: `${kind === 'file' ? 'f' : kind === 'pv' ? 'p' : 'd'}:${ref || 'root'}`, kind, ref })
 
 const gOf = (wb: WB, gid?: string) => wb.groups.find(g => g.id === gid) ?? wb.groups.find(g => g.id === wb.focus) ?? wb.groups[0]
@@ -304,7 +340,13 @@ const withGroup = (wb: WB, g: Group): WB => ({ ...wb, groups: wb.groups.map(x =>
 const touch = (recent: string[], tab: Tab) => (tab.kind === 'file' ? [tab.ref, ...recent.filter(r => r !== tab.ref)].slice(0, 12) : recent)
 const newGroup = (wb: WB): [Group, number] => [{ id: `g${wb.n}`, tabs: [], active: null, w: 1 }, wb.n + 1]
 
-/** Opens a tab in a group (default: the focused group). A tmp tab replaces the group's current tmp tab; opening a non-tmp tab pins an existing one. */
+/**
+ * Opens a tab in a group (default: the focused group). A tmp tab replaces the group's current tmp tab; opening a non-tmp tab pins an existing one.
+ * @param wb - current workbench state.
+ * @param tab - tab to open.
+ * @param gid - optional target group id.
+ * @returns updated workbench state.
+ */
 export function openTab(wb: WB, tab: Tab, gid?: string): WB {
   let w = wb; let g = gOf(w, gid)
   if (!g) { const [ng, n] = newGroup(w); w = { ...w, groups: [ng], focus: ng.id, n }; g = ng }
@@ -316,11 +358,37 @@ export function openTab(wb: WB, tab: Tab, gid?: string): WB {
   const next = withGroup(w, { ...g, tabs, active: tab.key })
   return { ...next, focus: g.id, recent: touch(next.recent, tab) }
 }
+/**
+ * Pin a preview tab so subsequent single clicks do not replace it.
+ * @param wb - current workbench state.
+ * @param gid - group id.
+ * @param key - tab key to pin.
+ * @returns updated workbench state.
+ */
 export const pinTab = (wb: WB, gid: string, key: string): WB => { const g = gOf(wb, gid); return g ? withGroup(wb, { ...g, tabs: g.tabs.map(t => (t.key === key ? { ...t, tmp: false } : t)) }) : wb }
+/**
+ * Activate a tab and focus its group.
+ * @param wb - current workbench state.
+ * @param gid - group id.
+ * @param key - tab key to activate.
+ * @returns updated workbench state.
+ */
 export const activate = (wb: WB, gid: string, key: string): WB => { const g = gOf(wb, gid); return g ? { ...withGroup(wb, { ...g, active: key }), focus: g.id } : wb }
+/**
+ * Focus an editor group.
+ * @param wb - current workbench state.
+ * @param gid - group id to focus.
+ * @returns updated workbench state.
+ */
 export const focusGroup = (wb: WB, gid: string): WB => (wb.focus === gid ? wb : { ...wb, focus: gid })
 
-/** Removes tabs; the neighbor becomes active and an emptied group disappears (the last group too: the watermark returns). */
+/**
+ * Removes tabs; the neighbor becomes active and an emptied group disappears (the last group too: the watermark returns).
+ * @param wb - current workbench state.
+ * @param gid - group id.
+ * @param keys - tab keys to close.
+ * @returns updated workbench state.
+ */
 export function closeTabs(wb: WB, gid: string, keys: string[]): WB {
   const g = gOf(wb, gid); if (!g) return wb
   const idx = g.tabs.findIndex(t => t.key === g.active)
@@ -332,22 +400,48 @@ export function closeTabs(wb: WB, gid: string, keys: string[]): WB {
   const active = keys.includes(g.active ?? '') ? tabs[Math.min(idx, tabs.length - 1)]!.key : g.active
   return withGroup(wb, { ...g, tabs, active })
 }
-/** Opens `tab` in a new group right of `gid`; with all groups used, in the next group (none when `gid` is the last of three). */
+/**
+ * Opens `tab` in a new group right of `gid`; with all groups used, in the next group (none when `gid` is the last of three).
+ * @param wb - current workbench state.
+ * @param gid - source group id.
+ * @param tab - tab to open on the right.
+ * @returns updated workbench state.
+ */
 export function openRight(wb: WB, gid: string, tab: Tab): WB {
   const i = wb.groups.findIndex(x => x.id === gid); if (i < 0) return wb; const t = { ...tab, tmp: false }
   if (wb.groups.length < MAX_GROUPS) { const [ng, n] = newGroup(wb); const groups = [...wb.groups]; groups.splice(i + 1, 0, ng); return openTab({ ...wb, groups, n }, t, ng.id) }
   const nx = wb.groups[i + 1]; return nx ? openTab(wb, t, nx.id) : wb
 }
-/** Split right: copies the tab into the group on the right. */
+/**
+ * Split right: copies the tab into the group on the right.
+ * @param wb - current workbench state.
+ * @param gid - source group id.
+ * @param key - tab key to copy right.
+ * @returns updated workbench state.
+ */
 export function splitRight(wb: WB, gid: string, key: string): WB { const tab = gOf(wb, gid)?.tabs.find(t => t.key === key); return tab ? openRight(wb, gid, tab) : wb }
-/** Opens the live preview of a source file in the next group (VS Code "open preview to the side"). */
+/**
+ * Opens the live preview of a source file in the next group (VS Code "open preview to the side").
+ * @param wb - current workbench state.
+ * @param gid - source group id.
+ * @param id - file id to preview.
+ * @returns updated workbench state.
+ */
 export function previewSide(wb: WB, gid: string, id: string): WB {
   const i = wb.groups.findIndex(x => x.id === gid); const t = { ...tabOf('pv', id) }
   if (wb.groups[i + 1]) return openTab(wb, t, wb.groups[i + 1]!.id)
   if (wb.groups.length < MAX_GROUPS) { const [ng, n] = newGroup(wb); const groups = [...wb.groups]; groups.splice(i + 1, 0, ng); return openTab({ ...wb, groups, n }, t, ng.id) }
   return openTab(wb, t, wb.groups[i - 1]?.id ?? gid)
 }
-/** Moves a tab to another group, or to a new group right of the target when `split` (only below the group limit). */
+/**
+ * Moves a tab to another group, or to a new group right of the target when `split` (only below the group limit).
+ * @param wb - current workbench state.
+ * @param from - source group id.
+ * @param key - tab key to move.
+ * @param to - target group id.
+ * @param split - when true, open a new group to the right of `to`.
+ * @returns updated workbench state.
+ */
 export function moveTab(wb: WB, from: string, key: string, to: string, split?: boolean): WB {
   const src = gOf(wb, from); const tab = src?.tabs.find(t => t.key === key); if (!src || !tab) return wb
   const moved = { ...tab, tmp: false }
@@ -358,20 +452,39 @@ export function moveTab(wb: WB, from: string, key: string, to: string, split?: b
   if (from === to) return wb
   return closeTabs(openTab(wb, moved, to), from, [key])
 }
-/** Moves the sash between group `i` and `i + 1` by `dw` of the total weight. */
+/**
+ * Moves the sash between group `i` and `i + 1` by `dw` of the total weight.
+ * @param wb - current workbench state.
+ * @param i - left group index.
+ * @param dw - weight delta applied to group `i`.
+ * @param min - minimum weight for each adjacent group.
+ * @returns updated workbench state.
+ */
 export function resizeGroups(wb: WB, i: number, dw: number, min = 0.18): WB {
   const a = wb.groups[i]; const b = wb.groups[i + 1]; if (!a || !b) return wb
   const sum = a.w + b.w; const aw = Math.min(sum - min, Math.max(min, a.w + dw))
   return { ...wb, groups: wb.groups.map(g => (g.id === a.id ? { ...g, w: aw } : g.id === b.id ? { ...g, w: sum - aw } : g)) }
 }
-/** Drops tabs whose file or folder no longer exists. */
+/**
+ * Drops tabs whose file or folder no longer exists.
+ * @param wb - current workbench state.
+ * @param fs - current flat list of file nodes.
+ * @returns pruned workbench state.
+ */
 export function prune(wb: WB, fs: FNode[]): WB {
   const ok = (t: Tab) => t.kind === 'dir' ? t.ref === '' || fs.some(f => f.id === t.ref) : fs.some(f => f.id === t.ref)
   if (wb.groups.every(g => g.tabs.every(ok))) return wb
   const groups = wb.groups.map((g) => { const tabs = g.tabs.filter(ok); return { ...g, tabs, active: tabs.some(t => t.key === g.active) ? g.active : (tabs[0]?.key ?? null) } }).filter(g => g.tabs.length)
   return { ...wb, groups, focus: groups.some(g => g.id === wb.focus) ? wb.focus : (groups[0]?.id ?? ''), recent: wb.recent.filter(r => fs.some(f => f.id === r)) }
 }
-/** Opens a file from outside the page (explorer, quick open): in the focused group, as a preview tab unless `pin`. */
+/**
+ * Opens a file from outside the page (explorer, quick open): in the focused group, as a preview tab unless `pin`.
+ * @param wb - current workbench state.
+ * @param id - file id to open.
+ * @param pin - when true, open as a pinned tab.
+ * @param gid - optional target group id.
+ * @returns updated workbench state.
+ */
 export const openFileOp = (wb: WB, id: string, pin?: boolean, gid?: string): WB => openTab(wb, { ...tabOf('file', id), tmp: !pin }, gid)
 
 /**

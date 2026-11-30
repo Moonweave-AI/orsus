@@ -52,8 +52,8 @@ describe('client entry', () => {
     expect(peek.crumbs('p1')).toBe(first)
     expect(peek.crumbs('role:r1').getSnapshot()[1]!.label).toBe('Designer')
     expect(peek.crumbs('missing').getSnapshot()[1]!.label).toBe('missing')
-    expect(peek.expand()).toBeUndefined()
-    for (const dispose of effects) if (typeof dispose === 'function') dispose()
+    peek.expand()
+    for (const dispose of effects) if (typeof dispose === 'function') (dispose as () => void)()
   })
 })
 

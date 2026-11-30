@@ -222,6 +222,9 @@ export const zh = {
   'scheduled': '按计划',
   'workspaceDefault': '工作区默认',
   'workspaceDefaultDesc': '没有单独设置的智能体遵循这个自主程度。',
+  'skillFileLabel': 'SKILL.md',
+  'credRefPlaceholder': 'cred:github-pat',
+  'credProviderPlaceholder': 'GitHub',
 } satisfies Record<string, string>
 
 /** Keys of the `customize` namespace. */
@@ -446,6 +449,9 @@ export const en = {
   'scheduled': 'Scheduled',
   'workspaceDefault': 'Workspace default',
   'workspaceDefaultDesc': 'Agents without an override follow this level.',
+  'skillFileLabel': 'SKILL.md',
+  'credRefPlaceholder': 'cred:github-pat',
+  'credProviderPlaceholder': 'GitHub',
 } satisfies Record<CustomizeKey, string>
 
 /** Translator bound to the Customize namespace. */

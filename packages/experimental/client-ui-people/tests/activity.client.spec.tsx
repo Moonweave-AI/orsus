@@ -1,5 +1,5 @@
-/* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
+/* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** The org change log: rows, filters, paging, and its failure and empty surfaces. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'

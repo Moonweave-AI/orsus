@@ -1,5 +1,6 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
+/* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** Side peek of a person, an agent, and a vacant role, with the agent profile it opens. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'

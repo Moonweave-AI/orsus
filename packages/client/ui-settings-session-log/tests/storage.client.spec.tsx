@@ -18,7 +18,7 @@ function row(port: Partial<StoragePort> = {}) {
     prune: vi.fn(() => Promise.resolve({ sessions: 3, bytes: 1024, removed: 0 })),
     ...port,
   }
-  render(<StorageRow {...{ port: full, t } as unknown as ComponentProps<typeof StorageRow>} />)
+  render(<StorageRow {...{ port: full, t } as never as ComponentProps<typeof StorageRow>} />)
   return full
 }
 
@@ -120,10 +120,10 @@ it('ignores answers that arrive after the row or the dialog went away', async ()
   const usage = vi.fn()
     .mockReturnValueOnce(new Promise((resolve) => { finishUsage = resolve }))
     .mockReturnValueOnce(new Promise((_resolve, reject) => { failUsage = reject }))
-  const first = render(<StorageRow {...{ port: { usage, prune: vi.fn() }, t } as unknown as ComponentProps<typeof StorageRow>} />)
+  const first = render(<StorageRow {...{ port: { usage, prune: vi.fn() }, t } as never as ComponentProps<typeof StorageRow>} />)
   first.unmount()
   finishUsage({ sessions: 1, bytes: 1 })
-  render(<StorageRow {...{ port: { usage, prune: vi.fn() }, t } as unknown as ComponentProps<typeof StorageRow>} />)
+  render(<StorageRow {...{ port: { usage, prune: vi.fn() }, t } as never as ComponentProps<typeof StorageRow>} />)
   cleanup()
   failUsage(new Error('late'))
   await Promise.resolve()

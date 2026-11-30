@@ -8,7 +8,7 @@ const tree = [
   file('auth', { kind: 'folder', parent: 'src' }),
   file('login.ts', { parent: 'auth' }),
   file('README.md', { kind: 'md' }),
-] as unknown as FNode[]
+] as never as FNode[]
 
 describe('file tree helpers', () => {
   it('derives paths, ancestors and children from parent links', () => {

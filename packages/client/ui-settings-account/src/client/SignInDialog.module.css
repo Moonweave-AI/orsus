@@ -15,7 +15,7 @@
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsx-text-1); }
 .field input { box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsx-text-1); font: inherit; font-weight: 400; transition: background 100ms, box-shadow 100ms; }
 .field input:hover:not(:disabled) { background: var(--dsw-field-hover); }
-.field input:focus { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsx-accent-fill) 40%, transparent); }
+.field input:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 40%, transparent); }
 /* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
 .providers { display: flex; flex-direction: column; gap: 8px; }
 .providers .providerButton { justify-content: center; gap: 8px; width: 100%; }
@@ -25,7 +25,7 @@
 .switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsx-accent-text); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; }
 .form > .switchAction { align-self: flex-end; }
 .switchAction:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-.switchAction:focus-visible { outline: 2px solid var(--dsx-ring-stroke); outline-offset: 2px; border-radius: 2px; }
+.switchAction:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 2px; }
 .switchAction:disabled { cursor: not-allowed; opacity: 0.4; }
 .switchMode { align-self: flex-start; }
 .link { border: 0; padding: 0; background: transparent; color: var(--dsx-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }

@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-client-ui-customize/controller
  */
 
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
@@ -88,15 +89,7 @@ export function reasonKey(reason: I18nText): CustomizeKey {
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  if (result.ok) {
-    const { undo } = result
-    if (undo === undefined) return { ok: true, value: result.value }
-    return { ok: true, value: result.value, undo: async () => outcomeOf(await undo.undo()) }
-  }
-  if (result.status === 'pending') return { ok: false, key: 'reason.pending' }
-  if (result.status === 'unavailable') return { ok: false, key: 'reason.unavailable' }
-  if (result.status === 'in-use') return { ok: false, key: 'reason.in-use' }
-  return { ok: false, key: reasonKey(result.reason) }
+  return lab.mapStoreOutcome(result, reasonKey)
 }
 
 /** Fields of a skill the editor writes. */

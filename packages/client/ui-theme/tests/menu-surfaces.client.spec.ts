@@ -78,11 +78,28 @@ describe('shared menu material', () => {
     expect(menuViolations('import { Menu } from "./local-menu.tsx"; <Menu><div role="listbox" /></Menu>')).toEqual(['listbox'])
   })
 
-  it('requires shared material outside the schedule-owned menu and clock picker', () => {
+  it('requires shared material outside the schedule-owned menu and clock picker and lab kit pages', () => {
     expect(sourceFiles().flatMap(file => menuViolations(readFileSync(file, 'utf8'))
       .map(role => `${relative(packages, file).replaceAll('\\', '/')}: ${role}`))).toEqual([
+      'client/ui-primitives/src/lab/Input.tsx: listbox',
+      'client/ui-primitives/src/lab/shared/Editor.tsx: listbox',
+      'client/ui-primitives/src/lab/shared/InlineProperty.tsx: menu',
+      'client/ui-primitives/src/lab/shared/Menus.tsx: menu',
+      'client/ui-primitives/src/lab/shared/Menus.tsx: listbox',
+      'client/ui-primitives/src/lab/shared/SelectMenu.tsx: listbox',
       'client/ui-schedule/src/client/ClockPicker.tsx: listbox',
       'client/ui-schedule/src/client/TaskMenu.tsx: menu',
+      'experimental/client-ui-comms/src/inbox/Snooze.tsx: menu',
+      'experimental/client-ui-comms/src/messages/NewSheet.tsx: listbox',
+      'experimental/client-ui-comms/src/messages/Thread.tsx: listbox',
+      'experimental/client-ui-docs/src/client/Dialogs.tsx: listbox',
+      'experimental/client-ui-files/src/client/Explorer.tsx: listbox',
+      'experimental/client-ui-files/src/client/Extra.tsx: listbox',
+      'experimental/client-ui-files/src/client/Files.tsx: listbox',
+      'experimental/client-ui-work/src/client/calendar/Calendar.tsx: listbox',
+      'experimental/client-ui-work/src/client/projects/Labels.tsx: listbox',
+      'experimental/client-ui-work/src/client/projects/ListView.tsx: listbox',
+      'experimental/client-ui-work/src/client/projects/ManageLabels.tsx: listbox',
     ])
   })
 

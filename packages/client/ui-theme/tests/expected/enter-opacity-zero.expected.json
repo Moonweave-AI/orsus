@@ -18,5 +18,19 @@
   "client/ui-agent-preset/src/client/AgentPresetSeat.module.css": [
     "seat-icon-in",
     "seat-char-in"
+  ],
+  "client/ui-primitives/src/lab/lab.module.css": [
+    "dlg-in",
+    "ovp-in",
+    "ovp-dock",
+    "pop-in",
+    "num-pop",
+    "check-pop",
+    "enter",
+    "enter-pop"
+  ],
+  "experimental/client-ui-files/src/client/files.module.css": [
+    "fl-fade",
+    "fl-dlg-in"
   ]
 }

@@ -23,8 +23,23 @@ const KIND_ICON: Readonly<Record<InboxItemKind, typeof IconShieldOutlineRegular>
   mention: IconMessagesOutlineRegular,
 }
 
+/** Shared action handlers between the Inbox page and its reading pane. */
+export interface InboxActionHandlers {
+  readonly onAllow: (id: string, scope: AllowScope) => Promise<InboxOutcome>
+  readonly onDeny: (id: string) => Promise<InboxOutcome>
+  readonly onAnswer: (id: string, answer: InboxAnswer) => Promise<InboxOutcome>
+  /** Mark an item read (`true`) or unread (`false`) for the viewer. */
+  readonly onRead: (id: string, read: boolean) => Promise<InboxOutcome>
+  /** Put an item in Later until an instant, or wake it with `null`. */
+  readonly onSnooze: (id: string, until: number | null) => Promise<InboxOutcome>
+  readonly onDismiss: (id: string) => Promise<InboxOutcome>
+  readonly onRestore: (id: string, completion: number | undefined) => Promise<InboxOutcome>
+  /** Open the work session of a failed run; absent where the client cannot. */
+  readonly onOpenSession?: ((sessionId: string) => void) | undefined
+}
+
 /** Props of {@link Reading}. */
-export interface ReadingProps {
+export interface ReadingProps extends InboxActionHandlers {
   readonly item: InboxEntity
   /** Every cached person by id. */
   readonly people: ReadonlyMap<string, PersonEntity>
@@ -33,15 +48,6 @@ export interface ReadingProps {
   /** One-based position in the visible list and its length, for the previous and next controls. */
   readonly position?: readonly [number, number] | undefined
   readonly t: InboxTranslate
-  readonly onAllow: (id: string, scope: AllowScope) => Promise<InboxOutcome>
-  readonly onDeny: (id: string) => Promise<InboxOutcome>
-  readonly onAnswer: (id: string, answer: InboxAnswer) => Promise<InboxOutcome>
-  readonly onRead: (id: string, read: boolean) => Promise<InboxOutcome>
-  readonly onSnooze: (id: string, until: number | null) => Promise<InboxOutcome>
-  readonly onDismiss: (id: string) => Promise<InboxOutcome>
-  readonly onRestore: (id: string, completion: number | undefined) => Promise<InboxOutcome>
-  /** Open the work session of a failed run; absent where the client cannot. */
-  readonly onOpenSession?: ((sessionId: string) => void) | undefined
   /** Called after an action that takes the item out of the current list, so the page can show the next one. */
   readonly onDone: () => void
   /** Close the pane. */

@@ -12,7 +12,7 @@ describe('lab copy dictionary', () => {
     const cjk = /[一-鿿]/
     expect(Object.keys(lab.zh).sort()).toEqual(Object.keys(lab.en).sort())
     expect(Object.values(lab.en).filter(v => cjk.test(v))).toEqual([])
-    expect(Object.values(lab.zh).every(v => cjk.test(v))).toBe(true)
+    expect(Object.entries(lab.zh).filter(([k]) => !k.startsWith('kbd')).every(([, v]) => cjk.test(v))).toBe(true)
   })
 
   it('expands placeholders and reads the provided dictionary', () => {

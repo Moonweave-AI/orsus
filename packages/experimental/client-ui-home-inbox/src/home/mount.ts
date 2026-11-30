@@ -5,6 +5,7 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import { lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { memberPanel } from '../client/member-panel.ts'
@@ -67,21 +68,17 @@ function captureResult(value: JsonValue): HomeCaptureResult | undefined {
   }
 }
 
+/**
+ * Register the Home page, its locale dictionaries, and its workspace store bindings.
+ * @param ctx - client Cordis context.
+ * @param changes - optional event target that triggers a store refresh on change.
+ */
 export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
   const t = ctx.locale.bind(NS)
   const store = ctx.workspaceStore
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
-  const cache = store.select(state => state.kinds.home)
-  const memo = { of: cache.getSnapshot(), view: viewOf(cache.getSnapshot()) }
-  const view: Source<HomeView> = {
-    getSnapshot: () => {
-      const current = cache.getSnapshot()
-      if (current !== memo.of) { memo.of = current; memo.view = viewOf(current) }
-      return memo.view
-    },
-    subscribe: listener => cache.subscribe(listener),
-  }
+  const view: Source<HomeView> = lab.deriveSource(store.select(state => state.kinds.home), viewOf)
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
   ctx.effect(() => {

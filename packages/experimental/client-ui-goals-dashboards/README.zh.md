@@ -114,15 +114,9 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与各控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：生成的 Host Remote 挂载后注册各页面和应用中心卡片 |
-| [`src/app-center/controller.ts`](src/app-center/controller.ts) | 仅所有者可用的应用中心控制器及其设置写入 |
-| [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP 与字段所属检查，不含密钥字段 |
-| [`src/app-center/mount.ts`](src/app-center/mount.ts) | 插件页注册 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：目标页面 |
 | [`src/goals/domain.ts`](src/goals/domain.ts) | `goal` 实体类、其操作和空间绑定 |
 | [`src/goals/metrics.ts`](src/goals/metrics.ts) | `ctx.workMetrics` 服务与目标统计 |
-| [`src/automations/controller.ts`](src/automations/controller.ts) | 自动化编辑器控制器及其配置 |
-| [`src/automations/mount.ts`](src/automations/mount.ts) | 词典和规则提供方注册 |
-| [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | 编辑器页面 |
 
 </details>
 

@@ -67,6 +67,7 @@ async function bench(sessionServices = true) {
   await ctx.plugin(ShortcutsService).await()
   // ui-theme's Appearance row binds a durable scope through these two.
   ctx.provide('remote', { $on: () => () => {} } as never)
+  ctx.provide('remote.memberPreferences', { get: async () => ({}), set: async () => ({}) } as never)
   ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
   await ctx.plugin({ inject: themeInject, apply: themeApply }).await()
   await slotsFiber.await()

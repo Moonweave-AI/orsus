@@ -27,8 +27,9 @@ export interface ThemeBuilderProps {
   onClose: () => void
 }
 
+const DEFAULT_INK_HEX: HexColor = '#1d1c1a'
 const DEFAULT_OVERRIDE: Record<keyof ThemeOverrides, HexColor> = {
-  sidebar: '#1d1c1a', text: '#1d1c1a', success: '#067647', warning: '#92400e', danger: '#b42318', selection: '#4f46e5', link: '#4f46e5',
+  sidebar: DEFAULT_INK_HEX, text: DEFAULT_INK_HEX, success: '#067647', warning: '#92400e', danger: '#b42318', selection: '#4f46e5', link: '#4f46e5',
 }
 
 /**

@@ -109,8 +109,8 @@ function AddDialog({ t, model, onClose, onAdd }: { readonly t: CustomizeT; reado
       dirty={name !== '' || provider !== ''} discard={discard}
       footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={!ok} onClick={add}>{t('add')}</Button></>}>
       <div className={css.form}>
-        <Field label={t('referenceName')} {...error === undefined ? { hint: t('agentsUseThisNameTo') } : { error }}><Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder="cred:github-pat" /></Field>
-        <Field label={t('provider')}><Input value={provider} onChange={(event) => { setProvider(event.target.value) }} placeholder="GitHub" /></Field>
+        <Field label={t('referenceName')} {...error === undefined ? { hint: t('agentsUseThisNameTo') } : { error }}><Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('credRefPlaceholder')} /></Field>
+        <Field label={t('provider')}><Input value={provider} onChange={(event) => { setProvider(event.target.value) }} placeholder={t('credProviderPlaceholder')} /></Field>
       </div>
     </Dialog>
   )

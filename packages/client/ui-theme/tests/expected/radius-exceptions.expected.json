@@ -22,6 +22,18 @@
     ".field: border-radius: 8px",
     ".field[data-size='sm']: border-radius: 6px"
   ],
+  "ui-primitives/src/lab/lab.module.css": [
+    ".count: border-radius: 9px",
+    ".dpOpt .n: border-radius: 5px",
+    ".ipChip: border-radius: 11px",
+    ".dlg: border-radius: 14px",
+    ".dlgDrop: border-radius: 10px",
+    ".ppill: border-radius: 6px",
+    ".qf: border-radius: 8px",
+    ".qf[data-size='sm']: border-radius: 6px",
+    ".dlgNameIn: border-radius: 6px",
+    ".selectTrigger[data-quiet]: border-radius: 6px"
+  ],
   "ui-settings-account/src/client/DesktopOnboarding.module.css": [
     ".confirmationClose: border-radius: 28px",
     ".dialogButton: border-radius: 12px"

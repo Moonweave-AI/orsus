@@ -79,6 +79,10 @@ Cover, status, project, owner, templates other than a blank page and a database,
 
 None, as this browser plugin registers no model-facing input.
 
+#### KV Cache effect
+
+None; this package only renders browser UI and does not alter model prompts or tool declarations.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>

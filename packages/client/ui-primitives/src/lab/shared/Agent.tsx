@@ -13,21 +13,21 @@ export type AgentEvent = 'mention' | 'typed-to' | 'tool-start' | 'tool-end' | 't
 export type Reaction = 'nod' | 'glance' | 'shake' | 'hop' | 'tick'
 export type Ring = 'none' | 'sweep' | 'pulse' | 'slow' | 'flash' | 'shake'
 
-export interface ActivitySpec { state: BotState; mood?: 'happy' | undefined; ring: Ring; tone: string; still?: boolean | undefined; look?: { x: number; y: number } | undefined; label: LabCopyKey }
+export interface ActivitySpec { state: BotState; mood?: 'happy' | undefined; ring: Ring; tone: string; still?: boolean | undefined; look?: { x: number; y: number } | undefined; labelKey: LabCopyKey }
 /** Activity to open-bot-avatar state, mood and ring. `tone` is the CSS color of the presence dot and ring. */
 export const ACTIVITY: Record<Activity, ActivitySpec> = {
-  idle: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', label: 'kIdle' },
-  listening: { state: 'idle', ring: 'pulse', tone: 'var(--c-info-dot)', look: { x: 0, y: 0.25 }, label: 'kListening' },
-  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--c-accent-dot)', label: 'kThinking' },
-  reading: { state: 'working', ring: 'sweep', tone: 'var(--c-info-dot)', label: 'kReading' },
-  tool: { state: 'working', ring: 'sweep', tone: 'var(--c-accent-dot)', label: 'kUsingATool' },
-  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--c-accent-dot)', label: 'kWriting' },
-  approval: { state: 'waiting', ring: 'slow', tone: 'var(--c-warning-dot)', label: 'kWaitingForApproval' },
-  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--c-danger-dot)', label: 'kBlocked' },
-  handoff: { state: 'working', ring: 'sweep', tone: 'var(--c-success-dot)', look: { x: 1, y: 0 }, label: 'kHandingOff' },
-  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--c-success-dot)', label: 'kDone' },
-  paused: { state: 'waiting', ring: 'none', tone: 'var(--dsw-text-3)', label: 'kPaused' },
-  offline: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', still: true, label: 'kOffline' },
+  idle: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', labelKey: 'kIdle' },
+  listening: { state: 'idle', ring: 'pulse', tone: 'var(--c-info-dot)', look: { x: 0, y: 0.25 }, labelKey: 'kListening' },
+  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--c-accent-dot)', labelKey: 'kThinking' },
+  reading: { state: 'working', ring: 'sweep', tone: 'var(--c-info-dot)', labelKey: 'kReading' },
+  tool: { state: 'working', ring: 'sweep', tone: 'var(--c-accent-dot)', labelKey: 'kUsingATool' },
+  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--c-accent-dot)', labelKey: 'kWriting' },
+  approval: { state: 'waiting', ring: 'slow', tone: 'var(--c-warning-dot)', labelKey: 'kWaitingForApproval' },
+  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--c-danger-dot)', labelKey: 'kBlocked' },
+  handoff: { state: 'working', ring: 'sweep', tone: 'var(--c-success-dot)', look: { x: 1, y: 0 }, labelKey: 'kHandingOff' },
+  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--c-success-dot)', labelKey: 'kDone' },
+  paused: { state: 'waiting', ring: 'none', tone: 'var(--dsw-text-3)', labelKey: 'kPaused' },
+  offline: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', still: true, labelKey: 'kOffline' },
 }
 export const ACTIVITIES = Object.keys(ACTIVITY) as Activity[]
 
@@ -97,7 +97,7 @@ export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', ch
   const a = activity ?? (agentId ? live.activity : 'idle'); const spec = ACTIVITY[a]
   const st = { '--ps': `${size}px`, '--pc': spec.tone } as CSSProperties
   if (variant === 'ring') return <span className={cx(css.prsWrap, className)} style={st}>{children}<i className={css.prsRing} data-ring={spec.ring} aria-hidden /></span>
-  return <i className={cx(css.prsDot, className)} data-ring={spec.ring} data-act={a} style={st} role="img" aria-label={t(spec.label)} />
+  return <i className={cx(css.prsDot, className)} data-ring={spec.ring} data-act={a} style={st} role="img" aria-label={t(spec.labelKey)} />
 }
 
 /**

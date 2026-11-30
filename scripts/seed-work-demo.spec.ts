@@ -9,11 +9,11 @@ let home: string | undefined
 afterEach(async () => { if (home !== undefined) await rm(home, { recursive: true, force: true }); home = undefined })
 
 describe('seed-work-demo', () => {
-  it('requires an isolated home and refuses the default one', () => {
+  it('requires an isolated --home and refuses the default home', () => {
     expect(() => homeFromArgs([])).toThrow('--home')
     expect(() => homeFromArgs(['--home', ''])).toThrow('--home')
-    expect(() => homeFromArgs(['--home', '/x/.dsh'], '/x/.dsh')).toThrow('default home')
-    expect(homeFromArgs(['--home', '/x/demo'], '/x/.dsh')).toBe('/x/demo')
+    expect(() => homeFromArgs(['--home', '/tmp/default/.dsh'], '/tmp/default/.dsh')).toThrow('default home')
+    expect(homeFromArgs(['--home', '/tmp/work-demo'], '/tmp/default/.dsh')).toBe('/tmp/work-demo')
   })
 
   it('orders projects before their tasks and shifts days from today', () => {

@@ -10,6 +10,6 @@ export const inject = ['slots', 'locale']
  * Register the Goals browser page.
  * @param ctx - browser plugin context.
  */
-export async function apply(ctx: Context): Promise<void> {
+export function apply(ctx: Context): void {
   ctx.inject(pagesInject, registerPages)
 }

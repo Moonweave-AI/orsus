@@ -26,4 +26,4 @@ When the organization page is mounted, the Space member view moves to its roster
 2. In Remote clients, remove calls to the removed methods. Send and read `responsibility` in `orgChart` team and role messages.
 3. Replace imports from `./workforce-types` and `./templates-types`; Workforce record types come from `@moonweaveai/dsh-experimental-workforce`.
 4. Invite members from **Invite member** on the organization page.
-5. Confirm the Host starts, **Org and agents** appears in the sidebar, and its roster lists Space members. See the [package reference](../../../../packages/experimental/client-ui-org/README.md).
+5. Confirm the Host starts, **Org and agents** appears in the sidebar, and its roster lists Space members. See the [people package reference](../../../../packages/experimental/client-ui-people/README.md).

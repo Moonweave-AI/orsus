@@ -26,4 +26,4 @@ description: "一个组织页面取代组织架构、成员与智能体和编制
 2. 在 Remote 客户端中删除对已移除方法的调用。在 `orgChart` 团队和角色消息中发送和读取 `responsibility`。
 3. 替换对 `./workforce-types` 和 `./templates-types` 的导入；编制记录类型来自 `@moonweaveai/dsh-experimental-workforce`。
 4. 通过组织页面上的**邀请成员**邀请成员。
-5. 确认 Host 启动，侧边栏出现**组织与智能体**，其名册列出空间成员。参见[包参考](../../../../packages/experimental/client-ui-org/README.zh.md)。
+5. 确认 Host 启动，侧边栏出现**组织与智能体**，其名册列出空间成员。参见[人员包参考](../../../../packages/experimental/client-ui-people/README.zh.md)。

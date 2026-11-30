@@ -12,16 +12,16 @@ import { Popover } from './Popover.tsx'
 
 /** Tools a Session right panel can host. Plan and Output are not here: they are floating panels (see FloatingPanel). */
 export type ToolKind = 'files' | 'browser' | 'terminal' | 'changes' | 'sidechat' | 'artifacts' | 'tasks'
-export interface ToolDef { kind: ToolKind; icon: LucideIcon; label: LabCopyKey; hint: string; multi: boolean }
+export interface ToolDef { kind: ToolKind; icon: LucideIcon; labelKey: LabCopyKey; hint: string; multi: boolean }
 /** Launcher order; the position is the shortcut digit (Cmd+Alt+1 to 7). `multi` tools may have several tabs. */
 export const TOOLS: ToolDef[] = [
-  { kind: 'changes', icon: GitCompare, label: 'kChanges', hint: '1', multi: false },
-  { kind: 'browser', icon: Globe, label: 'kBrowser', hint: '2', multi: true },
-  { kind: 'files', icon: Folder, label: 'kFiles', hint: '3', multi: false },
-  { kind: 'terminal', icon: SquareTerminal, label: 'kTerminal', hint: '4', multi: true },
-  { kind: 'sidechat', icon: MessageSquare, label: 'kSideChat', hint: '5', multi: true },
-  { kind: 'artifacts', icon: Package, label: 'kArtifacts', hint: '6', multi: false },
-  { kind: 'tasks', icon: ListChecks, label: 'kBackgroundTasks', hint: '7', multi: false },
+  { kind: 'changes', icon: GitCompare, labelKey: 'kChanges', hint: '1', multi: false },
+  { kind: 'browser', icon: Globe, labelKey: 'kBrowser', hint: '2', multi: true },
+  { kind: 'files', icon: Folder, labelKey: 'kFiles', hint: '3', multi: false },
+  { kind: 'terminal', icon: SquareTerminal, labelKey: 'kTerminal', hint: '4', multi: true },
+  { kind: 'sidechat', icon: MessageSquare, labelKey: 'kSideChat', hint: '5', multi: true },
+  { kind: 'artifacts', icon: Package, labelKey: 'kArtifacts', hint: '6', multi: false },
+  { kind: 'tasks', icon: ListChecks, labelKey: 'kBackgroundTasks', hint: '7', multi: false },
 ]
 export interface PanelTab { id: string; kind: ToolKind; title?: string | undefined }
 
@@ -59,7 +59,7 @@ export function RightPanelHost({ panel, render, onCollapse, titleFor }: { panel:
   const [launch, setLaunch] = useState(false)
   const [drag, setDrag] = useState<string | null>(null)
   const launchRef = useRef<HTMLButtonElement>(null)
-  const label = (tab: PanelTab) => { const d = TOOLS.find(x => x.kind === tab.kind)!; return titleFor?.(tab) ?? tab.title ?? t(d.label) }
+  const label = (tab: PanelTab) => { const d = TOOLS.find(x => x.kind === tab.kind)!; return titleFor?.(tab) ?? tab.title ?? t(d.labelKey) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || !e.altKey) return
@@ -106,7 +106,7 @@ export function RightPanelHost({ panel, render, onCollapse, titleFor }: { panel:
         <Popover anchor={launchRef} open={launch} onClose={() =>{  setLaunch(false) }} align="end" width={232} label={t('addTool')}>
           {TOOLS.map(d => (
             <button key={d.kind} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { open(d.kind); setLaunch(false) }}>
-              <I icon={d.icon} size={14} />{t(d.label)}<span className={css.sc}><kbd className={css.kbd}>⌘⌥{d.hint}</kbd></span>
+              <I icon={d.icon} size={14} />{t(d.labelKey)}<span className={css.sc}><kbd className={css.kbd}>⌘⌥{d.hint}</kbd></span>
             </button>
           ))}
         </Popover>

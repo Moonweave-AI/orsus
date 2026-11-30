@@ -114,15 +114,9 @@ History is value history per key result, listed as samples, not reconstructed hi
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the pages and the app center card, after the generated Host Remote is mounted |
-| [`src/app-center/controller.ts`](src/app-center/controller.ts) | Owner-only app center controller and its settings writes |
-| [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP and field-ownership checks, with no secret fields |
-| [`src/app-center/mount.ts`](src/app-center/mount.ts) | Plugins page registration |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the Goals page |
 | [`src/goals/domain.ts`](src/goals/domain.ts) | `goal` kind, its actions, and the Space binding |
 | [`src/goals/metrics.ts`](src/goals/metrics.ts) | `ctx.workMetrics` service and goal counts |
-| [`src/automations/controller.ts`](src/automations/controller.ts) | Automation editor controller and its configuration |
-| [`src/automations/mount.ts`](src/automations/mount.ts) | Dictionary and rule provider registration |
-| [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | Editor page |
 
 </details>
 

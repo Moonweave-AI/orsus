@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import * as SpacePeerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type { AllowanceRecord } from '../src/index.ts'
 import { AllowanceController, AllowanceId, AllowanceNotFound, type AutonomyAllowanceService } from '../src/index.ts'
@@ -46,7 +45,7 @@ async function host(role: Role = 'owner', kind: string = 'local-user') {
   const view = (id: string, spaceId: string) => ({ ...residentView(id), name: `Agent ${id}`, charter: { ...charter({}, id), personaPage: { spaceId, pageId: 'p' } } })
   const residents = { get: (id: string) => ({ ada: view('ada', 'space-1'), bob: view('bob', 'space-2') } as Record<string, ReturnType<typeof view>>)[id] }
   ctx.provide('autonomyAllowances', allowances)
-  ctx.provide('residents', residents as unknown as ResidentService)
+  ctx.provide('residents', residents as never)
   ctx.provide('spaceRegistry', {
     listMembers: () => [{ principalId: 'p1', status: 'active', role }],
     getPrincipal: () => ({ kind }),

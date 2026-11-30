@@ -43,7 +43,7 @@ function mount(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeC
     setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
     ...overrides,
   }
-  render(<Customize t={t} useModel={select => select(value)} commands={commands as unknown as CustomizeController} />)
+  render(<Customize t={t} useModel={select => select(value)} commands={commands as never} />)
   return commands
 }
 const tab = (name: string) => { fireEvent.click(screen.getByRole('tab', { name: new RegExp(name) })) }

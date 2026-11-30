@@ -5,16 +5,16 @@ import {
   IconEllipsisOutlineRegular, IconShieldCheckOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
-import { Reading, personName } from './Reading.tsx'
+import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
   INBOX_KINDS, RISK_TONE, agoLabel, isAck, isBulkDeny, isSnoozed, kindLabel, riskLabel, riskOf, tabOf,
-  type AllowScope, type InboxAnswer, type InboxItemKind, type InboxLoadState, type InboxOutcome, type InboxSort, type InboxTab,
+  type InboxItemKind, type InboxLoadState, type InboxSort, type InboxTab,
   type InboxTranslate,
 } from './model.ts'
 import css from './Inbox.module.css'
 
 /** Props of {@link InboxPage}. Every field is data or a callback: the page reads no store and no Context. */
-export interface InboxPageProps {
+export interface InboxPageProps extends InboxActionHandlers {
   readonly t: InboxTranslate
   /** Load state of the `inbox` kind. */
   readonly status: InboxLoadState
@@ -29,17 +29,6 @@ export interface InboxPageProps {
   readonly onSelect: (id: string | undefined) => void
   /** Reload after an error. */
   readonly onRetry?: (() => void) | undefined
-  readonly onAllow: (id: string, scope: AllowScope) => Promise<InboxOutcome>
-  readonly onDeny: (id: string) => Promise<InboxOutcome>
-  readonly onAnswer: (id: string, answer: InboxAnswer) => Promise<InboxOutcome>
-  /** Mark an item read (`true`) or unread (`false`) for the viewer. */
-  readonly onRead: (id: string, read: boolean) => Promise<InboxOutcome>
-  /** Put an item in Later until an instant, or wake it with `null`. */
-  readonly onSnooze: (id: string, until: number | null) => Promise<InboxOutcome>
-  readonly onDismiss: (id: string) => Promise<InboxOutcome>
-  readonly onRestore: (id: string, completion: number | undefined) => Promise<InboxOutcome>
-  /** Open the work session of a failed run. */
-  readonly onOpenSession?: ((sessionId: string) => void) | undefined
   /** Open the page of agent allowances; the More menu offers it only when given. */
   readonly onOpenAllowances?: (() => void) | undefined
   /** Open the notification settings; the More menu offers it only when given. */
