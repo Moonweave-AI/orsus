@@ -112,6 +112,15 @@ export class SettingsController {
   }
 
   /**
+   * Set the workspace default autonomy for agents without an override.
+   * @param autonomy - `'ask'` (L2) or `'full'` (L3).
+   * @returns the outcome.
+   */
+  async setDefaultAutonomy(autonomy: 'ask' | 'full'): Promise<Outcome> {
+    return outcomeOf(await this.store.act('setDefaultAutonomy', { autonomy }))
+  }
+
+  /**
    * End an allowance now.
    * @param id - allowance id.
    * @returns the outcome.

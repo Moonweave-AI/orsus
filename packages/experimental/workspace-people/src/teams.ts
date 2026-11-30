@@ -359,7 +359,14 @@ export function registerTeams(env: PeopleEnv): () => void {
   const { ctx } = env
   const disposers = [
     ctx.workspaceDomain.registerKind(TEAM_KIND, {
-      list: filter => pageOf(ctx.org.circles().map(circle => teamEntity(env, circle)), filter),
+      list(filter) {
+        const ordered = ctx.org.circles().map(circle => teamEntity(env, circle))
+        const start = filter.cursor === undefined ? 0 : ordered.findIndex(row => row.id === filter.cursor) + 1
+        const rest = start <= 0 ? ordered : ordered.slice(start)
+        const items = rest.slice(0, filter.limit ?? rest.length)
+        const last = items.at(-1)
+        return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
+      },
       get: (id) => {
         const circle = ctx.org.circle(CircleId(id))
         return circle === undefined ? undefined : teamEntity(env, circle)

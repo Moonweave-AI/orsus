@@ -84,4 +84,14 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 数据库显示空状态，因为 Host 还没有数据库行或视图。
-- 封面、状态、项目、负责人编辑和其他禁用功能等待 Host 支持。
+- 封面和负责人编辑等待 Host 支持。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>

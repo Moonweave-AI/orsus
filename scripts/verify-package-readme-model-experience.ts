@@ -139,6 +139,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/api/remotes': { kind: 'none', reason: 'The Remote BFF selects business methods and forwarded events; selected services own any model-visible effect.' },
   'packages/api/remote-access': { kind: 'none', reason: 'Remote access decisions for Client callers; registers nothing model-facing.' },
   'packages/experimental/client-ui-agent-team': { kind: 'none', reason: 'The browser projection and task controls register no model-facing input.' },
+  'packages/experimental/client-ui-docs': { kind: 'none', reason: 'The browser page reads and edits workspace doc and comment entities through the workspace store and registers no model-facing input.' },
   'packages/experimental/client-ui-files': { kind: 'none', reason: 'The browser page edits workspace file entities through human actions and registers no model-facing input.' },
   'packages/experimental/client-ui-resident': { kind: 'none', reason: 'The browser page reads a resident profile and sends human corrections and charter drafts through the Host controller; it registers no model-facing input.' },
   'packages/experimental/client-ui-goals-dashboards': { kind: 'none', reason: 'The browser pages read the objective tree, key result progress, dashboard cards, signal stories, routed residents, and proposal state through the Host controllers and register no model-facing input.' },

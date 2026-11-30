@@ -218,6 +218,15 @@ function rejectUnsupported(fields: Readonly<Record<string, unknown>>): void {
   if (given.length > 0) throw invalid('person.field-unsupported', { fields: given.join(',') })
 }
 
+const ACCESS_RANK: Readonly<Record<LabLevel, number>> = { off: 0, read: 1, ask: 2, write: 3 }
+
+function actorPluginRank(ctx: PeopleContext, actor: WorkspaceActor, plugin: string): number {
+  const self = ctx.residents.get(ResidentId(actor.id))
+  const held = self?.charter.capabilities === undefined ? {} : resolvePluginPermissions(self.charter.capabilities)
+  const level: LabLevel = held[plugin] ?? 'off'
+  return ACCESS_RANK[level]
+}
+
 function pluginPermissions(perms: Readonly<Record<string, LabLevel>> | undefined): Record<string, AgentPluginPermission> {
   return Object.fromEntries(Object.entries(perms ?? {}).flatMap(([plugin, held]) => held === 'off' || plugin === 'agents' ? [] : [[plugin, LAB_LEVEL[held]] as const]))
 }
@@ -255,8 +264,15 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
       plan(input, actor) {
         rejectUnsupported({ id: input.id })
         requireManager(ctx, actor)
-        // An agent creator may not hand out autonomy it cannot approve; the lifecycle clamps the rest to its own.
+        // An agent creator may not hand out autonomy it cannot approve or plugin levels above its own.
         if (actor.kind === 'agent' && input.autonomy !== undefined) throw forbidden('access.exceed-creator', { kind: PERSON_KIND, id: EntityId(input.name), label: input.name })
+        if (actor.kind === 'agent' && input.perms !== undefined) {
+          for (const [plugin, level] of Object.entries(input.perms)) {
+            if (plugin !== 'agents' && ACCESS_RANK[level] > actorPluginRank(ctx, actor, plugin)) {
+              throw forbidden('access.exceed-creator', { kind: PERSON_KIND, id: EntityId(input.name), label: input.name })
+            }
+          }
+        }
         const profile = { ...profilePatchOf(input), ...input.autonomy === undefined ? {} : { autonomy: input.autonomy } }
         const model = input.model ?? (settings.defaultAgentModel === '' ? undefined : settings.defaultAgentModel)
         if (model === undefined) throw invalid('agent.model-required')
@@ -347,6 +363,14 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings
         )
         if (input.level !== 'off') next[input.plugin] = LAB_LEVEL[input.level]
         const prior: LabLevel = held[input.plugin] ?? 'off'
+        if (actor.kind === 'agent') {
+          if (actor.id === before.id && ACCESS_RANK[input.level] > ACCESS_RANK[prior]) {
+            throw forbidden('access.raise-self', target(before.id, before.name))
+          }
+          if (actor.id !== before.id && ACCESS_RANK[input.level] > actorPluginRank(ctx, actor, input.plugin)) {
+            throw forbidden('access.exceed-creator', target(before.id, before.name))
+          }
+        }
         return {
           target: target(before.id, before.name),
           text: { key: 'people.access-set', params: { name: before.name, plugin: input.plugin, level: input.level } },

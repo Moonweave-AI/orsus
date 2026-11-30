@@ -142,8 +142,9 @@ describe('agent actions', () => {
 
 describe('agent actors and failures', () => {
   it('runs every lifecycle call under an agent that acts without asking', async () => {
-    const { act, agent, lifecycle, residents } = await fixture()
+    const { act, agent, human, owner, lifecycle, residents } = await fixture()
     const full = agent('full')
+    await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'read' }, human(owner))).resolves.toMatchObject({ ok: true })
     await expect(act('renameAgent', { id: 'ask', name: 'Atlas' }, full)).resolves.toMatchObject({ ok: true })
     await expect(act('updateAgent', { id: 'ask', patch: { model: 'm/x' } }, full)).resolves.toMatchObject({ ok: true })
     await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'read' }, full)).resolves.toMatchObject({ ok: true })
@@ -415,5 +416,15 @@ describe('purge', () => {
     expect(await act('purge', { kind: 'person', id: 'ask' }, human(member))).toMatchObject({ reason: { key: 'people.manager-only' } })
     await act('retireAgent', { id: 'ask' }, human(owner))
     expect(await act('purge', { kind: 'person', id: 'ask' }, agent('full'))).toMatchObject({ ok: true })
+  })
+
+  it('forbids an agent from raising its own access or granting above its own level', async () => {
+    const { act, agent } = await fixture()
+    await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'write' }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.raise-self' } })
+    await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'write' }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
+    await expect(act('createAgent', { name: 'Over', perms: { web: 'write' } }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
   })
 })

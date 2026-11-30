@@ -1,6 +1,6 @@
 /** Rows of the Home lists: a request that waits for the member, and one entry of the Today timeline. */
 import type { ReactNode } from 'react'
-import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconMoreOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HomeAgendaRow, HomeNeed } from './entity.ts'
 import { agoText, kindKey, RISK_TONE, sourceText, timeText, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'
@@ -41,6 +41,8 @@ export interface AgendaItemProps {
   readonly t: HomeTranslate
   readonly row: HomeAgendaRow
   readonly now: number
+  /** Optional context menu entries for a task row (mark done, open in Projects, delete). */
+  readonly menu?: lab.MenuEntry[] | undefined
 }
 
 /**
@@ -48,7 +50,7 @@ export interface AgendaItemProps {
  * @param props - the row, copy, and the reading time.
  * @returns the timeline row.
  */
-export function AgendaItem({ t, row, now }: AgendaItemProps): ReactNode {
+export function AgendaItem({ t, row, now, menu }: AgendaItemProps): ReactNode {
   const status = row.running ? 'running' : row.done ? 'done' : undefined
   return (
     <div className={css.today} role="listitem" data-status={status}>
@@ -60,6 +62,10 @@ export function AgendaItem({ t, row, now }: AgendaItemProps): ReactNode {
       </span>
       {row.running && <span className={css.st} data-v="info">{t('today.running')}</span>}
       {row.done && !row.running && <IconCheckOutlineRegular size={14} />}
+      {menu !== undefined && menu.length > 0 && (
+        <lab.Menu align="end" label={row.title} items={menu}
+          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={IconMoreOutlineRegular} size="xs" label={row.title} onClick={onClick} />} />
+      )}
     </div>
   )
 }

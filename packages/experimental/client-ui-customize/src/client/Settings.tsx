@@ -37,11 +37,26 @@ function SRow({ lead, label, desc, children }: { readonly lead?: ReactNode; read
   return <div className={css.srow}>{lead}<div className={css.stxt}><div className={css.label}>{label}</div>{desc !== undefined && <div className={css.sdesc}>{desc}</div>}</div>{children !== undefined && <div className={css.ctl}>{children}</div>}</div>
 }
 
-function AgentsSection({ t, model, onAutonomy, onRevoke }: { readonly t: CustomizeT; readonly model: SettingsModel; readonly onAutonomy: (agent: string, autonomy: 'ask' | 'full' | null) => void; readonly onRevoke: (id: string) => void }): ReactNode {
+function AgentsSection({
+  t, model, defaultAutonomy, onDefaultAutonomy, onAutonomy, onRevoke,
+}: {
+  readonly t: CustomizeT
+  readonly model: SettingsModel
+  readonly defaultAutonomy: 'ask' | 'full'
+  readonly onDefaultAutonomy: (autonomy: 'ask' | 'full') => void
+  readonly onAutonomy: (agent: string, autonomy: 'ask' | 'full' | null) => void
+  readonly onRevoke: (id: string) => void
+}): ReactNode {
   const name = (id: string): string => model.agents.find(agent => agent.id === id)?.name ?? id
   const left = (expiresAt: number | undefined): string => (expiresAt === undefined ? t('untilTheSessionEnds') : t('minLeft', { n: Math.max(1, Math.round((expiresAt - Date.now()) / 60000)) }))
   return (
     <>
+      <Group title={t('workspaceDefault')}>
+        <SRow label={t('workspaceDefault')} desc={t('workspaceDefaultDesc')}>
+          <Segmented variant="light" aria-label={t('workspaceDefault')} value={defaultAutonomy} onChange={onDefaultAutonomy}
+            items={[{ id: 'ask', label: t('askForSensitiveActions') }, { id: 'full', label: t('fullAutonomy') }]} />
+        </SRow>
+      </Group>
       <Group title={t('perAgent')} note={t('defaultFollowsTheWorkspaceSetting')}>
         {model.agents.length === 0 && <p className={css.muted}>{t('noActiveAgents')}</p>}
         {model.agents.map(agent => (
@@ -131,12 +146,19 @@ function NoticeToast({ t, report }: { readonly t: CustomizeT; readonly report: R
  */
 export function AgentsSettings({ t, useModel, commands }: SettingsProps): ReactNode {
   const model = useModel(state => state)
+  const [defaultAutonomy, setDefaultAutonomy] = useState<'ask' | 'full'>('ask')
   const report = useReport(t)
+  const updateDefault = (next: 'ask' | 'full'): void => {
+    setDefaultAutonomy(next)
+    report.run(commands.setDefaultAutonomy(next), t('updated'))
+  }
   return (
     <>
       <p className={css.blurb}>{t('agentsBlurb')}</p>
       <Frame t={t} model={model} commands={commands}>
-        <AgentsSection t={t} model={model} onAutonomy={(agent, autonomy) => { report.run(commands.setAutonomy(agent, autonomy), t('updated')) }} onRevoke={(id) => { report.run(commands.revokeAllowance(id), t('revoked')) }} />
+        <AgentsSection t={t} model={model} defaultAutonomy={defaultAutonomy} onDefaultAutonomy={updateDefault}
+          onAutonomy={(agent, autonomy) => { report.run(commands.setAutonomy(agent, autonomy), t('updated')) }}
+          onRevoke={(id) => { report.run(commands.revokeAllowance(id), t('revoked')) }} />
       </Frame>
       <NoticeToast t={t} report={report} />
     </>

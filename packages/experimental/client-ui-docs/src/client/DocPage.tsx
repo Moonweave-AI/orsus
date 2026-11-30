@@ -80,10 +80,18 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
     <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={doc.by === undefined ? [] : [doc.by]} readOnly onChange={unchanged}
       options={people.filter(person => person.kind === 'human').map(person => ({ id: person.id, label: person.name, art: <Avatar name={person.name} size={16} /> }))}
       display={<span title={soon}>{creator === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(creator, 20)}</span>} />,
-    <InlineProperty key="status" kind="select" label={t('prop.status')} value={null} readOnly onChange={unchanged} options={[]}
-      display={<span title={soon}><Badge dot="neutral">{t('prop.status.unset')}</Badge></span>} />,
-    <InlineProperty key="project" kind="select" label={t('prop.project')} value={null} readOnly onChange={unchanged} options={[]}
-      display={<span title={soon} className={css.dim}>{t('prop.empty')}</span>} />,
+    <InlineProperty key="status" kind="select" label={t('prop.status')} value={doc.status ?? null}
+      onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, status: next === '' || next === null ? null : next }) }}
+      options={[
+        { id: '', label: t('prop.status.unset') },
+        { id: 'draft', label: t('prop.status.draft') },
+        { id: 'active', label: t('prop.status.active') },
+        { id: 'archived', label: t('prop.status.archived') },
+      ]}
+      display={<Badge dot={doc.status === 'active' ? 'success' : doc.status === 'draft' ? 'warning' : 'neutral'}>{doc.status === undefined ? t('prop.status.unset') : t(`prop.status.${doc.status}`)}</Badge>} />,
+    <InlineProperty key="project" kind="text" label={t('prop.project')} value={doc.project ?? ''}
+      onChange={(next) => { const trimmed = next.trim(); void commands.run('setDocMeta', { id: doc.id, project: trimmed === '' ? null : trimmed }) }}
+      display={doc.project === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : <span>{doc.project}</span>} />,
     <PropertyRow key="agents" label={t('prop.agents')}>
       {doc.shares.length === 0 ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}>{doc.shares.map((share) => {
         const person = personOf(people, share.who)

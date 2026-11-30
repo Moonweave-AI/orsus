@@ -124,6 +124,43 @@ interface BubbleProps extends ThreadBodyProps {
   readonly mine: boolean
 }
 
+function renderRichMessage(text: string): JSX.Element {
+  const lines = text.split('\n')
+  return (
+    <div className={css.prose}>
+      {lines.map((line, index) => {
+        const step = /^\[step:([^\]]+)\]$/u.exec(line.trim())
+        if (step !== null) {
+          return <div key={index} className={css.tomb} style={{ textAlign: 'left', margin: '4px 0' }}>{step[1]}</div>
+        }
+        const handoff = /^\[handoff:([^:\]]+):([^\]]+)\]$/u.exec(line.trim())
+        if (handoff !== null) {
+          return (
+            <div key={index} className={css.strip} style={{ margin: '4px 0' }}>
+              <Badge v="outline">{handoff[1]}</Badge>
+              <span>{handoff[2]}</span>
+            </div>
+          )
+        }
+        const run = /^\[run:([^:\]]+):([^\]]+)\]$/u.exec(line.trim())
+        if (run !== null) {
+          return (
+            <div key={index} className={css.strip} style={{ margin: '4px 0' }}>
+              <Badge v="accent">{run[1]}</Badge>
+              <span>{run[2]}</span>
+            </div>
+          )
+        }
+        const file = /^\[file:([^\]]+)\]$/u.exec(line.trim())
+        if (file !== null) {
+          return <div key={index} style={{ margin: '4px 0' }}><Badge v="outline">{file[1]}</Badge></div>
+        }
+        return <p key={index}>{line}</p>
+      })}
+    </div>
+  )
+}
+
 function Bubble(props: BubbleProps) {
   const { t, dir, self, message, replies, mine, editing, onReact, onPin, onEdit, onSaveEdit } = props
   const { onCancelEdit, onDelete, onRestore, onThread } = props
@@ -158,7 +195,7 @@ function Bubble(props: BubbleProps) {
           <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(message.at)}</span>
           <MsgMarks t={t} dir={dir} message={message} />
         </div>
-        <div className={css.prose}><p>{message.text}</p></div>
+        {renderRichMessage(message.text)}
         {reactions}
         {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
       </div>

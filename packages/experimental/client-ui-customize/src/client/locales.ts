@@ -220,6 +220,8 @@ export const zh = {
   'deleteAutomationConfirm': '删除后将停止未来的计划和触发，历史运行记录也会移除。',
   'manual': '手动',
   'scheduled': '按计划',
+  'workspaceDefault': '工作区默认',
+  'workspaceDefaultDesc': '没有单独设置的智能体遵循这个自主程度。',
 } satisfies Record<string, string>
 
 /** Keys of the `customize` namespace. */
@@ -442,6 +444,8 @@ export const en = {
   'deleteAutomationConfirm': 'Future runs stop and the run history is removed.',
   'manual': 'Manual',
   'scheduled': 'Scheduled',
+  'workspaceDefault': 'Workspace default',
+  'workspaceDefaultDesc': 'Agents without an override follow this level.',
 } satisfies Record<CustomizeKey, string>
 
 /** Translator bound to the Customize namespace. */

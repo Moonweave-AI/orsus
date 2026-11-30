@@ -84,6 +84,18 @@ export const doc_trashSchema = z.object({
 /** Stored value of {@link doc_trashSchema}. */
 export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
+/** Lifecycle status and optional linked project of a doc page. */
+export const docMetaSchema = z.object({
+  pageId: z.string().min(1),
+  spaceId: z.string().min(1),
+  status: z.enum(['draft', 'active', 'archived']).optional(),
+  project: z.string().min(1).optional(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link docMetaSchema}. */
+export type DocMetaRow = z.infer<typeof docMetaSchema>
+
 /** One comment on a goal or a workspace-work task that does not live as a Space ledger page. */
 export const goalCommentSchema = z.object({
   id: z.string().min(1),
@@ -142,6 +154,7 @@ export const workspaceKnowledgeSpec = defineDomain({
     tab: domainTable<string, TabRecord>(tabSchema),
     notice: domainTable<string, NoticeRow>(noticeSchema),
     doc_trash: domainTable<string, DocTrashRow>(doc_trashSchema),
+    doc_meta: domainTable<string, DocMetaRow>(docMetaSchema),
     goal_comment: domainTable<string, GoalCommentRow>(goalCommentSchema),
     attachment: domainTable<string, AttachmentRow>(attachmentSchema),
     comment_anchor: domainTable<string, CommentAnchorRow>(commentAnchorSchema),

@@ -84,4 +84,14 @@ None, as this browser plugin registers no model-facing input.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Databases show an empty state because the Host has no database rows or views.
-- Cover, status, project, owner editing, and the other disabled features wait for Host support.
+- Cover and owner editing wait for Host support.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

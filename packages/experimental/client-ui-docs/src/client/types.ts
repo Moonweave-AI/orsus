@@ -16,6 +16,8 @@ export interface DocEntity extends EntityBase {
   readonly agent?: string
   readonly icon?: string
   readonly by?: string
+  readonly status?: 'draft' | 'active' | 'archived'
+  readonly project?: string
   readonly updated: number
   readonly mentions: { readonly tasks: readonly string[]; readonly files: readonly string[]; readonly docs: readonly string[] }
   readonly shares: readonly { readonly who: string; readonly role: 'view' | 'edit' }[]

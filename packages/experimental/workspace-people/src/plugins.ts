@@ -56,6 +56,7 @@ function bundleRow(bundle: BundleInfo): Row {
     tier: bundle.official ? 'official' : bundle.availability === 'installation' ? 'core' : 'workspace',
     installed,
     on: installed && bundle.enabled,
+    tools: [],
     ...bundle.version === undefined ? {} : { version: bundle.version },
   }
 }
@@ -91,6 +92,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       on: true,
       conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
       oauth: server.oauth,
+      tools: [],
       ...connNoteOf(expired?.note, server.state),
     }
   })

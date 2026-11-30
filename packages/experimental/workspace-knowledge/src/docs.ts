@@ -81,6 +81,7 @@ function referencesOf(ports: KnowledgePorts, actor: WorkspaceActor, only?: strin
 
 function entity(ports: KnowledgePorts, page: Page, order: number, refs: References, withBody: boolean): WorkspaceEntity {
   const trash = ports.domain.table('doc_trash').get(page.id)
+  const meta = ports.domain.table('doc_meta').get(page.id)
   const shares = ports.space.grantsFor(page.id).map(grant => ({
     who: grant.granteePrincipalId === '' ? grant.agentId : grant.granteePrincipalId,
     role: grant.level === 'edit' ? 'edit' as const : 'view' as const,
@@ -88,7 +89,7 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
   const head = withBody ? ports.space.listRevisions(page.id).find(revision => revision.id === page.headRevisionId) : undefined
   return {
     id: EntityId(page.id),
-    rev: docRev(page),
+    rev: Math.max(docRev(page), meta?.rev ?? 0),
     title: page.title,
     kind: docKind(page),
     parent: page.parentId,
@@ -96,6 +97,8 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
     order,
     fav: page.favorite,
     ...page.assigneeAgentId === null ? {} : { agent: page.assigneeAgentId },
+    ...meta?.status === undefined ? {} : { status: meta.status },
+    ...meta?.project === undefined ? {} : { project: meta.project },
     mentions: {
       tasks: [...refs.tasks.get(page.id) ?? []].toSorted(),
       files: fileReferencesOf(ports, page).filter((id) => {
@@ -414,6 +417,46 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         }
       },
     } satisfies ActionDefinition<z.infer<typeof idInput>, null>),
+    workspace.registerAction('setDocMeta', {
+      authority: 'routine',
+      input: z.object({
+        id: z.string().min(1),
+        status: z.enum(['draft', 'active', 'archived']).nullable().optional(),
+        project: z.string().min(1).nullable().optional(),
+      }),
+      plan(input, actor) {
+        const doc = ownDoc(ports, input.id, actor)
+        requireAction(ports, input.id, actor, 'write')
+        const prior = ports.domain.table('doc_meta').get(doc.id)
+        const nextStatus = input.status === undefined ? prior?.status : input.status ?? undefined
+        const nextProject = input.project === undefined ? prior?.project : input.project ?? undefined
+        const nextRev = Math.max(docRev(doc), prior?.rev ?? 0) + 1
+        return {
+          target: target(doc),
+          text: { key: 'doc.meta-updated', params: { title: doc.title } },
+          async apply() {
+            await ports.domain.transaction((tx) => {
+              tx.table('doc_meta').put(doc.id, {
+                pageId: doc.id,
+                spaceId: actor.spaceId,
+                rev: nextRev,
+                ...(nextStatus === undefined ? {} : { status: nextStatus }),
+                ...(nextProject === undefined ? {} : { project: nextProject }),
+              })
+            })
+            return { value: null, patches: [{ kind: DOC_KIND, id: EntityId(doc.id), rev: nextRev, op: 'put' as const }] }
+          },
+          inverse: () => ({
+            action: 'setDocMeta',
+            input: {
+              id: doc.id,
+              ...(input.status === undefined ? {} : { status: prior?.status ?? null }),
+              ...(input.project === undefined ? {} : { project: prior?.project ?? null }),
+            },
+          }),
+        }
+      },
+    }),
   ]
   return () => { for (const dispose of disposers) dispose() }
 }
