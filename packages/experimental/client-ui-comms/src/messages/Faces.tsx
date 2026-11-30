@@ -44,8 +44,9 @@ export function ConvFace({ group, dir, self, large }: ConvFaceProps) {
     const peer = dmPeer(group, self) ?? self
     return <PersonAvatar dir={dir} id={peer} size={large === true ? 40 : 32} state={state(peer)} />
   }
-  const first = group.members[0] ?? self
-  const second = group.members[1] ?? first
+  const others = group.members.filter(id => id !== self)
+  const first = others[0] ?? self
+  const second = others[1] ?? first
   return (
     <span className={large === true ? `${css.gt} ${css.gtLg}` : css.gt}>
       <PersonAvatar dir={dir} id={first} size={large === true ? 28 : 24} />

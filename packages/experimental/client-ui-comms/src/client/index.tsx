@@ -7,6 +7,7 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import '../kinds.ts'
 import { InboxHost } from '../inbox/InboxHost.tsx'
@@ -15,6 +16,10 @@ import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.t
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
+import { createSessionContainer } from '../session/container.ts'
+import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/locales.ts'
+import { SessionChrome } from '../session/SessionChrome.tsx'
+import '../session/translate.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -50,6 +55,9 @@ export function apply(ctx: ClientContext): void {
   const self = (): string => store.all('person').find(person => person.self)?.id ?? ''
   const messages = createMessagesContainer(store, self)
   const inbox = createInboxContainer(store)
+  ctx.effect(() => ctx.locale.register(SESSION_NS, { zh: sessionZh, en: sessionEn }), 'client-ui-comms: session dictionary')
+  const session = createSessionContainer(store)
+  const tSession = ctx.locale.bind(SESSION_NS)
   const tMessages = ctx.locale.bind(MESSAGES_NS)
   const tInbox = ctx.locale.bind(INBOX_NS)
   ctx.slots.inject('main', () => ctx.slots.register({
@@ -66,4 +74,9 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: INBOX_PANEL, order: 8, locale: INBOX_NS, label: () => tInbox('inbox'),
   }, InboxIcon))
+  // The popover renders only for a Session that a work session follows by its `sessionId`.
+  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'comms-session', order: -5, locale: SESSION_NS,
+    inject: () => ({ hooks: session.hooks, act: session.act, t: tSession }),
+  }, SessionChrome))
 }

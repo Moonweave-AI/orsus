@@ -6,7 +6,7 @@ import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } f
 /** Reactive sources the renderer binds to hooks of the panel host. */
 export type SessionHooks = {
   /** All work Sessions, with the load state of the kind. */
-  readonly sessions: Source<KindView<SessionEntity>>
+  readonly workSessions: Source<KindView<SessionEntity>>
   /** Checkpoints and branches. */
   readonly checkpoints: Source<readonly CheckpointEntity[]>
   /** Allowances in every status. */
@@ -33,7 +33,7 @@ export function createSessionContainer(store: WorkspaceStore): SessionContainer 
   for (const kind of ['session', 'checkpoint', 'allowance', 'person'] as const) void store.load(kind)
   return {
     hooks: {
-      sessions: store.selectKind('session'),
+      workSessions: store.selectKind('session'),
       checkpoints: store.selectList('checkpoint', () => true),
       allowances: store.selectList('allowance', () => true),
       people: store.selectList('person', () => true),
