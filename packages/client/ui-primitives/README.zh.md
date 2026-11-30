@@ -44,7 +44,7 @@ kind: "package-library"
 <a id="component-catalog"></a>
 ### 组件目录
 
-在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin。
+在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin，另有共享套件：Avatar、Bot、Input、Select、Switch、MenuItem、Dropdown、Menu、SelectMenu、Picker、TextField、NumberField、Tree、DecisionCard、AgentApproval、ResizablePane、SplitView、PageFrame、右侧面板与行内编辑器。套件文案来自带类型的 `lab.en` 与 `lab.zh` 词典，通过 `lab.LabCopyContext` 提供当前语言，并通过 `lab.LabToastContext` 与 `lab.LabThemeContext` 提供提示与智能体主题。
 
 | 导出 | 是什么 |
 |---|---|

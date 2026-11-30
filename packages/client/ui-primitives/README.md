@@ -44,7 +44,7 @@ Compose feature UI from these atoms whenever the web client needs a standard con
 <a id="component-catalog"></a>
 ### Component catalog
 
-Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy. The `lab` namespace (`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`) holds the design-lab controls: Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState, ErrorState, PageHeader and Spin.
+Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy. The `lab` namespace (`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`) holds the design-lab controls: Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState, ErrorState, PageHeader and Spin, plus the shared kit: Avatar, Bot, Input, Select, Switch, MenuItem, Dropdown, Menu, SelectMenu, Picker, TextField, NumberField, Tree, DecisionCard, AgentApproval, ResizablePane, SplitView, PageFrame, the right panel and the inline editors. Kit copy comes from the typed `lab.en` and `lab.zh` dictionaries; supply the active one through `lab.LabCopyContext`, and toasts and the agent theme through `lab.LabToastContext` and `lab.LabThemeContext`.
 
 | Export | What it is |
 |---|---|
