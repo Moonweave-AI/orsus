@@ -71,6 +71,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`watchdog`](watchdog/README.md) | Independent monitor and restricted Host control interface for liveness, stuck turns, repeated calls, and spend | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
+| [`client-ui-files`](client-ui-files/README.md) | Files page: editor groups, tabs, folder views, quick open, search, drafts, and the sidebar file tree | — |
 | [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Work counts of one member: pending decisions, due tasks, running agents, and goal progress | `ctx.workMetrics` |

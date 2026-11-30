@@ -225,8 +225,8 @@
 .fl-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 /* sidebar section */
-.sec { display: flex; flex-direction: column; padding: 0 var(--dsw-space-2); }
-.sec-h { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 6px; }
+.sec { display: flex; flex-direction: column; }
+.sec-h { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 4px 0 2px; }
 .sec-t { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); cursor: pointer; }
 .sec-t:hover { color: var(--dsw-text-1); }
 .sec-chev { display: inline-grid; place-items: center; transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out); } .sec-chev[data-open='true'] { transform: rotate(90deg); }

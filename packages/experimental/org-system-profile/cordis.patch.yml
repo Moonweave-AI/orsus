@@ -197,6 +197,9 @@
     - id: client-ui-resident
       name: '@moonweaveai/dsh-experimental-client-ui-resident'
 
+    - id: client-ui-files
+      name: '@moonweaveai/dsh-experimental-client-ui-files'
+
     - id: client-ui-space-chat
       name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
 

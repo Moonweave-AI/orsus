@@ -1,6 +1,7 @@
 /** Sidebar section of the Files page: a header with a new-file button and the file tree. */
 
 import { ChevronRight, FilePlus2 } from 'lucide-react'
+import { useEffect } from 'react'
 import { k } from './cx.ts'
 import { FilesExplorer } from './Explorer.tsx'
 import { Collapse, IconButton, I } from './kit.ts'
@@ -21,6 +22,8 @@ function Section({ wide }: { wide: boolean }) {
   const { t } = runtime()
   const [open, setOpen] = useSidebarOpen()
   const [, setDirs] = useOpenDirs()
+  const { ws } = runtime()
+  useEffect(() => { void ws.load('file') }, [ws])
   if (!wide) return null
   return (
     <section className={k('sec')} aria-label={t('files')}>

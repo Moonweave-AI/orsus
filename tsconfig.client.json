@@ -118,6 +118,7 @@
     { "path": "./packages/client/ui-subagent" },
     { "path": "./packages/experimental/client-ui-agent-team" },
     { "path": "./packages/experimental/client-ui-resident" },
+    { "path": "./packages/experimental/client-ui-files" },
     { "path": "./packages/experimental/client-ui-home-inbox/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-goals-dashboards/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-org/tsconfig.client.json" },

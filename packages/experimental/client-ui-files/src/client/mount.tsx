@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import type {} from '@moonweaveai/dsh-experimental-workspace-domain/remote'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import { en, NS, zh, type FilesKey } from './locales.ts'
 import { FilesPage } from './FilesPage.tsx'
 import { FilesSidebar } from './FilesSidebar.tsx'
@@ -28,7 +28,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const FILES_PANEL_ID = 'space-files' as MainPanelId
 
 /** Browser services the page requires. */
-export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'remote.workspace']
+export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'remote', 'remote.workspace']
 
 /**
  * Register the dictionaries, the Files panel, its sidebar section, and the toast stack, and bind the runtime they read.
@@ -41,7 +41,7 @@ export function registerFiles(ctx: Context): void {
     const unbind = bindRuntime({
       ws: ctx.workspaceStore,
       readBody: async (id) => {
-        const result = await ctx.remote.workspace.get({ kind: 'file', id: EntityId(id) })
+        const result = await ctx.remote.workspace.get({ kind: 'file', id: id as EntityId })
         const body = result.ok ? result.value?.body : undefined
         return typeof body === 'string' ? body : undefined
       },
