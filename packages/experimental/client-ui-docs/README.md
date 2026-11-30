@@ -24,11 +24,13 @@ This browser plugin serves the Docs main panel over the workspace store's `doc` 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the `/client` entry in a Web composition that has slots, locale, layout, breadcrumbs, the workspace store, and Space members. It registers the `docs` main panel, its top-bar actions, its breadcrumbs, and `uiSpaceDocsOpener`. With that service present, opening a page from the Space tree shows documents in this panel; other pages stay in the Space panel.
+Mount the `/client` entry in a Web composition that has slots, locale, layout, breadcrumbs, the workspace store, and Space members. It registers the `docs` main panel, its top-bar actions, its breadcrumbs, and `uiSpaceDocsOpener`. With that service present, opening a page from the Space tree shows documents in this panel; other pages stay in the Space panel. When the Space panel provides `uiSpaceShowPage`, the tree highlights the open document.
 
 ### Pages and saving
 
-The body is stored as Markdown and edited as blocks. Typing is written once after a 700 ms pause with the revision the page last read. If the Host refuses the revision, the page shows a conflict bar; Reload reads the Host's text. While the change stream is down the page shows an offline bar.
+The body is stored as Markdown and edited as blocks. Typing is written once after a 700 ms pause with the revision the page last read. If the Host refuses the revision, the page shows a conflict bar; Reload reads the Host's text. While the change stream is down the page shows an offline bar. The top bar shows `Saved` at rest, then the comments button, Share, and the page menu, ahead of the Ask launcher. The breadcrumb path starts with `Space`, followed by the page's ancestors.
+
+A paragraph with `[text](dsh-file:<id>)`, `[name](mention:<principal id>)`, `[title](page:<id>)`, or `[text](https://…)` links is shown read-only with file chips, mention chips, doc links, and external links. `> [!note] text` is a callout and consecutive `|` lines are a read-only table; both are written back unchanged.
 
 ### Comments
 
@@ -38,7 +40,7 @@ Selecting text in the editor sets the anchor of the next comment. Comments keep 
 
 Share lists people and agents with access and sets view or edit. Move cannot choose the page or its own sub-pages. Delete lists the sub-pages and linking pages first. Trash restores a page, or permanently deletes one or all after a confirmation.
 
-Cover, status, project, owner, templates other than a blank page and a database, history, import and export, public link, general access, inheritance, database views, and tables stay visible and disabled with the reason.
+Cover, status, project, owner, templates other than a blank page and a database, history, import and export, public link, general access, inheritance, database views stay visible and disabled with the reason.
 
 -----
 

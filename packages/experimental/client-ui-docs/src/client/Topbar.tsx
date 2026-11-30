@@ -44,8 +44,7 @@ export function DocsTopbar({ t, commands, useModel, usePanel }: DocsTopbarProps)
       {isDb ? null : <IconButton icon={IconMessagesOutlineRegular} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
       <Button v="secondary" size="sm" icon={IconShareOutlineRegular} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
       <Menu align="end" label={t('menu.label')}
-        trigger={p => <button ref={p.ref} type="button" className="btn" data-v="ghost" data-size="sm" aria-label={t('menu.more')} aria-haspopup="menu" aria-expanded={p.open} onClick={p.onClick}>
-          <lab.I icon={IconEllipsisOutlineRegular} /></button>}
+        trigger={p => <IconButton ref={p.ref} icon={IconEllipsisOutlineRegular} label={t('menu.more')} aria-expanded={p.open} onClick={p.onClick} />}
         items={[
           fullWidthEntry(node.id, fullWidth.full, t('menu.fullWidth')), { type: 'sep' },
           { id: 'new', label: t('menu.new'), onSelect: () => { commands.openDialog('templates') } },

@@ -73,8 +73,9 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
     commands.edit(doc.id, blocks)
     void commands.reanchor(doc.id, blocks)
   }
+  /** The editor calls this only for the `rich` and `table` types this page produces. */
   const special = (block: { readonly type: string; readonly text: string }): ReactNode =>
-    block.type === 'rich' ? <RichParagraph text={block.text} people={people} onOpen={onOpen} /> : block.type === 'table' ? <TableBlock text={block.text} /> : null
+    block.type === 'table' ? <TableBlock text={block.text} /> : <RichParagraph text={block.text} people={people} onOpen={onOpen} />
   const rows: readonly ReactNode[] = [
     <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={doc.by === undefined ? [] : [doc.by]} readOnly onChange={unchanged}
       options={people.filter(person => person.kind === 'human').map(person => ({ id: person.id, label: person.name, art: <Avatar name={person.name} size={16} /> }))}

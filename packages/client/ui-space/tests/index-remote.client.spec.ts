@@ -317,6 +317,16 @@ test('rejects an opened page that never appears and stale picker navigation', as
   expect((await settled).map(item => item.status)).toEqual(['rejected', 'rejected'])
 }, 90_000)
 
+test('marks the page another panel shows without switching the main panel', async ({ mock, start }) => {
+  const f = await fixture(mock)
+  const client = await start()
+  const { screen } = await ready(client, f.space.id)
+  const select = vi.spyOn(client.ctx.layout, 'selectPanel')
+  client.ctx.uiSpaceShowPage(f.page.page.id)
+  await vi.waitFor(() => { expect(screen()).toMatchObject({ pageId: f.page.page.id, surface: 'page' }) })
+  expect(select).not.toHaveBeenCalled()
+}, 90_000)
+
 test('hands a page to the Docs panel when it opens the page and keeps it in the Space panel otherwise', async ({ mock, start }) => {
   const f = await fixture(mock)
   const client = await start()

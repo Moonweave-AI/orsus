@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newBlockId, parseBlocks, serializeBlocks } from '../src/client/markdown.ts'
+import { newBlockId, parseBlocks, parseInline, parseTable, serializeBlocks } from '../src/client/markdown.ts'
 import { backlinksOf, buildTree, flatten } from '../src/client/tree.ts'
 import type { DocEntity } from '../src/client/types.ts'
 
@@ -21,9 +21,29 @@ describe('markdown blocks', () => {
   it('round trips text', () => {
     expect(serializeBlocks(parseBlocks(source))).toBe(source.replace('\n\n', '\n'))
   })
-  it('writes callouts as quotes and an empty page as nothing', () => {
-    expect(serializeBlocks([{ id: 'a', type: 'callout', text: 'x' }, { id: 'b', type: 'toggle', text: 'y' }])).toBe('> x\ny\n')
+  it('writes callouts as note quotes and an empty page as nothing', () => {
+    expect(serializeBlocks([{ id: 'a', type: 'callout', text: 'x' }, { id: 'b', type: 'toggle', text: 'y' }])).toBe('> [!note] x\ny\n')
     expect(serializeBlocks([])).toBe('')
+  })
+  it('reads callouts, tables, and linked paragraphs and writes them back unchanged', () => {
+    const rich = '[Atlas](mention:atlas) and [plan](page:p1) and [file.md](dsh-file:f1)'
+    const markdown = `> [!note] Heads up\n> plain quote\n| A | B |\n| --- | --- |\n| 1 | 2 |\n${rich}\nno link here\n`
+    const blocks = parseBlocks(markdown)
+    expect(blocks.map(b => b.type)).toEqual(['callout', 'quote', 'table', 'rich', 'p'])
+    expect(blocks[0]?.text).toBe('Heads up')
+    expect(blocks[2]?.text).toBe('| A | B |\n| --- | --- |\n| 1 | 2 |')
+    expect(serializeBlocks(blocks)).toBe(markdown)
+  })
+  it('splits a paragraph into text and typed references', () => {
+    expect(parseInline('a [Atlas](mention:atlas) b [n](page:p1) [f.md](dsh-file:f1) [w](https://x.test) c')).toEqual([
+      { kind: 'text', text: 'a ' }, { kind: 'mention', label: 'Atlas', target: 'atlas' }, { kind: 'text', text: ' b ' },
+      { kind: 'doc', label: 'n', target: 'p1' }, { kind: 'text', text: ' ' }, { kind: 'file', label: 'f.md', target: 'f1' },
+      { kind: 'text', text: ' ' }, { kind: 'link', label: 'w', target: 'https://x.test' }, { kind: 'text', text: ' c' },
+    ])
+    expect(parseInline('plain')).toEqual([{ kind: 'text', text: 'plain' }])
+  })
+  it('splits a table into cells without its separator row', () => {
+    expect(parseTable('| A | B |\n|---|:--:|\n| 1 | 2 |')).toEqual([['A', 'B'], ['1', '2']])
   })
   it('creates distinct ids', () => {
     expect(newBlockId()).not.toBe(newBlockId())

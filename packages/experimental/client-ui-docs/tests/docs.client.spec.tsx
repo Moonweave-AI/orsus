@@ -198,6 +198,27 @@ describe('comments', () => {
   })
 })
 
+describe('rich body', () => {
+  it('renders links as chips, doc links, external links, callouts, and tables from the Markdown body', async () => {
+    const body = ['Hi [Scout](mention:agent-scout) and [@Ana](mention:ana) and [Ghost](mention:ghost) and [](mention:nobody).',
+      'See [notes](page:notes), [f.md](dsh-file:f1) and [site](https://x.test).', '> [!note] Careful', '| A | B |', '| --- | --- |', '| 1 | 2 |'].join('\n')
+    const s = setup([doc('plan', { by: 'ana', body }), doc('notes', { parent: 'plan' })])
+    mount(s)
+    await screen.findByLabelText('plan')
+    expect(screen.getByText('Scout')).toBeTruthy()
+    expect(screen.getAllByText('Ana').length).toBeGreaterThan(1)
+    expect(screen.getByText('Ghost')).toBeTruthy()
+    expect(screen.getByText('nobody')).toBeTruthy()
+    expect(screen.getByText('f.md').getAttribute('title')).toBe('f1')
+    expect(screen.getByText('site').closest('a')?.getAttribute('href')).toBe('https://x.test')
+    expect(screen.getByText('Careful')).toBeTruthy()
+    expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['A', 'B'])
+    expect(screen.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['1', '2'])
+    fireEvent.click(screen.getByText('notes'))
+    expect(s.controller.ui.getSnapshot().docId).toBe('notes')
+  })
+})
+
 describe('top bar', () => {
   it('shows save state, opens comments and share, and runs every menu entry', async () => {
     const s = setup()
