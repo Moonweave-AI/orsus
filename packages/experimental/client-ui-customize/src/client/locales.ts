@@ -175,6 +175,8 @@ export const zh = {
   'openPage': '打开页面',
   'removeAction': '移除',
   'allSources': '全部来源',
+  'agentsBlurb': '智能体的自主程度，以及当前生效的允许。',
+  'credentialsBlurb': '智能体和插件只持有凭据的引用名，密钥不会进入模型或日志。',
   'createdByName': '创建者 {name}',
 } satisfies Record<string, string>
 
@@ -353,6 +355,8 @@ export const en = {
   'openPage': 'Open page',
   'removeAction': 'Remove',
   'allSources': 'All sources',
+  'agentsBlurb': 'How much agents may do on their own, and the allowances that are active now.',
+  'credentialsBlurb': 'Agents and plugins hold only the reference name of a credential; the secret never reaches a model or a log.',
   'createdByName': 'Created by {name}',
 } satisfies Record<CustomizeKey, string>
 

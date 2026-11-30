@@ -134,6 +134,7 @@ export function AgentsSettings({ t, useModel, commands }: SettingsProps): ReactN
   const report = useReport(t)
   return (
     <>
+      <p className={css.blurb}>{t('agentsBlurb')}</p>
       <Frame t={t} model={model} commands={commands}>
         <AgentsSection t={t} model={model} onAutonomy={(agent, autonomy) => { report.run(commands.setAutonomy(agent, autonomy), t('updated')) }} onRevoke={(id) => { report.run(commands.revokeAllowance(id), t('revoked')) }} />
       </Frame>
@@ -154,6 +155,7 @@ export function CredentialsSettings({ t, useModel, commands }: SettingsProps): R
   const { run } = report
   return (
     <>
+      <p className={css.blurb}>{t('credentialsBlurb')}</p>
       <Frame t={t} model={model} commands={commands}>
         <CredentialsSection t={t} model={model} onAdd={() => { setDialog({ kind: 'add' }) }} onRotate={(id) => { run(commands.rotateCredential(id), t('rotated')) }} onDelete={(credential) => { setDialog({ kind: 'delete', credential }) }} />
       </Frame>

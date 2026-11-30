@@ -26,3 +26,4 @@
 .cons { margin: 0; padding-left: 18px; font-size: var(--dsw-font-size-13); line-height: 22px; color: var(--dsw-text-2); }
 .cons li[data-v='danger'] { color: var(--dsx-danger); }
 .skeleton { display: flex; flex-direction: column; gap: 8px; }
+.blurb { margin: 0 0 20px; max-width: 520px; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-20); color: var(--dsw-text-3); }

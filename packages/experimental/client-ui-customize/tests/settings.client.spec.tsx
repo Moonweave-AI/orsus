@@ -9,13 +9,15 @@ import type { Outcome } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
 import { AgentsSettings, CredentialsSettings } from '../src/client/Settings.tsx'
 import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
 
 afterEach(cleanup)
 const t = makeTranslate(en)
 
-const credential = (patch: Partial<CredentialEntity> = {}): CredentialEntity => ({ id: 'c1', rev: 1, name: 'cred:github-pat', provider: 'GitHub', usedBy: ['web'], rotatedAt: Date.UTC(2026, 10, 3), by: 'u', ...patch })
-const allowance = (patch: Partial<AllowanceEntity> = {}): AllowanceEntity => ({ id: 'g1', rev: 1, agent: 'a1', capability: 'run-code', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600000, status: 'active', uses: 0, ...patch })
+type Patch<T> = Partial<Omit<T, 'id'>> & { readonly id?: string }
+const credential = ({ id = 'c1', ...patch }: Patch<CredentialEntity> = {}): CredentialEntity => ({ id: EntityId(id), rev: 1, name: 'cred:github-pat', provider: 'GitHub', usedBy: ['web'], rotatedAt: Date.UTC(2026, 10, 3), by: 'u', ...patch })
+const allowance = ({ id = 'g1', ...patch }: Patch<AllowanceEntity> = {}): AllowanceEntity => ({ id: EntityId(id), rev: 1, agent: 'a1', capability: 'run-code', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600000, status: 'active', uses: 0, ...patch })
 const model = (patch: Partial<SettingsModel> = {}): SettingsModel => ({
   status: 'ready', online: true, credentials: [credential(), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })], allowances: [allowance(), allowance({ id: 'g2', scope: 'session', expiresAt: undefined })],
   agents: [{ id: 'a1', name: 'Atlas', autonomy: null }, { id: 'a2', name: 'Quill', autonomy: 'full' }], plugins: new Map([['web', 'Web search']]), ...patch,
@@ -101,7 +103,7 @@ describe('Settings page', () => {
 })
 
 describe('SettingsController', () => {
-  const view = (status: string, items: readonly Record<string, unknown>[] = []) => ({ status, refreshing: false, items, byId: new Map() })
+  const view = (status: string, items: readonly object[] = []) => ({ status, refreshing: false, items, byId: new Map() })
   function fake(views: Record<string, ReturnType<typeof view>>) {
     const listeners = new Set<() => void>()
     const act = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: 'x', id: 'a', patches: [] }))

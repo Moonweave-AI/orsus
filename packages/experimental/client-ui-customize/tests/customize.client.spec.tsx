@@ -8,13 +8,15 @@ import type { CustomizeController, CustomizeModel, Outcome } from '../src/client
 import { Customize } from '../src/client/Customize.tsx'
 import { PluginPage } from '../src/client/PluginPage.tsx'
 import { en } from '../src/client/locales.ts'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { PluginEntity, SkillEntity } from '../src/client/types.ts'
 
 afterEach(cleanup)
 const t = makeTranslate(en)
 
-const plugin = (patch: Partial<PluginEntity> = {}): PluginEntity => ({ id: 'web', rev: 1, kind: 'plugin', name: 'Web search', desc: 'Search the web', tier: 'official', installed: true, on: true, version: '1.0.0', agents: ['a1'], ...patch })
-const skill = (patch: Partial<SkillEntity> = {}): SkillEntity => ({ id: 's1', rev: 1, name: ['发布说明', 'release-notes'], desc: ['说明', 'Write release notes'], body: 'Step one', scope: 'space', on: true, agents: ['a1'], updatedAt: 1, by: 'u', ...patch })
+type Patch<T> = Partial<Omit<T, 'id'>> & { readonly id?: string }
+const plugin = ({ id = 'web', ...patch }: Patch<PluginEntity> = {}): PluginEntity => ({ id: EntityId(id), rev: 1, kind: 'plugin', name: 'Web search', desc: 'Search the web', tier: 'official', installed: true, on: true, version: '1.0.0', agents: ['a1'], ...patch })
+const skill = ({ id = 's1', ...patch }: Patch<SkillEntity> = {}): SkillEntity => ({ id: EntityId(id), rev: 1, name: ['发布说明', 'release-notes'], desc: ['说明', 'Write release notes'], body: 'Step one', scope: 'space', on: true, agents: ['a1'], updatedAt: 1, by: 'u', ...patch })
 const model = (patch: Partial<CustomizeModel> = {}): CustomizeModel => ({
   status: 'ready', online: true, trashed: [], agents: [{ id: 'a1', name: 'Atlas' }, { id: 'a2', name: 'Quill' }],
   plugins: [plugin(), plugin({ id: 'loop', name: 'Agent loop', tier: 'core' }), plugin({ id: 'rel', name: 'Release helper', tier: 'workspace', on: false, agents: [] }), plugin({ id: 'arxiv', name: 'arXiv', installed: false, on: false })],
