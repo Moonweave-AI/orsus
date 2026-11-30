@@ -1481,7 +1481,7 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
 - `inject`: `...homeInject` · `storageDomain`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:32`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:31`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home tunables plus the two date property ids the planner writes. */
@@ -1573,39 +1573,6 @@ export interface OrganizationAccessConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
-<a id="moonweaveaidsh-experimental-client-ui-space-chat"></a>
-
-## `@moonweaveai/dsh-experimental-client-ui-space-chat`
-
-- `source`: [`packages/experimental/client-ui-space-chat/src/index.ts:21`](../packages/experimental/client-ui-space-chat/src/index.ts)
-
-```ts config-catalog
-/** Chat page tunables. */
-export type PluginConfig = SpaceChatControllerConfig
-
-/** Plugin configuration after defaults are applied. */
-export interface SpaceChatControllerConfig {
-  /** Chat page tunables. */
-  readonly spaceChat: SpaceChatClientConfig
-}
-
-/** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
-export interface SpaceChatClientConfig {
-  /** Most recent messages returned with one timeline. */
-  messageLimit: number
-  /** Longest message text, and longest freeze reason, in UTF-16 code units. */
-  contentMaxChars: number
-  /** Most recent messages quoted into a work Session started from a whole conversation. */
-  workContextMessages: number
-  /** Most quoted message text in one work Session draft, in UTF-16 code units. */
-  workContextMaxChars: number
-  /** Milliseconds between reads of the agent activity projection while an agent works in the open conversation. */
-  agentStepPollMs: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
 <a id="moonweaveaidsh-experimental-client-ui-space-views"></a>
@@ -6075,6 +6042,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
+| `@moonweaveai/dsh-experimental-client-ui-comms` | — | [`packages/experimental/client-ui-comms/src/index.ts`](../packages/experimental/client-ui-comms/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |

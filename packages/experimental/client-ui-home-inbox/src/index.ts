@@ -6,7 +6,6 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { Config as homeConfig, HomeController, inject as homeInject, type HomeControllerConfig } from './home/controller.ts'
-import { InboxController } from './inbox/controller.ts'
 import { registerScheduleReminderPolicy } from './inbox/reminder-policy.ts'
 import { plannerConfig, PlannerController, type PlannerConfig } from './planner/controller.ts'
 
@@ -39,9 +38,9 @@ export const Config = z.intersect([homeConfig, plannerConfig])
 
 /**
  * Mount the controllers of this package. Each page owns one controller and one Remote namespace.
- * Home owns `home`, Inbox owns `inbox`, and Planner owns `planner`.
+ * Home owns `home` and Planner owns `planner`.
  * @param ctx - Host context.
- * @param config - validated plugin configuration. Inbox reads `home.inboxScanLimit`. Planner reads `planner` and `home.ledgerReadLimit`.
+ * @param config - validated plugin configuration. Planner reads `planner` and `home.ledgerReadLimit`.
  */
 export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
   const blocks = await ctx.storageDomain.open(plannerBlockDomain)
@@ -49,7 +48,6 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
   catch (error) { await blocks.close(); throw error }
   ctx.effect(() => () => blocks.close(), 'planner block storage')
   ctx.plugin(HomeController, { ...config, blocks })
-  ctx.plugin(InboxController, config)
   registerScheduleReminderPolicy(ctx)
   ctx.plugin(PlannerController, { ...config, blocks })
   ctx.inject(['tools'], (child) => { registerPlannerProposalTool(child, blocks) })

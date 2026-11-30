@@ -4,15 +4,13 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox'
-import type {} from '@moonweaveai/dsh-experimental-space-chat'
-import { spacePeerProofHeader } from '../../../packages/experimental/space-peer-auth/src/protocol.ts'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
 const packages = [
   'resident', 'duty', 'human-inbox', 'space-peer-auth', 'client-ui-home-inbox',
-  'org', 'agent-bus', 'space-chat', 'client-ui-space-chat',
+  'org', 'agent-bus', 'space-chat',
   'workforce', 'objectives', 'automations', 'client-ui-goals-dashboards',
 ]
 
@@ -31,7 +29,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
     await scaffold.ctx.plugin(duty, duty.Config({ triageModel: 'cantilune-official/cantilune-v4-flash' }))
     await scaffold.ctx.loader.await()
 
-    const { humanInbox, spaceRegistry, spaceChat } = scaffold.ctx
+    const { humanInbox, spaceRegistry } = scaffold.ctx
     const shotFolder = process.env['DSH_ALIGNMENT_SCREENSHOTS']
     const screenshot = async (page: Awaited<ReturnType<typeof newEnglishPage>>, name: string) => {
       if (shotFolder !== undefined) await page.screenshot({ path: join(shotFolder, `daily-${name}-product.png`) })
@@ -50,13 +48,9 @@ it('opens organization panels and sends decisions as the signed-in Space member'
     const { principalId } = await spaceRegistry.inviteMember(space.id, 'owner', name, 'member', password)
     const collaborator = await spaceRegistry.inviteMember(space.id, 'owner', 'Product teammate', 'member', password)
     const sender = { kind: 'human', principal: collaborator.principalId } as const
-    const viewer = { kind: 'human', principal: principalId } as const
-    const channel = await spaceChat.createChannel({ scope: { kind: 'group', ref: 'Product planning' }, members: [sender, viewer] })
-    const firstMessage = await spaceChat.postMessage(sender, { channelId: channel.id, content: 'The rollout checklist is ready for review. Can you confirm the milestones for tomorrow?' })
-    await spaceChat.postMessage(viewer, { channelId: channel.id, content: 'I reviewed the scope. I’ll confirm the final timing after the planning meeting.' })
     const otherSpace = await spaceRegistry.createSpace('Unrelated organization')
     const other = await spaceRegistry.inviteMember(otherSpace.id, 'owner', 'Other reviewer', 'member', password)
-    const hiddenDraft = await humanInbox.post({
+    await humanInbox.post({
       kind: 'draft', from: { kind: 'human', principal: 'owner' }, to: [other.principalId],
       section: 'review', title: 'Private to another member', body: 'This content belongs to the other mailbox.',
       basis: {},
@@ -83,72 +77,8 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       const panels = page.getByRole('navigation', { name: 'Global panels', exact: true })
       const inbox = panels.getByRole('button', { name: 'Inbox', exact: true })
       await inbox.waitFor({ state: 'visible', timeout: 30_000 })
-      const denied = await scaffold.hostFetch('/api/inbox/list', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ type: 'client-request', rpcId: 'unbound-list', method: 'inbox/list', payload: { args: {} } }),
-      })
-      expect(denied.status).toBe(401)
-      await inbox.click()
-      await page.getByText('Sign in as a Space member first.', { exact: true }).waitFor()
-      expect(humanInbox.get(draft.id)?.state).toBe('open')
       await signInSpaceMember(page, { space: space.title, name, password, bindPeer: true })
-
-      const [memberList] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === '/api/inbox/list'),
-        inbox.click(),
-      ])
-      expect(memberList.status()).toBe(200)
-      const proof = await memberList.request().headerValue(spacePeerProofHeader)
-      if (proof === null) throw new Error('The member list request carried no scoped peer proof')
-      const guessed = await scaffold.hostFetch('/api/inbox/decide', {
-        method: 'POST', headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
-        body: JSON.stringify({
-          type: 'client-request', rpcId: 'guessed-decision', method: 'inbox/decide',
-          payload: { args: { request: { ids: [hiddenDraft.id, 'missing-draft'], decision: 'approved' } } },
-        }),
-      })
-      expect(guessed.status).toBe(200)
-      expect(await guessed.json()).toMatchObject({
-        result: { ok: true, value: {
-          settled: [], failed: [{ id: hiddenDraft.id, code: 'not-found' }, { id: 'missing-draft', code: 'not-found' }],
-        } },
-      })
-      for (const [endpoint, request] of [
-        ['inbox/setLater', { ids: [hiddenDraft.id], later: true }],
-        ['inbox/reply', { id: hiddenDraft.id, body: 'This reply has no authorization.' }],
-      ] as const) {
-        const guessed = await scaffold.hostFetch('/api/' + endpoint, {
-          method: 'POST', headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
-          body: JSON.stringify({ type: 'client-request', rpcId: 'guessed-inbox-item', method: endpoint, payload: { args: { request } } }),
-        })
-        expect(guessed.status).toBe(200)
-        expect(await guessed.json()).toMatchObject({
-          result: { ok: true, value: { settled: [], failed: [{ id: hiddenDraft.id, code: 'not-found' }] } },
-        })
-      }
-      expect(humanInbox.get(hiddenDraft.id)?.state).toBe('open')
-      expect(await page.getByText(hiddenDraft.title, { exact: true }).count()).toBe(0)
-      const draftRow = page.getByRole('button', { name: /^Approve review, from /u })
-      await draftRow.click()
-      await page.getByRole('heading', { name: draft.title }).waitFor()
-      await screenshot(page, 'inbox')
-      await page.getByRole('button', { name: 'Later', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'In an hour', exact: true }).click()
-      const moved = page.getByRole('alert').filter({ hasText: /^Moved to Later\./u })
-      await moved.waitFor()
-      const snoozed = humanInbox.get(draft.id)
-      expect(snoozed).toMatchObject({ state: 'open', snoozedFor: [{ principal: principalId }] })
-      expect(snoozed?.snoozedFor?.[0]?.until).toBeGreaterThan(Date.now())
-      await moved.getByRole('button', { name: 'Undo', exact: true }).click()
-      await expect.poll(() => humanInbox.get(draft.id)?.snoozedFor).toEqual([])
-      await draftRow.click()
-      await page.getByRole('heading', { name: draft.title }).waitFor()
-      await page.getByRole('textbox', { name: 'Reply to sender' }).fill('The milestones are ready for review.')
-      await page.getByRole('button', { name: 'Send reply', exact: true }).click()
-      await page.getByText('Reply sent.', { exact: true }).waitFor()
-      expect(humanInbox.list(collaborator.principalId, undefined, { limit: 10 }).items).toEqual([
-        expect.objectContaining({ body: 'The milestones are ready for review.', from: viewer }),
-      ])
+      expect(humanInbox.get(draft.id)?.state).toBe('open')
       const home = panels.getByRole('button', { name: 'Home', exact: true })
       await home.click()
       await page.getByRole('button', { name: 'Hide checklist', exact: true }).click()
@@ -159,13 +89,8 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       const needsYou = page.getByRole('region', { name: 'Needs you', exact: true })
       await needsYou.getByRole('heading', { name: 'Needs you', exact: true }).click()
       await screenshot(page, 'home')
-      await page.getByRole('button', { name: 'View details for Approve review', exact: true }).click()
-      await page.getByRole('heading', { name: draft.title, exact: true }).waitFor()
-      await home.click()
       await needsYou.getByRole('button', { name: 'Approve', exact: true }).click()
       await expect.poll(() => humanInbox.get(draft.id)?.state).toBe('approved')
-      await inbox.click()
-      await page.getByRole('tab', { name: /^Done\s*1$/ }).waitFor()
       for (const [panel, body] of [
         ['Home', 'Nothing needs you right now'],
         ['Planner', 'No unscheduled tasks.'],
@@ -175,25 +100,6 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       }
       await expect.poll(() => page.locator('[data-mode="week"] [data-hour="8"]').count()).toBe(7)
       await screenshot(page, 'planner')
-      await panels.getByRole('button', { name: 'Messages', exact: true }).click()
-      await page.getByText('The rollout checklist is ready for review.', { exact: false }).waitFor()
-      await screenshot(page, 'chat')
-      await page.getByRole('listitem').filter({ hasText: 'The rollout checklist is ready for review.' })
-        .getByRole('button', { name: 'Reply', exact: true }).click()
-      const composer = page.getByRole('textbox', { name: 'Message', exact: true })
-      await composer.fill('The schedule is confirmed.')
-      await page.getByRole('button', { name: 'Send', exact: true }).click()
-      await page.getByRole('log').getByText('The schedule is confirmed.', { exact: true }).waitFor()
-      await expect.poll(() => spaceChat.messages(channel.id, viewer)
-        .find(message => message.content === 'The schedule is confirmed.')?.refs)
-        .toEqual([{ kind: 'message', id: firstMessage.message.id }])
-      await inbox.click()
-      await page.getByRole('tab', { name: /^All/ }).click()
-      const privateNote = page.getByRole('button', { name: /^Private member note, from/ })
-      await privateNote.waitFor()
-      await spaceRegistry.removeMember(space.id, 'owner', principalId)
-      await privateNote.waitFor({ state: 'detached' })
-      await page.getByText('Sign in as a Space member first.', { exact: true }).waitFor()
       expect(tripwire.pageErrors).toEqual([])
     } finally {
       await browser.close()

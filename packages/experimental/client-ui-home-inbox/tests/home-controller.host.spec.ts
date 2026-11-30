@@ -9,7 +9,6 @@ import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import * as plugin from '../src/index.ts'
-import { InboxController } from '../src/inbox/controller.ts'
 import { plannerBlockDomain } from '../src/planner/block-storage.ts'
 import { apply as mountPreferences } from '@moonweaveai/dsh-member-preferences'
 import { Config, HomeController, type HomeControllerConfigInput } from '../src/home/controller.ts'
@@ -651,7 +650,6 @@ describe('plugin', () => {
     await mountMemoryStorageDomain(root)
     await root.plugin(plugin, Config({}))
     expect(root.get('home')).toBeInstanceOf(HomeController)
-    expect(root.get('inbox')).toBeInstanceOf(InboxController)
   })
 })
 

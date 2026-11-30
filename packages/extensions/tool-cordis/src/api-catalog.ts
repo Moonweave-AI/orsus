@@ -12327,6 +12327,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChatHandoff {\n    readonly threadId: string;\n    readonly from: ResidentId;\n    readonly to: ResidentId;\n    readonly state: ChatHandoffState;\n    readonly hops: number;\n}',
   },
   {
+    name: 'ChatHandoffState',
+    declaration: 'export type ChatHandoffState = \'asking\' | \'needs-you\' | \'working\' | \'done\' | \'capped\' | \'stopped\';',
+  },
+  {
     name: 'ChatMessage',
     declaration: 'export interface ChatMessage {\n    readonly runs?: readonly Pick<ChatDelivered, \'resident\' | \'sessionId\' | \'via\'>[] | undefined;\n    readonly id: ChatMessageId;\n    readonly channelId: ChannelId;\n    readonly author: MemberRef;\n    readonly content: string;\n    readonly refs: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[] | undefined;\n    readonly attachments?: readonly ChatAttachment[] | undefined;\n    readonly envelopeId?: EnvelopeId | undefined;\n    readonly createdAt: number;\n    readonly editedAt?: number | undefined;\n    readonly edits?: readonly ChatEdit[] | undefined;\n    readonly route?: readonly ResidentId[] | undefined;\n    readonly reactions?: readonly ChatReaction[] | undefined;\n    readonly pinned?: ChatTombstone | undefined;\n    readonly deleted?: ChatTombstone | undefined;\n}',
   },
@@ -12335,12 +12339,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChatMessageId = Branded<\'ChatMessageId\'>;',
   },
   {
+    name: 'ChatPreference',
+    declaration: 'export interface ChatPreference {\n    readonly pinned: boolean;\n    readonly hidden: boolean;\n    readonly muted?: boolean | undefined;\n}',
+  },
+  {
     name: 'ChatReaction',
     declaration: 'export interface ChatReaction {\n    readonly emoji: string;\n    readonly by: MemberRef;\n}',
   },
   {
     name: 'ChatRef',
     declaration: 'export interface ChatRef {\n    readonly kind: (typeof CHAT_REF_KINDS)[number];\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ChatReplyMode',
+    declaration: 'export type ChatReplyMode = \'lead\' | \'mention\';',
   },
   {
     name: 'ChatSessionLink',
@@ -13833,10 +13845,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxItemId',
     declaration: 'export type InboxItemId = Branded<\'InboxItemId\'>;',
-  },
-  {
-    name: 'InboxItemKind',
-    declaration: 'export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];',
   },
   {
     name: 'InboxItemState',

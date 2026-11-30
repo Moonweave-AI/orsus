@@ -141,7 +141,6 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-comms': { kind: 'none', reason: 'The pages read communication kinds from the workspace store and run actions through it without registering model-facing input.' },
   'packages/experimental/client-ui-home-inbox': { kind: 'none', reason: 'The browser page reads tasks, inbox items, and resident status through the Host controller and registers no model-facing input.' },
   'packages/experimental/client-ui-org': { kind: 'none', reason: 'The browser page reads circles, members, heartbeat, and autonomy through the Host controller and registers no model-facing input.' },
-  'packages/experimental/client-ui-space-chat': { kind: 'none', reason: 'The browser page reads channels and bus cards, posts messages, and acts on cards through the Host controller; the chat service owns the model-facing delivery, and this package registers no model-facing input.' },
   'packages/experimental/client-ui-space-views': { kind: 'none', reason: 'The browser slot dispatches saved views to renderers and registers no model-facing input.' },
   'packages/experimental/client-ui-command-palette': { kind: 'none', reason: 'The browser palette navigates pages and Sessions, runs registered commands, and presents search results without contributing model input.' },
   'packages/experimental/client-workspace-store': { kind: 'none', reason: 'The browser cache reads workspace entities through the Host Remote and registers no model-facing input.' },

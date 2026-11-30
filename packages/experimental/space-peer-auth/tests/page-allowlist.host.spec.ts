@@ -35,17 +35,9 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
 
 const EXCLUDED: Readonly<Record<string, string>> = {
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
-  'inbox/watchApprovals': 'A stream. The proof allowlist covers unary routes only.',
   'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
   'appCenterPage/read': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
   'appCenterPage/replace': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
-  'chatPage/linkSession': 'Writes a Session id into a conversation for every member. The id is not checked against the caller, so it stays local.',
-  'chatPage/updateGroup': 'Edits shared group settings. No peer-allowed channel operation edits membership or settings, so it stays local.',
-  'chatPage/addMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
-  'chatPage/removeMember': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
-  'chatPage/leaveGroup': 'Changes group membership. No peer-allowed channel operation does this, so it stays local.',
-  'chatPage/deleteGroup': 'Deletes a group for every member. No peer-allowed channel operation does this, so it stays local.',
-  'chatPage/restoreGroup': 'Restores a group for every member. No peer-allowed channel operation does this, so it stays local.',
   'automationsPage/readProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
   'automationsPage/decideProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
 }
@@ -116,7 +108,7 @@ describe('Space page Remote allowlist', () => {
       { namespace: 'newPage', endpoint: 'newPage/read' },
       { namespace: 'home', endpoint: 'home/getToday' },
       { namespace: 'accountController', endpoint: 'accountController/anything' },
-      { namespace: 'chatPage', endpoint: 'chatPage/deleteGroup' },
+      { namespace: 'appCenterPage', endpoint: 'appCenterPage/read' },
     ])).toEqual(['newPage/read'])
   })
 })

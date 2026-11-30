@@ -67,6 +67,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-agent-team',
       '@moonweaveai/dsh-experimental-client-ui-claude-code-mods',
       '@moonweaveai/dsh-experimental-client-ui-command-palette',
+      '@moonweaveai/dsh-experimental-client-ui-comms',
       '@moonweaveai/dsh-experimental-client-ui-cot-translation',
       '@moonweaveai/dsh-experimental-client-ui-goals-dashboards',
       '@moonweaveai/dsh-experimental-client-ui-home-inbox',
@@ -74,7 +75,6 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-messages',
       '@moonweaveai/dsh-experimental-client-ui-org',
       '@moonweaveai/dsh-experimental-client-ui-resident',
-      '@moonweaveai/dsh-experimental-client-ui-space-chat',
       '@moonweaveai/dsh-experimental-client-ui-space-views',
       '@moonweaveai/dsh-experimental-client-ui-voice-input',
       '@moonweaveai/dsh-experimental-client-workspace-store',
@@ -130,6 +130,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-webworker-packer',
       '@moonweaveai/dsh-experimental-webworker-runtime',
       '@moonweaveai/dsh-experimental-workforce',
+      '@moonweaveai/dsh-experimental-workspace-comms',
       '@moonweaveai/dsh-experimental-workspace-domain',
       '@moonweaveai/dsh-experimental-worktree',
     ])

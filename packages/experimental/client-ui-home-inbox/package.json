@@ -92,6 +92,7 @@
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

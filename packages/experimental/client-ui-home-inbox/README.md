@@ -1,5 +1,5 @@
 ---
-description: "Show a member's Home column, Inbox, and Planner. Home reads tasks, the latest brief, and resident status. Inbox settles items through the human inbox. Planner places tasks on a day or week by writing two date properties."
+description: "Show a member's Home column and Planner. Home reads tasks, the latest brief, and resident status. Planner places tasks on a day or week by writing two date properties."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds Home, Inbox, and an embeddable Planner calendar. Home and Inbox are Web main panels with a sidebar entry and a Host controller. Home shows what needs the member now and today's items, and records new tasks. Inbox has Priority, Other, Snoozed, and Done tabs and lists evidence and actions for the member’s open and completed items. The calendar shows month, week, and day views of due dates, project milestones, tasks, and personal time blocks inside Projects and tasks. Tasks, milestones, and Inbox items open in the shell side peek, and each page registers its header path.
+This package adds Home and an embeddable Planner calendar. Home is a Web main panel with a sidebar entry and a Host controller. Home shows what needs the member now and today's items, and records new tasks. The calendar shows month, week, and day views of due dates, project milestones, tasks, and personal time blocks inside Projects and tasks. Tasks and milestones open in the shell side peek, and each page registers its header path.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This package adds Home, Inbox, and an embeddable Planner calendar. Home and Inbo
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Access changes cancel previous requests and clear the page state. Home keeps an already rendered local-owner view read-only during a transport interruption. A replacement generation or rejected authorization withdraws it. The next view loads using newly verified access.
+Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home` and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Access changes cancel previous requests and clear the page state. Home keeps an already rendered local-owner view read-only during a transport interruption. A replacement generation or rejected authorization withdraws it. The next view loads using newly verified access.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -37,7 +37,7 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
       blockEndPropertyId: prop_end
 ```
 
-Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in. While no Space exists or is chosen, the Inbox instead offers Create or choose a Space, which opens the Space home.
+Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in.
 
 ### Configuration
 
@@ -75,21 +75,9 @@ Until the Space has any activity, Home shows only the capture field and the chec
 
 Quick capture also takes an optional due date, sent as a UTC date, and offers each agent with its charter role title. A capture confirmation offers Undo while the task is unchanged: the Host moves it to the trash only when the page revision still matches the one the capture returned, and otherwise the task stays and says it changed. Each waiting decision on Home shows the same risk badge as the Inbox.
 
-### What Inbox shows
+### Where Home decisions go
 
-Inbox groups the queue by kind and opens evidence for the selected item. Approvals appear before requisitions, proposals, and drafts. The queue also lists the member’s Space mention and assignment notices and the alerts of failed automation runs, whose heading is worded in the member’s language from the rule name. A notice that is unread and not archived is open; a read or archived one is under Done. A notice accepts only Done: it has no sender, deferral, reply, or reopen. A notice links to its task preview or its page, and a failed run links to the Automations panel when that panel is mounted. The same item can open alone in the side peek, where it is decided in place. Four tabs split the queue: Priority holds the open decisions, Other holds every remaining open item, Snoozed holds deferred and snoozed items ordered by wake time, and Done holds settled items ordered by decision time. A row shows when a snoozed item returns or when an open item stops being valid, and an open item past that time reads Expired. When the loaded list was cut at `home.inboxScanLimit`, a search calls the Host, which reads up to `home.inboxSearchLimit` items of any state. The More menu exports the loaded rows as CSV and opens Customize. The first item of the tab is always open in the reading pane, and after a decision the next item opens. Each decision carries a risk badge from the Host that rates the tool exactly as the session approval card does (high for `bash`, `pwsh`, `exec_command`, `write_stdin`, `run_code`, and `terminal_*`; medium for `write`, `edit`, `apply_patch`, `web_fetch`, and `web_search`; low for other tools; medium for requisitions and approvals that run no tool), including drafts that the autonomy plugin posts as text. A decision shows a plain-language sentence that names the agent, such as “Scout wants to run a shell command: echo probe”. A draft or report from the autonomy plugin also gets a plain reason, and the tool, complete arguments, stored text, and session id sit in a collapsed Details section. A decision made on the page folds into one row with Undo where the Host supports it. The banner for new agent requests appears only for urgent ones, which are high-risk requests and requests that expire within `home.urgentWithinMinutes`, and never while a decision result of the member's own is on screen. When Autonomy notifications are enabled, the app shows a banner with an Inbox action for new agent requests that need the active member’s decision. The stream delivers new requests while connected and coalesces bursts into the latest request. Disabling notifications or changing the active member ends that subscription. Search filters the loaded section by title, sender, or body. The filter and sort menu in the page header narrows the section to one type or to unread items and orders each group newest first, oldest first, or highest risk first. The reading pane runs from the top of the page beside the queue, so the page header, tabs, and filters sit in the queue column. An alert about an expired sign-in lists a button that opens the Customize page when that page is mounted; it sends nothing to the Host. Select turns on row checkboxes. On a narrow panel Back returns to the queue. Later retains open deferred and snoozed items. A snoozed item returns to its ordinary section at the chosen time. The sole recipient can reopen an unexpired acknowledgement they marked done. Inbox waits eight seconds before sending an approval to the Host. Undo in the banner, or Z in Inbox, cancels it during that window. Closing the preview or changing pages does not: the banner stays over the app and the approval is sent. The approval is cancelled, and reported as not sent, as soon as the member identity it was made under ends: sign-out, another member or Space, a lost sign-in or local owner lease, a connection reset or new connection generation, or a local owner lookup that is refused, fails, or finds no or another owner. A Space permission refresh, including the ones agent activity causes, keeps it, as does a local owner renewal that finds the same owner. Nothing is sent when no identity is available at the click. The Host rechecks membership and the item's recipients when the approval arrives, and refuses it if either was lost. It is also not sent when the timer runs more than 15 seconds after the click, for example after the device slept. A sent approval without an answer after 30 seconds is reported as possibly saved. While an approval is unanswered, only its own items cannot be changed. An approval that was refused, was not sent, or got no answer stays reported until dismissed. The browser asks for confirmation before the page unloads while an approval is unanswered; the desktop app asks before a reload and does not ask when it quits or installs an update. Rejections and Done are sent at once, and closing their view does not cancel them. An unsent note or reply stays with its item, for the same member, until it is sent or the page reloads. Approvals and rejections are final once the Host records them. Reply sends a new inbox item to the original human sender when that sender is active in the same Space. Enter starts a new line in a reply. Press Command or Ctrl+Enter to send. The detail keeps its decision controls visible while you scroll the evidence.
-
-An approval of a tool call shows the plugin, the tool, and the whole argument text above its decision controls, in the Inbox detail and in the side peek. Only the item's recipients receive them. The text is shown as plain text and is never cut; a long call grows the detail, which scrolls. Valid JSON gets line breaks and indentation, with every token as stored. Control, bidirectional, zero-width, other invisible characters, and unusual spaces appear as marked code points such as `U+202E`, and right-to-left letters keep their stored order. The detail says when no arguments or no plugin were recorded, and when the arguments are not valid JSON. Batch approval leaves tool calls out, so each is approved from its own detail. Home shows no call and offers no Approve for these items; Review call opens the item.
-
-A row shows its kind, sender, title, preview, and time. The selected item displays its evidence and available actions. Press J or K to move, 1 to 3 to choose the numbered answer, Command or Ctrl+Enter to approve, U to mark read or unread, X to select, H for Later, Escape to close the reading pane, or Z to undo a supported action. A, R, and E still approve, reject, and mark done. The batch controls send each action only for the chosen rows to which it applies. The individual decision can carry a note that is recorded in the audit. Batch decisions omit notes.
-
-`list` reads every open inbox item and the newest `home.inboxScanLimit` settled ones, and merges the Space notices, newest first. It returns every open decision. Other open rows take the room left within `home.inboxScanLimit`, cleared rows take what remains, and the page says when rows were left out. The sidebar badge counts Needs you items in that authorized read. It refreshes after successful local actions, new Agent approval notifications, snooze expiry, or when the window regains focus. For a stored item, `decide` calls `ctx.humanInbox.decide` once per id; for a notice, Done resolves it in the Space registry for its recipient and any other decision is refused. The inbox service rechecks the member lease when the transaction starts and writes the audit row with the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. Missing items and items addressed to other members both return `not-found`. An empty, duplicate, or unknown decision is rejected before the inbox is called.
-
-Arrow keys, Home, and End move focus within the queue or switch tabs. Command or Ctrl+A selects the visible results. Escape clears the selection and returns focus from the note field. Lists longer than `longListThreshold` skip offscreen row layout while preserving keyboard and accessibility access. The threshold defaults to 100.
-
-Approving or rejecting checks the member's authority when the decision is stored, not when the item was posted. Approvals, drafts, proposals, and requisitions need the Space owner role; an Agent's request also needs the Agent's persona page in that Space. Approving an automation's external action instead needs its current authorizer with write access to the rule's scope page; that authorizer, or an owner of the rule page's Space, may reject it. Home and Inbox rows carry the result of the same check, disable refused buttons, batch decisions, and keyboard shortcuts, and show the reason. A recipient who lost that authority gets the `role-required` refusal and the item stays open. Acknowledgements need no role.
-
-An open approval of a tool call has an Approve button for this time and a menu that approves it for this session, for 1 hour, or always. For a call of a resident's Session the Host lists the lifetimes the autonomy plugin allows as `toolCall.allowanceScopes`, and the menu shows only those: a sensitive call such as a command, an outside send, or a merge offers this time and always. The choice travels as `scope` on the decision. The human inbox records the scope with the decision; the autonomy plugin turns it into a stored allowance, or for always into the charter change from ask to write, with the decision as the approval reference. A settled approval names who decided and the scope, and has no undo. A request that an ordinary Session answers itself shows as read only. A question item shows its questions with option controls and a free-text answer, and Send answer delivers one answer per question to the Session that asked; the Host refuses it with a notice once that Session no longer waits. A task the member owns that is in review is a Proposal row with Accept and Request changes: Accept accepts the newest submitted run, or moves a task without a run to done, and Request changes moves it to rework, both through the Space's own operations. An alert that lists a schedule retry shows Retry, which runs that schedule again with `schedule.runNow` and records the attempt. Every item has a read flag per member; the list shows unread items with a dot, the detail marks one item read or unread, and Mark all read marks every stored item.
+Home lists the open `approval`, `draft`, `requisition`, and `proposal` items of the workspace `inbox` kind and settles them through `workspaceDecider`, which sends `allowRequest` (scope `once`) or `denyRequest` to the workspace store. The Inbox page, its badge, and its notifications belong to [`client-ui-comms`](../client-ui-comms/README.md); this package keeps no inbox page, controller, or `inbox` Remote.
 
 ### What the calendar shows
 
@@ -115,7 +103,7 @@ Personal task placements are private to the active Space member. A competing pla
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host entry `apply` mounts the `home`, `inbox`, and `planner` Remote controllers. Each reads `ctx.verifiedSpaceMember` from the Space peer adapter. Home reads the member’s Space snapshot, Inbox, and resident state. Planner rechecks member access before updating a task’s date properties. The Home dismissal and Planner calendar rows use the same storage domain. The domain serializes writes, which recheck member or Agent authority before changing a row. Browser calls surface failures in the relevant page.
+The Host entry `apply` mounts the `home` and `planner` Remote controllers. Each reads `ctx.verifiedSpaceMember` from the Space peer adapter. Home reads the member’s Space snapshot, inbox items, and resident state. Planner rechecks member access before updating a task’s date properties. The Home dismissal and Planner calendar rows use the same storage domain. The domain serializes writes, which recheck member or Agent authority before changing a row. Browser calls surface failures in the relevant page.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/controller.ts` is Host-only. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
 
@@ -126,25 +114,19 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/home/controller.ts`](src/home/controller.ts) | Home controller and its configuration |
 | [`src/home/types.ts`](src/home/types.ts) | Wire types and the `home/unauthenticated` error code |
 | [`src/home/mount.ts`](src/home/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/home/workspace-decider.ts`](src/home/workspace-decider.ts) | Settles Home decisions through the workspace store |
 | [`src/home/port.ts`](src/home/port.ts) | Typed view of the `home` Remote namespace |
 | [`src/home/Home.tsx`](src/home/Home.tsx) | Page component |
 | [`src/home/model.ts`](src/home/model.ts) | Pure formatting, budget fill, and failure messages |
 | [`src/home/locales.ts`](src/home/locales.ts) | English and Chinese copy |
 | [`src/client/paths.ts`](src/client/paths.ts) | Header paths and side-peek kinds |
-| [`src/inbox/InboxPeek.tsx`](src/inbox/InboxPeek.tsx) | Side-peek body of one Inbox item |
-| [`src/inbox/pending-decisions.ts`](src/inbox/pending-decisions.ts) | Pending approvals, their results, and unsent text |
-| [`src/inbox/DecisionToasts.tsx`](src/inbox/DecisionToasts.tsx) | Shell overlay for approvals and results |
 | [`src/planner/outcome.ts`](src/planner/outcome.ts) | What a reload shows after an interrupted write |
 | [`src/planner/MonthGrid.tsx`](src/planner/MonthGrid.tsx) | Month view |
 | [`src/planner/PlannerPeek.tsx`](src/planner/PlannerPeek.tsx) | Task and milestone side-peek bodies |
-| [`src/inbox/controller.ts`](src/inbox/controller.ts) | Inbox controller: `list` and `decide` |
 | [`src/inbox/types.ts`](src/inbox/types.ts) | Wire types and the Inbox error codes |
-| [`src/inbox/mount.ts`](src/inbox/mount.ts) | Dictionary, main panel, and sidebar registration |
-| [`src/inbox/port.ts`](src/inbox/port.ts) | Typed view of the `inbox` Remote namespace |
-| [`src/inbox/Inbox.tsx`](src/inbox/Inbox.tsx) | Page component |
+| [`src/inbox/port.ts`](src/inbox/port.ts) | Home decision port, implemented by `workspaceDecider` |
 | [`src/inbox/sections.ts`](src/inbox/sections.ts) | Section placement and which decision a kind accepts |
-| [`src/inbox/model.ts`](src/inbox/model.ts) | Failure messages and the avatar letter |
-| [`src/inbox/locales.ts`](src/inbox/locales.ts) | English and Chinese copy |
+| [`src/inbox/model.ts`](src/inbox/model.ts) | Authority refusal dictionary key |
 | [`src/planner/controller.ts`](src/planner/controller.ts) | Planner controller: `getView`, `getTask`, and `place` |
 | [`src/planner/types.ts`](src/planner/types.ts) | Wire types and the Planner error codes |
 | [`src/planner/schedule.ts`](src/planner/schedule.ts) | Instant parsing and local week arithmetic |
@@ -183,11 +165,10 @@ None.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Recorded cost only** — Planner capacity uses the duty ledger, whose admission records normally omit costs. The daily token limit is shown as text.
-- **Refresh** — Inbox reloads when a displayed snooze ends. Other changes from the Host appear on open or refresh.
 - **No meetings** — no meeting source exists.
-- **Scan limits** — a brief older than the newest `inboxScanLimit` items is not found. Home and Inbox read all open items on each load.
+- **Scan limits** — a brief older than the newest `inboxScanLimit` items is not found. Home reads all open items on each load.
 - **Host day** — Planner budgets follow the Host's day. Due tasks and calendar days follow the browser's.
-- **Decision history** — Home and Inbox use `humanInbox.decide` through the Inbox controller. That service writes the audit row.
+- **Decision history** — Home decides through the workspace store; the workspace log records the decision.
 - **Later and replies.** Deferral applies to one recipient and ends at the wake time, on manual restore, or when the item settles. Only the original active human sender in the same Space receives a reply.
 - **Pending approvals and drafts** — both live in the browser page. Closing it despite the warning, or quitting the desktop app, drops an unsent approval without deciding anything, and unloading the plugin logs how many were dropped.
 - **Milestone dates and notices** — milestone dates are derived as described above. Space notices record no author. Assignment writes that identify no actor also notify a member who assigned the task to themselves.

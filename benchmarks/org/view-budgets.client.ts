@@ -14,7 +14,6 @@ export class ViewBudgetError extends Error {
 
 /** Every budgeted view metric. */
 export const VIEW_METRICS = [
-  'inboxFrameP95', 'inboxFrameMax', 'inboxTaskPerStep', 'inboxDecisionCommit',
   'chartFrameP95', 'chartFrameMax', 'chartTaskPerStep',
 ] as const
 
@@ -27,10 +26,6 @@ export type ViewMetricName = (typeof VIEW_METRICS)[number]
  * 60 Hz display, so their baselines are whole frames. The README records the runs and the recalibration procedure.
  */
 export const VIEW_BASELINES_MS: Readonly<Record<ViewMetricName, number>> = {
-  inboxFrameP95: 18.6,
-  inboxFrameMax: 18.8,
-  inboxTaskPerStep: 13.7,
-  inboxDecisionCommit: 48.1,
   chartFrameP95: 18.3,
   chartFrameMax: 18.7,
   chartTaskPerStep: 7.8,

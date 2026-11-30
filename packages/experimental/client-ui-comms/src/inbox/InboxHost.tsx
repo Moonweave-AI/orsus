@@ -73,10 +73,10 @@ export function InboxHost({
     const id = setInterval(() => { setNow(clock()) }, TICK_MS)
     return () => { clearInterval(id) }
   }, [clock])
-  const run = useCallback(async (name: string, input: InboxActionInput): Promise<InboxOutcome> => {
+  const run = useCallback(async (name: string, input: InboxActionInput, takeBack = true): Promise<InboxOutcome> => {
     const result = await act(name, input)
     const reason = failureText(result, t)
-    if (result.ok && result.undo !== undefined && name in UNDOABLE && input.until !== null) {
+    if (result.ok && result.undo !== undefined && name in UNDOABLE && takeBack) {
       setUndoable({ text: t(UNDOABLE[name as keyof typeof UNDOABLE]), undo: result.undo })
     }
     return reason === undefined ? { ok: true } : { ok: false, reason }
@@ -97,7 +97,7 @@ export function InboxHost({
           ...(answer.choice === undefined ? {} : { choice: answer.choice }),
         })}
         onRead={(id, read) => run('markInboxRead', { id, read })}
-        onSnooze={(id, until) => run('snoozeInbox', { id, until })}
+        onSnooze={(id, until) => run('snoozeInbox', { id, until }, until !== null)}
         onDismiss={id => run('dismissInbox', { id })}
         onRestore={(id, completion) => run('restoreInboxItem', completion === undefined ? { id } : { id, completion })} />
       {undoable !== undefined && (

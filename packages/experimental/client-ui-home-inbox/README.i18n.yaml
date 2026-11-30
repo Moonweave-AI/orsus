@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-home-inbox/README.md
 /:
-  en: a833c2d87f3e42e9
-  zh: 2abba6239dab0e0c
+  en: 25f9c4658e761081
+  zh: a9d229ea3ba655d6
 /moonweaveai-dsh-experimental-client-ui-home-inbox:
   en: 900c2708649e561f
   zh: 344888c92a2bc322
 /moonweaveai-dsh-experimental-client-ui-home-inbox/summary:
-  en: ee53d7ed44750196
-  zh: 05b610e874d45959
+  en: f4dade2c82540bf9
+  zh: 40a9eadf9e7d7180
 /moonweaveai-dsh-experimental-client-ui-home-inbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package:
-  en: c3f94fc0a2a11a9f
-  zh: dd32203bccfaff23
+  en: 2f0c4f580fb7b3aa
+  zh: e81b331509155918
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/configuration:
   en: c2c3fc697f2ed269
   zh: 8b233820af506827
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
   en: a7a00389bdb4498f
   zh: 9aa2712245c81629
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-inbox-shows:
-  en: 9fae334e8ed949a4
-  zh: e1243d872e1c6462
+/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/where-home-decisions-go:
+  en: 79ceaf98cf692092
+  zh: 6069bf3c16f45605
 /moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-the-calendar-shows:
   en: c9059b586ed5e548
   zh: e75905e636f62423
 /moonweaveai-dsh-experimental-client-ui-home-inbox/understand-the-implementation:
-  en: 067caef87e4c2e3f
-  zh: 37b840251a4644c3
+  en: 8a3b83164c0a2c9f
+  zh: 2ef23f136fc9bade
 /moonweaveai-dsh-experimental-client-ui-home-inbox/further-exploration:
   en: 5d68223be3ae6e35
   zh: d1d305913f3d4721
@@ -42,8 +42,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
-  en: 9fa82944e43b730e
-  zh: 0caa9a2ac601406a
+  en: ba4072a3485e61a1
+  zh: d42deea3077f167f
 /moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

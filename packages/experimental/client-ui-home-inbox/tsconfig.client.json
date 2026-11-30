@@ -15,7 +15,6 @@
   "exclude": [
     "src/home/controller.ts",
     "src/inbox/authority.ts",
-    "src/inbox/controller.ts",
     "src/inbox/reminder-policy.ts",
     "src/planner/block-storage.ts",
     "src/planner/proposal-tool.ts",
@@ -33,6 +32,7 @@
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
+    { "path": "../client-workspace-store" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../util/crypto" }

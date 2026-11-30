@@ -203,6 +203,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-agent-team` | no | Web Agent Teams roster, task board, and teammate navigation |
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
+| `@moonweaveai/dsh-experimental-client-ui-comms` | no | Web pages of the communication kinds: Messages, Inbox, and the Session chrome, read from the workspace store |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
 | `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, the shared work metrics service, an automation editor, and an owner-only app center for MCP policy and external field ownership |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and an embeddable calendar: what needs you, inbox decisions, and time blocks stored as two date properties |
@@ -210,7 +211,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization page: team, role, agent and member graph, role list, roster, drawers, and organization safety controls |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web agent profile and creation: model, system prompt, and plugin permissions, with roles and work sessions |
-| `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
 | `@moonweaveai/dsh-experimental-client-workspace-store` | no | Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers |
@@ -240,6 +240,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-translator` | yes | Machine translation with reusable Session results |
 | `@moonweaveai/dsh-experimental-watchdog` | yes | Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend |
 | `@moonweaveai/dsh-experimental-workforce` | yes | Resident admission, credential grant enforcement, access revocation, and stored lifecycle records |
+| `@moonweaveai/dsh-experimental-workspace-comms` | yes | Workspace entity kinds and actions for communication: groups, messages, work sessions, Inbox items, allowances, and checkpoints |
 | `@moonweaveai/dsh-experimental-workspace-domain` | yes | Workspace domain core: entity kind and action registries, authority, approval replay, activity, undo, and the change stream behind the workspace Remote |
 | `@moonweaveai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Cantilune interception seams |

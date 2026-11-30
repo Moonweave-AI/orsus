@@ -200,9 +200,6 @@
     - id: client-ui-resident
       name: '@moonweaveai/dsh-experimental-client-ui-resident'
 
-    - id: client-ui-space-chat
-      name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
-
     # Goals, automations and the App Center need the Space they work in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'

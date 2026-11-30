@@ -60,7 +60,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **会话面板。** 只有当某个工作会话的 `sessionId` 保存了当前产品会话 id 时，头部才显示该按钮；没有这条记录的会话不显示按钮，创建记录用 `createSession` 动作。
-- **旧页面。** `client-ui-space-chat` 和 `client-ui-home-inbox` 中原有的空间聊天和收件箱页面保留，直到命令面板和槽位目录不再引用它们。
+- **已替换的页面。** 消息和收件箱取代了原空间聊天与收件箱页面；主页通过 `workspaceDecider` 读取 `inbox` 类型。
 
 <a id="dev-note"></a>
 ### 开发备注

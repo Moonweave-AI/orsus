@@ -5,16 +5,11 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
-import { registerInboxNotifications } from '../src/client/inbox-notifications.tsx'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import { en } from '../src/home/locales.ts'
-import { inject as homeInject, PANEL_ID, registerHome } from '../src/home/mount.ts'
-import { InboxIcon } from '../src/inbox/InboxIcon.tsx'
-import { en as inboxEn } from '../src/inbox/locales.ts'
-import { inject as inboxInject, PANEL_ID as INBOX_PANEL, registerInbox } from '../src/inbox/mount.ts'
+import { PANEL_ID } from '../src/home/mount.ts'
 import type { HomePort } from '../src/home/port.ts'
-import type { InboxRow } from '../src/inbox/types.ts'
 import { CalendarIcon } from '../src/planner/CalendarIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
 import { CALENDAR_PANEL } from '../src/planner/mount.ts'
@@ -24,7 +19,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import type { MainPanelId, PanelInfo } from '@moonweaveai/dsh-client-ui-layout/client'
 import {
-  INBOX_ITEM_PEEK, PLANNER_MILESTONE_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath,
+  PLANNER_MILESTONE_PEEK, PLANNER_TASK_PEEK, peekId, peekPaths, registerPagePath,
   type PeekPaths, type ShowDetailCrumb,
 } from '../src/client/paths.ts'
 import { ok, port, view } from './support.client.ts'
@@ -39,7 +34,6 @@ afterEach(async () => {
 
 async function setup(
   withEntrypoint = false,
-  inboxItems: readonly InboxRow[] = [],
   shell: Readonly<Record<string, unknown>> = {},
   plannerRemote: Readonly<Record<string, unknown>> = {},
   homePatch: Partial<HomePort> = {},
@@ -69,16 +63,9 @@ async function setup(
   runtime.ctx.provide('breadcrumbs', breadcrumbs)
   runtime.ctx.provide('sidePeek', sidePeek)
   const showPanel = (id: string | null): void => { panels.set({ activePanelId: id as MainPanelId | null }) }
+  runtime.ctx.provide('workspaceStore', { act: vi.fn(() => Promise.resolve({ ok: true })) } as never)
   runtime.remote.provideNamespaces({
     home: { ...scripted, ...homePatch },
-    inbox: {
-      list: () => Promise.resolve(ok({ generatedAt: 0, viewer: { spaceId: 'space-1', principalId: 'member-me' }, items: inboxItems, truncated: false })),
-      decide: ({ ids }: { ids: readonly string[] }) => {
-        const settled = inboxItems.filter(item => ids.includes(item.id)).map(item => item.id)
-        inboxItems = inboxItems.filter(item => !settled.includes(item.id))
-        return Promise.resolve(ok({ settled, failed: [] }))
-      },
-    },
     planner: {
       getView: () => Promise.resolve({ ok: true as const, value: {
         generatedAt: 0, tasks: [], dueTasks: [], milestones: [], lanes: [], propertiesConfigured: true,
@@ -118,133 +105,43 @@ async function setup(
 }
 
 describe('home browser plugin', () => {
-  it('mounts the generated contribution before registering the two Web panels', async () => {
+  it('mounts the generated contribution before registering the Home and Calendar panels', async () => {
     const { runtime, handle, remoteMount } = await setup(true)
     expect(remoteMount).toHaveBeenCalledExactlyOnceWith(generated)
-    expect(runtime.slots.entries('main')).toHaveLength(3)
+    expect(runtime.slots.entries('main')).toHaveLength(2)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('waits for the mounted Remote namespace and registers the Home, Inbox and Calendar pages', async () => {
+  it('waits for the mounted Remote namespace and registers the Home and Calendar pages', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek', 'remote.inbox', 'remote.planner',
+      'slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek', 'remote.planner',
     ])
     const main = runtime.slots.entries('main')
-    expect(main).toHaveLength(3)
+    expect(main).toHaveLength(2)
     expect(main).toContainEqual(expect.objectContaining({ locale: 'planner', options: { key: CALENDAR_PANEL } }))
     const calendarEntry = main.find(entry => entry.locale === 'planner')
     expect(calendarEntry?.inject?.()).toHaveProperty('signInMessage', plannerEn['error.unauthenticated'])
     expect(main).toContainEqual(expect.objectContaining({ locale: 'home', options: { key: PANEL_ID } }))
-    expect(main).toContainEqual(expect.objectContaining({ locale: 'inbox', options: { key: INBOX_PANEL } }))
     const sidebar = runtime.slots.entries('sidebar.panellist')
     const homeEntry = sidebar.find(entry => entry.component === HomeIcon)
-    const inboxEntry = sidebar.find(entry => entry.component === InboxIcon)
     expect(homeEntry?.options).toMatchObject({ id: PANEL_ID, order: 5 })
-    expect(inboxEntry?.options).toMatchObject({ id: INBOX_PANEL, order: 6 })
     const calendarRow = sidebar.find(entry => entry.component === CalendarIcon)
     expect(calendarRow?.options).toMatchObject({ id: CALENDAR_PANEL, order: 25 })
     expect(render(<CalendarIcon size={16} />).container.querySelector('svg')?.getAttribute('width')).toBe('16')
-    expect(sidebar).toHaveLength(3)
+    expect(sidebar).toHaveLength(2)
     const labelOf = (entry: typeof homeEntry): string | undefined =>
       entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
         ? (entry.options.label)()
         : undefined
     expect(labelOf(homeEntry)).toBe(en['panel'])
-    expect(labelOf(inboxEntry)).toBe(inboxEn['panel'])
     expect(labelOf(calendarRow)).toBe(plannerEn['panel'])
     expect(runtime.ctx.locale.bind('home')('panel')).toBe(en['panel'])
-    expect(runtime.ctx.locale.bind('inbox')('panel')).toBe(inboxEn['panel'])
     expect(runtime.ctx.locale.bind('planner')('panel')).toBe(plannerEn['panel'])
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
-  })
-
-  it('draws the Inbox glyph at the size the sidebar asks for', () => {
-    const { container } = render(<InboxIcon size={16} />)
-    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
-  })
-
-  it('renders the Inbox page through the main slot with the mounted port', async () => {
-    const { runtime } = await setup()
-    const slot = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-    expect(await slot.view.findByText(inboxEn['section.empty'])).toBeTruthy()
-  })
-
-  it('updates the sidebar count after an Inbox decision and withdraws it with member access', async () => {
-    const first: InboxRow = {
-      id: 'first', kind: 'approval', title: 'Approve the first item', body: '', section: 'important', storedSection: 'approval', read: false,
-      state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
-    }
-    const { runtime, setMemberAccess } = await setup(false, [first, { ...first, id: 'second', title: 'Approve the second item' }])
-    const badge = runtime.renderSlot('sidebar.panel.badge', { wide: true })
-    expect(await badge.view.findByTitle(inboxEn['page.waiting'].replace('{count}', '2'))).toBeTruthy()
-    const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-    fireEvent.click(await inbox.view.findByRole('button', { name: /Approve the first item/ }))
-    const approve = await inbox.view.findByRole('button', { name: inboxEn['action.approve'] })
-    // The Inbox holds an approval for its undo window before it writes.
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      fireEvent.click(approve)
-      await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
-    } finally {
-      vi.useRealTimers()
-    }
-    await waitFor(() => { expect(badge.view.getByTitle(inboxEn['page.waiting'].replace('{count}', '1'))).toBeTruthy() })
-    act(() => { setMemberAccess(undefined) })
-    expect(badge.view.queryByTitle(inboxEn['page.waiting'].replace('{count}', '1'))).toBeNull()
-  })
-
-  it('keeps an approval from a closed side peek in the shell overlay until it is sent', async () => {
-    const waiting: InboxRow = {
-      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval', read: false,
-      state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
-    }
-    const { runtime, sidePeek, handle } = await setup(false, [waiting])
-    expect(runtime.slots.entries('shell.overlay').map(entry => 'id' in entry.options ? entry.options.id : undefined))
-      .toContain('inbox-decisions')
-    runtime.renderSlot('shell.overlay', {})
-    const peek = runtime.renderSlot('shell.peek', { id: peekId('i1') }, { entryKey: INBOX_ITEM_PEEK })
-    const approve = await peek.view.findByRole('button', { name: new RegExp(`^${inboxEn['action.approve']}`) })
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      fireEvent.click(approve)
-      act(() => { sidePeek.close() })
-      await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
-    } finally {
-      vi.useRealTimers()
-    }
-    await waitFor(() => { expect(document.body.textContent).toContain(inboxEn['decision.approved']) })
-    await act(async () => { await handle.dispose() })
-    expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
-  })
-
-  it('observes the class-backed General settings form while the Inbox overlay is mounted', async () => {
-    class GeneralSettings {
-      private readonly snapshot = { value: { inboxNotificationsEnabled: false } }
-      readonly listeners = new Set<() => void>()
-      getSnapshot() { return this.snapshot }
-      subscribe(listener: () => void): () => void {
-        this.listeners.add(listener)
-        return () => { this.listeners.delete(listener) }
-      }
-    }
-    const form = new GeneralSettings()
-    const { runtime } = await setup()
-    runtime.ctx.provide('configForms', { get: () => form } as never)
-    const handle = await runtime.mount({
-      inject: ['slots', 'uiSpaceMemberAccess'],
-      apply: (ctx) => {
-        const decisions = { getSnapshot: () => ({ pending: [], notices: [] }), subscribe: () => () => {} }
-        registerInboxNotifications(ctx, decisions as never, () => {})
-      },
-    })
-    runtime.renderSlot('shell.overlay', {})
-    expect(form.listeners.size).toBe(1)
-    await act(async () => { await handle.dispose() })
-    expect(form.listeners.size).toBe(0)
   })
 
   it('renders the Home page through the main slot with the mounted port', async () => {
@@ -289,8 +186,6 @@ describe('home browser plugin', () => {
     const labels = () => breadcrumbs.current.getSnapshot().map(crumb => crumb.label)
     showPanel(PANEL_ID)
     expect(labels()).toEqual([en['panel']])
-    showPanel(INBOX_PANEL)
-    expect(labels()).toEqual([inboxEn['panel']])
     await handle.dispose()
     expect(labels()).toEqual([])
   })
@@ -306,22 +201,6 @@ describe('home browser plugin', () => {
     act(() => { setMemberAccess(undefined) })
     expect(labels().at(-1)).toBe(plannerEn['peek.task'])
     expect(slot.view.queryByRole('heading', { name: 'Previewed task' })).toBeNull()
-  })
-
-  it('opens an Inbox item from Home in the side peek', async () => {
-    const item: InboxRow = {
-      id: 'i1', kind: 'approval', title: 'Approve the purchase', body: 'Body', section: 'important', storedSection: 'approval', read: false,
-      state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
-    }
-    const { runtime, sidePeek } = await setup(false, [item])
-    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    fireEvent.click(await home.view.findByRole('button', { name: 'Approve the purchase' }))
-    expect(sidePeek.view.getSnapshot().target).toEqual({ kind: INBOX_ITEM_PEEK, id: 'i1' })
-    const peek = runtime.renderSlot('shell.peek', { id: peekId('i1') }, { entryKey: INBOX_ITEM_PEEK })
-    expect(await peek.view.findByRole('heading', { level: 2, name: 'Approve the purchase' })).toBeTruthy()
-    expect(sidePeek.view.getSnapshot().crumbs.at(-1)?.label).toBe('Approve the purchase')
-    await expect(sidePeek.expand()).resolves.toBeUndefined()
-    expect(sidePeek.view.getSnapshot().target).toBeUndefined()
   })
 
   it('expands a milestone and a task without a layout or page opener by closing the peek', async () => {
@@ -346,7 +225,7 @@ describe('home browser plugin', () => {
       const getTask = vi.fn((id: string) => Promise.resolve(id === 'broken'
         ? { ok: false as const, error: new RemoteError('gateway/internal', 'boom', {}) }
         : ok({ id, spaceId: 'space-1', title: 'Previewed task', status: 'queued' })))
-      const { sidePeek } = await setup(false, [], services, { getTask })
+      const { sidePeek } = await setup(false, services, { getTask })
       sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId('page-a') })
       await sidePeek.expand()
       expect(openPage).toHaveBeenCalledWith('space-1', 'page-a')
@@ -357,24 +236,9 @@ describe('home browser plugin', () => {
       await expect(sidePeek.expand()).rejects.toThrow('boom')
     })
 
-    it('expands an Inbox item onto the Inbox page and forgets it when the page cannot be shown', async () => {
-      const { selectPanel, services } = shell()
-      const { sidePeek } = await setup(false, [], services)
-      sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId('i1') })
-      await sidePeek.expand()
-      expect(selectPanel).toHaveBeenCalledWith(INBOX_PANEL)
-      selectPanel.mockImplementationOnce(() => { throw new Error('no panel') })
-      sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId('i1') })
-      await expect(sidePeek.expand()).rejects.toThrow('no panel')
-    })
-
-    it('opens task previews from the calendar and Home, and counts a Home decision', async () => {
+    it('opens task previews from the calendar and Home, and approves a Home decision', async () => {
       const { services } = shell()
-      const waiting: InboxRow = {
-        id: 'i1', kind: 'approval', title: 'Approve the purchase', body: '', section: 'important', storedSection: 'approval', read: false,
-        state: 'open', from: 'Analyst', fromAgent: true, createdAt: 0, basis: {},
-      }
-      const { runtime, sidePeek, scripted } = await setup(false, [waiting], services, {
+      const { runtime, sidePeek, scripted } = await setup(false, services, {
         getView: () => Promise.resolve(ok({
           generatedAt: Date.now(), lanes: [], propertiesConfigured: true, dueTasks: [], milestones: [],
           tasks: [{ id: 'loose', title: 'Loose end', startText: null, endText: null }],
@@ -394,7 +258,7 @@ describe('home browser plugin', () => {
 
     it('opens a milestone preview from the calendar', async () => {
       const today = new Date().toISOString()
-      const { runtime, sidePeek } = await setup(false, [], {}, {
+      const { runtime, sidePeek } = await setup(false, {}, {
         getView: () => Promise.resolve(ok({
           generatedAt: Date.now(), tasks: [], lanes: [], propertiesConfigured: true, dueTasks: [],
           milestones: [{ id: 'beta', projectId: 'launch', projectTitle: 'Launch', title: 'Beta', date: today,
@@ -407,58 +271,6 @@ describe('home browser plugin', () => {
       fireEvent.click(await calendar.findByRole('button', { name: /^Milestone: Beta/ }))
       expect(sidePeek.view.getSnapshot().target?.kind).toBe(PLANNER_MILESTONE_PEEK)
     })
-
-    it('offers the sign-in prompt of an alert once the Customize page is mounted', async () => {
-      const alert: InboxRow = {
-        id: 'alert-1', kind: 'alert', title: 'GitHub expired', body: '', section: 'other', storedSection: 'alert',
-        read: false, state: 'open', from: '', fromAgent: false, createdAt: 0, basis: {},
-        actions: [{ index: 0, kind: 'reauth', provider: 'github' }],
-      }
-      const { selectPanel, services } = shell()
-      const { runtime } = await setup(false, [alert], services)
-      await runtime.mount({ inject: ['slots'], apply: (ctx) => {
-        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'customize' as MainPanelId }, () => null))
-      } })
-      const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-      fireEvent.click(await inbox.view.findByRole('tab', { name: new RegExp(inboxEn['section.otherTab']) }))
-      fireEvent.click(await inbox.view.findByRole('button', { name: /GitHub expired/ }))
-      fireEvent.click(await inbox.view.findByRole('button', { name: 'Sign in to github again' }))
-      await waitFor(() => { expect(selectPanel).toHaveBeenCalledWith('customize') })
-    })
-
-    it('links Inbox notices to a task preview and failed runs to Automations', async () => {
-      const base: InboxRow = {
-        id: 'space-notice:a', kind: 'assignment', title: 'Prepare the brief', body: '', section: 'important',
-        storedSection: 'assignment', read: false, state: 'open', from: '', fromAgent: false, createdAt: 0, basis: {},
-        notice: { spaceId: 'space-1', pageId: 'page-a', task: true },
-      }
-      const { notice: _notice, ...stored } = base
-      const failed: InboxRow = {
-        ...stored, id: 'system-alert:automations:run-1', kind: 'alert', alertSource: 'automations',
-        title: 'Digest failed', storedSection: 'alert', read: false,
-      }
-      const { selectPanel, services } = shell()
-      const { runtime, sidePeek } = await setup(false, [base, failed], services)
-      await runtime.mount({ inject: ['slots'], apply: (ctx) => {
-        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'schedules' as MainPanelId }, () => null))
-      } })
-      const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-      fireEvent.click(await inbox.view.findByRole('button', { name: /Digest/ }))
-      fireEvent.click(await inbox.view.findByRole('button', { name: inboxEn['link.automations'] }))
-      await waitFor(() => { expect(selectPanel).toHaveBeenCalledWith('schedules') })
-      fireEvent.click(await inbox.view.findByRole('button', { name: /Prepare the brief/ }))
-      fireEvent.click(await inbox.view.findByRole('button', { name: inboxEn['link.task'] }))
-      await waitFor(() => { expect(sidePeek.view.getSnapshot().target).toEqual({ kind: PLANNER_TASK_PEEK, id: 'page-a' }) })
-    })
-  })
-
-  it('registers Home without an Inbox change channel', async () => {
-    const { runtime, handle, scripted } = await setup()
-    await handle.dispose()
-    await runtime.mount({ inject: [...homeInject], apply: (ctx) => { registerHome(ctx) } })
-    const home = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    await home.view.findByRole('heading', { level: 1 })
-    expect(scripted.getToday).toHaveBeenCalled()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
@@ -496,7 +308,7 @@ describe('home shell commands', () => {
 
   it('offers the question mode, setup destinations, and a way back to Home', async () => {
     const shell = shellServices()
-    const { runtime } = await setup(false, [], shell.services(), {}, {
+    const { runtime } = await setup(false, shell.services(), {}, {
       getToday: () => Promise.resolve(ok(setupProgressView())),
       capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
     })
@@ -526,7 +338,7 @@ describe('home shell commands', () => {
 
   it('sends the agent step to members when no organization chart is mounted', async () => {
     const shell = shellServices()
-    const { runtime } = await setup(false, [], shell.services(), {}, {
+    const { runtime } = await setup(false, shell.services(), {}, {
       getToday: () => Promise.resolve(ok(setupProgressView())),
       capture: () => Promise.resolve(ok({ id: 't', projectId: 'p' })),
     })
@@ -539,7 +351,7 @@ describe('home shell commands', () => {
   it('captures only under a live member access, and drops an answer the member lost access to', async () => {
     let finish: ((value: Awaited<ReturnType<NonNullable<HomePort['capture']>>>) => void) | undefined
     const capture = vi.fn<NonNullable<HomePort['capture']>>(() => Promise.resolve(ok({ id: 't', projectId: 'p' })))
-    const { runtime, setMemberAccess } = await setup(false, [], {}, {}, { capture })
+    const { runtime, setMemberAccess } = await setup(false, {}, {}, { capture })
     await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
     const run = runtime.ctx.get('uiHomeCaptureTask')!
     const request = { title: 'Ship', requestId: 'r' }
@@ -564,7 +376,7 @@ describe('home shell commands', () => {
       lease.abort()
       return Promise.resolve(ok({ id: 't', projectId: 'p' }))
     })
-    const { runtime, setMemberAccess } = await setup(false, [], {}, {}, { capture })
+    const { runtime, setMemberAccess } = await setup(false, {}, {}, { capture })
     await vi.waitFor(() => { expect(runtime.ctx.get('uiHomeCaptureTask')).toBeDefined() })
     act(() => { setMemberAccess(lease.signal) })
     await expect(runtime.ctx.get('uiHomeCaptureTask')!({ title: 'Ship', requestId: 'r' })).resolves.toBeUndefined()
@@ -580,7 +392,7 @@ describe('home shell commands', () => {
 
     it('shows Home once when the restored Session is blank', async () => {
       const shell = shellServices()
-      await setup(false, [], shell.services())
+      await setup(false, shell.services())
       expect(await landed(shell)).toBe(0)
       act(() => { shell.sessions.set({ byId: { s0: undefined, s1: blank(0) } }) })
       act(() => { shell.sessions.set({ byId: { s1: blank(1) } }) })
@@ -618,29 +430,10 @@ describe('home shell commands', () => {
       }],
     ])('stays put when %s', async (_label, change) => {
       const shell = shellServices()
-      await setup(false, [], shell.services())
+      await setup(false, shell.services())
       act(() => { change(shell) })
       expect(await landed(shell)).toBe(0)
     })
-  })
-})
-
-describe('Inbox without an invalidation channel', () => {
-  it('sends a missing Space to Space setup and registers no sidebar count', async () => {
-    const navigateSetup = vi.fn()
-    const directory = { spaceId: null, status: 'ready' }
-    const spaces = { getSnapshot: () => directory, subscribe: () => () => {}, refresh: vi.fn(async () => {}) }
-    const { runtime, handle, setMemberAccess } = await setup()
-    await handle.dispose()
-    runtime.ctx.provide('uiSpaceMembers', spaces as never)
-    runtime.ctx.provide('uiSpaceNavigateSetup', navigateSetup as never)
-    await runtime.mount({ inject: [...inboxInject], apply: (ctx) => { registerInbox(ctx) } })
-    expect(runtime.slots.entries('sidebar.panel.badge')).toHaveLength(0)
-    act(() => { setMemberAccess(undefined) })
-    const inbox = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
-    fireEvent.click(await inbox.view.findByRole('button', { name: inboxEn['space.setup'] }))
-    expect(navigateSetup).toHaveBeenCalledExactlyOnceWith('home')
-    expect(spaces.refresh).toHaveBeenCalled()
   })
 })
 

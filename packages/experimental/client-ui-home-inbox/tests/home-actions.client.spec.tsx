@@ -342,7 +342,7 @@ describe('inline decisions', () => {
 
   function inbox(decide: InboxPort['decide']) {
     const spy = vi.fn(decide)
-    const port: InboxPort & { decide: typeof spy } = { list: () => Promise.resolve(internal()), decide: spy }
+    const port: InboxPort & { decide: typeof spy } = { decide: spy }
     return port
   }
 

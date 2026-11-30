@@ -60,7 +60,7 @@ Independent; the package contributes nothing to a model request.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Session panel.** The header button appears only when a work session stores the open product Session id in `sessionId`; a Session without such a record shows no button, and creating the record is the `createSession` action.
-- **Older pages.** The previous Space chat and Inbox pages in `client-ui-space-chat` and `client-ui-home-inbox` remain until the command palette and the slot catalog stop referring to them.
+- **Replaced pages.** Messages and Inbox replace the former Space chat and Inbox pages; Home reads the `inbox` kind through `workspaceDecider`.
 
 <a id="dev-note"></a>
 ### Dev Note
