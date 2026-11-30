@@ -22,6 +22,14 @@ export type PeopleDomain = Domain<typeof peopleDomainSpec>
 /** Host Context the people kinds read services from; the plugin injects every service they use. */
 export type PeopleContext = Context
 
+/** Configured values the actions read. */
+export interface PeopleSettings {
+  /** Model route of an agent created without one; empty requires the caller to name it. */
+  readonly defaultAgentModel: string
+  /** Autonomy of agents without an override until `setDefaultAutonomy` stores another. */
+  readonly defaultAutonomy: 'ask' | 'full'
+}
+
 /** What every registration of this package needs: the services and the revision counters. */
 export interface PeopleEnv {
   readonly ctx: PeopleContext

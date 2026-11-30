@@ -81,7 +81,16 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
   ctx.provide('humanInbox', new FakeInbox() as never)
   // Stored residents are immutable snapshots, so readers get copies.
   const snapshot = (row: FakeResident | undefined) => row === undefined ? undefined : structuredClone(row)
-  ctx.provide('residents', { get: (id: string) => snapshot(residents.get(id)), list: () => [...residents.values()].map(row => snapshot(row)) } as never)
+  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy'] }, expectedRevision: number) => {
+    const row = residents.get(id)!
+    if (row.charterRevision !== expectedRevision) return Promise.reject(new Error('revision conflict'))
+    if (patch.autonomy !== undefined) row.charter.autonomy = patch.autonomy
+    row.charterRevision += 1
+    return Promise.resolve(snapshot(row))
+  })
+  ctx.provide('residents', {
+    get: (id: string) => snapshot(residents.get(id)), list: () => [...residents.values()].map(row => snapshot(row)), amendCharter,
+  } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.provide('residentControls', { isResidentFrozen: (id: string) => id === 'ask' && frozen.value } as never)
   const frozen = { value: false }
@@ -151,7 +160,7 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
     return ctx.workspaceDomain.undo(result.undo.id, actor)
   }
   return {
-    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, frozen, changes,
+    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter, frozen, changes,
     human, agent, act, undo, clock,
     domain: ctx.workspaceDomain,
   }

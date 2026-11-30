@@ -47,10 +47,18 @@ export const profileSchema = z.object({
   title: z.string().min(1).max(80).optional(),
   email: z.email().optional(),
   duties: z.array(dutySchema).max(50).optional(),
+  /** The agent's own autonomy choice; absent means it follows the workspace default. */
+  autonomy: z.enum(['ask', 'full']).optional(),
 })
 
 /** Stored value of {@link profileSchema}. */
 export type ProfileRecord = z.infer<typeof profileSchema>
+
+/** A workspace setting this package owns: the default autonomy of agents without an override of their own. */
+export const settingSchema = z.object({ autonomy: z.enum(['ask', 'full']) })
+
+/** Stored value of {@link settingSchema}. */
+export type SettingRecord = z.infer<typeof settingSchema>
 
 /** Storage domain of the people kinds. */
 export const peopleDomainSpec = defineDomain({
@@ -60,5 +68,6 @@ export const peopleDomainSpec = defineDomain({
     rev: domainTable<string, RevRecord>(revSchema),
     invitation: domainTable<string, InvitationRecord>(invitationSchema),
     profile: domainTable<string, ProfileRecord>(profileSchema),
+    setting: domainTable<string, SettingRecord>(settingSchema),
   },
 })

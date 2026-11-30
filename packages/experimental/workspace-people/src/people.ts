@@ -18,10 +18,11 @@ import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import {
   memberProfileInputShape, priorProfile, profileFields, profileInputShape, profilePatchOf, writeProfile,
 } from './profile.ts'
+import { alignCharter, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf } from './departure.ts'
 import {
   PERSON_KIND, bump, dropPatch, invalid, memberRef, pageOf, putPatch, putPatches, requireManager, revOf, translate,
-  type PeopleContext, type PeopleDomain,
+  type PeopleContext, type PeopleDomain, type PeopleSettings,
 } from './support.ts'
 
 const HUMAN_PRINCIPALS = new Set(['local-user', 'account'])
@@ -43,7 +44,7 @@ const createAgentInput = z.object({
   prompt: z.string().optional(),
   perms: z.record(z.string(), level).optional(),
   ...profileInputShape,
-  autonomy: unsupported,
+  autonomy: z.enum(['ask', 'full']).optional(),
 })
 const renameAgentInput = z.object({ id: z.string().min(1), name })
 const updateAgentInput = z.object({
@@ -101,6 +102,7 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
     rev: revOf(domain, PERSON_KIND, resident.id) + resident.charterRevision,
     kind: 'agent',
     ...profileFields(domain, resident.id),
+    autonomy: overrideOf(domain, resident.id) ?? null,
     name: resident.name,
     status: resident.state === 'archived' ? 'retired' : 'active',
     frozen: ctx.get('residentControls')?.isResidentFrozen(resident.id) === true,
@@ -215,17 +217,19 @@ function recipientOf(
   return memberRef(ctx, actor, reassignTo)
 }
 
-function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, defaultModel: string): Array<() => void> {
+function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings): Array<() => void> {
   const workspace = ctx.workspaceDomain
   const target = (id: string, label: string) => ({ kind: PERSON_KIND, id: EntityId(id), label })
   return [
     workspace.registerAction('createAgent', {
       authority: 'routine', actionClass: 'workforce', input: createAgentInput,
       plan(input, actor) {
-        rejectUnsupported({ autonomy: input.autonomy, id: input.id })
+        rejectUnsupported({ id: input.id })
         requireManager(ctx, actor)
-        const profile = profilePatchOf(input)
-        const model = input.model ?? (defaultModel === '' ? undefined : defaultModel)
+        // An agent creator may not hand out autonomy it cannot approve; the lifecycle clamps the rest to its own.
+        if (actor.kind === 'agent' && input.autonomy !== undefined) throw invalid('access.exceed-creator')
+        const profile = { ...profilePatchOf(input), ...input.autonomy === undefined ? {} : { autonomy: input.autonomy } }
+        const model = input.model ?? (settings.defaultAgentModel === '' ? undefined : settings.defaultAgentModel)
         if (model === undefined) throw invalid('agent.model-required')
         if (sameName(ctx, actor, input.name)) throw invalid('agent.name-taken', { name: input.name })
         const request: CreateAgentRequest = {
@@ -241,7 +245,12 @@ function registerAgentActions(ctx: PeopleContext, domain: PeopleDomain, defaultM
           async apply() {
             const result = await translate(() => lifecycleFor(ctx, actor).create(request))
             minted.id = result.residentId
-            return await apply(ctx, domain, minted.id, actor, () => writeProfile(domain, minted.id, profile))
+            return await apply(ctx, domain, minted.id, actor, async () => {
+              await writeProfile(domain, minted.id, profile)
+              if (actor.kind === 'agent') return
+              const created = ctx.residents.get(ResidentId(minted.id)) as ResidentView
+              await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, settings.defaultAutonomy), actor)
+            })
           },
           inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
         }
@@ -485,16 +494,16 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
  * Register the `person` kind and its member and agent actions.
  * @param ctx - Host services.
  * @param domain - the open people storage domain.
- * @param defaultModel - model of an agent created without one; empty means the caller must name it.
+ * @param settings - configured default model and default autonomy.
  * @returns one disposer that removes every registration.
  */
-export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, defaultModel: string): () => void {
+export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings): () => void {
   const disposers = [
     ctx.workspaceDomain.registerKind(PERSON_KIND, {
       list: (filter, actor) => listPeople(ctx, domain, filter, actor),
       get: (id, actor) => personEntity(ctx, domain, id, actor.spaceId),
     }),
-    ...registerAgentActions(ctx, domain, defaultModel),
+    ...registerAgentActions(ctx, domain, settings),
     ...registerMemberActions(ctx, domain),
   ]
   return () => { for (const dispose of disposers) dispose() }

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package registers the people entity kinds with the workspace domain: `person` (members and agents), `team`, `role`, and `space`. It also registers the actions that change them, with the names the design lab uses: `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `retireAgent`, `restoreAgent`, `inviteMember`, `removeMember`, `updateMember`, `acceptInvite`, `setMemberRole`, `createTeam`, `renameTeam`, `deleteTeam`, `restoreTeam`, `setTeamOwner`, `createRole`, `updateRole`, `deleteRole`, `restoreRole`, `assignRole`, `createSpace`, `renameSpace`, `deleteSpace`, and `restoreSpace`. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
+This package registers the people entity kinds with the workspace domain: `person` (members and agents), `team`, `role`, and `space`. It also registers the actions that change them, with the names the design lab uses: `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `setAutonomy`, `setDefaultAutonomy`, `retireAgent`, `restoreAgent`, `inviteMember`, `removeMember`, `updateMember`, `acceptInvite`, `setMemberRole`, `createTeam`, `renameTeam`, `deleteTeam`, `restoreTeam`, `setTeamOwner`, `createRole`, `updateRole`, `deleteRole`, `restoreRole`, `assignRole`, `createSpace`, `renameSpace`, `deleteSpace`, and `restoreSpace`. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
 
 ## Table of Contents
 
@@ -31,9 +31,12 @@ Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceR
 - name: '@moonweaveai/dsh-experimental-workspace-people'
   config:
     defaultAgentModel: ''
+    defaultAutonomy: ask
 ```
 
 `defaultAgentModel` is the model route (`provider/model`) of an agent that `createAgent` creates without one. Empty means every creation must name a model, and a creation without one is `invalid` with `agent.model-required`.
+
+`defaultAutonomy` (`ask` or `full`, default `ask`) is the autonomy of agents without an override until `setDefaultAutonomy` stores another choice in the `setting` table. A choice stands for a charter vector of the resident package: `ask` is `ask-for-sensitive` (workforce changes at L2) and `full` is `full` (workforce at L3, which workspace authority counts as Full). `setAutonomy` writes the vector into the agent's charter with the acting member's approval and records the override in the `profile` table; `null` removes the override. `setDefaultAutonomy` writes the vector into every active agent without an override. `createAgent` applies the override it is given or else the default. Both actions are `invalid` with `settings.agent-change` for an agent actor, and `createAgent` by an agent with `autonomy` is `invalid` with `access.exceed-creator`.
 
 | Kind | Owner it reads | Entity fields |
 |---|---|---|
@@ -46,7 +49,7 @@ Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceR
 
 Authority follows the lab. `inviteMember`, `removeMember`, `setAccess`, `retireAgent`, `restoreAgent`, and `deleteSpace` are sensitive: a member runs them at once and an agent that is not Full asks for approval. The other actions are routine. A member must be the Space owner or an admin; an agent's standing is checked by the lifecycle service. `retireAgent` and `removeMember` take `reassignTo`, the person who receives the departing person's objectives (an agent's archive otherwise gives them to the deciding member, and `removeMember` gives them to the actor). Both end the person's role assignments and the team ownership, and an agent's archive pauses its schedules and automations and ends its allowances. They stop as `in-use` with one binding per role, owned team, objective, allowance, and enabled automation, and run with `force`. `retireAgent` and `removeMember` take `reassignTo`, the person who receives the departing person's objectives (an agent's archive otherwise gives them to the deciding member, and `removeMember` gives them to the actor). Both end the person's role assignments and the team ownership, and an agent's archive pauses its schedules and automations and ends its allowances. They stop as `in-use` with one binding per role, owned team, objective, allowance, and enabled automation, and run with `force`. Member actions that need a Space principal (`inviteMember`, `removeMember`, `setMemberRole`, `createSpace`) refuse an agent actor with `people.human-only`.
 
-`about`, `avatar`, `title`, `duties`, and (for a member) `email` are stored by this package in the `profile` table of its domain, one row per person, and a person entity carries them. `createAgent` and `updateAgent` take the first four, `updateMember` takes all five, and an empty string or list clears a field. Strings are single-language, and `duties` keeps the lab's rows (`id`, `text`, `cadence`, `on`) without running them. The person fields no service stores yet (`autonomy`, `roleId` and `paused` of `updateAgent`, `roleId` of `updateMember`, and an explicit `id` of `createAgent` and `inviteMember`) are rejected with `person.field-unsupported` and the names of the fields. They are never dropped silently.
+`about`, `avatar`, `title`, `duties`, and (for a member) `email` are stored by this package in the `profile` table of its domain, one row per person, and a person entity carries them. `createAgent` and `updateAgent` take the first four, `updateMember` takes all five, and an empty string or list clears a field. Strings are single-language, and `duties` keeps the lab's rows (`id`, `text`, `cadence`, `on`) without running them. The person fields no service stores yet (`roleId` and `paused` of `updateAgent`, `roleId` of `updateMember`, and an explicit `id` of `createAgent` and `inviteMember`) are rejected with `person.field-unsupported` and the names of the fields. They are never dropped silently.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -88,7 +91,7 @@ Independent; the package contributes nothing to a model request, so it cannot ch
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Kinds and actions not registered.** `plugin`, `skill`, and `credential`, and the actions `setAutonomy`, `setDefaultAutonomy`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, and `grantAllowance` (the autonomy allowance store grants only from an approval decision) wait for their owners.
+- **Kinds and actions not registered.** `plugin`, `skill`, and `credential`, and the actions `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, and `grantAllowance` (the autonomy allowance store grants only from an approval decision) wait for their owners.
 - **Departure cascade.** `removeMember` and `retireAgent` hand over organization roles and objectives and, for an agent, rely on the archive cascade of the resident profile controller. Tasks, projects, and goals that other areas own are not reassigned until those areas contribute a step.
 - **Invitation.** `inviteMember` creates the member in the Space registry at once with a temporary password that only a human inviter receives in the result; this package records the `invitation` row, so the person reads `invited` until `acceptInvite`. Sign-in does not accept the invitation by itself, and no mail is sent.
 - **Agent actors.** An agent cannot invite or remove members or create Spaces, because the Space registry authorizes those by a member principal.
