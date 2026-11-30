@@ -31,14 +31,19 @@ describe('applied actions', () => {
     expect(created.patches).toEqual([{ kind: 'label', id: (created.value as { id: string }).id, rev: 1, op: 'put' }])
     const id = (created.value as { id: string }).id
     ok(await domain.act('label.rename', { id, name: 'Soon' }, human(owner)))
+    const tinted = ok(await domain.act('label.recolor', { id, color: 'red' }, human(owner)))
+    expect(domain.get('label', EntityId(id), human(owner))).toMatchObject({ color: 'red' })
+    expect(tinted.undo).toBeDefined()
+    ok(await domain.act('label.recolor', { id, color: null }, human(owner)))
+    expect(domain.get('label', EntityId(id), human(owner))).not.toHaveProperty('color')
     const deleted = ok(await domain.act('label.delete', { id }, human(owner)))
-    expect(deleted.patches).toEqual([{ kind: 'label', id, rev: 3, op: 'drop' }])
+    expect(deleted.patches).toEqual([{ kind: 'label', id, rev: 5, op: 'drop' }])
     expect(domain.get('label', EntityId(id), human(owner))).toBeUndefined()
-    expect(changes.map(change => change.seq)).toEqual([1, 2, 3])
+    expect(changes.map(change => change.seq)).toEqual([1, 2, 3, 4, 5])
     expect(new Set(changes.map(change => change.epoch)).size).toBe(1)
     expect(changes[0]).toMatchObject({ activityId: created.id })
     const page = domain.activity({}, human(owner))
-    expect(page.items.map(item => item.op)).toEqual(['label.delete', 'label.rename', 'label.create'].slice(0, 3))
+    expect(page.items.map(item => item.op)).toEqual(['label.delete', 'label.recolor', 'label.recolor', 'label.rename', 'label.create'])
     expect(page.items[0]).toMatchObject({
       kind: 'routine', result: 'applied', actor: { kind: 'human', id: owner }, undoable: true,
       target: { kind: 'label', id, label: 'Soon' }, text: { key: 'label.deleted', params: { name: 'Soon' } },
