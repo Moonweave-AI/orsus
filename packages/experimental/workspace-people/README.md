@@ -25,7 +25,7 @@ This package registers the people entity kinds with the workspace domain (`perso
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.org`, `ctx.residents`, and `ctx.agentManagement`. The organization profile mounts it.
+Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.org`, `ctx.residents`, `ctx.agentManagement`, and `ctx.humanInbox`. The organization profile mounts it.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-workspace-people'

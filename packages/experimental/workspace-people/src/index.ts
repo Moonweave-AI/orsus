@@ -40,7 +40,7 @@ export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KI
 export const name = 'workspace-people'
 
 /** Cordis injected services. */
-export const inject = ['workspaceDomain', 'storageDomain', 'spaceRegistry', 'org', 'residents', 'agentManagement', 'memberPreferences', 'autonomyAllowances']
+export const inject = ['workspaceDomain', 'storageDomain', 'spaceRegistry', 'org', 'residents', 'agentManagement', 'humanInbox', 'memberPreferences', 'autonomyAllowances']
 
 /** Configuration of the people kinds. */
 export interface Config {

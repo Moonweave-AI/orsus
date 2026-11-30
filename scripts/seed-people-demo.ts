@@ -148,8 +148,8 @@ export class HostCaller {
    * @param kind - kind name.
    * @returns the rows.
    */
-  async query(kind: string): Promise<readonly { id: string; name: string }[]> {
-    const page = await this.call('workspace/query', { request: { kind, filter: {} } }) as { items: { id: string; name: string }[] }
+  async query(kind: string): Promise<readonly { id: string; name: string; status?: string }[]> {
+    const page = await this.call('workspace/query', { request: { kind, filter: {} } }) as { items: { id: string; name: string; status?: string }[] }
     return page.items
   }
 }
@@ -164,21 +164,26 @@ export async function seedAgents(host: HostCaller): Promise<number> {
   const provider = providers[0]?.id
   if (provider === undefined) throw new Error('seed-people-demo: the Host has no model provider to route agents to')
   const roles = new Map((await host.query('role')).map(role => [role.name, role.id]))
-  const known = new Set((await host.query('person')).map(person => person.name))
   const owner = (await host.query('person')).find(person => person.name === DEMO_MEMBERS[0].name)
   let applied = 0
   if (owner !== undefined) { await host.act('updateMember', { id: owner.id, patch: { title: DEMO_OWNER_TITLE } }); applied += 1 }
   for (const agent of DEMO_AGENTS) {
-    if (known.has(agent.name)) continue
-    const roleId = agent.role === undefined ? undefined : roles.get(agent.role)
-    if (agent.role !== undefined && roleId === undefined) throw new Error(`seed-people-demo: no role named ${agent.role}; seed the home first`)
-    const created = await host.act('createAgent', {
-      name: agent.name, model: `${provider}/${agent.model}`, ...roleId === undefined ? {} : { roleId },
-      ...agent.about === '' ? {} : { about: agent.about },
-      duties: agent.duties.map((duty, index) => ({ id: `d${index + 1}`, text: duty.text, cadence: duty.cadence, on: true })),
-    })
-    applied += 1
-    if (agent.retired === true) { await host.act('retireAgent', { id: (created as { id: string }).id }); applied += 1 }
+    let row = (await host.query('person')).find(person => person.name === agent.name)
+    if (row === undefined) {
+      const roleId = agent.role === undefined ? undefined : roles.get(agent.role)
+      if (agent.role !== undefined && roleId === undefined) throw new Error(`seed-people-demo: no role named ${agent.role}; seed the home first`)
+      await host.act('createAgent', {
+        name: agent.name, model: `${provider}/${agent.model}`, ...roleId === undefined ? {} : { roleId },
+        ...agent.about === '' ? {} : { about: agent.about },
+        duties: agent.duties.map((duty, index) => ({ id: `d${index + 1}`, text: duty.text, cadence: duty.cadence, on: true })),
+      })
+      applied += 1
+      row = (await host.query('person')).find(person => person.name === agent.name)
+    }
+    if (agent.retired === true && row?.status !== 'retired') {
+      await host.act('retireAgent', { id: row?.id })
+      applied += 1
+    }
   }
   return applied
 }

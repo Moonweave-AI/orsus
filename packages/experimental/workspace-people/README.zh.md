@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-在 `workspace-domain` 之后挂载本包，需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.org`、`ctx.residents` 和 `ctx.agentManagement`。组织 profile 会挂载它。
+在 `workspace-domain` 之后挂载本包，需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.org`、`ctx.residents`、`ctx.agentManagement` 和 `ctx.humanInbox`。组织 profile 会挂载它。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-workspace-people'
