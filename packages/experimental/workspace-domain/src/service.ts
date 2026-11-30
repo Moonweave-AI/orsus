@@ -76,6 +76,13 @@ const reason = (key: string, params?: Readonly<Record<string, string | number | 
 
 const failure = (status: 'refused' | 'invalid' | 'forbidden', text: I18nText): ActFailure => ({ ok: false, status, reason: text })
 
+const AUTHORITY_ORDER: readonly AuthKind[] = ['routine', 'sensitive', 'never']
+
+/** The stricter of an action's registered class and the class one plan asks for. */
+function raised(registered: AuthKind, requested: AuthKind | undefined): AuthKind {
+  return requested !== undefined && AUTHORITY_ORDER.indexOf(requested) > AUTHORITY_ORDER.indexOf(registered) ? requested : registered
+}
+
 const refPatch = (patch: EntityPatch): EntityPatch => ({ kind: patch.kind, id: patch.id, rev: patch.rev, op: patch.op })
 
 /** The workspace domain engine behind `ctx.workspaceDomain`. */
@@ -235,7 +242,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: name }) }, options)
       return barred
     }
-    if (definition.authority === 'never') {
+    const authority = raised(definition.authority, plan.authority)
+    if (authority === 'never') {
       await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason('act.never', { action: name }) }, options)
       return failure('forbidden', reason('act.never', { action: name }))
     }
@@ -243,7 +251,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     if (bindings.length > 0 && !options.force) {
       return { ok: false, status: 'in-use', reason: reason('act.in-use', { count: bindings.length }), bindings }
     }
-    const kind: AuthKind = actor.kind === 'agent' && bindings.length > 0 ? 'sensitive' : definition.authority
+    const kind: AuthKind = actor.kind === 'agent' && bindings.length > 0 ? 'sensitive' : authority
     let allowedBy = options.approvedBy
     if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
       if (this.isFull(actor, definition)) allowedBy = actor.id

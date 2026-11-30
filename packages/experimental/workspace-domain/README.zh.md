@@ -57,7 +57,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`act` 按此顺序执行：未知动作、输入校验、`plan`、操作者检查、`never`、绑定、权限、`apply`、活动行、发布。未知的人或智能体为 `invalid`。访客成员和非 active 的常驻智能体为 `forbidden`，并记录为 `refused`。`never` 动作对所有人拒绝并记录。带绑定的计划在未设置 `force` 时以 `in-use` 停止；智能体强制执行带绑定的 routine 动作时按 sensitive 处理。
+`act` 按此顺序执行：未知动作、输入校验、`plan`、操作者检查、`never`、绑定、权限、`apply`、活动行、发布。未知的人或智能体为 `invalid`。访客成员和非 active 的常驻智能体为 `forbidden`，并记录为 `refused`。`never` 动作对所有人拒绝并记录。计划可以把 `authority` 设为比其动作注册类别更严格的类别，例如智能体删除并非自己拥有的实体时用 `sensitive`，智能体发布自己的草稿时用 `never`；更宽松的类别会被忽略。带绑定的计划在未设置 `force` 时以 `in-use` 停止；智能体强制执行带绑定的 routine 动作时按 sensitive 处理。
 
 智能体的 sensitive 动作在智能体为 Full 时立即执行：其章程中该动作类别的自主级别不低于 3，且没有持久上限把它压在级别 1。否则为 Ask：领域把请求存入 `pending` 表，向空间的所有者和管理员发出 `workspace-action` 审批，记录一行 `pending`，并返回 `pending`。收件箱处理该条目后，领域以原智能体身份重放存储的动作，并把 `approvedBy` 设为作出决定的成员，或记录一行 `denied`。非人类的决定者会被拒绝并记录。谁可以决定由收件箱的审批者策略负责；领域不增加自己的审批者规则。
 

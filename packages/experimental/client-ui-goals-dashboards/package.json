@@ -49,7 +49,8 @@
         "@moonweaveai/dsh-client-ui-schedule",
         "@moonweaveai/dsh-client-ui-sidebar",
         "@moonweaveai/dsh-client-ui-space",
-        "@moonweaveai/dsh-client-ui-workspace"
+        "@moonweaveai/dsh-client-ui-workspace",
+        "@moonweaveai/dsh-experimental-client-workspace-store"
       ],
       "platform": "web"
     }
@@ -72,8 +73,10 @@
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*"
+    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -98,6 +101,7 @@
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/dsh-settings": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-query": "workspace:*",
@@ -110,7 +114,8 @@
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-crypto": "workspace:*"
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*"
   },
   "files": [
     "locale/*.json",

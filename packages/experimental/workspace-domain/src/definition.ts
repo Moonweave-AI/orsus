@@ -44,6 +44,11 @@ export interface ActionPlan<R = JsonValue> {
   readonly ask?: I18nText
   /** One line on what approving causes; shown on the approval. */
   readonly consequence?: I18nText
+  /**
+   * Authority class this call needs when it is stricter than the action's registered class: a delete of an entity that
+   * an agent does not own, or a publish of an agent's own draft. A lower class than the registered one is ignored.
+   */
+  readonly authority?: AuthKind
   /** What a delete or cancel would disturb. A non-empty list stops the action unless the caller passes `force`. */
   readonly bindings?: readonly Binding[]
   /**

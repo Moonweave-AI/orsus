@@ -6,10 +6,11 @@ import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
 import { memberPage } from '../client/member-page.ts'
-import { Goals, type GoalsInjected } from './Goals.tsx'
+import { Goals, type GoalsInjected, type GoalsView } from './Goals.tsx'
 import { en, zh, NS, type GoalsKey } from './locales.ts'
-import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
+import { outcomeOf, viewOf } from './outcome.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -19,19 +20,19 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /**
- * Map a product locale id to the BCP 47 tag used for date formatting.
- * @param active - active product locale id.
- * @returns the formatting tag.
+ * Display name of a person id until the people area serves a `person` kind.
+ * @param person - person id.
+ * @returns the id itself.
  */
-export function formatTag(active: string): string {
-  return active === 'zh' ? 'zh-CN' : active
+export function personName(person: string): string {
+  return person
 }
 
 /** Goals main-panel identity. */
 export const PANEL_ID = 'goals' as MainPanelId
 
 /** Browser services required before Goals is mounted. */
-export const inject = ['slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess']
+export const inject = ['slots', 'locale', 'workspaceStore', 'uiSpaceMemberAccess']
 
 /**
  * Register Goals, its dictionaries, and its sidebar entry through reversible contributions.
@@ -40,9 +41,29 @@ export const inject = ['slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAcce
 export function registerGoals(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: dictionaries')
   const t = ctx.locale.bind(NS)
+  const store = ctx.workspaceStore
+  const cache = store.select(state => state.kinds.goal)
+  const memo = { of: cache.getSnapshot(), view: viewOf(cache.getSnapshot()) }
+  const view: Source<GoalsView> = {
+    getSnapshot: () => {
+      const current = cache.getSnapshot()
+      if (current !== memo.of) { memo.of = current; memo.view = viewOf(current) }
+      return memo.view
+    },
+    subscribe: listener => cache.subscribe(listener),
+  }
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'))
-  const port = ctx.get('remote.goalsPage') as NonNullable<Context['remote']['goalsPage']>
-  const injected = (): GoalsInjected => ({ port, locale: formatTag(ctx.locale.getLocale().active) })
+  const injected = (): GoalsInjected & { readonly hooks: { readonly view: typeof view } } => ({
+    hooks: { view },
+    run: async (action, input) => outcomeOf(await store.act(action, input)),
+    reload: () => { void store.refetch('goal') },
+    nameOf: personName,
+    now: () => Date.now(),
+  })
+  ctx.effect(() => {
+    void store.load('goal')
+    return () => undefined
+  }, 'client-ui-goals-dashboards: load goals')
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 10, locale: NS, label: () => t('panel'),

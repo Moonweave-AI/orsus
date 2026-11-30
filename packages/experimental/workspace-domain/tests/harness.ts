@@ -131,6 +131,13 @@ export function registerNotes(host: Host, actions: { applyFails?: () => never | 
         },
       }),
     }),
+    host.domain.registerAction('note.raise', {
+      authority: 'routine', input: z.object({ id: z.string(), to: z.enum(['routine', 'sensitive', 'never']) }),
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id), label: input.id }, text: { key: 'note.raised' }, authority: input.to,
+        apply: () => Promise.resolve({ value: null, patches: [] }),
+      }),
+    }),
     host.domain.registerAction('note.touch', {
       authority: 'routine', input: z.object({ id: z.string() }),
       plan: input => ({

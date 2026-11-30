@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testin
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ProjectObjectiveId, ProjectTeamId } from '@moonweaveai/dsh-space/types'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { createProjectLinkReader, projectLinkRefusal, type ProjectLinks } from '../src/client/project-links.ts'
+import { createProjectLinkReader, goalTreeOf, projectLinkRefusal, type ProjectLinks } from '../src/client/project-links.ts'
 import { SpaceProjectLinks, useProjectLinks } from '../src/client/SpaceProjectLinks.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
@@ -97,4 +97,21 @@ it('edits the owning team and objectives, keeping unreadable stored links remova
   view.rerender(<SpaceProjectLinks links={{ teams: { state: 'absent' }, objectives: { state: 'absent' } }} retry={retry}
     teamId={null} objectiveIds={[]} disabled={false} onChange={onChange} t={t} />)
   expect(view.container.textContent).toBe('')
+})
+
+it('lists live goals from the workspace store and reports a failed load', async () => {
+  const signal = new AbortController().signal
+  expect(goalTreeOf(undefined)).toBeUndefined()
+  const load = vi.fn(async () => undefined)
+  const ready = { load, view: () => ({ status: 'ready', items: [
+    { id: 'g1', title: 'Ship' }, { id: 'g2', title: 'Parked', archived: true as const }, { id: 'g3', title: 'Gone', trashedAt: 1 }] }) }
+  expect(await createProjectLinkReader(() => undefined, () => goalTreeOf(ready))(signal)).toEqual({
+    teams: { state: 'absent' }, objectives: { state: 'ready', items: [{ id: 'g1', label: 'Ship' }] } })
+  expect(load).toHaveBeenCalledWith('goal')
+  const failed = { load, view: () => ({ status: 'error', error: { message: 'Offline' }, items: [] }) }
+  expect((await createProjectLinkReader(() => undefined, () => goalTreeOf(failed))(signal)).objectives)
+    .toEqual({ state: 'failed', message: 'Offline' })
+  const bare = { load, view: () => ({ status: 'error', items: [] }) }
+  expect((await createProjectLinkReader(() => undefined, () => goalTreeOf(bare))(signal)).objectives)
+    .toEqual({ state: 'failed', message: 'error' })
 })

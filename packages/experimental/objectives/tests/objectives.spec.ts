@@ -356,3 +356,28 @@ describe('closing', () => {
     expect(KeyResultId('a')).toBe('a')
   })
 })
+
+describe('creator and trash', () => {
+  it('records the creator and moves an objective to the trash and back without deleting records', async () => {
+    const h = await boot()
+    const created = await h.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, createdBy: alice })
+    expect(created.createdBy).toEqual(alice)
+    const trashed = await h.objectives.updateObjective(created.id, { trashed: true })
+    expect(trashed.trashedAt).toBe(h.clock.now().getTime())
+    expect(trashed.createdBy).toEqual(alice)
+    expect(h.objectives.tree()).toEqual([])
+    expect(h.objectives.objective(created.id)).toBeDefined()
+    const unchanged = await h.objectives.updateObjective(created.id, { title: 'renamed' })
+    expect(unchanged.trashedAt).toBe(trashed.trashedAt)
+    const restored = await h.objectives.updateObjective(created.id, { trashed: false })
+    expect(restored).not.toHaveProperty('trashedAt')
+    expect(h.objectives.tree()).toHaveLength(1)
+  })
+
+  it('refuses to trash an objective that still has children', async () => {
+    const h = await boot()
+    const parent = await objective(h, 'parent')
+    await objective(h, 'child', parent.id)
+    await expect(h.objectives.updateObjective(parent.id, { trashed: true })).rejects.toBeInstanceOf(ObjectivesInvalid)
+  })
+})

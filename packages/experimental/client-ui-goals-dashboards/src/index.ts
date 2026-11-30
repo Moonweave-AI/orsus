@@ -2,8 +2,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Config as goalsConfig, GoalsController, inject as goalsInject } from './goals/controller.ts'
-import type { GoalsConfig } from './goals/controller.ts'
+import { goalsDomainInject, GoalsDomain, type GoalsDomainConfig } from './goals/domain.ts'
 import { Config as metricsConfig, WorkMetricsService, inject as metricsInject } from './goals/metrics.ts'
 import type { WorkMetricsConfig } from './goals/metrics.ts'
 import { Config as automationsConfig } from './automations/config.ts'
@@ -17,17 +16,18 @@ import { bindLocalSpace, LOCAL_SPACE } from './local-space.ts'
 export type * from './types.ts'
 export { AutomationsController } from './automations/controller.ts'
 export { WorkMetricsService, goalMetrics } from './goals/metrics.ts'
-export { GoalsController } from './goals/controller.ts'
+export { GoalsDomain } from './goals/domain.ts'
+export * from './goals/entity.ts'
 export { AppCenterController } from './app-center/controller.ts'
 export type { AutomationsConfig, AutomationsControllerConfig, AutomationsHostConfig } from './automations/controller.ts'
-export type { GoalsConfig } from './goals/controller.ts'
+export type { GoalsDomainConfig } from './goals/domain.ts'
 export type { WorkMetricsConfig } from './goals/metrics.ts'
 
 /** Cordis plugin name. */
 export const name = 'client-ui-goals-dashboards'
 
 /** Goals Space binding, the work metrics due window, the editor under `automations`, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
+export type PluginConfig = GoalsDomainConfig & WorkMetricsConfig & AutomationsControllerConfig & AppCenterControllerConfig
 
 /**
  * Copy one named field from an object schema. Spreading `dict` erases the field names.
@@ -51,14 +51,14 @@ export function schemaField<V>(
  * Fields are copied by name: spreading `dict` erases those names.
  */
 export const Config = z.object({
-  spaceId: schemaField(goalsConfig.dict, 'spaceId'),
+  spaceId: z.string().pattern(/^\S+$/).required(),
   workMetrics: schemaField(metricsConfig.dict, 'workMetrics'),
   automations: schemaField(automationsConfig.dict, 'automations'),
   appCenter: schemaField(appCenterConfig.dict, 'appCenter'),
 })
 
 /** Host services read by any controller. App center services attach only when they are mounted. */
-export const inject = [...new Set([...goalsInject, ...metricsInject, ...automationsInject, ...appCenterInject])]
+export const inject = [...new Set([...goalsDomainInject, ...metricsInject, ...automationsInject, ...appCenterInject])]
 
 /**
  * Mount the Goals, work metrics, automation editor, and app center controllers.
@@ -84,12 +84,12 @@ export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
 
 async function mountSpacePages(ctx: Context, config: PluginConfig, local: boolean): Promise<void> {
   const scoped = local ? { ...config, localSpaceOnly: true as const } : config
-  const goals = ctx.plugin(GoalsController, scoped)
+  const goals = ctx.plugin(GoalsDomain, scoped)
   const metrics = ctx.plugin(WorkMetricsService, scoped)
   const automations = ctx.plugin(AutomationsController, scoped)
   if (!local) return
   await Promise.all([goals.await(), metrics.await(), automations.await()])
-  if (!(ctx.get('goalsPage') instanceof GoalsController)
+  if (!(ctx.get('goalsDomain') instanceof GoalsDomain)
     || !(ctx.get('workMetrics') instanceof WorkMetricsService)
     || !(ctx.get('automationsPage') instanceof AutomationsController)) {
     throw new Error('The bound organization page controllers are unavailable.')

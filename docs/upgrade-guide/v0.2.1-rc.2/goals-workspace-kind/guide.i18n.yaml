@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/goals-workspace-kind/guide.md
+/:
+  en: 7c8d84bb4f5aa022
+  zh: 1cae9ab045053dcb
+/goals-move-to-the-goal-workspace-kind:
+  en: fad90c73875894c8
+  zh: ed52470c604abf22
+/goals-move-to-the-goal-workspace-kind/change:
+  en: 5be7eaed2c8290b9
+  zh: 6bcd4c7705f0107e
+/goals-move-to-the-goal-workspace-kind/migration:
+  en: 0b2b2635776f2fcc
+  zh: 09b42d4a1c68a168

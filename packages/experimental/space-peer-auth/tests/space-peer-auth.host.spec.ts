@@ -139,25 +139,6 @@ async function boot(web = false, media = new MemoryMediaPool()) {
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(RemoteAccess)
   await ctx.plugin(Gateway)
-  class GoalsFixture extends TypertRemoteService {
-    constructor(owner: Context) { super(owner, 'goalsPage') }
-
-    @Remote
-    getTree() {
-      const invocation = this.ctx.invocation
-      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
-    }
-
-    @Remote
-    async checkIn() { return this.getTree() }
-
-    @Remote
-    write() {
-      const invocation = this.ctx.invocation
-      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
-    }
-  }
-  await ctx.plugin(GoalsFixture)
   class KnowledgeFixture extends TypertRemoteService {
     constructor(owner: Context) { super(owner, 'knowledgePage') }
 
@@ -521,28 +502,6 @@ describe('Space peer authentication', () => {
     for (const secret of [login.token, proof, second.token, secondProof]) expect(observed).not.toContain(secret)
     expect(observed).not.toContain('space-peer.bind')
     expect(observed).not.toContain('space-peer.unbind')
-  })
-
-  it('allows only the exact Goals routes and revokes their proof on membership removal', async () => {
-    const { ctx, login, member } = await boot()
-    const fetch = workerFetch(ctx)
-    const proof = await exchange(fetch, login.token)
-    expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
-      'goalsPage/getTree', 'goalsPage/updateObjective', 'goalsPage/removeObjective', 'goalsPage/setArchived',
-      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/moveKeyResult', 'goalsPage/checkIn',
-      'goalsPage/postCheckIn', 'goalsPage/publishCheckIn', 'goalsPage/removeCheckIn',
-    ])
-    const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
-    expect(allowed.status).toBe(200)
-    expect(await allowed.json()).toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
-    expect((await rawCall(fetch, 'goalsPage/write', {}, proof)).status).toBe(403)
-    expect(await (await rawCall(fetch, 'goalsPage/checkIn', {}, proof)).json())
-      .toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
-    expect((await rawCall(fetch, 'goalsPage/checkIn', {})).status).toBe(401)
-    expect((await rawCall(fetch, 'goalsPage/getTree', {})).status).toBe(401)
-    await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
-    expect((await rawCall(fetch, 'goalsPage/getTree', {}, proof)).status).toBe(401)
-    expect((await rawCall(fetch, 'goalsPage/checkIn', {}, proof)).status).toBe(401)
   })
 
   it('allows only the exact knowledge routes and revokes their proof on membership removal', async () => {

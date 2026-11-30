@@ -9,8 +9,8 @@ import { AppCenterTab } from '../src/app-center/AppCenter.tsx'
 import { AppCenterToast } from '../src/app-center/AppCenterToast.tsx'
 import { en } from '../src/app-center/locales.ts'
 import { ITEM_ID, ORDER } from '../src/app-center/mount.ts'
-import { port as goalsPort } from './goals.support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
+import { workspaceStoreStub } from './workspace-store.support.client.ts'
 
 const contribution = vi.hoisted(() => ({ package: 'fixture-goals-dashboards', descriptors: [] }))
 vi.mock('@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote', () => ({ default: contribution }))
@@ -36,8 +36,8 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.ctx.provide('sidePeek', { register: () => () => {} } as never)
   runtime.ctx.provide('breadcrumbs', { register: () => () => {} } as never)
+  runtime.ctx.provide('workspaceStore', workspaceStoreStub() as never)
   runtime.remote.provideNamespaces({
-    goalsPage: goalsPort(),
     automationsPage: automationsPort(), appCenterPage: { read, replace: read },
   })
   const locale = new LocaleRuntime(runtime.ctx)

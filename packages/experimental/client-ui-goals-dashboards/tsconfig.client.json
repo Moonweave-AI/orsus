@@ -22,7 +22,7 @@
     "src/automations/failures.ts",
     "src/automations/project.ts",
     "src/automations/sample-event.ts",
-    "src/goals/controller.ts",
+    "src/goals/domain.ts",
     "src/goals/metrics.ts",
     "src/space-access.ts",
     "src/app-center/authority.ts",
@@ -49,6 +49,8 @@
     { "path": "../../typert/protocol" },
     { "path": "../automations" },
     { "path": "../objectives" },
+    { "path": "../client-workspace-store" },
+    { "path": "../workspace-domain" },
     { "path": "../../util/crypto" },
     { "path": "../../util/values" },
     { "path": "../../workspace/space" }
