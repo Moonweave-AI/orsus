@@ -76,12 +76,12 @@ function hex(tokens: Map<string, string>, name: string): string {
 describe('neutral ramp', () => {
   const stops = [...light].filter(([name]) => /^--dsw-gray-\d+$/.test(name))
 
-  it('is warm and untinted: red never below blue, channel spread within 12', () => {
+  it('is cool-tinted: blue never below red, channel spread within 40', () => {
     expect(stops.length).toBeGreaterThan(10)
     for (const [name, value] of stops) {
       const [r = 0, g = 0, b = 0] = [1, 3, 5].map(i => Number.parseInt(value.slice(i, i + 2), 16))
-      expect(r, name).toBeGreaterThanOrEqual(b)
-      expect(Math.max(r, g, b) - Math.min(r, g, b), name).toBeLessThanOrEqual(12)
+      expect(b, name).toBeGreaterThanOrEqual(r)
+      expect(Math.max(r, g, b) - Math.min(r, g, b), name).toBeLessThanOrEqual(40)
     }
   })
 

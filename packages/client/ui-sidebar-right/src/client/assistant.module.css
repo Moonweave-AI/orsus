@@ -1,6 +1,6 @@
-/* A quiet 28px icon button in the top bar's actions seat (ui-layout `shell.topbar`). */
+/* A quiet 28px icon-and-label button in the top bar's actions seat (ui-layout `shell.topbar`). */
 .launcher { position: relative; display: flex; align-items: center; gap: var(--dsw-space-2); }
-.button { display: flex; align-items: center; justify-content: center; width: var(--dsw-control-h-sm, 28px); height: var(--dsw-control-h-sm, 28px); flex: none; padding: 0; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); cursor: pointer; }
+.button { display: flex; align-items: center; justify-content: center; gap: var(--dsw-space-2); min-width: var(--dsw-control-h-sm, 28px); height: var(--dsw-control-h-sm, 28px); flex: none; padding: 0 var(--dsw-space-2); font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); cursor: pointer; }
 .button:disabled { cursor: wait; }
 .button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 2px; }
 

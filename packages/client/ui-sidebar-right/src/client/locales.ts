@@ -9,6 +9,7 @@
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
   'assistant.open': 'AI 助手',
+  'assistant.ask': '助手',
   'assistant.failed': '无法打开对话，请重试',
   'assistant.choose': '选择已有对话',
   'assistant.search': '搜索对话',
@@ -58,6 +59,7 @@ export type SidebarRightKey = keyof typeof zh
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
   'assistant.open': 'AI assistant',
+  'assistant.ask': 'Ask',
   'assistant.failed': 'Could not open the conversation. Try again.',
   'assistant.choose': 'Choose an existing conversation',
   'assistant.search': 'Search conversations',

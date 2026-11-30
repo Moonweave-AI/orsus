@@ -42,8 +42,8 @@ export interface AppearanceSectionProps {
 
 /** Stylesheet palettes have no spec; their previews use these approximations. */
 const PALETTE_PREVIEW: Record<string, ThemeSpec> = {
-  light: { v: 1, base: '#f8f7f4', accent: '#4f46e5', contrast: 50, saturation: 100 },
-  dark: { v: 1, base: '#121110', accent: '#8b9cff', contrast: 50, saturation: 100 },
+  light: { v: 1, base: '#eaedfe', accent: '#9157d4', contrast: 50, saturation: 100 },
+  dark: { v: 1, base: '#0a0e19', accent: '#c695ff', contrast: 50, saturation: 100 },
 }
 
 /** One gallery entry: a built-in preset or a member theme. */

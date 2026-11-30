@@ -44,13 +44,14 @@ describe('SidebarRoot.module.css', () => {
       expect(declarations(section)?.get('overflow-y')).toBeUndefined()
       expect(declarations(section)?.get('flex')).toBeUndefined()
     }
-    expect(declarations('.section')?.get('border-top')).toBe('var(--dsw-border-width) solid var(--dsw-border-subtle)')
+    expect(declarations('.section')?.get('border-top')).toBeUndefined()
+    expect(declarations('.section')?.get('margin-top')).toBe('var(--dsw-space-3)')
     expect(declarations('.section:empty')?.get('display')).toBe('none')
   })
 
   it('keeps navigation rows compact and signals overflow', () => {
     expect(declarations('.root')?.get('--dsh-sidebar-section-height')).toBe('calc(32px + var(--dsh-ui-density-offset, 0px))')
-    expect(declarations('.panelRow')?.get('min-height')).toBe('var(--dsw-control-h-md)')
+    expect(declarations('.panelRow')?.get('min-height')).toBe('calc(var(--dsw-control-h-md) - 2px)')
     expect(declarations('.panelList')?.get('scroll-snap-type')).toBeUndefined()
     // The fade sits in an @supports block that the flat declaration reader skips.
     expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.body \{[^}]*mask-image:[^}]*var\(--dsh-nav-fade\)/)
@@ -58,7 +59,7 @@ describe('SidebarRoot.module.css', () => {
   })
 
   it('reserves the reference frame gutter and insets the sidebar content', () => {
-    expect(declarations('.root')?.get('--dsh-sidebar-inline-padding')).toBe('12px')
+    expect(declarations('.root')?.get('--dsh-sidebar-inline-padding')).toBe('8px')
     expect(declarations('.body')?.get('margin-inline')).toBe('-4px')
     expect(declarations('.body')?.get('padding-inline')).toBe('4px')
   })

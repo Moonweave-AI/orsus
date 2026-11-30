@@ -6,12 +6,12 @@
    mid-slide. */
 
 .root {
-  --dsh-sidebar-inline-padding: 12px;
+  --dsh-sidebar-inline-padding: 8px;
   --dsh-sidebar-section-height: calc(32px + var(--dsh-ui-density-offset, 0px));
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 12px 10px 10px var(--dsh-sidebar-inline-padding);
+  padding: 10px 8px 8px var(--dsh-sidebar-inline-padding);
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsx-text-2);
@@ -436,7 +436,7 @@
 .group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   margin-bottom: 6px;
 }
 
@@ -446,7 +446,7 @@
   align-items: center;
   gap: var(--dsw-space-2);
   margin: 0;
-  min-height: var(--dsw-control-h-md);
+  min-height: calc(var(--dsw-control-h-md) - 2px);
   padding: 0 var(--dsw-space-2);
   box-sizing: border-box;
   border: none;
@@ -455,7 +455,7 @@
   color: var(--dsw-text-2);
   font: inherit;
   font-size: var(--dsw-font-size-13);
-  font-weight: var(--dsw-font-weight-regular);
+  font-weight: var(--dsw-font-weight-medium);
   text-align: left;
   cursor: pointer;
 }
@@ -510,9 +510,8 @@
   padding-inline: 5px;
   border-radius: var(--dsx-radius-pill);
   corner-shape: round;
-  background: var(--dsx-warn-soft);
-  box-shadow: inset 0 0 0 1px var(--dsx-warn-ring);
-  color: var(--dsx-warn);
+  background: var(--dsx-accent-fill);
+  color: var(--dsx-on-accent);
   font-weight: 600;
   text-align: center;
 }
@@ -550,13 +549,12 @@
 /* One bounded block per browsing region (Space tree, Workspace sessions); a region with nothing to show collapses away. */
 .section {
   min-width: 0;
-  padding-top: var(--dsw-space-2);
-  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  margin-top: var(--dsw-space-3);
 }
 
 .section:empty { display: none; }
 
-.section + .section { margin-top: var(--dsw-space-2); }
+.section + .section { margin-top: var(--dsw-space-3); }
 
 .collapsed .regionArea { display: none; }
 
@@ -566,7 +564,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
 .settingsArea,
