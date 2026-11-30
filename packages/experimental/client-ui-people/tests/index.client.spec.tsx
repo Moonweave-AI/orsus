@@ -11,7 +11,7 @@ afterEach(cleanup)
 
 function fakeContext(signal: AbortSignal | undefined = new AbortController().signal) {
   const effects: unknown[] = []
-  const registered: { slot: string; key?: unknown; id?: unknown; label?: () => string; component: unknown; inject?: () => unknown }[] = []
+  const registered: { slot: string; key?: unknown; id?: unknown; label?: (() => string) | undefined; component: unknown; inject?: (() => unknown) | undefined }[] = []
   const peeks = new Map<string, { crumbs: (id: string) => { getSnapshot: () => readonly { label: string }[]; set: (value: readonly { label: string }[]) => void }; expand: () => void }>()
   const views: Record<string, { byId: Map<string, { name: string }> }> = { role: { byId: new Map([['r1', { name: 'Designer' }]]) }, person: { byId: new Map([['p1', { name: 'Ming' }]]) } }
   const access = { subscribe: () => () => undefined, getSnapshot: () => ({ revision: 1, signal }) }
