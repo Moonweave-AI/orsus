@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+/* oxlint-disable @stylistic/max-len -- one-line fixtures */
+/** The Settings page and its controller: autonomy, allowances, and credential references. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { Outcome } from '../src/client/controller.ts'
+import { en } from '../src/client/locales.ts'
+import { Settings } from '../src/client/Settings.tsx'
+import { SettingsController, type SettingsModel } from '../src/client/settings-controller.ts'
+import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
+
+afterEach(cleanup)
+const t = makeTranslate(en)
+
+const credential = (patch: Partial<CredentialEntity> = {}): CredentialEntity => ({ id: 'c1', rev: 1, name: 'cred:github-pat', provider: 'GitHub', usedBy: ['web'], rotatedAt: Date.UTC(2026, 10, 3), by: 'u', ...patch })
+const allowance = (patch: Partial<AllowanceEntity> = {}): AllowanceEntity => ({ id: 'g1', rev: 1, agent: 'a1', capability: 'run-code', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600000, status: 'active', uses: 0, ...patch })
+const model = (patch: Partial<SettingsModel> = {}): SettingsModel => ({
+  status: 'ready', online: true, credentials: [credential(), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })], allowances: [allowance(), allowance({ id: 'g2', scope: 'session', expiresAt: undefined })],
+  agents: [{ id: 'a1', name: 'Atlas', autonomy: null }, { id: 'a2', name: 'Quill', autonomy: 'full' }], plugins: new Map([['web', 'Web search']]), ...patch,
+})
+const ok: Outcome = { ok: true, value: 'x' }
+function mount(value: SettingsModel, overrides: Record<string, unknown> = {}) {
+  const commands = { reload: vi.fn(), addCredential: vi.fn(async () => ok), rotateCredential: vi.fn(async () => ok), deleteCredential: vi.fn(async () => ok), setAutonomy: vi.fn(async () => ok), revokeAllowance: vi.fn(async () => ok), ...overrides }
+  render(<Settings t={t} useModel={select => select(value)} commands={commands as never} />)
+  return commands
+}
+
+describe('Settings page', () => {
+  it('shows loading, error with retry, and the offline notice', () => {
+    mount(model({ status: 'loading' }))
+    expect(screen.getByLabelText(en.loading)).toBeTruthy()
+    cleanup()
+    const commands = mount(model({ status: 'error', online: false }))
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    expect(commands.reload).toHaveBeenCalled()
+    expect(screen.getByText(en.youAreOfflineChangesSync)).toBeTruthy()
+  })
+  it('sets autonomy per agent and revokes an allowance', async () => {
+    const commands = mount(model())
+    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a1', 'full') })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Quill' })).getByText(en.default))
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a2', null) })
+    fireEvent.click(screen.getAllByRole('button', { name: en.revoke })[0]!)
+    await waitFor(() => { expect(commands.revokeAllowance).toHaveBeenCalledWith('g1') })
+    expect(screen.getByText(/Until the session ends/)).toBeTruthy()
+  })
+  it('shows the empty views of agents and allowances', () => {
+    mount(model({ agents: [], allowances: [] }))
+    expect(screen.getByText(en.noActiveAgents)).toBeTruthy()
+    expect(screen.getByText(en.noActiveAllowances)).toBeTruthy()
+  })
+  it('lists credentials, rotates one, and deletes one that plugins use', async () => {
+    const commands = mount(model())
+    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    expect(screen.getByText(en.notUsed)).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: en.rotate })[0]!)
+    await waitFor(() => { expect(commands.rotateCredential).toHaveBeenCalledWith('c1') })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete cred:github-pat' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
+    await waitFor(() => { expect(commands.deleteCredential).toHaveBeenCalledWith('c1', true) })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete cred:unused' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.close }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete cred:unused' }))
+    expect(within(screen.getByRole('dialog')).queryByText(/switched off/)).toBeNull()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
+  })
+  it('adds a credential after validating the reference', async () => {
+    const commands = mount(model({ credentials: [credential()] }))
+    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
+    const dialog = screen.getByRole('dialog')
+    const add = within(dialog).getByRole('button', { name: en.add }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    const name = within(dialog).getByLabelText(en.referenceName)
+    fireEvent.change(name, { target: { value: 'github' } })
+    expect(within(dialog).getByText(en.formatCredLowercaseName)).toBeTruthy()
+    fireEvent.change(name, { target: { value: 'cred:github-pat' } })
+    expect(within(dialog).getByText(en.thisReferenceAlreadyExists)).toBeTruthy()
+    fireEvent.change(name, { target: { value: 'cred:sentry' } })
+    fireEvent.change(within(dialog).getByLabelText(en.provider), { target: { value: ' Sentry ' } })
+    fireEvent.click(add)
+    await waitFor(() => { expect(commands.addCredential).toHaveBeenCalledWith('cred:sentry', 'Sentry') })
+  })
+  it('reports a refusal in a notice', async () => {
+    mount(model(), { setAutonomy: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+    expect(await screen.findByText(en['reason.pending'])).toBeTruthy()
+  })
+  it('offers Undo for a reversible change', async () => {
+    const undo = vi.fn(async () => ok)
+    mount(model(), { setAutonomy: vi.fn(async () => ({ ok: true, value: 'x', undo })) })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Autonomy for Atlas' })).getByText(en.fullAutonomy))
+    fireEvent.click(await screen.findByText(en.undo))
+    await waitFor(() => { expect(undo).toHaveBeenCalled() })
+  })
+  it('shows an empty credentials list', () => {
+    mount(model({ credentials: [] }))
+    fireEvent.click(screen.getByRole('button', { name: en.credentials }))
+    expect(screen.getByText(en.noCredentialsYetTheyAre)).toBeTruthy()
+  })
+})
+
+describe('SettingsController', () => {
+  const view = (status: string, items: readonly Record<string, unknown>[] = []) => ({ status, refreshing: false, items, byId: new Map() })
+  function fake(views: Record<string, ReturnType<typeof view>>) {
+    const listeners = new Set<() => void>()
+    const act = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: 'x', id: 'a', patches: [] }))
+    const store = { view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act }
+    return { store: store as unknown as WorkspaceStore, act, store2: store }
+  }
+  const ready = () => ({
+    credential: view('ready', [credential()]), allowance: view('ready', [allowance(), allowance({ id: 'g3', status: 'revoked' })]),
+    person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', kind: 'agent', status: 'active', name: 'Quill' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
+    plugin: view('ready', [{ id: 'web', name: 'Web search' }]),
+  })
+  it('reads active allowances, agents with their override, and plugin names', () => {
+    const { store } = fake(ready())
+    const state = new SettingsController(store).source.getSnapshot()
+    expect(state.allowances.map(item => item.id)).toEqual(['g1'])
+    expect(state.agents).toEqual([{ id: 'a1', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', name: 'Quill', autonomy: null }])
+    expect(state.plugins.get('web')).toBe('Web search')
+  })
+  it('reports loading and error, loads and reloads, and keeps one model', () => {
+    const views = { ...ready(), credential: view('loading') }
+    const { store, store2 } = fake(views)
+    const controller = new SettingsController(store)
+    expect(controller.source.getSnapshot().status).toBe('loading')
+    expect(controller.source.getSnapshot()).toBe(controller.source.getSnapshot())
+    views.credential = view('error')
+    expect(controller.source.getSnapshot().status).toBe('error')
+    const stop = controller.source.subscribe(() => undefined)
+    stop()
+    controller.start()
+    controller.reload()
+    expect(store2.load).toHaveBeenCalledTimes(4)
+    expect(store2.refetch).toHaveBeenCalledTimes(4)
+  })
+  it('sends each command as its workspace action', async () => {
+    const { store, act } = fake(ready())
+    const controller = new SettingsController(store)
+    await controller.addCredential('cred:a', 'A')
+    await controller.rotateCredential('c1')
+    await controller.deleteCredential('c1', true)
+    await controller.setAutonomy('a1', null)
+    await controller.revokeAllowance('g1')
+    expect(act.mock.calls).toEqual([
+      ['createCredential', { name: 'cred:a', provider: 'A' }], ['rotateCredential', { id: 'c1' }], ['deleteCredential', { id: 'c1' }, { force: true }],
+      ['setAutonomy', { agent: 'a1', autonomy: null }], ['revokeAllowance', { id: 'g1' }],
+    ])
+  })
+})
