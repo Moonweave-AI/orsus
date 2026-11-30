@@ -1,6 +1,6 @@
 /**
  * Durable rows of the knowledge kinds that the Space ledger does not own: file identities and their DSH trash, editor tabs,
- * closure notices, and the trash markers of doc subtrees.
+ * closure notices, the trash markers of doc subtrees, goal comments, attachments, and moved comment anchors.
  * @module @moonweaveai/dsh-experimental-workspace-knowledge/schema
  */
 
@@ -84,6 +84,54 @@ export const doc_trashSchema = z.object({
 /** Stored value of {@link doc_trashSchema}. */
 export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
+/** One comment on a goal. Goals are not Space pages, so their comments live here instead of in the ledger. */
+export const goalCommentSchema = z.object({
+  id: z.string().min(1),
+  spaceId: z.string().min(1),
+  goalId: z.string().min(1),
+  by: z.string().min(1),
+  text: z.string(),
+  at: z.number().int().nonnegative(),
+  edited: z.boolean().optional(),
+  resolved: z.object({ by: z.string().min(1) }).optional(),
+  parent: z.string().min(1).optional(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link goalCommentSchema}. */
+export type GoalCommentRow = z.infer<typeof goalCommentSchema>
+
+/** One attachment of a doc, task, or goal. The bytes are not stored here; the row names the attached file. */
+export const attachmentSchema = z.object({
+  id: z.string().min(1),
+  spaceId: z.string().min(1),
+  on: z.object({ kind: z.enum(['doc', 'task', 'goal']), id: z.string().min(1) }),
+  name: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  by: z.string().min(1),
+  at: z.number().int().nonnegative(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link attachmentSchema}. */
+export type AttachmentRow = z.infer<typeof attachmentSchema>
+
+/** Where a doc comment's quote sits in the current text; the ledger's anchor stays pinned to the revision the comment was made on. */
+export const commentAnchorSchema = z.object({
+  commentId: z.string().min(1),
+  spaceId: z.string().min(1),
+  block: z.string().min(1),
+  from: z.number().int().nonnegative(),
+  to: z.number().int().nonnegative(),
+  quote: z.string(),
+  /** True when the quote no longer appears in the block. */
+  detached: z.boolean(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link commentAnchorSchema}. */
+export type CommentAnchorRow = z.infer<typeof commentAnchorSchema>
+
 /** Storage domain of the knowledge kinds. */
 export const workspaceKnowledgeSpec = defineDomain({
   name: 'workspace_knowledge',
@@ -93,5 +141,8 @@ export const workspaceKnowledgeSpec = defineDomain({
     tab: domainTable<string, TabRecord>(tabSchema),
     notice: domainTable<string, NoticeRow>(noticeSchema),
     doc_trash: domainTable<string, DocTrashRow>(doc_trashSchema),
+    goal_comment: domainTable<string, GoalCommentRow>(goalCommentSchema),
+    attachment: domainTable<string, AttachmentRow>(attachmentSchema),
+    comment_anchor: domainTable<string, CommentAnchorRow>(commentAnchorSchema),
   },
 })

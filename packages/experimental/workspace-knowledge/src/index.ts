@@ -18,8 +18,8 @@ import type { KnowledgeLimits, KnowledgePorts } from './ports.ts'
 import { workspaceKnowledgeSpec } from './schema.ts'
 
 export * from './schema.ts'
-export { DOC_KIND, docRev, isDoc, registerDocs } from './docs.ts'
-export { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
+export { DOC_KIND, docRev, fileReferencesOf, isDoc, registerDocs } from './docs.ts'
+export { ATTACHMENT_KIND, COMMENT_KIND, commentRev, registerComments, resolveAnchors } from './comments.ts'
 export { FILE_KIND, TAB_KIND, NOTICE_KIND, kindOfName, registerFiles } from './files.ts'
 export type { KnowledgeLimits, KnowledgePorts } from './ports.ts'
 

@@ -17,6 +17,7 @@ import {
   type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { DOC_KIND, fileReferencesOf, isDoc } from './docs.ts'
 import type { KnowledgePorts } from './ports.ts'
 import { FILE_KINDS, type FileRecord, type NoticeRow, type TabRecord } from './schema.ts'
 
@@ -278,8 +279,11 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
 
   const bindingsOf = (spaceId: string, rootId: string): Binding[] => {
     const ids = new Set(subtree(spaceId, rootId).map(row => row.id))
-    return [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => tab.spaceId === spaceId && ids.has(tab.fileId))
+    const tabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => tab.spaceId === spaceId && ids.has(tab.fileId))
       .map((tab): Binding => ({ kind: TAB_KIND, id: EntityId(tab.id), label: tabTitle(tab), why: 'tab' }))
+    const docs = ports.space.listPages(spaceId).filter(page => page.lifecycle === 'active' && isDoc(page) && fileReferencesOf(ports, page).some(id => ids.has(id)))
+      .map((page): Binding => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title, why: 'reference' }))
+    return [...tabs, ...docs]
   }
   const textOf = async (root: string, row: FileRecord): Promise<string | undefined> => {
     if (!TEXT_KINDS.has(row.kind) || row.size > ports.limits.maxInlineBytes) return undefined

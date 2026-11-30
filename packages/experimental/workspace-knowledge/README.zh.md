@@ -45,7 +45,8 @@ kind: "package-reference"
 | `file` | `name`、`kind`、`parent`、`size`、`mod`、`by`、`trashed*`；`get` 中含文本文件的 `body` | `file` 表和挂载目录 |
 | `tab` | `fileId`、`owner`、`title`（文件的当前名称） | `tab` 表；每个成员只列出自己的 |
 | `notice` | `kind`、`text`、`target`、`at` | `notice` 表；每个成员只列出自己的 |
-| `comment` | `on`（`doc` 或 `task`）、`by`、`text`、`at`、`edited`、`resolved`、`anchor`、`parent` | 可读页面上的空间评论 |
+| `comment` | `on`（`doc`、`task` 或 `goal`）、`by`、`text`、`at`、`edited`、`resolved`、`anchor`、`detached`、`parent` | 可读页面上的空间评论；目标评论存于 `goal_comment` 表 |
+| `attachment` | `on`（`doc`、`task` 或 `goal`）、`name`、`size`、`by`、`at` | `attachment` 表 |
 
 `list` 不含 `body`；`get` 和变更流的补丁含 `body`。标题是普通字符串。
 
@@ -60,7 +61,8 @@ kind: "package-reference"
 | `deleteFile` | routine | 打开的标签页是绑定；`force` 会关闭它们并通知其所有者 |
 | `purgeFile` | sensitive | 永久删除回收站中子树的字节；没有撤销 |
 | `syncFiles`、`openTab`、`closeTab`、`dismissNotice` | routine，静默 | 不写活动行，没有撤销；只读成员也可以执行 |
-| `createComment`、`editComment`、`resolveComment`、`deleteComment` | routine | 删除的评论无法恢复，因此 `deleteComment` 没有撤销 |
+| `createComment`、`editComment`、`resolveComment`、`deleteComment`、`addAttachment`、`deleteAttachment` | routine | 删除的评论无法恢复，因此 `deleteComment` 没有撤销 |
+| `reanchorComments` | routine，silent | 把文档评论的锚点移到引文现在所在的位置，或标记为 `detached`；没有变化时以 `comment.no-change` 失败 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -93,8 +95,8 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **目标评论、附件、重新锚定。** 目标上的评论归目标领域。`addAttachment`、`deleteAttachment` 和 `reanchorComments` 尚未注册。
-- **文档对文件的引用。** `mentions.files` 为空，因此被文档引用的文件不构成绑定。
+- **目标。** 目标评论和附件按 id 指向目标；本包不检查目标是否存在。
+- **文档对文件的引用。** 文档以文本 `dsh-file:<文件 id>` 引用文件；编辑器必须写入该文本，文件提及才会生效。
 - **共享权限。** `shareDoc` 对所有智能体都是 sensitive，包括不扩大访问范围的智能体。
 - **清除动作名称。** 文档和文件通过 `purgeDoc` 和 `purgeFile` 清除；其他领域注册各自的清除动作。
 - **磁盘变更。** Host 之外所做的变更在下一次 `syncFiles` 后出现；没有监视器。

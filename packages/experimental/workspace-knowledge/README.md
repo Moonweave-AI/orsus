@@ -45,7 +45,8 @@ Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.sp
 | `file` | `name`, `kind`, `parent`, `size`, `mod`, `by`, `trashed*`; `body` of a text file in `get` | the `file` table and the mounted directory |
 | `tab` | `fileId`, `owner`, `title` (the file's current name) | the `tab` table; each member lists only their own |
 | `notice` | `kind`, `text`, `target`, `at` | the `notice` table; each member lists only their own |
-| `comment` | `on` (`doc` or `task`), `by`, `text`, `at`, `edited`, `resolved`, `anchor`, `parent` | Space comments on readable pages |
+| `comment` | `on` (`doc`, `task`, or `goal`), `by`, `text`, `at`, `edited`, `resolved`, `anchor`, `detached`, `parent` | Space comments on readable pages; the `goal_comment` table for goals |
+| `attachment` | `on` (`doc`, `task`, or `goal`), `name`, `size`, `by`, `at` | the `attachment` table |
 
 A `list` omits `body`; a `get` and the patches of the change stream carry it. Titles are plain strings.
 
@@ -60,7 +61,8 @@ A `list` omits `body`; a `get` and the patches of the change stream carry it. Ti
 | `deleteFile` | routine | Open tabs are bindings; `force` closes them and notifies their owners |
 | `purgeFile` | sensitive | Removes a trashed subtree's bytes for good; it has no undo |
 | `syncFiles`, `openTab`, `closeTab`, `dismissNotice` | routine, silent | No activity row and no undo; a read-only member may run them |
-| `createComment`, `editComment`, `resolveComment`, `deleteComment` | routine | A deleted comment cannot be restored, so `deleteComment` has no undo |
+| `createComment`, `editComment`, `resolveComment`, `deleteComment`, `addAttachment`, `deleteAttachment` | routine | A deleted comment cannot be restored, so `deleteComment` has no undo |
+| `reanchorComments` | routine, silent | Moves a doc comment's anchor to where its quote now sits, or marks it `detached`; fails with `comment.no-change` when nothing moved |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -93,8 +95,8 @@ Independent; the package contributes nothing to a model request, so it cannot ch
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Goal comments, attachments, re-anchoring.** Comments on goals belong to the goals area. `addAttachment`, `deleteAttachment`, and `reanchorComments` are not registered.
-- **Doc references to files.** `mentions.files` is empty, so a file with doc references is not a binding.
+- **Goals.** A goal comment or attachment names its goal by id; this package does not check that the goal exists.
+- **Doc references to files.** A doc refers to a file by the text `dsh-file:<file id>`; the editor must write that text for a file mention to count.
 - **Share authority.** `shareDoc` is sensitive for every agent, including one that does not widen access.
 - **Purge action names.** Docs and files purge through `purgeDoc` and `purgeFile`; other areas register their own purges.
 - **Disk changes.** A change made outside the Host appears after the next `syncFiles`; there is no watcher.

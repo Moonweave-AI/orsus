@@ -44,6 +44,20 @@ export function docRev(page: Page): number {
 
 const docKind = (page: Page): 'page' | 'db' | 'folder' => page.organizationRole === 'database' ? 'db' : page.organizationRole === 'folder' ? 'folder' : 'page'
 
+/** A doc refers to a file when its text contains `dsh-file:<file id>`, as a link target or a bare token. */
+const FILE_REFERENCE = /dsh-file:([A-Za-z0-9-]+)/g
+
+/**
+ * Ids named by `dsh-file:` references in a doc's head text.
+ * @param ports - Host services.
+ * @param page - doc page.
+ * @returns the referenced file ids, in order of first appearance and without duplicates.
+ */
+export function fileReferencesOf(ports: KnowledgePorts, page: Page): string[] {
+  const text = ports.space.listRevisions(page.id).find(revision => revision.id === page.headRevisionId)?.text ?? ''
+  return [...new Set([...text.matchAll(FILE_REFERENCE)].map(match => match[1]!))]
+}
+
 interface References {
   readonly tasks: Map<string, Set<string>>
   readonly docs: Map<string, Set<string>>
@@ -84,7 +98,10 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
     ...page.assigneeAgentId === null ? {} : { agent: page.assigneeAgentId },
     mentions: {
       tasks: [...refs.tasks.get(page.id) ?? []].toSorted(),
-      files: [],
+      files: fileReferencesOf(ports, page).filter((id) => {
+        const file = ports.domain.table('file').get(id)
+        return file !== undefined && file.spaceId === page.spaceId && file.trashed === undefined
+      }).toSorted(),
       docs: [...refs.docs.get(page.id) ?? []].toSorted(),
     },
     updated: Date.parse(page.updatedAt),
