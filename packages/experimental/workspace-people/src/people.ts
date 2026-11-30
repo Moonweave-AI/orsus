@@ -532,8 +532,14 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
 export function registerPeople(ctx: PeopleContext, domain: PeopleDomain, settings: PeopleSettings): () => void {
   const disposers = [
     ctx.workspaceDomain.registerKind(PERSON_KIND, {
-      list: (filter, actor) => listPeople(ctx, domain, filter, actor),
-      get: (id, actor) => personEntity(ctx, domain, id, actor.spaceId),
+      list: (filter, actor) => {
+        const page = listPeople(ctx, domain, filter, actor)
+        return { ...page, items: page.items.map(entity => ({ ...entity, self: entity.id === actor.id })) }
+      },
+      get: (id, actor) => {
+        const entity = personEntity(ctx, domain, id, actor.spaceId)
+        return entity === undefined ? undefined : { ...entity, self: entity.id === actor.id }
+      },
     }),
     ...registerAgentActions(ctx, domain, settings),
     ...registerMemberActions(ctx, domain),

@@ -46,8 +46,6 @@ export const ROLE_KIND = 'role'
 export const SPACE_KIND = 'space'
 /** Kind name of member themes. */
 export const THEME_KIND = 'theme'
-/** Kind name of autonomy allowances. */
-export const ALLOWANCE_KIND = 'allowance'
 /** Kind name of plugin bundles and MCP connectors. */
 export const PLUGIN_KIND = 'plugin'
 /** Kind name of workspace skills. */

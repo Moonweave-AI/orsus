@@ -21,7 +21,6 @@ import type { CommsContext } from './core.ts'
 import { registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
 import { registerMessages } from './messages.ts'
-import { registerPeople } from './people.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
 import { registerSessions } from './sessions.ts'
@@ -89,7 +88,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerSessions(c, c.workspace)
     yield registerInbox(c, c.workspace)
     yield registerAllowances(c, c.workspace)
-    yield registerPeople(c, c.workspace)
     yield watchChanges(ctx, c)
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
   }, 'workspace-comms')

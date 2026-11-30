@@ -46,9 +46,8 @@ kind: "package-reference"
 | `inbox` | human-inbox 的条目 | `unread`、`later`、`snoozedUntil`、`dismissed` |
 | `allowance` | autonomy 的许可 | 无 |
 | `checkpoint` | `workspace_comms` 域 | 无 |
-| `person` | 常驻智能体和空间成员，只读 | 无 |
 
-`group` 列出私信和群组，已删除的群组带 `trashed: true` 一并列出。`message` 需要 `where.conv`。人员 id 是人类的主体 id 或智能体的常驻智能体 id。`person` 是由人员领域取代的精简读取器；其他包先注册该类型时，本包会跳过它。字段类型见浏览器安全的 [types.ts](src/types.ts)。
+`group` 列出私信和群组，已删除的群组带 `trashed: true` 一并列出。`message` 需要 `where.conv`。人员 id 是人类的主体 id 或智能体的常驻智能体 id。字段类型见浏览器安全的 [types.ts](src/types.ts)。
 
 ### 动作
 

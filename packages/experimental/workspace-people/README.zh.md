@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包向工作区领域注册人员实体类型（`person`、`team`、`role`、`space`、`allowance`、`theme`、`plugin`、`skill` 和 `credential`）以及修改它们的动作，名称与设计实验室一致。每个动作都通过拥有该实体的服务来修改它，因此成员和智能体适用与其他类型相同的规则、活动行、撤销和变更流。
+本包向工作区领域注册人员实体类型（`person`、`team`、`role`、`space`、`theme`、`plugin`、`skill` 和 `credential`）以及修改它们的动作，名称与设计实验室一致。每个动作都通过拥有该实体的服务来修改它，因此成员和智能体适用与其他类型相同的规则、活动行、撤销和变更流。
 
 ## 目录
 
@@ -46,7 +46,6 @@ kind: "package-reference"
 | `team` | 组织 circle | `name`、`purpose`、`owner`（协调角色的持有人）、`coordinatorRole`、`parent` |
 | `role` | 组织角色 | `name`、`team`、`desc`、`holder`；团队的协调角色不对外提供 |
 | `space` | 空间注册表 | `name`、`status`（`active` 或 `trashed`）、`archived`、`members` |
-| `allowance` | 自治许可存储 | `agent`、`capability`、`scope`、`by`、`createdAt`、`expiresAt`、`status`（`active`、`revoked`、`expired`、`ended`）、`uses`、`session`；`revokeAllowance` 仅限成员且不可撤销 |
 | `plugin` | 插件管理器的插件包和 MCP 服务器 | `kind`（`plugin` 或 `connector`）、`name`、`desc`、`tier`（`core`、`official`、`workspace`）、`installed`、`on`、`version`、`agents`（持有授权的活跃智能体）；连接器的 id 为 `mcp:<server>`，另有 `conn`（`ok`、`signin`、`error`）、`connNote`、`oauth` |
 | `skill` | 本包的 `skill` 表 | `name` 和 `desc`（`[zh, en]`）、`body`、`scope`（`space`、`personal`、`plugin`）、`from`、`on`、`draft`、`agents`、`trashed`、`updatedAt`、`by` |
 | `credential` | 本包的 `credential` 表 | `name`、`provider`、`usedBy`（插件 id）、`rotatedAt`、`by`；绝不包含密钥值 |
@@ -72,7 +71,6 @@ kind: "package-reference"
 | [`src/people.ts`](src/people.ts) | `person` 类型、智能体和成员动作 |
 | [`src/teams.ts`](src/teams.ts) | `team` 和 `role` 类型、团队、角色和任职动作 |
 | [`src/spaces.ts`](src/spaces.ts) | `space` 类型和空间动作 |
-| [`src/allowances.ts`](src/allowances.ts) | `allowance` 类型和 `revokeAllowance` |
 | [`src/plugins.ts`](src/plugins.ts) | `plugin` 类型（插件包和连接器）、安装、移除、启用和连接器授权动作 |
 | [`src/skills.ts`](src/skills.ts) | `skill` 类型、技能动作和向技能注册表注册 |
 | [`src/credentials.ts`](src/credentials.ts) | `credential` 清单类型及其动作 |

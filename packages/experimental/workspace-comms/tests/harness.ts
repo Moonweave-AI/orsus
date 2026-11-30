@@ -191,7 +191,7 @@ function charter(id: ResidentId, spaceId: string, level: number): Charter {
 }
 
 /** Host plus the people and agents most tests need. */
-export async function setup(options: { historyWindow?: number; ownPerson?: boolean } = {}) {
+export async function setup(options: { historyWindow?: number } = {}) {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
   await mountMemoryStorageDomain(ctx)
@@ -239,7 +239,6 @@ export async function setup(options: { historyWindow?: number; ownPerson?: boole
   await ctx.plugin(createAgentBusPlugin({ clock, createId }), BusConfig({}))
   await ctx.plugin(createSpaceChatPlugin({ clock, createId }), ChatConfig({}))
   await ctx.plugin(domainPlugin, domainPlugin.Config({}))
-  if (options.ownPerson === true) ctx.workspaceDomain.registerKind('person', { list: () => ({ items: [], nextCursor: null }), get: () => undefined })
   await ctx.plugin(plugin, plugin.Config({ ...options.historyWindow === undefined ? {} : { historyWindow: options.historyWindow } }))
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []

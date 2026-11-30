@@ -28,13 +28,12 @@ import { loadCatalog, registerPlugins } from './plugins.ts'
 import { peopleDomainSpec } from './schema.ts'
 import { registerSkills } from './skills.ts'
 import { registerSpaces } from './spaces.ts'
-import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
+import { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND } from './support.ts'
 import { registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
-import { registerAllowances } from './allowances.ts'
 
 export * from './schema.ts'
-export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, ALLOWANCE_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
+export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
 
 /** Cordis plugin name. */
 export const name = 'workspace-people'
@@ -75,7 +74,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerTeams({ ctx, domain })
     yield registerSpaces({ ctx, domain })
     yield registerThemes({ ctx, domain })
-    yield registerAllowances({ ctx, domain })
     yield registerPlugins({ ctx, domain }, plugins)
     yield registerSkills({ ctx, domain })
     yield registerPurge({ ctx, domain })

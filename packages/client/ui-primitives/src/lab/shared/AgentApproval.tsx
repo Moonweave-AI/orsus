@@ -10,14 +10,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Lock, ShieldAlert, Undo2 } from 'lucide-react'
 import { Dropdown } from './Popover.tsx'
 
-/** How long an Allow lasts for a repeatable action: this time only, for the session, or for 1 hour. Session and 1 hour create an allowance that is listed with Revoke in Settings › Agents and on the agent's Access tab. */
-export type ApprovalScope = 'once' | 'session' | 'hour'
+/** How long an Allow lasts for a repeatable action: this time only, for the session, for 1 hour, or always. Session, 1 hour, and always create an allowance that is listed with Revoke in Settings › Agents and on the agent's Access tab. */
+export type ApprovalScope = 'once' | 'session' | 'hour' | 'always'
 /** Who acts: name for sentences, avatar node for the card header. */
 export interface Actor { name: string; avatar: ReactNode }
 
-/** Fixed option labels (locale files). zh: 仅此一次, 本会话内, 1 小时内, 允许, 拒绝. */
+/** Fixed option labels (locale files). zh: 仅此一次, 本会话内, 1 小时内, 始终允许, 允许, 拒绝. */
 /** Dictionary keys of the approval option labels. */
-export const APPROVAL_KEYS = { once: 'approvalOnce', session: 'approvalSession', hour: 'approvalHour', allow: 'allow', deny: 'deny' } as const
+export const APPROVAL_KEYS = { once: 'approvalOnce', session: 'approvalSession', hour: 'approvalHour', always: 'approvalAlways', allow: 'allow', deny: 'deny' } as const
 
 /**
  * The only approval card for a sensitive action an agent wants to take (AUTHORITY.md). Layout: header (actor avatar, title, risk badge), one consequence line, optional facts and preview, then Allow (primary, Cmd/Ctrl+Enter) and Deny (D). Esc never decides.
@@ -61,7 +61,7 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
           <span className={css.apvSplit}>
             <Button size="sm" v="primary" s={self ? 'disabled' : undefined} title={selfTip} onClick={() =>{  decide('allow') }}><span className={css.kbd}>⌘↵</span>{L('allow')}</Button>
             {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" v="primary" s={self ? 'disabled' : undefined} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
-              {close => (['once', 'session', 'hour'] as const).map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : 'allowHour')}</button>)}
+              {close => (['once', 'session', 'hour', 'always'] as const).map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
             </Dropdown>}
           </span>
           <span className={css.grow} /><Button size="sm" v="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>D</span>{L('deny')}</Button>

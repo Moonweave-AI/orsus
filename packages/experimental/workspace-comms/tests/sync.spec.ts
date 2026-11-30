@@ -1,25 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setup } from './harness.ts'
 
-describe('person kind', () => {
-  it('reads people of the viewer Space and marks retired agents', async () => {
-    const host = await setup()
-    const actor = host.human(host.owner)
-    const page = host.domain.query('person', {}, actor)
-    expect(page.items.map(item => item.id).sort()).toEqual([host.member, host.owner, host.third, 'boss', 'gone', 'maker', 'scout'].sort())
-    expect(host.domain.get('person', 'gone' as never, actor)).toMatchObject({ kind: 'agent', name: 'Gone', status: 'retired' })
-    expect(host.domain.get('person', host.owner as never, actor)).toMatchObject({ kind: 'human', name: 'Ada', status: 'active', self: true })
-    expect(host.domain.get('person', 'scout' as never, actor)?.['self']).toBe(false)
-    expect(host.domain.query('person', { where: { kind: 'agent' } }, actor).items).toHaveLength(4)
-    expect(host.domain.get('person', 'abroad' as never, actor)).toBeUndefined()
-  })
-
-  it('leaves the kind to its owner when another package registered it first', async () => {
-    const host = await setup({ ownPerson: true })
-    expect(host.domain.query('person', {}, host.human(host.owner)).items).toEqual([])
-  })
-})
-
 describe('change announcements', () => {
   it('announces group, message, read, and preference changes to the Space of the members', async () => {
     const host = await setup()

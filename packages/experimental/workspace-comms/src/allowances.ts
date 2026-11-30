@@ -30,14 +30,18 @@ function statusOf(c: CommsContext, record: AllowanceRecord): AllowanceStatus {
   return status === 'used' ? 'ended' : status
 }
 
+function capabilityOf(record: AllowanceRecord): string {
+  return record.matcher.kind === 'operation' ? `${record.toolName}: ${record.matcher.value}` : record.toolName
+}
+
 function allowanceEntity(c: CommsContext, record: AllowanceRecord): WorkspaceEntity {
   return entityOf(c, ALLOWANCE_KIND, record.id, {
     agent: record.residentId,
-    capability: record.toolName,
+    capability: capabilityOf(record),
     scope: record.scope,
     by: record.grantedBy,
     createdAt: record.createdAt,
-    expiresAt: record.scope === 'hour' ? record.expiresAt : undefined,
+    expiresAt: record.expiresAt,
     session: record.sessionId,
     status: statusOf(c, record),
     item: record.approvalRef,

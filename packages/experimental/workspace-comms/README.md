@@ -46,9 +46,8 @@ Mount the package after [workspace-domain](../workspace-domain/README.md), with 
 | `inbox` | human-inbox items | `unread`, `later`, `snoozedUntil`, `dismissed` |
 | `allowance` | autonomy allowances | none |
 | `checkpoint` | the `workspace_comms` domain | none |
-| `person` | residents and Space members, read only | none |
 
-`group` lists direct messages and groups, deleted groups included with `trashed: true`. `message` needs `where.conv`. Person ids are the principal id of a human or the resident id of an agent. `person` is a thin reader that the people area replaces; the package skips it when another package registered the kind first. Field types are in the browser-safe [types.ts](src/types.ts).
+`group` lists direct messages and groups, deleted groups included with `trashed: true`. `message` needs `where.conv`. Person ids are the principal id of a human or the resident id of an agent. Field types are in the browser-safe [types.ts](src/types.ts).
 
 ### Actions
 

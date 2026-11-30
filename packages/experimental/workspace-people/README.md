@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package registers the people entity kinds with the workspace domain (`person`, `team`, `role`, `space`, `allowance`, `theme`, `plugin`, `skill`, and `credential`) and the actions that change them, with the names the design lab uses. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
+This package registers the people entity kinds with the workspace domain (`person`, `team`, `role`, `space`, `theme`, `plugin`, `skill`, and `credential`) and the actions that change them, with the names the design lab uses. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
 
 ## Table of Contents
 
@@ -46,7 +46,6 @@ The actions are `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `setAu
 | `team` | organization circles | `name`, `purpose`, `owner` (the holder of the coordinator role), `coordinatorRole`, `parent` |
 | `role` | organization roles | `name`, `team`, `desc`, `holder`; the coordinator role of a team is not served |
 | `space` | Space registry | `name`, `status` (`active` or `trashed`), `archived`, `members` |
-| `allowance` | autonomy allowance store | `agent`, `capability`, `scope`, `by`, `createdAt`, `expiresAt`, `status` (`active`, `revoked`, `expired`, `ended`), `uses`, `session`; `revokeAllowance` is member-only and has no undo |
 | `plugin` | plugin manager bundles and MCP servers | `kind` (`plugin` or `connector`), `name`, `desc`, `tier` (`core`, `official`, `workspace`), `installed`, `on`, `version`, `agents` (active agents holding a grant); a connector has id `mcp:<server>`, `conn` (`ok`, `signin`, `error`), `connNote`, `oauth` |
 | `skill` | the `skill` table of this package | `name` and `desc` (`[zh, en]`), `body`, `scope` (`space`, `personal`, `plugin`), `from`, `on`, `draft`, `agents`, `trashed`, `updatedAt`, `by` |
 | `credential` | the `credential` table of this package | `name`, `provider`, `usedBy` (plugin ids), `rotatedAt`, `by`; never a value |
@@ -72,7 +71,6 @@ The `credential` kind is an inventory: `createCredential` records a name, a prov
 | [`src/people.ts`](src/people.ts) | `person` kind, agent and member actions |
 | [`src/teams.ts`](src/teams.ts) | `team` and `role` kinds, team, role, and assignment actions |
 | [`src/spaces.ts`](src/spaces.ts) | `space` kind and space actions |
-| [`src/allowances.ts`](src/allowances.ts) | `allowance` kind and `revokeAllowance` |
 | [`src/plugins.ts`](src/plugins.ts) | `plugin` kind (bundles and connectors), install, remove, enable, and connector authorization actions |
 | [`src/skills.ts`](src/skills.ts) | `skill` kind, the skill actions, and registration with the skill registry |
 | [`src/credentials.ts`](src/credentials.ts) | `credential` inventory kind and its actions |
