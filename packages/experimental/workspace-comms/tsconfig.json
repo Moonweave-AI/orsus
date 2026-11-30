@@ -1,0 +1,28 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../resident" },
+    { "path": "../human-inbox" },
+    { "path": "../autonomy" },
+    { "path": "../space-chat/tsconfig.host.json" },
+    { "path": "../workspace-domain" },
+    { "path": "../../../vendor/cosmokit" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/time" },
+    { "path": "../../util/values" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../core/session" },
+    { "path": "../../interaction/user-questions" },
+    { "path": "../../llm/llm" },
+    { "path": "../../workspace/space" }
+  ]
+}

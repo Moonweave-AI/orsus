@@ -258,6 +258,71 @@ describe('agent authority', () => {
   })
 })
 
+describe('plan extensions', () => {
+  it('logs a refused row and returns forbidden when the plan forbids the actor', async () => {
+    const { domain, owner, human, agent } = await fixture()
+    ok(await domain.act('note.forbid', {}, human(owner)))
+    expect(await domain.act('note.forbid', {}, agent('full'))).toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'note.agents-cannot' } })
+    expect(domain.activity({ result: 'refused' }, human(owner)).items[0]).toMatchObject({ op: 'note.forbid', kind: 'never', text: { key: 'note.agents-cannot' } })
+  })
+
+  it('treats a routine action as sensitive for an agent when the plan says so', async () => {
+    const { domain, owner, human, agent, inbox } = await fixture()
+    ok(await domain.act('note.invite', { person: 'agent' }, agent('ask')))
+    ok(await domain.act('note.invite', { person: 'human' }, human(owner)))
+    expect(await domain.act('note.invite', { person: 'human' }, agent('ask'))).toMatchObject({ ok: false, status: 'pending' })
+    expect(inbox.items).toHaveLength(1)
+    ok(await domain.act('note.invite', { person: 'human' }, agent('full')))
+  })
+
+  it('applies a silent action without an activity row or an undo handle', async () => {
+    const { domain, owner, human } = await fixture()
+    const result = ok(await domain.act('note.view', { id: 'a' }, human(owner)))
+    expect(result).toMatchObject({ value: 'a', id: '' })
+    expect(result.undo).toBeUndefined()
+    expect(domain.activity({ op: 'note.view' }, human(owner)).items).toEqual([])
+  })
+
+  it('lets a stored allowance cover a sensitive agent action before autonomy is consulted', async () => {
+    const { domain, owner, human, agent, inbox, notes } = await fixture()
+    notes.allowance.by = owner
+    expect(ok(await domain.act('note.cap', { id: 'a' }, agent('ask'))).value).toBe('a')
+    expect(domain.activity({ op: 'note.cap' }, human(owner)).items[0]).toMatchObject({ allowedBy: owner, result: 'applied' })
+    expect(inbox.items).toHaveLength(0)
+    notes.allowance.by = undefined
+    expect(await domain.act('note.cap', { id: 'a' }, agent('ask'))).toMatchObject({ status: 'pending' })
+  })
+
+  it('tells settlement observers what was decided, and survives an observer that fails', async () => {
+    const { domain, owner, human, agent, inbox } = await fixture()
+    const seen: unknown[] = []
+    const stop = domain.onSettled((settled) => { seen.push(settled); return Promise.resolve() })
+    const stopBroken = domain.onSettled(() => Promise.reject(new Error('observer failed')))
+    await domain.act('note.cap', { id: 'a' }, agent('ask'))
+    await domain.act('note.cap', { id: 'b' }, agent('ask'))
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    inbox.items[0] = { ...inbox.items[0]!, decision: { verdict: 'approved', scope: 'hour', by: { kind: 'human', principal: owner }, at: 2 } }
+    for (const listener of inbox.listeners) listener({ type: 'decided', item: inbox.items[0]! })
+    inbox.settle(1, 'rejected', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(seen).toMatchObject([
+      { action: 'note.cap', capability: 'note-cap', approved: true, decidedBy: owner, itemId: 'item-1' },
+      { approved: false, itemId: 'item-2' },
+    ])
+    expect(domain.activity({ op: 'note.cap', result: 'applied' }, human(owner)).items).toHaveLength(1)
+    stop()
+    stopBroken()
+  })
+
+  it('announces entity changes made outside an action on the Space stream', async () => {
+    const { domain, space, changes } = await fixture()
+    domain.announce(space.id, [{ kind: 'note', id: EntityId('a'), rev: 4, op: 'put', value: { id: EntityId('a'), rev: 4 } }])
+    domain.announce(space.id, [])
+    expect(changes).toEqual([expect.objectContaining({ spaceId: space.id, seq: 1, patches: [{ kind: 'note', id: 'a', rev: 4, op: 'put' }] })])
+    expect(changes[0]!.activityId).toBeUndefined()
+  })
+})
+
 describe('undo', () => {
   it('undoes a create, a rename, and a delete through stored inverses', async () => {
     const { domain, owner, human } = await fixture()

@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
+群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。群组还可指定 `humanLead`，即作为标签领导群组的人类成员；智能体回复仍遵循 `replyMode`。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
 
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 
@@ -48,6 +48,7 @@ kind: "package-reference"
 | `directs(actor)` | 按对方成员列出 `actor` 当前的私信。 |
 | `postMessage(author, { channelId, content, refs? })` | 存储一条消息，然后投递给被提及或被职责覆盖的常驻智能体。每个常驻智能体返回一个投递结果，消息存储后绝不抛出。 |
 | `messages(channelId, actor)` | 列出频道中的消息，最早的在前。`actor` 必须是成员。 |
+| `message(messageId, actor)` | 读取单条消息，已删除时隐去内容；`actor` 不能读其频道时为 `undefined`。 |
 | `unreadCounts(actor)` | 统计该成员的已读位置之后由其他作者发布的消息。 |
 | `markRead(channelId, through, actor)` | 只将该成员的已读位置推进到该频道内指定的消息，并返回剩余未读数。 |
 | `convertToTask(messageId, actor, spaceId, title?)` | 创建正文含 `chat_message:<id>` 的 Space 任务，并记录任务引用。`actor` 必须是频道成员，`spaceId` 必须是该频道的空间。已有任务的消息直接返回该任务。 |
@@ -58,7 +59,7 @@ kind: "package-reference"
 | `removeMember(channelId, member, actor)` | 移除群组成员，冻结涉及该成员的未完成交接，并返回群组与已取消的交接。 |
 | `leaveGroup(channelId, actor)` | 成员退出；离开前的历史仍可阅读，之后的发言会被拒绝。 |
 | `retireArchivedAgents()` | 把已归档的智能体移出所在群组，成为只读成员（等同退出），并冻结其进行中的交接。启动时以及每次常驻智能体 `archived` 变更后运行。 |
-| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | 仅创建者可软删除群组；`groupRetentionDays` 内可恢复，之后由 `purgeExpiredGroups` 在启动时清除。 |
+| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | 群组的任何成员（人类或智能体）都可软删除群组；`groupRetentionDays` 内可恢复，之后由 `purgeExpiredGroups` 在启动时清除。 |
 | `editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`setPinned` | 作者编辑或删除自己的消息（留有可恢复的墓碑），用表情回应，并为频道置顶。 |
 | `projectEnvelope(envelope)` | 把已存储的信封镜像到投影频道。插件把它注册在 `agentBus.onEnvelope` 上。 |
 | `stop()` | 拒绝后续调用。 |

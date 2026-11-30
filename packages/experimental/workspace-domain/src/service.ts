@@ -10,7 +10,7 @@ import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } f
 import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/dsh-space'
 import type { TeamActivity } from '@moonweaveai/dsh-space/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
+import type { ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, SettledApproval, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown } from './errors.ts'
 import { jsonInput, storedInverseSchema, type PendingAction, type StoredInverse, type Touched, type workspaceDomainSpec } from './schema.ts'
 import {
@@ -84,6 +84,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   private readonly actions = new Map<string, Registered>()
   private readonly sequences = new Map<string, number>()
   private readonly replays = new Set<Promise<void>>()
+  private readonly settledObservers = new Set<(settled: SettledApproval) => Promise<void>>()
   private readonly epoch = randomUUID()
 
   /** @param ports - services and limits the engine reads. */
@@ -121,6 +122,17 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   /** @inheritDoc */
   get(kind: string, id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
     return this.adapter(kind).get(id, actor)
+  }
+
+  /** @inheritDoc */
+  announce(spaceId: string, patches: readonly EntityPatch[]): void {
+    this.publish(spaceId, undefined, patches.map(refPatch))
+  }
+
+  /** @inheritDoc */
+  onSettled(listener: (settled: SettledApproval) => Promise<void>): () => void {
+    this.settledObservers.add(listener)
+    return () => { this.settledObservers.delete(listener) }
   }
 
   /** @inheritDoc */
@@ -204,7 +216,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const requestId = item.basis.trigger?.startsWith(TRIGGER_PREFIX) === true ? item.basis.trigger.slice(TRIGGER_PREFIX.length) : undefined
     if (item.section !== WORKSPACE_ACTION_SECTION || requestId === undefined) return
     if (change.type !== 'decided' && change.type !== 'expired') return
-    const replay = this.settle(requestId, item.id, item.state, item.decision?.by).catch((error: unknown) => {
+    const replay = this.settle(requestId, item.id, item.state, item.decision?.by, item.decision?.scope).catch((error: unknown) => {
       this.ports.logger.error(`workspace-domain: settling approval '${item.id}' failed`, error)
     }).finally(() => { this.replays.delete(replay) })
     this.replays.add(replay)
@@ -235,6 +247,10 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: name }) }, options)
       return barred
     }
+    if (plan.forbid !== undefined) {
+      await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: plan.forbid }, options)
+      return failure('forbidden', plan.forbid)
+    }
     if (definition.authority === 'never') {
       await this.log(name, actor, plan, { kind: 'never', result: 'refused', text: reason('act.never', { action: name }) }, options)
       return failure('forbidden', reason('act.never', { action: name }))
@@ -243,18 +259,20 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     if (bindings.length > 0 && !options.force) {
       return { ok: false, status: 'in-use', reason: reason('act.in-use', { count: bindings.length }), bindings }
     }
-    const kind: AuthKind = actor.kind === 'agent' && bindings.length > 0 ? 'sensitive' : definition.authority
+    const kind: AuthKind = actor.kind === 'agent' && (bindings.length > 0 || plan.sensitive === true) ? 'sensitive' : definition.authority
     let allowedBy = options.approvedBy
     if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
-      if (this.isFull(actor, definition)) allowedBy = actor.id
+      const covered = await definition.preapproval?.(parsed.data, actor)
+      if (covered !== undefined) allowedBy = covered
+      else if (this.isFull(actor, definition)) allowedBy = actor.id
       else return this.pend(name, input, actor, plan, options)
     }
     const outcome = await this.applyPlan(plan)
     if (outcome instanceof WorkspaceActionInvalid) return failure('invalid', outcome.reason)
     const patches = outcome.patches.map(refPatch)
-    const inverse = plan.inverse?.(outcome)
+    const inverse = plan.silent === true ? undefined : plan.inverse?.(outcome)
     let activityId: ActivityId | undefined
-    if (options.record) {
+    if (options.record && plan.silent !== true) {
       try {
         activityId = await this.log(name, actor, plan, {
           kind, result: 'applied', text: plan.text, allowedBy,
@@ -319,6 +337,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     if (!json.success) return failure('invalid', reason('act.invalid-input', { detail: json.error.message }))
     const record: PendingAction = {
       requestId, spaceId: actor.spaceId, action: name, input: json.data, actor, ask, target: plan.target, force: options.force, at: now,
+      ...plan.capability === undefined ? {} : { capability: plan.capability },
     }
     await this.ports.domain.transaction((tx) => { tx.table('pending').put(requestId, record) })
     let itemId: ApprovalItemId
@@ -344,7 +363,9 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   }
 
   /** Close the pending record of a settled approval: replay the action when a human approved it, record the denial otherwise. */
-  private async settle(requestId: string, itemId: string, state: string, decidedBy: MemberRef | undefined): Promise<void> {
+  private async settle(
+    requestId: string, itemId: string, state: string, decidedBy: MemberRef | undefined, scope: string | undefined,
+  ): Promise<void> {
     const record = await this.ports.domain.transaction((tx) => {
       const stored = tx.table('pending').get(requestId)
       tx.table('pending').delete(requestId)
@@ -359,6 +380,19 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       },
     }
     const options: ExecuteOptions = { force: record.force, itemId, record: true }
+    const approved = state === 'approved' && decidedBy?.kind === 'human'
+    for (const observer of this.settledObservers) {
+      try {
+        await observer({
+          action: record.action, actor: record.actor, itemId, approved,
+          ...record.capability === undefined ? {} : { capability: record.capability },
+          ...approved ? { decidedBy: decidedBy.principal } : {},
+          ...scope === undefined ? {} : { scope },
+        })
+      } catch (error) {
+        this.ports.logger.error(`workspace-domain: settlement observer for '${itemId}' failed`, error)
+      }
+    }
     if (state !== 'approved' || decidedBy === undefined) {
       await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'denied', text: reason('act.denied', { action: record.action }), itemId }, options)
       return

@@ -573,6 +573,7 @@
     { "path": "./packages/experimental/org" },
     { "path": "./packages/experimental/workforce" },
     { "path": "./packages/experimental/workspace-domain" },
+    { "path": "./packages/experimental/workspace-comms" },
     { "path": "./packages/experimental/objectives" },
     { "path": "./packages/experimental/automations" },
     { "path": "./packages/experimental/resident-profile-controller" },

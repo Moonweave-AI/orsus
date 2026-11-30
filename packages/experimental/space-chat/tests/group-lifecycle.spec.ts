@@ -178,7 +178,7 @@ describe('removing and leaving', () => {
 })
 
 describe('delete and restore', () => {
-  it('hides a deleted group, refuses its traffic, restores it for its creator, and purges it after retention', async () => {
+  it('hides a deleted group, refuses its traffic, lets any member delete and restore it, and purges it after retention', async () => {
     const h = await boot()
     const channel = await group(h)
     await h.chat.postMessage(h.human, { channelId: channel.id, content: 'hello' })
@@ -187,7 +187,7 @@ describe('delete and restore', () => {
     await h.chat.linkSession(channel.id, 'sess-1', h.human)
     const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
     await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'review', threadId: thread.id })
-    await expect(h.chat.deleteGroup(channel.id, bo)).rejects.toMatchObject({ code: 'not-creator' })
+    await expect(h.chat.deleteGroup(channel.id, cy)).rejects.toMatchObject({ code: 'not-member' })
     await expect(h.chat.deleteGroup((await h.chat.openDirect(h.human, h.agentA)).id, h.human)).rejects.toMatchObject({ code: 'not-group' })
     const deleted = await h.chat.deleteGroup(channel.id, h.human)
     expect(deleted).toMatchObject({ deletedAt: h.clock.now().getTime(), name: 'Launch' })
@@ -197,9 +197,13 @@ describe('delete and restore', () => {
     await expect(h.chat.postMessage(h.human, { channelId: channel.id, content: 'x' })).rejects.toMatchObject({ code: 'group-deleted' })
     await expect(h.chat.deleteGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'group-deleted' })
     expect(h.chat.deletedGroups(h.human)).toEqual([{ channel: expect.objectContaining({ id: channel.id }) as object, name: 'Launch', deletedAt: deleted.deletedAt, restorableUntil: deleted.restorableUntil }])
-    expect(h.chat.deletedGroups(bo)).toEqual([])
-    await expect(h.chat.restoreGroup(channel.id, bo)).rejects.toMatchObject({ code: 'not-creator' })
-    const restored = await h.chat.restoreGroup(channel.id, h.human)
+    expect(h.chat.deletedGroups(cy)).toEqual([])
+    expect(h.chat.deletedGroups(bo)).toHaveLength(1)
+    await expect(h.chat.restoreGroup(channel.id, cy)).rejects.toMatchObject({ code: 'not-member' })
+    const restored = await h.chat.restoreGroup(channel.id, bo)
+    expect((await h.chat.deleteGroup(channel.id, h.agentA)).name).toBe('Launch')
+    expect(h.chat.deletedGroups(h.agentA)).toHaveLength(1)
+    await h.chat.restoreGroup(channel.id, h.agentB)
     expect(restored.deletedAt).toBeUndefined()
     expect(h.chat.channels(h.human).filter(item => item.group !== undefined).map(item => item.id)).toEqual([channel.id])
     await expect(h.chat.restoreGroup(channel.id, h.human)).rejects.toMatchObject({ code: 'channel-not-found' })
@@ -249,5 +253,23 @@ describe('mute preference', () => {
     expect(await h.chat.setPreference(channel.id, { muted: true }, h.human)).toEqual({ pinned: false, hidden: false, muted: true })
     expect(h.chat.preferences(h.human).get(channel.id)?.muted).toBe(true)
     expect(h.chat.preferences(bo).get(channel.id)).toBeUndefined()
+  })
+})
+
+describe('human lead', () => {
+  it('names a human member as lead beside the agent lead, clears it, and drops it when that member leaves', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const named = await h.chat.updateGroup(channel.id, { humanLead: bo }, h.human)
+    expect(named.group).toMatchObject({ lead, humanLead: bo })
+    expect((await h.chat.updateGroup(channel.id, { name: 'Renamed' }, h.human)).group?.humanLead).toEqual(bo)
+    await expect(h.chat.updateGroup(channel.id, { humanLead: cy }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    expect((await h.chat.updateGroup(channel.id, { humanLead: null }, h.human)).group?.humanLead).toBeUndefined()
+    await h.chat.updateGroup(channel.id, { humanLead: bo }, h.human)
+    const left = await h.chat.leaveGroup(channel.id, bo)
+    expect(left.channel.group?.humanLead).toBeUndefined()
+    const kept = await h.chat.updateGroup(left.channel.id, { humanLead: h.human }, h.human)
+    await h.chat.addMember(kept.id, cy, h.human)
+    expect((await h.chat.removeMember(kept.id, cy, h.human)).channel.group?.humanLead).toEqual(h.human)
   })
 })

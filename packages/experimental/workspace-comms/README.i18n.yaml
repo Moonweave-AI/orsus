@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/workspace-comms/README.md
+/:
+  en: c7404647b55e545c
+  zh: c2e8b13ad93f49b4
+/moonweaveai-dsh-experimental-workspace-comms:
+  en: 7b56e159377a18cf
+  zh: edc09440bbd132a9
+/moonweaveai-dsh-experimental-workspace-comms/summary:
+  en: 123b66f5f9192d9d
+  zh: 8ec3a388403cba51
+/moonweaveai-dsh-experimental-workspace-comms/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 97c8bce6f125b5b5
+/moonweaveai-dsh-experimental-workspace-comms/use-this-package:
+  en: 52f7cbd68a3d799c
+  zh: 42b12e653ac8f710
+/moonweaveai-dsh-experimental-workspace-comms/use-this-package/kinds:
+  en: 0649b137cd5e4805
+  zh: fd648a71998fbdb5
+/moonweaveai-dsh-experimental-workspace-comms/use-this-package/actions:
+  en: 2b43818ebc803174
+  zh: 5b098a2f8baa09e4
+/moonweaveai-dsh-experimental-workspace-comms/understand-the-implementation:
+  en: 4dae85049ff05c94
+  zh: 64716671f591e9dc
+/moonweaveai-dsh-experimental-workspace-comms/further-exploration:
+  en: fba92ab369d65692
+  zh: 4ecef6f2ab334a62
+/moonweaveai-dsh-experimental-workspace-comms/model-experience:
+  en: f0574453ca4d2f61
+  zh: 884294c2687c30fc
+/moonweaveai-dsh-experimental-workspace-comms/model-experience/kv-cache-effect:
+  en: ad64561d6a0a5ba1
+  zh: dc2d768aee342475
+/moonweaveai-dsh-experimental-workspace-comms/known-limitations-and-deferred-work:
+  en: 788e38cd8f88b25d
+  zh: 8a5740a9ddf04c05
+/moonweaveai-dsh-experimental-workspace-comms/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

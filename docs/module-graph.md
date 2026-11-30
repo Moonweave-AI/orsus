@@ -323,6 +323,7 @@ flowchart TD
     pkg_experimental_webworker_packer["experimental-webworker-packer"]
     pkg_experimental_webworker_runtime["experimental-webworker-runtime"]
     pkg_experimental_workforce["experimental-workforce"]
+    pkg_experimental_workspace_comms["experimental-workspace-comms"]
     pkg_experimental_workspace_domain["experimental-workspace-domain"]
     pkg_experimental_worktree["experimental-worktree"]
     pkg_hook_protocol["hook-protocol"]
@@ -1774,6 +1775,16 @@ flowchart TD
   pkg_experimental_resident_profile_controller --> pkg_storage_domain
   pkg_experimental_resident_profile_controller --> pkg_tools
   pkg_experimental_resident_profile_controller --> pkg_typert_protocol
+  pkg_experimental_workspace_comms --> pkg_agent
+  pkg_experimental_workspace_comms --> pkg_experimental_autonomy
+  pkg_experimental_workspace_comms --> pkg_experimental_human_inbox
+  pkg_experimental_workspace_comms --> pkg_experimental_resident
+  pkg_experimental_workspace_comms --> pkg_experimental_space_chat
+  pkg_experimental_workspace_comms --> pkg_experimental_workspace_domain
+  pkg_experimental_workspace_comms --> pkg_session
+  pkg_experimental_workspace_comms --> pkg_space
+  pkg_experimental_workspace_comms --> pkg_storage_domain
+  pkg_experimental_workspace_comms --> pkg_user_questions
   pkg_experimental_tool_resident --> pkg_cantilune_tools
   pkg_experimental_tool_resident --> pkg_experimental_autonomy
   pkg_experimental_tool_resident --> pkg_experimental_resident
@@ -2175,5 +2186,6 @@ flowchart TD
 | [`experimental-client-ui-space-chat`](../packages/experimental/client-ui-space-chat) | `experimental` | [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`space`](../packages/workspace/space) |
 | [`experimental-client-ui-space-views`](../packages/experimental/client-ui-space-views) | `experimental` | [`experimental-automations`](../packages/experimental/automations), [`space`](../packages/workspace/space) |
 | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | `experimental` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`app-boot`](../packages/boot/app-boot), [`brand`](../packages/util/brand), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-automations`](../packages/experimental/automations), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-budget`](../packages/experimental/budget), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-memory`](../packages/experimental/memory), [`experimental-objectives`](../packages/experimental/objectives), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workforce`](../packages/experimental/workforce), [`llm`](../packages/llm/llm), [`package-manifest`](../packages/util/package-manifest), [`schedule`](../packages/schedule/schedule), [`session`](../packages/core/session), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
+| [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`session`](../packages/core/session), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`user-questions`](../packages/interaction/user-questions) |
 | [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`cantilune-tools`](../packages/workspace/cantilune-tools), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`tools`](../packages/core/tools) |
 <!-- END GENERATED module-graph:packages -->

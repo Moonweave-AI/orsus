@@ -42,11 +42,11 @@ Mount the package with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.residents`
 `ctx.workspaceDomain` is the Service Definition in [definition.ts](src/definition.ts); the wire types are in the browser-safe [types.ts](src/types.ts).
 
 - `registerKind(kind, adapter)` registers the reader of one entity kind: `list(filter, actor)` and `get(id, actor)`, both synchronous and viewer-aware. It returns the disposer; call it inside `ctx.effect()`.
-- `registerAction(name, { authority, actionClass?, input, plan })` registers one action and returns the disposer. `authority` is `routine`, `sensitive`, or `never`. `input` is a validator such as a zod schema. `plan(input, actor)` changes nothing; it returns the `target`, the past-tense `text`, optional `ask`, `consequence`, and `bindings`, `apply()`, and optional `inverse(outcome)`. `apply()` returns the value and the `EntityPatch` list with the revision each entity has afterwards.
+- `registerAction(name, { authority, actionClass?, input, plan })` registers one action and returns the disposer. `authority` is `routine`, `sensitive`, or `never`. `input` is a validator such as a zod schema. `plan(input, actor)` changes nothing; it returns the `target`, the past-tense `text`, optional `ask`, `consequence`, `bindings`, `forbid`, `capability`, `silent`, and `sensitive`, `apply()`, and optional `inverse(outcome)`. `forbid` refuses the call for this actor as `forbidden`; `sensitive` gates an agent's call although the action is routine; `silent` writes no activity row and offers no undo; `capability` names a repeatable capability for `onSettled`. An action may also define `preapproval(input, actor)`, which names the member whose stored allowance already covers an agent's sensitive call. `apply()` returns the value and the `EntityPatch` list with the revision each entity has afterwards.
 - `act(name, input, actor, { force })` runs an action and returns an `ActResult`: `ok` (value, activity id, `undo` handle, patches), `pending` (`itemId`), `in-use` (`bindings`), or `refused`, `invalid`, `forbidden` with an `I18nText` reason (`key` and `params`). A request problem is a result; a bug in an action throws.
 - `undo(activityId, actor, requestId?)` runs the stored inverse and refuses with `undo.changed-since` when a touched entity moved on.
 - `query(kind, filter, actor)`, `get(kind, id, actor)`, and `activity(filter, actor)` read.
-- `watch(listener)` observes the change stream, and `flush()` resolves when approval replays in flight have finished.
+- `watch(listener)` observes the change stream, `announce(spaceId, patches)` publishes patches of a change the owning service made outside an action, `onSettled(listener)` observes a settled approval before the action replays, and `flush()` resolves when approval replays in flight have finished.
 
 An actor is `{ kind: 'human' | 'agent', id, spaceId }`. The Remote builds it from the authenticated transport Peer; no request field names who acts.
 
@@ -88,11 +88,11 @@ Independent; the domain contributes nothing to a model request, so it cannot cha
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Allowances.** The domain does not consume or grant allowances; a sensitive agent action is Full or asks each time. Repeatable capabilities need an allowance kind that no package provides yet.
+- **Allowances.** The domain neither consumes nor grants allowances. An action's `preapproval` consults them and an `onSettled` observer grants them; both live in the package that owns the allowance kind.
 - **Agent undo.** An agent can request `undo`, but the Space ledger requires an editor member for the undoing actor, so only members undo today.
 - **Per-process stream numbers.** `seq` and `epoch` are not stored; a Host restart starts a new epoch and clients reload.
 - **Approval text.** The inbox item title and body carry the dictionary keys as English fallback; the client localizes from the `pending` activity row.
-- **Kinds.** Only `label` is registered. Other kinds and actions belong to the areas that own them.
+- **Kinds.** Only `label` is registered here. The communication kinds live in [workspace-comms](../workspace-comms/README.md); other kinds and actions belong to the areas that own them.
 
 <a id="dev-note"></a>
 ### Dev Note

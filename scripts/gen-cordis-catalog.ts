@@ -1513,6 +1513,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ActivityPage: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
   EntityFilter: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
   EntityId: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
+  EntityPatch: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
+  SettledApproval: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
   EntityPage: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
   KindAdapter: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',
   WorkspaceActRequest: 'workspace domain wire and registration types are owned by packages/experimental/workspace-domain/README.md',

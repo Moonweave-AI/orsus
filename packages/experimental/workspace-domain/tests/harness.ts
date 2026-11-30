@@ -95,6 +95,8 @@ export type Host = Awaited<ReturnType<typeof setup>>
 export function registerNotes(host: Host, actions: { applyFails?: () => never | undefined } = {}) {
   const notes = new Map<string, { text: string; rev: number }>()
   const used = new Set<string>()
+  /** Member whose stored allowance covers `note.cap` calls, when a test sets one. */
+  const allowance: { by?: string } = {}
   const entity = (id: string) => ({ id: EntityId(id), rev: notes.get(id)!.rev, text: notes.get(id)!.text })
   const adapter = {
     list: () => ({ items: [...notes.keys()].map(entity), nextCursor: null }),
@@ -139,6 +141,37 @@ export function registerNotes(host: Host, actions: { applyFails?: () => never | 
         apply: () => Promise.resolve({ value: null, patches: [] }),
       }),
     }),
+    host.domain.registerAction('note.forbid', {
+      authority: 'routine', input: z.object({}),
+      plan: (_input, actor) => ({
+        target: { kind: 'note', id: EntityId('f') }, text: { key: 'note.forbidden' },
+        ...actor.kind === 'agent' ? { forbid: { key: 'note.agents-cannot' } } : {},
+        apply: () => Promise.resolve({ value: null, patches: [] }),
+      }),
+    }),
+    host.domain.registerAction('note.invite', {
+      authority: 'routine', input: z.object({ person: z.string() }),
+      plan: input => ({
+        target: { kind: 'note', id: EntityId('i') }, text: { key: 'note.invited' }, sensitive: input.person === 'human',
+        apply: () => Promise.resolve({ value: null, patches: [] }),
+      }),
+    }),
+    host.domain.registerAction('note.view', {
+      authority: 'routine', input: z.object({ id: z.string() }),
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) }, text: { key: 'note.viewed' }, silent: true,
+        inverse: () => ({ action: 'note.touch', input: { id: input.id } }),
+        apply: () => Promise.resolve({ value: input.id, patches: [] }),
+      }),
+    }),
+    host.domain.registerAction('note.cap', {
+      authority: 'sensitive', input: z.object({ id: z.string() }),
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) }, text: { key: 'note.capped' }, capability: 'note-cap',
+        apply: () => Promise.resolve({ value: input.id, patches: [] }),
+      }),
+      preapproval: () => Promise.resolve(allowance.by),
+    }),
     host.domain.registerKind('soft', { list: () => ({ items: [], nextCursor: null }), get: id => ({ id, rev: 2 }) }),
     host.domain.registerAction('soft.archive', {
       authority: 'routine', input: z.object({}),
@@ -172,5 +205,5 @@ export function registerNotes(host: Host, actions: { applyFails?: () => never | 
       },
     }),
   ]
-  return { notes, used, dispose: () => { for (const d of dispose) d() } }
+  return { notes, used, allowance, dispose: () => { for (const d of dispose) d() } }
 }

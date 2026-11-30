@@ -438,6 +438,8 @@
       "@moonweaveai/dsh-experimental-workforce/types": ["./packages/experimental/workforce/src/types.ts"],
       "@moonweaveai/dsh-experimental-workspace-domain": ["./packages/experimental/workspace-domain/src"],
       "@moonweaveai/dsh-experimental-workspace-domain/types": ["./packages/experimental/workspace-domain/src/types.ts"],
+      "@moonweaveai/dsh-experimental-workspace-comms": ["./packages/experimental/workspace-comms/src"],
+      "@moonweaveai/dsh-experimental-workspace-comms/types": ["./packages/experimental/workspace-comms/src/types.ts"],
       "@moonweaveai/dsh-experimental-objectives": ["./packages/experimental/objectives/src"],
       "@moonweaveai/dsh-experimental-objectives/types": ["./packages/experimental/objectives/src/types.ts"],
       "@moonweaveai/dsh-experimental-automations": ["./packages/experimental/automations/src"],

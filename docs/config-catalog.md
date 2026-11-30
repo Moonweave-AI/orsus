@@ -2548,6 +2548,25 @@ export interface Config {}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-comms -->
+<a id="moonweaveaidsh-experimental-workspace-comms"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-comms`
+
+- `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:45`](../packages/experimental/workspace-comms/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the communication kinds. */
+export interface Config {
+  /** Most recent messages of a conversation that `query` lists. */
+  readonly historyWindow: number
+  /** Most Inbox items `query` lists for a member. */
+  readonly inboxWindow: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-comms -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 <a id="moonweaveaidsh-experimental-workspace-domain"></a>
 

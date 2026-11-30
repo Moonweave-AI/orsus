@@ -44,6 +44,7 @@ export const chatChannelSchema: z.ZodType<ChatChannel> = z.object({
     replyMode: z.enum(CHAT_REPLY_MODES).optional(),
     maxHops: z.number().int().min(1).optional(),
     createdBy: memberRefSchema.optional(),
+    humanLead: z.object({ kind: z.literal('human'), principal: z.string().min(1) }).optional(),
   }).optional(),
   left: z.array(z.object({ member: memberRefSchema, at: epochMs })).optional(),
   deletedAt: epochMs.optional(),
@@ -84,7 +85,8 @@ export const chatChannelDomainSpec = defineDomain({
 
 /**
  * Version 2 adds the optional `group` field. Version 1 rows have none and remain valid. Later optional fields
- * (`group.replyMode`, `group.maxHops`, `group.createdBy`, `left`, `deletedAt`) keep version 2: absent means the earlier behavior.
+ * (`group.replyMode`, `group.maxHops`, `group.createdBy`, `group.humanLead`, `left`, `deletedAt`) keep version 2:
+ * absent means the earlier behavior.
  */
 export const chatChannelMigration = {
   fromVersion: 1,

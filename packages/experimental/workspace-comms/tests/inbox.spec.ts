@@ -1,0 +1,146 @@
+import type { NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import { describe, expect, it } from 'vitest'
+import { setup, type Host } from './harness.ts'
+
+const scout = { kind: 'agent' as const, resident: 'scout' as never }
+
+async function post(host: Host, item: Partial<NewInboxItem> & Pick<NewInboxItem, 'kind'>) {
+  const stored = await host.inbox.post({ to: [host.owner], from: scout, title: 'Item', body: 'Body', ...item })
+  return stored.id as string
+}
+
+describe('inbox kind', () => {
+  it('projects every item kind and status for the viewer', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const ids: Record<string, string> = {}
+    for (const kind of ['approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert'] as const) ids[kind] = await post(host, { kind })
+    ids['review'] = await post(host, { kind: 'proposal', review: { spaceId: 's', taskId: 't1' } })
+    ids['question'] = await post(host, { kind: 'question', question: { questions: [{ id: 'q1', question: 'Which?', header: 'H', detail: 'D', options: [{ label: 'A', description: 'a' }, { label: 'B' }], multiSelect: false }, { id: 'q2', question: 'Why?' }] } })
+    const kinds = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, host.domain.get('inbox', id as never, actor)?.['kind']]))
+    expect(kinds).toEqual({ approval: 'approval', draft: 'decision', requisition: 'decision', proposal: 'decision', mention: 'mention', assignment: 'info', reminder: 'info', brief: 'info', alert: 'failure', review: 'review', question: 'question' })
+    expect(host.domain.get('inbox', ids['question'] as never, actor)).toMatchObject({
+      questions: [{ id: 'q1', header: 'H', detail: 'D', options: [{ label: 'A', description: 'a' }, { label: 'B' }], multiSelect: false }, { id: 'q2', options: [] }],
+      status: 'open', unread: true, agent: 'scout', later: false, dismissed: false,
+    })
+    expect(host.domain.get('inbox', ids['review'] as never, actor)).toMatchObject({ task: 't1' })
+  })
+
+  it('shows the item to its recipients only and an agent no Inbox', async () => {
+    const host = await setup()
+    const id = await post(host, { kind: 'mention' })
+    expect(host.domain.get('inbox', id as never, host.human(host.member))).toBeUndefined()
+    expect(host.domain.get('inbox', id as never, host.agent('scout'))).toBeUndefined()
+    expect(host.domain.query('inbox', {}, host.agent('scout')).items).toEqual([])
+    expect(host.domain.query('inbox', {}, host.human(host.member)).items).toEqual([])
+    expect(host.domain.query('inbox', {}, host.human(host.owner)).items).toHaveLength(1)
+    expect(host.domain.query('inbox', { where: { status: 'resolved' } }, host.human(host.owner)).items).toHaveLength(0)
+    expect(host.domain.query('inbox', { where: { kind: 'mention', status: 'open' } }, host.human(host.owner)).items).toHaveLength(1)
+    expect(await host.act(host.human(host.member), 'markInboxRead', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-found' } })
+    expect(await host.act(host.human(host.member), 'markInboxRead', { id: 'missing' })).toMatchObject({ ok: false, reason: { key: 'inbox.not-found' } })
+  })
+
+  it('allows an approval with a scope and refuses an unoffered scope, a closed item and an agent', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash', arguments: 'ls' }, risk: { level: 'medium', sandboxMode: 'read-only', note: 'Reads files' } as never })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: true, capability: 'bash', risk: { level: 'medium', note: 'Reads files' }, toolCall: { toolName: 'bash', arguments: 'ls', sessionId: 'sess-1' }, consequence: 'Reads files' })
+    const high = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'rm' }, risk: { level: 'high', sandboxMode: 'danger-full-access', note: 'Deletes' } as never })
+    expect(host.domain.get('inbox', high as never, actor)?.['repeatable']).toBe(false)
+    expect(await host.act(actor, 'allowRequest', { id: high, scope: 'hour' })).toMatchObject({ ok: false, reason: { key: 'inbox.scope-not-offered' } })
+    expect(await host.act(host.agent('scout'), 'allowRequest', { id })).toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'inbox.agent-decides' } })
+    const allowed = await host.act(actor, 'allowRequest', { id, scope: 'session' })
+    expect(allowed.ok).toBe(true)
+    expect((allowed as { undo?: unknown }).undo).toBeUndefined()
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'allowed', decidedBy: host.owner, scope: 'session' })
+    expect(await host.act(actor, 'allowRequest', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
+    expect((await host.act(actor, 'allowRequest', { id: high, scope: 'always' })).ok).toBe(true)
+  })
+
+  it('denies a request, and maps an approver refusal to an invalid result', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'approval' })
+    expect(await host.act(host.agent('scout'), 'denyRequest', { id })).toMatchObject({ ok: false, status: 'forbidden' })
+    host.inbox.barred.add(host.owner)
+    expect(await host.act(actor, 'denyRequest', { id })).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'inbox.decision-forbidden' } })
+    host.inbox.barred.clear()
+    expect((await host.act(actor, 'denyRequest', { id, note: 'No' })).ok).toBe(true)
+    expect(host.domain.get('inbox', id as never, actor)?.['status']).toBe('denied')
+    expect(await host.act(actor, 'denyRequest', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
+  })
+
+  it('answers a question through the bridge and a decision with a verdict', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const question = await post(host, { kind: 'question', question: { questions: [{ id: 'q1', question: 'Which?', options: [{ label: 'A' }] }] } })
+    expect(await host.act(host.agent('scout'), 'answerInbox', { id: question, text: 'x' })).toMatchObject({ ok: false, status: 'forbidden' })
+    expect(await host.act(actor, 'answerInbox', { id: question })).toMatchObject({ ok: false, reason: { key: 'inbox.answer-empty' } })
+    host.questionsOpen.value = false
+    expect(await host.act(actor, 'answerInbox', { id: question, choice: 'A' })).toMatchObject({ ok: false, reason: { key: 'inbox.decision-forbidden' } })
+    host.questionsOpen.value = true
+    expect((await host.act(actor, 'answerInbox', { id: question, choice: 'A', text: 'because' })).ok).toBe(true)
+    expect(host.answers).toHaveLength(1)
+    expect(host.domain.get('inbox', question as never, actor)).toMatchObject({ status: 'resolved', answer: { text: 'because', choice: 'A' } })
+    expect(await host.act(actor, 'answerInbox', { id: question, text: 'again' })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
+
+    const proposal = await post(host, { kind: 'proposal' })
+    expect((await host.act(actor, 'answerInbox', { id: proposal, text: 'Go ahead' })).ok).toBe(true)
+    expect(host.domain.get('inbox', proposal as never, actor)).toMatchObject({ status: 'allowed' })
+    const other = await post(host, { kind: 'draft', draft: { to: ['x@y.z'], subject: 'S', body: 'B' } })
+    expect(host.domain.get('inbox', other as never, actor)).toMatchObject({ draft: { to: ['x@y.z'], subject: 'S', body: 'B' } })
+    expect((await host.act(actor, 'answerInbox', { id: other, choice: 'rejected' })).ok).toBe(true)
+    expect(host.domain.get('inbox', other as never, actor)).toMatchObject({ status: 'denied', answer: { text: '', choice: 'rejected' } })
+    const mention = await post(host, { kind: 'mention' })
+    expect(await host.act(actor, 'answerInbox', { id: mention, text: 'x' })).toMatchObject({ ok: false, reason: { key: 'inbox.takes-no-answer' } })
+  })
+
+  it('marks read per member, snoozes with an inverse, and clears the deadline', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'mention', to: [host.owner, host.member] })
+    expect((await host.act(actor, 'markInboxRead', { id })).ok).toBe(true)
+    expect(host.domain.get('inbox', id as never, actor)?.['unread']).toBe(false)
+    expect(host.domain.get('inbox', id as never, host.human(host.member))?.['unread']).toBe(true)
+    await host.act(actor, 'markInboxRead', { id, read: false })
+    expect(host.domain.get('inbox', id as never, actor)?.['unread']).toBe(true)
+    expect(host.changes.flatMap(change => change.patches).filter(patch => patch.kind === 'inbox').length).toBeGreaterThan(0)
+
+    const until = Date.now() + 600_000
+    const snoozed = await host.act(actor, 'snoozeInbox', { id, until })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ snoozedUntil: until, later: true })
+    await host.domain.undo((snoozed as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ later: false })
+    await host.act(actor, 'snoozeInbox', { id, until })
+    const again = await host.act(actor, 'snoozeInbox', { id, until: null })
+    expect(host.domain.get('inbox', id as never, actor)?.['later']).toBe(false)
+    await host.domain.undo((again as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('inbox', id as never, actor)?.['snoozedUntil']).toBe(until)
+  })
+
+  it('dismisses and restores a personal acknowledgement and refuses an approval', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'mention' })
+    const approval = await post(host, { kind: 'approval' })
+    expect(await host.act(actor, 'dismissInbox', { id: approval })).toMatchObject({ ok: false, reason: { key: 'inbox.approval-first' } })
+    expect(await host.act(actor, 'restoreInboxItem', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-dismissed' } })
+    const dismissed = await host.act(actor, 'dismissInbox', { id })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', dismissed: true, completion: 1 })
+    expect(await host.act(actor, 'dismissInbox', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
+    await host.domain.undo((dismissed as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('inbox', id as never, actor)?.['status']).toBe('open')
+    await host.act(actor, 'dismissInbox', { id })
+    const restored = await host.act(actor, 'restoreInboxItem', { id })
+    expect(restored.ok).toBe(true)
+    await host.domain.undo((restored as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('inbox', id as never, actor)?.['status']).toBe('resolved')
+  })
+
+  it('withdraws an expired item and counts actions', async () => {
+    const host = await setup()
+    const id = await post(host, { kind: 'alert', actions: [{ kind: 'retry' } as never] })
+    host.inbox.patch(id, { state: 'expired' })
+    expect(host.domain.get('inbox', id as never, host.human(host.owner))).toMatchObject({ status: 'withdrawn', actions: 1 })
+  })
+})
