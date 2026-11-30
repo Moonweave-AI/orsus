@@ -5806,6 +5806,25 @@ Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space
 
 ### `workspace/*` events
 
+<a id="workspacechanged--emit"></a>
+
+#### `workspace/changed` — emit
+
+One applied action or undo changed entities. The batch carries entity ids and revisions only; a reader fetches the entity as its viewer may see it. It is a sibling of `space/changed`, which only invalidates a Space and has no per-entity payload.
+
+```ts cordis-catalog
+/**
+ * One applied action or undo changed entities. The batch carries entity ids and revisions only; a reader fetches
+ * the entity as its viewer may see it. It is a sibling of `space/changed`, which only invalidates a Space and has no
+ * per-entity payload.
+ * @param change - the batch.
+ * @mode emit
+ */
+'workspace/changed'(change: WorkspaceChange): void
+```
+
+Source: [`packages/experimental/workspace-domain/src/index.ts`](../../packages/experimental/workspace-domain/src/index.ts)
+
 <a id="workspacesession-activity--waterfall"></a>
 
 #### `workspace/session-activity` — waterfall

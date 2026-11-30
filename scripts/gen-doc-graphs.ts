@@ -1156,6 +1156,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval.',
   },
   {
+    key: 'workspaceDomain',
+    pkg: 'experimental-workspace-domain',
+    title: 'Workspace domain',
+    mode: 'core',
+    consumers: ['experimental-client-workspace-store'],
+    note: 'Registers entity kinds and actions, runs every action for members and agents with authority, activity rows, and undo, and publishes entity patches with revisions.',
+  },
+  {
+    key: 'workspace',
+    pkg: 'experimental-workspace-domain',
+    title: 'Workspace Remote controller',
+    mode: 'service',
+    consumers: ['experimental-client-workspace-store'],
+    note: 'Serves queries, actions, undo, activity, and the change stream of the workspace domain to verified Space members.',
+  },
+  {
     key: 'org',
     pkg: 'experimental-org',
     title: 'Organization registry',

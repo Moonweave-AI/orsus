@@ -1,0 +1,610 @@
+/**
+ * The workspace entity cache. It loads each requested kind with `workspace.query`, keeps it current from the `watch`
+ * stream, and runs actions and undo through the Remote. Nothing here touches React: containers read it through
+ * {@link Source} values that the renderer binds to hooks.
+ */
+
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import type {
+  ActivityFilter, ActivityId, ActivityPage, ActResult, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
+} from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { deriveSource, sameElements } from './select.ts'
+import type {
+  ActOptions, EntityBase, EntityOf, KindName, KindView, LinkStatus, OptimisticEdit, ReadResult, Source, StoreFailure, StoreResult,
+  StoreUndo, SupervisedStream, Unavailable, WorkspaceRemote, WorkspaceState,
+} from './types.ts'
+
+const IDLE: KindView = Object.freeze({ status: 'idle', refreshing: false, items: [], byId: new Map() })
+
+/** One kind load in progress. `touched` holds entities that a patch changed after the load started. */
+interface Flight {
+  readonly controller: AbortController
+  readonly touched: Set<string>
+  promise: Promise<void>
+}
+
+/** The change stream of one attached member lease. */
+interface Session {
+  readonly controller: AbortController
+  /** Aborts when the lease ends or the session is detached. */
+  readonly signal: AbortSignal
+  readonly stream: SupervisedStream<WorkspaceChange>
+  pump: Promise<void>
+}
+
+/**
+ * Reduce a thrown value or a Remote error to data a view can render.
+ * @param error - a Remote failure or any thrown value.
+ * @returns code and message.
+ */
+function failureOf(error: unknown): StoreFailure {
+  if (error instanceof Error) {
+    const code = 'code' in error && typeof error.code === 'string' ? error.code : 'workspace/stream-failed'
+    return { code, message: error.message }
+  }
+  return { code: 'workspace/stream-failed', message: String(error) }
+}
+
+function unavailable(error: StoreFailure): Unavailable {
+  return { ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable', params: { code: error.code } }, error }
+}
+
+const CLOSED: Unavailable = unavailable({ code: 'workspace/store-closed', message: 'The workspace store is closed.' })
+
+function viewOf(items: readonly EntityBase[]): Pick<KindView, 'items' | 'byId'> {
+  return { items, byId: new Map(items.map(entity => [entity.id, entity])) }
+}
+
+/** A `put` that reaches the cache carries its entity: the Remote hydrates it, and one without a value is fetched first. */
+function carriesEntity(patch: EntityPatch): patch is EntityPatch & { readonly value: WorkspaceEntity } {
+  return patch.op === 'put'
+}
+
+function withoutError(view: KindView): KindView {
+  const { error, ...rest } = view
+  void error
+  return rest
+}
+
+function upsert(view: KindView, entity: EntityBase): KindView {
+  const items = view.byId.has(entity.id) ? view.items.map(item => item.id === entity.id ? entity : item) : [...view.items, entity]
+  return { ...view, ...viewOf(items) }
+}
+
+function remove(view: KindView, id: string): KindView {
+  return view.byId.has(id) ? { ...view, ...viewOf(view.items.filter(item => item.id !== id)) } : view
+}
+
+/** Entity cache and action runner of the workspace Remote. Create it with {@link createWorkspaceStore}. */
+export class WorkspaceStore implements Source<WorkspaceState> {
+  private readonly state: SnapshotStore<WorkspaceState> = createSnapshotStore<WorkspaceState>({ link: 'idle', kinds: {} })
+  private readonly lifetime = new AbortController()
+  private readonly seen = new Map<string, Map<string, number>>()
+  private readonly wanted = new Set<KindName>()
+  private readonly loads = new Map<string, Flight>()
+  private readonly overlays = new Map<object, readonly OptimisticEdit[]>()
+  private readonly undos = new Map<string, Promise<StoreResult<null>>>()
+  private readonly requests = new Map<string, string>()
+  private kinds: Record<string, KindView> = {}
+  private link: LinkStatus = 'idle'
+  private linkError: StoreFailure | undefined
+  private version = 0
+  private session: Session | undefined
+  private queue: Promise<void> = Promise.resolve()
+  private resyncing: Promise<void> | undefined
+  private again = false
+  /** Epoch and sequence number of the last batch of this stream generation. */
+  private position: { readonly epoch: string; readonly seq: number } | undefined
+  private disposed = false
+
+  /**
+   * @param remote - the Client Remote carrying the `workspace` namespace.
+   * @param newRequestId - mints the retry identity of one undo.
+   */
+  constructor(private readonly remote: WorkspaceRemote, private readonly newRequestId: () => string) {}
+
+  /**
+   * Read the state for an external-store consumer.
+   * @returns the current state; the same object until something changes.
+   */
+  getSnapshot(): WorkspaceState {
+    return this.state.getSnapshot()
+  }
+
+  /**
+   * Read the state, as the design lab's store does.
+   * @returns the current state; the same object until something changes.
+   */
+  getState(): WorkspaceState {
+    return this.state.getSnapshot()
+  }
+
+  /**
+   * Read the change counter that the lab's `useSyncExternalStore` hooks compare.
+   * @returns a counter that grows with every published change.
+   */
+  getVersion(): number {
+    return this.version
+  }
+
+  /**
+   * Observe state changes.
+   * @param listener - called after each published change.
+   * @returns unsubscribe.
+   */
+  subscribe(listener: () => void): () => void {
+    return this.state.subscribe(listener)
+  }
+
+  /**
+   * Read the cache of one kind.
+   * @param kind - entity kind.
+   * @returns its view; an idle, empty view when the kind was never requested.
+   */
+  view<K extends KindName>(kind: K): KindView<EntityOf<K>> {
+    return viewIn(this.getSnapshot(), kind)
+  }
+
+  /**
+   * Find one entity.
+   * @param kind - entity kind.
+   * @param id - entity id.
+   * @returns the entity, or undefined when it is not cached.
+   */
+  find<K extends KindName>(kind: K, id: string): EntityOf<K> | undefined {
+    return this.view(kind).byId.get(id)
+  }
+
+  /**
+   * List the cached entities of a kind.
+   * @param kind - entity kind.
+   * @returns the entities; the same array until the kind changes.
+   */
+  all<K extends KindName>(kind: K): readonly EntityOf<K>[] {
+    return this.view(kind).items
+  }
+
+  /**
+   * Derive a value from the state.
+   * @param selector - pure function of the state.
+   * @param equals - decides whether two results are the same; defaults to `Object.is`.
+   * @returns a source for a `hooks` compartment.
+   */
+  select<S>(selector: (state: WorkspaceState) => S, equals?: (a: S, b: S) => boolean): Source<S> {
+    return deriveSource<WorkspaceState, S>(this, selector, equals)
+  }
+
+  /**
+   * Source of one kind's view, with its loading and error state.
+   * @param kind - entity kind.
+   * @returns the source.
+   */
+  selectKind<K extends KindName>(kind: K): Source<KindView<EntityOf<K>>> {
+    return this.select(state => viewIn(state, kind))
+  }
+
+  /**
+   * Source of one entity.
+   * @param kind - entity kind.
+   * @param id - entity id.
+   * @returns the source; its value is undefined while the entity is not cached.
+   */
+  selectEntity<K extends KindName>(kind: K, id: string): Source<EntityOf<K> | undefined> {
+    return this.select(state => viewIn(state, kind).byId.get(id))
+  }
+
+  /**
+   * Source of the entities of a kind that match a predicate.
+   * @param kind - entity kind.
+   * @param predicate - pure filter.
+   * @returns the source; its array keeps its reference while the matches are the same entities.
+   */
+  selectList<K extends KindName>(kind: K, predicate: (entity: EntityOf<K>) => boolean): Source<readonly EntityOf<K>[]> {
+    return this.select(state => viewIn(state, kind).items.filter(predicate), sameElements)
+  }
+
+  /**
+   * Source of a per-entity projection, for example an Inbox row with this member's read mark and snooze. Entities
+   * arrive as the signed-in member may see them, and the cache is cleared when the member changes, so a projection
+   * never shows another member's flags. Each entity is projected once per revision.
+   * @param kind - entity kind.
+   * @param project - pure function of one entity.
+   * @returns the source; unchanged entities keep their projected value.
+   */
+  project<K extends KindName, V>(kind: K, project: (entity: EntityOf<K>) => V): Source<readonly V[]> {
+    const memo = new WeakMap<EntityBase, { readonly value: V }>()
+    const projected = (entity: EntityOf<K>): V => {
+      const hit = memo.get(entity)
+      if (hit !== undefined) return hit.value
+      const made = { value: project(entity) }
+      memo.set(entity, made)
+      return made.value
+    }
+    return this.select(state => viewIn(state, kind).items.map(projected), sameElements)
+  }
+
+  /**
+   * Make sure a kind is cached. A kind that is already loaded stays as it is: the stream keeps it current.
+   * @param kind - entity kind.
+   * @returns after the load settled; a failure is on the kind's view. Resolves at once while no member is attached, and
+   * the kind loads when one attaches.
+   */
+  load(kind: KindName): Promise<void> {
+    this.wanted.add(kind)
+    const flight = this.loads.get(kind)
+    if (flight !== undefined) return flight.promise
+    if (this.kinds[kind]?.status === 'ready') return Promise.resolve()
+    return this.runLoad(kind)
+  }
+
+  /**
+   * Reload kinds from the Host.
+   * @param kind - the kind to reload; omit it to reload every requested kind.
+   * @returns after the reload settled.
+   */
+  async refetch(kind?: KindName): Promise<void> {
+    if (kind === undefined) {
+      await this.resync()
+      return
+    }
+    this.wanted.add(kind)
+    await this.runLoad(kind)
+  }
+
+  /**
+   * Run an action as the signed-in member.
+   * @param name - registered action name.
+   * @param input - the action's JSON input.
+   * @param options - `force` and optimistic edits.
+   * @returns the result. An applied result resolves after the changed entities are in the cache.
+   */
+  async act(name: string, input: JsonValue, options: ActOptions = {}): Promise<StoreResult> {
+    if (this.disposed) return CLOSED
+    const edits = options.optimistic ?? []
+    const overlay = {}
+    if (edits.length > 0) {
+      this.overlays.set(overlay, edits)
+      this.publish()
+    }
+    try {
+      const request = { name, input, ...options.force === undefined ? {} : { force: options.force } }
+      const result = await this.remote.workspace.act(request, this.lifetime.signal)
+      if (!result.ok) return unavailable(failureOf(result.error))
+      return await this.finish(result.value)
+    } finally {
+      if (this.overlays.delete(overlay)) this.publish()
+    }
+  }
+
+  /**
+   * Undo one activity entry as the signed-in member. A repeated call returns the first outcome, and a retry after a
+   * transport failure carries the same request id, so the Host runs the undo once.
+   * @param id - activity entry of an applied action.
+   * @returns the result; `refused` with `undo.changed-since` when a touched entity moved on.
+   */
+  undo(id: ActivityId): Promise<StoreResult<null>> {
+    if (this.disposed) return Promise.resolve(CLOSED)
+    const running = this.undos.get(id)
+    if (running !== undefined) return running
+    const requestId = this.requests.get(id) ?? this.newRequestId()
+    this.requests.set(id, requestId)
+    const call = (async (): Promise<StoreResult<null>> => {
+      const result = await this.remote.workspace.undo({ activityId: id, requestId }, this.lifetime.signal)
+      if (!result.ok) {
+        this.undos.delete(id)
+        return unavailable(failureOf(result.error))
+      }
+      return this.finish(result.value)
+    })()
+    this.undos.set(id, call)
+    return call
+  }
+
+  /**
+   * Read one page of the activity log. Activity rows are not cached.
+   * @param filter - selection and page.
+   * @returns the page, or why it could not be read.
+   */
+  async activity(filter: ActivityFilter): Promise<ReadResult<ActivityPage>> {
+    const result = await this.remote.workspace.activity(filter, this.lifetime.signal)
+    return result.ok ? { ok: true, value: result.value } : { ok: false, error: failureOf(result.error) }
+  }
+
+  /**
+   * Follow a member lease: open the change stream and load every requested kind, or clear the cache when the lease is
+   * absent or ended. A new lease replaces the previous one, so one member's entities never outlive the member.
+   * @param lease - signal that aborts when the member's access ends; undefined when nobody is signed in.
+   * @returns after the previous lease is detached and the new stream is started.
+   */
+  attach(lease: AbortSignal | undefined): Promise<void> {
+    const next = this.queue.then(() => this.follow(lease))
+    this.queue = next
+    return next
+  }
+
+  /**
+   * Detach the lease, stop the stream, and refuse later calls. Calls in flight are cancelled.
+   * @returns after the stream and every load have stopped.
+   */
+  async dispose(): Promise<void> {
+    if (this.disposed) return this.queue
+    this.disposed = true
+    this.lifetime.abort()
+    return this.attach(undefined)
+  }
+
+  private async follow(lease: AbortSignal | undefined): Promise<void> {
+    await this.detach()
+    if (lease === undefined || lease.aborted || this.disposed) return
+    const controller = new AbortController()
+    const stream = this.remote.$stream<WorkspaceChange>({
+      name: 'workspace changes',
+      open: (signal) => {
+        this.opened()
+        return this.remote.workspace.watch(signal)
+      },
+      ended: () => new Error('The workspace change stream ended.'),
+      carrierFailed: () => { this.setLink('reconnecting') },
+    })
+    const session: Session = { controller, signal: AbortSignal.any([controller.signal, lease]), stream, pump: Promise.resolve() }
+    this.session = session
+    lease.addEventListener('abort', () => { void this.attach(undefined) }, { once: true, signal: controller.signal })
+    session.pump = this.pump(session)
+    this.setLink('connecting')
+  }
+
+  private async detach(): Promise<void> {
+    const session = this.session
+    this.session = undefined
+    for (const flight of this.loads.values()) flight.controller.abort()
+    this.loads.clear()
+    this.kinds = {}
+    this.seen.clear()
+    this.position = undefined
+    this.link = this.disposed ? 'closed' : 'idle'
+    this.linkError = undefined
+    this.publish()
+    if (session === undefined) return
+    session.controller.abort()
+    await session.stream.dispose()
+    await session.pump
+  }
+
+  private async pump(session: Session): Promise<void> {
+    try {
+      for await (const item of session.stream) {
+        this.changed(item.value, session)
+        item.accept()
+      }
+    } catch (error) {
+      if (this.session !== session) return
+      this.linkError = failureOf(error)
+      this.setLink('closed')
+    }
+  }
+
+  /** A stream generation began: forget its numbering and reload, because changes before it may have been missed. */
+  private opened(): void {
+    this.position = undefined
+    this.setLink('connecting')
+    this.background(this.resync())
+  }
+
+  /** Apply one batch in order. A batch that does not follow the previous one means missed changes, so the kinds reload. */
+  private changed(change: WorkspaceChange, session: Session): void {
+    const previous = this.position
+    const sameEpoch = previous?.epoch === change.epoch
+    if (previous !== undefined && sameEpoch && change.seq <= previous.seq) return
+    const contiguous = previous === undefined ? change.seq === 1 : sameEpoch && change.seq === previous.seq + 1
+    this.position = { epoch: change.epoch, seq: change.seq }
+    this.background(this.fetchPatches(this.applyPatches(change.patches), session.signal))
+    if (!contiguous) this.background(this.resync())
+  }
+
+  /** Run detached work whose failure would otherwise vanish; the Remote reports failures as results, so only assembly faults land here. */
+  private background(work: Promise<void>): void {
+    work.catch((error: unknown) => {
+      this.linkError = failureOf(error)
+      this.setLink('closed')
+    })
+  }
+
+  private setLink(link: LinkStatus): void {
+    if (this.link === link && link !== 'closed') return
+    this.link = link
+    this.publish()
+  }
+
+  private resync(): Promise<void> {
+    if (this.resyncing !== undefined) {
+      this.again = true
+      return this.resyncing
+    }
+    const run = this.runResync().finally(() => { this.resyncing = undefined })
+    this.resyncing = run
+    return run
+  }
+
+  private async runResync(): Promise<void> {
+    this.again = false
+    do {
+      await Promise.all([...this.wanted].map(kind => this.runLoad(kind)))
+    } while (this.consumeAgain())
+    if (this.link === 'connecting') this.setLink('live')
+  }
+
+  /** @returns whether a reload was requested while the last one ran; the request is cleared. */
+  private consumeAgain(): boolean {
+    const again = this.again
+    this.again = false
+    return again
+  }
+
+  private runLoad(kind: KindName): Promise<void> {
+    const session = this.session
+    if (session === undefined) return Promise.resolve()
+    this.loads.get(kind)?.controller.abort()
+    const controller = new AbortController()
+    const flight: Flight = { controller, touched: new Set(), promise: Promise.resolve() }
+    this.loads.set(kind, flight)
+    const before = this.kindView(kind)
+    this.kinds = { ...this.kinds, [kind]: { ...withoutError(before), status: before.status === 'ready' ? 'ready' : 'loading', refreshing: before.items.length > 0 } }
+    this.publish()
+    flight.promise = this.fetchKind(kind, flight, AbortSignal.any([controller.signal, session.signal]))
+    return flight.promise
+  }
+
+  private async fetchKind(kind: KindName, flight: Flight, signal: AbortSignal): Promise<void> {
+    const incoming: WorkspaceEntity[] = []
+    let cursor: string | undefined
+    let failure: StoreFailure | undefined
+    do {
+      const result = await this.remote.workspace.query({ kind, filter: cursor === undefined ? {} : { cursor } }, signal)
+      if (!result.ok) {
+        failure = failureOf(result.error)
+        break
+      }
+      incoming.push(...result.value.items)
+      cursor = result.value.nextCursor ?? undefined
+    } while (cursor !== undefined)
+    const current = this.loads.get(kind)
+    if (current !== flight) return current?.promise
+    this.loads.delete(kind)
+    const before = this.kindView(kind)
+    this.kinds = {
+      ...this.kinds,
+      [kind]: failure === undefined
+        ? { status: 'ready', refreshing: false, ...viewOf(this.merge(kind, before, incoming, flight.touched)) }
+        : { ...before, status: 'error', refreshing: false, error: failure },
+    }
+    this.publish()
+  }
+
+  /** Combine loaded entities with patches that arrived meanwhile: the higher revision wins, and an entity patched mid-load stays. */
+  private merge(
+    kind: string, before: KindView, incoming: readonly WorkspaceEntity[], touched: ReadonlySet<string>,
+  ): EntityBase[] {
+    const seen = this.seenOf(kind)
+    const items: EntityBase[] = []
+    const listed = new Set<string>()
+    for (const entity of incoming) {
+      listed.add(entity.id)
+      if ((seen.get(entity.id) ?? -1) > entity.rev) {
+        const mine = before.byId.get(entity.id)
+        if (mine !== undefined) items.push(mine)
+        continue
+      }
+      seen.set(entity.id, entity.rev)
+      items.push(entity)
+    }
+    for (const [id, entity] of before.byId) if (!listed.has(id) && touched.has(id)) items.push(entity)
+    for (const id of seen.keys()) if (!listed.has(id) && !touched.has(id)) seen.delete(id)
+    return items
+  }
+
+  /**
+   * Apply patches whose revision is newer than the newest seen for the entity. Kinds nobody requested are ignored.
+   * @returns the `put` patches that carry no entity, which the caller fetches.
+   */
+  private applyPatches(patches: readonly EntityPatch[]): EntityPatch[] {
+    const missing: EntityPatch[] = []
+    const next = { ...this.kinds }
+    let changed = false
+    for (const patch of patches) {
+      const view = next[patch.kind]
+      if (view === undefined) continue
+      const seen = this.seenOf(patch.kind)
+      if (patch.rev <= (seen.get(patch.id) ?? -1)) continue
+      if (patch.op === 'put' && patch.value === undefined) {
+        missing.push(patch)
+        continue
+      }
+      seen.set(patch.id, patch.rev)
+      this.loads.get(patch.kind)?.touched.add(patch.id)
+      next[patch.kind] = carriesEntity(patch) ? upsert(view, patch.value) : remove(view, patch.id)
+      changed = true
+    }
+    if (changed) {
+      this.kinds = next
+      this.publish()
+    }
+    return missing
+  }
+
+  /** Read the entities of `put` patches that arrived without a value, and reload the kind when a read fails. */
+  private async fetchPatches(patches: readonly EntityPatch[], signal: AbortSignal): Promise<void> {
+    await Promise.all(patches.map(async (patch) => {
+      const result = await this.remote.workspace.get({ kind: patch.kind, id: patch.id }, signal)
+      if (!result.ok) {
+        if (!signal.aborted) this.background(this.runLoad(patch.kind as KindName))
+        return
+      }
+      const entity = result.value
+      this.applyPatches([entity === null
+        ? { ...patch, op: 'drop' }
+        : { kind: patch.kind, id: patch.id, rev: entity.rev, op: 'put', value: entity }])
+    }))
+  }
+
+  /** Bring an applied result's entities into the cache before the caller sees it, and bind its undo. */
+  private async finish<T extends JsonValue | null>(result: ActResult<T>): Promise<StoreResult<T>> {
+    if (!result.ok) return result
+    await this.fetchPatches(this.applyPatches(result.patches), this.lifetime.signal)
+    const { undo, ...applied } = result
+    return undo === undefined ? applied : { ...applied, undo: this.handle(undo) }
+  }
+
+  private handle(undo: UndoHandle): StoreUndo {
+    return { id: undo.id, label: undo.label, undo: () => this.undo(undo.id) }
+  }
+
+  private kindView(kind: string): KindView {
+    return this.kinds[kind] ?? IDLE
+  }
+
+  private seenOf(kind: string): Map<string, number> {
+    let seen = this.seen.get(kind)
+    if (seen === undefined) {
+      seen = new Map()
+      this.seen.set(kind, seen)
+    }
+    return seen
+  }
+
+  private publish(): void {
+    this.version++
+    this.state.set({
+      link: this.link,
+      ...this.linkError === undefined ? {} : { linkError: this.linkError },
+      kinds: this.overlays.size === 0 ? this.kinds : this.overlaid(),
+    })
+  }
+
+  /** The cache with every pending optimistic edit applied to the kinds that are loaded. */
+  private overlaid(): Record<string, KindView> {
+    const out = { ...this.kinds }
+    for (const edits of this.overlays.values()) {
+      for (const edit of edits) {
+        const view = out[edit.kind]
+        if (view === undefined) continue
+        out[edit.kind] = edit.value === null ? remove(view, edit.id) : upsert(view, edit.value)
+      }
+    }
+    return out
+  }
+}
+
+function viewIn<K extends KindName>(state: WorkspaceState, kind: K): KindView<EntityOf<K>> {
+  return (state.kinds[kind] ?? IDLE) as KindView<EntityOf<K>>
+}
+
+/**
+ * Create a store over a Client Remote.
+ * @param remote - the Client Remote carrying the `workspace` namespace.
+ * @param newRequestId - mints the retry identity of one undo.
+ * @returns the store; call `attach` with a member lease to start it.
+ */
+export function createWorkspaceStore(remote: WorkspaceRemote, newRequestId: () => string): WorkspaceStore {
+  return new WorkspaceStore(remote, newRequestId)
+}

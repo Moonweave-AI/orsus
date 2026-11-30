@@ -102,6 +102,7 @@ describe('organization system profile bundle', () => {
     before('duty', 'automations')
     before('agent-bus', 'tool-agent-bus')
     before('space-peer-auth', 'client-ui-home-inbox')
+    before('workspace-domain', 'client-workspace-store')
     expect(new Set(ids).size).toBe(ids.length)
   })
 
@@ -116,6 +117,7 @@ describe('organization system profile bundle', () => {
       'client-ui-space-chat', 'client-ui-goals-dashboards',
     ])
     expect(row('command-palette').name).toBe('@moonweaveai/dsh-experimental-client-ui-command-palette')
+    expect(row('client-workspace-store').name).toBe('@moonweaveai/dsh-experimental-client-workspace-store')
     expect(evaluate(row('client-ui-goals-dashboards').config, {})).toMatchObject({ spaceId: '$local' })
     expect(evaluate(row('client-ui-goals-dashboards').config, { DSH_ORG_SPACE_ID: 'space-1' })).toMatchObject({ spaceId: 'space-1' })
   })
