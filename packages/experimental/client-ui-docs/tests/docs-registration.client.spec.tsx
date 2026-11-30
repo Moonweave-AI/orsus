@@ -17,12 +17,12 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup(authenticated = true) {
+async function setup(authenticated = true, empty = false) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const fake = fakeStore([doc('plan', { by: 'ana' }), doc('kid', { parent: 'plan' })])
   const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
-  const directory = { members: [{ principalId: 'ana', name: 'Ana', human: true, self: true }, { principalId: 'bot', name: 'Bot', human: false, self: false }] }
+  const directory = { members: empty ? [] : [{ principalId: 'ana', name: 'Ana', human: true, self: true }, { principalId: 'bot', name: 'Bot', human: false, self: false }] }
   const crumbs = new Map<string, { getSnapshot: () => readonly { id: string; label: string; select: () => void }[] }>()
   const selectPanel = vi.fn()
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => undefined })
@@ -66,6 +66,14 @@ describe('Docs browser plugin', () => {
     expect(path.map(crumb => crumb.label)).toEqual(['plan'])
     path[0]!.select()
     expect(crumbs.get(DOCS_PANEL)!.getSnapshot()).toHaveLength(1)
+  })
+
+  it('keeps one people snapshot while the member directory is empty or unchanged', async () => {
+    const { runtime } = await setup(true, true)
+    const page = runtime.renderSlot('main', {}, { entryKey: DOCS_PANEL })
+    await page.view.findByRole('article')
+    const bar = runtime.renderSlot('shell.topbar', {})
+    await bar.view.findByText(en.share)
   })
 
   it('opens a live doc in the panel and leaves other ids to the Space panel', async () => {

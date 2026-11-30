@@ -22,6 +22,14 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
+/**
+ * Convert a Space member into the page's person.
+ * @param member - member of the Space directory.
+ * @returns the person the page names in shares and comments.
+ */
+const personOfMember = (member: ReturnType<Context['uiSpaceMembers']['getSnapshot']>['members'][number]): Person =>
+  ({ id: member.principalId, name: member.name, kind: member.human ? 'human' : 'agent', self: member.self })
+
 /** Browser services required before the Docs panel is mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'uiSpaceMembers']
 
@@ -33,14 +41,14 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-docs: dictionaries')
   const t = ctx.locale.bind(NS)
   const members = ctx.uiSpaceMembers
-  let people: readonly Person[] = []
   let directory = members.getSnapshot()
+  let people: readonly Person[] = directory.members.map(personOfMember)
   const peopleSource: Source<readonly Person[]> = {
     getSnapshot: () => {
       const next = members.getSnapshot()
-      if (next !== directory || people.length === 0) {
+      if (next !== directory) {
         directory = next
-        people = next.members.map(member => ({ id: member.principalId, name: member.name, kind: member.human ? 'human' : 'agent', self: member.self }))
+        people = next.members.map(personOfMember)
       }
       return people
     },
