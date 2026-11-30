@@ -65,6 +65,7 @@ const updateMemberInput = z.object({
     title: unsupported, avatar: unsupported, roleId: unsupported, email: unsupported,
   }),
 })
+const acceptInviteInput = z.object({ id: z.string().min(1) })
 const setMemberRoleInput = z.object({ id: z.string().min(1), role: z.enum(['admin', 'member', 'viewer']) })
 
 const labRole = (role: MemberRecord['role']): 'admin' | 'member' | 'viewer' => role === 'guest' ? 'viewer' : role === 'member' ? 'member' : 'admin'
@@ -108,12 +109,14 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
   const principal = ctx.spaceRegistry.getPrincipal(principalId)
   if (member === undefined || principal === undefined || !HUMAN_PRINCIPALS.has(principal.kind)) return undefined
   const roleId = heldRole(ctx, { kind: 'human', principal: principalId })
+  const invitation = domain.table('invitation').get(principalId)
   return {
     id: EntityId(principalId),
     rev: revOf(domain, PERSON_KIND, principalId) + 1,
     kind: 'human',
     name: principal.displayName,
-    status: 'active',
+    status: invitation?.state === 'invited' ? 'invited' : 'active',
+    ...invitation === undefined ? {} : { email: invitation.email },
     role: labRole(member.role),
     admin: member.role === 'owner' || member.role === 'admin',
     spaceRole: member.role,
@@ -368,13 +371,34 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           async apply() {
             const row = await translate(() => ctx.spaceRegistry.inviteMember(actor.spaceId, actor.id, display, 'member', password, input.email))
             minted.id = row.principalId
-            const outcome = await apply(ctx, domain, minted.id, actor, () => Promise.resolve())
+            const outcome = await apply(ctx, domain, minted.id, actor, () => domain.transaction((tx) => {
+              tx.table('invitation').put(row.principalId, {
+                principalId: row.principalId, email: input.email.toLowerCase(), state: 'invited', invitedBy: actor.id, invitedAt: Date.now(),
+              })
+            }))
             return { ...outcome, value: { id: minted.id, tempPassword: password } }
           },
           inverse: () => ({ action: 'removeMember', input: { id: minted.id } }),
         }
       },
     } satisfies ActionDefinition<z.infer<typeof inviteInput>>),
+    workspace.registerAction('acceptInvite', {
+      authority: 'routine', actionClass: 'workforce', input: acceptInviteInput,
+      plan(input, actor) {
+        humanOnly(actor)
+        if (actor.id !== input.id) requireManager(ctx, actor)
+        const before = ownMember(input.id, actor)
+        const row = domain.table('invitation').get(input.id)
+        if (row?.state !== 'invited') throw invalid('invite.not-pending', { name: label(before) })
+        return {
+          target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
+          text: { key: 'people.invite-accepted', params: { name: label(before) } },
+          apply: () => apply(ctx, domain, input.id, actor, () => domain.transaction((tx) => {
+            tx.table('invitation').put(input.id, { ...row, state: 'accepted', acceptedAt: Date.now() })
+          })),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof acceptInviteInput>>),
     workspace.registerAction('removeMember', {
       authority: 'sensitive', actionClass: 'workforce', input: departInput,
       plan(input, actor) {
@@ -391,6 +415,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           bindings: bindingsOf(held, recipient),
           async apply() {
             await translate(() => ctx.spaceRegistry.removeMember(actor.spaceId, actor.id, input.id))
+            await domain.transaction((tx) => { tx.table('invitation').delete(input.id) })
             const handed = await translate(() => handOver({ ctx, domain }, held, recipient ?? { kind: 'human', principal: actor.id }))
             const rev = await bump(domain, PERSON_KIND, input.id)
             return { value: input.id, patches: [dropPatch(PERSON_KIND, input.id, rev + 1), ...handed] }

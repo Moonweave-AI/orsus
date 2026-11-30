@@ -163,8 +163,9 @@ describe('member actions', () => {
     const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt' }, human(owner))
     expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
     const id = (invited as { value: { id: string } }).value.id
-    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member' })
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'member', status: 'invited', email: 'new@example.com' })
     expect((await undo(invited, human(owner))).ok).toBe(true)
+    expect(domain.get('person', EntityId(id), human(owner))).toBeUndefined()
     expect(registry.listMembers(space.id).some(row => row.principalId === id)).toBe(false)
     await expect(act('inviteMember', { email: 'not-an-email' }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
     await expect(act('inviteMember', { email: 'newt@example.com', id: 'x' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.field-unsupported' } })
@@ -174,6 +175,27 @@ describe('member actions', () => {
     expect(duplicate).toMatchObject({ status: 'invalid', reason: { key: 'error.space.not-member' } })
     await expect(act('inviteMember', { email: 'third@example.com' }, agent('full'))).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
     await expect(act('removeMember', { id: owner }, agent('full'))).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
+  })
+
+  it('accepts an invitation as the invited member or a manager, once', async () => {
+    const { act, human, owner, member, domain, changes, space } = await fixture()
+    const invite = async (email: string) => ((await act('inviteMember', { email }, human(owner))) as { value: { id: string } }).value.id
+    const first = await invite('a@example.com')
+    const second = await invite('b@example.com')
+    await expect(act('acceptInvite', { id: first }, human(member))).resolves.toMatchObject({ reason: { key: 'people.manager-only' } })
+    await expect(act('acceptInvite', { id: first }, { kind: 'agent', id: 'full', spaceId: space.id })).resolves.toMatchObject({ reason: { key: 'people.human-only' } })
+    await expect(act('acceptInvite', { id: 'ghost' }, human(owner))).resolves.toMatchObject({ reason: { key: 'person.not-found' } })
+    await expect(act('acceptInvite', { id: member }, human(owner))).resolves.toMatchObject({ reason: { key: 'invite.not-pending' } })
+    const byManager = await act('acceptInvite', { id: first }, human(owner))
+    expect(byManager.ok).toBe(true)
+    expect(changes.at(-1)?.patches[0]).toMatchObject({ kind: 'person', op: 'put' })
+    expect(domain.get('person', EntityId(first), human(owner))).toMatchObject({ status: 'active', email: 'a@example.com' })
+    await expect(act('acceptInvite', { id: first }, human(owner))).resolves.toMatchObject({ reason: { key: 'invite.not-pending' } })
+    const bySelf = await act('acceptInvite', { id: second }, human(second))
+    expect(bySelf.ok).toBe(true)
+    const third = await invite('c@example.com')
+    await expect(act('removeMember', { id: third }, human(owner))).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId(third), human(owner))).toBeUndefined()
   })
 
   it('removes a member, updates a name, and sets a role', async () => {

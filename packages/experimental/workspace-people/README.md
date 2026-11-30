@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package registers the people entity kinds with the workspace domain: `person` (members and agents), `team`, `role`, and `space`. It also registers the actions that change them, with the names the design lab uses: `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `retireAgent`, `restoreAgent`, `inviteMember`, `removeMember`, `updateMember`, `setMemberRole`, `createTeam`, `renameTeam`, `deleteTeam`, `restoreTeam`, `setTeamOwner`, `createRole`, `updateRole`, `deleteRole`, `restoreRole`, `assignRole`, `createSpace`, `renameSpace`, `deleteSpace`, and `restoreSpace`. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
+This package registers the people entity kinds with the workspace domain: `person` (members and agents), `team`, `role`, and `space`. It also registers the actions that change them, with the names the design lab uses: `createAgent`, `renameAgent`, `updateAgent`, `setAccess`, `retireAgent`, `restoreAgent`, `inviteMember`, `removeMember`, `updateMember`, `acceptInvite`, `setMemberRole`, `createTeam`, `renameTeam`, `deleteTeam`, `restoreTeam`, `setTeamOwner`, `createRole`, `updateRole`, `deleteRole`, `restoreRole`, `assignRole`, `createSpace`, `renameSpace`, `deleteSpace`, and `restoreSpace`. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
 
 ## Table of Contents
 
@@ -63,7 +63,7 @@ The person fields the lab has and no service stores yet (`about`, `avatar`, `tit
 
 Agent actions call `ctx.agentManagement` for a member and `ctx.agentLifecycle` for an agent, so creation, archive, and restore keep the journal, fence, and approval rules of the resident profile controller. Team and role actions call the organization registry; space actions call the Space registry.
 
-The change stream carries a revision per entity and a client keeps only higher revisions. Owners that keep no revision (`person` members, `role`) get a counter in the `workspace_people` domain, version 1, table `rev`, keyed `<kind>:<id>`. The `person` revision of an agent adds the charter revision, and the `team` revision adds the circle revision, so a change another surface makes still raises it. Changes the owning services make outside these actions do not raise a counter, so an undo cannot detect them for a member or a role.
+The change stream carries a revision per entity and a client keeps only higher revisions. Owners that keep no revision (`person` members, `role`) get a counter in the `workspace_people` domain, version 1, table `rev`, keyed `<kind>:<id>`. The table `invitation`, keyed by principal id, holds the email, state (`invited` or `accepted`), inviter, and times of a member invited through `inviteMember`. The `person` revision of an agent adds the charter revision, and the `team` revision adds the circle revision, so a change another surface makes still raises it. Changes the owning services make outside these actions do not raise a counter, so an undo cannot detect them for a member or a role.
 
 A team is deleted by archiving its circle, and the entity leaves the kind with a `drop` patch; `restoreTeam` is the inverse. `deleteTeam` of a team with roles other than the coordinator role is `invalid` with `team.has-roles` unless `mergeInto` names another active team; the roles then move to it with their holders, and `restoreTeam` with `roles` moves them back. `deleteRole` ends the holder's assignment and tombstones the role in the organization registry (role domain version 2); `restoreRole` is its inverse, and `createRole` is undone by `deleteRole`. `updateRole` with `team` moves a role.
 
@@ -88,10 +88,10 @@ Independent; the package contributes nothing to a model request, so it cannot ch
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Kinds and actions not registered.** `plugin`, `skill`, and `credential`, and the actions `setAutonomy`, `setDefaultAutonomy`, `acceptInvite`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, and `grantAllowance` (the autonomy allowance store grants only from an approval decision) wait for their owners.
+- **Kinds and actions not registered.** `plugin`, `skill`, and `credential`, and the actions `setAutonomy`, `setDefaultAutonomy`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, and `grantAllowance` (the autonomy allowance store grants only from an approval decision) wait for their owners.
 - **Person fields.** `about`, `avatar`, `title`, `email`, `duties`, and `autonomy` have no stored home yet.
 - **Departure cascade.** `removeMember` and `retireAgent` hand over organization roles and objectives and, for an agent, rely on the archive cascade of the resident profile controller. Tasks, projects, and goals that other areas own are not reassigned until those areas contribute a step.
-- **Invitation.** `inviteMember` creates the member at once with a temporary password that only a human inviter receives in the result; there is no `invited` state yet.
+- **Invitation.** `inviteMember` creates the member in the Space registry at once with a temporary password that only a human inviter receives in the result; this package records the `invitation` row, so the person reads `invited` until `acceptInvite`. Sign-in does not accept the invitation by itself, and no mail is sent.
 - **Agent actors.** An agent cannot invite or remove members or create Spaces, because the Space registry authorizes those by a member principal.
 
 <a id="dev-note"></a>
