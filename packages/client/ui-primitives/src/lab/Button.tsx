@@ -8,15 +8,15 @@ import css from './lab.module.css'
 /** Props of {@link Button}. */
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Visual family. `danger-text` is a borderless danger-colored text; `danger-solid` belongs inside confirmation dialogs. */
-  v?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid' | 'danger-text'
+  v?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid' | 'danger-text' | undefined
   /** Control height step. */
-  size?: 'xs' | 'sm' | 'md' | 'lg'
+  size?: 'xs' | 'sm' | 'md' | 'lg' | undefined
   /** Leading icon. */
-  icon?: LabIcon
+  icon?: LabIcon | undefined
   /** Forced state; `loading` swaps the icon for a spinner and blocks input. */
-  s?: LabForcedState
+  s?: LabForcedState | undefined
   /** Shortcut hint after the label. */
-  kbd?: string
+  kbd?: string | undefined
 }
 
 /**
@@ -45,19 +45,19 @@ export interface IconButtonProps {
   /** Accessible name and tooltip text. */
   label: string
   /** 24px (`xs`), 28px (default) or 32px (`md`). */
-  size?: 'xs' | 'md'
+  size?: 'xs' | 'md' | undefined
   /** Forced state. */
-  s?: LabForcedState
+  s?: LabForcedState | undefined
   /** Toggle state exposed as `aria-pressed`. */
-  pressed?: boolean
+  pressed?: boolean | undefined
   /** Activation handler. */
-  onClick?: () => void
+  onClick?: (() => void) | undefined
   /** Shortcut hint shown in the tooltip. */
-  kbd?: string
+  kbd?: string | undefined
   /** Whether the control is inert. */
-  disabled?: boolean
+  disabled?: boolean | undefined
   /** Disclosure state of a menu this button opens. */
-  'aria-expanded'?: boolean
+  'aria-expanded'?: boolean | undefined
 }
 
 /**

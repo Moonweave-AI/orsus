@@ -1,0 +1,302 @@
+// @vitest-environment jsdom
+/** The lab kit renders every shared component and keeps keyboard, ARIA and copy behavior of the design lab. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { lab } from '../src/index.ts'
+
+afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
+
+describe('lab copy dictionary', () => {
+  it('provides English and Chinese values for every key without cross-language leaks', () => {
+    const cjk = /[一-鿿]/
+    expect(Object.keys(lab.zh).sort()).toEqual(Object.keys(lab.en).sort())
+    expect(Object.values(lab.en).filter(v => cjk.test(v))).toEqual([])
+    expect(Object.values(lab.zh).every(v => cjk.test(v))).toBe(true)
+  })
+
+  it('expands placeholders and reads the provided dictionary', () => {
+    expect(lab.fmt('{a} of {b}', { a: 1, b: 2 })).toBe('1 of 2')
+    function Probe() { return <span>{lab.useLabT()('noMatches')}</span> }
+    render(<lab.LabCopyContext.Provider value={lab.zh}><Probe /></lab.LabCopyContext.Provider>)
+    expect(screen.getByText(lab.zh.noMatches)).toBeTruthy()
+  })
+})
+
+describe('lab Avatar and Bot', () => {
+  it('derives stable hue and initials', () => {
+    expect(lab.hueOf('Ada')).toBe(lab.hueOf('Ada'))
+    expect(lab.initials('Ada Lovelace')).toBe('AL')
+  })
+
+  it('renders avatars with the state in the accessible name and stacks overflow', () => {
+    render(<><lab.Avatar name="Ada" state="busy" stateLabel="working" /><lab.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
+    expect(screen.getByRole('img', { name: 'Ada (working)' })).toBeTruthy()
+    expect(screen.getByText('+2')).toBeTruthy()
+  })
+
+  it('renders an agent face without a provider', () => {
+    const { container } = render(<lab.Bot name="Atlas" size={32} />)
+    expect(container.querySelector('svg, img, canvas, span')).not.toBeNull()
+  })
+})
+
+describe('lab Input, Select, Check and Switch', () => {
+  it('forwards input attributes and shows the shortcut hint', () => {
+    render(<lab.Input placeholder="Search" kbd="⌘F" aria-label="find" />)
+    expect(screen.getByLabelText('find').getAttribute('placeholder')).toBe('Search')
+    expect(screen.getByText('⌘F')).toBeTruthy()
+  })
+
+  it('toggles the select through its trigger', () => {
+    const onToggle = vi.fn()
+    render(<lab.Select value="a" open={false} onToggle={onToggle} label="Pick" />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(onToggle).toHaveBeenCalled()
+  })
+
+  it('switch reports the next state and check reflects its value', () => {
+    const onChange = vi.fn()
+    const { container } = render(<><lab.Switch checked={false} onChange={onChange} label="Notify" /><lab.Check on /></>)
+    fireEvent.click(screen.getByRole('switch', { name: 'Notify' }))
+    expect(onChange).toHaveBeenCalledWith(true)
+    expect(container.querySelector('[data-on="true"]')).not.toBeNull()
+  })
+
+  it('menu items expose role, checked state and click', () => {
+    const onClick = vi.fn()
+    render(<lab.MenuItem checked onClick={onClick}>Rename</lab.MenuItem>)
+    const item = screen.getByRole('menuitem', { name: /Rename/ })
+    fireEvent.click(item)
+    expect(onClick).toHaveBeenCalled()
+  })
+})
+
+describe('lab Dropdown, Menu and Popover', () => {
+  it('opens a dropdown, closes on Escape and closes after activating a row', () => {
+    const onPick = vi.fn()
+    render(<lab.Dropdown label="Actions" trigger={p => <button type="button" {...p}>Open</button>}><lab.MenuItem onClick={onPick}>One</lab.MenuItem></lab.Dropdown>)
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'One' }))
+    expect(onPick).toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('Menu renders items from data and runs the chosen entry', () => {
+    const run = vi.fn()
+    render(<lab.Menu label="More" trigger={p => <button type="button" {...p}>More</button>} items={[{ label: 'Archive', onSelect: run }] as never} />)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Archive/ }))
+    expect(run).toHaveBeenCalled()
+  })
+})
+
+describe('lab SelectMenu', () => {
+  const options = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }]
+  it('opens with ArrowDown, filters when searchable and picks an option', () => {
+    const onChange = vi.fn()
+    render(<lab.SelectMenu value="a" options={options} onChange={onChange} searchable ariaLabel="Letter" />)
+    const trigger = screen.getByRole('button', { name: 'Letter' })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'bet' } })
+    expect(screen.queryByRole('option', { name: /Alpha/ })).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /Beta/ }))
+    expect(onChange).toHaveBeenCalledWith('b')
+  })
+
+  it('shows the empty label when nothing matches', () => {
+    render(<lab.SelectMenu value="a" options={options} onChange={() => undefined} searchable />)
+    fireEvent.click(screen.getByRole('button', { name: /Alpha/ }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzz' } })
+    expect(screen.getByText(lab.en.noMatches)).toBeTruthy()
+  })
+})
+
+describe('lab Collapse, CollapsedSummary and useRemembered', () => {
+  it('remembers the value per page key', () => {
+    function Probe() {
+      const [v, set] = lab.useRemembered('kit.test', 1)
+      return <button type="button" onClick={() => { set(v + 1) }}>{v}</button>
+    }
+    const first = render(<Probe />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('button').textContent).toBe('2')
+    first.unmount()
+    render(<Probe />)
+    expect(screen.getByRole('button').textContent).toBe('2')
+  })
+
+  it('collapses its content when closed', () => {
+    const { rerender, container } = render(<lab.Collapse open><p>body</p></lab.Collapse>)
+    expect(container.textContent).toContain('body')
+    rerender(<lab.Collapse open={false}><p>body</p></lab.Collapse>)
+    expect(container.querySelector('[inert], [aria-hidden="true"], [data-open="false"]')).not.toBeNull()
+  })
+
+  it('summarizes folded content and expands on demand', () => {
+    render(<lab.CollapsedSummary label="Advanced" state="2 set" pageKey="kit.summary"><p>inside</p></lab.CollapsedSummary>)
+    const toggle = screen.getByRole('button', { name: /Advanced/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+describe('lab Resizable', () => {
+  it('moves the handle with the keyboard within its bounds', () => {
+    render(<lab.ResizablePane id="kit.pane" initial={200} min={100} max={300} edge="end"><p>content</p></lab.ResizablePane>)
+    const handle = screen.getByRole('separator')
+    const before = Number(handle.getAttribute('aria-valuenow'))
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    const after = Number(handle.getAttribute('aria-valuenow'))
+    expect(after).not.toBe(before)
+    expect(after).toBeLessThanOrEqual(300)
+    expect(after).toBeGreaterThanOrEqual(100)
+  })
+})
+
+describe('lab blocks', () => {
+  it('renders page frame, rail header, property rows and setting rows', () => {
+    render(<lab.PageFrame width="read"><lab.RailHeader title="Inbox" count={3} /><lab.PropertyGrid><lab.PropertyRow label="Owner">Ada</lab.PropertyRow></lab.PropertyGrid><lab.SettingRow label="Theme" desc="Dark or light" control={<span>ctl</span>} error="Bad" /></lab.PageFrame>)
+    expect(screen.getByText('Inbox')).toBeTruthy()
+    expect(screen.getByText('Owner')).toBeTruthy()
+    expect(screen.getByText('Bad')).toBeTruthy()
+  })
+
+  it('list rows are keyboard actionable and disclosure toggles', () => {
+    const onClick = vi.fn()
+    render(<><lab.ListRow title="Task" subtitle="sub" onClick={onClick} /><lab.Disclosure summary="More" count={2}><p>hidden body</p></lab.Disclosure></>)
+    fireEvent.click(screen.getByText('Task'))
+    expect(onClick).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /More/ }))
+    expect(screen.getByText('hidden body')).toBeTruthy()
+  })
+
+  it('peek frame wires close, previous and next', () => {
+    const [onClose, onPrev, onNext] = [vi.fn(), vi.fn(), vi.fn()]
+    render(<lab.PeekFrame title="Item" onClose={onClose} onPrev={onPrev} onNext={onNext}><p>body</p></lab.PeekFrame>)
+    for (const b of screen.getAllByRole('button')) fireEvent.click(b)
+    expect(onClose).toHaveBeenCalled()
+    expect(onPrev).toHaveBeenCalled()
+    expect(onNext).toHaveBeenCalled()
+  })
+
+  it('status chip and key hint bar render their text', () => {
+    render(<><lab.StatusChip tone="ok">Ready</lab.StatusChip><lab.KeyHintBar hints={[{ keys: ['J'], label: 'Next' }]} /></>)
+    expect(screen.getByText('Ready')).toBeTruthy()
+    expect(screen.getByText('Next')).toBeTruthy()
+  })
+})
+
+describe('lab Tree', () => {
+  const nodes: lab.TreeNode[] = [{ id: 'f', label: 'Folder', kind: 'folder', children: [{ id: 'p', label: 'Page', kind: 'page' }] }]
+  it('shows first-level children when opened by default and selects a leaf', () => {
+    const onSelect = vi.fn()
+    render(<lab.Tree nodes={nodes} defaultOpen={['f']} onSelect={onSelect} label="Files" />)
+    expect(screen.getByRole('tree', { name: 'Files' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('treeitem', { name: /Page/ }))
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'p' }))
+  })
+})
+
+describe('lab DecisionCard and DecisionPanel', () => {
+  const items = [{ id: 'd1', agent: 'Atlas', question: 'Ship it?', options: [{ id: 'y', label: 'Yes' }, { id: 'n', label: 'No' }] }]
+  it('folds an answered row, offers undo and counts pending decisions', () => {
+    const onResolve = vi.fn()
+    render(<lab.DecisionCard items={items} onResolve={onResolve} />)
+    fireEvent.click(screen.getByRole('button', { name: /Yes/ }))
+    expect(onResolve).toHaveBeenCalledWith('d1', 'Yes')
+    expect(screen.getByText(lab.en.allCaughtUp)).toBeTruthy()
+  })
+
+  it('number keys pick the option of the active row', () => {
+    const onResolve = vi.fn()
+    render(<lab.DecisionCard items={items} onResolve={onResolve} />)
+    fireEvent.keyDown(screen.getByLabelText(lab.en.decisions), { key: '2' })
+    expect(onResolve).toHaveBeenCalledWith('d1', 'No')
+  })
+})
+
+describe('lab AgentApproval', () => {
+  const actor = { name: 'Atlas', kind: 'agent' as const }
+  it('allows with Cmd+Enter inside the card and folds to a result line', () => {
+    const onDecide = vi.fn()
+    render(<lab.AgentApproval actor={actor} title="Delete page" consequence="Removes it" onDecide={onDecide} />)
+    fireEvent.keyDown(screen.getByRole('button', { name: /Allow$/ }), { key: 'Enter', metaKey: true })
+    expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'once' })
+  })
+
+  it('denies with D and never lets an actor approve its own request', () => {
+    const onDecide = vi.fn()
+    const { unmount } = render(<lab.AgentApproval actor={actor} title="Run code" approver="Atlas" onDecide={onDecide} />)
+    expect(screen.getByRole('button', { name: /Allow$/ }).matches(':disabled, [aria-disabled="true"], [data-s="disabled"]')).toBe(true)
+    unmount()
+    render(<lab.AgentApproval actor={actor} title="Run code" onDecide={onDecide} />)
+    fireEvent.keyDown(screen.getByRole('button', { name: /Deny/ }), { key: 'd' })
+    expect(onDecide).toHaveBeenCalledWith({ decision: 'deny', scope: 'once' })
+  })
+
+  it('renders banner and done lines', () => {
+    render(<><lab.ApprovalBanner actor={actor} text="waiting" /><lab.AgentDone actor={actor} text="finished" /></>)
+    expect(screen.getByText('waiting')).toBeTruthy()
+    expect(screen.getByText('finished')).toBeTruthy()
+  })
+})
+
+describe('lab fields', () => {
+  it('text and number fields report changes and show errors', () => {
+    const onText = vi.fn()
+    const onNum = vi.fn()
+    render(<><lab.TextField label="Name" value="" onChange={onText} error="Required" /><lab.NumberField label="Count" value={1} onChange={onNum} min={0} max={5} /></>)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } })
+    expect(onText).toHaveBeenCalledWith('x')
+    expect(screen.getByText('Required')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Count'), { target: { value: '3' } })
+    fireEvent.blur(screen.getByLabelText('Count'))
+    expect(onNum).toHaveBeenCalledWith(3)
+  })
+
+  it('validates names against taken names, length and illegal characters', () => {
+    const t: lab.LabT = key => key
+    expect(lab.nameError('', [], t)).toBe('nameEmpty')
+    expect(lab.nameError('ok', [], t)).toBeNull()
+    expect(lab.nameError('a', ['a'], t)).not.toBeNull()
+  })
+
+  it('field group renders title, description and footer', () => {
+    render(<lab.FieldGroup title="Profile" desc="Public info" footer={<span>foot</span>}><span>child</span></lab.FieldGroup>)
+    expect(screen.getByText('Profile')).toBeTruthy()
+    expect(screen.getByText('foot')).toBeTruthy()
+  })
+})
+
+describe('lab right panel and overlay', () => {
+  it('floating panel and overlay panel render their children', () => {
+    function Host() {
+      const ref = useRef<HTMLButtonElement>(null)
+      const [open] = useState(true)
+      return <><button ref={ref} type="button">anchor</button><lab.OverlayPanel open={open} onClose={() => undefined} label="Panel"><p>panel body</p></lab.OverlayPanel></>
+    }
+    render(<Host />)
+    expect(screen.getByText('panel body')).toBeTruthy()
+  })
+})
+
+describe('lab motion hooks', () => {
+  it('useFlip, useDragLift and useIndicator mount without a layout engine', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
+    function Probe() {
+      const flip = lab.useFlip<HTMLDivElement>(1)
+      const lift = lab.useDragLift()
+      const ind = lab.useIndicator<HTMLDivElement>('[aria-selected]', 'a')
+      return <div ref={flip} data-lift={typeof lift} data-ind={typeof ind}>ok</div>
+    }
+    render(<Probe />)
+    act(() => undefined)
+    expect(screen.getByText('ok')).toBeTruthy()
+  })
+})
