@@ -1,0 +1,87 @@
+/* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
+import { Button } from '../Button.tsx'
+import { Badge } from '../Badge.tsx'
+import { I } from '../Icon.tsx'
+import { cx } from '../cx.ts'
+import { useLabT } from './copy.ts'
+import { useLabToast } from './toast.ts'
+import css from '../lab.module.css'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Lock, ShieldAlert, Undo2 } from 'lucide-react'
+import { Dropdown } from './Popover.tsx'
+
+/** How long an Allow lasts for a repeatable action: this time only, for the session, or for 1 hour. Session and 1 hour create an allowance that is listed with Revoke in Settings › Agents and on the agent's Access tab. */
+export type ApprovalScope = 'once' | 'session' | 'hour'
+/** Who acts: name for sentences, avatar node for the card header. */
+export interface Actor { name: string; avatar: ReactNode }
+
+/** Fixed option labels (locale files). zh: 仅此一次, 本会话内, 1 小时内, 允许, 拒绝. */
+/** Dictionary keys of the approval option labels. */
+export const APPROVAL_KEYS = { once: 'approvalOnce', session: 'approvalSession', hour: 'approvalHour', allow: 'allow', deny: 'deny' } as const
+
+/**
+ * The only approval card for a sensitive action an agent wants to take (AUTHORITY.md). Layout: header (actor avatar, title, risk badge), one consequence line, optional facts and preview, then Allow (primary, Cmd/Ctrl+Enter) and Deny (D). Esc never decides.
+ * Only repeatable actions (run code, terminal input, plugin write, widen a run) get a small menu next to Allow: this time, this session, 1 hour. One-off actions (permanent delete, access change, retire, install, invite) have only Allow and Deny and never create an allowance.
+ * Only members decide, and an actor never decides its own request: when `approver` equals `actor.name`, Allow is disabled with the reason in its tooltip. Approvals live in the Inbox; pages show an ApprovalBanner instead of this card. After answering, the card folds to one line ("Allowed by Chika for 1 hour" or "Denied") with Revoke / Undo.
+ * @param actor Agent asking. @param title What it wants, in plain words, with the target. @param consequence One line about what is affected. @param rows Optional facts as key/value rows. @param risk Border color and badge. @param repeatable Shows the this time / session / 1 hour menu. @param approver Name of the member answering, default "Chika". @param preview Command, diff or draft preview. @param lock Viewer lock replacing the buttons. @param globalKeys Keys work from anywhere on the page. @param fold Fold to a one-line record after answering (default true; false: the card disappears). @param onDecide Called with the decision and scope (`once` unless a menu item was picked). @param onRevoke Called when the answer is taken back.
+ */
+export function AgentApproval({ actor, title, consequence, why, rows, risk = 'medium', repeatable = false, approver = 'Chika', preview, lock, globalKeys, fold = true, onDecide, onRevoke }: { actor: Actor; title: string; consequence?: string | undefined; /** Alias of `consequence`. */ why?: string | undefined; rows?: [string, ReactNode][] | undefined; risk?: 'low' | 'medium' | 'high' | undefined; repeatable?: boolean | undefined; approver?: string | undefined; preview?: ReactNode | undefined; lock?: { title: string; body: string } | undefined; globalKeys?: boolean | undefined; fold?: boolean | undefined; onDecide?: ((d: { decision: 'allow' | 'deny'; scope: ApprovalScope }) => void) | undefined; onRevoke?: (() => void) | undefined }) {
+  const t = useLabT(); const push = useLabToast(); const ref = useRef<HTMLDivElement>(null)
+  const [done, setDone] = useState<null | { d: 'allow' | 'deny'; scope: ApprovalScope }>(null)
+  const L = (k: ApprovalScope | 'allow' | 'deny') => t(APPROVAL_KEYS[k])
+  const self = approver === actor.name
+  const line = consequence ?? why
+  const decide = (d: 'allow' | 'deny', scope: ApprovalScope = 'once') => { if ((d === 'allow' && self) || lock) return; setDone({ d, scope }); onDecide?.({ decision: d, scope }) }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (done || (!globalKeys && !ref.current?.contains(e.target as Node)) || (e.target as HTMLElement).closest('input,textarea,[contenteditable="true"]')) return
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); decide('allow') }
+      else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); decide('deny') }
+    }
+    document.addEventListener('keydown', key); return () =>{  document.removeEventListener('keydown', key) }
+  })
+  if (done && !fold) return null
+  if (done) return (
+    <div className={css.apv} data-s="resolved"><div className={css.apvFold}>
+      <I icon={done.d === 'allow' ? Check : ShieldAlert} size={14} />
+      <span className={cx(css.grow, css.trunc)}>{done.d === 'allow' ? (repeatable && done.scope !== 'once' ? t('allowedByFor', { who: approver, scope: L(done.scope).toLowerCase(), title }) : t('allowedBy', { who: approver, title })) : t('deniedBy', { who: approver, title })}</span>
+      <Button size="xs" v="ghost" icon={Undo2} onClick={() => { setDone(null); onRevoke?.(); push({ v: 'info', title: done.d === 'allow' ? t('allowanceRevoked') : t('denialWithdrawn') }) }}>{done.d === 'allow' && done.scope !== 'once' ? t('revoke') : t('undo')}</Button>
+    </div></div>
+  )
+  const selfTip = self ? t('selfApproval') : undefined
+  return (
+    <div ref={ref} className={css.apv} tabIndex={-1} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={title}>
+      <div className={css.apvH}><span className={css.tile}>{actor.avatar}</span>
+        <div className={cx(css.grow, css.col)}><span className={cx(css.tUi, css.c1)}>{title}</span>{line && <span className={cx(css.tCaption, css.c3)}>{line}</span>}</div>
+        <Badge v={risk === 'high' ? 'danger' : risk === 'medium' ? 'warning' : undefined}>{risk === 'high' ? t('riskHigh') : risk === 'medium' ? t('riskMedium') : t('riskLow')}</Badge></div>
+      {rows && rows.length > 0 && <div className={css.apvKv}>{rows.map(([k, v]) => <span key={k} style={{ display: 'contents' }}><span className={css.c3}>{k}</span><span className={css.c1}>{v}</span></span>)}</div>}
+      {preview && <div className={css.apvPre}>{preview}</div>}
+      {lock ? <div className={css.apvF}><Lock size={16} strokeWidth={1.5} /><div className={cx(css.col, css.grow)}><span className={cx(css.tUi, css.c1)}>{lock.title}</span><span className={cx(css.tUiReg, css.c2)}>{lock.body}</span></div></div> :
+        <div className={css.apvF}>
+          <span className={css.apvSplit}>
+            <Button size="sm" v="primary" s={self ? 'disabled' : undefined} title={selfTip} onClick={() =>{  decide('allow') }}><span className={css.kbd}>⌘↵</span>{L('allow')}</Button>
+            {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" v="primary" s={self ? 'disabled' : undefined} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
+              {close => (['once', 'session', 'hour'] as const).map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : 'allowHour')}</button>)}
+            </Dropdown>}
+          </span>
+          <span className={css.grow} /><Button size="sm" v="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>D</span>{L('deny')}</Button>
+        </div>}
+    </div>
+  )
+}
+
+/** Slim banner under the top bar that points at an approval waiting in the Inbox (pages never show full approval cards inline). Opens the same Inbox item. */
+export function ApprovalBanner({ actor, text, itemId }: { actor: Actor; text: string; itemId?: string | undefined }) {
+  const t = useLabT()
+  return <a className={css.apvBanner} href={`#/inbox${itemId ? `/${itemId}` : ''}`}>{actor.avatar}<span className={cx(css.grow, css.trunc)}>{text}</span><span className={cx(css.c3, css.tCaption)}>{t('decideInInbox')}</span></a>
+}
+
+/**
+ * One-line record of an agent action that policy allowed without asking: actor, text, decision source and Undo. The same notice is used on pages and in toasts-in-place, so agent-done wording is identical everywhere.
+ * @param actor Agent that acted. @param text What it did. @param source Decision source, default "Allowed by workspace policy". @param onUndo Called after Undo; the row disappears.
+ */
+export function AgentDone({ actor, text, source, onUndo }: { actor: Actor; text: string; source?: string | undefined; onUndo?: (() => void) | undefined }) {
+  const t = useLabT(); const [gone, setGone] = useState(false)
+  if (gone) return null
+  return <div className={css.agdone} role="status">{actor.avatar}<span className={cx(css.grow, css.trunc)}>{text}<span className={css.c3}> · {source ?? t('allowedByWorkspacePolicy')}</span></span><Button size="xs" v="ghost" icon={Undo2} onClick={() => { setGone(true); onUndo?.() }}>{t('undo')}</Button></div>
+}
