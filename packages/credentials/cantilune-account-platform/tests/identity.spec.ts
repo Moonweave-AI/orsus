@@ -310,7 +310,13 @@ it('explains a refused local sign-in in the page language', async () => {
   await apple.account.startOAuth(client(), apple.callbackOrigin, 'web', 'apple', 'login')
   const applePage = await apple.untilAuthorize('/oauth/local')
   const a = new URL(applePage.attempt?.authorizeUrl ?? '')
-  expect(await (await fetch(a)).text()).toContain('Continue with Apple')
+  const applePageResponse = await fetch(a)
+  const applePageHtml = await applePageResponse.text()
+  expect(applePageHtml).toContain('Continue with Apple')
+  const styleNonce = /<style nonce="([^"]+)"/.exec(applePageHtml)![1]
+  expect(applePageResponse.headers.get('content-security-policy'))
+    .toBe(`default-src 'none'; style-src 'nonce-${styleNonce}'; form-action 'self'; frame-ancestors 'none'`)
+  expect(applePageHtml).toContain('prefers-color-scheme: dark')
   vi.spyOn(AccountDirectory.prototype, 'admitPassword').mockRejectedValueOnce(new DirectoryError('conflict'))
   const conflict = await fetch(`${apple.callbackOrigin}/oauth/local`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },

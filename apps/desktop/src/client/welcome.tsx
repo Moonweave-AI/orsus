@@ -1,4 +1,8 @@
 /** Mount the local React renderer before Electron reveals the welcome window. */
+// tokens.css owns every `--dsw-*` color and its dark rebind; design-platform.css only aliases them to `--dsx-*`.
+// Without it the aliases resolve to nothing and the window shows the native material under default-colored text.
+import '@moonweaveai/dsh-client-ui-theme/src/styles/tokens.css'
+import '@moonweaveai/dsh-client-ui-theme/src/styles/base.css'
 import '@moonweaveai/dsh-client-ui-theme/src/styles/design-platform.css'
 import '@moonweaveai/dsh-client-ui-theme/src/styles/gradient-shadow-text.css'
 import { createRoot } from 'react-dom/client'
