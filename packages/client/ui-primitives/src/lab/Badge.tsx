@@ -12,7 +12,7 @@ export type LabTone = 'accent' | 'success' | 'warning' | 'danger' | 'info'
  * @param props.children - caller-localized label.
  * @returns the badge element.
  */
-export function Badge({ v, dot, children }: { v?: LabTone | 'outline'; dot?: LabTone | 'neutral'; children: ReactNode }) {
+export function Badge({ v, dot, children }: { v?: LabTone | 'outline' | undefined; dot?: LabTone | 'neutral' | undefined; children: ReactNode }) {
   return (
     <span className={css.badge} data-v={v}>
       {dot !== undefined && <span className={css.dot} data-v={dot === 'neutral' ? undefined : dot} />}
@@ -27,6 +27,6 @@ export function Badge({ v, dot, children }: { v?: LabTone | 'outline'; dot?: Lab
  * @param props.quiet - use the neutral fill instead of the accent fill.
  * @returns the count element.
  */
-export function Count({ n, quiet }: { n: number; quiet?: boolean }) {
+export function Count({ n, quiet }: { n: number; quiet?: boolean | undefined }) {
   return <span className={css.count} data-v={quiet ? 'quiet' : undefined}>{n}</span>
 }
