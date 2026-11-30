@@ -40,7 +40,7 @@ export function DocsTopbar({ t, commands, useModel, usePanel }: DocsTopbarProps)
   }
   return (
     <>
-      {isDb || save === 'idle' ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'saved' ? 'saved' : 'conflict.short')}</span>}
+      {isDb ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
       {isDb ? null : <IconButton icon={IconMessagesOutlineRegular} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
       <Button v="secondary" size="sm" icon={IconShareOutlineRegular} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
       <Menu align="end" label={t('menu.label')}
