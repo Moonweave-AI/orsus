@@ -10,6 +10,7 @@ import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { CustomizeController, CustomizeModel, Outcome } from './controller.ts'
 import type { CustomizeT } from './locales.ts'
 import type { PluginEntity, SkillEntity } from './types.ts'
+import { PluginPage } from './PluginPage.tsx'
 import css from './Customize.module.css'
 
 const { Avatar, Badge, Button, Chip, EmptyState, ErrorState, I, PageFrame, PageHeader, PeekFrame, Segmented, Skeleton, StatusChip, Switch, Tabs } = lab
@@ -158,6 +159,13 @@ function ConnectorsTab({ t, model, q, filter, sel, onOpen, onEnable, onInstall, 
 
 const scopeLabel = (t: CustomizeT, scope: SkillEntity['scope']): string => (scope === 'space' ? t('space') : scope === 'personal' ? t('personal') : t('fromPlugin'))
 
+/** "Created by Atlas" tag; shown only when an agent wrote the skill, never for a member's own. */
+function ActorTag({ t, model, by }: { readonly t: CustomizeT; readonly model: CustomizeModel; readonly by: string }): ReactNode {
+  const agent = model.agents.find(item => item.id === by)
+  if (agent === undefined) return null
+  return <span className={css.actor}><Avatar kind="agent" name={agent.name} size={14} />{t('createdByName', { name: agent.name })}</span>
+}
+
 function AgentStack({ ids, model }: { readonly ids: readonly string[]; readonly model: CustomizeModel }): ReactNode {
   const names = ids.map(id => model.agents.find(agent => agent.id === id)?.name ?? id)
   return <span className={css.avstack} aria-label={names.join(', ')}>{names.map(name => <Avatar key={name} kind="agent" name={name} size={20} />)}</span>
@@ -201,7 +209,7 @@ interface PeekProps {
   readonly onReauth: (id: string) => void
 }
 
-function PluginPeek({ t, model, item, onClose, onEnable, onInstall, onRemove, onReauth }: PeekProps & { readonly item: PluginEntity }): ReactNode {
+function PluginPeek({ t, model, item, onClose, onEnable, onInstall, onRemove, onReauth, onOpenPage }: PeekProps & { readonly item: PluginEntity; readonly onOpenPage: (id: string) => void }): ReactNode {
   const connector = item.kind === 'connector'
   const core = item.tier === 'core'
   return (
@@ -219,9 +227,10 @@ function PluginPeek({ t, model, item, onClose, onEnable, onInstall, onRemove, on
         {item.agents !== undefined && <><div className={css.k}>{t('usedBy')}</div><div className={css.v}>{item.agents.length === 0 ? t('noAgentUsesItYet') : <><AgentStack ids={item.agents} model={model} /><span>{item.agents.map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep'))}</span></>}</div></>}
       </div>
       <div className={css.foot}>
+        <Button size="sm" onClick={() => { onOpenPage(item.id) }}>{t('openPage')}</Button>
         {!item.installed && <Button v="secondary" size="sm" icon={IconDownloadOutlineRegular} onClick={() => { onInstall(item.id) }}>{item.kind === 'connector' ? t('connect') : t('install')}</Button>}
         {item.installed && connector && item.on && <Button v="secondary" size="sm" onClick={() => { onEnable(item.id, false) }}>{t('disconnect')}</Button>}
-        {item.installed && !core && <Button v="danger" size="sm" onClick={() => { onRemove(item) }}>{connector ? t('remove') : t('uninstall')}</Button>}
+        {item.installed && !core && <Button v="danger" size="sm" onClick={() => { onRemove(item) }}>{connector ? t('removeAction') : t('uninstall')}</Button>}
       </div>
     </PeekFrame>
   )
@@ -233,6 +242,7 @@ function SkillPeek({ t, model, skill, onClose, onEdit, onDelete }: Pick<PeekProp
     <PeekFrame onClose={onClose}>
       <div className={css.peekH}><Glyph icon={IconChecklistOutlineRegular} /><div className={css.grow}><h2 className={`${css.title} ${css.mono}`}>{skill.name[1]}</h2><div className={css.badges}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>{skill.draft === true && <Badge v="warning">{t('draftAwaitingYourReview')}</Badge>}</div></div></div>
       <p className={css.body}>{skill.desc[1]}</p>
+      <ActorTag t={t} model={model} by={skill.by} />
       <div className={css.actions}><Button size="sm" icon={IconEditOutlineRegular} onClick={onEdit} disabled={readonly}>{t('edit')}</Button></div>
       {readonly && <p className={css.caption}>{t('providedByThePluginAnd', { from: skill.from ?? '' })}</p>}
       <div className={css.props}>
@@ -301,6 +311,7 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [sel, setSel] = useState('')
+  const [page, setPage] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dlg | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const report = (outcome: Outcome, done: string): void => {
@@ -327,13 +338,14 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
   else if (tab === 'connectors') body = <ConnectorsTab {...tabProps} />
   else body = <SkillsTab t={t} model={model} q={q} sel={sel} onOpen={open} onNew={() => { setDialog({ kind: 'skill' }) }} onSkillOn={(id, on) => { run(commands.setSkillOn(id, on), on ? t('enabled') : t('disabled')) }} />
   const peek = selPlugin !== undefined && tab !== 'skills'
-    ? <PluginPeek t={t} model={model} item={selPlugin} onClose={() => { setSel('') }} onEnable={enable} onInstall={install} onReauth={reauth} onRemove={(item) => { setDialog({ kind: 'remove', item }) }} />
+    ? <PluginPeek t={t} model={model} item={selPlugin} onClose={() => { setSel('') }} onEnable={enable} onInstall={install} onReauth={reauth} onRemove={(item) => { setDialog({ kind: 'remove', item }) }} onOpenPage={setPage} />
     : selSkill !== undefined && tab === 'skills'
       ? <SkillPeek t={t} model={model} skill={selSkill} onClose={() => { setSel('') }} onEdit={() => { setDialog({ kind: 'skill', skill: selSkill }) }} onDelete={() => { setDialog({ kind: 'delete', skill: selSkill }) }} />
       : null
   return (
     <div className={css.cz}>
-      <div className={css.main} role="region" aria-label={t('customize')}>
+      {page !== null && <PluginPage t={t} model={model} item={[...model.plugins, ...model.connectors].find(item => item.id === page)} backLabel={tab === 'discover' ? t('discover') : tab === 'connectors' ? t('connectorsApps') : t('plugins')} onBack={() => { setPage(null) }} onEnable={enable} onInstall={install} onRemove={(item) => { setDialog({ kind: 'remove', item }) }} />}
+      {page === null && <div className={css.main} role="region" aria-label={t('customize')}>
         <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
           <PageHeader title={t('customize')} desc={t('managePluginsConnectedAppsAnd')} actions={primary} />
           {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
@@ -353,11 +365,11 @@ export function Customize({ t, useModel, commands }: CustomizeProps): ReactNode 
           {tab === 'discover' && <div className={css.bar}><div className={css.input}><I icon={IconSearchOutlineRegular} /><input aria-label={t('searchTheMarketplace')} placeholder={t('searchPluginsAndConnectors')} value={q} onChange={(event) => { setQ(event.target.value) }} /></div></div>}
           {body}
         </PageFrame>
-      </div>
-      {peek !== null && <aside className={css.aside}>{peek}</aside>}
+      </div>}
+      {page === null && peek !== null && <aside className={css.aside}>{peek}</aside>}
       {dialog?.kind === 'skill' && <SkillEditor t={t} model={model} skill={dialog.skill} onClose={() => { setDialog(null) }} onSave={(draft) => { setDialog(null); run(commands.saveSkill(draft, dialog.skill), dialog.skill === undefined ? t('skillCreated') : t('skillSaved')) }} />}
       {dialog?.kind === 'delete' && <Confirm t={t} title={t('deleteSkill', { name: dialog.skill.name[1] })} confirm={t('delete')} lines={[...dialog.skill.agents.length > 0 ? [t('canNoLongerLoadIt', { names: dialog.skill.agents.map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep')) })] : [], t('runningSessionsOnlyNoticeOn')]} onClose={() => { setDialog(null) }} onConfirm={() => { const { skill } = dialog; setDialog(null); setSel(''); run(commands.deleteSkill(skill.id), t('skillDeleted')) }} />}
-      {dialog?.kind === 'remove' && <Confirm t={t} title={t('remove', { name: dialog.item.name })} confirm={t('remove')} lines={[t('callsInFlightFinishFirst'), ...(dialog.item.agents ?? []).length > 0 ? [t('loseItsTools', { names: (dialog.item.agents ?? []).map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep')) })] : []]} onClose={() => { setDialog(null) }} onConfirm={() => { const { item } = dialog; setDialog(null); setSel(''); run(commands.remove(item.id), t('removed')) }} />}
+      {dialog?.kind === 'remove' && <Confirm t={t} title={t('remove', { name: dialog.item.name })} confirm={t('removeAction')} lines={[t('callsInFlightFinishFirst'), ...(dialog.item.agents ?? []).length > 0 ? [t('loseItsTools', { names: (dialog.item.agents ?? []).map(id => model.agents.find(agent => agent.id === id)?.name ?? id).join(t('list.sep')) })] : []]} onClose={() => { setDialog(null) }} onConfirm={() => { const { item } = dialog; setDialog(null); setSel(''); run(commands.remove(item.id), t('removed')) }} />}
       {notice !== null && <Toast text={notice.text} tone="success" {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }} onDone={() => { setNotice(null) }} />}
     </div>
   )

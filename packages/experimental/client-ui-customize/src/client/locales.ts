@@ -167,6 +167,14 @@ export const zh = {
   'youAreOfflineChangesSync': '你已离线，修改会在重新连接后同步。',
   'yourEditsToThisCredential': '你对这个凭据的修改会丢失。',
   'yourEditsToThisSkill': '你对这个技能的修改会丢失。',
+  'overview': '概览',
+  'details': '详情',
+  'source': '来源',
+  'pluginNotFound': '找不到这个插件',
+  'itMayHaveBeenRemoved': '它可能已被移除。',
+  'openPage': '打开页面',
+  'removeAction': '移除',
+  'createdByName': '创建者 {name}',
 } satisfies Record<string, string>
 
 /** Keys of the `customize` namespace. */
@@ -336,6 +344,14 @@ export const en = {
   'youAreOfflineChangesSync': 'You are offline. Changes sync when you reconnect.',
   'yourEditsToThisCredential': 'Your edits to this credential will be lost.',
   'yourEditsToThisSkill': 'Your edits to this skill will be lost.',
+  'overview': 'Overview',
+  'details': 'Details',
+  'source': 'Source',
+  'pluginNotFound': 'Plugin not found',
+  'itMayHaveBeenRemoved': 'It may have been removed.',
+  'openPage': 'Open page',
+  'removeAction': 'Remove',
+  'createdByName': 'Created by {name}',
 } satisfies Record<CustomizeKey, string>
 
 /** Translator bound to the Customize namespace. */
