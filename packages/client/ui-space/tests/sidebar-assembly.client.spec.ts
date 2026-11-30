@@ -20,14 +20,11 @@ import { Session } from '@moonweaveai/dsh-session'
 import { SessionId } from '@moonweaveai/dsh-session/types'
 import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import { spaceDomainSpec } from '@moonweaveai/dsh-space'
-import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import WorkspaceRegistry, { WorkspaceId } from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
-import type { TeamCollaborationContext } from '../src/client/team-collaboration.ts'
 import { api } from './space-api.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
-import type { SpaceTeamContextInjected } from '../src/client/SpaceTeamContext.tsx'
 import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
@@ -1363,121 +1360,6 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
   expect(prompt).toHaveBeenCalledOnce()
   expect(mock.log.requests('space/selectConversationContext')).toEqual([])
   expect(mock.log.requests('teams/sendMessage')).toEqual([])
-}, 60_000)
-
-test('adds context once and reopens the retained assistant from Teams', async ({ mock, start }) => {
-  const consoleError = vi.spyOn(console, 'error')
-  onTestFinished(() => { consoleError.mockRestore() })
-  const { host, space, target } = await evidenceLibrary(mock)
-  const other = await host.space.createSpace('Separate Workspace')
-  const project = await host.space.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'assistant-project',
-    action: 'create', project: { title: 'Measurement audit' } })
-  const sessionId = SessionId('fixture-assistant-session')
-  retainedConversation(mock, sessionId, 'Field measurement discussion', 'Check the earlier measurements.')
-  const plan = { definitionId: '@moonweaveai/dsh-plan-mode', name: 'plan', description: 'Enter or leave plan mode',
-    input: { hint: '[off|message]', attachments: true } }
-  const completed = { ok: true, value: { commandId: 'fixture-plan-off', result: { kind: 'success', text: 'Plan mode off.' } } } as const
-  const command = Promise.withResolvers<typeof completed>()
-  const execute = vi.fn((_id: SessionId, _line: string, _attachments: readonly unknown[]) => command.promise)
-  mock.load({ unary: {
-    'commands/list': { ok: true, value: [plan] }, 'skills/list': { ok: true, value: { skills: [] } },
-    'commands/execute': execute,
-  } })
-  const location = { spaceId: space.id, projectId: null, pageId: target.page.id }
-  const select = vi.fn((request: Parameters<typeof host.ctx.spaceController.selectConversationContext>[0]) => ({
-    ok: true, value: { spaceId: request.spaceId, projectId: request.projectId, pageId: request.pageId },
-  }))
-  const { teamController, spaceController } = host.ctx
-  mock.load({ unary: {
-    'space/listSpaces': { ok: true, value: { spaces: [space, other] } },
-    'space/selectConversationContext': select,
-    'teams/overview': (request: Parameters<typeof teamController.overview>[0]) => ({
-      ok: true, value: teamController.overview(request),
-    }),
-    'space/nativeProjectState': { ok: true, value: { automatic: null, reviewerIds: [], deliveryIds: [], items: [] } },
-    'space/verificationTargets': (request: Parameters<typeof spaceController.verificationTargets>[0]) => ({
-      ok: true, value: spaceController.verificationTargets(request),
-    }),
-  } })
-
-  const client = await start()
-  if (client.container === undefined) throw new Error('The Web shell did not mount')
-  const web = within(client.container)
-  const sidebar = await openSpaceTree(web)
-  fireEvent.click(await within(sidebar).findByRole('button', { name: target.page.title }, { timeout: 5000 }))
-  expect(await web.findByText('The field readings are retained.', {}, { timeout: 5000 })).toBeDefined()
-
-  await act(async () => { await client.ctx.sidebarRight.openAssistant(sessionId) })
-  expect(select).toHaveBeenCalledExactlyOnceWith({ ...location, sessionId })
-  const dock = await web.findByLabelText(en['workbench.scope'], {}, { timeout: 5000 })
-  const add = within(dock).getByRole('button', { name: en['workbench.addContext'] })
-  const binding = client.ctx.sessions.binding(sessionId)
-  if (binding === undefined) throw new Error('The mounted assistant did not retain its Session')
-  await expect.poll(() => binding.session.getSnapshot().openState, { timeout: 5000 }).toBe('open')
-  const input = client.ctx.conversation.input.for(binding.ctx)
-  installRangeGeometry()
-  try {
-    await act(async () => { input.setDraft('/plan off') })
-    fireEvent.click(await web.findByRole('button', { name: 'Send message' }, { timeout: 5000 }))
-    await expect.poll(() => execute.mock.calls, { timeout: 5000 }).toEqual([[sessionId, '/plan off', []]])
-    const busy = input.state.getSnapshot()
-    expect(busy.phase).toBe('submitting')
-    fireEvent.click(add)
-    expect(within(dock).getByRole('alert').textContent).toBe(en['workbench.contextBusy'])
-    expect(input.state.getSnapshot()).toEqual(busy)
-  } finally {
-    await act(async () => {
-      command.resolve(completed)
-      await command.promise
-    })
-  }
-  await expect.poll(() => input.state.getSnapshot(), { timeout: 5000 }).toMatchObject({ phase: 'plain', draft: '' })
-  await act(async () => { input.setDraft('Review this evidence ') })
-  const reference = contentReferenceLink({ type: 'page', spaceId: space.id, pageId: target.page.id })
-  fireEvent.click(add)
-  const draft = input.state.getSnapshot()
-  expect(draft).toMatchObject({ phase: 'plain', occurrences: [
-    expect.objectContaining({ source: 'workspace-content', ref: reference, label: target.page.title }),
-  ] })
-  expect(draft.draft).toContain('Review this evidence')
-  fireEvent.click(add)
-  expect(input.state.getSnapshot()).toEqual(draft)
-  fireEvent.click(within(dock).getByRole('button', { name: en['reference.close'] }))
-  expect(web.queryByLabelText(en['workbench.scope'])).toBeNull()
-  expect(input.state.getSnapshot()).toEqual(draft)
-  fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
-  fireEvent.click(await web.findByRole('tab', { name: en['workbench.projects'] }, { timeout: 5000 }))
-  fireEvent.click(await web.findByRole('button', { name: /^Measurement audit/u }, { timeout: 5000 }))
-  fireEvent.click(await web.findByRole('button', { name: en['work.page.more'] }, { timeout: 5000 }))
-  fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['workbench.projectSettings'] }, { timeout: 5000 }))
-  const settings = await within(document.body).findByRole('dialog', { name: en['workbench.projectSettings'] }, { timeout: 5000 })
-  fireEvent.click(within(settings).getByRole('button', { name: en['workbench.openAI'] }))
-  await expect.poll(() => within(document.body).queryByRole('dialog', { name: en['workbench.projectSettings'] })).toBeNull()
-  const projectLocation = { spaceId: space.id, projectId: project.projectId, pageId: project.projectId, sessionId }
-  await expect.poll(() => select.mock.calls.at(-1)?.[0], { timeout: 5000 }).toEqual(projectLocation)
-  await expect.poll(() => web.queryAllByLabelText(en['workbench.scope'])
-    .find(item => within(item).queryByRole('button', { name: en['workbench.addContext'] }) !== null)
-    ?.textContent, { timeout: 5000 }).toContain('Measurement audit')
-  expect(input.state.getSnapshot()).toEqual(draft)
-
-  const entry = client.ctx.slots.entries('conversation.input.dock').find(item => item.options.id === 'team-context')
-  const inject = entry?.inject as ((id: SessionId) => Record<string, unknown>) | undefined
-  const addContext = injectedFunction<SpaceTeamContextInjected, 'addContext'>(inject?.(sessionId), 'addContext')
-  const stale: TeamCollaborationContext = { spaceId: space.id, actorId: 'owner', pageId: project.projectId,
-    title: 'Measurement audit', type: 'project', mode: 'follow' }
-  const released = vi.spyOn(client.ctx.sessions, 'binding').mockReturnValueOnce(undefined)
-  expect(addContext(stale)).toBe(false)
-  expect(released).toHaveBeenCalledExactlyOnceWith(sessionId)
-  expect(input.state.getSnapshot()).toEqual(draft)
-  fireEvent.click(web.getByRole('button', { name: en['space.switcher'] }))
-  fireEvent.click(await within(document.body).findByRole('menuitem', { name: other.title }, { timeout: 5000 }))
-  await expect.poll(() => web.queryByLabelText(en['workbench.scope']), { timeout: 5000 }).toBeNull()
-  expect(client.ctx.sessions.binding(sessionId)).toBe(binding)
-  expect(addContext(stale)).toBe(false)
-  expect(input.state.getSnapshot()).toEqual(draft)
-  expect(mock.log.requests('session/create')).toEqual([])
-  expect(mock.log.requests('session/prompt')).toEqual([])
-  expect(consoleError).not.toHaveBeenCalled()
 }, 60_000)
 
 test('previews a database card beside its database with a shell path, saving and withdrawing it', async ({ mock, start }) => {

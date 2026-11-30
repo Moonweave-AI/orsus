@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/projects-tasks-workbench-removal/guide.md
+/:
+  en: 121f49fd459cdfb0
+  zh: 0c924128333dd4c5
+/projects-tasks-and-calendar-move-to-the-work-package:
+  en: cd2d5330c76a9d52
+  zh: ca5b33f51b1f5db6
+/projects-tasks-and-calendar-move-to-the-work-package/change:
+  en: 0d8b10746a5acd22
+  zh: 62c3a14e5fc47b6e
+/projects-tasks-and-calendar-move-to-the-work-package/migration:
+  en: e08b46bfad5e8e09
+  zh: a10610c466edc2ca

@@ -3,7 +3,6 @@
  */
 
 import { singularKeys, withSingular } from './plural.ts'
-import type { ReactElement } from 'react'
 import { bindFormatLocale } from './format-locale.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
@@ -19,8 +18,6 @@ import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
 import { viewRendererKindsSource } from './view-renderer-kinds.ts'
-import { WorkIcon } from './SpaceWorkIcon.tsx'
-import { SpaceTeamWorkbench } from './SpaceTeamWorkbench.tsx'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
 import { insertTeamCollaborationReference, selectSpaceConversationContext, conversationContextSurface } from './team-collaboration.ts'
 import { createTeamConversation } from './team-conversation.ts'
@@ -257,7 +254,7 @@ export function apply(ctx: ClientContext): void {
   }, 'ui-space: member access')
   let creationSerial = 0
   let creationLaunch: { readonly id: number; readonly returnPanel: MainPanelId | null } | null = null
-  const workPanelId = 'teams' as MainPanelId
+  const workPanelId = 'work-projects' as MainPanelId
   const beginCreationLaunch = (): number => {
     const id = ++creationSerial
     creationLaunch = { id, returnPanel: ctx.layout.panelInfo.getSnapshot().activePanelId }
@@ -287,7 +284,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.provide('uiSpaceNavigateSetup', (destination) => {
     if (destination === 'project') {
       store.setTeamSelection({ mode: 'projects', projectCreationRequest: ++creationSerial })
-      ctx.layout.selectPanel('teams' as MainPanelId)
+      ctx.layout.selectPanel(workPanelId)
       return
     }
     if (destination === 'members' && store.openAdoptedMemberPage()) return
@@ -391,7 +388,7 @@ export function apply(ctx: ClientContext): void {
   ctx.on('sidebar-right/assistant-selecting', sessionId => selectConversationContext(sessionId, true))
   ctx.on('conversation/before-send', (sessionId, next) => {
     const panelId = ctx.layout.panelInfo.getSnapshot().activePanelId
-    if (panelId !== PANEL_ID && panelId !== 'teams' && teamAssistant.getSnapshot()?.sessionId !== sessionId) return next()
+    if (panelId !== PANEL_ID && panelId !== workPanelId && teamAssistant.getSnapshot()?.sessionId !== sessionId) return next()
     return selectConversationContext(sessionId).then(next)
   })
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
@@ -661,19 +658,11 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'space.member-sign-in', locale: NS, inject: () => signInFace,
   }, SpaceSignInOverlay))
-  let planner: PlannerCalendarView | undefined
-  ctx.inject(['uiPlannerCalendar'], (scope) => {
-    scope.effect(() => {
-      planner = scope.get('uiPlannerCalendar') as PlannerCalendarView
-      return () => { planner = undefined }
-    }, 'ui-space: planner calendar')
-  })
   const injection = {
     t,
     actions: createSpaceActions(store),
     startSso,
     saveMemberDescription,
-    plannerCalendar: () => planner,
     navigationTrail: ctx.navigationTrail,
     publicLinks,
     finishWorkCreation: (id: number, restore: boolean): void => {
@@ -844,12 +833,6 @@ export function apply(ctx: ClientContext): void {
       ctx.sessions.retain(sessionId as SessionId, { source: 'spaceAgentConversation' }) }),
   }, SpaceAgentConversation))
   ctx.slots.inject('space.agent.session', () => ctx.slots.register({ name: 'space.agent.session' }, SpaceAgentSession))
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: 'teams' as MainPanelId, locale: NS, inject: () => injection,
-  }, SpaceTeamWorkbench))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: 'teams', order: 20, locale: NS, label: () => t('teams.panel'),
-  }, WorkIcon))
   ctx.slots.inject('sidebar.space.switcher', () => ctx.slots.register({
     name: 'sidebar.space.switcher', locale: NS, inject: () => injection,
   }, SpaceSwitcher))
@@ -918,9 +901,6 @@ export function apply(ctx: ClientContext): void {
   )
 }
 
-/** Month, week and day planner calendar contributed as `uiPlannerCalendar`. */
-export type PlannerCalendarView = (props: { initialMode?: 'month' | 'week' | 'day' }) => ReactElement
-
 /** Space values and bound hooks delivered by the renderer. */
 export type SpaceInjected = InjectFace<{
   t: (key: SpaceKey, values?: Record<string, string | number>) => string
@@ -929,8 +909,6 @@ export type SpaceInjected = InjectFace<{
   startSso?: ((spaceId: string) => Promise<void>) | undefined
   /** Save the displayed human member role description and refresh the member directory. */
   saveMemberDescription?: SaveMemberDescription
-  /** Read the embeddable planner calendar when its plugin is mounted; the Calendar task view falls back to the due-date grid without it. */
-  plannerCalendar?: () => PlannerCalendarView | undefined
   hooks: {
     space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] }
     spaceTree: HostObservable<SpaceTreeState>

@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /** Teams message routing and Session context selection through the assembled Client. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type { SpaceProjectExecutionState, SpaceReviewState } from '@moonweaveai/dsh-api-space-controller/types'
-import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { ConversationSendRequest } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
@@ -50,49 +48,6 @@ async function readyTeam(start: ClientTestFixtures['start'], spaceId: string | n
   await expect.poll(snapshot).toMatchObject({ status: 'ready', bindingsReady: true, spaceId })
   return { client, panel, snapshot }
 }
-
-test('prepares the selected Teams context before ordinary Send and delegates unrelated Sessions', async ({ mock, start }) => {
-  const { space, task } = await teamFixture(mock)
-  const source = SessionId('team-assistant')
-  const select = vi.fn().mockResolvedValue(ok({ spaceId: space.id, projectId: null, pageId: task.page.id }))
-  mock.unary('space/selectConversationContext', select)
-  const { client } = await readyTeam(start, space.id)
-  const { ctx } = client
-  const next = vi.fn<() => Promise<SubmitOutcome>>().mockResolvedValue({ kind: 'success' })
-
-  await expect(ctx.waterfall('conversation/before-send', source, next)).resolves.toEqual({ kind: 'success' })
-  expect(next).toHaveBeenCalledOnce()
-  expect(select).not.toHaveBeenCalled()
-
-  ctx.layout.selectPanel('teams' as MainPanelId)
-  await ctx.serial('sidebar-right/assistant-selecting', source)
-  const location = { sessionId: source, spaceId: space.id, projectId: null, pageId: task.page.id }
-  expect(select).toHaveBeenCalledExactlyOnceWith(location)
-  ctx.layout.selectPanel(null)
-
-  const pending = Promise.withResolvers<ReturnType<typeof ok>>()
-  select.mockReturnValueOnce(pending.promise)
-  const preparing = ctx.waterfall('conversation/before-send', source, next)
-  await expect.poll(() => select.mock.calls.length).toBe(2)
-  expect(next).toHaveBeenCalledOnce()
-  pending.resolve(ok({ spaceId: space.id, projectId: null, pageId: task.page.id }))
-  await expect(preparing).resolves.toEqual({ kind: 'success' })
-  expect(next).toHaveBeenCalledTimes(2)
-  expect(select).toHaveBeenLastCalledWith(location)
-
-  await ctx.waterfall('conversation/before-send', SessionId('unrelated-work'), next)
-  expect(select).toHaveBeenCalledTimes(2)
-  expect(next).toHaveBeenCalledTimes(3)
-
-  ctx.layout.selectPanel('teams' as MainPanelId)
-  await ctx.waterfall('conversation/before-send', SessionId('managed-run'), next)
-  expect(select).toHaveBeenCalledTimes(2)
-  expect(next).toHaveBeenCalledTimes(4)
-
-  select.mockResolvedValueOnce(refusal('Context permission was revoked'))
-  await expect(ctx.waterfall('conversation/before-send', source, next)).rejects.toThrow('Context permission was revoked')
-  expect(next).toHaveBeenCalledTimes(4)
-}, 60_000)
 
 test('routes member Sends, reuses the request ID on retry, and refreshes the new task', async ({ mock, start }) => {
   const { host, space, reader } = await teamFixture(mock)
@@ -165,54 +120,4 @@ test('publishes authorized human task changes', async ({ mock, start }) => {
   expect(snapshot()).toMatchObject({ snapshot: { pages: expect.arrayContaining([
     expect.objectContaining({ id: taskId, status: 'review' }),
   ]) as object[] } })
-}, 60_000)
-
-test('preserves native command identities and navigates to the selected Space page', async ({ mock, start }) => {
-  const { host, space, task, snapshots } = await teamFixture(mock)
-  const page = await host.space.createPage({ spaceId: space.id, title: 'Selected evidence', kind: 'content',
-    bodyKind: 'prose', mediaType: 'text/plain', text: 'Evidence from the selected page' })
-  const review = vi.fn().mockResolvedValue(ok<SpaceReviewState>({
-    automatic: null, submitted: true, reviewerIds: ['independent-reviewer'], items: [],
-  }))
-  const control = vi.fn().mockResolvedValue(ok<SpaceProjectExecutionState>({
-    automatic: null, reviewerIds: [], deliveryIds: [], items: [],
-  }))
-  mock.load({ unary: {
-    'space/requestNativeReview': review, 'space/controlNativeProject': control,
-    'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
-  } })
-  const { client, panel, snapshot } = await readyTeam(start, space.id)
-  const requestNativeReview = injectedFunction<SpaceInjected, 'requestNativeReview'>(panel, 'requestNativeReview')
-  const controlNativeProject = injectedFunction<SpaceInjected, 'controlNativeProject'>(panel, 'controlNativeProject')
-  const openPage = injectedFunction<SpaceInjected, 'openPage'>(panel, 'openPage')
-  const navigate = injectedFunction<SpaceInjected, 'navigate'>(panel, 'navigate')
-
-  const reviewRequest = { taskId: task.page.id, reviewerAgentId: 'independent-reviewer', requestId: 'review-confirm',
-    evidence: 'selected', expectedCandidateId: 'selected-evidence' } satisfies Parameters<NonNullable<SpaceInjected['requestNativeReview']>>[0]
-  const pauseRequest = { projectId: 'project', projectRunId: 'running-project', expectedRevision: 7,
-    requestId: 'pause-confirm', action: 'pause' } satisfies Parameters<NonNullable<SpaceInjected['controlNativeProject']>>[0]
-  const settled = snapshots.mock.calls.length
-  review.mockResolvedValueOnce(refusal('Review evidence changed'))
-  control.mockResolvedValueOnce(refusal('Project execution changed'))
-  await expect(requestNativeReview(reviewRequest)).rejects.toThrow('Review evidence changed')
-  await expect(controlNativeProject(pauseRequest)).rejects.toThrow('Project execution changed')
-  expect(snapshots).toHaveBeenCalledTimes(settled)
-
-  await requestNativeReview(reviewRequest)
-  await controlNativeProject(pauseRequest)
-  expect(review.mock.calls).toEqual([[reviewRequest], [reviewRequest]])
-  expect(control.mock.calls).toEqual([[pauseRequest], [pauseRequest]])
-  expect(snapshots).toHaveBeenCalledTimes(settled + 2)
-
-  client.ctx.layout.selectPanel('teams' as MainPanelId)
-  navigate('tasks')
-  expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'tasks' } })
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
-  navigate('mounts')
-  expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'mounts' } })
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('space-files')
-  openPage(page.page.id)
-  await expect.poll(snapshot).toMatchObject({ view: 'page', pageId: page.page.id,
-    body: { kind: 'text', text: 'Evidence from the selected page' },
-  })
 }, 60_000)

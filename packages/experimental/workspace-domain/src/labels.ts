@@ -1,5 +1,5 @@
 /**
- * The `label` entity kind and its `label.create`, `label.rename`, and `label.delete` actions: the worked example of a
+ * The `label` entity kind and its `label.create`, `label.rename`, `label.recolor`, and `label.delete` actions: the worked example of a
  * kind owner on the workspace domain. Product areas register their own kinds the same way.
  * @module @moonweaveai/dsh-experimental-workspace-domain/labels
  */
@@ -25,6 +25,10 @@ const createInput = z.object({
   rev: z.number().int().positive().optional(),
 })
 const renameInput = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(60) })
+const recolorInput = z.object({
+  id: z.string().min(1),
+  /** `null` clears the color. */
+  color: z.string().min(1).max(32).nullable() })
 const deleteInput = z.object({ id: z.string().min(1) })
 
 function entityOf(label: LabelRecord): WorkspaceEntity {
@@ -56,7 +60,7 @@ async function remove(domain: LabelDomain, planned: LabelRecord): Promise<ApplyO
 }
 
 /**
- * Register the `label` kind and its three actions.
+ * Register the `label` kind and its four actions.
  * @param workspace - the domain to register with.
  * @param domain - the open workspace storage domain.
  * @returns one disposer that removes every registration.
@@ -114,6 +118,22 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         }
       },
     } satisfies ActionDefinition<z.infer<typeof renameInput>, WorkspaceEntity>),
+    workspace.registerAction('label.recolor', {
+      authority: 'routine',
+      input: recolorInput,
+      plan(input, actor) {
+        const before = ownLabel(domain, input.id, actor)
+        return {
+          target: { kind: LABEL_KIND, id: EntityId(before.id), label: before.name },
+          text: { key: 'label.recolored', params: { name: before.name } },
+          apply: () => {
+            const { color: _color, ...bare } = before
+            return store(domain, before, { ...bare, ...input.color === null ? {} : { color: input.color }, rev: before.rev + 1 })
+          },
+          inverse: () => ({ action: 'label.recolor', input: { id: before.id, color: before.color ?? null } }),
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof recolorInput>, WorkspaceEntity>),
     workspace.registerAction('label.delete', {
       authority: 'routine',
       input: deleteInput,

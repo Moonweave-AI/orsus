@@ -9,9 +9,9 @@ const outline = (panels: readonly SidebarPanelMetadata[]): string[] => arrangeNa
 
 describe('arrangeNavigation', () => {
   it('lists Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org, then Customize, and hides Planner', () => {
-    const ids = ['customize', 'home', 'inbox', 'planner', 'org-chart', 'space-chat', 'goals', 'teams', 'calendar']
+    const ids = ['customize', 'home', 'inbox', 'planner', 'org-chart', 'space-chat', 'goals', 'work-projects', 'work-calendar', 'teams', 'calendar']
     expect(outline(ids.map((id, order) => panel(id, order)))).toEqual([
-      'home', 'inbox', 'space-chat', 'teams', 'calendar', 'goals', 'org-chart', 'customize',
+      'home', 'inbox', 'space-chat', 'work-projects', 'work-calendar', 'goals', 'org-chart', 'customize',
     ])
   })
 

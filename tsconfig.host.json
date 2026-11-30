@@ -575,6 +575,7 @@
     { "path": "./packages/experimental/workspace-domain" },
     { "path": "./packages/experimental/workspace-knowledge" },
     { "path": "./packages/experimental/workspace-people" },
+    { "path": "./packages/experimental/workspace-work" },
     { "path": "./packages/experimental/objectives" },
     { "path": "./packages/experimental/automations" },
     { "path": "./packages/experimental/resident-profile-controller" },

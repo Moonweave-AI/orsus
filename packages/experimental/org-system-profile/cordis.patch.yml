@@ -173,9 +173,16 @@
     - id: workspace-knowledge
       name: '@moonweaveai/dsh-experimental-workspace-knowledge'
 
+    - id: workspace-work
+      name: '@moonweaveai/dsh-experimental-workspace-work'
+
     # Browser entity cache of the workspace domain; Web pages read their entities through it.
     - id: client-workspace-store
       name: '@moonweaveai/dsh-experimental-client-workspace-store'
+
+    # Projects and Calendar pages on the workspace store.
+    - id: client-ui-work
+      name: '@moonweaveai/dsh-experimental-client-ui-work'
 
     - id: watchdog
       name: '@moonweaveai/dsh-experimental-watchdog'

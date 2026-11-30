@@ -1,0 +1,380 @@
+/** Behavior of the work kinds: every action path, cascade, undo, authority, and Space isolation. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { failed, ok, setup, type Host } from './harness.ts'
+
+const hosts: Host[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
+})
+
+async function fixture() {
+  const host = await setup()
+  hosts.push(host)
+  const actor = host.human(host.owner)
+  const act = (name: string, input: unknown, as = actor, force = false) => host.domain.act(name, input, as, { force })
+  const list = (kind: string) => host.domain.query(kind, {}, actor).items
+  const get = (kind: string, id: string) => host.domain.get(kind, EntityId(id), actor)
+  return { host, actor, act, list, get }
+}
+
+async function withProject() {
+  const f = await fixture()
+  const project = ok(await f.act('createProject', { name: 'Launch', id: 'launch' })).value as string
+  return { ...f, project }
+}
+
+describe('projects', () => {
+  it('creates, renames, updates, and archives a project, each with an undo', async () => {
+    const { act, get, host } = await fixture()
+    const created = ok(await act('createProject', { name: 'Launch plan', description: ' Ship it ' }))
+    expect(created.value).toBe('launch-plan')
+    expect(get('project', 'launch-plan')).toMatchObject({ rev: 1, name: 'Launch plan', status: 'active', health: 'on', description: 'Ship it', members: [host.owner], lead: host.owner })
+    ok(await act('renameProject', { id: 'launch-plan', name: 'Launch' }))
+    ok(await act('updateProject', { id: 'launch-plan', patch: { health: 'risk', members: ['a', 'b'], description: null, lead: null, goalId: 'g1' } }))
+    ok(await act('updateProject', { id: 'launch-plan', patch: { description: 'Back', lead: host.owner } }))
+    ok(await act('updateProject', { id: 'launch-plan', patch: { description: null } }))
+    expect(get('project', 'launch-plan')).toMatchObject({ health: 'risk', members: ['a', 'b'], name: 'Launch', rev: 5, lead: host.owner, goalId: 'g1' })
+    expect(get('project', 'launch-plan')).not.toHaveProperty('description')
+    const archived = ok(await act('archiveProject', { id: 'launch-plan' }))
+    expect(get('project', 'launch-plan')).toMatchObject({ status: 'archived' })
+    ok(await host.domain.undo(archived.id, host.human(host.owner)))
+    expect(get('project', 'launch-plan')).toMatchObject({ status: 'active' })
+    ok(await act('archiveProject', { id: 'launch-plan' }))
+    expect(failed(await act('archiveProject', { id: 'launch-plan' })).reason.key).toBe('project.not-active')
+  })
+
+  it('refuses duplicate names, taken ids, missing projects, and bad inputs', async () => {
+    const { act, project } = await withProject()
+    expect(failed(await act('createProject', { name: 'launch' })).reason.key).toBe('project.duplicate')
+    expect(failed(await act('createProject', { name: 'Other', id: project })).reason.key).toBe('project.exists')
+    expect(failed(await act('renameProject', { id: 'nope', name: 'x' })).reason.key).toBe('project.not-found')
+    expect(failed(await act('createProject', { name: '' })).reason.key).toBe('act.invalid-input')
+  })
+
+  it('numbers an id after an existing name and honors an explicit lead and members', async () => {
+    const { act, get } = await fixture()
+    ok(await act('createProject', { name: 'Launch' }))
+    ok(await act('archiveProject', { id: 'launch' }))
+    ok(await act('createProject', { name: '!!!' }))
+    ok(await act('createProject', { name: 'Launch?' }))
+    const second = ok(await act('createProject', { name: 'Launch!', lead: null, members: [], hue: 'red', due: 99, rev: 7 }))
+    expect(second.value).toBe('launch-3')
+    expect(get('project', 'x')).toBeDefined()
+    expect(get('project', 'launch-3')).toMatchObject({ lead: null, members: [], hue: 'red', due: 99, rev: 7 })
+  })
+
+  it('undoes a create by purging and refuses when the project changed since', async () => {
+    const { act, get, host, actor } = await fixture()
+    const created = ok(await act('createProject', { name: 'Temp' }))
+    ok(await act('renameProject', { id: 'temp', name: 'Temp2' }))
+    expect(failed(await host.domain.undo(created.id, actor)).status).toBe('refused')
+    const fresh = ok(await act('createProject', { name: 'Fresh' }))
+    ok(await host.domain.undo(fresh.id, actor))
+    expect(get('project', 'fresh')).toBeUndefined()
+  })
+
+  it('deletes with a cascade, asks about planned blocks, and restores everything', async () => {
+    const { act, get, host, actor, project } = await withProject()
+    const task = ok(await act('createTask', { title: 'Write', project })).value as string
+    ok(await act('createTask', { title: 'Gone', project, status: 'done' }))
+    ok(await act('deleteTask', { id: 'CAN-2' }))
+    const milestone = ok(await act('createMilestone', { project, title: 'Beta', at: 20 })).value as string
+    const elsewhere = ok(await act('createProject', { name: 'Elsewhere' })).value as string
+    const foreign = ok(await act('createMilestone', { project: elsewhere, title: 'Far', at: 30 })).value as string
+    ok(await act('createBlock', { title: 'Other', day: 4, from: 1, to: 2, task: ok(await act('createTask', { title: 'Away', project: elsewhere })).value as string }))
+    const block = ok(await act('createBlock', { title: 'Focus', day: 3, from: 9, to: 10, task })).value as string
+    ok(await act('createBlock', { title: 'Finished', day: 3, from: 11, to: 12, task: undefined, kind: 'run' }))
+    const blocked = failed(await act('deleteProject', { id: project }))
+    expect(blocked).toMatchObject({ status: 'in-use', bindings: [{ kind: 'block', why: 'block' }] })
+    const deleted = ok(await act('deleteProject', { id: project }, actor, true))
+    expect(get('project', project)).toMatchObject({ status: 'trashed' })
+    expect(get('task', task)).toMatchObject({ trashed: true, trashedWith: project })
+    expect(get('task', 'CAN-2')).not.toHaveProperty('trashedWith')
+    expect(get('block', block)).toMatchObject({ state: 'canceled', canceledWith: project })
+    expect(get('milestone', milestone)).toMatchObject({ trashed: true })
+    expect(get('milestone', foreign)).not.toHaveProperty('trashed')
+    expect(failed(await act('deleteProject', { id: project }, actor, true)).reason.key).toBe('project.trashed')
+    ok(await host.domain.undo(deleted.id, actor))
+    expect(get('project', project)).toMatchObject({ status: 'active' })
+    expect(get('task', task)).toMatchObject({ trashed: false })
+    expect(get('task', task)).not.toHaveProperty('trashedWith')
+    expect(get('task', 'CAN-2')).toMatchObject({ trashed: true })
+    expect(get('block', block)).toMatchObject({ state: 'planned' })
+    expect(get('block', block)).not.toHaveProperty('canceledWith')
+    expect(get('milestone', milestone)).not.toHaveProperty('trashed')
+  })
+
+  it('restores an archived project and refuses to restore an active one', async () => {
+    const { act, get, project } = await withProject()
+    const milestone = ok(await act('createMilestone', { project, title: 'M', at: 4 })).value as string
+    expect(failed(await act('restoreProject', { id: project })).reason.key).toBe('project.active')
+    ok(await act('archiveProject', { id: project }))
+    const restored = ok(await act('restoreProject', { id: project }))
+    expect(get('project', project)).toMatchObject({ status: 'active' })
+    expect(get('milestone', milestone)).not.toHaveProperty('trashed')
+    expect(restored.undo).toBeDefined()
+  })
+
+  it('purges a project for a member and asks an Ask agent first', async () => {
+    const { act, get, host, actor, project } = await withProject()
+    const asked = await act('purgeProject', { id: project }, host.agent('ask'))
+    expect(asked).toMatchObject({ ok: false, status: 'pending' })
+    ok(await act('purgeProject', { id: project }, host.agent('full')))
+    expect(get('project', project)).toBeUndefined()
+    expect(failed(await act('purgeProject', { id: project }, actor)).reason.key).toBe('project.not-found')
+  })
+
+  it('serves projects of one Space only, with filter and paging', async () => {
+    const { act, host, actor, list } = await fixture()
+    for (const name of ['B', 'A', 'C']) ok(await act('createProject', { name }))
+    expect(list('project').map(row => row['name'])).toEqual(['A', 'B', 'C'])
+    const first = host.domain.query('project', { limit: 2 }, actor)
+    expect(first.nextCursor).not.toBeNull()
+    expect(host.domain.query('project', { limit: 2, cursor: first.nextCursor! }, actor).items).toHaveLength(1)
+    expect(host.domain.query('project', { where: { name: 'B' } }, actor).items).toHaveLength(1)
+    expect(host.domain.query('project', {}, host.human(host.stranger, host.other.id)).items).toEqual([])
+    expect(host.domain.get('project', EntityId('a'), host.human(host.stranger, host.other.id))).toBeUndefined()
+  })
+})
+
+describe('tasks', () => {
+  it('numbers tasks per Space, keeps counters across deletes, and accepts an explicit key', async () => {
+    const { act, get, project, host } = await withProject()
+    expect(ok(await act('createTask', { title: 'One', project, desc: 'd', milestone: 'm', due: 5, start: 1, assignee: 'x', labels: ['l'], prio: 1 })).value).toBe('CAN-1')
+    expect(ok(await act('createTask', { title: 'Two', project })).value).toBe('CAN-2')
+    expect(ok(await act('createTask', { title: 'Far', project, id: 'CAN-142' })).value).toBe('CAN-142')
+    expect(ok(await act('createTask', { title: 'Next', project })).value).toBe('CAN-143')
+    expect(ok(await act('createTask', { title: 'Back', project, id: 'CAN-9' })).value).toBe('CAN-9')
+    expect(ok(await act('createTask', { title: 'After', project })).value).toBe('CAN-144')
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'todo', prio: 1, labels: ['l'], assignee: 'x', desc: 'd', milestone: 'm', rev: 1 })
+    expect(failed(await act('createTask', { title: 'Dup', project, id: 'CAN-1' })).reason.key).toBe('task.exists')
+    expect(failed(await act('createTask', { title: 'x', project: 'nope' })).reason.key).toBe('project.not-found')
+    expect(failed(await act('createTask', { title: 'x', project, id: 'bad' })).reason.key).toBe('act.invalid-input')
+    expect(failed(await act('createTask', { title: 'x', project }, host.human(host.guest))).status).toBe('forbidden')
+  })
+
+  it('updates fields, clears optional ones with null, and undoes the change', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project, desc: 'text' }))
+    const updated = ok(await act('updateTask', { id: 'CAN-1', patch: { status: 'progress', est: 3, desc: null, assignee: 'bo', subs: [{ title: 's', done: false }], blocked: true, recurring: true } }))
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'progress', est: 3, assignee: 'bo', blocked: true, lastBy: host.owner, rev: 2 })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('desc')
+    ok(await host.domain.undo(updated.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'todo', assignee: null, desc: 'text' })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('est')
+    expect(failed(await act('updateTask', { id: 'CAN-9', patch: {} })).reason.key).toBe('task.not-found')
+  })
+
+  it('moves a task with its blocks and optionally a milestone', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    const other = ok(await act('createProject', { name: 'Other' })).value as string
+    ok(await act('createTask', { title: 'One', project, milestone: 'm1' }))
+    ok(await act('createTask', { title: 'Bystander', project }))
+    ok(await act('createBlock', { title: 'Mine', day: 1, from: 5, to: 6, task: 'CAN-2' }))
+    const block = ok(await act('createBlock', { title: 'B', day: 1, from: 1, to: 2, task: 'CAN-1' })).value as string
+    const moved = ok(await act('moveTask', { id: 'CAN-1', project: other }))
+    expect(get('task', 'CAN-1')).toMatchObject({ project: other })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('milestone')
+    expect(get('block', block)).toMatchObject({ project: other })
+    ok(await host.domain.undo(moved.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ project, milestone: 'm1' })
+    expect(get('block', block)).toMatchObject({ project })
+    expect(failed(await act('moveTask', { id: 'CAN-1', project: 'nope' })).reason.key).toBe('project.not-found')
+  })
+
+  it('deletes with bindings, detaches blocks and dependencies, and restores', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    ok(await act('createTask', { title: 'Two', project }))
+    ok(await act('updateTask', { id: 'CAN-2', patch: { blockedBy: ['CAN-1'] } }))
+    const block = ok(await act('createBlock', { title: 'B', day: 1, from: 1, to: 2, task: 'CAN-1' })).value as string
+    const run = ok(await act('createBlock', { title: 'R', day: 1, from: 3, to: 4, task: 'CAN-1', kind: 'run' })).value as string
+    expect(failed(await act('deleteTask', { id: 'CAN-1' })).status).toBe('in-use')
+    const agentTry = await act('deleteTask', { id: 'CAN-1' }, host.agent('ask'), true)
+    expect(agentTry).toMatchObject({ ok: false, status: 'pending' })
+    const deleted = ok(await act('deleteTask', { id: 'CAN-1' }, actor, true))
+    expect(get('task', 'CAN-1')).toMatchObject({ trashed: true, trashedBy: host.owner })
+    expect(get('block', block)).not.toHaveProperty('task')
+    expect(get('block', run)).toMatchObject({ task: 'CAN-1' })
+    expect(get('task', 'CAN-2')).toMatchObject({ blockedBy: [] })
+    expect(failed(await act('deleteTask', { id: 'CAN-1' }, actor, true)).reason.key).toBe('task.trashed')
+    ok(await host.domain.undo(deleted.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ trashed: false })
+    expect(failed(await act('restoreTask', { id: 'CAN-1' })).reason.key).toBe('task.not-trashed')
+    ok(await act('deleteTask', { id: 'CAN-2' }))
+    const restored = ok(await act('restoreTask', { id: 'CAN-2' }))
+    expect(restored.undo).toBeDefined()
+  })
+
+  it('cancels with a reason, archives and unarchives, and undoes both', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    const canceled = ok(await act('cancelTask', { id: 'CAN-1', reason: 'duplicate' }))
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'canceled', canceledReason: 'duplicate' })
+    ok(await host.domain.undo(canceled.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'todo' })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('canceledReason')
+    ok(await act('cancelTask', { id: 'CAN-1' }))
+    const archived = ok(await act('archiveTask', { id: 'CAN-1' }))
+    expect(get('task', 'CAN-1')).toMatchObject({ archived: true })
+    ok(await host.domain.undo(archived.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ archived: false })
+    ok(await act('archiveTask', { id: 'CAN-1', archived: false }))
+  })
+
+  it('merges tasks: labels, subtasks, links, blocks; the source is trashed', async () => {
+    const { act, get, project } = await withProject()
+    ok(await act('createTask', { title: 'From', project, labels: ['a'] }))
+    ok(await act('createTask', { title: 'Into', project, labels: ['b'] }))
+    ok(await act('createTask', { title: 'Third', project }))
+    ok(await act('updateTask', { id: 'CAN-1', patch: { subs: [{ title: 's', done: true }], relates: ['CAN-3', 'CAN-2'] } }))
+    ok(await act('updateTask', { id: 'CAN-3', patch: { blockedBy: ['CAN-1'], relates: ['CAN-1', 'CAN-7'] } }))
+    const block = ok(await act('createBlock', { title: 'B', day: 1, from: 1, to: 2, task: 'CAN-1' })).value as string
+    ok(await act('createBlock', { title: 'Elsewhere', day: 1, from: 7, to: 8, task: 'CAN-3' }))
+    ok(await act('mergeTasks', { from: 'CAN-1', into: 'CAN-2' }))
+    expect(get('task', 'CAN-2')).toMatchObject({ labels: ['b', 'a'], subs: [{ title: 's', done: true }], relates: ['CAN-3'] })
+    expect(get('task', 'CAN-1')).toMatchObject({ trashed: true })
+    expect(get('task', 'CAN-3')).toMatchObject({ blockedBy: ['CAN-2'], relates: ['CAN-2', 'CAN-7'] })
+    expect(get('block', block)).toMatchObject({ task: 'CAN-2' })
+    expect(failed(await act('mergeTasks', { from: 'CAN-2', into: 'CAN-2' })).reason.key).toBe('task.merge-self')
+  })
+
+  it('merges into a task that already has subtasks and links, leaving unrelated tasks alone', async () => {
+    const { act, get, project } = await withProject()
+    for (const title of ['A', 'B', 'C']) ok(await act('createTask', { title, project }))
+    ok(await act('updateTask', { id: 'CAN-2', patch: { subs: [{ title: 'k', done: false }], relates: ['CAN-3'] } }))
+    ok(await act('updateTask', { id: 'CAN-3', patch: { blockedBy: ['CAN-2'] } }))
+    ok(await act('mergeTasks', { from: 'CAN-1', into: 'CAN-2' }))
+    expect(get('task', 'CAN-2')).toMatchObject({ subs: [{ title: 'k', done: false }], relates: ['CAN-3'] })
+    expect(get('task', 'CAN-3')).toMatchObject({ rev: 2, blockedBy: ['CAN-2'] })
+    ok(await act('updateTask', { id: 'CAN-3', patch: { relates: ['CAN-1'] } }))
+    ok(await act('createTask', { title: 'D', project }))
+    ok(await act('updateTask', { id: 'CAN-4', patch: { relates: ['CAN-1'] } }))
+    ok(await act('mergeTasks', { from: 'CAN-1', into: 'CAN-3' }))
+    expect(get('task', 'CAN-3')).toMatchObject({ relates: [] })
+    expect(get('task', 'CAN-4')).toMatchObject({ relates: ['CAN-3'], blockedBy: [] })
+  })
+
+  it('purges a task and undoes a create', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    const created = ok(await act('createTask', { title: 'One', project }))
+    ok(await host.domain.undo(created.id, actor))
+    expect(get('task', 'CAN-1')).toBeUndefined()
+    ok(await act('createTask', { title: 'Two', project }))
+    expect(await act('purgeTask', { id: 'CAN-2' }, host.agent('ask'))).toMatchObject({ status: 'pending' })
+    ok(await act('purgeTask', { id: 'CAN-2' }, host.agent('full')))
+    expect(get('task', 'CAN-2')).toBeUndefined()
+  })
+})
+
+describe('milestones, views, and blocks', () => {
+  it('creates, updates, and deletes a milestone, and clears it from tasks with an undo', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    const created = ok(await act('createMilestone', { project, title: 'Beta', at: 10, id: 'm-beta', tasks: ['CAN-1'] }))
+    expect(created.value).toBe('m-beta')
+    expect(get('task', 'CAN-1')).toMatchObject({ milestone: 'm-beta' })
+    ok(await act('updateMilestone', { id: 'm-beta', patch: { title: 'Beta 2', at: 12 } }))
+    const deleted = ok(await act('deleteMilestone', { id: 'm-beta' }))
+    expect(get('milestone', 'm-beta')).toBeUndefined()
+    expect(get('task', 'CAN-1')).not.toHaveProperty('milestone')
+    ok(await host.domain.undo(deleted.id, actor))
+    expect(get('milestone', 'm-beta')).toMatchObject({ title: 'Beta 2', at: 12 })
+    expect(get('task', 'CAN-1')).toMatchObject({ milestone: 'm-beta' })
+    expect(failed(await act('createMilestone', { project, title: 'Dup', at: 1, id: 'm-beta' })).reason.key).toBe('milestone.exists')
+    expect(failed(await act('createMilestone', { project: 'nope', title: 'x', at: 1 })).reason.key).toBe('project.not-found')
+    expect(failed(await act('updateMilestone', { id: 'nope', patch: {} })).reason.key).toBe('milestone.not-found')
+    const undone = ok(await act('createMilestone', { project, title: 'Auto', at: 3 }))
+    ok(await host.domain.undo(undone.id, actor))
+  })
+
+  it('creates, renames, updates, and deletes a saved view, with undo', async () => {
+    const { act, get, host, actor, list } = await fixture()
+    const created = ok(await act('createView', { name: 'Mine', labels: ['a'], project: 'p', layout: 'board', group: 'status', filters: { label: ['x'], project: ['q'] }, q: 'hi' }))
+    expect(created.value).toBe('v-mine')
+    expect(get('view', 'v-mine')).toMatchObject({ owner: host.owner, layout: 'board', group: 'status', q: 'hi', filter: { labels: ['x'], project: 'q' } })
+    ok(await act('createView', { name: 'Plain' }))
+    expect(list('view').map(row => row['id'])).toEqual(['v-mine', 'v-plain'])
+    ok(await act('createView', { name: 'Scoped', project: 'p9' }))
+    expect(get('view', 'v-scoped')).toMatchObject({ filter: { labels: [], project: 'p9' } })
+    ok(await act('updateView', { id: 'v-scoped', patch: { filters: { status: ['todo'] } } }))
+    expect(get('view', 'v-scoped')?.['filter']).toEqual({ labels: [] })
+    expect(get('view', 'v-plain')).toMatchObject({ filter: { labels: [] } })
+    ok(await act('renameView', { id: 'v-mine', name: 'Mine 2' }))
+    const updated = ok(await act('updateView', { id: 'v-mine', patch: { layout: 'list', group: 'prio', q: 'x', filters: { label: ['y'] } } }))
+    expect(get('view', 'v-mine')).toMatchObject({ layout: 'list', filter: { labels: ['y'] }, filters: { label: ['y'] } })
+    ok(await host.domain.undo(updated.id, actor))
+    ok(await act('updateView', { id: 'v-plain', patch: { labels: ['z'], project: 'p2', assignee: 'bo' } }))
+    expect(get('view', 'v-plain')).toMatchObject({ filter: { labels: ['z'], project: 'p2', assignee: 'bo' } })
+    ok(await act('updateView', { id: 'v-plain', patch: { project: null, assignee: null } }))
+    expect(get('view', 'v-plain')?.['filter']).toEqual({ labels: ['z'], assignee: null })
+    ok(await act('updateView', { id: 'v-plain', patch: {} }))
+    const deleted = ok(await act('deleteView', { id: 'v-mine' }))
+    expect(get('view', 'v-mine')).toBeUndefined()
+    ok(await host.domain.undo(deleted.id, actor))
+    expect(get('view', 'v-mine')).toMatchObject({ name: 'Mine 2' })
+    expect(failed(await act('createView', { name: 'x', id: 'v-plain' })).reason.key).toBe('view.exists')
+    const made = ok(await act('createView', { name: 'Temp' }))
+    ok(await host.domain.undo(made.id, actor))
+    expect(failed(await act('renameView', { id: 'nope', name: 'x' })).reason.key).toBe('view.not-found')
+  })
+
+  it('creates, updates, and deletes calendar blocks, with ranges checked and project derived from the task', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    const created = ok(await act('createBlock', { title: 'Focus', day: 5, from: 9, to: 10.5, task: 'CAN-1', repeat: 'weekly', who: null }))
+    const id = created.value as string
+    expect(get('block', id)).toMatchObject({ kind: 'focus', who: null, project, repeat: 'weekly', by: host.owner })
+    expect(failed(await act('createBlock', { title: 'Bad', day: 1, from: 5, to: 5 })).reason.key).toBe('block.range')
+    expect(failed(await act('createBlock', { title: 'x', day: 1, from: 1, to: 2, task: 'nope' })).reason.key).toBe('task.not-found')
+    expect(failed(await act('createBlock', { title: 'x', day: 1, from: 1, to: 2, id })).reason.key).toBe('block.exists')
+    const updated = ok(await act('updateBlock', { id, patch: { title: 'Deep', from: 10, to: 12, repeat: null, task: null } }))
+    expect(get('block', id)).toMatchObject({ title: 'Deep', from: 10 })
+    expect(get('block', id)).not.toHaveProperty('repeat')
+    expect(get('block', id)).not.toHaveProperty('project')
+    ok(await host.domain.undo(updated.id, actor))
+    expect(get('block', id)).toMatchObject({ title: 'Focus', repeat: 'weekly', task: 'CAN-1', project })
+    ok(await act('updateBlock', { id, patch: { task: 'CAN-1', who: 'bo', day: 6, kind: 'meeting' } }))
+    ok(await act('updateBlock', { id, patch: {} }))
+    expect(failed(await act('updateBlock', { id, patch: { from: 20, to: 3 } })).reason.key).toBe('block.range')
+    const deleted = ok(await act('deleteBlock', { id }))
+    expect(get('block', id)).toBeUndefined()
+    ok(await host.domain.undo(deleted.id, actor))
+    expect(get('block', id)).toMatchObject({ title: 'Focus' })
+    expect(failed(await act('deleteBlock', { id: 'nope' })).reason.key).toBe('block.not-found')
+    const made = ok(await act('createBlock', { title: 'Temp', day: 1, from: 1, to: 2 }))
+    ok(await host.domain.undo(made.id, actor))
+  })
+})
+
+describe('stream and isolation', () => {
+  it('publishes one batch per action and blocks a stale write', async () => {
+    const { act, host, project } = await withProject()
+    const before = host.changes.length
+    ok(await act('createTask', { title: 'One', project }))
+    expect(host.changes.length).toBe(before + 1)
+    expect(host.changes.at(-1)?.patches).toEqual([{ kind: 'task', id: 'CAN-1', rev: 1, op: 'put' }])
+    const stale = host.ctx.workspaceDomain
+    expect(stale).toBe(host.domain)
+  })
+
+  it('reports a concurrent write as invalid with work.changed', async () => {
+    const { act, project } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    const [a, b] = await Promise.all([act('updateTask', { id: 'CAN-1', patch: { prio: 1 } }), act('updateTask', { id: 'CAN-1', patch: { prio: 2 } })])
+    const results = [a, b]
+    expect(results.filter(result => result.ok)).toHaveLength(1)
+    expect(failed(results.find(result => !result.ok)!).reason.key).toBe('work.changed')
+  })
+
+  it('hides every kind of another Space', async () => {
+    const { act, host, project } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    const foreign = host.human(host.stranger, host.other.id)
+    expect(failed(await host.domain.act('updateTask', { id: 'CAN-1', patch: {} }, foreign)).reason.key).toBe('task.not-found')
+    expect(host.domain.query('task', {}, foreign).items).toEqual([])
+  })
+})

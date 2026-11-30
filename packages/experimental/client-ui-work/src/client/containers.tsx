@@ -1,0 +1,94 @@
+/** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
+
+import { useCallback, useEffect, useMemo } from 'react'
+import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { CalendarPage } from './calendar/Calendar.tsx'
+import type { Translate } from './locales.ts'
+import { dayOf } from './model.ts'
+import { ProjectsPage } from './projects/Projects.tsx'
+import { WorkProvider, buildModel, type Call, type WorkModel } from './projects/model.tsx'
+import type { PageState } from './types.ts'
+
+/** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
+export interface ContainerProps {
+  /** Selector hook the renderer synthesizes from the `snapshot` source; the identity selector returns the whole state. */
+  readonly useSnapshot: SnapshotSelectorHook<WorkspaceState>
+  /** Request a kind once; the store keeps it current. */
+  readonly load: (kind: KindName) => void
+  /** Run a workspace action. */
+  readonly act: (name: string, input: JsonValue, options?: { readonly force?: boolean }) => Promise<StoreResult>
+  /** Read one page of the activity log. */
+  readonly activity: WorkModel['activity']
+  /** Undo one applied activity entry. */
+  readonly undo: WorkModel['undo']
+  /** Reload every loaded kind. */
+  readonly refetch: () => void
+  readonly t: Translate
+  readonly locale: string
+  /** Current time in epoch milliseconds. */
+  readonly now: () => number
+}
+
+/**
+ * Request each kind once and derive the page load state.
+ * @param props - container props.
+ * @param snapshot - current store state.
+ * @param kinds - kinds the page shows.
+ * @returns `error` when any kind failed, `loading` until all are ready, else `ready`.
+ */
+export function useKinds({ load }: ContainerProps, snapshot: WorkspaceState, kinds: readonly KindName[]): PageState {
+  const key = kinds.join(',')
+  useEffect(() => { for (const kind of key.split(',') as KindName[]) load(kind) }, [load, key])
+  const views = kinds.map(kind => snapshot.kinds[kind]?.status)
+  if (views.includes('error')) return 'error'
+  return views.every(status => status === 'ready') ? 'ready' : 'loading'
+}
+
+/**
+ * Projects page bound to the store.
+ * @param props - container props.
+ * @returns the page element.
+ */
+export function ProjectsContainer(props: ContainerProps) {
+  const snapshot = props.useSnapshot(state => state)
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone'])
+  const { act, t, locale, now } = props
+  const run =
+    useCallback((call: Call, force: boolean):
+    Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined), [act])
+  const { activity, undo } = props
+  const model = useMemo(
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity, undo }),
+    [snapshot, now, run, t, locale, activity, undo],
+  )
+  return (
+    <WorkProvider model={model}>
+      <ProjectsPage state={state} onRetry={props.refetch} />
+    </WorkProvider>
+  )
+}
+
+/**
+ * Calendar page bound to the store.
+ * @param props - container props.
+ * @returns the page element.
+ */
+export function CalendarContainer(props: ContainerProps) {
+  const snapshot = props.useSnapshot(state => state)
+  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone'])
+  const { act, t, locale, now } = props
+  const run = useCallback((call: Call, force: boolean): Promise<StoreResult> => (
+    act(call.action, call.input as JsonValue, force ? { force } : undefined)
+  ), [act])
+  const model = useMemo(
+    () => buildModel(snapshot, dayOf(now()), run, t, locale, { activity: props.activity, undo: props.undo }),
+    [snapshot, now, run, t, locale, props.activity, props.undo],
+  )
+  return (
+    <WorkProvider model={model}>
+      <CalendarPage state={state} onRetry={props.refetch} />
+    </WorkProvider>
+  )
+}
