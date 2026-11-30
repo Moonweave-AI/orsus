@@ -362,7 +362,7 @@ export const en = {
   'new.role': 'Role',
   'new.team': 'Team',
   'new.invite': 'Invite people',
-  'state.waiting': 'waiting on you',
+  'state.waiting': 'Waiting on you',
   'esc.title': '{n} waiting on owners',
   'esc.row': '{from} → {to}: {title}',
   'esc.row.solo': '{from}: {title}',

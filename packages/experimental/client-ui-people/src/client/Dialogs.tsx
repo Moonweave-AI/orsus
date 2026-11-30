@@ -1,5 +1,5 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ConfirmDialog, Dialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
 import type { OrgController, Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
@@ -167,6 +167,29 @@ export function PurgeDialog({ t, agent, commands, onClose, onDone }: PurgeDialog
 
 const EMAIL = /^\S+@\S+\.\S+$/
 
+interface BigFieldProps {
+  readonly label: string
+  readonly placeholder: string
+  readonly value: string
+  readonly onChange: (value: string) => void
+  readonly maxLength?: number
+  readonly error: string | undefined
+  readonly onEnter: () => void
+}
+
+/** One large borderless text field, as the lab's quick-create dialogs show it. */
+function BigField({ label, placeholder, value, onChange, maxLength, error, onEnter }: BigFieldProps): ReactNode {
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => { if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) onEnter() }
+  return (
+    <>
+      <input className={css.bigInput} aria-label={label} aria-invalid={error !== undefined || undefined}
+        placeholder={placeholder} value={value} maxLength={maxLength} autoFocus
+        onChange={(event) => { onChange(event.target.value) }} onKeyDown={onKeyDown} />
+      {error !== undefined && <p className={css.err} role="alert">{error}</p>}
+    </>
+  )
+}
+
 /** Props of {@link QuickDialog}. */
 export interface QuickDialogProps {
   readonly t: PeopleT
@@ -210,15 +233,16 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
     })
   }
   return (
-    <Dialog title={t(`quick.${kind}.title`)} description={t(`quick.${kind}.note`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
+    <Dialog title={t(`quick.${kind}.title`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
       <div className={css.form}>
-        <TextField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
+        <BigField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} error={shown ? problem : undefined} onEnter={submit} />
         {kind === 'role' && <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />}
         {kind === 'role' && <SettingRow layout="stacked" label={t('quick.team')} control={
           <SelectMenu<string> value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: item.name }))} onChange={setTeam} />} />}
         {kind === 'team' && <SettingRow layout="stacked" label={t('quick.team.coordinator')} control={
           <SelectMenu<string> value={owner} searchable ariaLabel={t('quick.team.coordinator')} options={[{ id: '', label: t('newagent.role.none') }, ...people.map(person => ({ id: person.id, label: person.name, art: <Avatar kind={person.kind} name={person.name} size={16} /> }))]} onChange={setOwner} />} />}
+        <p className={css.note}>{t(`quick.${kind}.note`)}</p>
       </div>
     </Dialog>
   )
@@ -274,10 +298,11 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
     )
   }
   return (
-    <Dialog title={t('quick.invite.title')} description={t('quick.invite.note')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
+    <Dialog title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
       <div className={css.form}>
-        <TextField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} multiline rows={2} autoFocus error={shown ? problem : undefined} />
+        <BigField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
+        <p className={css.note}>{t('quick.invite.note')}</p>
       </div>
     </Dialog>
   )
