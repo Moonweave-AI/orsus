@@ -27,10 +27,10 @@ export interface DemoBlock {
 
 /** Projects of the demo. */
 export const DEMO_PROJECTS: readonly DemoProject[] = [
-  { id: 'launch', name: 'v2.0 launch', lead: 'chika', health: 'risk', due: 18, hue: 'cat-1' },
-  { id: 'onboard', name: 'Customer onboarding', lead: 'yuki', health: 'on', due: 13, hue: 'cat-2' },
-  { id: 'finance', name: 'Finance automation', lead: 'ledger', health: 'on', due: 9, hue: 'cat-3' },
-  { id: 'kb', name: 'Knowledge base', lead: 'sam', health: 'off', due: 30, hue: 'cat-4' },
+  { id: 'launch', name: 'v2.0 launch', lead: 'chika', health: 'risk', due: 18, hue: 'var(--dsx-cat-violet)' },
+  { id: 'onboard', name: 'Customer onboarding', lead: 'yuki', health: 'on', due: 13, hue: 'var(--dsx-cat-sky)' },
+  { id: 'finance', name: 'Finance automation', lead: 'ledger', health: 'on', due: 9, hue: 'var(--dsx-cat-emerald)' },
+  { id: 'kb', name: 'Knowledge base', lead: 'sam', health: 'off', due: 30, hue: 'var(--dsx-cat-amber)' },
 ]
 
 /** Tasks of the demo. */

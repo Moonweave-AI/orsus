@@ -42,7 +42,7 @@ const updateInput = z.object({
 const idInput = z.object({ id })
 
 /** Default tint of a new project, as the lab picks it. */
-const DEFAULT_HUE = 'var(--c-accent-dot)'
+const DEFAULT_HUE = 'var(--dsx-cat-violet)'
 
 /** Days a new project's due date lies after its creation. */
 const DEFAULT_DUE_DAYS = 30

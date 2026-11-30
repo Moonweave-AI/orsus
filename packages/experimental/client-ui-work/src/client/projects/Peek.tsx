@@ -75,7 +75,7 @@ export function Peek({ task: x, all, onPatch, onClose, onNav, onOpen, menu, onMa
               onChange={(v) => { onPatch({ due: v === null ? null : offsetOf(work.today, v) }) }}
               display={x.due === null ? <span className={css['c3']}>{t('setDate')}</span> : <span className={cx(css['pj-due'], css['tnum'])} data-tone={dueTone(x.due, x.status)} style={{ padding: 0 }}>{dueText(x.due)}</span>} />
             {sel('project', t('project'), <span className={cx(css['row'], css['gap2'])}>{G.folder({ size: 16 })}<span>{project === undefined ? x.project : project.name[0]}</span></span>)}
-            <lab.PropertyRow label={t('labels2')}>
+            <lab.PropertyRow label={t('labels')}>
               <LabelPicker value={x.labels} onChange={(v) => { onPatch({ labels: v }) }} onManage={onManageLabels}
                 trigger={({ ref, onClick, open }) => (
                   <button ref={ref} type="button" className={css['pj-ipval']} aria-haspopup="listbox" aria-expanded={open} onClick={onClick}>
