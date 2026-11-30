@@ -647,9 +647,11 @@ function installFontSizeShortcuts(ctx: ClientContext, adjust: (delta: 1 | -1) =>
 /**
  * Required services: settings transport plus slots/locale for the Appearance
  * row. `remote` carries the forwarded settings invalidation that
- * `ctx.configForms.get(entryId)` subscribes to on this context.
+ * `ctx.configForms.get(entryId)` subscribes to on this context;
+ * `remote.memberPreferences` is the member preference namespace, which the
+ * Remote assembly mounts asynchronously after this plugin would otherwise run.
  */
-export const inject = ['slots', 'locale', 'remote', 'configForms']
+export const inject = ['slots', 'locale', 'remote', 'remote.memberPreferences', 'configForms']
 
 /**
  * Client plugin body: provide the theme service and register the

@@ -52,7 +52,10 @@ async function bench(isLoopback = true) {
     for (const op of ops) section[op.path[0]!] = op.value
     return Promise.resolve({ ok: true as const, value: namespace() })
   })
-  const events = new TestRemote(ctx, { settings: { describe, mutate } })
+  const events = new TestRemote(ctx, {
+    settings: { describe, mutate },
+    memberPreferences: { get: () => Promise.resolve({ ok: false as const, error: { code: 'unavailable', message: 'no member preferences' } }) },
+  })
   events.$host = { home: undefined, isLoopback }
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
   return {
@@ -295,7 +298,7 @@ describe('ui-theme apply', () => {
   })
 
   it('declares the slot and locale services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'remote', 'configForms'])
+    expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.memberPreferences', 'configForms'])
   })
 
   it('provides the service, registers localized copy, and registers the Appearance and font rows (declaration before or after apply)', async () => {

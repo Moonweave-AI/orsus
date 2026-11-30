@@ -155,6 +155,25 @@ describe('member Appearance install', () => {
   })
 })
 
+describe('member Appearance install ordering', () => {
+  it('waits for the asynchronously mounted memberPreferences namespace instead of reading it before it exists', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SlotRegistry).await()
+    ctx.provide('locale', new LocaleRuntime(ctx))
+    const host = stubConfigForm<ThemeSettings>()
+    ctx.provide('configForms', { get: () => host.scope } as never)
+    const get = vi.fn(async () => good(wireView(1)))
+    const remote = new TestRemote(ctx)
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await Promise.resolve()
+    expect(ctx.get('theme')).toBeUndefined()
+    remote.provideNamespaces({ memberPreferences: { get } })
+    await fiber.await()
+    expect(ctx.get('theme')).toBeDefined()
+    await vi.waitFor(() => { expect(get).toHaveBeenCalledOnce() })
+  })
+})
+
 describe('ThemeRuntime member edges', () => {
   it('reads the boot preference left on the document', () => {
     document.body.dataset.dsBootAccent = 'rose'

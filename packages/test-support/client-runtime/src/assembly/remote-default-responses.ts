@@ -45,6 +45,8 @@ export const remoteDefaultResponses: RemoteTable = {
     // ui-settings-account bonus notice read and acknowledgement at signing in.
     'account/getUnnotifiedBonuses': ok(null),
     'account/ackBonusNotified': ok(true),
+    // ui-theme member Appearance `service.load()` at apply: a member with no stored preferences.
+    'memberPreferences/get': ok({ revision: 0, appearance: {}, themes: [] }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [
