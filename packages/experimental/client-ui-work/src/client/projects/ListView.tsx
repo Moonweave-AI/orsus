@@ -160,7 +160,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
       <div className={css['pj-foot']}>
         <span className={css['tnum']}>{bulk ? t('p1OfP2Selected', { p1: sel.size, p2: tasks.length }) : t('p1Tasks', { p1: tasks.length }) + (tasks.length < total ? t('p1HiddenByFilters', { p1: total - tasks.length }) : '')}</span>
         <span className={css['grow']} />
-        <span className={css['pj-hints']}><Kbd k="J" /><Kbd k="K" />{t('move')}<Kbd k="X" />{t('select')}<Kbd k="S" /><Kbd k="P" /><Kbd k="A" /><Kbd k="L" />{t('edit')}<span className={css['kbd']}>↵</span>{t('open')}</span>
+        <span className={css['pj-hints']}><Kbd k="J" /><Kbd k="K" />{t('move')}<Kbd k="X" />{t('select')}<Kbd k="S" /><Kbd k="P" /><Kbd k="A" /><Kbd k="L" />{t('edit')}<span className={css['kbd']}>↵</span>{t('open2')}</span>
       </div>
       {bulk && (
         <div className={css['pj-bulk']} role="toolbar" aria-label={t('bulkActions')}>
