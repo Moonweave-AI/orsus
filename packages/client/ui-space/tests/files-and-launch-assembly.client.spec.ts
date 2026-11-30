@@ -17,8 +17,6 @@ import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
 import { en } from '../src/client/locales.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
-import type { SpaceFilesPageProps } from '../src/client/SpaceFilesPage.tsx'
-import type { SpaceFilesSidebarProps } from '../src/client/SpaceFilesSidebar.tsx'
 import type { SpaceSignInInjected } from '../src/client/SpaceSignInOverlay.tsx'
 import { api } from './space-api.ts'
 import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
@@ -117,32 +115,9 @@ test('opens Work forms, setup destinations, task previews and linked files throu
   await expect(ctx.sidePeek.expand()).rejects.toThrow(en['work.task.unavailable'])
   await act(async () => { ctx.sidePeek.close() })
 
-  const sidebar = face(client, 'sidebar.navigation', 'space-files') as SpaceFilesSidebarProps
   await act(async () => { ctx.layout.selectPanel(null) })
-  await act(async () => { sidebar.openFiles() })
-  expect(panel()).toBe('space-files')
-  const filesTreeOpen = getHookSnapshot(hooksOf(sidebar), 'filesTreeOpen')
-  sidebar.setFilesTreeOpen(false)
-  expect(filesTreeOpen()).toBe(false)
-  sidebar.setFilesTreeOpen(true)
-  await act(async () => { sidebar.manageFolders() })
-  expect(panel()).toBe('spaces')
-  expect(screen()).toMatchObject({ contentNavigation: { destination: 'settings-folders' } })
   await act(async () => { injectedFunction<SpaceInjected, 'openFiles'>(main, 'openFiles')() })
   expect(panel()).toBe('space-files')
-
-  const files = face(client, 'main', 'space-files') as SpaceFilesPageProps
-  const startSession = vi.spyOn(ctx.uiWorkspace, 'startSession').mockImplementation(() => {})
-  onTestFinished(() => { startSession.mockRestore() })
-  files.openInSession('unlinked', 'first.txt')
-  expect(startSession).not.toHaveBeenCalled()
-  files.openInSession(f.mountId, 'first.txt')
-  expect(startSession).toHaveBeenCalledExactlyOnceWith(f.workspace.id,
-    { prompt: en['files.discuss'].replace('{path}', 'first.txt'), fresh: true })
-  startSession.mockClear()
-  files.openInSession(null, 'second.txt')
-  expect(startSession).toHaveBeenCalledExactlyOnceWith(f.workspace.id,
-    { prompt: en['files.discuss'].replace('{path}', 'second.txt'), fresh: true })
 }, 120_000)
 
 test('refuses new Work records before a Space is readable', async ({ mock, start }) => {

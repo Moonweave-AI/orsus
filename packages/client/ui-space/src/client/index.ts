@@ -31,7 +31,7 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/dsh-data-tree/types'
 import type {} from '@moonweaveai/dsh-client-resources/client'
 import { SpaceRootCrumb, SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
-import { FILES_PANEL_ID, registerProjectFiles } from './project-registration.ts'
+import { FILES_PANEL_ID } from './files-panel.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -819,7 +819,6 @@ export function apply(ctx: ClientContext): void {
       ctx.uiWorkspace.startSession()
     },
   }
-  registerProjectFiles(ctx, store, injection, PANEL_ID)
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       {

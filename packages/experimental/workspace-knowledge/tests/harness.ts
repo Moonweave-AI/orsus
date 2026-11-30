@@ -10,6 +10,7 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/dsh-experimental-workspace-domain'
 import * as plugin from '../src/index.ts'
+import type { workspaceKnowledgeSpec } from '../src/schema.ts'
 
 /** Inbox that stores posted items so approval tests can settle them. */
 class FakeInbox {
@@ -61,6 +62,13 @@ export async function setup() {
   ctx.provide('residents', { get: (id: string) => residents.get(id) } as never)
   ctx.provide('workspaceRegistry', { get: (id: string) => id === 'ws-1' ? { path: directory } : undefined } as never)
   await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+  let knowledge: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof workspaceKnowledgeSpec>>> | undefined
+  const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+  vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec: never) => {
+    const opened = await open(spec)
+    if ((spec as { name: string }).name === 'workspace_knowledge') knowledge = opened
+    return opened
+  })
   await ctx.plugin(plugin, plugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' }))
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []
@@ -68,7 +76,8 @@ export async function setup() {
   const human = (principal: string, spaceId = space.id): WorkspaceActor => ({ kind: 'human', id: principal, spaceId })
   const agent = (id: string): WorkspaceActor => ({ kind: 'agent', id, spaceId: space.id })
   return {
-    ctx, registry, space, bare, owner, member, guest, bareOwner, inbox, domain, changes, human, agent, directory,
+    knowledge: () => knowledge!, ctx, registry, space, bare, owner, member, guest, bareOwner, inbox, domain, changes, human, agent,
+    directory,
     cleanup: async () => { await ctx.fiber.dispose(); await rm(directory, { recursive: true, force: true }) },
   }
 }

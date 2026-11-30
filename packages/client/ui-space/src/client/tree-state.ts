@@ -38,18 +38,3 @@ export function createSpaceTreeStore(): SpaceTreeStore {
     },
   }
 }
-
-/**
- * Create the persisted folding of the sidebar Files tree. A stored value of another type reads as expanded.
- * @returns the observable folding and its command.
- */
-export function createFilesTreeStore(): {
-  readonly source: SnapshotStore<{ readonly open: boolean }>
-  readonly setOpen: (open: boolean) => void
-} {
-  const source = createSnapshotStore<{ readonly open: boolean }>({ open: true }, { persist: { name: 'dsh.ui-space.files-tree.v1' } })
-  // A stored value comes from an earlier page load and is checked before use.
-  const stored = source.getSnapshot() as { readonly open?: unknown } | null
-  if (typeof stored?.open !== 'boolean') source.set({ open: true })
-  return { source, setOpen: (open: boolean): void => { source.set({ open }) } }
-}

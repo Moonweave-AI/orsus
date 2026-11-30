@@ -1,0 +1,79 @@
+{
+  "name": "@moonweaveai/dsh-experimental-client-ui-files",
+  "description": "Web Files page: editor groups, tabs, folder views, quick open, search, drafts, and a sidebar file tree over the workspace file entities",
+  "version": "0.2.1-rc.2",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/cantilune.git",
+    "directory": "packages/experimental/client-ui-files"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-layout",
+        "@moonweaveai/dsh-client-ui-renderer",
+        "@moonweaveai/dsh-client-ui-primitives",
+        "@moonweaveai/dsh-client-ui-sidebar",
+        "@moonweaveai/dsh-client-ui-space",
+        "@moonweaveai/dsh-experimental-client-workspace-store"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-client-store": "workspace:*",
+    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
+    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
+    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
+    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/dsh-package-manifest": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "lucide-react": "1.76.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}
