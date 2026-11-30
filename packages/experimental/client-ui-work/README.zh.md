@@ -41,7 +41,7 @@ kind: "package-reference"
 
 | 文件 | 作用 |
 |---|---|
-| [`src/client/ProjectsPage.tsx`](src/client/ProjectsPage.tsx), [`src/client/CalendarPage.tsx`](src/client/CalendarPage.tsx) | 属性驱动的页面，含加载、空、错误与数据状态 |
+| [`src/client/projects/Projects.tsx`](src/client/projects/Projects.tsx), [`src/client/calendar/Calendar.tsx`](src/client/calendar/Calendar.tsx) | 属性驱动的页面，含加载、空、错误与数据状态 |
 | [`src/client/containers.tsx`](src/client/containers.tsx) | 读取存储、运行动作并生成撤销提示 |
 | [`src/client/model.ts`](src/client/model.ts) | 日期运算、分组与时间块重复规则 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 英文与中文词典 |

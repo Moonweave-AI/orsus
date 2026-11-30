@@ -41,7 +41,7 @@ It adds the main panels `work-projects` and `work-calendar` with sidebar entries
 
 | File | Role |
 |---|---|
-| [`src/client/ProjectsPage.tsx`](src/client/ProjectsPage.tsx), [`src/client/CalendarPage.tsx`](src/client/CalendarPage.tsx) | Prop-driven pages with Loading, Empty, Error, and Data states |
+| [`src/client/projects/Projects.tsx`](src/client/projects/Projects.tsx), [`src/client/calendar/Calendar.tsx`](src/client/calendar/Calendar.tsx) | Prop-driven pages with Loading, Empty, Error, and Data states |
 | [`src/client/containers.tsx`](src/client/containers.tsx) | Reads the store, runs actions, and builds undo notices |
 | [`src/client/model.ts`](src/client/model.ts) | Day arithmetic, grouping, and block recurrence |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese dictionaries |

@@ -42,6 +42,7 @@ describe('Task peek', () => {
     expect(body.getByText('CAN-1')).toBeTruthy()
     expect(body.getByText('Blocked')).toBeTruthy()
     expect(body.getByText('Created by Chika')).toBeTruthy()
+    expect(body.getByText('Labels')).toBeTruthy()
     expect(body.getByText('Bug')).toBeTruthy()
     expect(body.getByText('Beta')).toBeTruthy()
     expect(body.getByText('Atlas')).toBeTruthy()
