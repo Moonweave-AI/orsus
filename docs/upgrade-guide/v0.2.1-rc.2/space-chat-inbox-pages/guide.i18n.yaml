@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/space-chat-inbox-pages/guide.md
+/:
+  en: c56d826e74f68839
+  zh: 0f554821e39399ab
+/messages-and-inbox-replace-the-space-chat-and-inbox-pages:
+  en: de866158badd32e9
+  zh: 29899038c07a3706
+/messages-and-inbox-replace-the-space-chat-and-inbox-pages/change:
+  en: 3bfd03a35ff46294
+  zh: 9f45958747703c48
+/messages-and-inbox-replace-the-space-chat-and-inbox-pages/migration:
+  en: 31a4c280e9ab3b8c
+  zh: e52cc712cf611b65

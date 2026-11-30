@@ -6033,16 +6033,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>',
         description: 'Delete a group. It leaves every list and refuses new messages, and stays restorable until `retentionDays` pass.',
-        parameters: [{ name: 'channelId', description: 'group channel.' }, { name: 'actor', description: 'the creator.' }],
+        parameters: [{ name: 'channelId', description: 'group channel.' }, { name: 'actor', description: 'a member of the group, human or agent.' }],
         returns: 'the deleted group with its deletion time and the end of its retention.',
-        throws: ['SpaceChatError `not-creator` when `actor` did not create the group.', 'SpaceChatError `group-deleted` when it is already deleted.'],
+        throws: ['SpaceChatError `not-member` when `actor` is not a member of the group.', 'SpaceChatError `group-deleted` when it is already deleted.'],
       },
       {
         signature: 'restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel>',
         description: 'Restore a deleted group inside its retention.',
-        parameters: [{ name: 'channelId', description: 'deleted group.' }, { name: 'actor', description: 'the creator.' }],
+        parameters: [{ name: 'channelId', description: 'deleted group.' }, { name: 'actor', description: 'a member of the group, human or agent.' }],
         returns: 'the restored channel.',
-        throws: ['SpaceChatError `not-creator` when `actor` did not create the group.', 'SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.'],
+        throws: ['SpaceChatError `not-member` when `actor` is not a member of the group.', 'SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.'],
       },
       {
         signature: 'deletedGroups(actor: MemberRef): readonly DeletedGroup[]',
@@ -6172,6 +6172,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, optional references and files, and text. At least one of text, file, or content reference is required.' }],
         returns: 'the stored message, the aggregate TriggerEvent, and per-resident results.',
         throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when text, files, and content references are all absent.', 'SpaceChatError `members-invalid` when `request.route` names an agent that is not an active channel member.', 'SpaceChatError `group-deleted` when the channel is a deleted group.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.'],
+      },
+      {
+        signature: 'message(messageId: ChatMessageId, actor: MemberRef): ChatMessage | undefined',
+        description: 'Read one message.',
+        parameters: [{ name: 'messageId', description: 'message to read.' }, { name: 'actor', description: 'verified caller.' }],
+        returns: 'the message, redacted when deleted, or undefined when it is unknown, its channel is deleted, or `actor` may not read it (not a member, or the message is newer than the member\'s departure).',
       },
       {
         signature: 'messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]',
@@ -10412,6 +10418,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'one page.',
       },
       {
+        signature: 'announce(spaceId: string, patches: readonly EntityPatch[]): void',
+        description: 'Publish patches for entities that changed outside an action, such as an agent\'s chat message or a decision made in the Inbox. The batch joins the Space\'s stream with the next sequence number.',
+        parameters: [{ name: 'spaceId', description: 'Space whose members observe the change.' }, { name: 'patches', description: 'changed entities with the revision each has afterwards.' }],
+      },
+      {
+        signature: 'onSettled(listener: (settled: SettledApproval) => Promise<void>): () => void',
+        description: 'Observe settled approvals of replayable actions. Observers run before the action replays, so a stored allowance exists by the time the replay asks for one.',
+        parameters: [{ name: 'listener', description: 'receives each settlement; a rejection is logged and does not stop the replay.' }],
+        returns: 'a function that stops the observation.',
+      },
+      {
         signature: 'watch(listener: (change: WorkspaceChange) => void): () => void',
         description: 'Observe the change stream.',
         parameters: [{ name: 'listener', description: 'receives every batch of every Space, after the change committed.' }],
@@ -11415,7 +11432,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionDefinition',
-    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n}',
+    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n    preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>;\n}',
   },
   {
     name: 'ActionInverse',
@@ -11423,7 +11440,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionPlan',
-    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
+    declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly forbid?: I18nText;\n    readonly capability?: string;\n    readonly silent?: boolean;\n    readonly sensitive?: boolean;\n    readonly bindings?: readonly Binding[];\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
   },
   {
     name: 'ActionReceipt',
@@ -11588,10 +11605,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AllowanceScope',
     declaration: 'export type AllowanceScope = (typeof ALLOWANCE_SCOPES)[number];',
-  },
-  {
-    name: 'AllowanceStatus',
-    declaration: 'export type AllowanceStatus = \'active\' | \'revoked\' | \'used\' | \'expired\';',
   },
   {
     name: 'AllowanceView',
@@ -12307,11 +12320,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChatGroup',
-    declaration: 'export interface ChatGroup {\n    readonly name: string;\n    readonly outcome: string;\n    readonly lead: ResidentId;\n    readonly replyMode?: ChatReplyMode | undefined;\n    readonly maxHops?: number | undefined;\n    readonly createdBy?: MemberRef | undefined;\n}',
+    declaration: 'export interface ChatGroup {\n    readonly name: string;\n    readonly outcome: string;\n    readonly lead: ResidentId;\n    readonly replyMode?: ChatReplyMode | undefined;\n    readonly maxHops?: number | undefined;\n    readonly createdBy?: MemberRef | undefined;\n    readonly humanLead?: Extract<MemberRef, {\n        kind: \'human\';\n    }> | undefined;\n}',
   },
   {
     name: 'ChatHandoff',
     declaration: 'export interface ChatHandoff {\n    readonly threadId: string;\n    readonly from: ResidentId;\n    readonly to: ResidentId;\n    readonly state: ChatHandoffState;\n    readonly hops: number;\n}',
+  },
+  {
+    name: 'ChatHandoffState',
+    declaration: 'export type ChatHandoffState = \'asking\' | \'needs-you\' | \'working\' | \'done\' | \'capped\' | \'stopped\';',
   },
   {
     name: 'ChatMessage',
@@ -12322,12 +12339,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChatMessageId = Branded<\'ChatMessageId\'>;',
   },
   {
+    name: 'ChatPreference',
+    declaration: 'export interface ChatPreference {\n    readonly pinned: boolean;\n    readonly hidden: boolean;\n    readonly muted?: boolean | undefined;\n}',
+  },
+  {
     name: 'ChatReaction',
     declaration: 'export interface ChatReaction {\n    readonly emoji: string;\n    readonly by: MemberRef;\n}',
   },
   {
     name: 'ChatRef',
     declaration: 'export interface ChatRef {\n    readonly kind: (typeof CHAT_REF_KINDS)[number];\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ChatReplyMode',
+    declaration: 'export type ChatReplyMode = \'lead\' | \'mention\';',
   },
   {
     name: 'ChatSessionLink',
@@ -13820,10 +13845,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxItemId',
     declaration: 'export type InboxItemId = Branded<\'InboxItemId\'>;',
-  },
-  {
-    name: 'InboxItemKind',
-    declaration: 'export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];',
   },
   {
     name: 'InboxItemState',
@@ -16790,10 +16811,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionPruneValue {\n    readonly dryRun: boolean;\n    readonly cutoff: number;\n    readonly sessions: number;\n    readonly bytes: number;\n    readonly removed: number;\n}',
   },
   {
-    name: 'SessionRecord',
-    declaration: 'export interface SessionRecord {\n    header: SessionHeader;\n    live: boolean;\n    persisted: boolean;\n    formatStatus?: \'current\' | \'migration-required\';\n}',
-  },
-  {
     name: 'SessionReferenceCandidate',
     declaration: 'export interface SessionReferenceCandidate {\n    sessionId: SessionId;\n    label: string;\n    displayTitle?: string;\n    cwd?: string;\n    sameWorkspace: boolean;\n    createdAt: number;\n}',
   },
@@ -17064,6 +17081,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SettingsSecretView',
     declaration: 'export interface SettingsSecretView {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'SettledApproval',
+    declaration: 'export interface SettledApproval {\n    readonly action: string;\n    readonly actor: WorkspaceActor;\n    readonly capability?: string;\n    readonly itemId: string;\n    readonly approved: boolean;\n    readonly decidedBy?: string;\n    readonly scope?: string;\n}',
   },
   {
     name: 'ShellExecRequest',
@@ -18735,7 +18756,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'UpdateGroupRequest',
-    declaration: 'export interface UpdateGroupRequest {\n    readonly name?: string;\n    readonly outcome?: string;\n    readonly lead?: ResidentId;\n    readonly replyMode?: ChatReplyMode;\n    readonly maxHops?: number;\n}',
+    declaration: 'export interface UpdateGroupRequest {\n    readonly name?: string;\n    readonly outcome?: string;\n    readonly lead?: ResidentId;\n    readonly humanLead?: Extract<MemberRef, {\n        kind: \'human\';\n    }> | null;\n    readonly replyMode?: ChatReplyMode;\n    readonly maxHops?: number;\n}',
   },
   {
     name: 'UpdatePageInput',

@@ -94,8 +94,13 @@ export interface ChatGroup {
    * `maxHandoffHops`; absent means that configured value.
    */
   readonly maxHops?: number | undefined
-  /** Human who created the group and the only member who may delete or restore it. Absent on older rows: the first member. */
+  /** Human who created the group. Absent on older rows: the first member. Any human member may delete or restore the group. */
   readonly createdBy?: MemberRef | undefined
+  /**
+   * Human member who leads the group. It is a label for people: agent replies follow `replyMode`, and `lead` stays
+   * the agent that answers in `lead` mode.
+   */
+  readonly humanLead?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
 /** A member who left a group and keeps read-only access to its history. */
@@ -175,6 +180,8 @@ export interface UpdateGroupRequest {
   readonly name?: string
   readonly outcome?: string
   readonly lead?: ResidentId
+  /** Human member to lead the group; `null` clears it. */
+  readonly humanLead?: Extract<MemberRef, { kind: 'human' }> | null
   readonly replyMode?: ChatReplyMode
   /** Per-group handoff cap, 1 to the configured `maxHandoffHops`. */
   readonly maxHops?: number
@@ -494,9 +501,9 @@ export interface SpaceChatService {
   /**
    * Delete a group. It leaves every list and refuses new messages, and stays restorable until `retentionDays` pass.
    * @param channelId - group channel.
-   * @param actor - the creator.
+   * @param actor - a member of the group, human or agent.
    * @returns the deleted group with its deletion time and the end of its retention.
-   * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+   * @throws SpaceChatError `not-member` when `actor` is not a member of the group.
    * @throws SpaceChatError `group-deleted` when it is already deleted.
    */
   deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>
@@ -504,9 +511,9 @@ export interface SpaceChatService {
   /**
    * Restore a deleted group inside its retention.
    * @param channelId - deleted group.
-   * @param actor - the creator.
+   * @param actor - a member of the group, human or agent.
    * @returns the restored channel.
-   * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+   * @throws SpaceChatError `not-member` when `actor` is not a member of the group.
    * @throws SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.
    */
   restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel>
@@ -706,6 +713,15 @@ export interface SpaceChatService {
    * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
    */
   postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
+
+  /**
+   * Read one message.
+   * @param messageId - message to read.
+   * @param actor - verified caller.
+   * @returns the message, redacted when deleted, or undefined when it is unknown, its channel is deleted, or `actor`
+   * may not read it (not a member, or the message is newer than the member's departure).
+   */
+  message(messageId: ChatMessageId, actor: MemberRef): ChatMessage | undefined
 
   /**
    * List messages in a channel, oldest first.

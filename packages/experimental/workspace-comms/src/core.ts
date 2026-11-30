@@ -1,0 +1,228 @@
+/**
+ * Shared ports and helpers of the communication kinds: the services they read, the person-id convention, entity
+ * construction, paging, and the mapping from owner-service errors to `invalid` results.
+ * @module @moonweaveai/dsh-experimental-workspace-comms/core
+ */
+
+import type { AutonomyAllowanceService } from '@moonweaveai/dsh-experimental-autonomy'
+import { AutonomyError } from '@moonweaveai/dsh-experimental-autonomy'
+import { HumanInboxError, type HumanInboxService, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { SpaceChatError, type SpaceChatService } from '@moonweaveai/dsh-experimental-space-chat'
+import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
+import type SpaceRegistry from '@moonweaveai/dsh-space'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import {
+  EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type WorkspaceActor, type WorkspaceDomainService,
+  type WorkspaceEntity,
+} from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { RevisionBook } from './revisions.ts'
+import type { workspaceCommsSpec } from './schema.ts'
+
+/** Deployment settings the kinds read. */
+export interface CommsLimits {
+  /** Most recent messages of each conversation that `query` lists. */
+  readonly historyWindow: number
+  /** Most Inbox items `query` lists for a member. */
+  readonly inboxWindow: number
+}
+
+/** Services and settings the communication kinds are built on. */
+export interface CommsContext {
+  readonly chat: SpaceChatService
+  readonly inbox: HumanInboxService
+  readonly allowances: AutonomyAllowanceService
+  readonly residents: Pick<ResidentService, 'get' | 'list'>
+  readonly registry: Pick<SpaceRegistry, 'listMembers' | 'listSpaces' | 'getPrincipal'>
+  readonly domain: Domain<typeof workspaceCommsSpec>
+  readonly revs: RevisionBook
+  readonly workspace: WorkspaceDomainService
+  /** Delivers an answer to the Session that asked a question; false when no continued question matches. */
+  readonly deliverAnswer: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean
+  readonly now: () => number
+  readonly limits: CommsLimits
+}
+
+/**
+ * Member reference of an actor.
+ * @param actor - acting or viewing member or agent.
+ * @returns the reference the owner services take.
+ */
+export function refOf(actor: WorkspaceActor): MemberRef {
+  return actor.kind === 'human' ? { kind: 'human', principal: actor.id } : { kind: 'agent', resident: ResidentId(actor.id) }
+}
+
+/**
+ * Person id of a member reference: the principal id of a human or the resident id of an agent.
+ * @param member - member reference.
+ * @returns the id the entities carry.
+ */
+export function idOf(member: MemberRef): string {
+  return member.kind === 'human' ? member.principal : member.resident
+}
+
+/**
+ * Member reference of a person id.
+ * @param c - communication context.
+ * @param id - principal id or resident id.
+ * @returns an agent reference when a resident has the id, otherwise a human reference.
+ */
+export function personRef(c: CommsContext, id: string): MemberRef {
+  return c.residents.get(ResidentId(id)) === undefined ? { kind: 'human', principal: id } : { kind: 'agent', resident: ResidentId(id) }
+}
+
+/**
+ * Display name of a person.
+ * @param c - communication context.
+ * @param id - principal id or resident id.
+ * @returns the resident name, the principal's display name, or the id when neither is known.
+ */
+export function nameOf(c: CommsContext, id: string): string {
+  return c.residents.get(ResidentId(id))?.name ?? c.registry.getPrincipal(id)?.displayName ?? id
+}
+
+/**
+ * Whether the person is an agent that no longer acts.
+ * @param c - communication context.
+ * @param id - person id.
+ * @returns true for an archived resident.
+ */
+export function isRetired(c: CommsContext, id: string): boolean {
+  return c.residents.get(ResidentId(id))?.state === 'archived'
+}
+
+/**
+ * Whether an active person has the id.
+ * @param c - communication context.
+ * @param id - person id.
+ * @returns true for an active resident or a human that some Space lists as an active member.
+ */
+export function isActivePerson(c: CommsContext, id: string): boolean {
+  const resident = c.residents.get(ResidentId(id))
+  if (resident !== undefined) return resident.state === 'active'
+  return c.registry.listSpaces().some(space => !space.deleted && c.registry.listMembers(space.id).some(member => member.principalId === id))
+}
+
+/**
+ * Spaces whose members observe a change of an entity that concerns these people.
+ * @param c - communication context.
+ * @param members - people the entity concerns.
+ * @returns Space ids, without duplicates.
+ */
+export function spacesOf(c: CommsContext, members: readonly MemberRef[]): string[] {
+  const spaces = new Set<string>()
+  for (const member of members) {
+    if (member.kind === 'agent') {
+      const space = c.residents.get(member.resident)?.charter.personaPage.spaceId
+      if (space !== undefined) spaces.add(space)
+      continue
+    }
+    for (const space of c.registry.listSpaces()) {
+      if (!space.deleted && c.registry.listMembers(space.id).some(row => row.principalId === member.principal)) spaces.add(space.id)
+    }
+  }
+  return [...spaces]
+}
+
+/**
+ * Throw the `invalid` result of a request problem.
+ * @param key - dictionary key of the reason.
+ * @param params - values the entry interpolates.
+ * @throws WorkspaceActionInvalid always.
+ */
+export function refuse(key: string, params?: Readonly<Record<string, string | number | boolean>>): never {
+  throw new WorkspaceActionInvalid(params === undefined ? { key } : { key, params })
+}
+
+/**
+ * Run an owner-service call and turn its typed failure into an `invalid` result with the owner's code as the key.
+ * A failure the owner did not intend to report stays a thrown error.
+ * @param call - the owner-service call.
+ * @returns the call's value.
+ * @throws WorkspaceActionInvalid for a chat, Inbox, or autonomy failure.
+ */
+export async function guard<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (error) {
+    if (error instanceof SpaceChatError) refuse(`chat.${error.code}`, { detail: error.message })
+    if (error instanceof HumanInboxError) refuse(`inbox.${error.code}`, { detail: error.message })
+    if (error instanceof AutonomyError) refuse(`autonomy.${error.code}`, { detail: error.message })
+    throw error
+  }
+}
+
+/**
+ * Build one entity. Fields that are undefined are left out, because entities are plain JSON.
+ * @param c - communication context.
+ * @param kind - entity kind.
+ * @param id - entity id.
+ * @param fields - the kind's fields.
+ * @returns the entity with its current revision.
+ */
+export function entityOf(
+  c: CommsContext, kind: string, id: string, fields: Readonly<Record<string, JsonValue | undefined>>,
+): WorkspaceEntity {
+  const clean: Record<string, JsonValue> = {}
+  for (const [name, value] of Object.entries(fields)) if (value !== undefined) clean[name] = value
+  return { ...clean, id: EntityId(id), rev: c.revs.current(kind, id) }
+}
+
+/**
+ * Patch of a changed entity, with the revision it has now.
+ * @param c - communication context.
+ * @param kind - entity kind.
+ * @param id - entity id.
+ * @returns a `put` patch.
+ */
+export function putPatch(c: CommsContext, kind: string, id: string): EntityPatch {
+  return { kind, id: EntityId(id), rev: c.revs.current(kind, id), op: 'put' }
+}
+
+/**
+ * Cut one page out of an ordered list. The cursor is the offset of the next item.
+ * @param items - every matching entity in listing order.
+ * @param filter - page selection.
+ * @returns the page.
+ */
+export function pageOf(items: readonly WorkspaceEntity[], filter: EntityFilter): EntityPage {
+  const start = filter.cursor === undefined ? 0 : Number(filter.cursor)
+  const end = filter.limit === undefined ? items.length : start + filter.limit
+  return { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null }
+}
+
+/**
+ * Read one string filter field.
+ * @param filter - page selection.
+ * @param name - field of `where`.
+ * @returns the value when it is a string.
+ */
+export function whereText(filter: EntityFilter, name: string): string | undefined {
+  const value = filter.where?.[name]
+  return typeof value === 'string' ? value : undefined
+}
+
+/**
+ * Count one change of an entity this package stores itself and describe it as a patch.
+ * @param c - communication context.
+ * @param kind - entity kind.
+ * @param id - entity id.
+ * @param op - `put` for a new or changed entity, `drop` for a removed one.
+ * @returns the patch with the new revision.
+ */
+export function bumpPatch(c: CommsContext, kind: string, id: string, op: 'put' | 'drop' = 'put'): EntityPatch {
+  return { kind, id: EntityId(id), rev: c.revs.bump(kind, id), op }
+}
+
+/**
+ * Drop `undefined` members so a projection is plain JSON.
+ * @param value - a projected object or array.
+ * @returns the same data as JSON.
+ */
+export function plain(value: unknown): JsonValue {
+  return JSON.parse(JSON.stringify(value)) as JsonValue
+}

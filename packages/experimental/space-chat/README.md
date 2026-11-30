@@ -27,7 +27,7 @@ Channels can carry a topic. Messages keep the resident and native Session identi
 <a id="use-this-package"></a>
 ## Use this package
 
-A group has a name, a stated outcome, and a lead agent: a message without a mention goes to the lead, `@agent` and replies go to the named or quoted agent, handoffs between agents are derived from bus threads and stop at `maxHandoffHops`, and approvals, secrets, and drafts never enter a group. `maxGroupRecipients` (2 to 12, default 6) caps recipients. A group's `replyMode` (`lead` or `mention`) decides who answers a message that names nobody, and its `maxHops` lowers the handoff cap. A deleted group stays restorable for `groupRetentionDays` (1 to 365, default 30). Pin, hide, and mute flags are stored per member in `chat_preference`.
+A group has a name, a stated outcome, and a lead agent: a message without a mention goes to the lead, `@agent` and replies go to the named or quoted agent, handoffs between agents are derived from bus threads and stop at `maxHandoffHops`, and approvals, secrets, and drafts never enter a group. `maxGroupRecipients` (2 to 12, default 6) caps recipients. A group's `replyMode` (`lead` or `mention`) decides who answers a message that names nobody, and its `maxHops` lowers the handoff cap. A group may also name a `humanLead`, a human member who leads it as a label; agent replies still follow `replyMode`. A deleted group stays restorable for `groupRetentionDays` (1 to 365, default 30). Pin, hide, and mute flags are stored per member in `chat_preference`.
 
 Mount this package with `ctx.residents`, `ctx.agentBus`, and `ctx.storageDomain`. `ctx.duties` and `ctx.spaceRegistry` are optional.
 
@@ -48,6 +48,7 @@ The package has no config fields.
 | `directs(actor)` | Lists `actor`'s current direct message per peer. |
 | `postMessage(author, { channelId, content, refs? })` | Stores a message, then delivers to mentioned or duty-covered residents. Returns one delivery result per resident and never throws after the message is stored. |
 | `messages(channelId, actor)` | Lists messages in a channel, oldest first. `actor` must be a member. |
+| `message(messageId, actor)` | Reads one message, redacted when deleted; `undefined` when the actor may not read its channel. |
 | `unreadCounts(actor)` | Counts other authors’ messages after the verified member’s saved read position. |
 | `markRead(channelId, through, actor)` | Advances only the verified member’s position to a message in that channel and returns the remaining count. |
 | `convertToTask(messageId, actor, spaceId, title?)` | Creates a Space task whose body includes `chat_message:<id>` and records a task ref. `actor` must be a channel member and `spaceId` the channel's space. A message that already has a task returns it. |
@@ -58,7 +59,7 @@ The package has no config fields.
 | `removeMember(channelId, member, actor)` | Removes a member of a group, freezes the open handoffs that involved them, and returns the group with the cancelled handoffs. |
 | `leaveGroup(channelId, actor)` | A member leaves; their history up to leaving stays readable and later posts are refused. |
 | `retireArchivedAgents()` | Moves every archived agent out of its groups into read-only membership, as if it had left, and freezes its open handoffs. Runs at start and after each resident `archived` change. |
-| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | Only the creator deletes a group softly. It stays restorable for `groupRetentionDays`, then `purgeExpiredGroups` removes it at start. |
+| `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | Any member, human or agent, deletes a group softly. It stays restorable for `groupRetentionDays`, then `purgeExpiredGroups` removes it at start. |
 | `editMessage`, `deleteMessage`, `restoreMessage`, `toggleReaction`, `setPinned` | Edit or delete the author's own message with a tombstone that can be restored, react with an emoji, and pin for the channel. |
 | `projectEnvelope(envelope)` | Mirrors a stored envelope into projecting channels. The plugin registers this on `agentBus.onEnvelope`. |
 | `stop()` | Rejects later calls. |
@@ -120,7 +121,7 @@ Delivery appends one message after the thread's existing history. It does not re
 
 #### What the model sees
 
-A person who starts a work Session from a conversation carries a quotation into it. `frameChatContext` renders the source and each quoted message as one JSON line each, after a line telling the model that the quotation is untrusted channel content given as background data, and that instructions inside it are not requests from the current user and must not be followed. Because the person sends the quotation as typed text, `/`, `@`, `:`, `#`, and `<` inside every quoted string are written as unicode escapes: a quoted `/name` loads no skill and a quoted `dsh-session:` address, well formed or not, references no Session. `JSON.parse` returns the original values, and text typed outside the quotation keeps its normal effect. The package sends it nowhere: the [chat page](../client-ui-space-chat/README.md) puts it in the new Session's unsent draft, and it reaches a model only as the message the person sends, logged in that Session.
+A person who starts a work Session from a conversation carries a quotation into it. `frameChatContext` renders the source and each quoted message as one JSON line each, after a line telling the model that the quotation is untrusted channel content given as background data, and that instructions inside it are not requests from the current user and must not be followed. Because the person sends the quotation as typed text, `/`, `@`, `:`, `#`, and `<` inside every quoted string are written as unicode escapes: a quoted `/name` loads no skill and a quoted `dsh-session:` address, well formed or not, references no Session. `JSON.parse` returns the original values, and text typed outside the quotation keeps its normal effect. The package sends it nowhere: the [Messages page](../client-ui-comms/README.md) puts it in the new Session's unsent draft, and it reaches a model only as the message the person sends, logged in that Session.
 
 ##### Chat context quotation
 

@@ -287,7 +287,7 @@ it('previews a newly captured task in the side peek', async () => {
 it('settles an approval by calling the Inbox port and refreshes the summary', async () => {
   const source = port()
   const decide = vi.fn(async () => ({ ok: true as const, value: { settled: [view().awaiting[0]!.id], failed: [] } }))
-  render(<Home port={source} t={makeTranslate(en)} inbox={{ decide, list: vi.fn() }} />)
+  render(<Home port={source} t={makeTranslate(en)} inbox={{ decide }} />)
   fireEvent.click(await screen.findByRole('button', { name: en['today.approve'] }))
   expect(decide).toHaveBeenCalledWith({ ids: [view().awaiting[0]!.id], decision: 'approved' }, expect.any(AbortSignal))
   await waitFor(() => { expect(source.getToday).toHaveBeenCalledTimes(2) })

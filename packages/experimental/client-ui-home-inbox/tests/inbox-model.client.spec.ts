@@ -1,7 +1,5 @@
 /** Pure Inbox section placement, keyboard mapping, and labels. */
 import { describe, expect, it } from 'vitest'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { avatarLetter, failureMessage, inboxCsv, isLapsed, kindKey, settledLabel, sortRows, sortTabRows } from '../src/inbox/model.ts'
 import {
   accepts, actionsFor, applicableIds, INBOX_TABS, isDecisionKind, moveFocus, readingKey, sectionOf, tabOf,
 } from '../src/inbox/sections.ts'
@@ -64,35 +62,6 @@ describe('sections', () => {
   })
 })
 
-describe('labels', () => {
-  it('names the known kinds and falls back for the rest', () => {
-    expect(kindKey('assignment')).toBe('kind.assignment')
-    expect(kindKey('custom')).toBe('kind.unknown')
-  })
-
-  it('names a settled state and skips an open item', () => {
-    expect(settledLabel('open')).toBeUndefined()
-    expect(settledLabel('approved')).toBe('state.approved')
-    expect(settledLabel('rejected')).toBe('state.rejected')
-    expect(settledLabel('done')).toBe('state.done')
-    expect(settledLabel('expired')).toBe('state.expired')
-  })
-
-  it('uses the first grapheme and nothing for a blank name', () => {
-    expect(avatarLetter(' Analyst')).toBe('A')
-    expect(avatarLetter('🙂 Scout')).toBe('🙂')
-    expect(avatarLetter('   ')).toBe('')
-  })
-})
-
-describe('failure messages', () => {
-  it('asks an unsigned caller to sign in, rejects a bad request, and words every other failure generically', () => {
-    expect(failureMessage(new RemoteError('inbox/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
-    expect(failureMessage(new RemoteError('inbox/invalid-request', 'x', { reason: 'ids' }))).toEqual({ key: 'error.invalid' })
-    expect(failureMessage(new RemoteError('gateway/internal', 'x', {}))).toEqual({ key: 'error.generic' })
-  })
-})
-
 describe('tabs', () => {
   it('gives each section its own tab', () => {
     expect(INBOX_TABS).toEqual(['important', 'other', 'later', 'cleared'])
@@ -126,45 +95,5 @@ describe('risk and plain-language preview', () => {
     [{ toolName: 'read_file' }, { kind: 'generic' }],
   ])('describes %j', (call, plain) => {
     expect(plainCall(call)).toEqual(plain)
-  })
-})
-
-describe('queue order', () => {
-  const rows = [{ id: 'a', createdAt: 3 }, { id: 'b', createdAt: 2, risk: 'high' as const }, { id: 'c', createdAt: 1, risk: 'low' as const }, { id: 'd', createdAt: 0 }]
-  it('keeps the Host order, reverses by age, or ranks by risk with unrated rows as low', () => {
-    const ids = (sort: 'newest' | 'oldest' | 'risk') => sortRows([...rows], sort).map(row => row.id)
-    expect(ids('newest')).toEqual(['a', 'b', 'c', 'd'])
-    expect(ids('oldest')).toEqual(['d', 'c', 'b', 'a'])
-    expect(ids('risk')).toEqual(['b', 'a', 'c', 'd'])
-  })
-})
-
-describe('tab order, lapse, and CSV', () => {
-  const at = (id: string, patch: object = {}) => ({ id, createdAt: 10, ...patch }) as never
-
-  it('orders Snoozed by wake time and Done by decision time, and leaves other tabs to the chosen sort', () => {
-    const snoozed = [at('late', { snoozedUntil: 30 }), at('none'), at('soon', { snoozedUntil: 20 }), at('tie', { snoozedUntil: 20, createdAt: 99 })]
-    expect(sortTabRows(snoozed, 'later', 'newest').map((row: { id: string }) => row.id)).toEqual(['tie', 'soon', 'late', 'none'])
-    const done = [at('old', { decision: { by: 'A', at: 5 } }), at('plain', { createdAt: 20 }), at('fresh', { decision: { by: 'A', at: 50 } }), at('older', { createdAt: 1 })]
-    expect(sortTabRows(done, 'cleared', 'newest').map((row: { id: string }) => row.id)).toEqual(['fresh', 'plain', 'old', 'older'])
-    expect(sortTabRows([at('a', { createdAt: 2 }), at('b', { createdAt: 1 })], 'other', 'newest').map((row: { id: string }) => row.id)).toEqual(['a', 'b'])
-    expect(sortTabRows([at('a', { createdAt: 2 }), at('b', { createdAt: 1 })], 'other', 'oldest').map((row: { id: string }) => row.id)).toEqual(['b', 'a'])
-  })
-
-  it('treats only an open row past its expiry as lapsed', () => {
-    expect(isLapsed({ state: 'open', expiresAt: 5 }, 5)).toBe(true)
-    expect(isLapsed({ state: 'open', expiresAt: 6 }, 5)).toBe(false)
-    expect(isLapsed({ state: 'open' }, 5)).toBe(false)
-    expect(isLapsed({ state: 'done', expiresAt: 1 }, 5)).toBe(false)
-  })
-
-  it('writes one quoted, formula-safe line per row', () => {
-    const csv = inboxCsv([
-      { id: 'a', kind: 'approval', title: '=SUM(A1)', from: 'Ana, "Boss"', state: 'open', createdAt: 0, expiresAt: 1000 },
-      { id: 'b', kind: 'mention', title: 'line\nbreak', from: '+1', state: 'done', createdAt: 0, decision: { by: 'Chi', at: 2000 } },
-    ] as never)
-    expect(csv.split('\n')[0]).toBe('id,type,title,from,state,created,expires,decided_by,decided_at')
-    expect(csv).toContain("a,approval,'=SUM(A1),\"Ana, \"\"Boss\"\"\",open,1970-01-01T00:00:00.000Z,1970-01-01T00:00:01.000Z,,")
-    expect(csv).toContain('b,mention,"line\nbreak",\'+1,done,1970-01-01T00:00:00.000Z,,Chi,1970-01-01T00:00:02.000Z')
   })
 })

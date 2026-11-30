@@ -21,6 +21,7 @@ import {
   ChartColumn,
   CalendarDays,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -41,6 +42,7 @@ import {
   Fan,
   FileInput,
   FileOutput,
+  Filter,
   FoldVertical,
   Folder,
   FolderKanban,
@@ -83,6 +85,7 @@ import {
   Settings2,
   Share2,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -172,6 +175,15 @@ export const IconPanelLeftOutlineMedium = lucideIcon(PanelLeft, 16, ICON_LUCIDE_
 
 /** Regular IconEllipsisOutline: Lucide `Ellipsis`. */
 export const IconEllipsisOutlineRegular = lucideIcon(Ellipsis, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Regular IconCheckCheckOutline: Lucide `CheckCheck`. */
+export const IconCheckCheckOutlineRegular = lucideIcon(CheckCheck, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Regular IconShieldCheckOutline: Lucide `ShieldCheck`. */
+export const IconShieldCheckOutlineRegular = lucideIcon(ShieldCheck, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Regular IconFilterOutline: Lucide `Filter`. */
+export const IconFilterOutlineRegular = lucideIcon(Filter, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
 /** Medium IconEllipsisOutline: Lucide `Ellipsis`. */
 export const IconEllipsisOutlineMedium = lucideIcon(Ellipsis, 16, ICON_LUCIDE_MEDIUM_STROKE, false)

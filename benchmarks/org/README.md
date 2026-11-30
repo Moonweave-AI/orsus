@@ -27,14 +27,14 @@ Measure the local cost of the resident organization without model calls or netwo
 | [admission.bench.ts](admission.bench.ts) | 1,000 events through `ctx.duties.deliver` to 8 residents: unrouted kinds, repeated dedupe keys inside the cooldown, a resident inside quiet hours, deterministic triage refusals, and activations | Median over 5 fresh processes of the per-event 50th and 95th percentile; ratio of the last 100 to the first 100 deliveries |
 | [heartbeat.bench.ts](heartbeat.bench.ts) | 24 residents with the production heartbeat source over 24 simulated hours (30 ± 5 minutes) and three empty agenda providers | Exact zero triage turns, thread opens, emitted events, and ledger records; median process CPU per 1,000 beats |
 | [bus.bench.ts](bus.bench.ts) | Default limits. 2,000 sends over 100 four-resident threads; 100 sends from one resident to another against the 30-per-hour pair limit; 50 reply chains that deliver seven envelopes and escalate the eighth at the hop limit | Exact delivered, rejected, and escalated counts; median throughput, rejected-send 95th percentile, chain 95th percentile, and fan-out growth ratio |
-| [views.bench.client.ts](views.bench.client.ts) | Inbox with 500 items (400 in the visible section): 300 `j` and `k` key presses, then select all and approve the 267 items that accept approval, which the page sends after its undo window; organization page role list over 120 circles of 12 roles: 60 circles opened in the team drawer with trusted clicks | Each input is checked against its UI endpoint before timings count: the detail title after the `j` and `k` sweeps, the clicked team name and the drawer heading of every opened circle, the exact approved ids and the remaining rows after the batch. Median over 3 fresh browsers of frame-interval 95th percentile and maximum, main-thread task time per input step, and batch-decision commit |
+| [views.bench.client.ts](views.bench.client.ts) | Organization page role list over 120 circles of 12 roles: 60 circles opened in the team drawer with trusted clicks | Each input is checked against its UI endpoint before timings count: the clicked team name and the drawer heading of every opened circle. Median over 3 fresh browsers of frame-interval 95th percentile and maximum, and main-thread task time per input step |
 | [budgets.bench.ts](budgets.bench.ts) | The budget data, statistics, failure reporting, and synthetic regressions | Rejects malformed data and series that must fail |
 
 The admission, heartbeat, and bus cases run the production `duty` and `agent-bus` plugins over the in-memory storage domain and a fake clock. Resident threads, the resident registry, the triage service, and the human inbox are stubs that only count calls. The model is never reachable: the triage stub counts the requests that would open a model turn. Timing covers the awaited service call (admission and bus) or the whole simulated day including timers and the awaited agenda providers (heartbeat); fixture setup, thread opening, and fake-clock advances sit outside the timed interval. The in-memory storage domain stands in for SQLite, so storage latency is excluded. The heartbeat ledger is a counter because the Host's `HeartbeatLedger` writer is not part of the plugin.
 
 The heartbeat case also runs a control phase in which one resident has an agenda item at every beat. That phase must reach triage, so a zero count in the idle phase cannot come from an unwired counter.
 
-The view case bundles the shipped `Inbox`, `OrgPage`, and `OrgDrawer` components with in-memory ports through Vite and drives them with trusted input, as the [space views benchmark](../space-views/README.md) does. Completion is detected with a read-only probe; frame sampling stops only after the endpoint checks have the final state. Two animation frames show a rendering opportunity, not hardware presentation. Space database views (list, board, Gantt) are measured there. The harness places the team drawer beside the page where the application shell shows its side peek; the force graph tab and the shell are not measured. The harness bypasses the Host controllers, so Remote transport and persistence are excluded.
+The view case bundles the shipped `OrgPage`, and `OrgDrawer` components with in-memory ports through Vite and drives them with trusted input, as the [space views benchmark](../space-views/README.md) does. Completion is detected with a read-only probe; frame sampling stops only after the endpoint checks have the final state. Two animation frames show a rendering opportunity, not hardware presentation. Space database views (list, board, Gantt) are measured there. The harness places the team drawer beside the page where the application shell shows its side peek; the force graph tab and the shell are not measured. The harness bypasses the Host controllers, so Remote transport and persistence are excluded.
 
 ## Budgets
 
@@ -60,15 +60,10 @@ The browser metrics have baselines in [view-budgets.client.ts](view-budgets.clie
 
 | Metric | Baseline (median of 5 runs) | Run medians | Candidate budget |
 |---|---|---|---|
-| Inbox frame interval, 95th percentile | 18.6 ms | 18.6 each | 84 ms |
-| Inbox frame interval, maximum | 18.8 ms | 18.7 to 64.9 | 85 ms |
-| Inbox task time per key press | 13.7 ms | 12.1 to 30.6 | 62 ms |
-| Inbox batch decision commit | 48.1 ms | 31.2 to 68.8 | 217 ms |
 | Chart frame interval, 95th percentile | 18.3 ms | 17.9 to 18.6 | 83 ms |
 | Chart frame interval, maximum | 18.7 ms | 18.6 to 18.8 | 85 ms |
 | Chart task time per circle selection | 7.8 ms | 6.4 to 12.8 | 36 ms |
 
-The Inbox task time shows that one key press re-renders all 400 visible rows because the Inbox does not window its list. The larger run medians came from the two runs under a load average of about 12.
 
 The chart rows were measured on a circle list with a detail pane, which has less on screen than the measured role list (1,440 rows) and team drawer; they are not a baseline for this workload until a runner is recalibrated.
 

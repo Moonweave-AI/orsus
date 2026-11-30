@@ -14,8 +14,6 @@
       name: '@moonweaveai/dsh-experimental-agent-bus'
     - id: org-test-chat
       name: '@moonweaveai/dsh-experimental-space-chat'
-    - id: org-test-chat-page
-      name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
     - id: org-test-workforce
       name: '@moonweaveai/dsh-experimental-workforce'
     - id: org-test-objectives

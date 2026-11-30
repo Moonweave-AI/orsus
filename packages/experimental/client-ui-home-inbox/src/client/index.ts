@@ -1,4 +1,4 @@
-/** Browser entry of the Home and Inbox pages. */
+/** Browser entry of the Home and Calendar pages. */
 
 import type { UiHomeCaptureTask } from '../home/capture.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
@@ -17,9 +17,7 @@ export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
 export type { HomePort } from '../home/port.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
-export type { InboxKey } from '../inbox/locales.ts'
 export type { InboxPort } from '../inbox/port.ts'
-export { Inbox, type InboxInjected, type InboxProps } from '../inbox/Inbox.tsx'
 export type { PlannerKey } from '../planner/locales.ts'
 export type { PlannerPort } from '../planner/port.ts'
 export { Planner, type PlannerInjected, type PlannerProps } from '../planner/Planner.tsx'

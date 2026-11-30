@@ -292,9 +292,9 @@ leaveGroup(channelId: ChannelId, actor: MemberRef): Promise<LeaveGroupResult>
 /**
  * Delete a group. It leaves every list and refuses new messages, and stays restorable until `retentionDays` pass.
  * @param channelId - group channel.
- * @param actor - the creator.
+ * @param actor - a member of the group, human or agent.
  * @returns the deleted group with its deletion time and the end of its retention.
- * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+ * @throws SpaceChatError `not-member` when `actor` is not a member of the group.
  * @throws SpaceChatError `group-deleted` when it is already deleted.
  */
 deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>
@@ -302,9 +302,9 @@ deleteGroup(channelId: ChannelId, actor: MemberRef): Promise<DeletedGroup>
 /**
  * Restore a deleted group inside its retention.
  * @param channelId - deleted group.
- * @param actor - the creator.
+ * @param actor - a member of the group, human or agent.
  * @returns the restored channel.
- * @throws SpaceChatError `not-creator` when `actor` did not create the group.
+ * @throws SpaceChatError `not-member` when `actor` is not a member of the group.
  * @throws SpaceChatError `channel-not-found` when the group is unknown, was not deleted, or its retention ended.
  */
 restoreGroup(channelId: ChannelId, actor: MemberRef): Promise<ChatChannel>
@@ -504,6 +504,15 @@ channels(actor: MemberRef): readonly ChatChannel[]
  * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
  */
 postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
+
+/**
+ * Read one message.
+ * @param messageId - message to read.
+ * @param actor - verified caller.
+ * @returns the message, redacted when deleted, or undefined when it is unknown, its channel is deleted, or `actor`
+ * may not read it (not a member, or the message is newer than the member's departure).
+ */
+message(messageId: ChatMessageId, actor: MemberRef): ChatMessage | undefined
 
 /**
  * List messages in a channel, oldest first.
@@ -743,6 +752,22 @@ get(kind: string, id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefi
  * @returns one page.
  */
 activity(filter: ActivityFilter, actor: WorkspaceActor): ActivityPage
+
+/**
+ * Publish patches for entities that changed outside an action, such as an agent's chat message or a decision made
+ * in the Inbox. The batch joins the Space's stream with the next sequence number.
+ * @param spaceId - Space whose members observe the change.
+ * @param patches - changed entities with the revision each has afterwards.
+ */
+announce(spaceId: string, patches: readonly EntityPatch[]): void
+
+/**
+ * Observe settled approvals of replayable actions. Observers run before the action replays, so a stored allowance
+ * exists by the time the replay asks for one.
+ * @param listener - receives each settlement; a rejection is logged and does not stop the replay.
+ * @returns a function that stops the observation.
+ */
+onSettled(listener: (settled: SettledApproval) => Promise<void>): () => void
 
 /**
  * Observe the change stream.

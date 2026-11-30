@@ -42,11 +42,11 @@ kind: "package-reference"
 `ctx.workspaceDomain` 是 [definition.ts](src/definition.ts) 中的服务定义；传输类型在可用于浏览器的 [types.ts](src/types.ts) 中。
 
 - `registerKind(kind, adapter)` 注册一个实体类型的读取方：`list(filter, actor)` 和 `get(id, actor)`，均为同步且按查看者区分。它返回撤销函数，需在 `ctx.effect()` 中调用。
-- `registerAction(name, { authority, actionClass?, input, plan })` 注册一个动作并返回撤销函数。`authority` 为 `routine`、`sensitive` 或 `never`。`input` 是校验器，例如 zod 模式。`plan(input, actor)` 不改变任何内容；它返回 `target`、过去时的 `text`、可选的 `ask`、`consequence` 和 `bindings`、`apply()`，以及可选的 `inverse(outcome)`。`apply()` 返回值和 `EntityPatch` 列表，其中含每个实体变更后的修订号。
+- `registerAction(name, { authority, actionClass?, input, plan })` 注册一个动作并返回撤销函数。`authority` 为 `routine`、`sensitive` 或 `never`。`input` 是校验器，例如 zod 模式。`plan(input, actor)` 不改变任何内容；它返回 `target`、过去时的 `text`、可选的 `ask`、`consequence`、`bindings`、`forbid`、`capability`、`silent` 和 `sensitive`、`apply()`，以及可选的 `inverse(outcome)`。`forbid` 使该调用对该执行者以 `forbidden` 被拒；`sensitive` 在动作本为常规时仍对智能体的调用设闸；`silent` 不写活动行也不提供撤销；`capability` 为 `onSettled` 命名可重复使用的能力。动作还可定义 `preapproval(input, actor)`，指出其已存额度覆盖智能体敏感调用的成员。`apply()` 返回值和 `EntityPatch` 列表，其中含每个实体变更后的修订号。
 - `act(name, input, actor, { force })` 执行动作并返回 `ActResult`：`ok`（值、活动 id、`undo` 句柄、补丁）、`pending`（`itemId`）、`in-use`（`bindings`），或带 `I18nText` 原因（`key` 和 `params`）的 `refused`、`invalid`、`forbidden`。请求问题以结果返回；动作自身的缺陷会抛出异常。
 - `undo(activityId, actor, requestId?)` 执行存储的逆操作，若被涉及的实体已变化则以 `undo.changed-since` 拒绝。
 - `query(kind, filter, actor)`、`get(kind, id, actor)` 和 `activity(filter, actor)` 负责读取。
-- `watch(listener)` 观察变更流；`flush()` 在进行中的审批重放全部结束后完成。
+- `watch(listener)` 观察变更流，`announce(spaceId, patches)` 发布所属服务在动作之外所做变更的补丁，`onSettled(listener)` 在动作重放之前观察已结清的审批，`flush()` 在进行中的审批重放全部结束后完成。
 
 操作者是 `{ kind: 'human' | 'agent', id, spaceId }`。Remote 根据已认证的传输 Peer 构造它；任何请求字段都不能指定操作者。
 
@@ -88,11 +88,11 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **许可。** 领域不使用也不授予许可；智能体的 sensitive 动作要么是 Full，要么每次询问。可重复的能力需要目前尚无任何包提供的许可类型。
+- **许可。** 本域既不使用也不授予许可。动作的 `preapproval` 查询许可，`onSettled` 观察者授予许可，二者都位于拥有许可类型的包中。
 - **智能体撤销。** 智能体可以请求 `undo`，但空间账本要求撤销者是编辑成员，因此目前只有成员能撤销。
 - **按进程的流编号。** `seq` 和 `epoch` 不持久化；Host 重启会开始新的 epoch，客户端重新加载。
 - **审批文本。** 收件箱条目的标题和正文以英文回退形式携带字典键；客户端根据 `pending` 活动行本地化。
-- **类型。** 只注册了 `label`。其他类型和动作归各自的所属领域。
+- **类型。** 此处只注册了 `label`。通信类型位于 [workspace-comms](../workspace-comms/README.zh.md)；其他类型和动作归各自的所属领域。
 
 <a id="dev-note"></a>
 ### 开发备注

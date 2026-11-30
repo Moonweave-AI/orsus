@@ -24,6 +24,8 @@ export const pendingActionSchema = z.object({
   target: z.object({ kind: z.string().min(1), id: z.string().min(1), label: z.string().optional() }),
   /** Epoch milliseconds of the request. */
   at: z.number().int().nonnegative(),
+  /** Repeatable-capability key of the plan; absent for a one-off action. */
+  capability: z.string().min(1).optional(),
 })
 
 /** Stored value of {@link pendingActionSchema}. */

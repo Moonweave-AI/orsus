@@ -113,8 +113,8 @@ describe('organization system profile bundle', () => {
   it('mounts every organization page, binding Goals to the local or configured Space', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
     expect(pages).toEqual([
-      'client-ui-knowledge', 'client-ui-work', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize', 'client-ui-resident', 'client-ui-files',
-      'client-ui-space-chat', 'client-ui-goals-dashboards',
+      'client-ui-knowledge', 'client-ui-work', 'client-ui-comms', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize', 'client-ui-resident', 'client-ui-files',
+      'client-ui-goals-dashboards',
     ])
     expect(row('command-palette').name).toBe('@moonweaveai/dsh-experimental-client-ui-command-palette')
     expect(row('client-workspace-store').name).toBe('@moonweaveai/dsh-experimental-client-workspace-store')

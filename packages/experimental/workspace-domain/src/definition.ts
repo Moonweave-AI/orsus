@@ -49,6 +49,21 @@ export interface ActionPlan<R = JsonValue> {
   readonly ask?: I18nText
   /** One line on what approving causes; shown on the approval. */
   readonly consequence?: I18nText
+  /**
+   * Set when the action can never run for this actor, for example an agent deciding an approval. The domain logs a
+   * `refused` row and returns `forbidden` with this reason; `apply` does not run.
+   */
+  readonly forbid?: I18nText
+  /**
+   * Marks a repeatable capability. An approval of this action may be allowed for a session or an hour, and the
+   * `onSettled` observers receive the key.
+   */
+  readonly capability?: string
+  /**
+   * True when this call is sensitive although the action is routine, for example an agent inviting a person.
+   * Only an agent's call is gated.
+   */
+  readonly sensitive?: boolean
   /** What a delete or cancel would disturb. A non-empty list stops the action unless the caller passes `force`. */
   readonly bindings?: readonly Binding[]
   /**
@@ -89,6 +104,32 @@ export interface ActionDefinition<I = JsonValue, R = JsonValue> {
    * @throws WorkspaceActionInvalid when the input names something that does not exist or is not allowed.
    */
   plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>
+  /**
+   * Check whether something other than the agent's autonomy already approves a sensitive call, such as a stored
+   * allowance. It runs only for an agent's sensitive action without an approver.
+   * @param input - validated input.
+   * @param actor - the agent.
+   * @returns the id of the member whose approval covers the call, or undefined when nothing does.
+   */
+  preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>
+}
+
+/** One settled approval of a replayable action, delivered to `onSettled` observers before the action replays. */
+export interface SettledApproval {
+  /** Action the agent asked for. */
+  readonly action: string
+  /** The agent that asked. */
+  readonly actor: WorkspaceActor
+  /** Repeatable-capability key of the plan, when it had one. */
+  readonly capability?: string
+  /** Inbox item that held the approval. */
+  readonly itemId: string
+  /** Whether a human approved it. */
+  readonly approved: boolean
+  /** Human who decided, when a human did. */
+  readonly decidedBy?: string
+  /** Reach the decider chose: `once`, `session`, `hour`, or `always`. */
+  readonly scope?: string
 }
 
 /** Options of one `act` call. */
@@ -166,6 +207,22 @@ export interface WorkspaceDomainService {
    * @returns one page.
    */
   activity(filter: ActivityFilter, actor: WorkspaceActor): ActivityPage
+
+  /**
+   * Publish patches for entities that changed outside an action, such as an agent's chat message or a decision made
+   * in the Inbox. The batch joins the Space's stream with the next sequence number.
+   * @param spaceId - Space whose members observe the change.
+   * @param patches - changed entities with the revision each has afterwards.
+   */
+  announce(spaceId: string, patches: readonly EntityPatch[]): void
+
+  /**
+   * Observe settled approvals of replayable actions. Observers run before the action replays, so a stored allowance
+   * exists by the time the replay asks for one.
+   * @param listener - receives each settlement; a rejection is logged and does not stop the replay.
+   * @returns a function that stops the observation.
+   */
+  onSettled(listener: (settled: SettledApproval) => Promise<void>): () => void
 
   /**
    * Observe the change stream.

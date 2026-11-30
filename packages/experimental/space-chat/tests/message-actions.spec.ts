@@ -19,6 +19,25 @@ async function boot() {
   return { h, channel, message: posted.message }
 }
 
+describe('message', () => {
+  it('reads one message for a reader, redacts a deleted one, and hides it from strangers, other channels, and later joiners', async () => {
+    const { h, channel, message } = await boot()
+    expect(h.chat.message(message.id, h.human)).toMatchObject({ id: message.id, content: 'draft one' })
+    expect(h.chat.message(message.id, h.agentA)).toMatchObject({ id: message.id })
+    expect(h.chat.message(message.id, { kind: 'human', principal: 'stranger' })).toBeUndefined()
+    expect(h.chat.message(ChatMessageId('missing'), h.human)).toBeUndefined()
+    await h.chat.deleteMessage(message.id, h.human)
+    expect(h.chat.message(message.id, h.human)).toMatchObject({ content: '', deleted: { by: h.human } })
+    await h.chat.leaveGroup(channel.id, bo)
+    expect(h.chat.message(message.id, bo)).toMatchObject({ id: message.id })
+    await h.clock.advance(5)
+    const later = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'after' })).message
+    expect(h.chat.message(later.id, bo)).toBeUndefined()
+    await h.chat.deleteGroup(channel.id, h.human)
+    expect(h.chat.message(message.id, h.human)).toBeUndefined()
+  })
+})
+
 describe('editMessage', () => {
   it('replaces the author text, keeps the earlier text, and ignores an unchanged text', async () => {
     const { h, message } = await boot()

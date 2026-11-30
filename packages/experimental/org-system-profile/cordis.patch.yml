@@ -176,6 +176,9 @@
     - id: workspace-work
       name: '@moonweaveai/dsh-experimental-workspace-work'
 
+    - id: workspace-comms
+      name: '@moonweaveai/dsh-experimental-workspace-comms'
+
     # Browser entity cache of the workspace domain; Web pages read their entities through it.
     - id: client-workspace-store
       name: '@moonweaveai/dsh-experimental-client-workspace-store'
@@ -193,6 +196,9 @@
       name: '@moonweaveai/dsh-experimental-tool-agent-bus'
 
     # ── Web pages (Host controller and browser entry share one row) ─────────
+    - id: client-ui-comms
+      name: '@moonweaveai/dsh-experimental-client-ui-comms'
+
     - id: client-ui-home-inbox
       name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
 
@@ -213,10 +219,6 @@
 
     - id: client-ui-files
       name: '@moonweaveai/dsh-experimental-client-ui-files'
-
-    - id: client-ui-space-chat
-      name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
-
     # Goals, automations and the App Center need the Space they work in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'

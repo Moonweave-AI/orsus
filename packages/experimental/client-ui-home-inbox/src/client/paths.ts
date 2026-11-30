@@ -4,8 +4,6 @@ import { brandString } from '@moonweaveai/dsh-brand'
 import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
 
-/** Peek kind that shows one Inbox item with its decisions. */
-export const INBOX_ITEM_PEEK = brandString<PeekKind>('inbox-item')
 /** Peek kind that shows one task from the Planner's read. */
 export const PLANNER_TASK_PEEK = brandString<PeekKind>('planner-task')
 /** Peek kind that shows one project milestone. */

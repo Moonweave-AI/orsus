@@ -713,7 +713,7 @@ describe('stored blocks', () => {
 })
 
 describe('plugin', () => {
-  it('mounts the planner beside home and inbox and defaults the property ids to empty', async () => {
+  it('mounts the planner beside home and defaults the property ids to empty', async () => {
     vi.useRealTimers()
     const ctx = new Context()
     roots.push(ctx)
@@ -730,7 +730,7 @@ describe('plugin', () => {
     await mountMemoryStorageDomain(ctx)
     await plugin.apply(ctx, plugin.Config({}))
     await vi.waitFor(() => {
-      expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeController', 'InboxController', 'PlannerController']))
+      expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeController', 'PlannerController']))
     })
   })
 })

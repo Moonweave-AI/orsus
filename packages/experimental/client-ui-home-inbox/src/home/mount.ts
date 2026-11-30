@@ -10,9 +10,11 @@ import { bindHomeCapture } from './capture.ts'
 import { memberPanel } from '../client/member-panel.ts'
 import { HomeIcon } from './HomeIcon.tsx'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import { INBOX_ITEM_PEEK, PLANNER_TASK_PEEK, peekId, registerPagePath } from '../client/paths.ts'
+import { PLANNER_TASK_PEEK, peekId, registerPagePath } from '../client/paths.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
+import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { workspaceDecider } from './workspace-decider.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -34,6 +36,9 @@ interface HomeSessionList {
 /** Main panel id of the Home page. */
 export const PANEL_ID = 'home' as MainPanelId
 
+/** Main panel id of the workspace Inbox page, which Home opens. */
+const INBOX_PANEL = 'comms-inbox' as MainPanelId
+
 /** Required browser services: slots, localized copy, and the mounted `home` Remote namespace. */
 export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'breadcrumbs', 'sidePeek']
 
@@ -42,18 +47,12 @@ const MemberPanel = memberPanel(Home, true)
 /**
  * Register the dictionary, the Home main panel, and its sidebar entry.
  * @param ctx - Client Context carrying the injected services.
- * @param changes - local invalidation target for Inbox changes made by Home, Inbox or a side peek.
  */
-export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
+export function registerHome(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
   const t = ctx.locale.bind(NS)
   const formatLocale = formatLocaleSource(ctx.locale)
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
-  const onInboxChanged = changes === undefined ? undefined : () => { changes.dispatchEvent(new Event('change')) }
-  const watchInbox = changes === undefined ? undefined : (listener: () => void) => {
-    changes.addEventListener('change', listener)
-    return () => { changes.removeEventListener('change', listener) }
-  }
   const capture = bindHomeCapture(ctx.remote.home, t)
   if (capture !== undefined) ctx.effect(() => ctx.provide('uiHomeCaptureTask', async (request, signal) => {
     const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
@@ -66,6 +65,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const layout = ctx.get('layout')
     const navigateSetup = ctx.get('uiSpaceNavigateSetup')
     const knowledge: unknown = ctx.get('remote.knowledgePage')
+    const store = ctx.get('workspaceStore')
     const palette = ctx.get('commandPalette') as { open(options: { query: string }): void } | undefined
     const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
     const calendarPanel = (['calendar', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
@@ -86,12 +86,12 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     }
     return {
       formatLocale, port: ctx.remote.home, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
-      onInboxChanged, watchInbox, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
-      openInboxItem: (id: string) => { ctx.sidePeek.open({ kind: INBOX_ITEM_PEEK, id: peekId(id) }) },
+      inbox: store === undefined ? undefined : workspaceDecider(store), newTask: ctx.get('uiSpaceNewTask'),
+      openInboxItem: layout === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { layout.selectPanel(INBOX_PANEL) },
       openTaskPeek: (id: string) => { ctx.sidePeek.open({ kind: PLANNER_TASK_PEEK, id: peekId(id) }) },
       planner: ctx.remote.planner,
       ask: palette === undefined || knowledge === undefined ? undefined : () => { palette.open({ query: '@' }) },
-      openInbox: layout === undefined || !hasPanel('inbox') ? undefined : () => { layout.selectPanel('inbox' as MainPanelId) },
+      openInbox: layout === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { layout.selectPanel(INBOX_PANEL) },
       openCalendar: layout === undefined || calendarPanel === undefined ? undefined : () => { layout.selectPanel(calendarPanel) },
       setupActions: layout === undefined || navigateSetup === undefined ? undefined : setupActions(layout, navigateSetup),
     }

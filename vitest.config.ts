@@ -176,9 +176,6 @@ const unitTestAliases = {
   '@moonweaveai/dsh-experimental-autonomy/remote': fileURLToPath(new URL(
     './packages/experimental/client-ui-resident/tests/remote-contribution.client.ts', import.meta.url,
   )),
-  '@moonweaveai/dsh-experimental-client-ui-space-chat/remote': fileURLToPath(new URL(
-    './packages/experimental/client-ui-space-chat/tests/remote-contribution.client.ts', import.meta.url,
-  )),
   // Mods tests use the same test-kit module names as Claude Code.
   'claude-code/testing': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code-testing.ts', import.meta.url)),
   'claude-code': fileURLToPath(new URL('./packages/experimental/claude-code-mods/tests/support/claude-code.ts', import.meta.url)),
