@@ -9,23 +9,23 @@ export interface ChipProps {
   /** Caller-localized label. */
   children: ReactNode
   /** Whether the chip is on. */
-  on?: boolean
+  on?: boolean | undefined
   /** Forced state. */
-  s?: LabForcedState
+  s?: LabForcedState | undefined
   /** Leading glyph. */
-  icon?: LabIcon
+  icon?: LabIcon | undefined
   /** Show a remove affordance. */
-  onX?: boolean
+  onX?: boolean | undefined
   /** Draw the dashed "add" form, which is never a toggle. */
-  add?: boolean
+  add?: boolean | undefined
   /** Toggle or activation handler. */
-  onClick?: () => void
+  onClick?: (() => void) | undefined
   /** Remove handler of the remove affordance. */
-  onRemove?: () => void
+  onRemove?: (() => void) | undefined
   /** Accessible name when it differs from the visible label. */
-  label?: string
+  label?: string | undefined
   /** Accessible name of the remove affordance. */
-  removeLabel?: string
+  removeLabel?: string | undefined
 }
 
 /**
