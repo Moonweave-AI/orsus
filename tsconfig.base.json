@@ -347,6 +347,8 @@
       "@moonweaveai/dsh-experimental-client-ui-goals-dashboards": ["./packages/experimental/client-ui-goals-dashboards/src/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-goals-dashboards/client": ["./packages/experimental/client-ui-goals-dashboards/src/client/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-goals-dashboards/types": ["./packages/experimental/client-ui-goals-dashboards/src/types.ts"],
+      "@moonweaveai/dsh-experimental-client-ui-people": ["./packages/experimental/client-ui-people/src/index.ts"],
+      "@moonweaveai/dsh-experimental-client-ui-people/client": ["./packages/experimental/client-ui-people/src/client/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-org": ["./packages/experimental/client-ui-org/src/index.ts"],
       "@moonweaveai/dsh-experimental-client-ui-org/types": ["./packages/experimental/client-ui-org/src/chart/types.ts"],
       "@moonweaveai/dsh-experimental-client-ui-org/client": ["./packages/experimental/client-ui-org/src/client/index.ts"],

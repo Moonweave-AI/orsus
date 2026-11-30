@@ -189,10 +189,8 @@
     - id: client-ui-space-views
       name: '@moonweaveai/dsh-experimental-client-ui-space-views'
 
-    - id: client-ui-org
-      name: '@moonweaveai/dsh-experimental-client-ui-org'
-      config:
-        spaceId: !!js process.env.DSH_ORG_SPACE_ID
+    - id: client-ui-people
+      name: '@moonweaveai/dsh-experimental-client-ui-people'
 
     - id: client-ui-resident
       name: '@moonweaveai/dsh-experimental-client-ui-resident'
