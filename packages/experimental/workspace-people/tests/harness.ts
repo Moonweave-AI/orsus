@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/dsh-space'
+import * as memberPreferences from '@moonweaveai/dsh-member-preferences'
 import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/dsh-experimental-org'
 import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
@@ -51,6 +52,7 @@ export async function setup(options: { defaultAgentModel?: string } = {}) {
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx)
   await ctx.plugin(SpaceRegistry)
+  await ctx.plugin(memberPreferences)
   const registry = ctx.spaceRegistry
   const record = registry.recordActivity.bind(registry)
   vi.spyOn(registry, 'recordActivity').mockImplementation((entry) => {

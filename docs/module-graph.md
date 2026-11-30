@@ -324,6 +324,7 @@ flowchart TD
     pkg_experimental_webworker_runtime["experimental-webworker-runtime"]
     pkg_experimental_workforce["experimental-workforce"]
     pkg_experimental_workspace_domain["experimental-workspace-domain"]
+    pkg_experimental_workspace_people["experimental-workspace-people"]
     pkg_experimental_worktree["experimental-worktree"]
     pkg_hook_protocol["hook-protocol"]
     pkg_hooks_claude_code["hooks-claude-code"]
@@ -1779,6 +1780,13 @@ flowchart TD
   pkg_experimental_tool_resident --> pkg_experimental_resident
   pkg_experimental_tool_resident --> pkg_experimental_resident_profile_controller
   pkg_experimental_tool_resident --> pkg_tools
+  pkg_experimental_workspace_people --> pkg_experimental_org
+  pkg_experimental_workspace_people --> pkg_experimental_resident
+  pkg_experimental_workspace_people --> pkg_experimental_resident_profile_controller
+  pkg_experimental_workspace_people --> pkg_experimental_workspace_domain
+  pkg_experimental_workspace_people --> pkg_member_preferences
+  pkg_experimental_workspace_people --> pkg_space
+  pkg_experimental_workspace_people --> pkg_storage_domain
 ```
 
 <!-- BEGIN GENERATED module-graph:packages -->
@@ -2176,4 +2184,5 @@ flowchart TD
 | [`experimental-client-ui-space-views`](../packages/experimental/client-ui-space-views) | `experimental` | [`experimental-automations`](../packages/experimental/automations), [`space`](../packages/workspace/space) |
 | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | `experimental` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`app-boot`](../packages/boot/app-boot), [`brand`](../packages/util/brand), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-automations`](../packages/experimental/automations), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-budget`](../packages/experimental/budget), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-memory`](../packages/experimental/memory), [`experimental-objectives`](../packages/experimental/objectives), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`experimental-workforce`](../packages/experimental/workforce), [`llm`](../packages/llm/llm), [`package-manifest`](../packages/util/package-manifest), [`schedule`](../packages/schedule/schedule), [`session`](../packages/core/session), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`cantilune-tools`](../packages/workspace/cantilune-tools), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`tools`](../packages/core/tools) |
+| [`experimental-workspace-people`](../packages/experimental/workspace-people) | `experimental` | [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`member-preferences`](../packages/settings/member-preferences), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 <!-- END GENERATED module-graph:packages -->

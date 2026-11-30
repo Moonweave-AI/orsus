@@ -41,6 +41,7 @@ Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceR
 | `team` | organization circles | `name`, `purpose`, `owner` (the holder of the coordinator role), `coordinatorRole`, `parent` |
 | `role` | organization roles | `name`, `team`, `desc`, `holder`; the coordinator role of a team is not served |
 | `space` | Space registry | `name`, `status` (`active` or `trashed`), `archived`, `members` |
+| `theme` | member preferences | `name`, `base`, `accent` (1 to 8), `density`, `builtin`, `active`; scoped to the acting member, with the built-in `light` and `dark` |
 
 Authority follows the lab. `inviteMember`, `removeMember`, `setAccess`, `retireAgent`, `restoreAgent`, and `deleteSpace` are sensitive: a member runs them at once and an agent that is not Full asks for approval. The other actions are routine. A member must be the Space owner or an admin; an agent's standing is checked by the lifecycle service. Member actions that need a Space principal (`inviteMember`, `removeMember`, `setMemberRole`, `createSpace`) refuse an agent actor with `people.human-only`.
 
@@ -54,6 +55,7 @@ The person fields the lab has and no service stores yet (`about`, `avatar`, `tit
 | [`src/people.ts`](src/people.ts) | `person` kind, agent and member actions |
 | [`src/teams.ts`](src/teams.ts) | `team` and `role` kinds, team, role, and assignment actions |
 | [`src/spaces.ts`](src/spaces.ts) | `space` kind and space actions |
+| [`src/themes.ts`](src/themes.ts) | member-scoped `theme` kind, `saveTheme`, `useTheme`, `deleteTheme`, and the `restoreAppearance` inverse |
 | [`src/support.ts`](src/support.ts) | revision counters, failure translation, manager gate, patch helpers |
 | [`src/schema.ts`](src/schema.ts) | the `workspace_people` storage domain |
 
@@ -84,7 +86,7 @@ Independent; the package contributes nothing to a model request, so it cannot ch
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Kinds and actions not registered.** `plugin`, `skill`, `credential`, `theme`, and `allowance`, and the actions `setAutonomy`, `setDefaultAutonomy`, `deleteRole`, `acceptInvite`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, `saveTheme`, `useTheme`, `deleteTheme`, and `grantAllowance` wait for their owners.
+- **Kinds and actions not registered.** `plugin`, `skill`, `credential`, and `allowance`, and the actions `setAutonomy`, `setDefaultAutonomy`, `deleteRole`, `acceptInvite`, `purge`, `installPlugin`, `removePlugin`, `setPluginEnabled`, `expireConnectorAuth`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`, `createCredential`, `rotateCredential`, `deleteCredential`, and `grantAllowance` wait for their owners.
 - **Person fields.** `about`, `avatar`, `title`, `email`, `duties`, and `autonomy` have no stored home yet.
 - **Departure cascade.** `removeMember` and `retireAgent` do not reassign work; `retireAgent` returns the archive cascade of the resident profile controller only.
 - **Invitation.** `inviteMember` creates the member at once with a temporary password that only a human inviter receives in the result; there is no `invited` state yet.

@@ -131,6 +131,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-webworker-runtime',
       '@moonweaveai/dsh-experimental-workforce',
       '@moonweaveai/dsh-experimental-workspace-domain',
+      '@moonweaveai/dsh-experimental-workspace-people',
       '@moonweaveai/dsh-experimental-worktree',
     ])
   })

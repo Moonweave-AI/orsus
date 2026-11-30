@@ -2571,6 +2571,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-domain -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-people -->
+<a id="moonweaveaidsh-experimental-workspace-people"></a>
+
+## `@moonweaveai/dsh-experimental-workspace-people`
+
+- `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `memberPreferences`
+- `source`: [`packages/experimental/workspace-people/src/index.ts:34`](../packages/experimental/workspace-people/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the people kinds. */
+export interface Config {
+  /** Model route (`provider/model`) of an agent created without one. Empty requires every creation to name a model. */
+  readonly defaultAgentModel: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workspace-people -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
 

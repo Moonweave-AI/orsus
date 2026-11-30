@@ -7,7 +7,7 @@ import { z } from 'zod'
 import {
   EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { SPACE_KIND, invalid, putPatch, translate, type PeopleContext, type PeopleEnv } from './support.ts'
+import { SPACE_KIND, invalid, pageOf, putPatch, translate, type PeopleContext, type PeopleEnv } from './support.ts'
 
 const name = z.string().trim().min(1).max(60)
 const createSpaceInput = z.object({ name })
@@ -145,12 +145,8 @@ export function registerSpaces(env: PeopleEnv): () => void {
   const disposers = [
     ctx.workspaceDomain.registerKind(SPACE_KIND, {
       list(filter, actor) {
-        const rows = ctx.spaceRegistry.listSpaces().filter(space => roleIn(ctx, space.id, actor) !== undefined)
-          .map(space => spaceEntity(ctx, space)).toSorted((a, b) => a.id.localeCompare(b.id))
-        const rest = filter.cursor === undefined ? rows : rows.filter(row => row.id > (filter.cursor as string))
-        const items = rest.slice(0, filter.limit ?? rest.length)
-        const last = items.at(-1)
-        return { items, nextCursor: last !== undefined && items.length < rest.length ? last.id : null }
+        return pageOf(ctx.spaceRegistry.listSpaces().filter(space => roleIn(ctx, space.id, actor) !== undefined)
+          .map(space => spaceEntity(ctx, space)), filter)
       },
       get: (id, actor) => {
         const space = visible(ctx, actor, id)

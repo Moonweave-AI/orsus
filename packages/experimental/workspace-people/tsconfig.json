@@ -17,6 +17,7 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../util/values" },
     { "path": "../../storage/storage-domain" },
-    { "path": "../../workspace/space" }
+    { "path": "../../workspace/space" },
+    { "path": "../../settings/member-preferences" }
   ]
 }

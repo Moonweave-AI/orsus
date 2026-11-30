@@ -6,6 +6,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { MemberPreferencesError } from '@moonweaveai/dsh-member-preferences'
 import { OrgError, type MemberRef } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/dsh-space'
@@ -32,6 +33,7 @@ export const PERSON_KIND = 'person'
 export const TEAM_KIND = 'team'
 export const ROLE_KIND = 'role'
 export const SPACE_KIND = 'space'
+export const THEME_KIND = 'theme'
 
 /**
  * Build a refusal result.
@@ -81,6 +83,7 @@ export async function translate<T>(work: () => Promise<T>): Promise<T> {
     return await work()
   } catch (error) {
     if (error instanceof SpaceStateError || error instanceof DocsStateError) throw invalid(`error.space.${error.code}`, { detail: error.message })
+    if (error instanceof MemberPreferencesError) throw invalid(`error.preferences.${error.code}`, { detail: error.message })
     if (error instanceof OrgError) throw invalid(`error.org.${error.code}`, { detail: error.message })
     if (typeof error === 'object' && error !== null && 'isDSHRemoteError' in error && 'code' in error && typeof error.code === 'string') {
       throw invalid(`error.${error.code}`, { detail: error instanceof Error ? error.message : error.code })
