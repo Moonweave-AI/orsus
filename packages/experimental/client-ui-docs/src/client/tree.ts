@@ -46,6 +46,17 @@ export function flatten(nodes: readonly TreeNode[], depth = 0, parents: readonly
 }
 
 /**
+ * Ids below a doc.
+ * @param docs - every doc the store holds.
+ * @param id - the ancestor.
+ * @returns ids of its live descendants, children before grandchildren.
+ */
+export function descendantsOf(docs: readonly DocEntity[], id: string): readonly string[] {
+  const children = docs.filter(doc => doc.trashed !== true && doc.parent === id).map(doc => doc.id as string)
+  return [...children, ...children.flatMap(child => descendantsOf(docs, child))]
+}
+
+/**
  * Docs that link to a doc.
  * @param docs - every doc the store holds.
  * @param id - the linked doc.

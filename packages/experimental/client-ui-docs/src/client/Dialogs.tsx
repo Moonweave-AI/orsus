@@ -9,7 +9,7 @@ import {
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { ago, personOf } from './people.ts'
-import { backlinksOf, buildTree, flatten, type TreeNode } from './tree.ts'
+import { backlinksOf, buildTree, descendantsOf, flatten, type TreeNode } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
@@ -99,11 +99,12 @@ export function TemplatesDialog({ t, commands, docs, parent, report, onClose, on
   const [choice, setChoice] = useState<'blank' | 'db'>('blank')
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
-  const siblings = docs.filter(doc => doc.trashed !== true && doc.parent === (parent?.id ?? null)).map(doc => doc.title.toLowerCase())
+  const parentId = parent?.id ?? null
+  const siblings = docs.filter(doc => doc.trashed !== true && doc.parent === parentId).map(doc => doc.title.toLowerCase())
   const dup = title.trim() !== '' && siblings.includes(title.trim().toLowerCase())
   const create = async (): Promise<void> => {
     const base = title.trim() === '' ? t('title.untitled') : title.trim()
-    const outcome = await commands.run('createDoc', { title: dup ? `${base} (2)` : base, parent: parent?.id ?? null, kind: choice === 'db' ? 'db' : 'page' })
+    const outcome = await commands.run('createDoc', { title: dup ? `${base} (2)` : base, parent: parentId, kind: choice === 'db' ? 'db' : 'page' })
     report(outcome)
     if (outcome.ok) onOpen((outcome.value as { readonly id: string }).id)
     onClose()
@@ -144,23 +145,23 @@ function Destination({ row, own, chosen, onChoose, t }: { readonly row: { readon
  */
 export function MoveDialog({ t, commands, docs, doc, report, onClose }: DialogProps & { readonly doc: DocEntity }): ReactNode {
   const [query, setQuery] = useState('')
-  const [dest, setDest] = useState<string | null>(null)
-  const tree = buildTree(docs)
-  const all = flatten(tree)
-  const self = all.find(row => row.node.doc.id === doc.id)
-  const own = new Set(self === undefined ? [doc.id] : flatten([self.node]).map(row => row.node.doc.id))
+  const [dest, setDest] = useState<string | null | undefined>(undefined)
+  const all = flatten(buildTree(docs))
+  const own = new Set([doc.id as string, ...descendantsOf(docs, doc.id)])
   const options = all.filter(row => row.node.doc.kind !== 'db' && row.node.doc.title.toLowerCase().includes(query.toLowerCase()))
   const move = async (): Promise<void> => {
     const outcome = await commands.run('moveDoc', { id: doc.id, parent: dest })
-    report(outcome, t('move.done', { title: options.find(row => row.node.doc.id === dest)?.node.doc.title ?? '' }))
+    report(outcome, t('move.done', { title: options.find(row => row.node.doc.id === dest)?.node.doc.title ?? t('new.top') }))
     onClose()
   }
   return (
     <Dialog title={t('move.title', { title: doc.title })} size="sm" onClose={onClose} closeLabel={t('close')}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" disabled={dest === null} onClick={() => { void move() }}>{t('move.action')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" disabled={dest === undefined} onClick={() => { void move() }}>{t('move.action')}</Button></>}>
       <QuietField autoFocus value={query} onChange={setQuery} placeholder={t('move.search')} label={t('move.search')} width="100%" />
       <div className={css.destList} role="listbox" aria-label={t('move.search')}>
-        {options.map(row => <Destination key={row.node.doc.id} row={row} own={own} chosen={dest} onChoose={setDest} t={t} />)}
+        {query === '' ? <button type="button" role="option" aria-selected={dest === null} className={css.dest} data-active={dest === null || undefined} onClick={() => { setDest(null) }}>
+          <I icon={IconFolderOpenOutlineRegular} /><span className={css.grow}>{t('new.top')}</span></button> : null}
+        {options.map(row => <Destination key={row.node.doc.id} row={row} own={own} chosen={dest ?? null} onChoose={setDest} t={t} />)}
         {options.length === 0 ? <p className={css.caption}>{t('move.none')}</p> : null}
       </div>
     </Dialog>
@@ -173,9 +174,7 @@ export function MoveDialog({ t, commands, docs, doc, report, onClose }: DialogPr
  * @returns the dialog.
  */
 export function DeleteDialog({ t, commands, docs, doc, report, onClose, onDone }: DialogProps & { readonly doc: DocEntity; readonly onDone: (id: string) => void }): ReactNode {
-  const tree = flatten(buildTree(docs))
-  const self = tree.find(row => row.node.doc.id === doc.id)
-  const sub = self === undefined ? 0 : flatten([self.node]).length - 1
+  const sub = descendantsOf(docs, doc.id).length
   const links = backlinksOf(docs, doc.id)
   const remove = async (): Promise<void> => {
     const outcome = await commands.run('deleteDoc', { id: doc.id })
@@ -205,14 +204,13 @@ export function DeleteDialog({ t, commands, docs, doc, report, onClose, onDone }
 export function TrashDialog({ t, lang, now, commands, docs, people, report, onClose }: DialogProps): ReactNode {
   const [query, setQuery] = useState('')
   const [by, setBy] = useState<'all' | 'agents'>('all')
-  const [asking, setAsking] = useState<string | null>(null)
+  const [asking, setAsking] = useState<DocEntity | 'all' | null>(null)
   const trashed = docs.filter(doc => doc.trashed === true)
   const roots = trashed.filter(doc => doc.trashedWith === doc.id)
   const titleOf = (id: string | null): DocEntity | undefined => trashed.find(doc => doc.id === id)
   const orphan = (doc: DocEntity): boolean => doc.parent !== null && titleOf(doc.parent) !== undefined
   const shown = roots.filter(doc => doc.title.toLowerCase().includes(query.toLowerCase())
     && (by === 'all' || personOf(people, doc.trashedBy ?? doc.by ?? '').kind === 'agent'))
-  const target = roots.find(doc => doc.id === asking)
   const restore = async (doc: DocEntity): Promise<void> => {
     if (orphan(doc)) report(await commands.run('moveDoc', { id: doc.id, parent: null }))
     report(await commands.run('restoreDoc', { id: doc.id }), orphan(doc) ? t('trash.restoredTop', { title: doc.title }) : t('trash.restored', { title: doc.title }))
@@ -243,14 +241,14 @@ export function TrashDialog({ t, lang, now, commands, docs, people, report, onCl
                     {doc.trashedAt === undefined ? '' : ` · ${ago(lang, doc.trashedAt, now)}`}</span></div>
                 {doc.trashedBy === undefined && doc.by === undefined ? null : <Avatar kind={person.kind} name={person.name} size={20} />}
                 <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { void restore(doc) }}>{orphan(doc) ? t('trash.restoreTop') : t('trash.restore')}</Button>
-                <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('trash.forever')} onClick={() => { setAsking(doc.id) }} />
+                <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('trash.forever')} onClick={() => { setAsking(doc) }} />
               </div>
             })}
           </div>
         </>}
-      {asking !== null && (asking === 'all' || target !== undefined)
-        ? <ConfirmDialog title={asking === 'all' ? t('trash.confirmAll', { count: roots.length }) : t('trash.confirmOne', { title: target?.title ?? '' })} confirmLabel={t('trash.forever')} {...cancel(t)}
-          onClose={() => { setAsking(null) }} onConfirm={() => { void forever(asking === 'all' ? roots.map(doc => doc.id) : [asking]) }}>{t('trash.irreversible')}</ConfirmDialog>
+      {asking !== null
+        ? <ConfirmDialog title={asking === 'all' ? t('trash.confirmAll', { count: roots.length }) : t('trash.confirmOne', { title: asking.title })} confirmLabel={t('trash.forever')} {...cancel(t)}
+          onClose={() => { setAsking(null) }} onConfirm={() => { void forever(asking === 'all' ? roots.map(doc => doc.id) : [asking.id]) }}>{t('trash.irreversible')}</ConfirmDialog>
         : null}
     </Dialog>
   )

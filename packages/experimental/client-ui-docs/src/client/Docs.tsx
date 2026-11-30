@@ -12,7 +12,7 @@ import { buildTree, flatten } from './tree.ts'
 import type { DocEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Button, EmptyState, ErrorState, LabCopyContext, LabToastContext, PageFrame, Skeleton, Tabs, en: labEn, zh: labZh } = lab
+const { Button, EmptyState, ErrorState, LabCopyContext, PageFrame, Skeleton, Tabs, en: labEn, zh: labZh } = lab
 
 /** Services the registration injects. */
 export interface DocsInjected {
@@ -121,34 +121,33 @@ export function Docs({ t, useModel, commands, lang, now }: DocsProps): ReactNode
     body = <DocPage t={t} lang={language} now={now()} commands={commands} doc={node} docs={model.docs} comments={model.comments} people={model.people}
       body={ui.body} onOpen={(id) => { commands.select(id) }} />
   }
+  const undo = notice?.undo
   const showBars = model.status === 'ready' && (!model.online || ui.save === 'conflict')
   return (
     <LabCopyContext.Provider value={copy}>
-      <LabToastContext.Provider value={(toast) => { setNotice({ text: toast.title }) }}>
-        <div className={css.page}>
-          <div className={css.main}>
-            <div className={css.scroll}>
-              {showBars ? <div className={css.bars}>
-                {model.online ? null : <div className={css.bar} data-tone="warning" role="status"><IconWarningTriangleOutlineRegular size={14} />{t('bar.offline')}</div>}
-                {ui.save === 'conflict' ? <div className={css.bar} data-tone="warning" role="alert"><IconWarningTriangleOutlineRegular size={14} /><span className={css.grow}>{t('bar.conflict')}</span>
-                  <Button v="ghost" size="xs" icon={IconRefreshOutlineRegular} onClick={() => { commands.reloadBody() }}>{t('bar.reload')}</Button></div> : null}
-              </div> : null}
-              {body}
-            </div>
+      <div className={css.page}>
+        <div className={css.main}>
+          <div className={css.scroll}>
+            {showBars ? <div className={css.bars}>
+              {model.online ? null : <div className={css.bar} data-tone="warning" role="status"><IconWarningTriangleOutlineRegular size={14} />{t('bar.offline')}</div>}
+              {ui.save === 'conflict' ? <div className={css.bar} data-tone="warning" role="alert"><IconWarningTriangleOutlineRegular size={14} /><span className={css.grow}>{t('bar.conflict')}</span>
+                <Button v="ghost" size="xs" icon={IconRefreshOutlineRegular} onClick={() => { commands.reloadBody() }}>{t('bar.reload')}</Button></div> : null}
+            </div> : null}
+            {body}
           </div>
-          {ui.commentsOpen && node !== undefined && node.kind === 'page'
-            ? <CommentsPanel t={t} lang={language} now={now()} commands={commands} docId={node.id} comments={model.comments} people={model.people} anchor={ui.anchor} report={report} />
-            : null}
         </div>
-        {dialog === 'share' && node !== undefined ? <ShareDialog {...dialogProps} doc={node} /> : null}
-        {dialog === 'templates' ? <TemplatesDialog {...dialogProps} parent={node ?? null} onOpen={(id) => { commands.select(id) }} /> : null}
-        {dialog === 'trash' ? <TrashDialog {...dialogProps} /> : null}
-        {dialog === 'move' && node !== undefined ? <MoveDialog {...dialogProps} doc={node} /> : null}
-        {dialog === 'delete' && node !== undefined ? <DeleteDialog {...dialogProps} doc={node} onDone={() => { commands.select(null) }} /> : null}
-        {notice === null ? null : <Toast tone="success" text={notice.text} holdMs={6000}
-          actions={notice.undo === undefined ? [] : [{ label: t('undo'), onClick: () => { const undo = notice.undo; setNotice(null); if (undo !== undefined) void undo().then(report) } }]}
-          onDone={() => { setNotice(null) }} />}
-      </LabToastContext.Provider>
+        {ui.commentsOpen && node !== undefined && node.kind === 'page'
+          ? <CommentsPanel t={t} lang={language} now={now()} commands={commands} docId={node.id} comments={model.comments} people={model.people} anchor={ui.anchor} report={report} />
+          : null}
+      </div>
+      {dialog === 'share' && node !== undefined ? <ShareDialog {...dialogProps} doc={node} /> : null}
+      {dialog === 'templates' ? <TemplatesDialog {...dialogProps} parent={node ?? null} onOpen={(id) => { commands.select(id) }} /> : null}
+      {dialog === 'trash' ? <TrashDialog {...dialogProps} /> : null}
+      {dialog === 'move' && node !== undefined ? <MoveDialog {...dialogProps} doc={node} /> : null}
+      {dialog === 'delete' && node !== undefined ? <DeleteDialog {...dialogProps} doc={node} onDone={() => { commands.select(null) }} /> : null}
+      {notice === null ? null : <Toast tone="success" text={notice.text} holdMs={6000}
+        actions={undo === undefined ? [] : [{ label: t('undo'), onClick: () => { setNotice(null); void undo().then(report) } }]}
+        onDone={() => { setNotice(null) }} />}
     </LabCopyContext.Provider>
   )
 }

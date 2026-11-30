@@ -15,7 +15,7 @@ export interface Block {
   readonly checked?: boolean | undefined
 }
 
-const PREFIX: Partial<Record<BlockType, string>> = { h1: '# ', h2: '## ', h3: '### ', bullet: '- ', quote: '> ' }
+const PREFIX: Readonly<Record<'h1' | 'h2' | 'h3' | 'bullet' | 'quote', string>> = { h1: '# ', h2: '## ', h3: '### ', bullet: '- ', quote: '> ' }
 
 let sequence = 0
 
@@ -81,7 +81,7 @@ export function serializeBlocks(blocks: readonly Block[]): string {
       case 'divider': return '---'
       case 'callout': return `> ${block.text}`
       case 'p': case 'toggle': return block.text
-      default: return `${PREFIX[block.type] ?? ''}${block.text}`
+      default: return `${PREFIX[block.type]}${block.text}`
     }
   })
   return lines.length === 0 ? '' : `${lines.join('\n')}\n`

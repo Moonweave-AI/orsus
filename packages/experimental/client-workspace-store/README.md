@@ -58,6 +58,7 @@ ctx.inject(['workspaceStore'], (scope) => {
 - `selectKind`, `selectEntity`, `selectList`, `select`, and `project` return sources whose snapshot keeps its reference until the selected value changes. `project(kind, fn)` projects each entity once per revision, for example an Inbox row with this member's read mark and snooze.
 - `load(kind)` starts a kind once; `refetch(kind?)` reloads it. A kind view has `status` (`idle`, `loading`, `ready`, `error`), `refreshing`, `error`, `items`, and `byId`. After a failed reload the view keeps its items beside the error.
 - `act(name, input, { force?, optimistic? })` runs an action and resolves after the changed entities are in the cache. The result is the lab's `Result`: `ok` with `value`, `id`, `patches`, and an `undo` handle; `pending` with the approval item; `in-use` with bindings; `refused`, `invalid`, or `forbidden` with an `I18nText` reason; or `unavailable` when the call did not reach a decision. `undo.undo()` runs `workspace.undo`; a second call returns the first outcome.
+- `read(kind, id)` reads one entity from the Host without caching it, because lists omit large fields such as a doc's `body`. It resolves `ok` with the entity or `null`, or `error`.
 - `activity(filter)` reads one page of the activity log. Rows are not cached.
 
 Optimistic edits are off unless a call passes `optimistic`. Use them only for an action that cannot fail for a reason the member can see; a failed call removes them.

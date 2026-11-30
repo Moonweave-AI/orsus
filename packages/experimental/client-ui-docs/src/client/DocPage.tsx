@@ -34,6 +34,9 @@ export interface DocPageProps {
   readonly onOpen: (id: string) => void
 }
 
+/** Change handler of a property row the page shows read-only. */
+export const unchanged = (): void => undefined
+
 /** Tooltip carrier for a control the page shows but cannot run yet. */
 function Disabled({ reason, children }: { readonly reason: string; readonly children: ReactNode }): ReactNode {
   return <span className={css.disabled} title={reason}>{children}</span>
@@ -70,12 +73,12 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
     void commands.reanchor(doc.id, blocks)
   }
   const rows: readonly ReactNode[] = [
-    <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={doc.by === undefined ? [] : [doc.by]} readOnly onChange={() => undefined}
+    <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={doc.by === undefined ? [] : [doc.by]} readOnly onChange={unchanged}
       options={people.filter(person => person.kind === 'human').map(person => ({ id: person.id, label: person.name, art: <Avatar name={person.name} size={16} /> }))}
       display={<span title={soon}>{creator === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(creator)}</span>} />,
-    <InlineProperty key="status" kind="select" label={t('prop.status')} value={null} readOnly onChange={() => undefined} options={[]}
+    <InlineProperty key="status" kind="select" label={t('prop.status')} value={null} readOnly onChange={unchanged} options={[]}
       display={<span title={soon}><Badge dot="neutral">{t('prop.status.unset')}</Badge></span>} />,
-    <InlineProperty key="project" kind="select" label={t('prop.project')} value={null} readOnly onChange={() => undefined} options={[]}
+    <InlineProperty key="project" kind="select" label={t('prop.project')} value={null} readOnly onChange={unchanged} options={[]}
       display={<span title={soon} className={css.dim}>{t('prop.empty')}</span>} />,
     <PropertyRow key="agents" label={t('prop.agents')}>
       {doc.shares.length === 0 ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}>{doc.shares.map((share) => {

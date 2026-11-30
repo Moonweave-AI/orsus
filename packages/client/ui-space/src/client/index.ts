@@ -107,6 +107,11 @@ declare module '@moonweaveai/cordis' {
     uiSpaceNewTask: (title?: string) => Promise<boolean>
     /** Open the active Space's Work project creation sheet without creating a record. */
     uiSpaceNewProject: () => Promise<boolean>
+    /**
+     * Open a page in the Docs panel when that panel is installed and the page is one of its docs.
+     * @returns true when the Docs panel took the page; false leaves the Space panel to open it.
+     */
+    uiSpaceDocsOpener: (pageId: string) => boolean
     /** Open the owning setup page in the active Space; `home` is where a person creates or chooses a Space. */
     uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'settings' | 'project' | 'mounts') => void
     /** Members of the active Space and the membership commands offered to the viewer. */
@@ -285,6 +290,7 @@ export function apply(ctx: ClientContext): void {
     ctx.layout.selectPanel(destination === 'mounts' ? FILES_PANEL_ID : PANEL_ID)
   }), 'ui-space: setup destinations')
   const openPage = (pageId: string): void => {
+    if (ctx.get('uiSpaceDocsOpener')?.(pageId) === true) return
     store.navigate('page')
     void store.selectPage(pageId)
     ctx.layout.selectPanel(PANEL_ID)
