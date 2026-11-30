@@ -7,7 +7,7 @@ import SpaceRegistry from '@moonweaveai/dsh-space'
 import type { HumanInboxItem, InboxChange, InboxChangeListener, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import { z } from 'zod'
 import * as plugin from '../src/index.ts'
-import { WorkspaceActionInvalid, EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceChange, type WorkspaceDomainService } from '../src/index.ts'
+import { WorkspaceActionForbidden, WorkspaceActionInvalid, EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceChange, type WorkspaceDomainService } from '../src/index.ts'
 
 /** Fake `ctx.humanInbox`: stores posted items and lets a test settle them. */
 export class FakeInbox {
@@ -161,9 +161,12 @@ export function registerNotes(host: Host, actions: { applyFails?: () => never | 
       }),
     }),
     host.domain.registerAction('note.bad', {
-      authority: 'routine', input: z.object({ mode: z.enum(['plan-invalid', 'plan-throws', 'apply-invalid', 'apply-throws']) }),
+      authority: 'routine', input: z.object({ mode: z.enum(['plan-invalid', 'plan-forbidden', 'plan-throws', 'apply-invalid', 'apply-throws']) }),
       plan: (input) => {
         if (input.mode === 'plan-invalid') throw new WorkspaceActionInvalid({ key: 'note.bad-plan' })
+        if (input.mode === 'plan-forbidden') {
+          throw new WorkspaceActionForbidden({ key: 'note.barred' }, { kind: 'note', id: EntityId('bad'), label: 'Bad' }, { key: 'note.tried-bad' })
+        }
         if (input.mode === 'plan-throws') throw new Error('plan exploded')
         return {
           target: { kind: 'note', id: EntityId('bad') }, text: { key: 'note.bad' },

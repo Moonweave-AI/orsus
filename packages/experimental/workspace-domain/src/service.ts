@@ -11,7 +11,7 @@ import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, typ
 import type { TeamActivity } from '@moonweaveai/dsh-space/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import type { ActionDefinition, ActionPlan, ActOptions, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
-import { WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown } from './errors.ts'
+import { WorkspaceActionForbidden, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown } from './errors.ts'
 import { jsonInput, storedInverseSchema, type PendingAction, type StoredInverse, type Touched, type workspaceDomainSpec } from './schema.ts'
 import {
   ActivityId, ApprovalItemId, EntityId,
@@ -227,6 +227,10 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       plan = await definition.plan(parsed.data, actor)
     } catch (error) {
       if (error instanceof WorkspaceActionInvalid) return failure('invalid', error.reason)
+      if (error instanceof WorkspaceActionForbidden) {
+        await this.log(name, actor, error, { kind: 'never', result: 'refused', text: error.text }, options)
+        return failure('forbidden', error.reason)
+      }
       throw error
     }
     const barred = this.barred(actor)
