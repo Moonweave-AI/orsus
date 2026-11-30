@@ -21,7 +21,7 @@
 .refName { display: inline-flex; align-items: center; gap: var(--dsw-space-2); }
 .mono { font-family: var(--dsx-type-mono, ui-monospace, monospace); }
 .muted { margin: 8px 0; font-size: var(--dsw-font-size-13); color: var(--dsw-text-3); }
-.note { margin: 8px 0; padding: 8px 12px; border-radius: var(--dsw-radius-8); background: var(--dsx-accent-soft); color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
+.note { margin: 8px 0; padding: 8px 12px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-sunken); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
 .form { display: flex; flex-direction: column; gap: 16px; }
 .cons { margin: 0; padding-left: 18px; font-size: var(--dsw-font-size-13); line-height: 22px; color: var(--dsw-text-2); }
 .cons li[data-v='danger'] { color: var(--dsx-danger); }

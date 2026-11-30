@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package is a Web Client plugin. It registers a Customize panel and a Settings panel, ported from the design lab. Customize lists plugins, a catalog of installable plugins and connectors, connectors, and skills, with a detail panel for each. Settings sets agent autonomy, lists and revokes allowances, and manages credential references. Each page reads the workspace store and runs the actions of the `workspace-people` kinds.
+This package is a Web Client plugin. It registers a Customize panel and two Settings sections, ported from the design lab. Customize lists plugins, a catalog of installable plugins and connectors with a source filter, connectors, and skills, with a side panel and a full plugin page for each plugin. The Agents section sets agent autonomy and lists and revokes allowances, and the Credentials section manages credential references. The sections appear in the settings shell next to Appearance, Models, and the other sections. Each page reads the workspace store and runs the actions of the `workspace-people` kinds.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This package is a Web Client plugin. It registers a Customize panel and a Settin
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The panels use the ids `customize-workspace` and `settings-workspace`, and they wait for a signed-in Space member.
+Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The Customize panel uses the id `customize-workspace` and the sections use the ids `agents` and `credentials`; all of them wait for a signed-in Space member.
 
 | Page | Reads | Runs |
 |---|---|---|
@@ -48,7 +48,8 @@ A refusal shows its reason in a notice, a reversible change offers Undo, and a c
 | [`src/client/controller.ts`](src/client/controller.ts) | Customize model and commands over the store |
 | [`src/client/settings-controller.ts`](src/client/settings-controller.ts) | Settings model and commands over the store |
 | [`src/client/Customize.tsx`](src/client/Customize.tsx) | Customize page |
-| [`src/client/Settings.tsx`](src/client/Settings.tsx) | Settings page |
+| [`src/client/Settings.tsx`](src/client/Settings.tsx) | Agents and Credentials settings sections |
+| [`src/client/PluginPage.tsx`](src/client/PluginPage.tsx) | Plugin detail page |
 | [`src/client/types.ts`](src/client/types.ts) | Entity types merged into `WorkspaceKinds` |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
 
@@ -78,9 +79,9 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Automations, requests, and the plugin page** — the lab tabs for schedules, automation rules, agent requests, and the full plugin page with setting fields are not ported; the old Plugins page still serves them.
+- **Automations and install flows** — the lab Automations tab needs the schedule and automation kinds of the work area, and install from source, import and export, and the Discover facets (capability, permissions, categories, featured) need registry metadata the Host does not serve; none is ported.
 - **Old pages stay** — the `customize` panel and the settings dialogs of `ui-plugin-manager`, `ui-plugin-market`, `ui-permission-presets`, and `ui-settings-*` remain until the navigation and the web bundle point at these panels.
-- **Settings sections** — Appearance, Language, Notifications, Shortcuts, Models, and the workspace default autonomy are not ported; the default has no readable entity yet.
+- **Workspace default autonomy** — the default has no readable entity yet, so the Agents section shows per-agent overrides only.
 - **Credential secrets** — a credential reference is added here, and the secret is entered in the provider settings.
 
 <a id="dev-note"></a>

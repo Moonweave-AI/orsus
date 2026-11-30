@@ -2,7 +2,7 @@
 /** Customize page: plugins, discovery, connectors, and skills over the plugin, skill, and person kinds. */
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconLinkOutlineRegular,
+  Dialog, IconChecklistOutlineRegular, IconSparkleRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconLinkOutlineRegular,
   IconPlusOutlineRegular, IconPluginPinwheelOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -97,11 +97,13 @@ function PluginsTab(props: TabProps): ReactNode {
 
 function DiscoverTab({ t, model, q, onOpen, onInstall }: TabProps): ReactNode {
   const [hide, setHide] = useState(false)
+  const [source, setSource] = useState<'all' | 'official' | 'community'>('all')
   const all = [...model.plugins, ...model.connectors.filter(item => !item.installed)]
-  const shown = all.filter(item => matches(q, item.name, item.desc) && !(hide && item.installed))
+  const shown = all.filter(item => matches(q, item.name, item.desc) && !(hide && item.installed) && (source === 'all' || (source === 'official') === (item.tier !== 'workspace')))
   return (
     <>
       <div className={css.filters} role="group" aria-label={t('filters')}>
+        <Segmented variant="light" value={source} onChange={setSource} items={[{ id: 'all', label: t('allSources') }, { id: 'official', label: t('official') }, { id: 'community', label: t('community') }]} />
         <Chip on={hide} onClick={() => { setHide(!hide) }}>{t('hideInstalled')}</Chip>
       </div>
       <GroupHead label={t('all')} n={shown.length} />
@@ -182,7 +184,7 @@ function SkillsTab({ t, model, q, sel, onOpen, onNew, onSkillOn }: Pick<TabProps
         <div className={css.list}>{shown.map(skill => (
           <div className={css.row} key={skill.id} data-sel={sel === skill.id} data-dim={!skill.on}>
             <button type="button" className={css.open} aria-label={skill.name[1]} aria-expanded={sel === skill.id} onClick={() => { onOpen(skill.id) }}>
-              <Glyph icon={IconChecklistOutlineRegular} />
+              <Glyph icon={IconSparkleRegular} />
               <span className={css.txt}>
                 <span className={css.nm}><span className={`${css.trunc} ${css.mono}`}>{skill.name[1]}</span><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>{skill.draft === true && <Badge v="warning">{t('draft')}</Badge>}</span>
                 <span className={`${css.ds} ${css.trunc}`}>{skill.desc[1]}</span>
@@ -240,7 +242,7 @@ function SkillPeek({ t, model, skill, onClose, onEdit, onDelete }: Pick<PeekProp
   const readonly = skill.scope === 'plugin'
   return (
     <PeekFrame onClose={onClose}>
-      <div className={css.peekH}><Glyph icon={IconChecklistOutlineRegular} /><div className={css.grow}><h2 className={`${css.title} ${css.mono}`}>{skill.name[1]}</h2><div className={css.badges}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>{skill.draft === true && <Badge v="warning">{t('draftAwaitingYourReview')}</Badge>}</div></div></div>
+      <div className={css.peekH}><Glyph icon={IconSparkleRegular} /><div className={css.grow}><h2 className={`${css.title} ${css.mono}`}>{skill.name[1]}</h2><div className={css.badges}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>{skill.draft === true && <Badge v="warning">{t('draftAwaitingYourReview')}</Badge>}</div></div></div>
       <p className={css.body}>{skill.desc[1]}</p>
       <ActorTag t={t} model={model} by={skill.by} />
       <div className={css.actions}><Button size="sm" icon={IconEditOutlineRegular} onClick={onEdit} disabled={readonly}>{t('edit')}</Button></div>

@@ -174,6 +174,7 @@ export const zh = {
   'itMayHaveBeenRemoved': '它可能已被移除。',
   'openPage': '打开页面',
   'removeAction': '移除',
+  'allSources': '全部来源',
   'createdByName': '创建者 {name}',
 } satisfies Record<string, string>
 
@@ -351,6 +352,7 @@ export const en = {
   'itMayHaveBeenRemoved': 'It may have been removed.',
   'openPage': 'Open page',
   'removeAction': 'Remove',
+  'allSources': 'All sources',
   'createdByName': 'Created by {name}',
 } satisfies Record<CustomizeKey, string>
 

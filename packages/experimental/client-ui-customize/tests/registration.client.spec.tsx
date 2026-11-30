@@ -16,7 +16,8 @@ afterEach(async () => {
 })
 
 const view = (items: readonly unknown[] = []) => ({ status: 'ready', refreshing: false, items, byId: new Map() })
-const store = { view: () => view(), getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act: vi.fn() }
+const stableView = view()
+const store = { view: () => stableView, getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined, load: vi.fn(async () => undefined), refetch: vi.fn(async () => undefined), act: vi.fn() }
 
 async function setup() {
   const runtime = await SlotTestRuntime.create()
@@ -50,6 +51,12 @@ describe('Customize browser plugin', () => {
     expect(store.load).toHaveBeenCalledWith('credential')
     const labels = items.map((entry) => { const options = entry.options; return 'label' in options && typeof options.label === 'function' ? options.label() : undefined })
     expect(labels).toEqual([en.customize])
+    const page = runtime.renderSlot('main', {}, { entryKey: clientEntry.PANEL_ID })
+    await page.view.findByRole('region', { name: en.customize })
+    for (const id of ['agents', 'credentials']) {
+      const section = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: id })
+      await section.view.findByText(id === 'agents' ? en.perAgent : en.credentialReferences)
+    }
     locale.setLocale('zh')
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)

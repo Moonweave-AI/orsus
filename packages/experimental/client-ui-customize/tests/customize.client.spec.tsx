@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { CustomizeController, CustomizeModel, Outcome } from '../src/client/controller.ts'
 import { Customize } from '../src/client/Customize.tsx'
+import { PluginPage } from '../src/client/PluginPage.tsx'
 import { en } from '../src/client/locales.ts'
 import type { PluginEntity, SkillEntity } from '../src/client/types.ts'
 
@@ -291,5 +292,30 @@ describe('Skill author tag', () => {
     expect(screen.getByText('Created by Atlas')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'release-notes' })[1]!)
     expect(screen.queryByText('Created by Atlas')).toBeNull()
+  })
+})
+
+describe('Discover sources', () => {
+  it('filters by official and community source', () => {
+    mount(model())
+    tab(en.discover)
+    fireEvent.click(screen.getAllByText(en.community)[0]!)
+    expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Release helper' })).toBeTruthy()
+    fireEvent.click(screen.getAllByText(en.official)[0]!)
+    expect(screen.getByRole('button', { name: 'Web search' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Release helper' })).toBeNull()
+    fireEvent.click(screen.getByText(en.allSources))
+    expect(screen.getByRole('button', { name: 'Release helper' })).toBeTruthy()
+  })
+})
+
+describe('Plugin page of a removed plugin', () => {
+  it('shows the not-found state with a way back', () => {
+    const onBack = vi.fn()
+    render(<PluginPage t={t} model={model()} item={undefined} backLabel={en.plugins} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.plugins }))
+    expect(onBack).toHaveBeenCalled()
   })
 })
