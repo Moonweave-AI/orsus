@@ -125,6 +125,7 @@
     { "path": "./packages/experimental/client-ui-space-views/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-command-palette" },
     { "path": "./packages/experimental/client-workspace-store" },
+    { "path": "./packages/experimental/client-ui-docs" },
     { "path": "./packages/experimental/client-ui-knowledge/tsconfig.client.json" },
     { "path": "./packages/client/ui-dockkit" },
     { "path": "./packages/client/ui-sidebar-right" },

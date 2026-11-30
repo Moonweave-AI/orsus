@@ -145,23 +145,25 @@ function Destination({ row, own, chosen, onChoose, t }: { readonly row: { readon
  */
 export function MoveDialog({ t, commands, docs, doc, report, onClose }: DialogProps & { readonly doc: DocEntity }): ReactNode {
   const [query, setQuery] = useState('')
-  const [dest, setDest] = useState<string | null | undefined>(undefined)
+  const [dest, setDest] = useState<{ readonly id: string | null } | null>(null)
   const all = flatten(buildTree(docs))
   const own = new Set([doc.id as string, ...descendantsOf(docs, doc.id)])
   const options = all.filter(row => row.node.doc.kind !== 'db' && row.node.doc.title.toLowerCase().includes(query.toLowerCase()))
-  const move = async (): Promise<void> => {
-    const outcome = await commands.run('moveDoc', { id: doc.id, parent: dest })
-    report(outcome, t('move.done', { title: options.find(row => row.node.doc.id === dest)?.node.doc.title ?? t('new.top') }))
+  const move = async (parent: string | null): Promise<void> => {
+    const outcome = await commands.run('moveDoc', { id: doc.id, parent })
+    report(outcome, t('move.done', { title: options.find(row => row.node.doc.id === parent)?.node.doc.title ?? t('new.top') }))
     onClose()
   }
   return (
     <Dialog title={t('move.title', { title: doc.title })} size="sm" onClose={onClose} closeLabel={t('close')}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" disabled={dest === undefined} onClick={() => { void move() }}>{t('move.action')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>{dest === null
+        ? <Button variant="primary" disabled>{t('move.action')}</Button>
+        : <Button variant="primary" onClick={() => { void move(dest.id) }}>{t('move.action')}</Button>}</>}>
       <QuietField autoFocus value={query} onChange={setQuery} placeholder={t('move.search')} label={t('move.search')} width="100%" />
       <div className={css.destList} role="listbox" aria-label={t('move.search')}>
-        {query === '' ? <button type="button" role="option" aria-selected={dest === null} className={css.dest} data-active={dest === null || undefined} onClick={() => { setDest(null) }}>
+        {query === '' ? <button type="button" role="option" aria-selected={dest?.id === null} className={css.dest} data-active={dest?.id === null || undefined} onClick={() => { setDest({ id: null }) }}>
           <I icon={IconFolderOpenOutlineRegular} /><span className={css.grow}>{t('new.top')}</span></button> : null}
-        {options.map(row => <Destination key={row.node.doc.id} row={row} own={own} chosen={dest ?? null} onChoose={setDest} t={t} />)}
+        {options.map(row => <Destination key={row.node.doc.id} row={row} own={own} chosen={dest?.id ?? null} onChoose={(id) => { setDest({ id }) }} t={t} />)}
         {options.length === 0 ? <p className={css.caption}>{t('move.none')}</p> : null}
       </div>
     </Dialog>
