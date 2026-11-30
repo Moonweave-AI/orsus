@@ -9,6 +9,7 @@ import type { BodyState, DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { parseBlocks, type Block as MarkdownBlock } from './markdown.ts'
 import { ago, personOf } from './people.ts'
+import { RichParagraph, TableBlock } from './Rich.tsx'
 import { backlinksOf } from './tree.ts'
 import type { CommentEntity, DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'
@@ -61,7 +62,7 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
   const empty = value.length === 0
   const soon = t('soon')
   const creator = doc.by === undefined ? undefined : personOf(people, doc.by)
-  const personChip = (person: Person): ReactNode => <span className={css.row}><Avatar kind={person.kind} name={person.name} size={18} /><span>{person.name}</span></span>
+  const personChip = (person: Person, size = 18): ReactNode => <span className={css.row}><Avatar kind={person.kind} name={person.name} size={size} /><span>{person.name}</span></span>
   const rename = (next: string): void => {
     const text = next.trim()
     if (text === '' || text === doc.title) { setTitle(doc.title); return }
@@ -72,10 +73,12 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
     commands.edit(doc.id, blocks)
     void commands.reanchor(doc.id, blocks)
   }
+  const special = (block: { readonly type: string; readonly text: string }): ReactNode =>
+    block.type === 'rich' ? <RichParagraph text={block.text} people={people} onOpen={onOpen} /> : block.type === 'table' ? <TableBlock text={block.text} /> : null
   const rows: readonly ReactNode[] = [
     <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={doc.by === undefined ? [] : [doc.by]} readOnly onChange={unchanged}
       options={people.filter(person => person.kind === 'human').map(person => ({ id: person.id, label: person.name, art: <Avatar name={person.name} size={16} /> }))}
-      display={<span title={soon}>{creator === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(creator)}</span>} />,
+      display={<span title={soon}>{creator === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(creator, 20)}</span>} />,
     <InlineProperty key="status" kind="select" label={t('prop.status')} value={null} readOnly onChange={unchanged} options={[]}
       display={<span title={soon}><Badge dot="neutral">{t('prop.status.unset')}</Badge></span>} />,
     <InlineProperty key="project" kind="select" label={t('prop.project')} value={null} readOnly onChange={unchanged} options={[]}
@@ -120,7 +123,7 @@ export function DocPage({ t, lang, now, commands, doc, docs, comments, people, b
           ? <div className={css.starters}>{starters.map(([icon, label]) => <Disabled key={label} reason={t('reason.notAvailable')}>
             <button type="button" className={css.starter} disabled><I icon={icon} size={14} />{label}</button></Disabled>)}</div>
           : null}
-        <BlockEditor key={`${doc.id}:${body.epoch}`} value={value} onChange={(next) => { edit(next as MarkdownBlock[]) }} placeholder={t('editor.placeholder')}
+        <BlockEditor key={`${doc.id}:${body.epoch}`} value={value} onChange={(next) => { edit(next as MarkdownBlock[]) }} special={special} placeholder={t('editor.placeholder')}
           marks={marks} onMarkClick={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }}
           onRange={(range) => { commands.setAnchor(range) }} />
         {backlinks.length === 0 ? null : <CollapsedSummary className={css.backlinks} pageKey="docs.backlinks" label={t('backlinks')} state={t('backlinks.count', { count: backlinks.length })}>

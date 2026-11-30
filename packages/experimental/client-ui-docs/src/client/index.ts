@@ -63,7 +63,7 @@ export function apply(ctx: Context): void {
   const panel = DOCS_PANEL as MainPanelId
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: panel, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('shell.topbar', () => ctx.slots.register({
-    name: 'shell.topbar', id: 'docs.actions', locale: NS, order: 10,
+    name: 'shell.topbar', id: 'docs.actions', locale: NS, order: -10,
     inject: () => ({ commands, hooks: { model: commands.source, panel: ctx.layout.panelInfo } }),
   }, DocsTopbar))
   ctx.effect(() => {
@@ -72,13 +72,22 @@ export function apply(ctx: Context): void {
       const rows = flatten(buildTree(model.docs))
       const row = rows.find(item => item.node.doc.id === model.ui.docId)
       if (row === undefined) return []
-      return [...row.parents, row.node].map(node => ({ id: `docs:${node.doc.id}`, label: node.doc.title, select: () => { commands.select(node.doc.id) } }))
+      return [{ id: 'docs:space', label: t('crumb.space') }, ...[...row.parents, row.node].map(node => ({ id: `docs:${node.doc.id}`, label: node.doc.title, select: () => { commands.select(node.doc.id) } }))]
     }, crumbs => JSON.stringify(crumbs.map(crumb => [crumb.id, crumb.label])), [
       listener => commands.source.subscribe(listener), listener => ctx.locale.subscribe(listener),
     ])
     const unregister = ctx.breadcrumbs.register(panel, path.source)
     return () => { unregister(); path.dispose() }
   }, 'client-ui-docs: breadcrumbs')
+  ctx.effect(() => {
+    let shown: string | null = null
+    return commands.source.subscribe(() => {
+      const { docId } = commands.source.getSnapshot().ui
+      if (docId === null || docId === shown) return
+      shown = docId
+      ctx.get('uiSpaceShowPage')?.(docId)
+    })
+  }, 'client-ui-docs: sidebar highlight')
   ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => {
     if (!commands.opens(pageId)) return false
     commands.select(pageId)
