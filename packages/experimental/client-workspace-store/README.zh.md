@@ -58,6 +58,7 @@ ctx.inject(['workspaceStore'], (scope) => {
 - `selectKind`、`selectEntity`、`selectList`、`select` 和 `project` 返回数据源，其快照在所选值变化前保持同一引用。`project(kind, fn)` 对每个实体的每个修订只投影一次，例如带有当前成员已读标记与暂缓时间的收件箱行。
 - `load(kind)` 启动一次加载；`refetch(kind?)` 重新加载。实体类视图包含 `status`（`idle`、`loading`、`ready`、`error`）、`refreshing`、`error`、`items` 和 `byId`。重新加载失败后，视图会在错误旁保留原有条目。
 - `act(name, input, { force?, optimistic? })` 运行操作，并在变更的实体进入缓存后返回。结果是实验室的 `Result`：`ok` 带 `value`、`id`、`patches` 和 `undo` 句柄；`pending` 带审批项；`in-use` 带占用项；`refused`、`invalid` 或 `forbidden` 带 `I18nText` 原因；调用未得出结论时为 `unavailable`。`undo.undo()` 运行 `workspace.undo`；再次调用返回第一次的结果。
+- `read(kind, id)` 从 Host 读取一个实体而不缓存，因为列表不含文档 `body` 这类大字段。成功时返回实体或 `null`，失败时返回错误。
 - `activity(filter)` 读取一页活动日志。行不会被缓存。
 
 除非调用传入 `optimistic`，否则不做乐观更新。只对不会因成员可见原因失败的操作使用它；调用失败时会移除这些编辑。

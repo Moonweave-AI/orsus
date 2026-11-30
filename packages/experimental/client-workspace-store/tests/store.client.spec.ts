@@ -491,6 +491,18 @@ describe('undo', () => {
   })
 })
 
+describe('read', () => {
+  it('returns the entity or null without caching it, or the failure', async () => {
+    const { remote, store } = await live()
+    remote.lists.set('label', [label('r', 4, 'read me')])
+    expect(await store.read('label', 'r')).toMatchObject({ ok: true, value: { id: 'r', rev: 4 } })
+    expect(await store.read('label', 'missing')).toEqual({ ok: true, value: null })
+    expect(store.find('label', 'r')).toBeUndefined()
+    remote.get = () => failure()
+    expect(await store.read('label', 'r')).toMatchObject({ ok: false, error: { code: 'gateway/internal' } })
+  })
+})
+
 describe('activity', () => {
   it('returns a page or the failure', async () => {
     const { remote, store } = await live()

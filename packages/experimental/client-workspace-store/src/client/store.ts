@@ -6,7 +6,7 @@
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type {
-  ActivityFilter, ActivityId, ActivityPage, ActResult, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
+  ActivityFilter, ActivityId, ActivityPage, ActResult, EntityId, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
 } from '@moonweaveai/dsh-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { deriveSource, sameElements } from './select.ts'
@@ -299,6 +299,17 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     })()
     this.undos.set(id, call)
     return call
+  }
+
+  /**
+   * Read one entity from the Host without caching it. A list omits heavy fields such as a doc's body; this read returns them.
+   * @param kind - entity kind.
+   * @param id - entity id.
+   * @returns the entity as the Host serves it now, null when it does not exist or is not visible, or why it could not be read.
+   */
+  async read<K extends KindName>(kind: K, id: string): Promise<ReadResult<EntityOf<K> | null>> {
+    const result = await this.remote.workspace.get({ kind, id: id as EntityId }, this.lifetime.signal)
+    return result.ok ? { ok: true, value: result.value as EntityOf<K> | null } : { ok: false, error: failureOf(result.error) }
   }
 
   /**

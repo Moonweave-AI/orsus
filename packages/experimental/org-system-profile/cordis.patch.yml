@@ -192,6 +192,9 @@
     - id: client-ui-space-views
       name: '@moonweaveai/dsh-experimental-client-ui-space-views'
 
+    - id: client-ui-docs
+      name: '@moonweaveai/dsh-experimental-client-ui-docs'
+
     - id: client-ui-people
       name: '@moonweaveai/dsh-experimental-client-ui-people'
 

@@ -41,11 +41,46 @@ export interface DemoFile {
   readonly by?: string
 }
 
+/** Body of the Q4 launch plan: the lab page's paragraph with mentions, checklist, callout, table, and code. */
+const Q4_PLAN = [
+  'v2.0 ships on December 20. This plan sets scope, cadence and who owns what: [Atlas](mention:atlas) runs engineering and [Scout](mention:scout) handles notes and feedback. The beta pass rate of 90% is the only hard gate for the launch.',
+  '',
+  'Checklist: [launch-checklist.md]({file:docs/launch-checklist.md}), the [runbook]({file:docs/runbook.md}) and the [weekly sync]({doc:sync}). Tasks CAN-142 and CAN-139.',
+  '',
+  '## Goals',
+  '',
+  '- [x] Freeze the v2.0 scope',
+  '- [x] Staging seed data is ready',
+  '- [ ] Reach a 90% beta pass rate (per user)',
+  '- [ ] Smoke test the desktop installers',
+  '',
+  '> [!note] Beta freeze is December 9. Scope changes after the freeze need Chika\u2019s approval and are logged in the release tracker.',
+  '',
+  '## Timeline',
+  '',
+  '| Milestone | Date | Owner | Basis |',
+  '| --- | --- | --- | --- |',
+  '| Beta freeze | Dec 9 | Chika Komari | 90% per user |',
+  '| Release candidate | Dec 14 | Atlas | Installer smoke passes |',
+  '| Public launch | Dec 18 | Chika Komari | No blocking bugs |',
+  '| Retrospective | Dec 25 | Scout | Beta and launch data |',
+  '',
+  '## Rollback',
+  '',
+  'If sign-in failures rise, roll back to the last stable release first, then investigate. The command:',
+  '',
+  '```',
+  'dsh release rollback --to v1.9.4 --reason "login failures"',
+  'dsh release status',
+  '```',
+  '',
+].join('\n')
+
 /** Lab doc tree. */
 export const DEMO_DOCS: readonly DemoDoc[] = [
   { key: 'product', title: 'Product', kind: 'folder', parent: null },
   { key: 'roadmap', title: 'Product roadmap', kind: 'page', parent: 'product', body: '# Product roadmap\n\nSee the [README]({file:README.md}).\n' },
-  { key: 'plan', title: 'Q4 launch plan', kind: 'page', parent: 'roadmap', fav: true, body: '# Q4 launch plan\n\nChecklist: [launch-checklist.md]({file:docs/launch-checklist.md}). Tasks CAN-142 and CAN-139.\n' },
+  { key: 'plan', title: 'Q4 launch plan', kind: 'page', parent: 'roadmap', fav: true, body: Q4_PLAN },
   { key: 'checklist', title: 'Launch checklist', kind: 'page', parent: 'roadmap', body: '# Launch checklist\n\nSee [the file]({file:docs/launch-checklist.md}) and the [plan]({doc:plan}).\n' },
   { key: 'tracker', title: 'Release tracker', kind: 'db', parent: 'product', fav: true },
   { key: 'notes', title: 'Meeting notes', kind: 'page', parent: 'product' },
