@@ -565,7 +565,6 @@
     { "path": "./packages/experimental/human-inbox" },
     { "path": "./packages/experimental/client-ui-home-inbox/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-goals-dashboards/tsconfig.host.json" },
-    { "path": "./packages/experimental/client-ui-org/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-knowledge/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-space-views/tsconfig.host.json" },
     { "path": "./packages/experimental/autonomy" },

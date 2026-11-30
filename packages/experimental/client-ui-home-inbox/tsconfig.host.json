@@ -11,12 +11,8 @@
     "src/home/config.ts",
     "src/home/domain.ts",
     "src/home/entity.ts",
-    "src/home/types.ts",
-    "src/planner/controller.ts",
-    "src/planner/block-storage.ts",
-    "src/planner/proposal-tool.ts",
-    "src/planner/schedule.ts",
-    "src/planner/types.ts"
+    "src/home/storage.ts",
+    "src/home/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

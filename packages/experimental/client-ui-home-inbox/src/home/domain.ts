@@ -19,7 +19,7 @@ import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { z } from 'zod'
-import type { PlannerBlockDomain } from '../planner/block-storage.ts'
+import type { HomeChecklistDomain } from './storage.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
   type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeRisk,
@@ -165,7 +165,7 @@ export class HomeDomain {
    * @param ctx - Host context with the services in {@link homeDomainInject}.
    * @param config - tunables and the planner block storage.
    */
-  constructor(private readonly ctx: Context, private readonly config: HomeDomainConfig & { readonly blocks: PlannerBlockDomain }) {
+  constructor(private readonly ctx: Context, private readonly config: HomeDomainConfig & { readonly checklists: HomeChecklistDomain }) {
     ctx.effect(() => this.register(), 'home: workspace kind')
   }
 
@@ -214,7 +214,7 @@ export class HomeDomain {
       ...away === undefined ? {} : { away },
       openTitles: agenda.titles,
       layout: layoutOf(preferences),
-      onboarding: { dismissed: this.config.blocks.table('home_checklists').get(checklistKey(actor)) === true, steps: this.steps(snapshot, actor) },
+      onboarding: { dismissed: this.config.checklists.table('home_checklists').get(checklistKey(actor)) === true, steps: this.steps(snapshot, actor) },
       choices: this.choices(snapshot, actor),
     }
     const rev = this.revisions.stamp(actor.id, JSON.stringify(fields))
@@ -274,15 +274,23 @@ export class HomeDomain {
     const agentNames = new Map([...snapshot.agents, ...snapshot.directoryAgents ?? []].map(agent => [agent.id, agent.name]))
     const verification = new Set(snapshot.taskMeta.filter(task => task.verificationFor != null).map(task => task.pageId))
     const blocks: HomeAgendaRow[] = []
-    for (const [, row] of this.config.blocks.table('blocks').entries()) {
-      if (row.spaceId !== actor.spaceId || row.principalId !== actor.id) continue
-      const startsAt = Date.parse(row.start)
-      const endsAt = Date.parse(row.end)
-      if (!(startsAt >= dayStart.getTime() && startsAt < dayEnd)) continue
-      blocks.push({
-        id: row.id, type: 'block', title: row.title, startsAt, endsAt, who: { id: actor.id, name: names.get(actor.id) ?? actor.id, kind: 'human' },
-        running: startsAt <= now && now < endsAt, done: endsAt <= now,
-      })
+    const todayDay = Math.floor(now / DAY_MS)
+    try {
+      const page = this.ctx.workspaceDomain.query('block', { limit: 100 }, actor)
+      for (const row of page.items) {
+        const { id: blockId, title, day, from, to, who, state } = row
+        if (typeof blockId !== 'string' || typeof title !== 'string' || typeof day !== 'number'
+          || typeof from !== 'number' || typeof to !== 'number' || day !== todayDay || state === 'canceled') continue
+        const startsAt = dayStart.getTime() + Math.round(from * 3_600_000)
+        const endsAt = dayStart.getTime() + Math.round(to * 3_600_000)
+        const ownerId = typeof who === 'string' ? who : actor.id
+        blocks.push({
+          id: blockId, type: 'block', title, startsAt, endsAt, who: this.who(ownerId),
+          running: state === 'running' || (startsAt <= now && now < endsAt), done: state === 'done' || endsAt <= now,
+        })
+      }
+    } catch (_error: unknown) {
+      // The `block` kind may not be mounted in isolated Host configurations.
     }
     const today: HomeAgendaRow[] = []
     const later: HomeAgendaRow[] = []
@@ -465,12 +473,12 @@ export class HomeDomain {
       }),
       this.define('dismissOnboarding', dismissInput, (input, actor) => {
         const key = checklistKey(actor)
-        const before = this.config.blocks.table('home_checklists').get(key) === true
+        const before = this.config.checklists.table('home_checklists').get(key) === true
         return {
           target: this.target(actor),
           text: { key: input.dismissed ? 'home.onboarding-dismissed' : 'home.onboarding-restored' },
           apply: async () => {
-            await this.config.blocks.transaction((transaction) => {
+            await this.config.checklists.transaction((transaction) => {
               const table = transaction.table('home_checklists')
               if (input.dismissed) table.put(key, true)
               else table.delete(key)

@@ -50,7 +50,6 @@
     "@moonweaveai/dsh-experimental-client-ui-knowledge": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-customize": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-people": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-space-views": "workspace:*",
     "@moonweaveai/dsh-experimental-client-ui-work": "workspace:*",
     "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",

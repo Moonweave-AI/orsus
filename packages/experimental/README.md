@@ -72,10 +72,10 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-files`](client-ui-files/README.md) | Files page: editor groups, tabs, folder views, quick open, search, drafts, and the sidebar file tree | — |
-| [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
+| [`client-ui-people`](client-ui-people/README.md) | People and organization page: chart, graph, roles, roster, activity, escalations, and agent profile | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Work counts of one member: pending decisions, due tasks, running agents, and goal progress | `ctx.workMetrics` |
-| [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
+| [`client-ui-customize`](client-ui-customize/README.md) | Customize page (plugins, discover, connectors, skills, automations) and Agents/Credentials settings sections | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owners, contributors, linked projects, and value history | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Automation editor: a trigger, flat conditions, and actions, a dry run against one sample record, and run history | `ctx.automationsPage` |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Form submission for a saved form view, plus the renderer slot and install notice for other Space saved view kinds | `ctx.form` |

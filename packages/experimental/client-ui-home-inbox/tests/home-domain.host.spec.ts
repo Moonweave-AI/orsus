@@ -76,20 +76,16 @@ describe('aggregate entity', () => {
 
   it('builds Today and Later from calendar blocks and tasks', async () => {
     const h = await boot()
-    const start = new Date(NOW)
-    start.setHours(9, 0, 0, 0)
-    const block = (id: string, from: Date, hours: number, principal = h.owner, spaceId = h.space.id) =>
-      h.blocks.transaction((tx) =>{  tx.table('blocks').put(id, {
-        id, spaceId, principalId: principal, title: `Block ${id}`, kind: 'focus', start: from.toISOString(),
-        end: new Date(from.getTime() + hours * HOUR).toISOString(), revision: 1,
-      } as never) })
-    const running = new Date(NOW.getTime() - HOUR)
-    const tomorrow = new Date(start.getTime() + 24 * HOUR)
-    await block('00000000-0000-4000-8000-000000000001', start, 1)
-    await block('00000000-0000-4000-8000-000000000002', running, 3)
-    await block('00000000-0000-4000-8000-000000000003', tomorrow, 1)
-    await block('00000000-0000-4000-8000-000000000004', start, 1, h.member)
-    await block('00000000-0000-4000-8000-000000000005', start, 1, h.owner, 'other-space')
+    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const nowHour = NOW.getHours() + NOW.getMinutes() / 60
+    const block = (id: string, day: number, from: number, hours: number, principal = h.owner, spaceId = h.space.id) => {
+      h.blocks.push({ id, spaceId, who: principal, title: `Block ${id}`, day, from, to: from + hours })
+    }
+    block('00000000-0000-4000-8000-000000000001', todayDay, nowHour + 1, 1)
+    block('00000000-0000-4000-8000-000000000002', todayDay, nowHour - 1, 3)
+    block('00000000-0000-4000-8000-000000000003', todayDay + 1, 9, 1)
+    block('00000000-0000-4000-8000-000000000004', todayDay, nowHour + 1, 1, h.member)
+    block('00000000-0000-4000-8000-000000000005', todayDay, nowHour + 1, 1, h.owner, 'other-space')
     const dueToday = applied<{ id: string }>(await h.act('capture', { title: 'Due today', due: new Date(NOW.getTime() + HOUR).toISOString() }, h.human(h.owner))).value.id
     applied(await h.act('capture', { title: 'Due next week', due: new Date(NOW.getTime() + 7 * 24 * HOUR).toISOString() }, h.human(h.owner)))
     applied(await h.act('capture', { title: 'Undated' }, h.human(h.owner)))
@@ -107,11 +103,12 @@ describe('aggregate entity', () => {
 
   it('marks an ended block done and a running task as running', async () => {
     const h = await boot()
-    const ended = new Date(NOW.getTime() - 3 * HOUR)
-    await h.blocks.transaction((tx) =>{  tx.table('blocks').put('00000000-0000-4000-8000-000000000009', {
-      id: '00000000-0000-4000-8000-000000000009', spaceId: h.space.id, principalId: h.owner, title: 'Done', kind: 'focus',
-      start: ended.toISOString(), end: new Date(ended.getTime() + HOUR).toISOString(), revision: 1,
-    } as never) })
+    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const nowHour = NOW.getHours() + NOW.getMinutes() / 60
+    h.blocks.push({
+      id: '00000000-0000-4000-8000-000000000009', spaceId: h.space.id, who: h.owner, title: 'Done',
+      day: todayDay, from: nowHour - 3, to: nowHour - 2,
+    })
     const task = applied<{ id: string }>(await h.act('capture', { title: 'Agent job', assignee: { kind: 'agent', id: h.agentId } }, h.human(h.owner))).value.id
     patchSnapshot(h, real => ({ pages: real.pages.map(page => page.id === task ? { ...page, status: 'running' as const } : page) }))
     const home = h.home(h.human(h.owner))

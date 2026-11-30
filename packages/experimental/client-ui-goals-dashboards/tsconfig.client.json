@@ -6,30 +6,14 @@
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
   "include": [
-    "src/automations",
     "src/client",
     "src/goals",
-    "src/app-center",
     "src/css-modules.d.ts"
   ],
   "exclude": [
-    "src/automations/access.ts",
-    "src/automations/config.ts",
-    "src/automations/controller.ts",
-    "src/automations/directory.ts",
-    "src/automations/draft-from-rule.ts",
-    "src/automations/engine.ts",
-    "src/automations/failures.ts",
-    "src/automations/project.ts",
-    "src/automations/sample-event.ts",
     "src/goals/domain.ts",
     "src/goals/metrics.ts",
-    "src/space-access.ts",
-    "src/app-center/authority.ts",
-    "src/app-center/classify.ts",
-    "src/app-center/controller.ts",
-    "src/app-center/errors.ts",
-    "src/app-center/schema.ts"
+    "src/space-access.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

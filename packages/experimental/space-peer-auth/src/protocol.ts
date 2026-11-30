@@ -1,7 +1,6 @@
 /** Shared route names for Space-scoped unary Remote calls. */
 
 import type { Branded } from '@moonweaveai/dsh-brand'
-import { automationPageEndpoints } from './automation-endpoints.ts'
 
 /** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [
@@ -34,29 +33,6 @@ export const spacePeerUnaryEndpoints = [
   'spacePublicLinks/getPublicLink',
   'spacePublicLinks/publishPageLink',
   'spacePublicLinks/revokePageLink',
-  'planner/getView',
-  'planner/getTask',
-  'planner/listBlocks',
-  'planner/createBlock',
-  'planner/updateBlock',
-  'planner/deleteBlock',
-  'planner/place',
-  'orgChart/getChart',
-  'orgChart/updateCircle',
-  'orgChart/archiveCircle',
-  'orgChart/restoreCircle',
-  'orgChart/createRole',
-  'orgChart/updateRole',
-  'orgChart/listAssignmentCandidates',
-  'orgChart/assign',
-  'orgChart/endAssignment',
-  'orgChart/handoffAssignment',
-  'orgChart/createCircle',
-  'orgChart/setCoordinator',
-  'orgGovernance/getBoard',
-  'orgGovernance/dispatch',
-  'orgGovernance/setFrozen',
-  ...automationPageEndpoints,
   'autonomyAllowanceController/list',
   'autonomyAllowanceController/revoke',
   'knowledgePage/ask',

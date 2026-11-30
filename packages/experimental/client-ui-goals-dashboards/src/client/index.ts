@@ -1,20 +1,15 @@
-/** Browser entry: the Goals page, the automation editor, and the app center card. */
+/** Browser entry of the Goals page. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import remote from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 import { pagesInject, registerPages } from './pages.ts'
 
-export { AppCenter, type AppCenterInjected, type AppCenterProps } from '../app-center/AppCenter.tsx'
-
-/** Client Remote loader and the services used by the registered pages. */
-export const inject = ['remote']
+/** Services used by the registered Goals page. */
+export const inject = ['slots', 'locale']
 
 /**
- * Mount the generated Host methods before registering browser pages.
+ * Register the Goals browser page.
  * @param ctx - browser plugin context.
  */
 export async function apply(ctx: Context): Promise<void> {
-  await ctx.remote.$mount(remote)
   ctx.inject(pagesInject, registerPages)
 }

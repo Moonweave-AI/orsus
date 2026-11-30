@@ -8,14 +8,11 @@
   "include": [
     "src/client",
     "src/home",
-    "src/planner",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/home/domain.ts",
-    "src/planner/block-storage.ts",
-    "src/planner/proposal-tool.ts",
-    "src/planner/controller.ts"
+    "src/home/storage.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

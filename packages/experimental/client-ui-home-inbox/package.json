@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-home-inbox",
-  "description": "Web Home, Inbox, and an embeddable calendar: what needs you, inbox decisions, and time blocks stored as two date properties",
+  "description": "Web Home page and getting-started onboarding pill: what needs you, today's agenda, and away summary",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -27,20 +27,11 @@
     },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
-    "./package.json": "./package.json",
-    "./typert": {
-      "types": "./lib/typert.host.d.ts",
-      "default": "./lib/typert.host.js"
-    },
-    "./remote": {
-      "types": "./lib/typert.remote-client.d.ts",
-      "default": "./lib/typert.remote-client.js"
-    }
+    "./package.json": "./package.json"
   },
   "dsh": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
@@ -100,7 +91,6 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/dsh-member-preferences": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
@@ -116,10 +106,6 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts",
-    "lib/typert.host.js",
-    "lib/typert.host.d.ts",
-    "lib/typert.remote-client.js",
-    "lib/typert.remote-client.d.ts"
+    "lib/types/**/*.d.ts"
   ]
 }

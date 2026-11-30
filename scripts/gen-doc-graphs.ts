@@ -1180,14 +1180,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox.',
   },
   {
-    key: 'orgGovernance',
-    pkg: 'experimental-client-ui-org',
-    title: 'Organization governance Remote controller',
-    mode: 'service',
-    consumers: ['experimental-client-ui-org'],
-    note: 'Checks organization ownership and resource access for Bus activity, Watchdog alerts, resident handoffs, and freezing or resuming threads.',
-  },
-  {
     key: 'workforce',
     pkg: 'experimental-workforce',
     title: 'Resident lifecycle',

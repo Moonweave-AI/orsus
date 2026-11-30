@@ -9,7 +9,6 @@ import * as Pages from '../src/index.ts'
 
 const roots: Context[] = []
 const automatic = { spaceId: '$local' }
-const signal = () => new AbortController().signal
 const kinds = new Map<string, { list(filter: object, actor: { kind: 'human'; id: string; spaceId: string }): { items: readonly unknown[] } }>()
 const objective = {
   id: 'o1', title: 'T', owner: { kind: 'human', principal: 'p' }, state: 'active', period: { startsAt: 0, endsAt: 1 }, createdAt: 0, createdBy: 'p',
@@ -78,14 +77,12 @@ describe('local organization pages', () => {
     const pages = await host.mount()
     expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.get('organizationPagesSpace')).toBeUndefined()
-    expect(host.ctx.get('appCenterPage')).toBeInstanceOf(Pages.AppCenterController)
     const home = await host.create('First use')
     host.as(home)
     await vi.waitFor(() => { expect(ready).toHaveBeenCalledExactlyOnceWith(home, home) })
 
     expect(served(home)).toBe(1)
     expect(host.ctx.get('workMetrics')).toBeInstanceOf(Pages.WorkMetricsService)
-    expect(host.ctx.get('automationsPage')).toBeInstanceOf(Pages.AutomationsController)
     await pages.dispose()
     expect(host.ctx.get('organizationPagesSpace')).toBeUndefined()
   })
@@ -120,7 +117,6 @@ describe('local organization pages', () => {
     host.pinOwner(first)
     await host.mount()
     expect(host.ctx.get('goalsDomain')).toBeUndefined()
-    expect(host.ctx.get('automationsPage')).toBeUndefined()
     expect(host.ctx.get('workMetrics')).toBeUndefined()
   })
 
@@ -129,15 +125,10 @@ describe('local organization pages', () => {
     const home = await host.create('Only Space')
     host.as(home)
     await host.mount()
-    const automations: unknown = host.ctx.get('automationsPage')
-    if (!(automations instanceof Pages.AutomationsController)) {
-      throw new Error('The local page services did not mount.')
-    }
     expect(served(home)).toBe(1)
 
     host.allowRemote()
     expect(served(home)).toBe(0)
-    await expect(automations.list(signal())).rejects.toMatchObject({ code: 'automationsPage/forbidden' })
   })
 
   it('does not bind when the local owner policy declines', async () => {
@@ -153,12 +144,5 @@ describe('local organization pages', () => {
     await expect(host.mount()).rejects.toThrow(/loopback-only Host/)
     expect(host.ctx.get('goalsDomain')).toBeUndefined()
     expect(host.ctx.storageDomain.get('org_pages_space_binding')).toBeUndefined()
-  })
-
-  it.each([
-    { spaceId: '$local', automations: { spaceId: 'explicit' } },
-    { spaceId: 'explicit', automations: { spaceId: '$local' } },
-  ])('rejects ambiguous mixed binding modes (%j)', async (config) => {
-    await expect(Pages.apply(new Context(), Pages.Config(config))).rejects.toThrow(/require \$local/)
   })
 })

@@ -1,12 +1,7 @@
-/** Rule binding choices, binding drafts, and the local-Space mount retry. */
+/** Local-Space mount retry for the Goals page. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { compileDraft, parseDraft } from '../src/automations/compile.ts'
-import { readDirectory } from '../src/automations/directory.ts'
-import { editBinding } from '../src/automations/edit.ts'
 import { bindLocalSpace } from '../src/local-space.ts'
-import type { EditorDraft } from '../src/automations/types.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
@@ -16,80 +11,6 @@ function context(): Context {
   roots.push(ctx)
   return ctx
 }
-
-const draft: EditorDraft = {
-  name: 'Rule', scopePage: 'page-1', enabled: true, approveExternal: false, triggerKind: 'record.created', triggerFields: {},
-  combiner: 'all', conditions: [], conditionsLocked: false,
-  actions: [{ kind: 'set-property', fields: { propertyId: 'status', value: 'done' } }],
-}
-const limits = { maxActions: 2, maxConditions: 1, maxFieldChars: 500 }
-
-describe('rule binding', () => {
-  it.each(['team', 'channel'] as const)('keeps a %s binding through parsing and compilation', (kind) => {
-    const binding = { kind, id: 'one' }
-    expect(parseDraft({ ...draft, binding })).toEqual({ ...draft, binding })
-    expect(compileDraft({ ...draft, binding }, limits)).toMatchObject({ binding })
-  })
-
-  it.each([
-    ['not an object', 'team'],
-    ['an unknown kind', { kind: 'dm', id: 'one' }],
-    ['a missing id', { kind: 'team' }],
-    ['a blank id', { kind: 'team', id: ' ' }],
-    ['an oversized id', { kind: 'channel', id: 'x'.repeat(501) }],
-  ])('rejects a draft whose binding is %s', (_label, binding) => {
-    expect(parseDraft({ ...draft, binding })).toBeUndefined()
-  })
-
-  it('sets and removes the binding of a draft', () => {
-    const bound = editBinding(draft, { kind: 'team', id: 'one' })
-    expect(bound.binding).toEqual({ kind: 'team', id: 'one' })
-    expect(editBinding(bound, undefined)).toEqual(draft)
-  })
-})
-
-describe('directory', () => {
-  const member = { principalId: 'me' } as VerifiedSpaceMember
-
-  function resident(id: string, patch: { state?: string; spaceId?: string; pageId?: string } = {}) {
-    return {
-      id, name: `Agent ${id}`, state: patch.state ?? 'active',
-      charter: { personaPage: { spaceId: patch.spaceId ?? 'space-1', pageId: patch.pageId ?? 'open' } },
-    }
-  }
-
-  it('offers nothing when no organization service is composed', () => {
-    expect(readDirectory(context(), 'space-1', member)).toEqual({})
-  })
-
-  it('offers readable current agents, teams, and the Space channels the member belongs to', () => {
-    const ctx = context()
-    ctx.provide('spaceRegistry', {
-      getPage: (id: string) => ({ id, spaceId: 'space-1', lifecycle: 'active', title: id }),
-      assertPageAction: (pageId: string) => {
-        if (pageId === 'secret') throw Object.assign(new Error('no'), { name: 'SpaceStateError', code: 'page/forbidden' })
-      },
-    } as never)
-    ctx.provide('residents', {
-      list: () => [resident('a'), resident('old', { state: 'archived' }), resident('far', { spaceId: 'space-2' }),
-        resident('hidden', { pageId: 'secret' })],
-    } as never)
-    ctx.provide('org', { circles: () => [{ id: 'c1', name: 'Core' }] } as never)
-    const channels = vi.fn(() => [
-      { id: 'dm', scope: { kind: 'dm', ref: 'x' } },
-      { id: 'other', scope: { kind: 'space', ref: 'space-2' } },
-      { id: 'general', scope: { kind: 'space', ref: 'space-1' } },
-      { id: 'topic', topic: 'Launch', scope: { kind: 'project', ref: 'p1' } },
-    ])
-    ctx.provide('spaceChat', { channels } as never)
-    expect(readDirectory(ctx, 'space-1', member)).toEqual({
-      executors: [{ id: 'a', name: 'Agent a' }],
-      teams: [{ id: 'c1', name: 'Core' }],
-      channels: [{ id: 'general', name: 'space-1' }, { id: 'topic', name: 'Launch' }],
-    })
-    expect(channels).toHaveBeenCalledWith({ kind: 'human', principal: 'me' })
-  })
-})
 
 describe('a local Space bound after startup', () => {
   it('refuses a Host that accepts remote authorities', async () => {

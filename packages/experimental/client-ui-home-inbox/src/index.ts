@@ -1,53 +1,40 @@
 /**
- * Host half of the pages in this package. The browser half is `./client`.
+ * Host half of the Home page in this package. The browser half is `./client`.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import z from '@moonweaveai/schemastery'
 import { Config as homeConfig, type HomeTunables } from './home/config.ts'
 import { HomeDomain, homeDomainInject } from './home/domain.ts'
-import { plannerConfig, PlannerController, type PlannerConfig } from './planner/controller.ts'
-
-import { plannerBlockDomain } from './planner/block-storage.ts'
-import { registerPlannerProposalTool } from './planner/proposal-tool.ts'
+import { homeChecklistDomain } from './home/storage.ts'
 
 export * from './home/types.ts'
-export * from './planner/types.ts'
-
 export { HomeDomain } from './home/domain.ts'
 export * from './home/entity.ts'
+export { homeChecklistDomain, type HomeChecklistDomain } from './home/storage.ts'
 export type { HomeConfig, HomeTunables, HomeTunablesInput } from './home/config.ts'
-export { PlannerController } from './planner/controller.ts'
-export type { PlannerConfig, PlannerControllerConfig } from './planner/controller.ts'
 
 /** Cordis plugin name. */
 export const name = 'client-ui-home-inbox'
 
-/** Host services shared by the page controllers and calendar storage. */
+/** Host services required by HomeDomain and checklist storage. */
 export const inject = [...new Set([...homeDomainInject, 'storageDomain'])]
 
-/** Home tunables plus the two date property ids the planner writes. */
-export interface PluginConfig extends HomeTunables {
-  /** Start and end date property ids. */
-  readonly planner: PlannerConfig
-}
+/** Home plugin configuration. */
+export type PluginConfig = HomeTunables
 
-/** Loader config validator. Planner ids default to empty. */
-export const Config = z.intersect([homeConfig, plannerConfig])
+/** Loader config validator. */
+export const Config = homeConfig
 
 /**
- * Mount the controllers of this package. Planner owns `planner`; Home is served as the `home` workspace kind.
+ * Mount the Home workspace kind owner.
  * @param ctx - Host context.
- * @param config - validated plugin configuration. Planner reads `planner` and `home.ledgerReadLimit`, and Home reads
- *   the other `home` limits.
+ * @param config - validated plugin configuration.
  */
 export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
-  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
-  try { await blocks.transaction(() => undefined) }
-  catch (error) { await blocks.close(); throw error }
-  ctx.effect(() => () => blocks.close(), 'planner block storage')
-  ctx.plugin(HomeDomain, { ...config.home, blocks })
-  ctx.plugin(PlannerController, { ...config, blocks })
-  ctx.inject(['tools'], (child) => { registerPlannerProposalTool(child, blocks) })
+  const checklists = await ctx.storageDomain.open(homeChecklistDomain)
+  try { await checklists.transaction(() => undefined) }
+  catch (error) { await checklists.close(); throw error }
+  ctx.effect(() => () => checklists.close(), 'home checklist storage')
+  ctx.plugin(HomeDomain, { ...config.home, checklists })
 }

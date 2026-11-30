@@ -214,12 +214,9 @@
     - id: client-ui-customize
       name: '@moonweaveai/dsh-experimental-client-ui-customize'
 
-    - id: client-ui-resident
-      name: '@moonweaveai/dsh-experimental-client-ui-resident'
-
     - id: client-ui-files
       name: '@moonweaveai/dsh-experimental-client-ui-files'
-    # Goals, automations and the App Center need the Space they work in.
+    # Goals needs the Space it works in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
       config:

@@ -9,7 +9,7 @@ import * as workspace from '@moonweaveai/dsh-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
 import { HomeDomain, type HomeDomainConfig } from '../src/home/domain.ts'
 import type { HomeFields } from '../src/home/entity.ts'
-import { plannerBlockDomain } from '../src/planner/block-storage.ts'
+import { homeChecklistDomain } from '../src/home/storage.ts'
 
 /** Fake `ctx.humanInbox`: serves stored items and records snooze and wake calls. */
 export class FakeInbox {
@@ -113,9 +113,40 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
     },
     get() { return undefined },
   })
-  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
+  const blocks: Array<{
+    readonly id: string
+    readonly title: string
+    readonly day: number
+    readonly from: number
+    readonly to: number
+    readonly who?: string
+    readonly state?: string
+    readonly spaceId?: string
+  }> = []
+  ctx.workspaceDomain.registerKind('block', {
+    list(_filter, actor) {
+      if (actor.kind !== 'human') return { items: [], nextCursor: null }
+      const matching = blocks.filter(row => (row.spaceId === undefined || row.spaceId === actor.spaceId)
+        && (row.who === undefined || row.who === actor.id))
+      return {
+        items: matching.map(row => ({
+          id: workspace.EntityId(row.id),
+          rev: 1,
+          title: row.title,
+          day: row.day,
+          from: row.from,
+          to: row.to,
+          ...(row.who === undefined ? {} : { who: row.who }),
+          ...(row.state === undefined ? {} : { state: row.state }),
+        })),
+        nextCursor: null,
+      }
+    },
+    get() { return undefined },
+  })
+  const checklists = await ctx.storageDomain.open(homeChecklistDomain)
   await ctx.plugin(HomeDomain, {
-    awaitingLimit: 4, dueTaskLimit: 20, awayRunLimit: 5, inboxScanLimit: 500, inboxProjectTitle: 'Inbox', ...config, blocks,
+    awaitingLimit: 4, dueTaskLimit: 20, awayRunLimit: 5, inboxScanLimit: 500, inboxProjectTitle: 'Inbox', ...config, checklists,
   })
   const domain = ctx.workspaceDomain
   const human = (principal: string): WorkspaceActor => ({ kind: 'human', id: principal, spaceId: space.id })
@@ -123,7 +154,7 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
   const act = (name: string, input: unknown, actor: WorkspaceActor): Promise<ActResult> => domain.act(name, input, actor)
   const home = (actor: WorkspaceActor): (HomeFields & { id: string; rev: number }) | undefined =>
     domain.get('home', workspace.EntityId(actor.id), actor) as never
-  return { ctx, registry, space, agentId, owner, member, project, inbox, blocks, domain, human, agent, act, home, residents }
+  return { ctx, registry, space, agentId, owner, member, project, inbox, blocks, checklists, domain, human, agent, act, home, residents }
 }
 
 /** The value of an applied result, or a thrown description of the failure. */

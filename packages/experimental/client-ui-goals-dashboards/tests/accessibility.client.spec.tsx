@@ -1,16 +1,12 @@
 // @vitest-environment jsdom
-/** Keyboard, labels, and long-list behavior of the Goals and Automations pages. */
+/** Keyboard, labels, and long-list behavior of the Goals page. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { Automations } from '../src/automations/Automations.tsx'
-import { en as automationsEn, zh as automationsZh } from '../src/automations/locales.ts'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup } from '@testing-library/react'
 import {
   DEFAULT_LONG_LIST_THRESHOLD, GoalsDashboardsConfigError, longAttribute, resolveLongListThreshold,
 } from '../src/client/long-list.ts'
-import { card, draft, history, list, ok, port as automationsPort } from './automations.support.client.ts'
 
 afterEach(cleanup)
 
@@ -33,45 +29,10 @@ describe('long-list threshold', () => {
   })
 })
 
-describe('Automations', () => {
-  const runs = history({
-    runs: [
-      { id: 'r1', outcome: 'succeeded', startedAt: 0, receipts: [] },
-      { id: 'r2', outcome: 'succeeded', startedAt: 1, receipts: [] },
-    ],
-  })
-
-  it('names each condition and action row, and marks long run history', async () => {
-    const form = draft({ conditions: [{ kind: 'property-equals', fields: {} }] })
-    const scripted = automationsPort(() => Promise.resolve(ok(list({ rules: [card({ draft: form })] }))))
-    scripted.history.mockImplementation(() => Promise.resolve(ok(runs)))
-    render(<Automations port={scripted} t={makeTranslate(automationsEn)} longListThreshold={1} />)
-    await screen.findByRole('heading', { level: 1, name: automationsEn.panel })
-    fireEvent.change(screen.getAllByLabelText(automationsEn.chooseRule)[0]!, { target: { value: 'rule-1' } })
-    expect(await screen.findByRole('group', { name: 'Action 1' })).toBeTruthy()
-    expect(screen.getAllByRole('group', { name: /^Condition \d$/ }).length).toBeGreaterThan(0)
-    const runList = await screen.findByRole('list', { name: automationsEn.history })
-    expect(runList.getAttribute('data-long')).toBe('true')
-  })
-
-  it('uses Chinese row names and rejects an invalid threshold', () => {
-    expect(automationsZh['condition.row']).toContain('{index}')
-    expect(automationsZh['action.row']).toContain('{index}')
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const bad = <Automations port={automationsPort()} t={makeTranslate(automationsEn)} longListThreshold={0} />
-    expect(() => render(bad)).toThrow(/positive integer/)
-    quiet.mockRestore()
-  })
-})
-
 describe('stylesheets', () => {
-  it('skip off-screen layout for long lists and show focus rings', () => {
-    expect(sheet('goals/Goals.module.css')).toContain('content-visibility: auto')
-    const automations = sheet('automations/Automations.module.css')
-    expect(automations).toContain('content-visibility: auto')
-    expect(automations).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
-    for (const file of ['goals/Goals', 'automations/Automations']) {
-      expect(sheet(`${file}.module.css`)).toMatch(/@(?:container|media) \(max-width/)
-    }
+  it('skip off-screen layout for long lists and adapt on narrow screens', () => {
+    const goals = sheet('goals/Goals.module.css')
+    expect(goals).toContain('content-visibility: auto')
+    expect(goals).toMatch(/@(?:container|media) \(max-width/)
   })
 })

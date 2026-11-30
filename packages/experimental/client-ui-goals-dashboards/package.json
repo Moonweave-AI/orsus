@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-goals-dashboards",
-  "description": "Web Goals page, the shared work metrics service, an automation editor, and an owner-only app center for MCP policy and external field ownership",
+  "description": "Web Goals page and the shared work metrics service",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -22,14 +22,6 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./typert": {
-      "types": "./lib/typert.host.d.ts",
-      "default": "./lib/typert.host.js"
-    },
-    "./remote": {
-      "types": "./lib/typert.remote-client.d.ts",
-      "default": "./lib/typert.remote-client.js"
-    },
     "./types": {
       "types": "./lib/types/types.d.ts"
     },
@@ -40,16 +32,12 @@
   "dsh": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
         "@moonweaveai/dsh-client-ui-layout",
-        "@moonweaveai/dsh-client-ui-plugin-manager",
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-schedule",
         "@moonweaveai/dsh-client-ui-sidebar",
         "@moonweaveai/dsh-client-ui-space",
-        "@moonweaveai/dsh-client-ui-workspace",
         "@moonweaveai/dsh-experimental-client-workspace-store"
       ],
       "platform": "web"
@@ -121,10 +109,6 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts",
-    "lib/typert.host.js",
-    "lib/typert.host.d.ts",
-    "lib/typert.remote-client.js",
-    "lib/typert.remote-client.d.ts"
+    "lib/types/**/*.d.ts"
   ]
 }

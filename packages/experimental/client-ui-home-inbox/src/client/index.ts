@@ -1,9 +1,7 @@
-/** Browser entry of the Home and Calendar pages. */
+/** Browser entry of the Home page. */
 
 import type { UiHomeCaptureTask } from '../home/captureTask.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import remote from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 import { pagesInject, registerPages } from './pages.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -16,20 +14,14 @@ declare module '@moonweaveai/cordis' {
 export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
-export type { PlannerKey } from '../planner/locales.ts'
-export type { PlannerPort } from '../planner/port.ts'
-export { Planner, type PlannerInjected, type PlannerProps } from '../planner/Planner.tsx'
-export type { PlannerCalendar, PlannerCalendarProps } from '../planner/mount.ts'
-export type { PlannerMode } from '../planner/model.ts'
 
-/** Services used to mount the generated methods and register the pages. */
-export const inject = ['remote', 'slots', 'locale']
+/** Services used to register the Home page. */
+export const inject = ['slots', 'locale']
 
 /**
- * Mount the generated Remote contribution before making the pages available.
- * @param ctx - Client Context that owns the Remote methods and panels.
+ * Register the Home page panel and sidebar entry.
+ * @param ctx - Client Context that owns the panels.
  */
 export async function apply(ctx: ClientContext): Promise<void> {
-  await ctx.remote.$mount(remote)
   await ctx.inject(pagesInject, registerPages)
 }

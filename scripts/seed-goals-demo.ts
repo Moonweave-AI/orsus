@@ -7,7 +7,6 @@
  * The script refuses to run without an explicit `DSH_HOME` or against the default home `~/.dsh`.
  * @module scripts/seed-goals-demo
  */
-import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
@@ -17,7 +16,6 @@ import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import * as objectives from '@moonweaveai/dsh-experimental-objectives'
 import * as humanInbox from '@moonweaveai/dsh-experimental-human-inbox'
-import { plannerBlockDomain } from '../packages/experimental/client-ui-home-inbox/src/planner/block-storage.ts'
 
 const DAY = 86_400_000
 /** Demo-only password of the seeded members; the home is isolated and throwaway. */
@@ -123,15 +121,6 @@ async function seedWorkday(
   await task('Draft the v2.0 release notes', day(3), { agent: scout }, true)
   await task('Write the incident triage runbook', day(9), { agent: nova }, true)
   await task('Reconcile the vendor invoices', day(1), { agent: nova }, true)
-  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
-  await blocks.transaction((tx) => {
-    const put = (title: string, kind: 'event' | 'focus', start: Date, end: Date) => {
-      const id = randomUUID()
-      tx.table('blocks').put(id, { id, spaceId, principalId: members.ada, title, kind, start: start.toISOString(), end: end.toISOString(), revision: 1 } as never)
-    }
-    put('Focus: review the sandbox plan', 'focus', at(9), at(11))
-    put('Release review', 'event', at(14), at(15))
-  })
   const stub = new Proxy({}, { get: (_target, key) => key === 'get' ? () => undefined : key === 'list' ? () => [] : () => () => undefined })
   ctx.provide('residents', stub as never)
   ctx.provide('residentBindings', stub as never)

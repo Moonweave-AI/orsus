@@ -72,10 +72,10 @@ kind: "package-group"
 | [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
 | [`client-ui-files`](client-ui-files/README.zh.md) | 文件页：编辑器分组、标签页、文件夹视图、快速打开、搜索、草稿和侧边栏文件树 | — |
-| [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
+| [`client-ui-people`](client-ui-people/README.zh.md) | 成员与组织页：组织图、关系图、角色、名册、动态、上报与智能体档案 | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 单个成员的工作统计：待决事项、到期任务、运行中的智能体和目标进度 | `ctx.workMetrics` |
-| [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
+| [`client-ui-customize`](client-ui-customize/README.zh.md) | 自定义页（插件、发现、连接器、技能、自动化）以及智能体与凭据设置分区 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人、贡献者、关联项目和数值历史 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 自动化编辑器：触发、扁平条件和动作，对一条示例记录做干运行，以及运行记录 | `ctx.automationsPage` |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 已保存表单视图的提交，以及其他空间已保存视图类型的渲染器插槽与安装提示 | `ctx.form` |

@@ -36,10 +36,6 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
 const EXCLUDED: Readonly<Record<string, string>> = {
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
   'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
-  'appCenterPage/read': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
-  'appCenterPage/replace': 'Host owner configuration. The controller refuses a Peer that resolves to a Space member.',
-  'automationsPage/readProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
-  'automationsPage/decideProposal': 'Local Session review. The controller does not authorize a Space member to read the named Session.',
 }
 
 function remoteEndpoints(file: string): string[] {
@@ -106,9 +102,9 @@ describe('Space page Remote allowlist', () => {
   it('reports a Remote that is neither listed, excluded nor in an owner-only namespace', () => {
     expect(unclassified([
       { namespace: 'newPage', endpoint: 'newPage/read' },
-      { namespace: 'inbox', endpoint: 'inbox/list' },
+      { namespace: 'workspace', endpoint: 'workspace/watch' },
       { namespace: 'accountController', endpoint: 'accountController/anything' },
-      { namespace: 'appCenterPage', endpoint: 'appCenterPage/read' },
+      { namespace: 'workspace', endpoint: 'workspace/query' },
     ])).toEqual(['newPage/read'])
   })
 })
